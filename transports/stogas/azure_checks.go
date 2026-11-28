@@ -32,8 +32,11 @@ const (
 	azureCheckFresh = 10 * time.Minute
 	// While checks here fail for a reason that the account's owner can cause, a refusal or
 	// throttling, requests keep their targets until the last confirmation is this old, so an owner
-	// who takes away the read cannot hide a changed account for longer.
-	azureCheckGrace = 2 * time.Hour
+	// who takes away the read cannot hide a changed account for longer. It is the shortest time
+	// that Azure's own delays cannot use up: a role change takes up to 10 minutes to apply, so a
+	// read that is due as the owner changes roles is refused and the next, 10 minutes later, is
+	// answered, and Resource Manager refills a subscription's read allowance within seconds.
+	azureCheckGrace = 3 * azureCheckFresh
 	// While they fail for any other reason, such as an outage of Resource Manager, which leaves
 	// inference working and deployments unchangeable, requests keep their targets this long: longer
 	// than Resource Manager's longest outage on record, about seven hours on January 21, 2024.

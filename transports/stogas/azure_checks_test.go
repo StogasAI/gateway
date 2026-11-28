@@ -272,7 +272,7 @@ func TestAzureChecksNeverHoldARequestForACheck(t *testing.T) {
 		name string
 		age  time.Duration
 	}{
-		{"aging", 40 * time.Minute},
+		{"aging", 20 * time.Minute},
 		{"past grace", 3 * time.Hour},
 		{"never confirmed", 0},
 	} {
@@ -375,7 +375,7 @@ func TestAzureChecksDropMarksThatPassed(t *testing.T) {
 
 // While this gateway's checks fail, requests keep their targets until the last confirmation is
 // past the failure's grace, and then stop until a check succeeds: a day for an outage of Resource
-// Manager, and two hours for throttling, which the account's owner can cause.
+// Manager, and 30 minutes for throttling, which the account's owner can cause.
 func TestAzureChecksServeThroughFailuresOnlyWithinGrace(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -386,8 +386,8 @@ func TestAzureChecksServeThroughFailuresOnlyWithinGrace(t *testing.T) {
 		{"outage within its grace", http.StatusServiceUnavailable, 23 * time.Hour, nil},
 		{"outage past its grace", http.StatusServiceUnavailable, 25 * time.Hour, billing.ErrByok},
 		{"outage, never confirmed", http.StatusServiceUnavailable, 0, billing.ErrByok},
-		{"throttled within its grace", http.StatusTooManyRequests, 90 * time.Minute, nil},
-		{"throttled past its grace", http.StatusTooManyRequests, 3 * time.Hour, billing.ErrByok},
+		{"throttled within its grace", http.StatusTooManyRequests, 29 * time.Minute, nil},
+		{"throttled past its grace", http.StatusTooManyRequests, 31 * time.Minute, billing.ErrByok},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &fakeAzureCheckStore{claims: []billing.AzureClaim{{Claimed: true, StartedAt: time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)}}}
