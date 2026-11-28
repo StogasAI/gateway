@@ -44,13 +44,8 @@ jobs:
         with:
           workspaces: stogas/pdftext
       # The gateway starts this program for each PDF that it reads, and the tests start it too.
-      # Link-time optimization behaves the same and costs minutes on every run, so only the
-      # reproducible release build applies it.
       - name: Build and test the PDF reader
         working-directory: stogas/pdftext
-        env:
-          CARGO_PROFILE_RELEASE_LTO: 'false'
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
           cmp Cargo.lock ../release/locks/pdftext.Cargo.lock
           cargo test --quiet --locked --release
