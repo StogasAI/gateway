@@ -12,6 +12,9 @@ concurrency:
 permissions:
   contents: read
 
+# A release builds only from its tag, never from a cache that another run wrote.
+cache-mode: none
+
 jobs:
   # A release is attested and drafted only for a commit that passes CI, which runs beside the
   # build. The workflow runs CI itself, because a newer push to main can cancel main's run of the
