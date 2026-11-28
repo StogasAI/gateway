@@ -19,7 +19,8 @@ jobs:
   test:
     name: Go Tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # A run without caches, which every release has, takes about 15 minutes.
+    timeout-minutes: 30
     # Tests that time their own work run alone after the others and without the race detector,
     # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must
     # finish within the gateway's own deadline, settlement calls start a settlement interval apart
@@ -44,12 +45,19 @@ jobs:
         with:
           workspaces: stogas/pdftext
       # The gateway starts this program for each PDF that it reads, and the tests start it too.
+      # Its own tests use no crate, so rustc compiles them alone, as the release build does:
+      # `cargo test` compiles every crate of the program a second time.
       - name: Build and test the PDF reader
         working-directory: stogas/pdftext
         run: |
           cmp Cargo.lock ../release/locks/pdftext.Cargo.lock
-          cargo test --quiet --locked --release
-          echo "STOGAS_PDFTEXT=$PWD/target/release/stogas-pdftext" >> "$GITHUB_ENV"
+          cargo build --quiet --locked --release
+          reader="$PWD/target/release/stogas-pdftext"
+          for tests in tests/*.rs; do
+            env "CARGO_BIN_EXE_stogas-pdftext=$reader" rustc --edition 2021 --test "$tests" -o target/tests
+            target/tests --quiet
+          done
+          echo "STOGAS_PDFTEXT=$reader" >> "$GITHUB_ENV"
       - name: Test Stogas packages with race detection
         working-directory: transports
         env:
