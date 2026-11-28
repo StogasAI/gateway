@@ -127,20 +127,14 @@ func (p compiledProvider) optionsNamed(ids []string) []AccountOption {
 }
 
 // validateReachingOptions checks the account options that a deployment's route record lists: each
-// is an option of the provider that covers the route, once, in the provider's order, and none
-// brings the record under its model's minimum retention or leaves facts that no record may state.
-func validateReachingOptions(owner, routeID string, record compiledDeploymentRoute, provider compiledProvider, model compiledModel) error {
+// is an option of the provider, once, in the provider's order, and with any one of them the record
+// keeps the facts that every record must. The catalog's build decides which options reach a record.
+func validateReachingOptions(owner string, record compiledDeploymentRoute, provider compiledProvider) error {
 	options := provider.optionsNamed(record.AccountOptions)
 	if !slices.EqualFunc(options, record.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
 		return fmt.Errorf("%s lists account options that are not its provider's, in its provider's order", owner)
 	}
 	for _, option := range options {
-		if !slices.Contains(option.Routes, routeID) {
-			return fmt.Errorf("%s lists account option %s, which does not cover its route", owner, option.ID)
-		}
-		if days, minimum := option.DataHandling.RetentionDays, model.MinimumRetentionDays; days != nil && minimum != nil && *days < *minimum {
-			return fmt.Errorf("%s lists account option %s, which is under its model's minimum retention", owner, option.ID)
-		}
 		handling := record.DataHandling
 		option.set(&handling)
 		if err := validateDeploymentDataHandling(owner+" with account option "+option.ID, handling); err != nil {
@@ -150,40 +144,15 @@ func validateReachingOptions(owner, routeID string, record compiledDeploymentRou
 	return nil
 }
 
-// validateAccountOptions checks a provider's options as the catalog's build does: unique IDs, no
-// route of another provider, an effect, and granted certifications that have an -eligible entry.
-func validateAccountOptions(providerID string, provider compiledProvider, routes map[string]compiledRoute) error {
+// validateAccountOptions checks what the gateway's own lookups need of a provider's options: each
+// has an ID that a policy can name, once. The catalog's build owns every other rule of an option.
+func validateAccountOptions(providerID string, provider compiledProvider) error {
 	seen := make(map[string]bool, len(provider.AccountOptions))
 	for _, option := range provider.AccountOptions {
-		owner := fmt.Sprintf("provider %s account option %q", providerID, option.ID)
 		if !policy.ValidFieldValue("credential.accountOptions", option.ID) || seen[option.ID] {
-			return fmt.Errorf("%s has an invalid or repeated ID", owner)
+			return fmt.Errorf("provider %s account option %q has an invalid or repeated ID", providerID, option.ID)
 		}
 		seen[option.ID] = true
-		if strings.TrimSpace(option.Name) == "" || option.Group != nil && *option.Group == "" {
-			return fmt.Errorf("%s needs a name, and a group that is not empty", owner)
-		}
-		if !uniqueNonEmpty(option.Routes) {
-			return fmt.Errorf("%s must list each route that it covers once", owner)
-		}
-		// The catalog also lists routes that the gateway does not load.
-		for _, routeID := range option.Routes {
-			if route, ok := routes[routeID]; ok && route.ProviderID != providerID {
-				return fmt.Errorf("%s covers %s, which is not a route of its provider", owner, routeID)
-			}
-		}
-		effect := option.DataHandling
-		if effect == (AccountOptionDataHandling{}) && len(option.Grants) == 0 {
-			return fmt.Errorf("%s changes nothing", owner)
-		}
-		if effect.ZeroDataRetention != nil && !*effect.ZeroDataRetention || effect.RetentionDays != nil && *effect.RetentionDays < 0 {
-			return fmt.Errorf("%s states an invalid fact", owner)
-		}
-		for _, id := range option.Grants {
-			if strings.HasSuffix(id, eligibleSuffix) || !slices.Contains(policy.Certifications, id+eligibleSuffix) {
-				return fmt.Errorf("%s grants %s, which no -eligible entry leads to", owner, id)
-			}
-		}
 	}
 	return nil
 }

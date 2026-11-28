@@ -65,7 +65,7 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	}
 }
 
-func TestRouteRecordsListOnlyOptionsThatMayReachThem(t *testing.T) {
+func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	days := func(value int) *int { return &value }
 	yes, no := true, false
 	provider := compiledProvider{AccountOptions: []AccountOption{
@@ -81,24 +81,18 @@ func TestRouteRecordsListOnlyOptionsThatMayReachThem(t *testing.T) {
 	unknownTraining.DataHandling.TrainingUse = nil
 	for _, test := range []struct {
 		name   string
-		route  string
 		record compiledDeploymentRoute
-		model  compiledModel
 		valid  bool
 	}{
-		{name: "both options", route: "messages", record: record("zero-data-retention", "business-associate-agreement"), valid: true},
-		{name: "no option", route: "messages", record: record(), valid: true},
-		{name: "another provider's option", route: "messages", record: record("modified-abuse-monitoring")},
-		{name: "out of the provider's order", route: "messages", record: record("business-associate-agreement", "zero-data-retention")},
-		{name: "an option listed twice", route: "messages", record: record("zero-data-retention", "zero-data-retention")},
-		{name: "a route that the option does not cover", route: "batch", record: record("zero-data-retention")},
-		// The model's developer requires 30 days wherever it runs, so no account reaches zero.
-		{name: "under the model's minimum retention", route: "messages", record: record("zero-data-retention"),
-			model: compiledModel{MinimumRetentionDays: days(30)}},
-		{name: "zero data retention with unknown training use", route: "messages", record: unknownTraining},
+		{name: "both options", record: record("zero-data-retention", "business-associate-agreement"), valid: true},
+		{name: "no option", record: record(), valid: true},
+		{name: "another provider's option", record: record("modified-abuse-monitoring")},
+		{name: "out of the provider's order", record: record("business-associate-agreement", "zero-data-retention")},
+		{name: "an option listed twice", record: record("zero-data-retention", "zero-data-retention")},
+		{name: "zero data retention with unknown training use", record: unknownTraining},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateReachingOptions("record", test.route, test.record, provider, test.model)
+			err := validateReachingOptions("record", test.record, provider)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
 			}

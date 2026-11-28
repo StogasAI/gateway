@@ -401,7 +401,7 @@ type compiledModel struct {
 	GroupIDs        []string `json:"groupIds"`
 	MaxOutputTokens int      `json:"maxOutputTokens"`
 	// MinimumRetentionDays is the retention that the model's developer requires wherever the
-	// model runs. No account option brings a deployment of the model under it.
+	// model runs. The catalog's build applies it to every record, and readers show it.
 	MinimumRetentionDays *int                `json:"minimumRetentionDays"`
 	Name                 string              `json:"name"`
 	OpenWeights          bool                `json:"openWeights"`
