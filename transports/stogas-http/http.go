@@ -554,6 +554,9 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		}
 		providerDone := request.Done()
 		responseBytes := 0
+		// After a failure on the gateway's side, the rest of the provider's stream is read only
+		// for its usage (ingestTail).
+		ingestOnly := false
 		sendClientError := func(bifrostErr *schemas.BifrostError) {
 			bifrostErr = providerResponseMemoryError(memory, state, bifrostErr)
 			if !clientConnected {
@@ -609,6 +612,15 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			clientConnected = false
 			clientClosed, deadlineDone, keepaliveC = nil, nil, nil
 			finishDelivery()
+		}
+		// ingestTail ends delivery and the export after a failure on the gateway's side, which
+		// the client has been told of. Stopping the provider now would lose the usage that most
+		// providers report only at the end of the stream, so the stream goes on for that usage
+		// alone, unless stopping the call bills what it produced (stogas.State.RunningUsage).
+		ingestTail := func() bool {
+			ingestOnly = true
+			stopDelivery()
+			return false
 		}
 		finishClientTimeout := func() {
 			wait.stop()
@@ -688,6 +700,9 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// deliver sends the events of one provider chunk and reports whether the stream has
 		// ended. terminal marks the chunk that ends the provider's stream.
 		deliver := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk, terminal bool) bool {
+			if ingestOnly {
+				return false
+			}
 			events := clientStreamEvents(state, chunks, includeChatUsage)
 			delivered := false
 			for index, event := range events {
@@ -697,7 +712,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					if changed, err = reply.Event(event.responses, encoded); err != nil {
 						clear(encoded)
 						failStream(replyRedactionFailure(err))
-						return true
+						return ingestTail()
 					}
 					encoded = changed
 				}
@@ -710,7 +725,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				if err != nil {
 					failStream(responseEncodingFailure())
-					return true
+					return ingestTail()
 				}
 				if event.exportOnly {
 					clear(encoded)
@@ -724,12 +739,12 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					state.MarkProviderCompleted()
 					state.BifrostError = bifrostErr
 					sendStreamError(bifrostErr)
-					return true
+					return ingestTail()
 				}
 				if !responseMemory.grow(len(frame)) {
 					clear(frame)
 					failStream(streamMemoryCapacityError())
-					return true
+					return ingestTail()
 				}
 				responseBytes += len(frame)
 				if terminal && index == len(events)-1 && !sendDone && streamProof != nil {
@@ -750,7 +765,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					if deliveryCapacityExceeded {
 						clear(frame)
 						failStream(streamMemoryCapacityError())
-						return true
+						return ingestTail()
 					}
 					if wait.timedOut() {
 						finishClientTimeout()
@@ -810,7 +825,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 			if err := reply.Stream(all, ended); err != nil {
 				failStream(replyRedactionFailure(err))
-				return true
+				return ingestTail()
 			}
 			flushed := held
 			held = nil
@@ -895,7 +910,10 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			case next, ok := <-stream:
 				if !ok {
 					if !providerStopped {
-						if reply == nil || !flushHeld(false, true) {
+						if !ingestOnly && reply != nil {
+							flushHeld(false, true)
+						}
+						if !ingestOnly {
 							finishSuccess(nil)
 						}
 						return
@@ -931,6 +949,12 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 			}
 			terminal := stogas.ProviderStreamTerminal(state)
+			if ingestOnly {
+				if terminal || chunk.BifrostError != nil {
+					return
+				}
+				continue
+			}
 
 			if chunk.BifrostError != nil {
 				state.MarkProviderCompleted()
@@ -963,7 +987,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			// redaction has every chunk that it reads together (stogas.ReplyRedaction.Holds).
 			if failure := holdChunk(chunk, chunks); failure != nil {
 				failStream(failure)
-				return
+				ingestTail()
+				continue
 			}
 			if (terminal || !reply.Holds(chunks)) && flushHeld(terminal, terminal) {
 				return

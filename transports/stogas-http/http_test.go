@@ -2855,6 +2855,67 @@ func TestWriteSSEStreamDrainsUpstreamAfterBodyStreamClose(t *testing.T) {
 	}
 }
 
+// A failure on the gateway's side ends the client's stream at once, and the provider's stream goes
+// on until its final usage bills what the provider produced.
+func TestWriteSSEStreamReadsUsageAfterTheGatewayFailsTheStream(t *testing.T) {
+	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	lease, ok := admission.acquire(0)
+	if !ok {
+		t.Fatal("admit")
+	}
+	server := &Server{memory: admission}
+	ctx := newTestRequest(t)
+	ctx.memory = lease
+	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithCancel(t.Context())
+	defer bifrostCancel()
+	stream := make(chan *schemas.BifrostStreamChunk)
+	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now()}
+	cancelled := make(chan struct{})
+	var once sync.Once
+	reader := startTestStream(server, ctx, bifrostCtx, state, stream, func() {
+		once.Do(func() { close(cancelled) })
+	}, func() { lease.release() })
+
+	// A frame larger than the request's memory fails delivery.
+	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl_large", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
+		Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+			Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(strings.Repeat("a", 1<<20))},
+		}}},
+	}}
+	if body := readResponseBodyStream(t, reader); strings.Contains(body, "aaaa") {
+		t.Fatal("the frame that failed delivery reached the client")
+	}
+	select {
+	case <-cancelled:
+		t.Fatal("a failed delivery must not stop the provider before its final usage")
+	default:
+	}
+
+	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl_finish", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
+		Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+			Delta: &schemas.ChatStreamResponseChoiceDelta{},
+		}}},
+	}}
+	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl_final_usage", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
+		Usage: &schemas.BifrostLLMUsage{PromptTokens: 17, CompletionTokens: 23, TotalTokens: 40},
+	}}
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("expected the provider call to end once its usage arrived")
+	}
+	signals, ok := state.Signals.(*stogas.StandardSignals)
+	if !ok || signals.PromptTokens() != 17 || signals.CompletionTokens() != 23 {
+		t.Fatalf("expected the final usage after the failed delivery, got %#v", state.Signals)
+	}
+	if state.ResponseError() == nil {
+		t.Fatal("the request must keep the failure that ended its delivery")
+	}
+}
+
 func TestWriteSSEStreamDrainsUpstreamAfterBlockedSendClose(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
