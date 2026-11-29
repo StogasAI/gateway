@@ -13,6 +13,10 @@ rebuild:
   tags: [saas-linux-medium-amd64]
   # The ID token expires with the job's timeout, so cosign can still sign after the build.
   timeout: 3h
+  # GitLab repeats a job that its own runner or service failed, never one whose script failed.
+  retry:
+    max: 2
+    when: [runner_system_failure, scheduler_failure, api_failure, data_integrity_failure]
   id_tokens:
     SIGSTORE_ID_TOKEN:
       aud: sigstore
