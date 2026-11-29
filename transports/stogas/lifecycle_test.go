@@ -3851,6 +3851,14 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
 		t.Fatalf("hold must cover the search content that the model bills as input: hold=%s final=%s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
 	}
+	// A request that OpenAI refused reports no usage and searched nothing.
+	state.Signals = nil
+	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
+	}
+	if state.UpstreamCostUSD != billing.ZeroChargeUSD {
+		t.Fatalf("a refused search request cost %s, want nothing", state.UpstreamCostUSD)
+	}
 }
 
 func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {

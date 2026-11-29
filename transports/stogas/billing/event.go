@@ -139,7 +139,6 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	if err != nil {
 		return RequestEvent{}, err
 	}
-	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
 	cacheReadSavingsUSD, err := requestOptionalUSD(
 		input.CacheReadSavingsUSD,
 		"cache read savings",
@@ -156,10 +155,12 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	}
 	providerAttempts := requestProviderAttempts(input, startedAt, totalTimeMS)
 	if len(providerAttempts) == 0 {
-		// A request that reached no provider has no usage. Settlement rejects
-		// meters without an attempt, including request-side counts.
+		// A request that reached no provider used nothing. Settlement rejects a
+		// cost or meters without an attempt, including request-side counts.
 		pricing = EventMeters{}
+		upstreamCostUSD = new(money.USD)
 	}
+	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
 	return RequestEvent{
 		SchemaVersion:    RequestLogSchemaVersion,
 		PolicyVersions:   input.PolicyVersions,

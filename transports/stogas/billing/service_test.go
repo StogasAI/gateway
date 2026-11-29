@@ -329,6 +329,7 @@ func TestNewRequestEventKeepsCacheEconomicsIndependentFromCustomerBilling(t *tes
 				UpstreamCostUSD:     "101",
 				Authorization:       tc.authorization,
 				CacheReadSavingsUSD: &upstreamSavings,
+				ProviderAttempts:    []ProviderAttemptInput{{Provider: "openai"}},
 			})
 			if event.Usage.BilledCostUSD != tc.wantBilledCost ||
 				event.Usage.CacheReadSavingsUSD == nil || *event.Usage.CacheReadSavingsUSD != "90" {
@@ -364,14 +365,15 @@ func TestNewRequestEventUsesProviderClockAndClampsItToTotal(t *testing.T) {
 	}
 
 	event = mustNewRequestEvent(t, EventInput{
-		Authorization: &Authorization{RequestID: "request-2"},
-		Meters:        EventMeters{"input_text_bytes": {Quantity: "12"}},
-		StartedAt:     startedAt,
+		Authorization:   &Authorization{RequestID: "request-2"},
+		Meters:          EventMeters{"input_text_bytes": {Quantity: "12"}},
+		UpstreamCostUSD: "2",
+		StartedAt:       startedAt,
 	})
 	if len(event.ProviderAttempts) != 0 {
 		t.Fatalf("a request that never started a provider has attempts: %#v", event.ProviderAttempts)
 	}
-	if len(event.Usage.Meters) != 0 {
+	if len(event.Usage.Meters) != 0 || event.Usage.UpstreamCostUSD != "0" || event.Usage.BilledCostUSD != "0" {
 		t.Fatalf("a request that never started a provider has usage: %#v", event.Usage)
 	}
 

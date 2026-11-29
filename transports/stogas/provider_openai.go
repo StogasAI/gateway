@@ -466,7 +466,12 @@ func (OpenAIAdapter) CalculateUpstreamCost(state *State) error {
 	if state == nil {
 		return nil
 	}
-	upstreamCostUSD, err := calculateBaseUpstreamCost(state, openAIFinalMeters(openAIAdapterContextForState(state)))
+	var meters []billing.MeterEstimate
+	if req := openAIAdapterContextForState(state); req.Route != openAIAdapterRouteChat || hasMeasuredUsage(state.Signals) {
+		// A search model searches only in a request that OpenAI ran, which reports usage.
+		meters = openAIFinalMeters(req)
+	}
+	upstreamCostUSD, err := calculateBaseUpstreamCost(state, meters)
 	if err != nil {
 		return err
 	}
