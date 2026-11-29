@@ -1,6 +1,7 @@
 routes:
   providerId: openai
-  interfaces: [chat_completions]
+  interface: chat_completions
+  acceptedInterfaces: [chat_completions]
   inputModalities: [text, image, audio]
   capabilities:
     streaming: true

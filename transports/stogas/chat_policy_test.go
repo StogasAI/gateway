@@ -2054,7 +2054,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 		} `json:"upstream"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"interfaces"`
+		Interfaces []string `json:"acceptedInterfaces"`
 		ProviderID string   `json:"providerId"`
 	}
 	type wirePayload struct {
@@ -2405,7 +2405,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 		Routes map[string]json.RawMessage `json:"routes"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"interfaces"`
+		Interfaces []string `json:"acceptedInterfaces"`
 		ProviderID string   `json:"providerId"`
 	}
 

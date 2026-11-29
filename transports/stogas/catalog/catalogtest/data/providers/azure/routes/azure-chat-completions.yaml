@@ -1,7 +1,7 @@
 routes:
   providerId: azure
-  interfaces: [chat_completions, responses]
-  convertedInterfaces: [responses]
+  interface: chat_completions
+  acceptedInterfaces: [chat_completions, responses]
   inputModalities: [text, image, audio]
   capabilities:
     streaming: true

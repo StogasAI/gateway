@@ -1940,8 +1940,9 @@ func TestSnapshotValidationRejectsRoutesWithoutCompiledTransportContracts(t *tes
 	graph := whole["graph"].(map[string]any)
 	routes := graph["routes"].(map[string]any)
 	routes["openai-uncompiled"] = map[string]any{
-		"interfaces": []any{"responses"},
-		"providerId": "openai",
+		"interface":          "responses",
+		"acceptedInterfaces": []any{"responses"},
+		"providerId":         "openai",
 	}
 	broken, err := json.Marshal(whole)
 	if err != nil {
@@ -1976,12 +1977,11 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 	route := listed.graph.Routes["chutes-chat-completions"]
 	if !routeBridges(route, RouteResponses) || routeSupportsInterface(route, RouteResponses) ||
 		!routeSupportsInterface(route, RouteChat) || routeBridges(route, RouteChat) {
-		t.Fatalf("a route that lists Responses as converted does not translate it: %+v", route.Interfaces)
+		t.Fatalf("a Chat Completions route that accepts Responses does not translate it: %+v", route.AcceptedInterfaces)
 	}
 
 	unlisted, err := load(func(route map[string]any) {
-		route["interfaces"] = []any{"chat_completions"}
-		route["convertedInterfaces"] = []any{}
+		route["acceptedInterfaces"] = []any{"chat_completions"}
 	})
 	if err != nil {
 		t.Fatalf("catalog whose route lists fewer interfaces was refused: %v", err)
@@ -1990,9 +1990,9 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 		t.Fatal("a route serves an interface that its catalog does not list")
 	}
 
-	if _, err := load(func(route map[string]any) { route["convertedInterfaces"] = []any{} }); err == nil ||
-		!strings.Contains(err.Error(), "the gateway translates it") {
-		t.Fatalf("catalog that lists a translated interface as the provider's own was accepted: %v", err)
+	if _, err := load(func(route map[string]any) { route["interface"] = "responses" }); err == nil ||
+		!strings.Contains(err.Error(), "is not a compiled gateway transport contract") {
+		t.Fatalf("catalog that names another API for a route than the gateway calls was accepted: %v", err)
 	}
 }
 

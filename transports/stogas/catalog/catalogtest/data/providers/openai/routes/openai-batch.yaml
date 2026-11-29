@@ -1,7 +1,8 @@
 # A route that Stogas does not serve, which the gateway never reads.
 routes:
   providerId: openai
-  interfaces: [responses]
+  interface: responses
+  acceptedInterfaces: [responses]
   batch: true
   inputModalities: [text, image]
   capabilities:

@@ -34,87 +34,105 @@ const (
 	maxAliasesPerNode = 8
 )
 
-// compiledRouteContracts pins each route that the gateway serves: its provider, the interfaces
-// that the gateway serves on it, and those among them that it serves only through the translation
-// between Chat Completions and Responses (bridge.go). OpenAI's Chat Completions route translates
+// compiledRouteContracts pins each route that the gateway serves: its provider, the provider's API
+// there, the client APIs that the gateway accepts on it, and those among them that it serves only
+// through the translation between Chat Completions and Responses (bridge.go). Core converts the
+// rest to the provider's API. OpenAI's Chat Completions route translates
 // nothing: its only deployment without Responses is the search model, whose searches only Chat
 // Completions' web_search_options prices.
 var compiledRouteContracts = map[string]struct {
 	providerID string
-	interfaces []string
+	api        string
+	accepted   []string
 	translated []string
 }{
 	"anthropic-messages": {
 		providerID: "anthropic",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"azure-anthropic-messages": {
 		providerID: "azure",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"azure-chat-completions": {
 		providerID: "azure",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"azure-responses": {
 		providerID: "azure",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"chat_completions"},
 	},
 	"aws-bedrock-messages": {
 		providerID: "aws",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"aws-bedrock-chat-completions": {
 		providerID: "aws",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"aws-claude-platform-messages": {
 		providerID: "aws",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"chutes-chat-completions": {
 		providerID: "chutes",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"chutes-standard-chat-completions": {
 		providerID: "chutes",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"google-cloud-agent-platform-chat-completions": {
 		providerID: "google-cloud",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"google-cloud-agent-platform-generate-content": {
 		providerID: "google-cloud",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "generate_content",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
 	"google-cloud-agent-platform-messages": {
 		providerID: "google-cloud",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"google-cloud-agent-platform-meta-responses": {
 		providerID: "google-cloud",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"chat_completions"},
 	},
 	"google-cloud-anthropic-managed-messages": {
 		providerID: "google-cloud",
-		interfaces: []string{"chat_completions", "responses", "messages"},
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
 	"openai-chat-completions": {
 		providerID: "openai",
-		interfaces: []string{"chat_completions"},
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions"},
 	},
 	"openai-responses": {
 		providerID: "openai",
-		interfaces: []string{"chat_completions", "responses"},
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"chat_completions"},
 	},
 }
@@ -1003,13 +1021,9 @@ func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRo
 	contract, allowed := compiledRouteContracts[routeID]
 	if !allowed ||
 		route.ProviderID != contract.providerID ||
-		!listsServedInterfaces(route.Interfaces, contract.interfaces) {
+		route.Interface != contract.api ||
+		!listsAcceptedInterfaces(route.AcceptedInterfaces, contract.accepted) {
 		return fmt.Errorf("route %s is not a compiled gateway transport contract", routeID)
-	}
-	for _, name := range contract.translated {
-		if slices.Contains(route.Interfaces, name) && !slices.Contains(route.ConvertedInterfaces, name) {
-			return fmt.Errorf("route %s lists %s as an interface that its provider takes itself, and the gateway translates it", routeID, name)
-		}
 	}
 	if _, ok := graph.Providers[route.ProviderID]; !ok {
 		return fmt.Errorf("route %s references unknown provider %s", routeID, route.ProviderID)
@@ -1120,8 +1134,8 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 }
 
 // validateDeploymentRoutes returns the provider of a deployment whose routes belong to one
-// provider and take different interfaces themselves, so each interface has one route that takes
-// it without the translation.
+// provider and serve different interfaces without the translation, so each interface has one
+// route that takes it so.
 func validateDeploymentRoutes(graph compiledGraph, deploymentID string, deployment *compiledDeployment) (string, error) {
 	providerID := ""
 	interfaces := make(map[string]bool)
@@ -1147,11 +1161,11 @@ func validateDeploymentRoutes(graph compiledGraph, deploymentID string, deployme
 	return providerID, nil
 }
 
-// ownInterfaces returns the interfaces that a route takes itself, without the translation
-// between Chat Completions and Responses.
+// ownInterfaces returns the interfaces that a route accepts without the translation between Chat
+// Completions and Responses.
 func ownInterfaces(routeID string, route compiledRoute) []string {
 	translated := compiledRouteContracts[routeID].translated
-	return slices.DeleteFunc(slices.Clone(route.Interfaces), func(name string) bool {
+	return slices.DeleteFunc(slices.Clone(route.AcceptedInterfaces), func(name string) bool {
 		return slices.Contains(translated, name)
 	})
 }
@@ -1614,7 +1628,7 @@ func validateReasoningConfiguration(deploymentID, providerID, modelAuthorID stri
 		return fmt.Errorf("deployment %s has an invalid fixed reasoning mode", deploymentID)
 	}
 	for routeID := range deployment.Routes {
-		if !slices.Equal(ownInterfaces(routeID, graph.Routes[routeID]), []string{"responses"}) {
+		if graph.Routes[routeID].Interface != "responses" {
 			return fmt.Errorf("deployment %s fixed reasoning mode requires the Responses API", deploymentID)
 		}
 	}
@@ -1686,10 +1700,10 @@ func sameKeys[A, B any](left map[string]A, right map[string]B) bool {
 	return true
 }
 
-// listsServedInterfaces reports whether a route lists only interfaces that the gateway serves on
-// it, each once. A route can list fewer, so that a gateway serves an interface before catalogs list
-// it.
-func listsServedInterfaces(listed, served []string) bool {
+// listsAcceptedInterfaces reports whether a route lists only interfaces that the gateway accepts
+// on it, each once. A route can list fewer, so that a gateway serves an interface before catalogs
+// list it.
+func listsAcceptedInterfaces(listed, served []string) bool {
 	for index, name := range listed {
 		if !slices.Contains(served, name) || slices.Contains(listed[:index], name) {
 			return false

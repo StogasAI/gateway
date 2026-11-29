@@ -67,10 +67,11 @@ type rootSummaries struct {
 // and what links it to the others: a model's author and groups, a route's provider, and a
 // deployment's model and routes. The rest repeat the record.
 type summary struct {
-	Interfaces  shown `json:"interfaces"`
-	Name        shown `json:"name"`
-	ReleaseDate shown `json:"releaseDate"`
-	Succeeds    shown `json:"succeeds"`
+	AcceptedInterfaces shown `json:"acceptedInterfaces"`
+	Interface          shown `json:"interface"`
+	Name               shown `json:"name"`
+	ReleaseDate        shown `json:"releaseDate"`
+	Succeeds           shown `json:"succeeds"`
 
 	Aliases        []string `json:"aliases"`
 	AuthorID       string   `json:"authorId"`

@@ -443,12 +443,12 @@ func TestRoutingPolicyCanRefuseConvertedInterfaces(t *testing.T) {
 			Policy: config,
 		})
 	}
-	converted, err := resolve(`request.interface in route.interfaces`)
+	converted, err := resolve(`request.interface in route.acceptedInterfaces`)
 	if err != nil || !converted.Bridged() {
 		t.Fatalf("a route that lists Responses did not serve it by conversion: %v", err)
 	}
-	if _, err := resolve(`!(request.interface in route.convertedInterfaces)`); !errors.Is(err, ErrModelUnavailable) {
-		t.Fatalf("a policy against converted interfaces reached a route that converts: %v", err)
+	if _, err := resolve(`request.interface == route.interface`); !errors.Is(err, ErrModelUnavailable) {
+		t.Fatalf("a policy that requires the provider's own API reached a route that converts: %v", err)
 	}
 }
 

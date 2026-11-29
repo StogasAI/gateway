@@ -1038,7 +1038,7 @@ var exactFieldTypes = map[string]string{
 	"request.mcpTools": "string_list",
 	"request.model":    "string", "request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp",
-	"route.convertedInterfaces": "string_list", "route.interfaces": "string_list", "route.providerId": "string", "route.id": "string",
+	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.providerId": "string", "route.id": "string",
 }
 
 func init() {

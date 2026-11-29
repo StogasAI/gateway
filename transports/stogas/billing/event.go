@@ -356,7 +356,7 @@ func calculateBilledCostUSD(authorization *Authorization, upstreamCostUSD *money
 	return new(money.USD).MulRatioCeil(upstreamCostUSD, big.NewInt(2), 100)
 }
 
-// RequestShape reads a client request type as the interface that route.interfaces and
+// RequestShape reads a client request type as the interface that route.acceptedInterfaces and
 // policies spell, and whether the body asked for a stream. Only the Chat Completions and
 // Responses paths reach inference, so a type that is not a Chat Completions one is a
 // Responses one.

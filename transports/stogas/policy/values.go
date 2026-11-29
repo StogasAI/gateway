@@ -95,6 +95,8 @@ var (
 		return err == nil
 	}, "a date such as '2027-01-31'", nil}
 	interfaces = oneOf("chat_completions", "responses", "messages")
+	// A provider's API at a route: a client API, or Gemini's own.
+	providerInterfaces = oneOf("chat_completions", "responses", "messages", "generate_content")
 	// A remote MCP server reads as its URL's lowercase host, or as connector: or tunnel: and the
 	// lowercase ID, and each of its tools as the server, a slash and the tool's name, or * for every
 	// tool.
@@ -161,8 +163,8 @@ var fieldDomains = map[string]fieldDomain{
 	"deployment.upstream.serviceTier":   oneOf("standard", "flex", "fast", "ultrafast"),
 	"route.id":                          catalogID,
 	"route.providerId":                  catalogID,
-	"route.interfaces":                  interfaces,
-	"route.convertedInterfaces":         interfaces,
+	"route.interface":                   providerInterfaces,
+	"route.acceptedInterfaces":          interfaces,
 	"provider.id":                       catalogID,
 	"provider.headquarteredCountry":     country,
 	"request.hostedTools":               oneOf("web_search", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation"),

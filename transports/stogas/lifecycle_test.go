@@ -1468,7 +1468,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 		Routes map[string]json.RawMessage `json:"routes"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"interfaces"`
+		Interfaces []string `json:"acceptedInterfaces"`
 		ProviderID string   `json:"providerId"`
 	}
 	deployments := map[string]matrixDeployment{}

@@ -111,8 +111,8 @@
 	"request.storedInput": "boolean",
 	"request.systemMessages": "boolean",
 	"request.time": "timestamp",
-	"route.convertedInterfaces": "string_list",
+	"route.acceptedInterfaces": "string_list",
 	"route.id": "string",
-	"route.interfaces": "string_list",
+	"route.interface": "string",
 	"route.providerId": "string"
 }

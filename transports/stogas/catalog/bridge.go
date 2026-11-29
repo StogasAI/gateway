@@ -59,7 +59,7 @@ func routeBridges(node compiledRoute, route Route) bool {
 // routeServes reports whether a route serves requests on route, itself or through the
 // translation.
 func routeServes(node compiledRoute, route Route) bool {
-	return slices.Contains(node.Interfaces, route.Interface())
+	return slices.Contains(node.AcceptedInterfaces, route.Interface())
 }
 
 // bridges reports whether the deployment serves requests on route only through the translation.

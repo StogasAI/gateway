@@ -78,7 +78,7 @@ type RequestEvent struct {
 	GrantID        *string     `json:"grant_id"`
 	MemberID       string      `json:"member_id"`
 	OrganizationID string      `json:"organization_id"`
-	// Interface is the API that the client called, spelled as route.interfaces and
+	// Interface is the API that the client called, spelled as route.acceptedInterfaces and
 	// policies spell it.
 	Interface string `json:"interface"`
 	// Stream is true when the request body asked for a stream.

@@ -70,7 +70,7 @@ func UsesClaudeWire(provider schemas.ModelProvider, modelID string) bool {
 // Interface is the catalog interface that a route serves, such as chat_completions.
 func (r Route) Interface() string { return strings.ReplaceAll(string(r), "-", "_") }
 
-// RouteForInterface reads an interface as policies and route.interfaces spell it.
+// RouteForInterface reads an interface as policies and route.acceptedInterfaces spell it.
 func RouteForInterface(name string) (Route, bool) {
 	for _, route := range []Route{RouteChat, RouteResponses, RouteMessages} {
 		if route.Interface() == name {
@@ -450,11 +450,11 @@ type compiledRoute struct {
 	ID              string          `json:"-"`
 	DeploymentIDs   []string        `json:"-"`
 	DocumentFormats DocumentFormats `json:"documentFormats"`
-	Interfaces      []string        `json:"interfaces"`
-	// ConvertedInterfaces are those of the interfaces that the provider's API does not take
-	// itself, which readers show. The gateway translates the ones that its contract names.
-	ConvertedInterfaces []string `json:"convertedInterfaces"`
-	ProviderID          string   `json:"providerId"`
+	// Interface is the provider's API at the route, and AcceptedInterfaces are the client APIs
+	// whose requests the gateway takes on it.
+	Interface          string   `json:"interface"`
+	AcceptedInterfaces []string `json:"acceptedInterfaces"`
+	ProviderID         string   `json:"providerId"`
 	// The day that the provider names for shutting the route down, or for its own end.
 	RetirementDate *string `json:"retirementDate"`
 	// The provider bills a stream that the client stops for no more than the usage that the
