@@ -290,6 +290,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	required := requirements(applied)
 	replacements := replacedDefaults(documents, applied, required)
 	notes = append(notes, replacedNotes(entries, documents, applied, required, edit)...)
+	notes = append(notes, combinedNotes(entries, applied, required, edit)...)
 	replaced := map[int][]replacement{}
 	for i, entry := range entries {
 		document := documents[i]
@@ -822,6 +823,47 @@ func replacedNotes(entries []InspectionSource, documents []*SourceDocument, sour
 				note.RuleCount, note.Rules = len(note.Rules), note.Rules[:maxNoteRules]
 			}
 			notes = append(notes, note)
+		}
+	}
+	return notes
+}
+
+// combinedNotes tells the edited policy which other policies require
+// settings that it requires too, in its own settings or a required rule.
+// Requirements combine, so where both apply the stricter value does, and the
+// policy's value alone does not say what a request gets. Limits and orderings
+// are left out, because every limit counts and every criterion orders.
+func combinedNotes(entries []InspectionSource, sources []ScopedSource, required []requirement, edit *InspectionEdit) []InspectionNote {
+	edited := map[int]bool{}
+	var own Permission
+	for i, entry := range entries {
+		if !edit.covers(entry) {
+			continue
+		}
+		edited[i] = true
+		own |= sources[i].Value.settings
+		for _, rule := range sources[i].Value.Rules {
+			if !rule.Default {
+				own |= rule.Value.settings
+			}
+		}
+	}
+	shared := map[int][]string{}
+	for _, r := range required {
+		if edited[r.source] {
+			continue
+		}
+		for _, setting := range replaceableSettings {
+			if setting.kind&own&r.kinds != 0 && !slices.Contains(shared[r.source], setting.name) {
+				shared[r.source] = append(shared[r.source], setting.name)
+			}
+		}
+	}
+	var notes []InspectionNote
+	for i, entry := range entries {
+		if settings := shared[i]; settings != nil {
+			sort.Strings(settings)
+			notes = append(notes, InspectionNote{Kind: "combined", Scope: entry.Scope, ID: entry.ID, Sections: settings})
 		}
 	}
 	return notes

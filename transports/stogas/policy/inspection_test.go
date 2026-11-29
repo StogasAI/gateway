@@ -457,6 +457,40 @@ func TestInspectionShowsWhichPolicySetsEachSortCriterion(t *testing.T) {
 	}
 }
 
+// A requirement of the edited policy combines with every other policy's
+// requirement of the same setting, so the policy hears which ones do. Its
+// defaults, its ordering and the settings that it alone requires need no note.
+func TestInspectionNamesThePoliciesThatRequireTheSameSettings(t *testing.T) {
+	org := `{"routing":{"fallbacks":1},"timeouts":{"totalSeconds":900}}`
+	folder := `{"rules":{"openai":{"when":"provider.id == 'openai'","routing":{"retries":1}}}}`
+	key := `{"routing":{"fallbacks":2,"retries":3,"sort":[{"by":"provider.id"}]},"timeouts":{"outputIdleSeconds":30},"rules":{"prefs":{"mode":"default","timeouts":{"totalSeconds":60}}}}`
+	inspect := func(edit *InspectionEdit) []InspectionNote {
+		t.Helper()
+		inspection, err := InspectSources([]InspectionSource{
+			{Scope: OrganizationScope, Config: json.RawMessage(org)},
+			{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
+			{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
+		}, edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inspection.Notes
+	}
+	want := []InspectionNote{
+		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"timeouts.totalSeconds"}},
+		{Kind: "combined", Scope: OrganizationScope, Sections: []string{"routing.fallbacks"}},
+		{Kind: "combined", Scope: FolderScope, ID: "folder", Sections: []string{"routing.retries"}},
+	}
+	if notes := inspect(&InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)}); !reflect.DeepEqual(notes, want) {
+		t.Fatalf("key notes: %+v", notes)
+	}
+	// The folder's rule shares its setting with the key alone.
+	want = []InspectionNote{{Kind: "combined", Scope: KeyScope, ID: "key", Sections: []string{"routing.retries"}}}
+	if notes := inspect(&InspectionEdit{Scope: FolderScope, ID: "folder", Previous: json.RawMessage(folder)}); !reflect.DeepEqual(notes, want) {
+		t.Fatalf("folder notes: %+v", notes)
+	}
+}
+
 func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	org := `{"plugins":{"textExtraction":{"text":"off"}},"timeouts":{"totalSeconds":900},"rules":{"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`
 	key := `{"routing":{"retries":1},"rules":{"prefs":{"mode":"default","plugins":{"redaction":{"presets":["credit_card_number"]},"textExtraction":{"text":"always"}},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}}}}`
