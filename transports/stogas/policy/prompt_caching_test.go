@@ -21,6 +21,7 @@ func TestPromptCachingRequirementsAndDefaults(t *testing.T) {
 		{"off against a requirement", []string{required("5m"), required("off")}, PromptCaching5m},
 		{"an hour over five minutes", []string{required("1h"), required("5m")}, PromptCaching1h},
 		{"the strongest default", []string{byDefault("5m"), byDefault("1h")}, PromptCaching1h},
+		{"12 hours over an hour", []string{required("1h"), required("12h")}, PromptCaching12h},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}}
@@ -55,7 +56,7 @@ func TestPromptCachingTakesOnlyItsModes(t *testing.T) {
 			t.Errorf("accepted %s", value)
 		}
 	}
-	for _, mode := range []string{PromptCachingOff, PromptCaching5m, PromptCaching1h} {
+	for _, mode := range []string{PromptCachingOff, PromptCaching5m, PromptCaching1h, PromptCaching12h} {
 		if _, err := CompileSource([]byte(`{"plugins":{"promptCaching":"` + mode + `"}}`)); err != nil {
 			t.Errorf("refused %s: %v", mode, err)
 		}

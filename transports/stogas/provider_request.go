@@ -13,6 +13,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // PrepareProviderRequest applies the final provider-owned body policy, runs the
@@ -118,12 +119,19 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if bifrostErr != nil || len(body) == 0 {
 		return invalidRequest("Invalid request for selected provider")
 	}
-	if lifetime := gatewayPromptCache(state); lifetime != "" && usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model) {
-		marked, err := markAnthropicPromptCache(body, lifetime)
+	if lifetime := gatewayPromptCache(state); lifetime != "" {
+		var err error
+		switch {
+		case usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model):
+			body, err = markAnthropicPromptCache(body, lifetime)
+		case lifetime == policy.PromptCaching12h:
+			body, err = setLongPromptCache(body)
+		default:
+			lifetime = ""
+		}
 		if err != nil {
 			return invalidRequest("Invalid request for selected provider")
 		}
-		body = marked
 		settings.PromptCaching = lifetime
 	}
 

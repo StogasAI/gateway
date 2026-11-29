@@ -268,7 +268,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"plugins.textExtraction.office": {"candidate", "the strongest mode: always, then auto, then off"},
 		"plugins.textExtraction.pdf":    {"candidate", "the strongest mode: always, then auto, then off"},
 		"plugins.export":                {"candidate", "union of destinations"},
-		"plugins.promptCaching":         {"candidate", "the strongest mode: 1h, then 5m, then off"},
+		"plugins.promptCaching":         {"candidate", "the strongest mode: 12h, then 1h, then 5m, then off"},
 		"plugins.classification":        {"candidate", "union of classifiers"},
 		"routing.filter":                {"candidate", "every filter must match"},
 		"routing.authors":               {"candidate", "allowed IDs intersect and denied IDs join"},

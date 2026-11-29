@@ -10,6 +10,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func baseHoldEstimate(state *State) (HoldEstimate, error) {
@@ -285,8 +286,8 @@ func highestInputHoldMeter(pricing catalog.Pricing, alternatives ...string) stri
 
 // openAICacheWriteHoldMeters are the meters of the cache writes that a request in OpenAI's format
 // can make, which the hold prices where the deployment does: a breakpoint writes, and the implicit
-// mode writes without one. A write lasts 12 hours where a breakpoint or the request asks for it and
-// the deployment writes that lifetime.
+// mode writes without one. A write lasts 12 hours where a breakpoint, the request or the policy's
+// prompt caching asks for it and the deployment writes that lifetime.
 func openAICacheWriteHoldMeters(state *State) []string {
 	if state == nil ||
 		state.Resolution == nil ||
@@ -295,7 +296,7 @@ func openAICacheWriteHoldMeters(state *State) []string {
 	}
 	raw := state.Resolution.RawBody()
 	breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
-	if err != nil {
+	if err != nil || gatewayPromptCache(state) == policy.PromptCaching12h {
 		return []string{billing.MeterCacheWriteInputTokens, billing.MeterCacheWrite12hInputTokens}
 	}
 	mode, ttl := "implicit", ""

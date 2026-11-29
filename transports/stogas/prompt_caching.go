@@ -10,25 +10,44 @@ import (
 )
 
 // gatewayPromptCache returns the lifetime of the cache entries that the gateway has the pair's
-// provider write, or "" where it adds no cache marks: the client marked something to cache, which
-// then decides alone, or the pair's policy and deployment ask for none.
+// provider write, or "" where it changes nothing: the client set something about caching, in
+// Claude's marks or OpenAI's options and breakpoints, which then decides alone, or the pair's
+// policy and deployment ask for none.
 func gatewayPromptCache(state *State) string {
 	if state == nil || state.Resolution == nil {
 		return ""
 	}
 	resolution := state.Resolution
-	if anthropicRawRequestContainsCacheControl(resolution.Route, resolution.RawBody()) || anthropicToolCacheControlExists(resolution.RawTools()) {
+	lifetime := resolution.PromptCaching()
+	if lifetime == "" {
 		return ""
 	}
-	return resolution.PromptCaching()
+	raw := resolution.RawBody()
+	if anthropicRawRequestContainsCacheControl(resolution.Route, raw) || anthropicToolCacheControlExists(resolution.RawTools()) ||
+		rawJSONValueSet(raw["prompt_cache_options"]) {
+		return ""
+	}
+	if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(resolution.Route, raw)); err != nil || breakpoints.total > 0 {
+		return ""
+	}
+	return lifetime
 }
 
 // promptCacheWriteMeter is the meter of a cache write that lasts the lifetime.
 func promptCacheWriteMeter(lifetime string) string {
-	if lifetime == policy.PromptCaching1h {
+	switch lifetime {
+	case policy.PromptCaching12h:
+		return billing.MeterCacheWrite12hInputTokens
+	case policy.PromptCaching1h:
 		return billing.MeterCacheWrite1hInputTokens
 	}
 	return billing.MeterCacheWrite5mInputTokens
+}
+
+// setLongPromptCache has an OpenAI Responses body that sets nothing about caching write its cache
+// entries for 12 hours. The default implicit mode stays, which caches the end of the prompt.
+func setLongPromptCache(body []byte) ([]byte, error) {
+	return providerutils.SetJSONField(body, "prompt_cache_options", map[string]string{"ttl": promptCacheTTL12h})
 }
 
 // markAnthropicPromptCache has Claude cache a Messages body that marks nothing, in entries that

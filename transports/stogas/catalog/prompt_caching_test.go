@@ -14,6 +14,11 @@ func TestResolvedRequestKeepsPromptCaching(t *testing.T) {
 		{"no setting", "anthropic-claude-opus-4-8", "anthropic", `{}`, ""},
 		{"off", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"off"}}`, ""},
 		{"a deployment that caches on its own", "openai-gpt-5.6-sol", "openai", `{"plugins":{"promptCaching":"5m"}}`, ""},
+		// 12 hours reach the longest lifetime that each deployment writes.
+		{"12 hours where Claude's longest is an hour", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"12h"}}`, "1h"},
+		{"12 hours where the deployment writes them", "openai-gpt-5.6-luna", "openai", `{"plugins":{"promptCaching":"12h"}}`, "12h"},
+		{"an hour where the deployment writes 12", "openai-gpt-5.6-luna", "openai", `{"plugins":{"promptCaching":"1h"}}`, ""},
+		{"12 hours where the deployment prices none", "openai-gpt-5.6-sol", "openai", `{"plugins":{"promptCaching":"12h"}}`, ""},
 		// A rule decides for each candidate, so one provider's deployments can get their own setting.
 		{"a rule for the provider", "anthropic-claude-fable-5-1", "anthropic", `{"rules":{"claude":{"when":"provider.id == 'anthropic'","plugins":{"promptCaching":"1h"}}}}`, "1h"},
 		{"a rule for another provider", "aws-claude-fable-5-1", "aws", `{"rules":{"claude":{"when":"provider.id == 'anthropic'","plugins":{"promptCaching":"1h"}}}}`, ""},
