@@ -325,7 +325,7 @@ func TestChatSummarizedReasoningReplyHoldsTheSummary(t *testing.T) {
 	next := chatBridgeState(t, strings.Replace(summaryRequest, `"content":"Work it out."}]`, `"content":"Work it out."},`+string(sent)+
 		`,{"role":"tool","tool_call_id":"`+*assistant.ToolCalls[0].ID+`","content":"41"}]`, 1)+`}`)
 	input := string(chatBridgeProviderBody(t, next)["input"])
-	if strings.Contains(input, "Calculating") || !strings.Contains(input, `"type":"reasoning","summary":[],"encrypted_content":"gAAAA`) {
+	if strings.Contains(input, "Calculating") || !strings.Contains(input, `"type":"reasoning","encrypted_content":"gAAAA`) || !strings.Contains(input, `{"summary":[],"id":"rs_`) {
 		t.Fatalf("input = %s", input)
 	}
 }
@@ -383,13 +383,13 @@ func TestChatBridgeTakesBackEncryptedReasoning(t *testing.T) {
 	}
 	for _, model := range []string{"openai-gpt-5.6-sol-pro", "azure-gpt-6-astra-pro"} {
 		input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"`+model+`",`+history(boundReasoning("opaque"))+`}`))["input"])
-		if !strings.Contains(input, `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"opaque"}`) {
+		if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"}`) {
 			t.Fatalf("%s input = %s", model, input)
 		}
 	}
 	// OpenAI takes back its reasoning without the ID too, which a client can drop.
 	withoutID := strings.Replace(history(boundReasoning("opaque")), `"id":"rs_1",`, "", 1)
-	if input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro",`+withoutID+`}`))["input"]); !strings.Contains(input, `{"type":"reasoning","summary":[],"encrypted_content":"opaque"}`) {
+	if input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro",`+withoutID+`}`))["input"]); !strings.Contains(input, `{"summary":[],"type":"reasoning","encrypted_content":"opaque"}`) {
 		t.Fatalf("input without the ID = %s", input)
 	}
 	for _, test := range []struct{ name, body, want string }{
@@ -484,7 +484,7 @@ func TestChatBridgeReplyBecomesChatCompletions(t *testing.T) {
 	next := chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."},`+string(message)+`,`+
 		`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"a1 is "},{"type":"text","text":"42"}]}],`+chatBridgeTools+`}`)
 	input := string(chatBridgeProviderBody(t, next)["input"])
-	if !strings.Contains(input, `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"opaque"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},{"arguments":"{\"id\":\"a1\"}","type":"function_call","call_id":"call_1","name":"lookup"},{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}`) {
+	if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},{"arguments":"{\"id\":\"a1\"}","type":"function_call","call_id":"call_1","name":"lookup"},{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}`) {
 		t.Fatalf("input = %s", input)
 	}
 }

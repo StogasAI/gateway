@@ -802,7 +802,7 @@ func TestResponsesReplyRoundTripsThroughChatHistory(t *testing.T) {
 
 	// The Responses to Chat Completions conversion, which serves Chat Completions providers that
 	// take no citations in history, reads back the rest of the message.
-	back := ToChatMessages(message.ToResponsesMessages())
+	back := ToChatMessages(message.ToResponsesMessages(), nil)
 	if len(back) != 1 || *back[0].Content.ContentStr != *message.Content.ContentStr ||
 		!reflect.DeepEqual(back[0].ReasoningDetails, message.ReasoningDetails) || len(back[0].ToolCalls) != len(message.ToolCalls) {
 		t.Fatalf("history = %+v", back)

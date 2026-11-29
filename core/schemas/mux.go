@@ -54,11 +54,12 @@ func (ct *ChatTool) ToResponsesTool() *ResponsesTool {
 		}
 	}
 
-	// Convert custom tools, which Bifrost's chat schema names at the top level
-	if ct.Type == ChatToolTypeCustom && ct.Name != "" {
-		rt.Name = Ptr(ct.Name)
-	}
+	// Convert custom tools
 	if ct.Type == ChatToolTypeCustom && ct.Custom != nil {
+		if ct.Custom.Name != "" {
+			rt.Name = &ct.Custom.Name
+		}
+		rt.Description = ct.Custom.Description
 		if ct.Custom.Format != nil {
 			rt.ResponsesToolCustom = &ResponsesToolCustom{
 				Format: &ResponsesToolCustomFormat{
@@ -91,7 +92,7 @@ func (rt *ResponsesTool) ToChatTool() *ChatTool {
 	}
 
 	// Convert function tools
-	if rt.Type == "function" {
+	if rt.Type == ResponsesToolTypeFunction {
 		ct.Function = &ChatToolFunction{}
 
 		if rt.Name != nil {
@@ -106,12 +107,14 @@ func (rt *ResponsesTool) ToChatTool() *ChatTool {
 		}
 	}
 
-	// Convert custom tools, which Bifrost's chat schema names at the top level
-	if rt.Type == "custom" && rt.Name != nil {
-		ct.Name = *rt.Name
+	// Convert custom tools
+	if rt.Type == ResponsesToolTypeCustom {
+		ct.Custom = &ChatToolCustom{Description: rt.Description}
+		if rt.Name != nil {
+			ct.Custom.Name = *rt.Name
+		}
 	}
-	if rt.Type == "custom" && rt.ResponsesToolCustom != nil {
-		ct.Custom = &ChatToolCustom{}
+	if rt.Type == ResponsesToolTypeCustom && rt.ResponsesToolCustom != nil {
 		if rt.ResponsesToolCustom.Format != nil {
 			ct.Custom.Format = &ChatToolCustomFormat{
 				Type: rt.ResponsesToolCustom.Format.Type,
@@ -332,7 +335,11 @@ func (tc *ResponsesToolChoice) ToChatToolChoice() *ChatToolChoice {
 					Type: tool.Type,
 				}
 				if tool.Name != nil {
-					tools[i].Function = ChatToolChoiceFunction{Name: *tool.Name}
+					if tool.Type == string(ChatToolChoiceTypeCustom) {
+						tools[i].Custom = &ChatToolChoiceCustom{Name: *tool.Name}
+					} else {
+						tools[i].Function = ChatToolChoiceFunction{Name: *tool.Name}
+					}
 				}
 			}
 			// Copy the mode if present, otherwise default to "auto"
@@ -362,6 +369,7 @@ func (cu *BifrostLLMUsage) ToResponsesResponseUsage() *ResponsesResponseUsage {
 	}
 
 	usage := &ResponsesResponseUsage{
+		Estimation:     cu.Estimation,
 		InputTokens:    cu.PromptTokens,
 		OutputTokens:   cu.CompletionTokens,
 		TotalTokens:    cu.TotalTokens,
@@ -413,6 +421,7 @@ func (ru *ResponsesResponseUsage) ToBifrostLLMUsage() *BifrostLLMUsage {
 	}
 
 	usage := &BifrostLLMUsage{
+		Estimation:       ru.Estimation,
 		PromptTokens:     ru.InputTokens,
 		CompletionTokens: ru.OutputTokens,
 		TotalTokens:      ru.TotalTokens,
@@ -599,7 +608,7 @@ func chatFinishReasonFromResponses(status *string, incompleteDetails *ResponsesR
 
 	if status != nil && *status == ResponsesResponseStatusCompleted {
 		for _, item := range output {
-			if item.Type != nil && *item.Type == ResponsesMessageTypeFunctionCall {
+			if item.Type != nil && (*item.Type == ResponsesMessageTypeFunctionCall || *item.Type == ResponsesMessageTypeCustomToolCall) {
 				return Ptr(string(BifrostFinishReasonToolCalls))
 			}
 		}

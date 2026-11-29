@@ -500,15 +500,17 @@ type OpenAIMessage struct {
 // stream-only index from assistant tool-call history.
 func (m OpenAIMessage) MarshalJSON() ([]byte, error) {
 	type wireMessage struct {
-		Name           *string                                  `json:"name,omitempty"`
-		Role           schemas.ChatMessageRole                  `json:"role,omitempty"`
-		Content        *schemas.ChatMessageContent              `json:"content,omitempty"`
-		ToolCallID     *string                                  `json:"tool_call_id,omitempty"`
-		Refusal        *string                                  `json:"refusal,omitempty"`
-		Reasoning      *string                                  `json:"reasoning_content,omitempty"`
-		ReasoningAlias *string                                  `json:"reasoning,omitempty"`
-		Annotations    []schemas.ChatAssistantMessageAnnotation `json:"annotations,omitempty"`
-		ToolCalls      []openAIChatAssistantToolCall            `json:"tool_calls,omitempty"`
+		Name           *string                     `json:"name,omitempty"`
+		Role           schemas.ChatMessageRole     `json:"role,omitempty"`
+		Content        *schemas.ChatMessageContent `json:"content,omitempty"`
+		ToolCallID     *string                     `json:"tool_call_id,omitempty"`
+		Refusal        *string                     `json:"refusal,omitempty"`
+		Reasoning      *string                     `json:"reasoning_content,omitempty"`
+		ReasoningAlias *string                     `json:"reasoning,omitempty"`
+		// Set only for OpenRouter, by ToOpenAIChatRequest.
+		ReasoningDetails []schemas.ChatReasoningDetails           `json:"reasoning_details,omitempty"`
+		Annotations      []schemas.ChatAssistantMessageAnnotation `json:"annotations,omitempty"`
+		ToolCalls        []openAIChatAssistantToolCall            `json:"tool_calls,omitempty"`
 	}
 	wire := wireMessage{Name: m.Name, Role: m.Role, Content: m.Content}
 	if m.ChatToolMessage != nil {
@@ -518,16 +520,22 @@ func (m OpenAIMessage) MarshalJSON() ([]byte, error) {
 		wire.Refusal = m.OpenAIChatAssistantMessage.Refusal
 		wire.Reasoning = m.OpenAIChatAssistantMessage.Reasoning
 		wire.ReasoningAlias = m.OpenAIChatAssistantMessage.ReasoningAlias
+		wire.ReasoningDetails = m.OpenAIChatAssistantMessage.ReasoningDetails
 		wire.Annotations = m.OpenAIChatAssistantMessage.Annotations
 		wire.ToolCalls = make([]openAIChatAssistantToolCall, 0, len(m.OpenAIChatAssistantMessage.ToolCalls))
 		for _, call := range m.OpenAIChatAssistantMessage.ToolCalls {
-			wire.ToolCalls = append(wire.ToolCalls, openAIChatAssistantToolCall{
+			wireCall := openAIChatAssistantToolCall{
 				Type:         call.Type,
 				ID:           call.ID,
-				Function:     call.Function,
+				Custom:       call.Custom,
 				ExtraContent: json.RawMessage(call.ExtraContent),
 				CacheControl: call.CacheControl,
-			})
+			}
+			// A custom call carries no function object.
+			if call.Custom == nil {
+				wireCall.Function = &call.Function
+			}
+			wire.ToolCalls = append(wire.ToolCalls, wireCall)
 		}
 	}
 	return sonic.Marshal(wire)
@@ -541,10 +549,10 @@ type OpenAIChatAssistantMessage struct {
 	// ReasoningAlias and ReasoningDetails capture the other two spellings callers use to
 	// replay assistant reasoning: OpenRouter-style "reasoning" and "reasoning_details".
 	//
-	// These are inbound-only. ConvertBifrostMessagesToOpenAIMessages is the sole
-	// construction site on the outbound path and never populates them, so they stay nil
-	// there and omitempty keeps them off the wire for every provider. Read them via
-	// ConvertOpenAIMessagesToBifrostMessages, which folds them into the Bifrost schema.
+	// ConvertBifrostMessagesToOpenAIMessages never populates them, so omitempty keeps them
+	// off the wire; the one exception is ToOpenAIChatRequest setting signed or encrypted
+	// ReasoningDetails for OpenRouter, which replays them upstream. Read them via ConvertOpenAIMessagesToBifrostMessages,
+	// which folds them into the Bifrost schema.
 	ReasoningAlias   *string                        `json:"reasoning,omitempty"`
 	ReasoningDetails []schemas.ChatReasoningDetails `json:"reasoning_details,omitempty"`
 
@@ -553,11 +561,12 @@ type OpenAIChatAssistantMessage struct {
 }
 
 type openAIChatAssistantToolCall struct {
-	Type         *string                                      `json:"type,omitempty"`
-	ID           *string                                      `json:"id,omitempty"`
-	Function     schemas.ChatAssistantMessageToolCallFunction `json:"function"`
-	ExtraContent json.RawMessage                              `json:"extra_content,omitempty"`
-	CacheControl *schemas.CacheControl                        `json:"cache_control,omitempty"`
+	Type         *string                                       `json:"type,omitempty"`
+	ID           *string                                       `json:"id,omitempty"`
+	Function     *schemas.ChatAssistantMessageToolCallFunction `json:"function,omitempty"`
+	Custom       *schemas.ChatAssistantMessageToolCallCustom   `json:"custom,omitempty"`
+	ExtraContent json.RawMessage                               `json:"extra_content,omitempty"`
+	CacheControl *schemas.CacheControl                         `json:"cache_control,omitempty"`
 }
 
 // MarshalJSON implements custom JSON marshalling for OpenAIChatRequest.
@@ -1833,6 +1842,37 @@ func (r *OpenAIImageEditRequest) GetExtraParams() map[string]interface{} {
 func (r *OpenAIImageEditRequest) SetExtraParams(params map[string]interface{}) {
 	r.ExtraParams = params
 	r.ImageEditParameters.ExtraParams = params
+}
+
+// OpenAIImageReference is one image or mask in the application/json form of /v1/images/edits.
+type OpenAIImageReference struct {
+	ImageURL string `json:"image_url,omitempty"` // http(s) URL or base64 data URL
+	FileID   string `json:"file_id,omitempty"`
+}
+
+// OpenAIImageEditJSONRequest is the application/json body of /v1/images/edits, the only form that takes image URLs.
+type OpenAIImageEditJSONRequest struct {
+	Model             string                 `json:"model"`
+	Prompt            string                 `json:"prompt"`
+	Images            []OpenAIImageReference `json:"images"`
+	Mask              *OpenAIImageReference  `json:"mask,omitempty"`
+	Stream            *bool                  `json:"stream,omitempty"`
+	N                 *int                   `json:"n,omitempty"`
+	Size              *string                `json:"size,omitempty"`
+	ResponseFormat    *string                `json:"response_format,omitempty"`
+	Quality           *string                `json:"quality,omitempty"`
+	Background        *string                `json:"background,omitempty"`
+	InputFidelity     *string                `json:"input_fidelity,omitempty"`
+	PartialImages     *int                   `json:"partial_images,omitempty"`
+	OutputFormat      *string                `json:"output_format,omitempty"`
+	OutputCompression *int                   `json:"output_compression,omitempty"`
+	User              *string                `json:"user,omitempty"`
+	Fallbacks         []string               `json:"fallbacks,omitempty"`
+	ExtraParams       map[string]interface{} `json:"-"`
+}
+
+func (r *OpenAIImageEditJSONRequest) GetExtraParams() map[string]interface{} {
+	return r.ExtraParams
 }
 
 // OpenAIImageVariationRequest is the struct for Image Variation requests in OpenAI format.

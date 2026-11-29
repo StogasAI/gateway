@@ -33,6 +33,7 @@ var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Bedrock,
 	schemas.BedrockMantle,
 	schemas.SageMaker,
+	schemas.Baseten,
 	schemas.BytePlus,
 	schemas.Cerebras,
 	schemas.Cohere,
@@ -42,6 +43,7 @@ var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Gemini,
 	schemas.Groq,
 	schemas.HuggingFace,
+	schemas.Kimchi,
 	schemas.MiniMax,
 	schemas.Mistral,
 	schemas.Nebius,
@@ -50,6 +52,7 @@ var dynamicallyConfigurableProviders = []schemas.ModelProvider{
 	schemas.Parasail,
 	schemas.Perplexity,
 	schemas.Sarvam,
+	schemas.Soniox,
 	schemas.Vertex,
 	schemas.Wafer,
 	schemas.XAI,
@@ -460,11 +463,14 @@ func clearCtxForFallback(ctx *schemas.BifrostContext) {
 	ctx.ClearValue(schemas.BifrostContextKeyConnectionClosed)
 	ctx.ClearValue(schemas.BifrostContextKeyStreamBodyExhausted)
 	ctx.ClearValue(schemas.BifrostContextKeyStreamParkedAfterFinish)
+	ctx.ClearValue(schemas.BifrostContextKeyStreamProviderJob)
 	ctx.ClearValue(schemas.BifrostContextKeyStreamAttemptAbort)
 	ctx.ClearValue(schemas.BifrostContextKeySupportsAssistantPrefill)
 	ctx.ClearValue(schemas.BifrostContextKeyPreparedRequestBody)
 	ctx.ClearValue(schemas.BifrostContextKeyRequestModelInfo)
 	ctx.ClearValue(schemas.BifrostContextKeyDisableStore)
+	// A fallback model decides its own structured-output path.
+	ctx.ClearValue(schemas.BifrostContextKeyStructuredOutputGrammarRetry)
 	// Provider response headers belong to the provider that produced them.
 	// If a fallback attempt fails pre-flight (no HTTP request issued), the
 	// previous provider's headers would otherwise survive on the context and
@@ -569,11 +575,20 @@ func ClearContextForInternalRequest(ctx *schemas.BifrostContext) {
 	ctx.ClearValue(schemas.BifrostContextKeySendBackRawRequest)
 	ctx.ClearValue(schemas.BifrostContextKeySendBackRawResponse)
 	ctx.ClearValue(schemas.BifrostContextKeyPassthroughOverridesPresent)
+	// No plugin settles an internal request's runs.
+	ctx.ClearValue(schemas.BifrostContextKeyJobAccounting)
+	ctx.ClearValue(schemas.BifrostContextKeyStreamProviderJob)
 	ctx.ClearValue(schemas.BifrostContextKeyLargePayloadMode)
 	ctx.ClearValue(schemas.BifrostContextKeyLargeResponseMode)
 	ctx.ClearValue(schemas.BifrostContextKeyExtraHeaders)
 	ctx.ClearValue(schemas.BifrostContextKeyPassthroughHeaders)
 	ctx.ClearValue(schemas.BifrostContextKeyURLPath)
+	// The GenAI Interactions route's decisions about the caller's own request.
+	ctx.ClearValue(schemas.BifrostContextKeyGenAITranslationRefusal)
+	ctx.ClearValue(genAIPassthroughSuspendedKey)
+	ctx.ClearValue(schemas.BifrostContextKeyInteractionsAPI)
+	ctx.ClearValue(schemas.BifrostContextKeyInteractionsLocation)
+	ctx.ClearValue(schemas.BifrostContextKeyInteractionsProject)
 }
 
 // PrepareContextForInternalRequest marks ctx as an internal sub-request issued
@@ -872,7 +887,7 @@ func ValidateExternalURL(urlStr string, allowPrivateNetwork bool) error {
 			return fmt.Errorf("link-local IP addresses are not allowed")
 		}
 		if !allowPrivateNetwork && network.IsPrivateIP(ip) {
-			return fmt.Errorf("private IP addresses are not allowed")
+			return fmt.Errorf("private IP addresses are not allowed: set network_config.allow_private_network to true to use a private endpoint")
 		}
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	gatewaybilling "github.com/maximhq/bifrost/transports/stogas/billing"
@@ -297,6 +298,16 @@ var modelCapabilities = schemas.ModelCapabilities{
 	SupportsAssistantPrefill:     schemas.Ptr(true),
 }
 
+// laterSystemCapabilities also keeps a system message in place after the conversation starts, for
+// the Claude models that take one (keepsLaterSystemMessages). Core's own list gives AWS, Google
+// Cloud and Azure fewer of those models than Anthropic documents, and turns the message into user
+// text on the others.
+var laterSystemCapabilities = func() schemas.ModelCapabilities {
+	capabilities := modelCapabilities
+	capabilities.SupportsNativeMidConversationSystem = schemas.Ptr(true)
+	return capabilities
+}()
+
 // resolveModelCapabilities also tells core that Meta's models reason, at their efforts. Core
 // judges a model on OpenAI's format by OpenAI's model names, so it would take them for models that
 // do not reason, leave their encrypted reasoning out of the next turn and move their efforts to
@@ -310,6 +321,9 @@ func resolveModelCapabilities(provider schemas.ModelProvider, model string) *sch
 			capabilities.ReasoningEffortLevels = efforts
 			return &capabilities
 		}
+	}
+	if anthropicprovider.DefaultSupportsMidConversationSystem(schemas.Anthropic, model) {
+		return &laterSystemCapabilities
 	}
 	return &modelCapabilities
 }

@@ -329,7 +329,7 @@ func TestBridgedReplyBecomesResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"id":"rs_chatcmpl-bridge_0","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Need the tool."}],"summary":[]},` +
+	want := `[{"summary":[],"id":"rs_chatcmpl-bridge_0","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Need the tool."}]},` +
 		`{"id":"msg_chatcmpl-bridge_1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},` +
 		`{"arguments":"{\"id\":\"a1\"}","id":"fc_chatcmpl-bridge_2","type":"function_call","status":"completed","call_id":"call_1","name":"lookup"}]`
 	if string(output) != want {
@@ -493,7 +493,7 @@ func TestBridgedStreamBecomesResponsesEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantOutput := `[{"id":"rs_chatcmpl-stream_0","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Need the tool."}],"summary":[]},` +
+	wantOutput := `[{"summary":[],"id":"rs_chatcmpl-stream_0","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Need the tool."}]},` +
 		`{"id":"msg_chatcmpl-stream_1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},` +
 		`{"arguments":"{\"id\":\"a1\"}","id":"fc_chatcmpl-stream_2","type":"function_call","status":"completed","call_id":"call_1","name":"lookup"},` +
 		`{"arguments":"{\"id\":\"b2\"}","id":"fc_chatcmpl-stream_3","type":"function_call","status":"completed","call_id":"call_2","name":"lookup"}]`

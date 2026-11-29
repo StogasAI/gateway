@@ -16,9 +16,9 @@ import (
 // request that Chat Completions cannot represent, so that a caller can refuse the request instead
 // of losing that part.
 
-// responsesIncludeLogProbs is the include value that asks for the log probabilities of output
+// ResponsesIncludeOutputTextLogProbs is the include value that asks for the log probabilities of output
 // text, which Chat Completions returns as logprobs.
-const responsesIncludeLogProbs = "message.output_text.logprobs"
+const ResponsesIncludeOutputTextLogProbs = "message.output_text.logprobs"
 
 // responsesIncludeEncryptedReasoning is the include value that asks for reasoning in a form that
 // the client can send back. Chat Completions gives reasoning as text, which the reply carries
@@ -84,7 +84,7 @@ func responsesParamsChatGap(p *ResponsesParameters) *ConversionGap {
 		return &ConversionGap{"truncation", "automatic truncation"}
 	}
 	for i, value := range p.Include {
-		if value != responsesIncludeLogProbs && value != responsesIncludeEncryptedReasoning {
+		if value != ResponsesIncludeOutputTextLogProbs && value != responsesIncludeEncryptedReasoning {
 			return &ConversionGap{"include[" + strconv.Itoa(i) + "]", "the " + value + " output"}
 		}
 	}
@@ -268,7 +268,7 @@ func (brr *BifrostResponsesRequest) ToChatRequest() *BifrostChatRequest {
 		Provider:  brr.Provider,
 		Model:     brr.Model,
 		Fallbacks: brr.Fallbacks,
-		Input:     ToChatMessages(brr.Input),
+		Input:     ToChatMessages(brr.Input, nil),
 		Params:    brr.Params.toChatParameters(),
 	}
 	// Only OpenAI's Chat Completions know developer messages, and they treat system messages alike.
@@ -312,7 +312,7 @@ func (p *ResponsesParameters) toChatParameters() *ChatParameters {
 	}
 	// Responses returns log probabilities only when include asks for them, and top_logprobs then
 	// says how many alternatives each token lists.
-	if slices.Contains(p.Include, responsesIncludeLogProbs) {
+	if slices.Contains(p.Include, ResponsesIncludeOutputTextLogProbs) {
 		params.LogProbs = Ptr(true)
 		params.TopLogProbs = p.TopLogProbs
 	}
@@ -402,13 +402,20 @@ func chatToolChoice(choice *ResponsesToolChoice, params *ChatParameters) *ChatTo
 // a Chat Completions reply holds its reasoning, text, refusal and tool calls in one message: the
 // reasoning, the text and the refusal of the turn's items each join in order, and the calls keep
 // their order. Item IDs, statuses, phases, annotations and log probabilities describe an earlier reply
-// and stay out, as does each part that ChatCompletionsGap reports.
-func ToChatMessages(rms []ResponsesMessage) []ChatMessage {
+// and stay out, as does each part that ChatCompletionsGap reports. sources, when set, receives for
+// each message the index of the item that it came from, or -1 for an assistant turn.
+func ToChatMessages(rms []ResponsesMessage, sources *[]int) []ChatMessage {
 	messages := make([]ChatMessage, 0, len(rms))
+	add := func(message ChatMessage, source int) {
+		messages = append(messages, message)
+		if sources != nil {
+			*sources = append(*sources, source)
+		}
+	}
 	var turn *chatTurn
 	end := func() {
 		if turn != nil {
-			messages = append(messages, turn.message())
+			add(turn.message(), -1)
 			turn = nil
 		}
 	}
@@ -428,7 +435,7 @@ func ToChatMessages(rms []ResponsesMessage) []ChatMessage {
 			}
 			end()
 			if message, ok := chatInputMessage(item); ok {
-				messages = append(messages, message)
+				add(message, i)
 			}
 		case ResponsesMessageTypeRefusal:
 			join().addContent(item.Content, true)
@@ -440,7 +447,7 @@ func ToChatMessages(rms []ResponsesMessage) []ChatMessage {
 			}
 		case ResponsesMessageTypeFunctionCallOutput:
 			end()
-			messages = append(messages, chatToolMessage(item))
+			add(chatToolMessage(item), i)
 		}
 	}
 	end()

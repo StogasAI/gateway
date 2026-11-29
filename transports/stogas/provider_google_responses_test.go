@@ -507,7 +507,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 			t.Fatalf("Google returned a call to the namespace's function as %v", calls)
 		}
 		reply := flat.responsesReply(t)
-		providerutils.RestoreResponsesNamespaceToolCalls(request.NamespaceToolAliases, &schemas.BifrostResponse{ResponsesResponse: reply})
+		providerutils.RestoreResponsesToolCalls(request, reply)
 		var restored *schemas.ResponsesToolMessage
 		for _, item := range reply.Output {
 			if item.ResponsesToolMessage != nil && item.ResponsesToolMessage.Name != nil {

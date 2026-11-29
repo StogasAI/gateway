@@ -90,7 +90,7 @@ func chatParamsResponsesGap(p *ChatParameters) *ConversionGap {
 			return &ConversionGap{"response_format.json_schema", "a JSON schema format without its json_schema object"}
 		}
 	}
-	// Chat Completions tool calls name only functions.
+	// Only function tools and their calls are converted.
 	for i := range p.Tools {
 		if tool := &p.Tools[i]; tool.Type != ChatToolTypeFunction {
 			return &ConversionGap{"tools[" + strconv.Itoa(i) + "].type", string(tool.Type) + " tools"}
@@ -161,6 +161,8 @@ func chatAssistantResponsesGap(message *ChatMessage, path string) *ConversionGap
 		switch {
 		case call.Type != nil && *call.Type != string(ChatToolTypeFunction):
 			return &ConversionGap{callPath + ".type", *call.Type + " tool calls"}
+		case call.Custom != nil:
+			return &ConversionGap{callPath + ".custom", "custom tool calls"}
 		case len(call.ExtraContent) > 0:
 			return &ConversionGap{callPath + ".extra_content", "extra content on tool calls"}
 		}
@@ -242,7 +244,7 @@ func (p *ChatParameters) toResponsesParameters() *ResponsesParameters {
 	}
 	// Responses returns log probabilities only when include asks for them.
 	if p.LogProbs != nil && *p.LogProbs {
-		params.Include = []string{responsesIncludeLogProbs}
+		params.Include = []string{ResponsesIncludeOutputTextLogProbs}
 	}
 	// A Responses stream always ends with the usage, which a Chat Completions stream gives only on
 	// request, so only obfuscation remains to ask for.

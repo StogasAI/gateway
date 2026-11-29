@@ -26,7 +26,7 @@ func TestChatCompletionsGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 		{"stored response", BifrostResponsesRequest{Params: &ResponsesParameters{PreviousResponseID: Ptr("resp_1")}}, "previous_response_id", "stored responses"},
 		{"tool call limit", BifrostResponsesRequest{Params: &ResponsesParameters{MaxToolCalls: Ptr(2)}}, "max_tool_calls", "a limit on tool calls"},
 		{"automatic truncation", BifrostResponsesRequest{Params: &ResponsesParameters{Truncation: Ptr("auto")}}, "truncation", "automatic truncation"},
-		{"include", BifrostResponsesRequest{Params: &ResponsesParameters{Include: []string{responsesIncludeLogProbs, responsesIncludeEncryptedReasoning, "web_search_call.results"}}},
+		{"include", BifrostResponsesRequest{Params: &ResponsesParameters{Include: []string{ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning, "web_search_call.results"}}},
 			"include[2]", "the web_search_call.results output"},
 		{"reasoning context", BifrostResponsesRequest{Params: &ResponsesParameters{Reasoning: &ResponsesParametersReasoning{Context: Ptr("all")}}},
 			"reasoning.context", "the reasoning context setting"},
@@ -85,7 +85,7 @@ func TestChatCompletionsGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 func TestChatCompletionsGapAcceptsWhatChatCompletionsCarry(t *testing.T) {
 	request := BifrostResponsesRequest{
 		Params: &ResponsesParameters{
-			Include:    []string{responsesIncludeLogProbs, responsesIncludeEncryptedReasoning},
+			Include:    []string{ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning},
 			Truncation: Ptr("disabled"),
 			Reasoning:  &ResponsesParametersReasoning{Effort: Ptr("high"), Summary: Ptr("auto"), Context: Ptr("auto")},
 			Tools: []ResponsesTool{{Type: ResponsesToolTypeFunction, Name: Ptr("lookup")}, {Type: ResponsesToolTypeNamespace, Name: Ptr("crm"),
@@ -139,7 +139,7 @@ func TestToChatRequestCarriesParameters(t *testing.T) {
 			FrequencyPenalty: Ptr(0.1), PresencePenalty: Ptr(0.2), Temperature: Ptr(0.3), TopP: Ptr(0.4),
 			MaxOutputTokens: Ptr(100), User: Ptr("u"), SafetyIdentifier: Ptr("s"), Store: Ptr(false),
 			ParallelToolCalls: Ptr(false), PromptCacheKey: Ptr("k"), Metadata: &map[string]any{"a": "b"},
-			Include: []string{responsesIncludeLogProbs}, TopLogProbs: Ptr(3),
+			Include: []string{ResponsesIncludeOutputTextLogProbs}, TopLogProbs: Ptr(3),
 			StreamOptions: &ResponsesStreamOptions{IncludeObfuscation: Ptr(false)},
 			Reasoning:     &ResponsesParametersReasoning{Effort: Ptr("low"), GenerateSummary: Ptr("auto")},
 			Text:          &ResponsesTextConfig{Format: &ResponsesTextConfigFormat{Type: "json_object"}, Verbosity: Ptr("low")},
@@ -218,7 +218,7 @@ func TestToChatMessagesJoinsAnAssistantTurn(t *testing.T) {
 		{Type: Ptr(ResponsesMessageTypeRefusal), Content: &ResponsesMessageContent{ContentStr: Ptr("I can't share that.")}},
 		{Role: Ptr(ResponsesInputMessageRoleUser), Content: &ResponsesMessageContent{ContentStr: Ptr("Thanks")}},
 	}
-	messages := ToChatMessages(items)
+	messages := ToChatMessages(items, nil)
 	if len(messages) != 6 {
 		t.Fatalf("messages = %d, want user, assistant, tool, tool, assistant, user: %+v", len(messages), messages)
 	}
@@ -254,7 +254,7 @@ func TestToChatMessagesKeepsSignedReasoningAndMarkedText(t *testing.T) {
 			{Type: ResponsesOutputMessageContentTypeText, Text: Ptr("a")},
 			{Type: ResponsesOutputMessageContentTypeText, Text: Ptr("b"), CacheControl: cache},
 		}}},
-	})
+	}, nil)
 	if len(messages) != 1 {
 		t.Fatalf("messages = %+v", messages)
 	}
@@ -274,7 +274,7 @@ func TestToChatMessagesKeepsSignedReasoningAndMarkedText(t *testing.T) {
 	// A turn with only reasoning still has content, which Chat Completions requires without calls.
 	reasoningOnly := ToChatMessages([]ResponsesMessage{{Type: Ptr(ResponsesMessageTypeReasoning), Content: &ResponsesMessageContent{
 		ContentBlocks: []ResponsesMessageContentBlock{{Type: ResponsesOutputMessageContentTypeReasoning, Text: Ptr("t")}},
-	}}})
+	}}}, nil)
 	if len(reasoningOnly) != 1 || reasoningOnly[0].Content == nil || *reasoningOnly[0].Content.ContentStr != "" {
 		t.Fatalf("reasoning-only turn = %+v", reasoningOnly)
 	}
@@ -700,7 +700,7 @@ func TestStreamReasoningDetails(t *testing.T) {
 // message that the provider gave.
 func TestReplyRoundTrip(t *testing.T) {
 	reply := chatReply("tool_calls")
-	messages := ToChatMessages(reply.ToBifrostResponsesResponse().Output)
+	messages := ToChatMessages(reply.ToBifrostResponsesResponse().Output, nil)
 	original := reply.Choices[0].ChatNonStreamResponseChoice.Message
 	if len(messages) != 1 {
 		t.Fatalf("messages = %+v", messages)

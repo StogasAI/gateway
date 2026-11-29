@@ -122,6 +122,9 @@ const (
 	AnthropicThinkingDisplayUpdatesBetaHeader = "thinking-display-updates-2026-08-18"
 	// AnthropicThinkingDisplayUpdates is the thinking.display value that needs that beta.
 	AnthropicThinkingDisplayUpdates = "updates"
+	// AnthropicThinkingBindingControlsBetaHeader gates thinking.block_binding (and the
+	// response's input_transformations). Without it the field is a 400.
+	AnthropicThinkingBindingControlsBetaHeader = "thinking-binding-controls-2026-08-01"
 
 	// AnthropicComputerUseBetaHeader is required for computer use (version-specific).
 	// computer_20251124 (Opus 4.6, Sonnet 4.6, Opus 4.5) uses the newer beta header.
@@ -156,6 +159,7 @@ const (
 	AnthropicMidConversationOutputConfigBetaHeaderPrefix = "mid-conversation-output-config-"
 	AnthropicInlineToolsBetaHeaderPrefix                 = "inline-tools-"
 	AnthropicThinkingDisplayUpdatesBetaHeaderPrefix      = "thinking-display-updates-"
+	AnthropicThinkingBindingControlsBetaHeaderPrefix     = "thinking-binding-controls-"
 )
 
 // ProviderFeatureSupport defines which Anthropic features a given provider supports.
@@ -175,6 +179,8 @@ const (
 //	     https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages.html
 //	B-platform = https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock
 //	V-platform = https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai
+//	V-fast = Claude fast mode on Vertex AI (supported models, locations, no beta header):
+//	     https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/fast-mode
 //	Az-platform = https://platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry
 //	MCP-excl = MCP connector explicit Bedrock/Vertex exclusion:
 //	     https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
@@ -210,6 +216,7 @@ type ProviderFeatureSupport struct {
 	ContainerBasic         bool // Bare string-form container id — universally supported (cite: A)
 	Context1M              bool // 1M context window — context-1m-2025-08-07 (cite: A)
 	FastMode               bool // Opus 4.6 research preview — fast-mode-2026-02-01 (cite: A)
+	FastModeHeaderless     bool // speed:"fast" served without the fast-mode-* beta header (Vertex); the header is never added and is stripped if a client sends it
 	RedactThinking         bool // redact-thinking-2026-02-12 (cite: A) — note Bedrock has its own "thinking encryption" (different mechanism)
 	TaskBudgets            bool // output_config.task_budget — task-budgets-2026-03-13 (cite: A)
 	InferenceGeo           bool // inference_geo field — Claude API only; Bedrock/Vertex/Azure use their own region-routing mechanisms (cite: A)
@@ -222,9 +229,10 @@ type ProviderFeatureSupport struct {
 	ServerSideFallback     bool // native "fallbacks" request field — server-side-fallback-2026-06-01. Claude API only per docs ("not available on Amazon Bedrock, Google Cloud, or Microsoft Foundry").
 	FallbackCredit         bool // fallback_credit_token request field + stop_details credit fields — fallback-credit-2026-06-01. Documented on the Claude API, Amazon Bedrock, Google Cloud and Microsoft Foundry, i.e. the inverse of ServerSideFallback.
 	Safeguards             bool // Opaque Claude auto-mode classifier payloads; supported models require the dangerous-tool-use beta.
-	MidConvToolChanges     bool // tool_addition/tool_removal blocks — mid-conversation-tool-changes-2026-07-01. Native Anthropic surface (Claude API + Bedrock Mantle); Bedrock is Opus 5 only, enforced upstream.
+	MidConvToolChanges     bool // tool_addition/tool_removal blocks — mid-conversation-tool-changes-2026-07-01 (+ inline-tools-2026-09-15). Model gate enforced upstream; Bedrock carries them on InvokeModel only.
 	MidConvOutputConfig    bool // per-message output_config.effort on role:"system" messages — mid-conversation-output-config-2026-07-01. Claude API direct only; model-gated by DefaultSupportsMidConversationOutputConfig.
 	ThinkingDisplayUpdates bool // thinking.display:"updates" — thinking-display-updates-2026-08-18. Surface-level; SupportsThinkingDisplayUpdates adds the per-model gate.
+	ThinkingBinding        bool // thinking.block_binding — thinking-binding-controls-2026-08-01. Claude API only until another host is verified; stripped elsewhere.
 }
 
 // ProviderFeatures maps each provider to its supported Anthropic features.
@@ -251,10 +259,11 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		MidConvOutputConfig: true, // mid-conversation-output-config-2026-07-01.
 
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18.
+		ThinkingBinding:        true, // thinking-binding-controls-2026-08-01.
 	},
 	// Google Vertex AI — cite: A (overview table) and V-platform.
 	// Notably NOT supported: MCP (MCP-excl), Skills/container.skills,
-	// InferenceGeo, FastMode, AdvisorTool, StructuredOutputs,
+	// InferenceGeo, AdvisorTool, StructuredOutputs,
 	// PromptCachingScope (per A overview "Automatic prompt caching" row =
 	//     claudeApi + azureAiBeta only; not yet rolled out to Vertex),
 	// FilesAPI, WebFetch, CodeExecution, AdvancedToolUse, RedactThinking.
@@ -282,6 +291,9 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		FallbackCredit:         true, // fallback credit is documented on Google Cloud
 		TaskBudgets:            true, // task-budgets-2026-03-13 — beta on Claude Models on Google Cloud (Google managed) per https://platform.claude.com/docs/en/build-with-claude/task-budgets
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Vertex (verified live with the beta forwarded; without it display:"updates" 400s).
+		FastMode:               true, // speed:"fast" GA on Vertex for the models DefaultSupportsFastMode lists (Fable 5.2); global/us/eu locations only, Vertex 400s elsewhere (cite: V-fast)
+		FastModeHeaderless:     true, // V-fast: "No anthropic-beta header is required"
+		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01 — accepted on rawPredict for Claude 5 (verified live 2026-11-10).
 		Safeguards:             true, // Claude Code auto-mode classifier — Vertex shares Anthropic's native request shape via BuildAnthropicResponsesRequestBody, so this is model-gated the same way as Anthropic direct's own model list (Sonnet 5 / Opus 4.7+ / Fable) via SupportsSafeguards.
 	},
 	// AWS Bedrock — cite: A + B-header (definitive beta-header list).
@@ -314,6 +326,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		Safeguards:     true, // Claude Code auto-mode classifier, model-gated via SupportsSafeguards (Sonnet 5 / Opus 4.7+ / Fable). Converse has no slot for this undocumented Anthropic-native field, so responsesUsesAnthropicInvokePath (bedrock.go) routes a safeguards-bearing request to InvokeModel — same pattern as Compaction/ToolSearch above (#6825) — which reuses this package's builder end to end and this flag applies there.
 
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Converse (verified live, beta in additionalModelRequestFields.anthropic_beta); InvokeModel carries the same body field.
+		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01 — InvokeModel only; responsesUsesAnthropicInvokePath routes requests carrying the blocks there.
 	},
 	// Bedrock Mantle — same AWS-hosted Claude models as Bedrock, reached through
 	// the native Anthropic Messages surface (/anthropic/v1/messages) instead of
@@ -377,6 +390,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		Safeguards:     true, // Claude Code auto-mode classifier — Azure shares Anthropic's native request shape via BuildAnthropicResponsesRequestBody, model-gated via SupportsSafeguards (Sonnet 5 / Opus 4.7+ / Fable), same as Vertex above.
 
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Foundry (verified live with the beta forwarded).
+		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01.
 	},
 	schemas.DeepSeek: {
 		WebSearch:              true,
@@ -774,6 +788,14 @@ type AnthropicThinking struct {
 	Type         string  `json:"type"`                    // "enabled", "disabled", "adaptive", or "between_tools"
 	BudgetTokens *int    `json:"budget_tokens,omitempty"` // Only for type "enabled" (not supported on Opus 4.7+)
 	Display      *string `json:"display,omitempty"`       // "summarized" | "omitted" | "updates" (beta) — controls whether thinking content appears in the response (Opus 4.7+)
+
+	BlockBinding *AnthropicThinkingBlockBinding `json:"block_binding,omitempty"` // thinking-binding-controls beta; adaptive/enabled only
+}
+
+// AnthropicThinkingBlockBinding is thinking.block_binding: what the API does with a
+// thinking block whose signature fails the conversation prefix check.
+type AnthropicThinkingBlockBinding struct {
+	PrefixMismatchBehavior *string `json:"prefix_mismatch_behavior,omitempty"` // "error" | "drop_block"; nil = model default
 }
 
 type ContextManagementEditType string
@@ -2136,73 +2158,21 @@ type AnthropicUsage struct {
 	absentPromptCounters uint8 // prompt counters to render as absent, not zero; see MarshalJSON in streamdeltausage.go
 }
 
-// billableAnthropicUsage returns the token totals that Anthropic charges at the
-// top-level model's rates. When compaction iterations are present, Anthropic's
-// top-level token counters exclude them. The documented billing total is then
-// the sum of every iteration, not the top-level counters plus the iterations.
-// Server-side fallback and advisor iterations have separate billing rules and
-// can use different model rates, so their top-level counters remain authoritative
-// for the message passes, and only compaction passes are added to them.
+// billableAnthropicUsage returns the token totals that Anthropic charges. Its
+// top-level counters hold the sum of the passes that are not compaction, and it
+// bills each compaction pass on top of them, so the total is the top-level
+// counters plus the compaction iterations. Advisor and fallback iterations can
+// bill at another model's rate, and pricing reads them from the iterations.
 //
 // Usage is untrusted provider data and these conversion methods cannot return an
-// error. Negative iteration fields are ignored without discarding other usable
-// iterations. Overflow saturates so downstream settlement can apply its own bound.
+// error. A negative compaction field adds nothing, and overflow saturates so
+// downstream settlement can apply its own bound.
+//
+// Source: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold#understanding-usage
 func billableAnthropicUsage(u *AnthropicUsage) *AnthropicUsage {
 	if u == nil || len(u.Iterations) == 0 {
 		return u
 	}
-	for i := range u.Iterations {
-		iterationType := ""
-		if u.Iterations[i].Type != nil {
-			iterationType = *u.Iterations[i].Type
-		}
-		if iterationType == AnthropicUsageIterationTypeFallbackMessage || iterationType == "advisor_message" {
-			return topLevelPlusCompactionUsage(u)
-		}
-	}
-	total := &AnthropicUsage{
-		Type:         u.Type,
-		Model:        u.Model,
-		ServiceTier:  u.ServiceTier,
-		Speed:        u.Speed,
-		InferenceGeo: u.InferenceGeo,
-	}
-	for i := range u.Iterations {
-		iteration := billableAnthropicUsage(&u.Iterations[i])
-		if iteration == nil {
-			continue
-		}
-		total.InputTokens = addAnthropicUsageCount(total.InputTokens, iteration.InputTokens)
-		total.CacheCreationInputTokens = addAnthropicUsageCount(total.CacheCreationInputTokens, iteration.CacheCreationInputTokens)
-		total.CacheReadInputTokens = addAnthropicUsageCount(total.CacheReadInputTokens, iteration.CacheReadInputTokens)
-		total.CacheCreation.Ephemeral5mInputTokens = addAnthropicUsageCount(total.CacheCreation.Ephemeral5mInputTokens, iteration.CacheCreation.Ephemeral5mInputTokens)
-		total.CacheCreation.Ephemeral1hInputTokens = addAnthropicUsageCount(total.CacheCreation.Ephemeral1hInputTokens, iteration.CacheCreation.Ephemeral1hInputTokens)
-		total.OutputTokens = addAnthropicUsageCount(total.OutputTokens, iteration.OutputTokens)
-		if iteration.OutputTokensDetails != nil {
-			if total.OutputTokensDetails == nil {
-				total.OutputTokensDetails = &AnthropicOutputTokensDetails{}
-			}
-			total.OutputTokensDetails.ThinkingTokens = addAnthropicUsageCount(total.OutputTokensDetails.ThinkingTokens, iteration.OutputTokensDetails.ThinkingTokens)
-		}
-		if iteration.ServerToolUse != nil {
-			if total.ServerToolUse == nil {
-				total.ServerToolUse = &AnthropicServerToolUseUsage{}
-			}
-			total.ServerToolUse.WebSearchRequests = addAnthropicUsageCount(total.ServerToolUse.WebSearchRequests, iteration.ServerToolUse.WebSearchRequests)
-		}
-	}
-	// Some API versions report the server-tool count only at the top level.
-	// Keep the stronger count without adding the same calls twice.
-	if u.ServerToolUse != nil && (total.ServerToolUse == nil || u.ServerToolUse.WebSearchRequests > total.ServerToolUse.WebSearchRequests) {
-		total.ServerToolUse = &AnthropicServerToolUseUsage{WebSearchRequests: u.ServerToolUse.WebSearchRequests}
-	}
-	return total
-}
-
-// topLevelPlusCompactionUsage folds compaction passes into the top-level
-// counters, which exclude them. Pricing reads advisor passes from the
-// iterations, so they are not folded in.
-func topLevelPlusCompactionUsage(u *AnthropicUsage) *AnthropicUsage {
 	total := *u
 	total.Iterations = nil
 	if u.OutputTokensDetails != nil {
@@ -2228,7 +2198,13 @@ func topLevelPlusCompactionUsage(u *AnthropicUsage) *AnthropicUsage {
 			if total.OutputTokensDetails == nil {
 				total.OutputTokensDetails = &AnthropicOutputTokensDetails{}
 			}
-			total.OutputTokensDetails.ThinkingTokens = addAnthropicUsageCount(total.OutputTokensDetails.ThinkingTokens, iteration.OutputTokensDetails.ThinkingTokens)
+			total.OutputTokensDetails.ThinkingTokens = max(total.OutputTokensDetails.ThinkingTokens, iteration.OutputTokensDetails.ThinkingTokens)
+		}
+		if iteration.ServerToolUse != nil {
+			if total.ServerToolUse == nil {
+				total.ServerToolUse = &AnthropicServerToolUseUsage{}
+			}
+			total.ServerToolUse.WebSearchRequests = max(total.ServerToolUse.WebSearchRequests, iteration.ServerToolUse.WebSearchRequests)
 		}
 	}
 	return &total
@@ -2272,6 +2248,20 @@ const AnthropicUsageIterationTypeFallbackMessage = "fallback_message"
 // AnthropicUsageIterationTypeCompaction marks the usage.iterations entry for the
 // compaction summarization pass when context_management compaction fires.
 const AnthropicUsageIterationTypeCompaction = "compaction"
+
+// anthropicCacheCreationTotal returns the cache-write tokens a usage object bills. cache_creation is
+// the 5m/1h split OF cache_creation_input_tokens, a breakdown and not an addend, so it stands in for
+// the total only when the top-level counter is absent. Every Anthropic usage converter goes through
+// this, so the same usage object bills the same on each route.
+func anthropicCacheCreationTotal(u *AnthropicUsage) int {
+	if u == nil {
+		return 0
+	}
+	if u.CacheCreationInputTokens != 0 {
+		return u.CacheCreationInputTokens
+	}
+	return addAnthropicUsageCount(u.CacheCreation.Ephemeral5mInputTokens, u.CacheCreation.Ephemeral1hInputTokens)
+}
 
 // ServerSideFallbackModel returns the model named by the fallback_message entry in
 // usage.iterations — the attempt whose token counts the top-level usage mirrors,

@@ -101,7 +101,6 @@ model: added "claude-fable-5-1"
 tools.*.eager_input_streaming: added true (12 times)
 == agent on google-cloud-claude-fable-5-1
 anthropic-beta interleaved-thinking-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27
-anthropic_beta: added ["interleaved-thinking-2025-05-14","tool-search-tool-2025-10-19","context-management-2025-06-27"]
 anthropic_version: added "vertex-2023-10-16"
 metadata: left out {"user_id":"user"}
 tools.*.eager_input_streaming: added true (12 times)

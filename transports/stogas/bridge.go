@@ -25,6 +25,18 @@ func convertedChecks(state *State) *State {
 	return &State{Pair: Pair{Resolution: state.Resolution.ClientView(), Adapter: state.Adapter}}
 }
 
+// restoreNamespaceToolCalls gives each converted call to a flattened namespace tool its namespace and
+// name back. Core exports this only as a wrapper around a stream's post hooks.
+func restoreNamespaceToolCalls(aliases map[string]schemas.NamespaceToolAlias, response *schemas.BifrostResponse) {
+	restore := providerutils.WrapResponsesToolRestorePostHookRunner(
+		func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+			return result, err
+		},
+		&schemas.BifrostResponsesRequest{NamespaceToolAliases: aliases},
+	)
+	restore(nil, response, nil)
+}
+
 // BridgedResponse returns the reply that the client of a unary request gets: for a bridged
 // request, the provider's reply on the client's interface, and otherwise the reply itself.
 func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.BifrostResponse, error) {
@@ -52,7 +64,7 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		return nil, ErrProviderResponseMalformed
 	}
 	converted.StopReason = nil
-	providerutils.RestoreResponsesNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
+	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
 	if err := validateProviderResponsesResponse(convertedChecks(state), converted); err != nil {
 		return nil, err
 	}
@@ -162,7 +174,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 	}
 	converted := make([]*schemas.BifrostStreamChunk, len(events))
 	for i, event := range events {
-		providerutils.RestoreResponsesNamespaceToolCalls(s.state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesStreamResponse: event})
+		restoreNamespaceToolCalls(s.state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesStreamResponse: event})
 		if err := validateProviderResponsesStream(s.checks, event); err != nil {
 			return nil, err
 		}

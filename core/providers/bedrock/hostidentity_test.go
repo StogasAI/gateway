@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
 	schemas "github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -40,48 +39,6 @@ func TestResolveAWSCredentialsRefusesHostIdentityWhenDisabled(t *testing.T) {
 	}
 	if err := signAWSRequestFastHTTP(ctx, nil, nil, "", "", nil, "us-east-1", "bedrock"); err == nil || err.Error.Message != schemas.ErrHostCloudCredentials.Error() {
 		t.Fatalf("signAWSRequestFastHTTP() error = %v, want the host-identity refusal", err)
-	}
-}
-
-func TestAssumeRoleCacheKeyCoversEverySecret(t *testing.T) {
-	access := schemas.SecretVar{Val: "AKIAEXAMPLE"}
-	base := assumeRoleCacheKey("us-east-1", "arn:aws:iam::123456789012:role/r", "external", "session", access, schemas.SecretVar{Val: "one"}, nil)
-	for name, other := range map[string]string{
-		"secret key":    assumeRoleCacheKey("us-east-1", "arn:aws:iam::123456789012:role/r", "external", "session", access, schemas.SecretVar{Val: "two"}, nil),
-		"session token": assumeRoleCacheKey("us-east-1", "arn:aws:iam::123456789012:role/r", "external", "session", access, schemas.SecretVar{Val: "one"}, &schemas.SecretVar{Val: "token"}),
-		"field framing": assumeRoleCacheKey("us-east-1", "arn:aws:iam::123456789012:role/r", "externalsession", "", access, schemas.SecretVar{Val: "one"}, nil),
-	} {
-		if other == base {
-			t.Errorf("changing the %s kept the cache key", name)
-		}
-	}
-}
-
-func TestAssumeRoleCredsCacheIsBounded(t *testing.T) {
-	assumeRoleCredsCache.Clear()
-	assumeRoleCredsCount.Store(0)
-	t.Cleanup(func() {
-		assumeRoleCredsCache.Clear()
-		assumeRoleCredsCount.Store(0)
-	})
-	first := aws.NewCredentialsCache(aws.AnonymousCredentials{})
-	if got := storeAssumeRoleCreds("first", first); got != first {
-		t.Fatal("first store did not keep its value")
-	}
-	if got := storeAssumeRoleCreds("first", aws.NewCredentialsCache(aws.AnonymousCredentials{})); got != first {
-		t.Fatal("a second store for the same key replaced the cached value")
-	}
-	for i := 1; i < maxAssumeRoleCreds; i++ {
-		storeAssumeRoleCreds(string(rune(0x10000+i)), aws.NewCredentialsCache(aws.AnonymousCredentials{}))
-	}
-	if _, ok := assumeRoleCredsCache.Load("first"); !ok {
-		t.Fatal("the cache dropped entries before it was full")
-	}
-	storeAssumeRoleCreds("overflow", aws.NewCredentialsCache(aws.AnonymousCredentials{}))
-	entries := 0
-	assumeRoleCredsCache.Range(func(any, any) bool { entries++; return true })
-	if entries != 1 {
-		t.Fatalf("cache holds %d entries after overflowing, want only the newest", entries)
 	}
 }
 

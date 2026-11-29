@@ -280,6 +280,9 @@ func ResponsesRequestSettings(params *schemas.ResponsesParameters) RequestSettin
 		settings.ReasoningMaxTokens = settingInt(reasoning.MaxTokens)
 		settings.ReasoningSummary = settingText(derefString(reasoning.Summary))
 	}
+	if programs := params.AccessPrograms; programs != nil {
+		settings.CyberAccessProgram = derefString(programs.Cyber)
+	}
 	if text := params.Text; text != nil {
 		settings.Verbosity = settingText(derefString(text.Verbosity))
 		if text.Format != nil {

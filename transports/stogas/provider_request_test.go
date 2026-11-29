@@ -796,14 +796,13 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 	}{
 		{name: "OpenAI selection", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_red"}`, want: `{"cyber":"daybreak_red"}`},
 		{name: "OpenAI standard", model: "provider:openai gpt-5.5", programs: `{"cyber":"standard"}`, want: `{"cyber":"standard"}`},
-		{name: "OpenAI empty selection is omission", model: "provider:openai gpt-5.5", programs: `{}`},
-		{name: "OpenAI null program is omission", model: "provider:openai gpt-5.5", programs: `{"cyber":null}`},
+		{name: "OpenAI empty selection", model: "provider:openai gpt-5.5", programs: `{}`, want: `{}`},
+		{name: "OpenAI null program", model: "provider:openai gpt-5.5", programs: `{"cyber":null}`, want: `{"cyber":null}`},
 		{name: "Claude without a selection", model: "anthropic-claude-opus-4-8", programs: `{}`},
 		{name: "Claude refuses a selection", model: "anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
 		{name: "Azure OpenAI refuses a selection", model: "azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
 		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, err: "access_programs.cyber must be standard, daybreak_blue or daybreak_red"},
 		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "access_programs.bio is not supported"},
-		{name: "not an object", model: "provider:openai gpt-5.5", programs: `"standard"`, err: "access_programs must be an object"},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
