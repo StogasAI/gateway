@@ -34,13 +34,9 @@ type simulationPair struct {
 	Model      string `json:"model"`
 	Credential int    `json:"credential"`
 	Retries    int    `json:"retries"`
-	// ReplacedDefaults is set on each pair that the request can reach, and
-	// lists the settings of its matched default rules that a requirement
-	// replaces.
+	// ReplacedDefaults is set on each pair that the request tries, and lists
+	// the settings of its matched default rules that a requirement replaces.
 	ReplacedDefaults []simulationReplacedDefault `json:"replacedDefaults,omitzero"`
-	// Reached marks a pair after the first tried ones that a request reaches
-	// when a failure moves the pairs between behind it.
-	Reached bool `json:"reached,omitzero"`
 }
 
 // simulationReplacedDefault is a default rule's setting that a requirement
@@ -360,8 +356,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	}
 	for i, pair := range simulation.Pairs {
 		entry := simulationPair{Provider: pair.Provider, Deployment: pair.Deployment.ID, Chain: pair.Deployment.ChainHash, Model: pair.Deployment.ModelID, Credential: pair.Credential, Retries: pair.Retries}
-		entry.Reached = pair.Reached && i >= simulation.Tried
-		if pair.Reached {
+		if i < simulation.Tried {
 			chain := chains[simulationCandidate{pair.Provider, pair.Credential}]
 			entry.ReplacedDefaults = []simulationReplacedDefault{}
 			for _, replaced := range pair.ReplacedDefaults {

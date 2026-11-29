@@ -83,6 +83,7 @@ var requirementChoices = []struct {
 	{"routing.routes.deny", []any{[]string{"openai-chat-completions"}, []string{"openai-responses"}}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
+	{"routing.credentialFallbacks", []any{0, 1, 2}},
 	{"timeouts.totalSeconds", []any{30, 600, 3600}},
 	{"timeouts.outputIdleSeconds", []any{15, 300, 3600}},
 }

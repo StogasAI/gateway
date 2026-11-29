@@ -161,16 +161,17 @@ type sourceBody struct {
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
-		Authors     *Lists  `json:"authors"`
-		Models      *Lists  `json:"models"`
-		Deployments *Lists  `json:"deployments"`
-		Routes      *Lists  `json:"routes"`
-		Providers   *Lists  `json:"providers"`
-		Filter      *string `json:"filter"`
-		Sort        []Sort  `json:"sort"`
-		Retries     *int    `json:"retries"`
-		Fallbacks   *int    `json:"fallbacks"`
-		Missing     *string `json:"missingEncryptionKeys"`
+		Authors             *Lists  `json:"authors"`
+		Models              *Lists  `json:"models"`
+		Deployments         *Lists  `json:"deployments"`
+		Routes              *Lists  `json:"routes"`
+		Providers           *Lists  `json:"providers"`
+		Filter              *string `json:"filter"`
+		Sort                []Sort  `json:"sort"`
+		Retries             *int    `json:"retries"`
+		Fallbacks           *int    `json:"fallbacks"`
+		CredentialFallbacks *int    `json:"credentialFallbacks"`
+		Missing             *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
 
@@ -549,7 +550,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		return nil, err
 	}
 	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
-		Routing: Routing{Fallbacks: DefaultFallbacks}}
+		Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
 
@@ -577,6 +578,9 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		if doc.Routing.Fallbacks != nil {
 			config.Routing.Fallbacks = *doc.Routing.Fallbacks
+		}
+		if doc.Routing.CredentialFallbacks != nil {
+			config.Routing.CredentialFallbacks = *doc.Routing.CredentialFallbacks
 		}
 		if doc.Routing.Missing != nil {
 			if value := *doc.Routing.Missing; value != MissingKeysFail && value != MissingKeysSkip {
@@ -795,7 +799,7 @@ func (d *SourceDocument) OpenPlugins(organizationID string, key customerkey.Keys
 	if err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}, Plugins: plugins}
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}, Plugins: plugins}
 	return &Source{Config: config, Digest: d.digest, RequiredEncryptionKeyIDs: ids}, nil
 }
 
@@ -1211,7 +1215,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if len(sources) == 0 || sources[0].Scope != OrganizationScope {
 		return nil, configError("organization source is required")
 	}
-	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, RequestPermission: RequestPermission(requestPermissions), Routing: Routing{Fallbacks: DefaultFallbacks}}
+	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, RequestPermission: RequestPermission(requestPermissions), Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
 	if sources[0].Value == nil {
 		return nil, configError("organization source is required")
 	}
@@ -1226,7 +1230,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	// defaults from the request to the broadest scope.
 	var required, defaults []placedOrdering
 	// The smallest value among the policies that set one applies.
-	var retries, fallbacks *int
+	var retries, fallbacks, credentialFallbacks *int
 	// A candidate whose encryption key the request did not send fails the
 	// request unless a policy skips it and none fails it.
 	missingKeys := ""
@@ -1249,7 +1253,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks or timeouts.totalSeconds")
+			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks or timeouts.totalSeconds")
 		}
 		if source.orders() {
 			rank, ok := orderingRanks[scope]
@@ -1341,6 +1345,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbacks != 0 && (fallbacks == nil || *fallbacks > config.Routing.Fallbacks) {
 			fallbacks = &config.Routing.Fallbacks
 		}
+		if set&permissionCredentialFallbacks != 0 && (credentialFallbacks == nil || *credentialFallbacks > config.Routing.CredentialFallbacks) {
+			credentialFallbacks = &config.Routing.CredentialFallbacks
+		}
 		if set&permissionMissingKeys != 0 && missingKeys != MissingKeysFail {
 			missingKeys = config.Routing.MissingEncryptionKeys
 		}
@@ -1373,6 +1380,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	}
 	if fallbacks != nil {
 		out.Routing.Fallbacks = *fallbacks
+	}
+	if credentialFallbacks != nil {
+		out.Routing.CredentialFallbacks = *credentialFallbacks
 	}
 	out.Routing.MissingEncryptionKeys = missingKeys
 	sorts, err := out.placeSorts(required, defaults)

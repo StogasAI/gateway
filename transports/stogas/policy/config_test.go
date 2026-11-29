@@ -30,7 +30,7 @@ func TestDenyPeriodsUseTheSourceBudgetAndShareTimeZones(t *testing.T) {
 }
 
 func validCompiledConfig() Config {
-	return Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}}
+	return Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
 }
 func parseCompiledConfig(t *testing.T, config Config) *Config {
 	t.Helper()

@@ -627,7 +627,8 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	if want := []string{
 		"access.countries", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.deployments", "routing.fallbacks", "routing.filter",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
+		"routing.deployments", "routing.fallbacks", "routing.filter",
 		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
@@ -638,6 +639,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"provider.id == 'chutes'","routing":{"fallbacks":0}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'chutes'","routing":{"credentialFallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions' && author.id == 'openai'","routing":{"fallbacks":1}}}}`,
 		`{"rules":{"r":{"when":"blendedPrice(3, 1) < decimal('5')","routing":{"fallbacks":1}}}}`,
 		`{"rules":{"r":{"when":"'claude-opus' in model.groupIds","timeouts":{"totalSeconds":60}}}}`,

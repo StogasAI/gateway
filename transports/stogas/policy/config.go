@@ -24,12 +24,16 @@ import (
 )
 
 const (
-	CompilerVersion   = 1
-	MaxSorts          = 4
-	MaxRetries        = 3
-	MaxFallbacks      = 2
-	DefaultFallbacks  = 2
-	MaxRequestTimeout = time.Hour
+	CompilerVersion  = 1
+	MaxSorts         = 4
+	MaxRetries       = 3
+	MaxFallbacks     = 2
+	DefaultFallbacks = 2
+	// Without a policy value a request calls two credentials of a deployment
+	// before the next deployment: the second covers what belongs to an account,
+	// such as its rate limit, and the next deployment what belongs to the first.
+	DefaultCredentialFallbacks = 1
+	MaxRequestTimeout          = time.Hour
 	// Without a policy value only the total limit applies. Models reason for
 	// minutes without output, and expiry neither stops nor refunds the call.
 	DefaultOutputIdleTimeout = MaxRequestTimeout
@@ -259,7 +263,9 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // The lists admit candidates by the catalog IDs of their author, model,
 // deployment, route and provider. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to the next pair in routing
-// order, so a request calls at most three pairs. Query sorts candidates.
+// order, so a request calls at most three pairs. CredentialFallbacks is how
+// many of them in a row may call another credential of one deployment before
+// the order moves to the next deployment. Query sorts candidates.
 // Sorting never adds a deployment that lists, filters or credentials exclude.
 // MissingEncryptionKeys is empty when no policy sets it, which fails.
 type Routing struct {
@@ -269,6 +275,7 @@ type Routing struct {
 	Routes                *Lists `json:"routes,omitempty"`
 	Providers             *Lists `json:"providers,omitempty"`
 	Fallbacks             int    `json:"fallbacks"`
+	CredentialFallbacks   int    `json:"credentialFallbacks"`
 	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
 	Query                 *Query `json:"query"`
 	Retries               int    `json:"retries"`
@@ -621,6 +628,9 @@ func (c *Config) validate() error {
 	}
 	if c.Routing.Fallbacks < 0 || c.Routing.Fallbacks > MaxFallbacks {
 		return configError("routing.fallbacks must be an integer from 0 to 2")
+	}
+	if c.Routing.CredentialFallbacks < 0 || c.Routing.CredentialFallbacks > MaxFallbacks {
+		return configError("routing.credentialFallbacks must be an integer from 0 to 2")
 	}
 	if value := c.Routing.MissingEncryptionKeys; value != "" && value != MissingKeysFail && value != MissingKeysSkip {
 		return configError("routing.missingEncryptionKeys must be fail or skip")

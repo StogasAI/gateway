@@ -126,39 +126,6 @@ func TestFailureActionFor(t *testing.T) {
 	}
 }
 
-// A refusal defers the later pairs that share its cause: a request that does
-// not fit the deployment defers the deployment's other accounts, and a refused
-// or spent account defers its other deployments. A refusal that can belong to
-// one account and model defers nothing.
-func TestFailureReach(t *testing.T) {
-	failure := func(status int, code, message string) *schemas.BifrostError {
-		failure := &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{Message: message}}
-		if code != "" {
-			failure.Error.Code = schemas.Ptr(code)
-		}
-		return failure
-	}
-	for _, test := range []struct {
-		name    string
-		failure *schemas.BifrostError
-		want    catalog.FailureReach
-	}{
-		{"context length", failure(http.StatusBadRequest, "context_length_exceeded", "too long"), catalog.DeploymentFailed},
-		{"body too large", failure(http.StatusRequestEntityTooLarge, "", "too large"), catalog.DeploymentFailed},
-		{"image too large", failure(http.StatusBadRequest, "image_too_large", "image"), catalog.DeploymentFailed},
-		{"model retired", failure(http.StatusGone, "", "gone"), catalog.DeploymentFailed},
-		{"refused credential", failure(http.StatusUnauthorized, "", "invalid key"), catalog.CredentialFailed},
-		{"spent quota", failure(http.StatusTooManyRequests, "insufficient_quota", "quota"), catalog.CredentialFailed},
-		{"model that the account cannot call", failure(http.StatusForbidden, "", "no access"), catalog.PairFailed},
-		{"model that the account does not have", failure(http.StatusNotFound, "model_not_found", "no model"), catalog.PairFailed},
-		{"rate limit", failure(http.StatusTooManyRequests, "", "slow down"), catalog.PairFailed},
-	} {
-		if got := failureReach(test.failure); got != test.want {
-			t.Errorf("%s (%s): reach = %d, want %d", test.name, billing.NormalizeUpstreamStatus(test.failure), got, test.want)
-		}
-	}
-}
-
 // A call that never reached its provider leaves the request safe to send
 // again, even when core reports it as a timeout; one that the provider may
 // have run, or ran part of, does not.

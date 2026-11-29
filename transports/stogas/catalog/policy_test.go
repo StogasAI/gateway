@@ -92,7 +92,7 @@ func policyConfig(pairs int) *policy.Config {
 	}
 	return &policy.Config{
 		CompilerVersion: policy.CompilerVersion,
-		Routing:         policy.Routing{Fallbacks: pairs - 1, Query: query},
+		Routing:         policy.Routing{Fallbacks: pairs - 1, CredentialFallbacks: policy.DefaultCredentialFallbacks, Query: query},
 		Schema:          "stogas.key-config.compiled.v1",
 	}
 }

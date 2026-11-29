@@ -239,7 +239,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 			return nil, configError("rule %q cannot set routing.sort with exclude", name)
 		}
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks or timeouts.totalSeconds because its condition reads author, model, deployment, route, provider or credential fields", name)
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.credentialFallbacks or timeouts.totalSeconds because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
@@ -325,9 +325,9 @@ func (c *Config) Activate(values Values) (*Config, error) {
 // among them.
 const pluginPermissions = pluginUnits | permissionEncryptedPlugins
 
-// One order, fallback count and total wait apply to every candidate of a
+// One order, both fallback counts and total wait apply to every candidate of a
 // request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionFallbacks | permissionTotalTimeout
+const requestWidePermissions = permissionSort | permissionFallbacks | permissionCredentialFallbacks | permissionTotalTimeout
 
 // settingsMask turns sections into the kinds of setting that combine. Each
 // plugin is its own kind, encrypted or not.
