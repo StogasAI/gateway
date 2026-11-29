@@ -40,6 +40,8 @@ func resolveGoogleState(t *testing.T, path, body string) (*State, error) {
 		t.Fatalf("provider = %q, want Google Cloud", resolution.Provider)
 	}
 	state := testPair(resolution)
+	// Every request to Google Cloud uses the customer's own credential.
+	_, state.PreparedCredential = customerOpenAICredential(t)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
 		return nil, err
 	}
@@ -56,6 +58,7 @@ func googleBody(t *testing.T, path, body string) []byte {
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
+	SetState(ctx, state)
 	request, err := state.Resolution.ToBifrost(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -276,8 +279,8 @@ func TestGeminiRefusesWhatGoogleRefuses(t *testing.T) {
 		"a Word document": `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
 			geminiRecordedPart(t, exchange(t, files, "docx")) + `,{"type":"text","text":"Summarize."}]}]}`,
 		"a function tool on Responses that Claude defines": `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"bash_20250124","name":"bash"}]}`,
-		"a hosted tool on Responses":                       `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"web_search"}]}`,
-		// Core would ground the reply with Google Search, which keeps queries and has no price here.
+		"a hosted tool that Gemini lacks on Responses":     `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`,
+		// Hosted tools arrive as Responses tools; core would ground a reply with Google Search for this field.
 		"web_search_options":              `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"web_search_options":{}}`,
 		"web_search_options on Responses": `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","web_search_options":{}}`,
 		"the Flex tier":                   `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"flex"}`,
@@ -923,5 +926,110 @@ func TestGeminiEndsAReplyCutAtItsSegmentAtLength(t *testing.T) {
 	if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusIncomplete ||
 		reply.IncompleteDetails == nil || reply.IncompleteDetails.Reason != "max_output_tokens" {
 		t.Fatalf("a Responses reply got the status %v and details %+v", reply.Status, reply.IncompleteDetails)
+	}
+}
+
+// geminiToolsRequest is a Responses request for Gemini 3.1 Flash-Lite with the given tools, as the
+// recorded built-in tool requests ask.
+func geminiToolsRequest(question, tools, rest string) string {
+	return `{"model":"google-cloud-gemini-3.1-flash-lite","input":[{"role":"user","content":` + strconv.Quote(question) +
+		`}],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,"tools":[` + tools + `]` + rest + `}`
+}
+
+const (
+	geminiSearchQuestion    = "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
+	geminiResponsesFunction = `{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}`
+)
+
+// TestGeminiRunsItsOwnTools sends a Responses request's web search, web fetch and code interpreter
+// as Google Search, URL context and code execution, after the request's functions, as Agent
+// Platform took them, and refuses the options and tools that Gemini's tools lack.
+func TestGeminiRunsItsOwnTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/generate-content-built-in-tools")
+	took := exchange(t, recorded, "a function beside all three tools")
+	client := geminiToolsRequest(geminiSearchQuestion,
+		geminiResponsesFunction+`,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`, "")
+	if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
+		t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
+	}
+	for name, test := range map[string]struct{ tools, rest, message string }{
+		"a search option":      {`{"type":"web_search","search_context_size":"high"}`, "", "web_search.search_context_size is not supported for Gemini on Google Cloud"},
+		"a fetch option":       {`{"type":"web_fetch","max_uses":2}`, "", "web_fetch.max_uses is not supported for Gemini on Google Cloud"},
+		"a container of files": {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
+		"remote MCP":           {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
+		"a container by ID":    {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
+		"a cap on tool calls":  {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
+			if err == nil || !strings.Contains(err.Error(), test.message) {
+				t.Fatalf("error %v, want %q", err, test.message)
+			}
+		})
+	}
+}
+
+// TestGeminiBillsItsOwnTools settles recorded replies: each search that Google lists at the price of
+// one, and what URL context and code execution gave the model as input tokens, which Google counts
+// apart from the prompt. The hold covers each cost.
+func TestGeminiBillsItsOwnTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/generate-content-built-in-tools")
+	for _, test := range []struct {
+		name, exchange, question, tools string
+	}{
+		{"a search", "Google Search", geminiSearchQuestion, `{"type":"web_search"}`},
+		{"a page", "URL context", "What is the title of the page at https://example.com/ ? Read the page.", `{"type":"web_fetch"}`},
+		{"code", "code execution", "Run code to compute the sum of the first 50 prime numbers, then state it.", `{"type":"code_interpreter","container":{"type":"auto"}}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reply := exchange(t, recorded, test.exchange)
+			var report struct {
+				Candidates []struct {
+					GroundingMetadata struct {
+						WebSearchQueries []string `json:"webSearchQueries"`
+					} `json:"groundingMetadata"`
+				} `json:"candidates"`
+				UsageMetadata struct {
+					PromptTokenCount        int `json:"promptTokenCount"`
+					ToolUsePromptTokenCount int `json:"toolUsePromptTokenCount"`
+				} `json:"usageMetadata"`
+			}
+			if err := json.Unmarshal(reply.Response.Body, &report); err != nil {
+				t.Fatal(err)
+			}
+			state, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(test.question, test.tools, ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			if err := ingestReportedUsage(state, geminiChatReply(t, reply).Usage); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			searches := len(report.Candidates[0].GroundingMetadata.WebSearchQueries)
+			if billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls)); searches == 0 && billed != "" && billed != "0" || searches > 0 && billed != strconv.Itoa(searches) {
+				t.Fatalf("billed %q searches, Google listed %d: %#v", billed, searches, state.FinalMeters)
+			}
+			input := report.UsageMetadata.PromptTokenCount + report.UsageMetadata.ToolUsePromptTokenCount
+			if billed := meterQuantity(findMeterEstimate(state.FinalMeters, billing.MeterInputTokens)); billed != strconv.Itoa(input) {
+				t.Fatalf("billed %q input tokens, Google counted %d: %#v", billed, input, state.FinalMeters)
+			}
+			if test.tools == `{"type":"web_search"}` == (report.UsageMetadata.ToolUsePromptTokenCount > 0) {
+				t.Fatalf("the recording counts %d tool tokens", report.UsageMetadata.ToolUsePromptTokenCount)
+			}
+			if held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls); (held != nil) != (searches > 0) ||
+				held != nil && held.Quantity != strconv.Itoa(geminiBuiltInToolCallsHeld) {
+				t.Fatalf("held searches %#v", state.Hold.Meters)
+			}
+			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+			}
+		})
 	}
 }

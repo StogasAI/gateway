@@ -9,6 +9,7 @@ import (
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
@@ -57,11 +58,112 @@ func (GeminiAdapter) ValidateRawResponsesToolType(state *State, tool map[string]
 			return nil
 		}
 	}
-	// The catalog offers no hosted tool on this route.
 	if err := hostedToolOffered(state, tool); err != nil {
 		return err
 	}
-	return invalidRequest("Only function and namespace tools are supported for Gemini on Google Cloud")
+	if hosted, ok := catalog.HostedToolOf(tool); ok {
+		if _, runs := catalog.GeminiBuiltInTool(hosted); runs {
+			return validateGeminiBuiltInTool(hosted, tool)
+		}
+	}
+	return invalidRequest("Only function and namespace tools, web_search, web_fetch and code_interpreter are supported for Gemini on Google Cloud")
+}
+
+// validateGeminiBuiltInTool refuses the options of a hosted tool, because Google Search, URL
+// context and code execution take none that the request's format can state
+// (capture google-cloud/generate-content-built-in-tools). OpenAI's code interpreter needs a
+// container, so the automatic one without files passes.
+func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.RawMessage) error {
+	for key, value := range tool {
+		switch {
+		case key == "type":
+		case key == "container" && hosted == catalog.HostedToolCodeInterpreter:
+			container, ok := rawObject(value)
+			if !ok || len(container) != 1 || rawString(container["type"]) != "auto" {
+				return invalidRequest(`Gemini on Google Cloud runs code in its own sandbox; set container to {"type":"auto"}`)
+			}
+		default:
+			return invalidRequest(string(hosted) + "." + key + " is not supported for Gemini on Google Cloud")
+		}
+	}
+	return nil
+}
+
+// geminiBuiltInTools names the tools of generateContent that run the hosted tools which the request
+// lets the model call.
+func geminiBuiltInTools(state *State) []string {
+	if !stateRunsGemini(state) {
+		return nil
+	}
+	var names []string
+	for _, hosted := range state.Resolution.HostedTools() {
+		if name, ok := catalog.GeminiBuiltInTool(hosted); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// geminiBuiltInToolCallsHeld is the number of calls that a hold covers for each built-in tool.
+// generateContent takes no limit on them, so the hold takes the typical value that requests
+// without a cap get on every route.
+const geminiBuiltInToolCallsHeld = defaultResponsesHostedToolCalls
+
+// geminiBuiltInToolHoldMeters reserves what the built-in tools of a request can charge: each
+// search at Google's price for one, and what URL context or code execution gives the model as
+// input, at a search result's typical size for each call and within the input limit. Google
+// charges no tokens for search results (capture google-cloud/generate-content-built-in-tools).
+func geminiBuiltInToolHoldMeters(state *State, pricing catalog.Pricing) []billing.MeterEstimate {
+	var meters []billing.MeterEstimate
+	content := 0
+	for _, name := range geminiBuiltInTools(state) {
+		if name == "googleSearch" {
+			meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleSearchCalls, geminiBuiltInToolCallsHeld, true)
+			continue
+		}
+		content += geminiBuiltInToolCallsHeld * hostedCallContentTokens
+	}
+	if limit := state.Resolution.Deployment.MaxInputTokens; limit > 0 {
+		content = min(content, limit)
+	}
+	return billing.AppendTokenMeterCost(meters, pricing, billing.MeterInputTokens, content, true, billing.TokenRateHighest)
+}
+
+func (a GeminiAdapter) EstimateHold(state *State) error {
+	if err := a.OpenAIAdapter.EstimateHold(state); err != nil {
+		return err
+	}
+	pricing := holdPricingForState(state)
+	added := geminiBuiltInToolHoldMeters(state, pricing)
+	if len(added) == 0 {
+		return nil
+	}
+	meters, total, err := canonicalizeHoldMeters(append(state.Hold.Meters, added...), pricing)
+	if err != nil {
+		return err
+	}
+	state.Hold.Meters = meters
+	state.Hold.EstimatedUpstreamCostUSD = total
+	state.Hold.ReservedTokens += heldTokens(added)
+	return nil
+}
+
+// CalculateUpstreamCost charges each search that Google reports. What the other tools read is in
+// the input tokens.
+func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
+	if state == nil {
+		return nil
+	}
+	var meters []billing.MeterEstimate
+	if searches := actualWebSearchCalls(state); searches > 0 {
+		meters = billing.AppendCallMeterCost(nil, effectivePricingForState(state), catalog.MeterGoogleSearchCalls, searches, false)
+	}
+	upstreamCostUSD, err := calculateBaseUpstreamCost(state, meters)
+	if err != nil {
+		return err
+	}
+	state.UpstreamCostUSD = upstreamCostUSD
+	return nil
 }
 
 // IngestResponse and IngestChunk give a reply the form in which a client sends Gemini's reasoning
@@ -234,6 +336,21 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	}
 	if params.TopK != nil {
 		set("generationConfig.topK", *params.TopK)
+	}
+	// The request's hosted tools, which Chat Completions cannot carry, as Gemini's own tools.
+	if state, ok := StateFrom(ctx); ok {
+		if names := geminiBuiltInTools(state); len(names) > 0 {
+			var tools []json.RawMessage
+			if existing := providerutils.GetJSONField(body, "tools"); existing.Exists() {
+				if unmarshalErr := sonic.UnmarshalString(existing.Raw, &tools); unmarshalErr != nil {
+					return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, unmarshalErr)
+				}
+			}
+			for _, name := range names {
+				tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
+			}
+			set("tools", tools)
+		}
 	}
 	if err != nil {
 		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)

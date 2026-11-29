@@ -170,6 +170,9 @@ func (r *ResolvedRequest) translateToChat() error {
 		return ErrUnsupportedRequest
 	}
 	responses := r.responses.ToBifrostResponsesRequest(nil)
+	if r.Deployment.runsGemini() && responses.Params != nil {
+		responses.Params.Tools = withoutGeminiBuiltInTools(responses.Params.Tools)
+	}
 	if err := conversionGapError(responses.ChatCompletionsGap(), "Chat Completions"); err != nil {
 		return err
 	}
@@ -373,11 +376,12 @@ func rawConversionGap(raw map[string]json.RawMessage, route Route) error {
 	if route == RouteChat {
 		return rawResponsesGap(raw)
 	}
-	return rawChatCompletionsGap(raw)
+	return rawChatCompletionsGap(raw, false)
 }
 
-// rawChatCompletionsGap refuses a Responses body that Chat Completions cannot carry whole.
-func rawChatCompletionsGap(raw map[string]json.RawMessage) error {
+// rawChatCompletionsGap refuses a Responses body that Chat Completions cannot carry whole. gemini
+// leaves out the hosted tools that Gemini runs itself, which its adapter sends.
+func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 	params := maps.Clone(raw)
 	delete(params, "input")
 	for _, name := range ResponsesRefusedFields {
@@ -395,6 +399,9 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage) error {
 		return nil
 	}
 	withoutResponsesPreferences(&request)
+	if gemini {
+		request.Tools = withoutGeminiBuiltInTools(request.Tools)
+	}
 	return conversionGapError(request.ToBifrostResponsesRequest(nil).ChatCompletionsGap(), "Chat Completions")
 }
 

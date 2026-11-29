@@ -182,6 +182,37 @@ var unknownDestination = HostedToolDataHandling{
 func isTrue(value *bool) bool  { return value != nil && *value }
 func isFalse(value *bool) bool { return value != nil && !*value }
 
+// toolWire is the format in which a route names its hosted tools, which decides the tools that it
+// can run and the meters that it charges.
+type toolWire int
+
+const (
+	toolWireOpenAI toolWire = iota
+	toolWireClaude
+	toolWireGemini
+)
+
+func (w toolWire) String() string {
+	switch w {
+	case toolWireClaude:
+		return "Claude's wire"
+	case toolWireGemini:
+		return "Gemini's wire"
+	}
+	return "OpenAI's wire"
+}
+
+// webSearchMeters are the call meters that each wire charges web search on.
+var webSearchMeters = map[toolWire][]string{
+	toolWireOpenAI: {
+		meterOpenAIResponsesWebSearchCalls,
+		meterOpenAIResponsesWebSearchPreviewCalls,
+		meterOpenAIResponsesWebSearchPreviewNonReasoningCalls,
+	},
+	toolWireClaude: {meterAnthropicWebSearchCalls},
+	toolWireGemini: {MeterGoogleSearchCalls},
+}
+
 // validateHostedTools checks a deployment's tools on one route: each is known, sets only facts that
 // it can make worse and lists only certifications of the route, web search and file search price
 // exactly the call meters of their wire, so no call bills at zero, and nothing else prices them.
@@ -189,9 +220,9 @@ func isFalse(value *bool) bool { return value != nil && !*value }
 // customers' own credentials and bills its tokens alone: OpenAI bills containers to the account by
 // the session, which no request's reply reports (ProviderState.Container), and images at the image
 // model's prices, whose cached part no reply reports (the loader's refusal of a managed offer).
+// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone.
 // validateLocations checks the tools' locations.
-func validateHostedTools(owner string, claudeWire bool, route compiledDeploymentRoute, deployment Pricing) error {
-	required, foreign := webSearchMeters(claudeWire)
+func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRoute, deployment Pricing) error {
 	for tool, offer := range route.HostedTools {
 		if hostedToolRank(tool) < 0 {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
@@ -208,21 +239,28 @@ func validateHostedTools(owner string, claudeWire bool, route compiledDeployment
 		var meters []string
 		switch tool {
 		case HostedToolWebSearch:
-			meters = required
+			meters = webSearchMeters[wire]
 		case HostedToolFileSearch:
 			// Only OpenAI's own Responses API runs file search.
-			if claudeWire {
-				return fmt.Errorf("%s offers file search on Claude's wire, which has none", owner)
+			if wire != toolWireOpenAI {
+				return fmt.Errorf("%s offers file search on %s, which has none", owner, wire)
 			}
 			meters = []string{meterOpenAIResponsesFileSearchCalls}
 		case HostedToolCodeInterpreter, HostedToolShell:
 			// Claude's code execution has another wire, prices and limits, which nothing serves yet.
-			if claudeWire {
+			if wire == toolWireClaude {
 				return fmt.Errorf("%s offers %s on Claude's wire, which the gateway does not run", owner, tool)
 			}
+			if wire == toolWireGemini && tool == HostedToolShell {
+				return fmt.Errorf("%s offers a hosted shell on %s, which has none", owner, wire)
+			}
 		case HostedToolImageGeneration:
-			if claudeWire {
-				return fmt.Errorf("%s offers image generation on Claude's wire, which has none", owner)
+			if wire != toolWireOpenAI {
+				return fmt.Errorf("%s offers image generation on %s, which has none", owner, wire)
+			}
+		case HostedToolMCP:
+			if wire == toolWireGemini {
+				return fmt.Errorf("%s offers remote MCP on %s, which has none", owner, wire)
 			}
 		}
 		for _, meter := range meters {
@@ -234,26 +272,49 @@ func validateHostedTools(owner string, claudeWire bool, route compiledDeployment
 			return fmt.Errorf("%s prices %s on a meter that it does not bill", owner, tool)
 		}
 	}
-	for _, meter := range slices.Concat(required, foreign, []string{meterOpenAIResponsesFileSearchCalls}) {
-		if len(deployment[meter]) > 0 {
-			return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
+	for _, meters := range webSearchMeters {
+		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls) {
+			if len(deployment[meter]) > 0 {
+				return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
+			}
 		}
 	}
 	return nil
 }
 
-// webSearchMeters are the call meters that a wire charges web search on, and those it does not.
-func webSearchMeters(claudeWire bool) (required, foreign []string) {
-	anthropic := []string{meterAnthropicWebSearchCalls}
-	openai := []string{
-		meterOpenAIResponsesWebSearchCalls,
-		meterOpenAIResponsesWebSearchPreviewCalls,
-		meterOpenAIResponsesWebSearchPreviewNonReasoningCalls,
+// GeminiBuiltInTool names the tool of generateContent that runs a hosted tool on Gemini's wire:
+// Google Search for web search, URL context for web fetch and code execution for code interpreter.
+func GeminiBuiltInTool(tool HostedTool) (string, bool) {
+	switch tool {
+	case HostedToolWebSearch:
+		return "googleSearch", true
+	case HostedToolWebFetch:
+		return "urlContext", true
+	case HostedToolCodeInterpreter:
+		return "codeExecution", true
 	}
-	if claudeWire {
-		return anthropic, openai
+	return "", false
+}
+
+// runsGemini reports whether the deployment runs Gemini on Google Cloud, whose generateContent
+// runs Google Search, URL context and code execution.
+func (d Deployment) runsGemini() bool {
+	return schemas.ModelProvider(d.RouteID) == CoreProviderGoogleCloudGenerateContent
+}
+
+// withoutGeminiBuiltInTools leaves out the hosted tools that Gemini runs itself. Chat Completions
+// cannot carry them, so the Gemini adapter writes them into the generateContent body instead.
+func withoutGeminiBuiltInTools(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
+	kept := make([]schemas.ResponsesTool, 0, len(tools))
+	for _, tool := range tools {
+		switch CanonicalResponsesToolType(string(tool.Type)) {
+		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview,
+			schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter:
+			continue
+		}
+		kept = append(kept, tool)
 	}
-	return openai, anthropic
+	return kept
 }
 
 // addHostedTool adds tool to a list in canonical order, once.

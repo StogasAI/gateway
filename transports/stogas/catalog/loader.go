@@ -138,7 +138,10 @@ var compiledRouteContracts = map[string]struct {
 }
 
 const (
-	meterAnthropicWebSearchCalls                          = "anthropic_web_search_calls"
+	meterAnthropicWebSearchCalls = "anthropic_web_search_calls"
+	// MeterGoogleSearchCalls counts the searches that Grounding with Google Search runs for a
+	// request, which Google bills each.
+	MeterGoogleSearchCalls                                = "google_search_calls"
 	meterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
 	meterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
 	meterOpenAIResponsesWebSearchCalls                    = "openai_responses_web_search_calls"
@@ -163,6 +166,7 @@ var tokenPricingMeters = map[string]bool{
 
 var callPricingMeters = map[string]bool{
 	meterAnthropicWebSearchCalls:                          true,
+	MeterGoogleSearchCalls:                                true,
 	meterOpenAIChatCompletionSearchModelCalls:             true,
 	meterOpenAIResponsesWebSearchCalls:                    true,
 	meterOpenAIResponsesWebSearchPreviewCalls:             true,
@@ -1116,7 +1120,14 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		if err := validateDeploymentPricing(owner, providerID, deployment.ModelID, route); err != nil {
 			return err
 		}
-		if err := validateHostedTools(owner, UsesClaudeWire(schemas.ModelProvider(providerID), deployment.ModelID), route, deployment.Pricing); err != nil {
+		wire := toolWireOpenAI
+		switch {
+		case UsesClaudeWire(schemas.ModelProvider(providerID), deployment.ModelID):
+			wire = toolWireClaude
+		case compiledRouteContracts[routeID].api == "generate_content":
+			wire = toolWireGemini
+		}
+		if err := validateHostedTools(owner, wire, route, deployment.Pricing); err != nil {
 			return err
 		}
 		if err := validateReasoningEfforts(owner, route.ReasoningEfforts); err != nil {

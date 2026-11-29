@@ -1175,8 +1175,10 @@ func ConvertGeminiUsageMetadataToChatUsage(metadata *GenerateContentResponseUsag
 		return nil
 	}
 
+	// What Gemini's own tools give the model, such as a fetched page or a code result, is input
+	// that Google counts apart from the prompt and bills at the input price.
 	usage := &schemas.BifrostLLMUsage{
-		PromptTokens:     int(metadata.PromptTokenCount),
+		PromptTokens:     int(metadata.PromptTokenCount) + int(metadata.ToolUsePromptTokenCount),
 		CompletionTokens: int(metadata.CandidatesTokenCount),
 		TotalTokens:      int(metadata.TotalTokenCount),
 	}

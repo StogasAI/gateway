@@ -1424,12 +1424,15 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
+	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
 		outputLimit, err := effectiveOutputTokenLimit(requested, selection.deployment.MaxOutputTokens)
 		if err == nil && selection.deployment.bridges(route) {
-			err = bridgeGap()
+			if err = bridgeGap(); err != nil && route == RouteResponses && selection.deployment.runsGemini() {
+				err = geminiGap()
+			}
 		}
 		if err == nil && validateReasoning != nil {
 			err = validateReasoning(selection.deployment, outputLimit)

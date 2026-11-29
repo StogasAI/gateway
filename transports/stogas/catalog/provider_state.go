@@ -254,7 +254,10 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		if selection.deployment.keepsProviderState(selection.provider, route) {
+		// Gemini runs code in a sandbox that lasts for the request, so a container that the request
+		// makes without files, a network policy or anything else at the provider keeps nothing.
+		if selection.deployment.keepsProviderState(selection.provider, route) ||
+			selection.deployment.runsGemini() && len(state.Fields) == 1 && state.Fields[0] == "container" && state.Reads == "" && state.Network == "" {
 			kept = append(kept, selection)
 			continue
 		}
