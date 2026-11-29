@@ -355,7 +355,9 @@ func (r *routingCandidates) finish(preference ProviderRoutingPreference) ([][]*R
 	groupTies := make([]bool, 0, len(filtered))
 	for i, index := range indexes {
 		candidate := filtered[index]
-		if last := len(groups) - 1; last >= 0 && groups[last][0].Deployment.ID == candidate.Deployment.ID && groups[last][0].Provider == candidate.Provider {
+		// Candidates of one deployment differ in their credentials. The credential list orders
+		// those that the sort leaves equal, and never those that it ranks.
+		if last := len(groups) - 1; last >= 0 && ties[i] && groups[last][0].Deployment.ID == candidate.Deployment.ID && groups[last][0].Provider == candidate.Provider {
 			groups[last] = append(groups[last], candidate)
 			continue
 		}

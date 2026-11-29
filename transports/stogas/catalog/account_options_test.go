@@ -65,6 +65,41 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	}
 }
 
+// A sort that reads a fact which an account option sets ranks the credentials of one deployment,
+// and the credential list orders only those that the sort leaves equal.
+func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
+	loadTestCatalog(t)
+	held := [][]HeldOption{nil, {{ID: "zero-data-retention", Declared: true}}, nil}
+	order := func(document string) []int {
+		t.Helper()
+		source, err := policy.CompileSource([]byte(document))
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+			CredentialOptions: func(_ schemas.ModelProvider, index int) []HeldOption { return held[index] }},
+			RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
+		if simulation.Err != nil {
+			t.Fatal(simulation.Err)
+		}
+		var got []int
+		for _, pair := range simulation.Pairs {
+			got = append(got, pair.Credential)
+		}
+		return got
+	}
+	if got := order(`{"routing":{"fallbacks":2}}`); !slices.Equal(got, []int{0, 1, 2}) {
+		t.Fatalf("list order %v", got)
+	}
+	if got := order(`{"routing":{"fallbacks":2,"sort":[{"by":"deployment.dataHandling.retentionDays"}]}}`); !slices.Equal(got, []int{1, 0, 2}) {
+		t.Fatalf("sorted order %v", got)
+	}
+}
+
 func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	days := func(value int) *int { return &value }
 	yes, no := true, false
