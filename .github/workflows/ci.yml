@@ -58,11 +58,12 @@ jobs:
             target/tests --quiet
           done
           echo "STOGAS_PDFTEXT=$reader" >> "$GITHUB_ENV"
+      # go test runs only a few of go vet's checks by default. -vet=all runs them all, on tests too.
       - name: Test Stogas packages with race detection
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -race -shuffle=on -count=1 -skip "$TIMING_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
+        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -skip "$TIMING_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
       # The race detector changes allocation; stop-the-world collection exposes short heap peaks.
       - name: Measure request preparation memory
         working-directory: transports
