@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -339,5 +340,141 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 				t.Fatalf("want %s, got %#v, %v", test.deployment, resolved, err)
 			}
 		})
+	}
+}
+
+// A refusal that later pairs share moves them behind the others, each part in
+// its order, and takes one slot like any failure.
+func TestARefusalDefersThePairsThatShareItsCause(t *testing.T) {
+	loadTestCatalog(t)
+	const first, second, third, other = "openai-gpt-5.6-sol", "openai-gpt-5.5-2026-04-23", "openai-gpt-6.1-sol", "anthropic-claude-sonnet-4-6"
+	type pair struct {
+		deployment string
+		credential int
+	}
+	// Each refusal has a status of its own unless the test names one.
+	type refusal struct {
+		reach  FailureReach
+		status string
+	}
+	walk := func(t *testing.T, deployments []string, accounts int, refusals ...refusal) []pair {
+		t.Helper()
+		config := policyConfig(3)
+		filter := ""
+		if len(deployments) == 1 {
+			filter = "deployment.id == '" + deployments[0] + "'"
+		}
+		config.Routing.Query = orderedQuery(t, filter, deployments...)
+		openai := make([]int, accounts)
+		for i := range openai {
+			openai[i] = i
+		}
+		resolved, err := ResolveRequest(RequestInput{
+			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"openai": openai, "anthropic": {0}},
+		})
+		var got []pair
+		for i := 0; err == nil && resolved != nil; i++ {
+			got = append(got, pair{resolved.Deployment.ID, resolved.CredentialIndex})
+			if i < len(refusals) {
+				status := refusals[i].status
+				if status == "" {
+					status = strconv.Itoa(i)
+				}
+				resolved.DeferShared(refusals[i].reach, status)
+			}
+			resolved, err = resolved.NextPair(nil)
+		}
+		return got
+	}
+	all := []string{first, second, other}
+	for _, test := range []struct {
+		name        string
+		deployments []string
+		accounts    int
+		refusals    []refusal
+		want        []pair
+	}{
+		{"a failure of the pair alone keeps the order", all, 2, []refusal{{reach: PairFailed}, {reach: PairFailed}},
+			[]pair{{first, 0}, {first, 1}, {second, 0}}},
+		{"a request that does not fit a deployment goes to the next deployment", all, 2, []refusal{{reach: DeploymentFailed}, {reach: PairFailed}},
+			[]pair{{first, 0}, {second, 0}, {second, 1}}},
+		{"two deployments that the request does not fit leave the third", all, 2, []refusal{{reach: DeploymentFailed}, {reach: DeploymentFailed}},
+			[]pair{{first, 0}, {second, 0}, {other, 0}}},
+		{"a refused account goes to the next account on every deployment", all, 2, []refusal{{reach: CredentialFailed}, {reach: PairFailed}},
+			[]pair{{first, 0}, {first, 1}, {second, 1}}},
+		{"another provider's credential with the same place is another account", all, 2, []refusal{{reach: CredentialFailed}, {reach: CredentialFailed}},
+			[]pair{{first, 0}, {first, 1}, {other, 0}}},
+		{"a deferred pair is tried when no other remains", []string{first}, 2, []refusal{{reach: DeploymentFailed}},
+			[]pair{{first, 0}, {first, 1}}},
+		{"two accounts that a deployment refuses differently leave its third account", all, 3, []refusal{{reach: PairFailed}, {reach: PairFailed}},
+			[]pair{{first, 0}, {first, 1}, {first, 2}}},
+		{"two accounts that a deployment refuses the same way go to the next deployment", all, 3, []refusal{{PairFailed, "rate_limited"}, {PairFailed, "rate_limited"}},
+			[]pair{{first, 0}, {first, 1}, {second, 0}}},
+		{"an account that two deployments refuse the same way goes to the next account", []string{first, second, third, other}, 1,
+			[]refusal{{PairFailed, "rate_limited"}, {PairFailed, "rate_limited"}}, []pair{{first, 0}, {second, 0}, {other, 0}}},
+		{"an account that two deployments refuse differently stays", []string{first, second, third, other}, 1,
+			[]refusal{{reach: PairFailed}, {reach: PairFailed}}, []pair{{first, 0}, {second, 0}, {third, 0}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := walk(t, test.deployments, test.accounts, test.refusals...); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+
+	// A simulation marks every pair that some run of failures reaches, and
+	// checks apply to exactly those.
+	config := policyConfig(3)
+	config.Routing.Query = orderedQuery(t, "", all...)
+	credentials := map[string][]int{"openai": {0, 1}, "anthropic": {0}}
+	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: credentials}, RouteResponses, "", "", "", nil, nil)
+	if simulation.Err != nil {
+		t.Fatal(simulation.Err)
+	}
+	var reached []pair
+	for i, simulated := range simulation.Pairs {
+		if simulated.Reached {
+			reached = append(reached, pair{simulated.Deployment.ID, simulated.Credential})
+		} else if i < simulation.Tried {
+			t.Fatalf("pair %d of the first %d is not reached", i, simulation.Tried)
+		}
+	}
+	want := []pair{{first, 0}, {first, 1}, {second, 0}, {second, 1}, {other, 0}}
+	if !reflect.DeepEqual(reached, want) || simulation.Tried != 3 {
+		t.Fatalf("reached %v with %d tried, want %v", reached, simulation.Tried, want)
+	}
+	var roots []PlannedPair
+	_, err := ResolveRequest(RequestInput{
+		Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials,
+		CheckRoots: func(pairs []PlannedPair, plan bool) error {
+			if plan {
+				roots = pairs
+			}
+			return nil
+		},
+	})
+	if err != nil || len(roots) != len(want) {
+		t.Fatalf("the plan checked the roots of %d pairs, want %d: %v", len(roots), len(want), err)
+	}
+
+	// A tie fails the request only when it holds a pair that the request can
+	// reach. Sorted by provider alone, the two OpenAI deployments tie at the
+	// start, while one fallback never reaches the tie of the deployments after
+	// the listed providers.
+	tied := func(fallbacks int, sort ...policy.Sort) error {
+		config := policyConfig(1 + fallbacks)
+		config.Routing.Query = mustRouting(t, "", sort)
+		return SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}}},
+			RouteResponses, "", "", "", nil, nil).Err
+	}
+	if err := tied(1, policy.Sort{Providers: []string{"openai"}}); PublicError(err).Code != "model_ambiguous" {
+		t.Fatalf("a tie at the start passed: %v", err)
+	}
+	if err := tied(0, policy.Sort{Deployments: []string{first}}); err != nil {
+		t.Fatalf("a tie that the request cannot reach failed it: %v", err)
+	}
+	if err := tied(1, policy.Sort{Deployments: []string{first}}); PublicError(err).Code != "model_ambiguous" {
+		t.Fatalf("a tie that the first fallback reaches passed: %v", err)
 	}
 }

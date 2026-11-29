@@ -598,6 +598,15 @@ func (r *ResolvedRequest) NextPair(failure error) (*ResolvedRequest, error) {
 	return r.plan.take(failure)
 }
 
+// DeferShared tells the plan that a provider refused this pair, the last one
+// that NextPair resolved, with a status that names the refusal. The pairs that
+// share the refusal's cause move behind the others.
+func (r *ResolvedRequest) DeferShared(reach FailureReach, status string) {
+	if r != nil && r.plan != nil {
+		r.plan.deferShared(reach, status)
+	}
+}
+
 // HasNextPair reports whether NextPair can still resolve another pair. Only
 // the request's owner calls NextPair, so the answer holds until it does.
 func (r *ResolvedRequest) HasNextPair() bool {

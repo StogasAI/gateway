@@ -114,8 +114,121 @@ type requestPlan struct {
 	variants *requestVariants
 	choices  []pairChoice
 	slots    int
+	// taken is the pair that take handed out last.
+	taken pairChoice
+	// refused and refusedStatus are the pair that a provider refused last and
+	// the status of that refusal.
+	refused       pairChoice
+	refusedStatus string
+	// reached marks, for a simulation, the pairs that the request can reach.
+	reached  []bool
 	firstErr error
 	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
+}
+
+// FailureReach says which later pairs share the cause of a provider's refusal
+// of one pair, so that the same refusal would probably meet them too.
+type FailureReach uint8
+
+const (
+	// PairFailed says nothing about another pair.
+	PairFailed FailureReach = iota
+	// DeploymentFailed is a request that does not fit the deployment, such
+	// as one beyond its context window, whichever account calls it.
+	DeploymentFailed
+	// CredentialFailed is a provider that refuses the account, such as a
+	// revoked key or a spent quota, whichever deployment it calls.
+	CredentialFailed
+)
+
+var failureReaches = [...]FailureReach{PairFailed, DeploymentFailed, CredentialFailed}
+
+// shares reports whether choice shares the cause of a refusal of failed.
+func (reach FailureReach) shares(failed, choice pairChoice) bool {
+	if failed.candidate.Provider != choice.candidate.Provider {
+		return false
+	}
+	switch reach {
+	case DeploymentFailed:
+		return failed.candidate.Deployment.ID == choice.candidate.Deployment.ID
+	case CredentialFailed:
+		return failed.index == choice.index
+	}
+	return false
+}
+
+// deferShared moves the pairs that share the cause of a refusal of failed
+// behind the others, each part in its order. The request tries first the pairs
+// that the refusal says nothing about, and a deferred pair is still tried
+// while slots remain, because one account can have a limit that another has
+// not.
+func deferShared[T any](items []T, choice func(T) pairChoice, failed pairChoice, reach FailureReach) []T {
+	if reach == PairFailed || !slices.ContainsFunc(items, func(item T) bool { return reach.shares(failed, choice(item)) }) {
+		return items
+	}
+	ordered := make([]T, 0, len(items))
+	for _, shared := range [...]bool{false, true} {
+		for _, item := range items {
+			if reach.shares(failed, choice(item)) == shared {
+				ordered = append(ordered, item)
+			}
+		}
+	}
+	return ordered
+}
+
+// reachable reports, for each pair in routing order, whether the request can
+// reach it: the first pair, and each pair that follows a failure of an earlier
+// one, whichever pairs that failure defers. A plan has at most three slots, so
+// this walks at most thirteen orders. Each deferral is a stable partition, so
+// after several a pair ranks by the refusals that it shares, the latest
+// first, then by its place, and a walk finds its next pair by one scan that
+// copies nothing.
+func (p *requestPlan) reachable() []bool {
+	type refusal struct {
+		failed int
+		reach  FailureReach
+	}
+	reached := make([]bool, len(p.choices))
+	var taken [1 + policy.MaxFallbacks]int
+	var refusals [policy.MaxFallbacks]refusal
+	var walk func(depth int)
+	walk = func(depth int) {
+		next, rank := -1, 0
+		for i, choice := range p.choices {
+			if slices.Contains(taken[:depth], i) {
+				continue
+			}
+			shared := 0
+			for at, refused := range refusals[:depth] {
+				if refused.reach.shares(p.choices[refused.failed], choice) {
+					shared |= 1 << at
+				}
+			}
+			if next < 0 || shared < rank {
+				next, rank = i, shared
+			}
+			if shared == 0 {
+				break
+			}
+		}
+		if next < 0 {
+			return
+		}
+		reached[next] = true
+		if depth+1 == p.slots {
+			return
+		}
+		taken[depth] = next
+		for _, reach := range failureReaches {
+			refusals[depth] = refusal{next, reach}
+			walk(depth + 1)
+		}
+	}
+	if p.slots > 0 {
+		walk(0)
+	}
+	return reached
 }
 
 // capacityError marks a failed memory reservation, which every pair would repeat.
@@ -442,15 +555,13 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	if config := candidates.filtered[0].policy; config != nil {
 		plan.slots = 1 + config.Routing.Fallbacks
 	}
-	// planned counts the deployments that the tried pairs come from.
-	planned := 0
+	// starts[g] is the place of group g's first pair.
+	starts := make([]int, 0, len(ordered)+1)
 	for _, group := range ordered {
 		// Equal policies share routing work. Merge their credential choices
 		// back into the original preference order for this deployment.
 		start := len(plan.choices)
-		if start < plan.slots {
-			planned++
-		}
+		starts = append(starts, start)
 		for _, candidate := range group {
 			for _, index := range credentials[candidate] {
 				plan.choices = append(plan.choices, pairChoice{candidate, index})
@@ -460,23 +571,22 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		sort.SliceStable(added, func(i, j int) bool {
 			return ranks[credentialCandidate{added[i].candidate.Provider, added[i].index}] < ranks[credentialCandidate{added[j].candidate.Provider, added[j].index}]
 		})
-		// A simulation lists the pairs that the fallback count leaves untried.
-		if len(plan.choices) >= plan.slots && trace == nil {
-			break
-		}
 	}
-	// A tie that reaches the tried pairs would let input order choose what
-	// the policies left open. Ties among untried deployments change nothing.
-	for g := 1; g <= planned && g < len(ordered); g++ {
+	starts = append(starts, len(plan.choices))
+	reached := plan.reachable()
+	// A tie that holds a pair the request can reach would let input order
+	// choose what the policies left open. Other ties change nothing.
+	for g := 1; g < len(ordered); g++ {
 		if !ties[g] {
 			continue
 		}
 		first, last := g-1, g
-		for first > 0 && ties[first] {
-			first--
-		}
 		for last+1 < len(ordered) && ties[last+1] {
 			last++
+		}
+		g = last
+		if !slices.Contains(reached[starts[first]:starts[last+1]], true) {
+			continue
 		}
 		err, ids := ambiguousError(ordered[first : last+1])
 		if trace != nil {
@@ -484,11 +594,24 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		}
 		return nil, err
 	}
+	// A request keeps the pairs up to the last one that it can reach, and a
+	// simulation lists them all.
+	var tried []pairChoice
+	last := 0
+	for i, choice := range plan.choices {
+		if reached[i] {
+			tried, last = append(tried, choice), i
+		}
+	}
+	if trace == nil {
+		plan.choices = plan.choices[:last+1]
+	} else {
+		plan.reached = reached
+	}
 	// Unless its policy skips it, a pair that needs a root the request did
-	// not send fails the request whichever tried pair it is, before any
-	// provider call, so the outcome does not depend on earlier failures.
+	// not send fails the request whichever pair it can reach that is, before
+	// any provider call, so the outcome does not depend on earlier failures.
 	if input.CheckRoots != nil {
-		tried := plan.choices[:min(len(plan.choices), plan.slots)]
 		pairs := make([]PlannedPair, len(tried))
 		for i, choice := range tried {
 			pairs[i] = PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy}
@@ -534,7 +657,7 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 	p.fail(failure)
 	for p.slots > 0 && len(p.choices) > 0 {
 		choice := p.choices[0]
-		p.choices, p.slots = p.choices[1:], p.slots-1
+		p.choices, p.slots, p.taken = p.choices[1:], p.slots-1, choice
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
 			if err := p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment); err != nil {
@@ -571,6 +694,28 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 	default:
 		return nil, ErrModelUnavailable
 	}
+}
+
+// deferShared applies a provider's refusal of the pair that take handed out
+// last to the pairs that remain. A refusal that says nothing by itself says
+// more the second time: when the pair before failed the same way on another
+// account of the deployment, the deployment is the cause, such as a provider
+// without capacity, and when it failed the same way on another deployment of
+// the account, the account is.
+func (p *requestPlan) deferShared(reach FailureReach, status string) {
+	if p.taken.candidate == nil {
+		return
+	}
+	if reach == PairFailed && p.refused.candidate != nil && status == p.refusedStatus {
+		for _, shared := range [...]FailureReach{DeploymentFailed, CredentialFailed} {
+			if shared.shares(p.refused, p.taken) {
+				reach = shared
+				break
+			}
+		}
+	}
+	p.refused, p.refusedStatus = p.taken, status
+	p.choices = deferShared(p.choices, func(choice pairChoice) pairChoice { return choice }, p.taken, reach)
 }
 
 // skip records the failure of a pair that the plan refused before its call.

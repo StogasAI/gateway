@@ -296,7 +296,15 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 // next decides what follows a failed call: another call on the bound pair
 // after the returned wait, a call on the next pair, or the end of the run.
 func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.BifrostContext) (time.Duration, bool) {
+	// A failure that other pairs share moves them behind the rest, once the
+	// run leaves the pair: a retry repeats the pair and says nothing new.
+	leave := func() {
+		r.pair.Resolution.DeferShared(failureReach(failure), billing.NormalizeUpstreamStatus(failure))
+	}
 	if !r.failed(failure, attempt) {
+		// A call that reached no provider says nothing of the account, and a
+		// second one on the deployment says that its endpoint is the cause.
+		leave()
 		return 0, r.advance(r.local)
 	}
 	if err := r.waitError(); err != nil {
@@ -310,6 +318,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		r.retries++
 		return wait, true
 	case stepAdvance:
+		leave()
 		return 0, r.advance(nil)
 	default:
 		return 0, false
@@ -435,6 +444,21 @@ func statusFailureAction(failure *schemas.BifrostError) failureAction {
 	default:
 		return stopRun
 	}
+}
+
+// failureReach says which later pairs share the cause of a refusal. A request
+// beyond a deployment's limits on context, size or images, and a retired
+// model, meet the deployment's other accounts too. A refused or spent account
+// meets its other deployments too. Every other refusal can belong to the one
+// account and model, so it says nothing about another pair.
+func failureReach(failure *schemas.BifrostError) catalog.FailureReach {
+	switch billing.NormalizeUpstreamStatus(failure) {
+	case "context_length_exceeded", "request_too_large", "invalid_image", "model_retired":
+		return catalog.DeploymentFailed
+	case "authentication_error", "over_budget":
+		return catalog.CredentialFailed
+	}
+	return catalog.PairFailed
 }
 
 func retryWait(retries int, attempt *schemas.BifrostContext) time.Duration {

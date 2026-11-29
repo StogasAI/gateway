@@ -74,9 +74,12 @@ type SimulatedPair struct {
 	// Retries is routing.retries in the pair's policy, which a request
 	// takes when it uses the pair.
 	Retries int
-	// ReplacedDefaults lists, for a pair that the request tries, the
+	// ReplacedDefaults lists, for a pair that the request can reach, the
 	// settings of its matched default rules that a requirement replaces.
 	ReplacedDefaults []policy.ReplacedDefault
+	// Reached marks a pair that the request can reach: one of the first
+	// Tried, or a later one after a failure that defers the pairs between.
+	Reached bool
 }
 
 // SimulatedCriterion is one composed routing.sort criterion and the policy,
@@ -165,10 +168,10 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	}
 	result.Tried, result.Fallbacks = min(plan.slots, len(plan.choices)), plan.slots-1
 	for i, choice := range plan.choices {
-		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index}
+		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index, Reached: plan.reached[i]}
 		if config := choice.candidate.policy; config != nil {
 			pair.Retries = config.Routing.Retries
-			if i < result.Tried {
+			if pair.Reached {
 				pair.ReplacedDefaults = config.ReplacedDefaults()
 			}
 		}
