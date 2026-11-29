@@ -100,6 +100,30 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 	}
 }
 
+// A deployment keeps its credentials by what a sort can rank them on. Three credentials that
+// differ in their options do not use up the request's pairs for a fourth that a sort ranks first.
+func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
+	loadTestCatalog(t)
+	held := [][]HeldOption{nil, {{ID: "data-sharing"}}, {{ID: "data-sharing", Declared: true}}, {{ID: "zero-data-retention", Declared: true}}}
+	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"sort":[{"by":"deployment.dataHandling.retentionDays"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
+		CredentialOptions: func(_ schemas.ModelProvider, index int) []HeldOption { return held[index] }},
+		RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
+	if simulation.Err != nil {
+		t.Fatal(simulation.Err)
+	}
+	if len(simulation.Pairs) != 4 || simulation.Pairs[0].Credential != 3 {
+		t.Fatalf("pairs %+v, want four with the credential that keeps nothing first", simulation.Pairs)
+	}
+}
+
 func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	days := func(value int) *int { return &value }
 	yes, no := true, false

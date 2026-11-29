@@ -204,7 +204,6 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
 			hostedTools: variants.hostedTools, policyFacts: variants.facts, providerState: variants.providerState,
 		}
-		retained := 0
 		indexes := []int{0}
 		if input.AvailableCredentials != nil {
 			indexes = input.AvailableCredentials[string(selection.provider)]
@@ -219,15 +218,11 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		}
 		groups := make(map[pairGroup]*ResolvedRequest)
 		valuesFor := make(map[credentialFacts]*resolvedPolicyValues)
+		// retained counts the candidates of each kind and set of options. A sort ranks
+		// credentials only by those facts, so those that share them are tried in assignment
+		// order, and later ones cannot fit within the request's pairs once they are full.
+		retained := make(map[credentialFacts]int)
 		for rank, index := range indexes {
-			// Credentials are tried in assignment order, so later ones cannot
-			// fit within the request's pairs once they are full.
-			if retained == maxPairs {
-				for _, rest := range indexes[rank:] {
-					trace.removePair(selection, rest, nil, RemovedCandidate{Reason: RemovedPairLimit})
-				}
-				break
-			}
 			ranks[credentialCandidate{selection.provider, index}] = rank
 			kind := CredentialStored
 			if input.CredentialKind != nil {
@@ -271,6 +266,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			withCredential := template
 			withCredential.credentialKind, withCredential.accountOptions = kind, options
 			group := pairGroup{original, credentialFacts{kind, optionsKey(options)}}
+			if _, found := groups[group]; !found && retained[group.facts] == maxPairs {
+				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedPairLimit})
+				continue
+			}
 			values, found := valuesFor[group.facts]
 			if !found {
 				values, _ = newResolvedPolicyValues(&withCredential)
@@ -290,7 +289,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 					candidates.add(existing, pending[existing])
 					delete(pending, existing)
 					credentials[existing] = []int{index}
-					retained++
+					retained[group.facts]++
 				case len(credentials[existing]) < maxPairs:
 					credentials[existing] = append(credentials[existing], index)
 				default:
@@ -388,7 +387,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			}
 			candidates.add(&candidate, values)
 			credentials[&candidate] = []int{index}
-			retained++
+			retained[group.facts]++
 		}
 	}
 	// Sending the keys would let a skipped pair serve, so the request names
