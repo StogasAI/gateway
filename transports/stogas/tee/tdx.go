@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/go-tdx-guest/abi"
@@ -37,10 +38,17 @@ import (
 var ErrTDX = errors.New("failed Intel TDX verification")
 
 const (
-	maxTDXQuoteSize       = 128 << 10
-	maxCollateralSize     = 8 << 20
-	maxCollateralEntries  = 64
-	collateralCacheTTL    = 30 * time.Minute
+	maxTDXQuoteSize      = 128 << 10
+	maxCollateralSize    = 8 << 20
+	maxCollateralEntries = 64
+	// Collateral is read again after 15 to 30 minutes, at a random point so that gateways
+	// which started together do not all ask Intel at once.
+	collateralRefreshAfter = 30 * time.Minute
+	// A copy that cannot be read again stays in use this long, as Intel's own verifier keeps
+	// collateral for days. The quote verifier still refuses a copy past the dates Intel signed.
+	collateralStaleFor = 24 * time.Hour
+	// After a failed read, the cached copy serves this long before the next try.
+	collateralRetryAfter  = time.Minute
 	collateralHTTPTimeout = 20 * time.Second
 )
 
@@ -124,6 +132,12 @@ func NewTDX() (*TDX, error) {
 	return &TDX{collateral: newCollateralGetter(), roots: roots}, nil
 }
 
+// CollateralStale reports whether a cached copy of Intel's collateral is serving because the
+// last read of it failed.
+func (v *TDX) CollateralStale() bool {
+	return time.Now().Unix() < v.collateral.staleUntil.Load()
+}
+
 func (v *TDX) Close() {
 	if v != nil {
 		v.collateral.close()
@@ -146,8 +160,11 @@ func (v *TDX) Verify(ctx context.Context, quote *Quote, now time.Time) error {
 }
 
 type collateralEntry struct {
-	headers   map[string][]string
-	body      []byte
+	headers map[string][]string
+	body    []byte
+	// refreshAt is when the next use reads the entry again, and expiresAt when it is dropped
+	// even if no read succeeded.
+	refreshAt time.Time
 	expiresAt time.Time
 }
 
@@ -156,6 +173,8 @@ type collateralGetter struct {
 	mu     sync.RWMutex
 	cache  map[string]collateralEntry
 	flight singleflight.Group
+	// staleUntil is set while a cached copy serves in place of a read that failed.
+	staleUntil atomic.Int64
 }
 
 func newCollateralGetter() *collateralGetter {
@@ -185,7 +204,7 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 	g.mu.RLock()
 	entry, ok := g.cache[rawURL]
 	g.mu.RUnlock()
-	if ok && now.Before(entry.expiresAt) {
+	if ok && now.Before(entry.refreshAt) {
 		return cloneHeaders(entry.headers), slices.Clone(entry.body), nil
 	}
 	resultChannel := g.flight.DoChan(rawURL, func() (any, error) {
@@ -193,7 +212,7 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 		g.mu.RLock()
 		cached, exists := g.cache[rawURL]
 		g.mu.RUnlock()
-		if exists && now.Before(cached.expiresAt) {
+		if exists && now.Before(cached.refreshAt) {
 			return cached, nil
 		}
 		parsed, err := url.Parse(rawURL)
@@ -206,14 +225,22 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 		requestContext, cancel := context.WithTimeout(context.Background(), collateralHTTPTimeout)
 		defer cancel()
 		headers, body, err := g.fetch(requestContext, parsed.String())
-		if err != nil {
-			return nil, err
-		}
 		storedAt := time.Now()
+		if err != nil {
+			if !exists || !storedAt.Before(cached.expiresAt) {
+				return nil, err
+			}
+			// Intel cannot be read, so the copy it signed serves until the next try.
+			cached.refreshAt = storedAt.Add(retry.Jitter(collateralRetryAfter))
+			g.staleUntil.Store(cached.refreshAt.Unix())
+			g.store(rawURL, cached, storedAt)
+			return cached, nil
+		}
 		fresh := collateralEntry{
 			headers:   headers,
 			body:      slices.Clone(body),
-			expiresAt: storedAt.Add(collateralCacheTTL),
+			refreshAt: storedAt.Add(retry.Jitter(collateralRefreshAfter)),
+			expiresAt: storedAt.Add(collateralStaleFor),
 		}
 		g.store(rawURL, fresh, storedAt)
 		return fresh, nil

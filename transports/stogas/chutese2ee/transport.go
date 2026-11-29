@@ -23,8 +23,10 @@ import (
 )
 
 type Options struct {
-	APIKey                  string
-	APIBaseURL              string
+	APIKey     string
+	APIBaseURL string
+	// NVIDIAServiceKey is NVIDIA's attestation service key, or "" to send GPU evidence without one.
+	NVIDIAServiceKey        string
 	RequireProductionOrigin bool
 	RequirePostQuantumTLS   bool
 	RequestTimeout          time.Duration
@@ -152,7 +154,7 @@ func New(options Options) (*Transport, error) {
 		return nil, err
 	}
 	diagnostics := &diagnostics{}
-	attestor, err := newAttestor(api, diagnostics)
+	attestor, err := newAttestor(api, diagnostics, options.NVIDIAServiceKey)
 	if err != nil {
 		api.close()
 		return nil, err
@@ -282,6 +284,8 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 	snapshot.EvidenceRejected = t.diagnostics.evidenceRejected.Load()
 	if t.attestor != nil {
 		snapshot.SkippedMeasurements = t.attestor.policies.skipped()
+		snapshot.NVIDIAServiceKeyRefused = t.attestor.gpus.ServiceKeyRefused()
+		snapshot.IntelCollateralStale = t.attestor.tdx.CollateralStale()
 	}
 	return snapshot
 }

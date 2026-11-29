@@ -347,6 +347,7 @@ func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
 	return chutese2ee.New(chutese2ee.Options{
 		APIKey:                  config.ChutesAPIKey,
 		APIBaseURL:              apiBaseURL,
+		NVIDIAServiceKey:        config.NVIDIAAttestationServiceKey,
 		RequireProductionOrigin: confidentialProduction(config),
 		RequestTimeout:          billing.GatewayRequestLifetime,
 	})

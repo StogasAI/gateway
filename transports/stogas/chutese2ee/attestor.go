@@ -62,7 +62,7 @@ const (
 	maximumConcurrentEvidenceRefreshes = 3
 )
 
-func newAttestor(api *apiClient, diagnostics *diagnostics) (*attestor, error) {
+func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey string) (*attestor, error) {
 	if api == nil || diagnostics == nil {
 		return nil, ErrAttestationFailed
 	}
@@ -76,7 +76,7 @@ func newAttestor(api *apiClient, diagnostics *diagnostics) (*attestor, error) {
 		diagnostics:  diagnostics,
 		policies:     &policyCache{api: api},
 		tdx:          tdx,
-		gpus:         tee.NewNVIDIA(),
+		gpus:         tee.NewNVIDIA(nvidiaServiceKey),
 		cache:        make(map[string]verifiedInstance),
 		ctx:          ctx,
 		cancel:       cancel,

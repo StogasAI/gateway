@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -132,6 +133,62 @@ func TestCollateralFetchRetriesOnlyTransientFailures(t *testing.T) {
 	}
 }
 
+// While Intel cannot be read, verification goes on with the copy that Intel signed, for a day.
+func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
+	const address = "https://api.trustedservices.intel.com/tdx/certification/v4/qe/identity"
+	var calls atomic.Int32
+	var down atomic.Bool
+	getter := &collateralGetter{
+		client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls.Add(1)
+			if down.Load() {
+				return nil, errors.New("connection refused")
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(bytes.NewReader([]byte("collateral"))),
+			}, nil
+		})},
+		cache: make(map[string]collateralEntry),
+	}
+	read := func() (string, error) {
+		_, body, err := getter.get(context.Background(), address)
+		return string(body), err
+	}
+	age := func(by time.Duration) {
+		entry := getter.cache[address]
+		entry.refreshAt = entry.refreshAt.Add(-by)
+		entry.expiresAt = entry.expiresAt.Add(-by)
+		getter.cache[address] = entry
+	}
+	if body, err := read(); err != nil || body != "collateral" {
+		t.Fatalf("first read: %q, %v", body, err)
+	}
+	if entry := getter.cache[address]; entry.refreshAt.Sub(time.Now()) > collateralRefreshAfter ||
+		entry.refreshAt.Sub(time.Now()) < collateralRefreshAfter/2-time.Second {
+		t.Fatalf("refresh in %s, want 15 to 30 minutes", entry.refreshAt.Sub(time.Now()))
+	}
+	// Due for a refresh that fails: the copy serves, and the next use does not ask again at once.
+	down.Store(true)
+	age(collateralRefreshAfter)
+	if body, err := read(); err != nil || body != "collateral" {
+		t.Fatalf("read while Intel is down: %q, %v", body, err)
+	}
+	failed := calls.Load()
+	if body, err := read(); err != nil || body != "collateral" || calls.Load() != failed {
+		t.Fatalf("next read while Intel is down: %q, %v, %d more calls", body, err, calls.Load()-failed)
+	}
+	if time.Now().Unix() >= getter.staleUntil.Load() {
+		t.Fatal("the cached copy in use was not reported")
+	}
+	// After a day without a successful read the copy is not used.
+	age(collateralStaleFor)
+	if _, err := read(); err == nil {
+		t.Fatal("collateral served more than a day after its last read")
+	}
+}
+
 func TestGPUHardwarePolicyMappings(t *testing.T) {
 	tests := []struct {
 		model        string
@@ -199,10 +256,19 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var requests atomic.Int32
+	var requests, withKey atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
 			t.Errorf("NRAS method = %s", request.Method)
+		}
+		// NVIDIA refuses an expired service key, and answers evidence that has none.
+		if authorization := request.Header.Get("Authorization"); authorization != "" {
+			if authorization != "Bearer expired-key" {
+				t.Errorf("NRAS authorization = %q", authorization)
+			}
+			withKey.Add(1)
+			response.WriteHeader(http.StatusUnauthorized)
+			return
 		}
 		var payload struct {
 			Nonce         string              `json:"nonce"`
@@ -225,24 +291,33 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 	}))
 	defer server.Close()
 
-	verifier := NewNVIDIA()
+	verifier := NewNVIDIA("expired-key")
 	defer verifier.Close()
 	verifier.endpoint = server.URL
 	verifier.keys["test-key"] = &privateKey.PublicKey
 	verifier.keysUntil = now.Add(time.Hour)
-	err = verifier.Verify(
-		context.Background(),
-		[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
-		nonce,
-		1,
-		[]string{"h200"},
-		now,
-	)
-	if err != nil {
+	verify := func() error {
+		return verifier.Verify(
+			context.Background(),
+			[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
+			nonce,
+			1,
+			[]string{"h200"},
+			now,
+		)
+	}
+	if err := verify(); err != nil {
 		t.Fatalf("verify NVIDIA claims: %v", err)
 	}
 	if requests.Load() != 2 {
 		t.Fatalf("NRAS requests = %d, want 2", requests.Load())
+	}
+	// The refused key is not sent again within the hour, and diagnostics report it.
+	if err := verify(); err != nil {
+		t.Fatalf("verify NVIDIA claims again: %v", err)
+	}
+	if withKey.Load() != 1 || !verifier.ServiceKeyRefused() {
+		t.Fatalf("requests with the refused key = %d, refused = %t", withKey.Load(), verifier.ServiceKeyRefused())
 	}
 }
 
@@ -314,7 +389,7 @@ func (function roundTripFunc) RoundTrip(request *http.Request) (*http.Response, 
 // A retry must not wait on an HTTP/2 connection that stopped answering.
 func TestPooledClientsCheckTheirHTTP2Connections(t *testing.T) {
 	for name, client := range map[string]*http.Client{
-		"NVIDIA attestation": NewNVIDIA().client, "Intel collateral": newCollateralGetter().client,
+		"NVIDIA attestation": NewNVIDIA("").client, "Intel collateral": newCollateralGetter().client,
 	} {
 		transport, ok := client.Transport.(*http.Transport)
 		if !ok || transport.HTTP2 == nil || transport.HTTP2.SendPingTimeout == 0 {
@@ -336,7 +411,7 @@ func BenchmarkCollateralCacheRetainedMemory(b *testing.B) {
 			for offset := 0; offset < len(body); offset += 4096 {
 				body[offset] = byte(index + 1)
 			}
-			getter.store(fmt.Sprintf("https://api.trustedservices.intel.com/fixture/%d", index), collateralEntry{body: body, expiresAt: now.Add(collateralCacheTTL)}, now)
+			getter.store(fmt.Sprintf("https://api.trustedservices.intel.com/fixture/%d", index), collateralEntry{body: body, expiresAt: now.Add(collateralStaleFor)}, now)
 		}
 		runtime.GC()
 		runtime.ReadMemStats(&after)

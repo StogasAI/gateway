@@ -121,23 +121,28 @@ type ChuteDiagnostic struct {
 }
 
 type DiagnosticsSnapshot struct {
-	CredentialCapacity    int               `json:"credentialCapacity"`
-	CredentialHits        uint64            `json:"credentialHits"`
-	CredentialMisses      uint64            `json:"credentialMisses"`
-	CredentialExpired     uint64            `json:"credentialExpired"`
-	CredentialEvicted     uint64            `json:"credentialEvicted"`
-	CredentialRejected    uint64            `json:"credentialRejected"`
-	PoolTargets           int64             `json:"poolTargets"`
-	PoolTargetCapacity    int               `json:"poolTargetCapacity"`
-	TargetRejections      uint64            `json:"targetRejections"`
-	EvidenceInFlight      int64             `json:"evidenceInFlight"`
-	EvidenceCapacity      int               `json:"evidenceCapacity"`
-	EvidenceRejected      uint64            `json:"evidenceRejected"`
-	CredentialPools       int               `json:"credentialPools"`
-	ActiveCredentialPools int               `json:"activeCredentialPools"`
-	BYOKCredentialPools   int               `json:"byokCredentialPools"`
-	SkippedMeasurements   int               `json:"skippedMeasurements"`
-	Chutes                []ChuteDiagnostic `json:"chutes"`
+	CredentialCapacity    int    `json:"credentialCapacity"`
+	CredentialHits        uint64 `json:"credentialHits"`
+	CredentialMisses      uint64 `json:"credentialMisses"`
+	CredentialExpired     uint64 `json:"credentialExpired"`
+	CredentialEvicted     uint64 `json:"credentialEvicted"`
+	CredentialRejected    uint64 `json:"credentialRejected"`
+	PoolTargets           int64  `json:"poolTargets"`
+	PoolTargetCapacity    int    `json:"poolTargetCapacity"`
+	TargetRejections      uint64 `json:"targetRejections"`
+	EvidenceInFlight      int64  `json:"evidenceInFlight"`
+	EvidenceCapacity      int    `json:"evidenceCapacity"`
+	EvidenceRejected      uint64 `json:"evidenceRejected"`
+	CredentialPools       int    `json:"credentialPools"`
+	ActiveCredentialPools int    `json:"activeCredentialPools"`
+	BYOKCredentialPools   int    `json:"byokCredentialPools"`
+	SkippedMeasurements   int    `json:"skippedMeasurements"`
+	// NVIDIAServiceKeyRefused is true for an hour after NVIDIA refused the attestation service key.
+	// IntelCollateralStale is true while a cached copy of Intel's collateral serves because the
+	// last read of it failed.
+	IntelCollateralStale    bool              `json:"intelCollateralStale"`
+	NVIDIAServiceKeyRefused bool              `json:"nvidiaServiceKeyRefused"`
+	Chutes                  []ChuteDiagnostic `json:"chutes"`
 }
 
 type operationState struct {

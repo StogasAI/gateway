@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -32,10 +33,13 @@ const (
 	nrasIssuer       = "https://nras.attestation.nvidia.com"
 	nrasEndpoint     = nrasIssuer + "/v4/attest/gpu"
 	nrasJWKSEndpoint = nrasIssuer + "/.well-known/jwks.json"
-	nrasKeyTTL       = time.Hour
-	nrasTimeout      = 30 * time.Second
-	maxJWTSize       = 512 << 10
-	maxVerifierBody  = 16 << 20
+	// Read again after 30 to 60 minutes, at a random point, so gateways do not ask together.
+	nrasKeyTTL = time.Hour
+	// How long evidence goes without a service key that NVIDIA refused, before the key is sent again.
+	nrasServiceKeyHold = time.Hour
+	nrasTimeout        = 30 * time.Second
+	maxJWTSize         = 512 << 10
+	maxVerifierBody    = 16 << 20
 )
 
 var (
@@ -88,6 +92,9 @@ type NVIDIA struct {
 	keys         map[string]*ecdsa.PublicKey
 	keysUntil    time.Time
 	flight       singleflight.Group
+	// serviceKey names the caller to NVIDIA, which may throttle evidence sent without one.
+	serviceKey             string
+	serviceKeyRefusedUntil atomic.Int64
 }
 
 type nrasJWKSet struct {
@@ -100,8 +107,10 @@ type nrasJWKSet struct {
 	} `json:"keys"`
 }
 
-func NewNVIDIA() *NVIDIA {
+// NewNVIDIA takes NVIDIA's attestation service key, or "" to send evidence without one.
+func NewNVIDIA(serviceKey string) *NVIDIA {
 	return &NVIDIA{
+		serviceKey: serviceKey,
 		client: &http.Client{
 			Transport: &http.Transport{
 				ForceAttemptHTTP2:      true,
@@ -183,7 +192,7 @@ func (v *NVIDIA) Verify(
 	if err != nil {
 		return err
 	}
-	body, err := v.request(ctx, http.MethodPost, v.endpoint, payload)
+	body, err := v.attest(ctx, payload)
 	if err != nil {
 		return fmt.Errorf("%w: NVIDIA remote verifier: %w", ErrGPU, err)
 	}
@@ -347,7 +356,7 @@ func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) 
 
 func (v *NVIDIA) refreshKeys(ctx context.Context) error {
 	_, err, _ := v.flight.Do("jwks", func() (any, error) {
-		body, err := v.request(ctx, http.MethodGet, v.jwksEndpoint, nil)
+		body, err := v.request(ctx, http.MethodGet, v.jwksEndpoint, nil, "")
 		if err != nil {
 			return nil, fmt.Errorf("fetch NVIDIA JWKS: %w", err)
 		}
@@ -380,14 +389,34 @@ func (v *NVIDIA) refreshKeys(ctx context.Context) error {
 		}
 		v.mu.Lock()
 		v.keys = keys
-		v.keysUntil = time.Now().Add(nrasKeyTTL)
+		v.keysUntil = time.Now().Add(retry.Jitter(nrasKeyTTL))
 		v.mu.Unlock()
 		return nil, nil
 	})
 	return err
 }
 
-func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload []byte) ([]byte, error) {
+// attest sends evidence with the service key. NVIDIA answers evidence that has no key, so a key
+// that it refuses, such as an expired one, is left out for an hour instead of failing every check.
+func (v *NVIDIA) attest(ctx context.Context, payload []byte) ([]byte, error) {
+	if v.serviceKey != "" && !v.ServiceKeyRefused() {
+		body, err := v.request(ctx, http.MethodPost, v.endpoint, payload, v.serviceKey)
+		var status *retry.StatusError
+		if !errors.As(err, &status) ||
+			(status.StatusCode != http.StatusUnauthorized && status.StatusCode != http.StatusForbidden) {
+			return body, err
+		}
+		v.serviceKeyRefusedUntil.Store(time.Now().Add(nrasServiceKeyHold).Unix())
+	}
+	return v.request(ctx, http.MethodPost, v.endpoint, payload, "")
+}
+
+// ServiceKeyRefused reports whether NVIDIA refused the service key within the last hour.
+func (v *NVIDIA) ServiceKeyRefused() bool {
+	return time.Now().Unix() < v.serviceKeyRefusedUntil.Load()
+}
+
+func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload []byte, serviceKey string) ([]byte, error) {
 	var body []byte
 	err := retry.Read(ctx, false, 2*time.Second, func() error {
 		var requestBody io.Reader
@@ -401,6 +430,9 @@ func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload [
 		request.Header.Set("Accept", "application/json")
 		if payload != nil {
 			request.Header.Set("Content-Type", "application/json")
+		}
+		if serviceKey != "" {
+			request.Header.Set("Authorization", "Bearer "+serviceKey)
 		}
 		response, err := v.client.Do(request)
 		if err != nil {

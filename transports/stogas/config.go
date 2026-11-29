@@ -54,13 +54,16 @@ type Config struct {
 	LogLevel                string
 	LogOutputStyle          string
 	MaxRequestBodyMiB       int
-	OnionRelayAddress       netip.Addr
-	AnthropicBaseURL        string
-	ChutesAPIKey            string
-	ChutesBaseURL           string
-	OpenAIBaseURL           string
-	Port                    string
-	PrivateReadinessPort    string
+	// NVIDIAAttestationServiceKey names this fleet to NVIDIA's attestation service, which may
+	// throttle evidence sent without a key. A gateway without one sends evidence unnamed.
+	NVIDIAAttestationServiceKey string
+	OnionRelayAddress           netip.Addr
+	AnthropicBaseURL            string
+	ChutesAPIKey                string
+	ChutesBaseURL               string
+	OpenAIBaseURL               string
+	Port                        string
+	PrivateReadinessPort        string
 }
 
 type ConfidentialConfig struct {
@@ -93,6 +96,7 @@ func LoadFromEnv() (Config, error) {
 		DatabaseSchema:              strings.TrimSpace(os.Getenv("DATABASE_SCHEMA")),
 		DatabaseURL:                 strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		FederationSigningKey:        strings.TrimSpace(os.Getenv("FEDERATION_SIGNING_KEY")),
+		NVIDIAAttestationServiceKey: strings.TrimSpace(os.Getenv("NVIDIA_ATTESTATION_SERVICE_KEY")),
 		Host:                        defaultHost,
 		InferenceTokenPublicKey:     strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_PUBLIC_KEY")),
 		LogLevel:                    string(schemas.LogLevelInfo),
@@ -190,6 +194,7 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 		"DATABASE_SCHEMA",
 		"DATABASE_URL",
 		"FEDERATION_SIGNING_KEY",
+		"NVIDIA_ATTESTATION_SERVICE_KEY",
 		"OPENAI_API_KEY",
 	} {
 		if strings.TrimSpace(os.Getenv(name)) != "" {
@@ -352,6 +357,9 @@ func ApplyConfidentialRuntimeSecrets(config *Config, secrets ConfidentialSecretL
 	}
 	if secret, ok := secrets.Get("FEDERATION_SIGNING_KEY"); ok {
 		config.FederationSigningKey = strings.TrimSpace(string(secret.Value))
+	}
+	if secret, ok := secrets.Get("NVIDIA_ATTESTATION_SERVICE_KEY"); ok {
+		config.NVIDIAAttestationServiceKey = strings.TrimSpace(string(secret.Value))
 	}
 
 	applyRuntimeSecretsFromEnv(config)
