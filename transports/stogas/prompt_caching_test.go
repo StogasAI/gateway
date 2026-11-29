@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -98,6 +99,70 @@ func TestPolicyLongPromptCacheReachesOpenAIResponses(t *testing.T) {
 			}
 			if got := state.RequestSettings.PromptCaching; got != tc.want {
 				t.Fatalf("request settings name %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A policy's caching adds marks only to a request that holds none, so it never takes a request
+// past the four marks that Claude allows: a request that already holds four reaches the hosting
+// with those four and nothing else, and the gateway counts no marks itself.
+func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
+	const model = "anthropic-claude-sonnet-4-6"
+	const mark = `"cache_control":{"type":"ephemeral"}`
+	marked := `"system":[{"type":"text","text":"One.",` + mark + `},{"type":"text","text":"Two.",` + mark + `}],` +
+		`"messages":[{"role":"user","content":[{"type":"text","text":"Hi.",` + mark + `},{"type":"text","text":"Go on.",` + mark + `}]}]`
+	for _, tc := range []struct {
+		name, body string
+		marks      int
+		lifetime   string
+	}{
+		{"a request without marks", `"system":"Be brief.","messages":[{"role":"user","content":"Hi."}]`, 2, "1h"},
+		{"a request with four marks", marked, 4, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, err := policy.CompileSource([]byte(`{"plugins":{"promptCaching":"12h"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := `{"model":"` + model + `","max_tokens":16,` + tc.body + `}`
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body), Policy: config})
+			if err != nil || resolution.Deployment.ID != model {
+				t.Fatalf("resolved %#v, %v", resolution, err)
+			}
+			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.SanitizeRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
+			request, err := resolution.ToBifrost(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := PrepareProviderRequest(ctx, state, request); err != nil {
+				t.Fatal(err)
+			}
+			sent := string(preparedProviderBody(t, ctx, request.ResponsesRequest))
+			if got := strings.Count(sent, `"cache_control"`); got != tc.marks {
+				t.Fatalf("the hosting got %d marks, want %d: %s", got, tc.marks, sent)
+			}
+			hourMarks := 0
+			if tc.lifetime == "1h" {
+				hourMarks = tc.marks
+			}
+			if got := strings.Count(sent, `"ttl":"1h"`); got != hourMarks {
+				t.Fatalf("the hosting got %d one-hour marks, want %d: %s", got, hourMarks, sent)
+			}
+			if got := state.RequestSettings.PromptCaching; got != tc.lifetime {
+				t.Fatalf("request settings name %q, want %q", got, tc.lifetime)
 			}
 		})
 	}
