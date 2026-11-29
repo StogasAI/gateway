@@ -400,13 +400,15 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 	if state == nil || state.Resolution == nil {
 		return catalog.ErrUnsupportedRequest
 	}
-	state.Hold.Meters = append(state.Hold.Meters, openAIHoldMeters(openAIAdapterContextForHold(state))...)
-	meters, total, err := canonicalizeHoldMeters(state.Hold.Meters, holdPricingForState(state))
+	added := openAIHoldMeters(openAIAdapterContextForHold(state))
+	meters, total, err := canonicalizeHoldMeters(append(state.Hold.Meters, added...), holdPricingForState(state))
 	if err != nil {
 		return err
 	}
 	state.Hold.Meters = meters
 	state.Hold.EstimatedUpstreamCostUSD = total
+	// What hosted tools and search models read is input, which token limits count too.
+	state.Hold.ReservedTokens += heldTokens(added)
 	return nil
 }
 

@@ -1551,8 +1551,10 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 
 				inputTokens := resolution.InputTokenLimit()
 				outputTokens := resolution.HeldOutputTokens()
-				if state.Hold.ReservedTokens != int64(inputTokens)+int64(outputTokens) {
-					t.Fatalf("%s/%s: reserved tokens = %d, want %d input + %d output", deploymentID, interfaceName, state.Hold.ReservedTokens, inputTokens, outputTokens)
+				// Token limits reserve every token that the hold prices, which includes what hosted
+				// tools and search models read.
+				if held := heldTokens(state.Hold.Meters); state.Hold.ReservedTokens != held || held < int64(inputTokens)+int64(outputTokens) {
+					t.Fatalf("%s/%s: reserved tokens = %d, hold prices %d, want at least %d input + %d output", deploymentID, interfaceName, state.Hold.ReservedTokens, held, inputTokens, outputTokens)
 				}
 				scenarios := []struct {
 					name    string
@@ -3832,9 +3834,13 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	if state.Hold.EstimatedUpstreamCostUSD == "" || state.Hold.EstimatedUpstreamCostUSD == "0" {
 		t.Fatalf("expected non-zero hold after search meter, got %#v", state.Hold)
 	}
-	// The model reads pages up to its context, so the hold covers the whole input limit.
+	// The model reads pages up to its context, so the hold covers the whole input limit, and
+	// token limits reserve it.
 	if input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens); input == nil || input.Quantity != strconv.Itoa(resolution.Deployment.MaxInputTokens) {
 		t.Fatalf("input hold = %#v, want the deployment's %d input tokens", input, resolution.Deployment.MaxInputTokens)
+	}
+	if want := int64(resolution.Deployment.MaxInputTokens + resolution.HeldOutputTokens()); state.Hold.ReservedTokens != want {
+		t.Fatalf("reserved tokens = %d, want %d", state.Hold.ReservedTokens, want)
 	}
 	// A live reply to a 17-word prompt at low context reported 16,467 prompt
 	// tokens, the pages that the model read (July 28, 2026).

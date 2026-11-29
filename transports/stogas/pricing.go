@@ -387,6 +387,19 @@ func ExecutionDeployment(state *State) catalog.Deployment {
 	return selected
 }
 
+// heldTokens is the input and output that meters hold.
+func heldTokens(meters []catalog.MeterEstimate) int64 {
+	var total int64
+	for _, meter := range meters {
+		if isInputTokenMeter(meter.MeterKey) || isOutputTokenMeter(meter.MeterKey) {
+			if quantity, err := strconv.ParseInt(meter.Quantity, 10, 64); err == nil && quantity > 0 {
+				total += quantity
+			}
+		}
+	}
+	return total
+}
+
 // canonicalizeHoldMeters prices a hold's tokens at the tier that its own input
 // reaches, as settlement prices usage at the tier of the reported prompt. Hold
 // meters choose between alternatives at the highest tier before this.
