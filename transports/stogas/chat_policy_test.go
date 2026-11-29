@@ -4009,14 +4009,13 @@ func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	if iterations := anthropicSamplingIterationLimit(req); iterations != 10 {
 		t.Fatalf("sampling passes = %d, want 10", iterations)
 	}
-	// The tenth pass reads the input and nine fetches, which the cache writes once. The nine
-	// passes before it read their own input from the cache: nine inputs and 36 fetches.
+	// Ten passes read the input, and each reads the fetches before it: 45 fetches in all. A hold
+	// counts on no cache read, so all of it holds at the write rate.
 	first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes)
-	cacheWriteMeter := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite1hInputTokens)
-	if cacheWriteMeter == nil || cacheWriteMeter.Quantity != strconv.Itoa(first+9*1000) {
-		t.Fatalf("expected distinct web_fetch material once at the write rate, got %#v", state.Hold.Meters)
+	assertMeterQuantity(t, state.Hold.Meters, billing.MeterCacheWrite1hInputTokens, strconv.Itoa(10*first+45*1000))
+	if findMeterEstimate(state.Hold.Meters, billing.MeterCachedInputTokens) != nil {
+		t.Fatalf("a hold must not count on a cache read, got %#v", state.Hold.Meters)
 	}
-	assertMeterQuantity(t, state.Hold.Meters, billing.MeterCachedInputTokens, strconv.Itoa(9*first+36*1000))
 	if findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens) != nil {
 		t.Fatalf("ordinary input must not duplicate the higher cache-write hold, got %#v", state.Hold.Meters)
 	}
@@ -4723,18 +4722,17 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 		t.Fatalf("expected Anthropic web search hold meter in %#v", state.Hold.Meters)
 	}
 	req := anthropicAdapterContextForState(state)
-	// Three searches add three passes. The last reads the input and three searches' content,
-	// which the cache writes once, and the three passes before it read their own input from
-	// the cache: three inputs and three searches' content.
+	// Three searches add three passes. Four passes read the input, and each reads the searches
+	// before it: six searches' content in all. A hold counts on no cache read, so all of it
+	// holds at the write rate.
 	first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes)
 	if iterations := anthropicSamplingIterationLimit(req); iterations != 4 {
 		t.Fatalf("sampling passes = %d, want 4", iterations)
 	}
-	cacheWriteMeter := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite1hInputTokens)
-	if cacheWriteMeter == nil || cacheWriteMeter.Quantity != strconv.Itoa(first+3*hostedCallContentTokens) {
-		t.Fatalf("expected the distinct input once at the write rate, got %#v", state.Hold.Meters)
+	assertMeterQuantity(t, state.Hold.Meters, billing.MeterCacheWrite1hInputTokens, strconv.Itoa(4*first+6*hostedCallContentTokens))
+	if findMeterEstimate(state.Hold.Meters, billing.MeterCachedInputTokens) != nil {
+		t.Fatalf("a hold must not count on a cache read, got %#v", state.Hold.Meters)
 	}
-	assertMeterQuantity(t, state.Hold.Meters, billing.MeterCachedInputTokens, strconv.Itoa(3*first+3*hostedCallContentTokens))
 	if findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens) != nil {
 		t.Fatalf("ordinary input must not duplicate the higher cache-write hold, got %#v", state.Hold.Meters)
 	}

@@ -281,7 +281,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					full := resolved.Deployment.MaxInputTokens
 					passes := 1 + min(9, tc.want)
 					if tc.cache != "" {
-						if findMeter(state.Hold.Meters, billing.MeterCacheWrite5mInputTokens, strconv.Itoa(full)) == nil || findMeter(state.Hold.Meters, billing.MeterCachedInputTokens, strconv.Itoa(full*(passes-1))) == nil {
+						if findMeter(state.Hold.Meters, billing.MeterCacheWrite5mInputTokens, strconv.Itoa(full*passes)) == nil {
 							t.Fatalf("enabled cache loop hold: %+v", state.Hold)
 						}
 					} else if findMeter(state.Hold.Meters, billing.MeterInputTokens, strconv.Itoa(full*passes)) == nil {

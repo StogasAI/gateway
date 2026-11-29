@@ -259,13 +259,12 @@ func TestAnthropicHostedContentHoldMetersIncludeCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Passes of 1,489, 2,189 and 2,889 tokens: the last is written once and the rest is read.
+	// Passes of 1,489, 2,189 and 2,889 tokens, all at the write rate: a hold counts on no cache read.
 	meters := anthropicHoldMeters(req, input)
-	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "2889") == nil ||
-		findMeter(meters, billing.MeterCachedInputTokens, "3678") == nil {
-		t.Fatalf("expected distinct fetched material once and repeated material at the cache-read rate, got %#v", meters)
+	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "6567") == nil {
+		t.Fatalf("expected every pass at the write rate, got %#v", meters)
 	}
-	if findMeterEstimate(meters, billing.MeterInputTokens) != nil {
+	if findMeterEstimate(meters, billing.MeterInputTokens) != nil || findMeterEstimate(meters, billing.MeterCachedInputTokens) != nil {
 		t.Fatalf("fetched content must use one worst-case input category, got %#v", meters)
 	}
 
@@ -277,31 +276,28 @@ func TestAnthropicHostedContentHoldMetersIncludeCacheWrite(t *testing.T) {
 	}
 	// Passes of 1,489, 5,000 and 5,000 tokens.
 	meters = anthropicHoldMeters(req, input)
-	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "5000") == nil ||
-		findMeter(meters, billing.MeterCachedInputTokens, "6489") == nil {
-		t.Fatalf("expected one full write allowance and repeated cached search context, got %#v", meters)
+	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "11489") == nil {
+		t.Fatalf("expected every pass at the write rate, got %#v", meters)
 	}
-	if findMeterEstimate(meters, billing.MeterInputTokens) != nil {
+	if findMeterEstimate(meters, billing.MeterInputTokens) != nil || findMeterEstimate(meters, billing.MeterCachedInputTokens) != nil {
 		t.Fatalf("search content must use one worst-case input category, got %#v", meters)
 	}
 }
 
-func TestAnthropicInternalLoopCacheReuseRequiresEnabledUneditedContext(t *testing.T) {
+// A request with cache control holds every pass of a server-tool loop at the write rate, and one
+// without at the input rate: a pass that misses the cache pays the full rate.
+func TestAnthropicLoopHoldCountsOnNoCacheRead(t *testing.T) {
 	for _, tc := range []struct {
-		name, body   string
-		omitReadRate bool
-		write, read  string
+		name, body, meter, quantity string
 	}{
-		{"enabled with a caller tool cap", `{"cache_control":{"type":"ephemeral"},"max_tool_calls":1}`, false, "5000", "5000"},
-		{"cache pricing alone does not enable reuse", `{"max_tool_calls":1}`, false, "10000", ""},
-		{"missing cache price retains the full hold", `{"cache_control":{"type":"ephemeral"}}`, true, "50000", ""},
-		{"context editing does not preserve the growing prefix", `{"cache_control":{"type":"ephemeral"},"context_management":{"edits":[{"type":"compact_20260112"}]}}`, false, "50000", ""},
+		{"cache control with a caller tool cap", `{"cache_control":{"type":"ephemeral"},"max_tool_calls":1}`, billing.MeterCacheWrite5mInputTokens, "10000"},
+		{"no cache control", `{"max_tool_calls":1}`, billing.MeterInputTokens, "10000"},
+		{"cache control without a cap", `{"cache_control":{"type":"ephemeral"}}`, billing.MeterCacheWrite5mInputTokens, "50000"},
+		{"context editing", `{"cache_control":{"type":"ephemeral"},"context_management":{"edits":[{"type":"compact_20260112"}]}}`, billing.MeterCacheWrite5mInputTokens, "50000"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pricing := testPricing()
-			if !tc.omitReadRate {
-				pricing[billing.MeterCachedInputTokens] = map[string]string{billing.RatePerMillionTokens: "100000"}
-			}
+			pricing[billing.MeterCachedInputTokens] = map[string]string{billing.RatePerMillionTokens: "100000"}
 			req := anthropicAdapterContext{
 				Route:           anthropicAdapterRouteResponses,
 				Deployment:      anthropicAdapterDeployment{Model: "claude-sonnet-4-6", MaxInputTokens: 5000, MaxOutputTokens: 2000, Pricing: pricing},
@@ -314,20 +310,11 @@ func TestAnthropicInternalLoopCacheReuseRequiresEnabledUneditedContext(t *testin
 				t.Fatal(err)
 			}
 			meters := anthropicHoldMeters(req, input)
-			inputMeter := billing.MeterCacheWrite5mInputTokens
-			if tc.name == "cache pricing alone does not enable reuse" {
-				inputMeter = billing.MeterInputTokens
+			if findMeter(meters, tc.meter, tc.quantity) == nil {
+				t.Fatalf("missing input allowance %s: %#v", tc.quantity, meters)
 			}
-			if findMeter(meters, inputMeter, tc.write) == nil {
-				t.Fatalf("missing new-input allowance %s: %#v", tc.write, meters)
-			}
-			for _, meter := range meters {
-				if meter.MeterKey == billing.MeterCachedInputTokens && (tc.read == "" || meter.Quantity != tc.read) {
-					t.Fatalf("unexpected cached input: %#v", meters)
-				}
-			}
-			if tc.read != "" && findMeter(meters, billing.MeterCachedInputTokens, tc.read) == nil {
-				t.Fatalf("missing repeated-input allowance %s: %#v", tc.read, meters)
+			if findMeterEstimate(meters, billing.MeterCachedInputTokens) != nil {
+				t.Fatalf("a hold must not count on a cache read: %#v", meters)
 			}
 		})
 	}

@@ -825,23 +825,13 @@ func anthropicPassInputs(req anthropicAdapterContext) []int {
 func anthropicHoldMeters(req anthropicAdapterContext, inputTokens int) []billing.MeterEstimate {
 	cacheWriteMeter := anthropicCacheWriteHoldMeter(req)
 	inputMeter := highestInputHoldMeter(req.Deployment.Pricing, cacheWriteMeter)
-	cacheReads := 0
-	_, _, hasCacheReadRate := billing.PricingRate(req.Deployment.Pricing, billing.MeterCachedInputTokens, billing.TokenRateHighest)
 	if cacheWriteMeter != "" && anthropicSamplingIterationLimit(req) > 1 {
 		// Server-tool breakpoints always write with the five-minute TTL.
 		inputMeter = highestInputHoldMeter(req.Deployment.Pricing, cacheWriteMeter, billing.MeterCacheWrite5mInputTokens)
 	}
-	if cacheWriteMeter != "" && anthropicSamplingIterationLimit(req) > 1 && hasCacheReadRate &&
-		!rawJSONValueSet(req.RawBody["context_management"]) {
-		// With caching, each pass reads the previous pass's input from the cache
-		// and writes what is new, so the last pass's input is written once and the
-		// rest is read. Expiry or a miss can settle above the hold. Context editing
-		// changes the prefix, so it keeps the whole input at the write rate.
-		passes := anthropicPassInputs(req)
-		cacheReads = max(0, inputTokens-passes[len(passes)-1])
-	}
-	meters := billing.AppendTokenMeterCost(nil, req.Deployment.Pricing, inputMeter, inputTokens-cacheReads, true, billing.TokenRateHighest)
-	meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterCachedInputTokens, cacheReads, true, billing.TokenRateHighest)
+	// A hold never counts on a cache read: every pass holds its whole input at the
+	// highest rate, because a pass that misses the cache pays it.
+	meters := billing.AppendTokenMeterCost(nil, req.Deployment.Pricing, inputMeter, inputTokens, true, billing.TokenRateHighest)
 	if req.Route == anthropicAdapterRouteResponses && req.ToolChoiceAllowsCalls && usesToolType(req.ToolTypes, "web_search") {
 		meters = billing.AppendCallMeterCost(meters, req.Deployment.Pricing, meterAnthropicWebSearchCalls, anthropicHostedToolHoldQuantity(req), true)
 	}
