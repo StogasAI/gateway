@@ -24,7 +24,7 @@ const (
 	inferenceTokenClockSkew   = 30 * time.Second
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
-	workloadTokenMaxLifetime  = time.Hour
+	workloadTokenMaxLifetime  = 24 * time.Hour
 	// Composite ML-DSA-65 and Ed25519 (draft-ietf-jose-pq-composite-sigs): both
 	// components sign one representative of the JWS input and both must verify.
 	inferenceTokenAlgorithm = "ML-DSA-65-Ed25519"

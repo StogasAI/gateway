@@ -239,7 +239,7 @@ func TestParseWorkloadCredential(t *testing.T) {
 
 	refused := map[string]string{
 		"expired":            claims(func(c *workloadTokenClaims) { c.ExpiresAt = now.Unix() }),
-		"longer than a hour": claims(func(c *workloadTokenClaims) { c.ExpiresAt = now.Add(time.Hour + time.Second).Unix() }),
+		"longer than a day":  claims(func(c *workloadTokenClaims) { c.ExpiresAt = now.Add(24*time.Hour + time.Second).Unix() }),
 		"issued later":       claims(func(c *workloadTokenClaims) { c.IssuedAt = now.Add(time.Minute).Unix() }),
 		"dashboard audience": claims(func(c *workloadTokenClaims) { c.Audience = inferenceTokenAudience }),
 		"another scope":      claims(func(c *workloadTokenClaims) { c.Scope = "byok-check" }),
