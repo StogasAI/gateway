@@ -1,0 +1,358 @@
+// Package tee verifies the evidence of hardware vendors, for every provider
+// that runs inference in a TEE: an Intel TDX quote against Intel's roots and
+// collateral, and NVIDIA GPU evidence through NVIDIA's remote verifier. It
+// knows no provider. A provider's package fetches its evidence, checks what
+// the evidence binds to and which measurements it accepts, and calls this
+// package for the vendor's part. The hardware that this package accepts is
+// code that a gateway release measures, never fetched data.
+package tee
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	_ "embed"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/google/go-tdx-guest/abi"
+	tdxpb "github.com/google/go-tdx-guest/proto/tdx"
+	"github.com/google/go-tdx-guest/verify"
+	"golang.org/x/sync/singleflight"
+
+	"github.com/maximhq/bifrost/transports/stogas/http2health"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
+)
+
+// ErrTDX is a quote that is not a production TD's or that Intel's signature,
+// collateral or revocations do not support.
+var ErrTDX = errors.New("failed Intel TDX verification")
+
+const (
+	maxTDXQuoteSize       = 128 << 10
+	maxCollateralSize     = 8 << 20
+	maxCollateralEntries  = 64
+	collateralCacheTTL    = 30 * time.Minute
+	collateralHTTPTimeout = 20 * time.Second
+)
+
+var intelCollateralHosts = map[string]struct{}{
+	"api.trustedservices.intel.com":          {},
+	"certificates.trustedservices.intel.com": {},
+}
+
+//go:embed intel-sgx-root-ca.pem
+var intelSGXRootCAPEM []byte
+
+func loadIntelTrustedRoots() (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(intelSGXRootCAPEM) {
+		return nil, errors.New("parse pinned Intel SGX root CA")
+	}
+	return pool, nil
+}
+
+// Quote is the TDX quote of a production TD that the host gave no
+// configuration or owner identity. Its fields mean nothing until Verify
+// accepts it.
+type Quote struct {
+	raw  []byte
+	body *tdxpb.TDQuoteBody
+}
+
+// ParseQuote reads a version 4 quote and refuses one whose TD is not a
+// production TD.
+func ParseQuote(raw []byte) (*Quote, error) {
+	if len(raw) == 0 || len(raw) > maxTDXQuoteSize {
+		return nil, fmt.Errorf("%w: malformed TDX quote", ErrTDX)
+	}
+	parsed, err := abi.QuoteToProto(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: parse TDX quote", ErrTDX)
+	}
+	quote, ok := parsed.(*tdxpb.QuoteV4)
+	if !ok {
+		return nil, fmt.Errorf("%w: unsupported TDX quote type %T", ErrTDX, parsed)
+	}
+	body := quote.GetTdQuoteBody()
+	if body == nil {
+		return nil, fmt.Errorf("%w: TDX quote body is missing", ErrTDX)
+	}
+	if err := validateTDAttributes(body.GetTdAttributes()); err != nil {
+		return nil, err
+	}
+	if err := validateTDOwnerFields(body); err != nil {
+		return nil, err
+	}
+	if len(body.GetRtmrs()) != 4 {
+		return nil, fmt.Errorf("%w: quote has no RTMR set", ErrTDX)
+	}
+	return &Quote{raw: raw, body: body}, nil
+}
+
+// ReportData is the 64 bytes that the TD chose, which bind the quote to what
+// the provider's protocol requires, such as a nonce and a key.
+func (q *Quote) ReportData() []byte { return q.body.GetReportData() }
+
+// Registers are the TD's measurements: MRTD, then RTMR 0 to 3.
+func (q *Quote) Registers() [5][]byte {
+	rtmrs := q.body.GetRtmrs()
+	return [5][]byte{q.body.GetMrTd(), rtmrs[0], rtmrs[1], rtmrs[2], rtmrs[3]}
+}
+
+// TDX verifies quotes against Intel's pinned root, with Intel's collateral
+// and revocation lists. One serves every provider, so they share its cache of
+// collateral, which Intel requires of a production caller.
+type TDX struct {
+	collateral *collateralGetter
+	roots      *x509.CertPool
+}
+
+func NewTDX() (*TDX, error) {
+	roots, err := loadIntelTrustedRoots()
+	if err != nil {
+		return nil, err
+	}
+	return &TDX{collateral: newCollateralGetter(), roots: roots}, nil
+}
+
+func (v *TDX) Close() {
+	if v != nil {
+		v.collateral.close()
+	}
+}
+
+// Verify checks Intel's signature on the quote, the collateral that covers
+// its platform and that none of its certificates is revoked.
+func (v *TDX) Verify(ctx context.Context, quote *Quote, now time.Time) error {
+	if err := verify.RawTdxQuote(quote.raw, &verify.Options{
+		CheckRevocations: true,
+		GetCollateral:    true,
+		Getter:           scopedCollateralGetter{ctx: ctx, shared: v.collateral},
+		Now:              now,
+		TrustedRoots:     v.roots,
+	}); err != nil {
+		return fmt.Errorf("%w: TDX signature or collateral validation", ErrTDX)
+	}
+	return nil
+}
+
+type collateralEntry struct {
+	headers   map[string][]string
+	body      []byte
+	expiresAt time.Time
+}
+
+type collateralGetter struct {
+	client *http.Client
+	mu     sync.RWMutex
+	cache  map[string]collateralEntry
+	flight singleflight.Group
+}
+
+func newCollateralGetter() *collateralGetter {
+	return &collateralGetter{
+		client: &http.Client{
+			Transport: &http.Transport{
+				ForceAttemptHTTP2:      true,
+				MaxIdleConns:           16,
+				MaxIdleConnsPerHost:    8,
+				IdleConnTimeout:        30 * time.Second,
+				TLSHandshakeTimeout:    10 * time.Second,
+				MaxResponseHeaderBytes: 64 << 10,
+				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
+				HTTP2:                  http2health.Config(),
+			},
+			Timeout: collateralHTTPTimeout,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return errors.New("disallowed Intel collateral redirect")
+			},
+		},
+		cache: make(map[string]collateralEntry),
+	}
+}
+
+func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][]string, []byte, error) {
+	now := time.Now()
+	g.mu.RLock()
+	entry, ok := g.cache[rawURL]
+	g.mu.RUnlock()
+	if ok && now.Before(entry.expiresAt) {
+		return cloneHeaders(entry.headers), slices.Clone(entry.body), nil
+	}
+	resultChannel := g.flight.DoChan(rawURL, func() (any, error) {
+		now := time.Now()
+		g.mu.RLock()
+		cached, exists := g.cache[rawURL]
+		g.mu.RUnlock()
+		if exists && now.Before(cached.expiresAt) {
+			return cached, nil
+		}
+		parsed, err := url.Parse(rawURL)
+		if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Fragment != "" || parsed.Port() != "" {
+			return nil, errors.New("invalid Intel collateral URL")
+		}
+		if _, allowed := intelCollateralHosts[parsed.Hostname()]; !allowed {
+			return nil, errors.New("disallowed Intel collateral URL host")
+		}
+		requestContext, cancel := context.WithTimeout(context.Background(), collateralHTTPTimeout)
+		defer cancel()
+		headers, body, err := g.fetch(requestContext, parsed.String())
+		if err != nil {
+			return nil, err
+		}
+		storedAt := time.Now()
+		fresh := collateralEntry{
+			headers:   headers,
+			body:      slices.Clone(body),
+			expiresAt: storedAt.Add(collateralCacheTTL),
+		}
+		g.store(rawURL, fresh, storedAt)
+		return fresh, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	case result := <-resultChannel:
+		if result.Err != nil {
+			return nil, nil, result.Err
+		}
+		entry = result.Val.(collateralEntry)
+		return cloneHeaders(entry.headers), slices.Clone(entry.body), nil
+	}
+}
+
+func (g *collateralGetter) fetch(ctx context.Context, rawURL string) (map[string][]string, []byte, error) {
+	var headers map[string][]string
+	var body []byte
+	err := retry.Read(ctx, false, 2*time.Second, func() error {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return err
+		}
+		response, err := g.client.Do(request)
+		if err != nil {
+			return err
+		}
+		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxCollateralSize+1))
+		closeErr := response.Body.Close()
+		switch {
+		case readErr != nil:
+			return readErr
+		case closeErr != nil:
+			return closeErr
+		case len(candidate) > maxCollateralSize:
+			return errors.New("oversized Intel collateral response")
+		case response.StatusCode == http.StatusOK:
+			headers = cloneHeaders(response.Header)
+			body = candidate
+			return nil
+		default:
+			return &retry.StatusError{
+				Operation:  "GET Intel collateral",
+				StatusCode: response.StatusCode,
+				RetryAfter: retryAfter(response),
+			}
+		}
+	})
+	return headers, body, err
+}
+
+func (g *collateralGetter) store(rawURL string, fresh collateralEntry, now time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for key, cached := range g.cache {
+		if !now.Before(cached.expiresAt) {
+			delete(g.cache, key)
+		}
+	}
+	if _, exists := g.cache[rawURL]; !exists && len(g.cache) >= maxCollateralEntries {
+		var oldestKey string
+		var oldestExpiry time.Time
+		for key, cached := range g.cache {
+			if oldestKey == "" || cached.expiresAt.Before(oldestExpiry) ||
+				(cached.expiresAt.Equal(oldestExpiry) && key < oldestKey) {
+				oldestKey = key
+				oldestExpiry = cached.expiresAt
+			}
+		}
+		delete(g.cache, oldestKey)
+	}
+	g.cache[rawURL] = fresh
+}
+
+type scopedCollateralGetter struct {
+	ctx    context.Context
+	shared *collateralGetter
+}
+
+func (g scopedCollateralGetter) Get(rawURL string) (map[string][]string, []byte, error) {
+	return g.shared.get(g.ctx, rawURL)
+}
+
+func (g *collateralGetter) close() {
+	if g == nil || g.client == nil {
+		return
+	}
+	if transport, ok := g.client.Transport.(*http.Transport); ok {
+		transport.CloseIdleConnections()
+	}
+}
+
+func cloneHeaders(source map[string][]string) map[string][]string {
+	clone := make(map[string][]string, len(source))
+	for key, values := range source {
+		clone[key] = slices.Clone(values)
+	}
+	return clone
+}
+
+// The one TD attribute bit that a production TD sets, in the quote's little-endian order (Intel TDX
+// module ABI).
+const tdAttributeSEPTVEDisable = 1 << 28
+
+// validateTDAttributes requires exactly the attributes of a production TD. Without SEPT_VE_DISABLE
+// the host can raise #VE exceptions in the TD as it touches private memory, which the Linux guest
+// kernel refuses to run with. Every other bit is refused: bits 0 to 7 mark a TD that the host can
+// debug or profile, a migratable TD hands its keys to a migration service that the quote does not
+// identify, and a bit that this code does not know has no reviewed meaning. On November 18, 2026
+// every instance of Chutes' 11 TEE deployments reported SEPT_VE_DISABLE and no other bit, so a
+// provider that turns on a CPU feature bit, such as PKS or Key Locker, fails until that bit is
+// reviewed here.
+func validateTDAttributes(attributes []byte) error {
+	if len(attributes) != 8 {
+		return fmt.Errorf("%w: TDX attributes are invalid", ErrTDX)
+	}
+	if binary.LittleEndian.Uint64(attributes) != tdAttributeSEPTVEDisable {
+		return fmt.Errorf("%w: TDX attributes are not those of a production TD", ErrTDX)
+	}
+	return nil
+}
+
+// validateTDOwnerFields requires that the host gave the TD no configuration or owner identity.
+// MRCONFIGID, MROWNER and MROWNERCONFIG are values that the host sets when it creates the TD, and
+// a provider's published measurements cover none of them, so a guest that read one would run
+// with input that no reference value describes. Every instance of Chutes reported all three as
+// zero on November 18, 2026. A provider whose measurements cover one needs its own check here.
+func validateTDOwnerFields(body *tdxpb.TDQuoteBody) error {
+	for _, field := range [][]byte{body.GetMrConfigId(), body.GetMrOwner(), body.GetMrOwnerConfig()} {
+		if len(field) != 48 || !bytes.Equal(field, make([]byte, 48)) {
+			return fmt.Errorf("%w: TDX quote carries a host-set configuration or owner value", ErrTDX)
+		}
+	}
+	return nil
+}
+
+// retryAfter is the wait that a vendor's reply asks for, or 0.
+func retryAfter(response *http.Response) time.Duration {
+	wait, _ := retry.After(response.Header.Get("Retry-After"), time.Now())
+	return wait
+}

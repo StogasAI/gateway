@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -18,6 +17,8 @@ import (
 
 	"crypto/mlkem"
 	"github.com/google/uuid"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
+	"github.com/maximhq/bifrost/transports/stogas/tee"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
@@ -26,9 +27,8 @@ type attestor struct {
 	api          *apiClient
 	diagnostics  *diagnostics
 	policies     *policyCache
-	collateral   *collateralGetter
-	nras         *nrasVerifier
-	trustedRoots *x509.CertPool
+	tdx          *tee.TDX
+	gpus         *tee.NVIDIA
 	cacheMu      sync.Mutex
 	cache        map[string]verifiedInstance
 	ctx          context.Context
@@ -66,7 +66,7 @@ func newAttestor(api *apiClient, diagnostics *diagnostics) (*attestor, error) {
 	if api == nil || diagnostics == nil {
 		return nil, ErrAttestationFailed
 	}
-	trustedRoots, err := loadIntelTrustedRoots()
+	tdx, err := tee.NewTDX()
 	if err != nil {
 		return nil, err
 	}
@@ -75,9 +75,8 @@ func newAttestor(api *apiClient, diagnostics *diagnostics) (*attestor, error) {
 		api:          api,
 		diagnostics:  diagnostics,
 		policies:     &policyCache{api: api},
-		collateral:   newCollateralGetter(),
-		nras:         newNRASVerifier(),
-		trustedRoots: trustedRoots,
+		tdx:          tdx,
+		gpus:         tee.NewNVIDIA(),
 		cache:        make(map[string]verifiedInstance),
 		ctx:          ctx,
 		cancel:       cancel,
@@ -105,12 +104,8 @@ func (a *attestor) close() {
 		a.cancel()
 	}
 	a.wg.Wait()
-	if a.collateral != nil {
-		a.collateral.close()
-	}
-	if a.nras != nil {
-		a.nras.close()
-	}
+	a.tdx.Close()
+	a.gpus.Close()
 	a.refreshMu.Lock()
 	a.observed = nil
 	a.refresh = nil
@@ -276,7 +271,7 @@ func (a *attestor) verifyOnce(
 	nonce := hex.EncodeToString(nonceBytes)
 	path := evidencePathPrefix + url.PathEscape(chuteID) + "/evidence?nonce=" + nonce
 	var response evidenceResponse
-	err = retryChutesRead(ctx, false, 5*time.Second, func() error {
+	err = retry.Read(ctx, false, 5*time.Second, func() error {
 		response = evidenceResponse{}
 		status, latency, requestErr := a.api.requestJSON(
 			ctx,
@@ -345,8 +340,7 @@ func (a *attestor) verifyOnce(
 				nonce,
 				instance.PublicKey,
 				policy,
-				a.collateral,
-				a.trustedRoots,
+				a.tdx,
 				verifiedAt,
 			)
 			category := "tdx"
@@ -358,14 +352,16 @@ func (a *attestor) verifyOnce(
 			}
 			if verifyErr == nil {
 				binding := sha256.Sum256([]byte(nonce + instance.PublicKey))
-				verifyErr = a.nras.verify(
+				if err := a.gpus.Verify(
 					groupContext,
 					item.GPUEvidence,
 					hex.EncodeToString(binding[:]),
 					target.GPUCount,
 					measurement.ExpectedGPUs,
 					verifiedAt,
-				)
+				); err != nil {
+					verifyErr = fmt.Errorf("%w: %w", ErrGPUAttestationFailed, err)
+				}
 				category = "gpu"
 			}
 			resultMu.Lock()
@@ -603,7 +599,7 @@ func (a *attestor) recordRefreshResult(
 	if delay > attestationRetryMaximum {
 		delay = attestationRetryMaximum
 	}
-	var statusErr *httpStatusError
+	var statusErr *retry.StatusError
 	if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusTooManyRequests && statusErr.RetryAfter > delay {
 		delay = statusErr.RetryAfter
 	}

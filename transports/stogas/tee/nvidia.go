@@ -1,4 +1,4 @@
-package chutese2ee
+package tee
 
 import (
 	"bytes"
@@ -22,8 +22,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/maximhq/bifrost/transports/stogas/http2health"
 	"golang.org/x/sync/singleflight"
+
+	"github.com/maximhq/bifrost/transports/stogas/http2health"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 const (
@@ -33,6 +35,7 @@ const (
 	nrasKeyTTL       = time.Hour
 	nrasTimeout      = 30 * time.Second
 	maxJWTSize       = 512 << 10
+	maxVerifierBody  = 16 << 20
 )
 
 var (
@@ -57,7 +60,27 @@ var (
 	}
 )
 
-type nrasVerifier struct {
+// ErrGPU is GPU evidence that NVIDIA's verifier or this package refuses.
+var ErrGPU = errors.New("failed NVIDIA GPU verification")
+
+// acceptedGPUFamilies are the GPU types whose confidential computing mode we
+// accept.
+var acceptedGPUFamilies = map[string]struct{}{
+	"b200":     {},
+	"b300":     {},
+	"h200":     {},
+	"pro_6000": {},
+}
+
+// AcceptedGPUFamily reports whether a provider's policy may name the family.
+func AcceptedGPUFamily(family string) bool {
+	_, accepted := acceptedGPUFamilies[family]
+	return accepted
+}
+
+// NVIDIA verifies GPU evidence through NVIDIA's Remote Attestation Service
+// and checks the tokens that it signs. One serves every provider.
+type NVIDIA struct {
 	client       *http.Client
 	endpoint     string
 	jwksEndpoint string
@@ -77,8 +100,8 @@ type nrasJWKSet struct {
 	} `json:"keys"`
 }
 
-func newNRASVerifier() *nrasVerifier {
-	return &nrasVerifier{
+func NewNVIDIA() *NVIDIA {
+	return &NVIDIA{
 		client: &http.Client{
 			Transport: &http.Transport{
 				ForceAttemptHTTP2:      true,
@@ -101,7 +124,7 @@ func newNRASVerifier() *nrasVerifier {
 	}
 }
 
-func (v *nrasVerifier) close() {
+func (v *NVIDIA) Close() {
 	if v == nil || v.client == nil {
 		return
 	}
@@ -110,7 +133,11 @@ func (v *nrasVerifier) close() {
 	}
 }
 
-func (v *nrasVerifier) verify(
+// Verify sends the evidence of a TD's GPUs to NVIDIA's remote verifier and
+// checks its signed answer: every GPU is one that count and families allow, in
+// production mode with secure boot and measurements that NVIDIA accepts, and
+// each token carries the nonce.
+func (v *NVIDIA) Verify(
 	ctx context.Context,
 	evidence []map[string]any,
 	expectedNonce string,
@@ -119,17 +146,17 @@ func (v *nrasVerifier) verify(
 	now time.Time,
 ) error {
 	if len(evidence) != expectedGPUCount || expectedGPUCount < 1 {
-		return fmt.Errorf("%w: GPU count does not match the TEE policy", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: GPU count does not match the provider's policy", ErrGPU)
 	}
 	allowedFamilies := make(map[string]struct{}, len(expectedGPUFamilies))
 	for _, family := range expectedGPUFamilies {
 		if _, accepted := acceptedGPUFamilies[family]; !accepted {
-			return fmt.Errorf("%w: GPU family is not accepted", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: GPU family is not accepted", ErrGPU)
 		}
 		allowedFamilies[family] = struct{}{}
 	}
 	if len(allowedFamilies) == 0 {
-		return fmt.Errorf("%w: GPU family policy is empty", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: GPU family policy is empty", ErrGPU)
 	}
 	arch := ""
 	items := make([]map[string]string, 0, len(evidence))
@@ -137,13 +164,13 @@ func (v *nrasVerifier) verify(
 		itemArch, ok := raw["arch"].(string)
 		itemArch = strings.ToUpper(strings.TrimSpace(itemArch))
 		if !ok || (itemArch != "BLACKWELL" && itemArch != "HOPPER") || (arch != "" && arch != itemArch) {
-			return fmt.Errorf("%w: inconsistent GPU architecture", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: inconsistent GPU architecture", ErrGPU)
 		}
 		arch = itemArch
 		report, reportOK := raw["evidence"].(string)
 		certificate, certificateOK := raw["certificate"].(string)
 		if !reportOK || !certificateOK || report == "" || certificate == "" || len(report) > 4<<20 || len(certificate) > 1<<20 {
-			return fmt.Errorf("%w: malformed GPU evidence", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: malformed GPU evidence", ErrGPU)
 		}
 		items = append(items, map[string]string{"evidence": report, "certificate": certificate})
 	}
@@ -158,19 +185,19 @@ func (v *nrasVerifier) verify(
 	}
 	body, err := v.request(ctx, http.MethodPost, v.endpoint, payload)
 	if err != nil {
-		return fmt.Errorf("%w: NVIDIA remote verifier: %w", ErrGPUAttestationFailed, err)
+		return fmt.Errorf("%w: NVIDIA remote verifier: %w", ErrGPU, err)
 	}
 	var envelope []json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil || len(envelope) != 2 {
-		return fmt.Errorf("%w: malformed NVIDIA token envelope", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: malformed NVIDIA token envelope", ErrGPU)
 	}
 	var overallEnvelope []string
 	var detachedTokens map[string]string
 	if err := json.Unmarshal(envelope[0], &overallEnvelope); err != nil || len(overallEnvelope) != 2 || overallEnvelope[0] != "JWT" || len(overallEnvelope[1]) > maxJWTSize {
-		return fmt.Errorf("%w: malformed NVIDIA overall token", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: malformed NVIDIA overall token", ErrGPU)
 	}
 	if err := json.Unmarshal(envelope[1], &detachedTokens); err != nil || len(detachedTokens) != expectedGPUCount {
-		return fmt.Errorf("%w: malformed NVIDIA detached tokens", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: malformed NVIDIA detached tokens", ErrGPU)
 	}
 
 	overall, err := v.parseToken(ctx, overallEnvelope[1], now)
@@ -181,14 +208,14 @@ func (v *nrasVerifier) verify(
 		claimString(overall, "x-nvidia-ver") != "2.0" ||
 		!claimBool(overall, "x-nvidia-overall-att-result") ||
 		!constantTimeStringEqual(claimString(overall, "eat_nonce"), expectedNonce) {
-		return fmt.Errorf("%w: invalid NVIDIA overall claims", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: invalid NVIDIA overall claims", ErrGPU)
 	}
 	if err := validateTokenTimes(overall, now); err != nil {
 		return err
 	}
 	submods, ok := overall["submods"].(map[string]any)
 	if !ok || len(submods) != expectedGPUCount {
-		return fmt.Errorf("%w: invalid NVIDIA submodule claims", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: invalid NVIDIA submodule claims", ErrGPU)
 	}
 	if err := validateGPULabels(submods, expectedGPUCount); err != nil {
 		return err
@@ -203,11 +230,11 @@ func (v *nrasVerifier) verify(
 	for _, label := range labels {
 		tokenString := detachedTokens[label]
 		if len(tokenString) == 0 || len(tokenString) > maxJWTSize {
-			return fmt.Errorf("%w: invalid NVIDIA detached token size", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: invalid NVIDIA detached token size", ErrGPU)
 		}
 		digestClaim, exists := submods[label]
 		if !exists || !validSubmoduleDigest(digestClaim, tokenString) {
-			return fmt.Errorf("%w: NVIDIA detached token digest mismatch", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA detached token digest mismatch", ErrGPU)
 		}
 		claims, err := v.parseToken(ctx, tokenString, now)
 		if err != nil {
@@ -216,43 +243,43 @@ func (v *nrasVerifier) verify(
 		hardwareModel := claimString(claims, "hwmodel")
 		family, exactFamily := gpuFamilyForHardwareModel(hardwareModel)
 		if !constantTimeStringEqual(claimString(claims, "eat_nonce"), expectedNonce) {
-			return fmt.Errorf("%w: NVIDIA detached nonce mismatch", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA detached nonce mismatch", ErrGPU)
 		}
 		if claimString(claims, "dbgstat") != "disabled" {
-			return fmt.Errorf("%w: NVIDIA GPU debug mode is not disabled", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA GPU debug mode is not disabled", ErrGPU)
 		}
 		if claimString(claims, "measres") != "success" {
-			return fmt.Errorf("%w: NVIDIA GPU measurements failed", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA GPU measurements failed", ErrGPU)
 		}
 		if !claimBool(claims, "secboot") {
-			return fmt.Errorf("%w: NVIDIA GPU secure boot is not enabled", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA GPU secure boot is not enabled", ErrGPU)
 		}
 		if exactFamily {
 			if _, allowed := allowedFamilies[family]; !allowed {
-				return fmt.Errorf("%w: NVIDIA GPU family is not allowed by the TEE policy", ErrGPUAttestationFailed)
+				return fmt.Errorf("%w: NVIDIA GPU family is not allowed by the TEE policy", ErrGPU)
 			}
 			if !gpuFamilyMatchesArchitecture(family, arch) {
-				return fmt.Errorf("%w: NVIDIA GPU family and architecture disagree", ErrGPUAttestationFailed)
+				return fmt.Errorf("%w: NVIDIA GPU family and architecture disagree", ErrGPU)
 			}
 		} else {
 			hardwareArchitecture, known := gpuArchitectureForHardwareModel(hardwareModel)
 			if !known {
-				return fmt.Errorf("%w: NVIDIA GPU hardware model %q is unknown", ErrGPUAttestationFailed, hardwareModel)
+				return fmt.Errorf("%w: NVIDIA GPU hardware model %q is unknown", ErrGPU, hardwareModel)
 			}
 			if hardwareArchitecture != arch || !gpuPolicyAllowsArchitecture(allowedFamilies, arch) {
-				return fmt.Errorf("%w: NVIDIA GPU hardware architecture does not match the TEE policy", ErrGPUAttestationFailed)
+				return fmt.Errorf("%w: NVIDIA GPU hardware architecture does not match the TEE policy", ErrGPU)
 			}
 		}
 		if claimString(claims, "x-nvidia-gpu-driver-version") == "" || claimString(claims, "x-nvidia-gpu-vbios-version") == "" {
-			return fmt.Errorf("%w: NVIDIA GPU firmware identity is missing", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA GPU firmware identity is missing", ErrGPU)
 		}
 		for _, name := range requiredGPUBooleanClaims {
 			if !claimBool(claims, name) {
-				return fmt.Errorf("%w: required NVIDIA claim is false", ErrGPUAttestationFailed)
+				return fmt.Errorf("%w: required NVIDIA claim is false", ErrGPU)
 			}
 		}
 		if warning, exists := claims["x-nvidia-attestation-warning"]; exists && !emptyAttestationWarning(warning) {
-			return fmt.Errorf("%w: NVIDIA attestation warning is present", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA attestation warning is present", ErrGPU)
 		}
 		// NVIDIA signs each token on its own, so their times can differ by a second.
 		if err := validateTokenTimes(claims, now); err != nil {
@@ -260,17 +287,17 @@ func (v *nrasVerifier) verify(
 		}
 		uniqueID := claimString(claims, "ueid")
 		if uniqueID == "" {
-			return fmt.Errorf("%w: NVIDIA GPU identity is missing", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: NVIDIA GPU identity is missing", ErrGPU)
 		}
 		if _, duplicate := uniqueIDs[uniqueID]; duplicate {
-			return fmt.Errorf("%w: duplicate NVIDIA GPU identity", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: duplicate NVIDIA GPU identity", ErrGPU)
 		}
 		uniqueIDs[uniqueID] = struct{}{}
 	}
 	return nil
 }
 
-func (v *nrasVerifier) parseToken(ctx context.Context, tokenString string, now time.Time) (jwt.MapClaims, error) {
+func (v *NVIDIA) parseToken(ctx context.Context, tokenString string, now time.Time) (jwt.MapClaims, error) {
 	claims := jwt.MapClaims{}
 	parser := jwt.NewParser(
 		jwt.WithValidMethods([]string{"ES384"}),
@@ -292,12 +319,12 @@ func (v *nrasVerifier) parseToken(ctx context.Context, tokenString string, now t
 		return v.key(ctx, kid)
 	})
 	if err != nil || token == nil || !token.Valid {
-		return nil, fmt.Errorf("%w: NVIDIA JWT verification failed", ErrGPUAttestationFailed)
+		return nil, fmt.Errorf("%w: NVIDIA JWT verification failed", ErrGPU)
 	}
 	return claims, nil
 }
 
-func (v *nrasVerifier) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
+func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
 	now := time.Now()
 	v.mu.RLock()
 	key := v.keys[kid]
@@ -318,7 +345,7 @@ func (v *nrasVerifier) key(ctx context.Context, kid string) (*ecdsa.PublicKey, e
 	return key, nil
 }
 
-func (v *nrasVerifier) refreshKeys(ctx context.Context) error {
+func (v *NVIDIA) refreshKeys(ctx context.Context) error {
 	_, err, _ := v.flight.Do("jwks", func() (any, error) {
 		body, err := v.request(ctx, http.MethodGet, v.jwksEndpoint, nil)
 		if err != nil {
@@ -360,9 +387,9 @@ func (v *nrasVerifier) refreshKeys(ctx context.Context) error {
 	return err
 }
 
-func (v *nrasVerifier) request(ctx context.Context, method, endpoint string, payload []byte) ([]byte, error) {
+func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload []byte) ([]byte, error) {
 	var body []byte
-	err := retryChutesRead(ctx, false, 2*time.Second, func() error {
+	err := retry.Read(ctx, false, 2*time.Second, func() error {
 		var requestBody io.Reader
 		if payload != nil {
 			requestBody = bytes.NewReader(payload)
@@ -379,23 +406,23 @@ func (v *nrasVerifier) request(ctx context.Context, method, endpoint string, pay
 		if err != nil {
 			return err
 		}
-		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxNRASBody+1))
+		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxVerifierBody+1))
 		closeErr := response.Body.Close()
 		switch {
 		case readErr != nil:
 			return readErr
 		case closeErr != nil:
 			return closeErr
-		case len(candidate) > maxNRASBody:
+		case len(candidate) > maxVerifierBody:
 			return errors.New("NVIDIA response is too large")
 		case response.StatusCode == http.StatusOK:
 			body = candidate
 			return nil
 		default:
-			return &httpStatusError{
+			return &retry.StatusError{
 				Operation:  method + " NVIDIA attestation",
 				StatusCode: response.StatusCode,
-				RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now()),
+				RetryAfter: retryAfter(response),
 			}
 		}
 	})
@@ -407,12 +434,12 @@ func validateTokenTimes(claims jwt.MapClaims, now time.Time) error {
 	notBefore, notBeforeErr := claims.GetNotBefore()
 	expiresAt, expiresErr := claims.GetExpirationTime()
 	if issuedErr != nil || notBeforeErr != nil || expiresErr != nil || issuedAt == nil || notBefore == nil || expiresAt == nil {
-		return fmt.Errorf("%w: NVIDIA token times are missing", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: NVIDIA token times are missing", ErrGPU)
 	}
 	if issuedAt.After(now.Add(30*time.Second)) || issuedAt.Before(now.Add(-5*time.Minute)) ||
 		notBefore.After(now.Add(30*time.Second)) || !expiresAt.After(now) ||
 		expiresAt.Sub(issuedAt.Time) <= 0 || expiresAt.Sub(issuedAt.Time) > 2*time.Hour {
-		return fmt.Errorf("%w: NVIDIA token freshness is invalid", ErrGPUAttestationFailed)
+		return fmt.Errorf("%w: NVIDIA token freshness is invalid", ErrGPU)
 	}
 	return nil
 }
@@ -422,18 +449,18 @@ func validateGPULabels(submods map[string]any, expected int) error {
 	for label := range submods {
 		matches := gpuLabelPattern.FindStringSubmatch(label)
 		if len(matches) != 2 {
-			return fmt.Errorf("%w: invalid NVIDIA GPU label", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: invalid NVIDIA GPU label", ErrGPU)
 		}
 		var index int
 		if _, err := fmt.Sscanf(matches[1], "%d", &index); err != nil {
-			return fmt.Errorf("%w: invalid NVIDIA GPU index", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: invalid NVIDIA GPU index", ErrGPU)
 		}
 		indices = append(indices, index)
 	}
 	sort.Ints(indices)
 	for index, value := range indices {
 		if value != index || index >= expected {
-			return fmt.Errorf("%w: non-contiguous NVIDIA GPU labels", ErrGPUAttestationFailed)
+			return fmt.Errorf("%w: non-contiguous NVIDIA GPU labels", ErrGPU)
 		}
 	}
 	return nil

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 type OperationDiagnostic struct {
@@ -392,7 +394,7 @@ func diagnosticErrorClass(err error) string {
 	if err == nil {
 		return ""
 	}
-	var statusError *httpStatusError
+	var statusError *retry.StatusError
 	if errors.As(err, &statusError) {
 		if statusError.StatusCode == 429 {
 			return "rate_limited"

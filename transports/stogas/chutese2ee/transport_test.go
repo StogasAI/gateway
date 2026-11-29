@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"github.com/valyala/fasthttp"
 )
 
@@ -758,19 +759,19 @@ func TestTicketReservationErrorClassification(t *testing.T) {
 	}{
 		{
 			name:       "BYOK authentication",
-			err:        errors.Join(ErrNoUsableTicket, &httpStatusError{StatusCode: http.StatusUnauthorized}),
+			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusUnauthorized}),
 			wantStatus: http.StatusUnauthorized,
 			wantCode:   "upstream_authentication_failed",
 		},
 		{
 			name:       "BYOK access",
-			err:        errors.Join(ErrNoUsableTicket, &httpStatusError{StatusCode: http.StatusForbidden}),
+			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusForbidden}),
 			wantStatus: http.StatusForbidden,
 			wantCode:   "upstream_access_denied",
 		},
 		{
 			name:       "managed authentication is an operator failure",
-			err:        errors.Join(ErrNoUsableTicket, &httpStatusError{StatusCode: http.StatusUnauthorized}),
+			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusUnauthorized}),
 			managed:    true,
 			wantStatus: http.StatusServiceUnavailable,
 			wantCode:   "upstream_configuration_error",
@@ -778,7 +779,7 @@ func TestTicketReservationErrorClassification(t *testing.T) {
 		{
 			name: "rate limit retains bounded retry advice, rounded up",
 			err: errors.Join(ErrNoUsableTicket, &ticketRefillBackoffError{
-				Cause:      &httpStatusError{StatusCode: http.StatusTooManyRequests},
+				Cause:      &retry.StatusError{StatusCode: http.StatusTooManyRequests},
 				RetryAfter: 6*time.Second + 200*time.Millisecond,
 			}),
 			wantStatus: http.StatusTooManyRequests,

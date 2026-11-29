@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 const (
@@ -565,7 +567,7 @@ func TestAdaptiveRefillHandlesLowAndHighDemand(t *testing.T) {
 func TestTicketRefillBackoffStopsRetryStorms(t *testing.T) {
 	state := newPoolState(nil, nil, &diagnostics{})
 	defer state.close()
-	rateLimit := &httpStatusError{
+	rateLimit := &retry.StatusError{
 		Operation:  "GET discovery",
 		StatusCode: http.StatusTooManyRequests,
 		RetryAfter: 2 * time.Minute,
@@ -582,7 +584,7 @@ func TestTicketRefillBackoffStopsRetryStorms(t *testing.T) {
 
 	err := state.refill(testModelTarget)
 	var backoff *ticketRefillBackoffError
-	var retainedStatus *httpStatusError
+	var retainedStatus *retry.StatusError
 	if !errors.As(err, &backoff) || backoff.RetryAfter <= 0 ||
 		!errors.As(err, &retainedStatus) || retainedStatus.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("backoff error = %v", err)
@@ -648,7 +650,7 @@ func TestColdReservationWaitsForShortTransientRefillBackoff(t *testing.T) {
 	}
 	state.refillState[testChuteID] = &ticketRefillState{
 		Failures:  1,
-		LastError: &httpStatusError{StatusCode: http.StatusServiceUnavailable},
+		LastError: &retry.StatusError{StatusCode: http.StatusServiceUnavailable},
 		NotBefore: time.Now().Add(25 * time.Millisecond),
 	}
 

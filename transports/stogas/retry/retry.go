@@ -2,14 +2,19 @@
 // may get past, how long a server asks callers to wait, and how to spread the waits of callers
 // that failed together.
 //
-// Two retry loops keep their own rules on purpose. Provider calls wait as the OpenAI and
+// Read is the loop for reads that are safe to repeat. Two other retry loops keep their own rules
+// on purpose. Provider calls wait as the OpenAI and
 // Anthropic SDKs do, so a request through the gateway retries like a direct one, and log
 // export retries only the statuses that OTLP marks retryable.
 package retry
 
 import (
+	"context"
+	"errors"
+	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -65,4 +70,89 @@ func Jitter(delay time.Duration) time.Duration {
 	}
 	half := delay / 2
 	return half + rand.N(delay-half+1)
+}
+
+// readAttempts bounds the calls of one Read.
+const readAttempts = 3
+
+// StatusError is a reply to a read with a status outside 2xx.
+type StatusError struct {
+	Operation  string
+	StatusCode int
+	RetryAfter time.Duration
+}
+
+func (e *StatusError) Error() string {
+	status := "error"
+	if e.StatusCode >= 100 && e.StatusCode <= 999 {
+		status = strconv.Itoa(e.StatusCode)
+	}
+	return e.Operation + " returned HTTP " + status
+}
+
+// ReadRetryable reports whether a read that failed with err may succeed if repeated: a transient
+// status, a network failure or a reply that ended early. A 404 counts only where the caller
+// says that the record can appear later.
+func ReadRetryable(err error, retryNotFound bool) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) {
+		if statusErr.StatusCode == http.StatusNotFound {
+			return retryNotFound
+		}
+		return TransientStatus(statusErr.StatusCode)
+	}
+	var networkError net.Error
+	return errors.As(err, &networkError) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// ReadDelay is the wait before the next call of a read: what the server asked for, or 100 ms
+// doubled for each attempt, with jitter. ok is false when the server asks for more than maximum.
+func ReadDelay(err error, attempt int, maximum time.Duration) (delay time.Duration, ok bool) {
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) && statusErr.RetryAfter > 0 {
+		if statusErr.RetryAfter > maximum {
+			return 0, false
+		}
+		return statusErr.RetryAfter, true
+	}
+	delay = 100 * time.Millisecond
+	for index := 0; index < attempt && delay < maximum; index++ {
+		delay *= 2
+	}
+	return Jitter(min(delay, maximum)), true
+}
+
+// Wait sleeps for delay, and reports false when ctx ends first.
+func Wait(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// Read runs a read that is safe to repeat, such as a GET of a signed document, up to three
+// times while its failure is one that ReadRetryable accepts.
+func Read(ctx context.Context, retryNotFound bool, maximumDelay time.Duration, operation func() error) error {
+	var lastErr error
+	for attempt := 0; attempt < readAttempts; attempt++ {
+		lastErr = operation()
+		if lastErr == nil {
+			return nil
+		}
+		if attempt+1 >= readAttempts || !ReadRetryable(lastErr, retryNotFound) {
+			break
+		}
+		delay, ok := ReadDelay(lastErr, attempt, maximumDelay)
+		if !ok || !Wait(ctx, delay) {
+			break
+		}
+	}
+	return lastErr
 }

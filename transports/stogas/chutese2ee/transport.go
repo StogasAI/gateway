@@ -18,6 +18,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"github.com/valyala/fasthttp"
 )
 
@@ -431,7 +432,7 @@ func setTicketReservationError(response *fasthttp.Response, err error, managed b
 	if errors.As(err, &backoff) && backoff.RetryAfter > retryAfter {
 		retryAfter = min(backoff.RetryAfter, time.Minute)
 	}
-	var statusErr *httpStatusError
+	var statusErr *retry.StatusError
 	if errors.As(err, &statusErr) {
 		if statusErr.RetryAfter > retryAfter {
 			retryAfter = min(statusErr.RetryAfter, time.Minute)

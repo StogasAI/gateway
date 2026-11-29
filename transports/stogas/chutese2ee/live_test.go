@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"github.com/valyala/fasthttp"
 )
 
@@ -107,7 +108,7 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 	target := ModelTarget{ChuteID: live.ChuteID, GPUCount: live.GPUCount}
 	discovered, _, err := pools.discover(target)
 	if err != nil {
-		var status *httpStatusError
+		var status *retry.StatusError
 		notFound := errors.As(err, &status) && status.StatusCode == http.StatusNotFound
 		return notFound || chutesOutage(err), err
 	}

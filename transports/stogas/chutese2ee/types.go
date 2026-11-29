@@ -36,7 +36,6 @@ const (
 	maxDiscoveryBody           = 2 << 20
 	maxEvidenceBody            = 64 << 20
 	maxMeasurementBody         = 4 << 20
-	maxNRASBody                = 16 << 20
 	maxDecryptedResponse       = 64 << 20
 	maxEncryptedSSELine        = 8 << 20
 	maximumDiscoveredInstances = 5
@@ -189,21 +188,4 @@ func (m measurementPolicy) registersSHA256() string {
 		hash.Write(decoded)
 	}
 	return hex.EncodeToString(hash.Sum(nil))
-}
-
-type httpStatusError struct {
-	Operation  string
-	StatusCode int
-	RetryAfter time.Duration
-}
-
-func (e *httpStatusError) Error() string {
-	return e.Operation + " returned HTTP " + statusText(e.StatusCode)
-}
-
-func statusText(status int) string {
-	if status < 100 || status > 999 {
-		return "error"
-	}
-	return strconv.Itoa(status)
 }

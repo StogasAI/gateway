@@ -69,26 +69,4 @@ func BenchmarkCacheFootprint(b *testing.B) {
 			runtime.KeepAlive(a)
 		}
 	})
-	b.Run("collateral", func(b *testing.B) {
-		for range b.N {
-			runtime.GC()
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			getter := newCollateralGetter()
-			now := time.Now()
-			for index := range maxCollateralEntries {
-				body := make([]byte, maxCollateralSize)
-				for offset := 0; offset < len(body); offset += 4096 {
-					body[offset] = byte(index + 1)
-				}
-				getter.store(fmt.Sprintf("https://api.trustedservices.intel.com/fixture/%d", index), collateralEntry{body: body, expiresAt: now.Add(collateralCacheTTL)}, now)
-			}
-			runtime.GC()
-			runtime.ReadMemStats(&after)
-			b.ReportMetric(float64(after.HeapAlloc-before.HeapAlloc), "retained-B")
-			b.ReportMetric(float64(len(getter.cache)), "entries")
-			runtime.KeepAlive(getter)
-			getter.close()
-		}
-	})
 }

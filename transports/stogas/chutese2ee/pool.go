@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"crypto/mlkem"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -110,9 +111,9 @@ func (s *poolState) reserve(ctx context.Context, target ModelTarget) (_ reserved
 		}
 		if err != nil {
 			failures++
-			if failures < maximumSynchronousRefillFailures && retryableChutesRead(err, true) {
+			if failures < maximumSynchronousRefillFailures && retry.ReadRetryable(err, true) {
 				if delay, ok := s.shortRefillBackoff(chuteID, time.Now()); ok &&
-					waitForChutesRetry(ctx, delay) {
+					retry.Wait(ctx, delay) {
 					continue
 				}
 			}
@@ -490,7 +491,7 @@ func (s *poolState) recordRefillResult(chuteID string, err error) {
 	if delay > ticketRefillRetryMaximum {
 		delay = ticketRefillRetryMaximum
 	}
-	var statusErr *httpStatusError
+	var statusErr *retry.StatusError
 	if errors.As(err, &statusErr) {
 		switch {
 		case statusErr.StatusCode == http.StatusTooManyRequests && statusErr.RetryAfter > delay:
@@ -531,7 +532,7 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 	chuteID := target.ChuteID
 	var instances []discoveredInstance
 	var expiresAt time.Time
-	err := retryChutesRead(s.ctx, true, 2*time.Second, func() error {
+	err := retry.Read(s.ctx, true, 2*time.Second, func() error {
 		var response discoveryResponse
 		path := discoveryPathPrefix + url.PathEscape(chuteID)
 		status, latency, requestErr := s.api.requestJSON(

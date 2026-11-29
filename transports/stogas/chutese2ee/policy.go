@@ -14,18 +14,12 @@ import (
 	"sync"
 	"time"
 
-	tdxpb "github.com/google/go-tdx-guest/proto/tdx"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
+	"github.com/maximhq/bifrost/transports/stogas/tee"
 	"golang.org/x/sync/singleflight"
 )
 
 const measurementPolicyTTL = 5 * time.Minute
-
-var acceptedGPUFamilies = map[string]struct{}{
-	"b200":     {},
-	"b300":     {},
-	"h200":     {},
-	"pro_6000": {},
-}
 
 type policySnapshot struct {
 	Measurements []measurementPolicy
@@ -60,7 +54,7 @@ func (c *policyCache) current(ctx context.Context) (*policySnapshot, error) {
 			return cached, nil
 		}
 		var records []json.RawMessage
-		fetchErr := retryChutesRead(ctx, false, 5*time.Second, func() error {
+		fetchErr := retry.Read(ctx, false, 5*time.Second, func() error {
 			records = nil
 			_, _, requestErr := c.api.requestJSON(
 				ctx,
@@ -162,7 +156,7 @@ func parseMeasurement(record json.RawMessage) (measurementPolicy, bool) {
 	families := make([]string, 0, len(measurement.ExpectedGPUs))
 	for _, family := range measurement.ExpectedGPUs {
 		family = strings.ToLower(strings.TrimSpace(family))
-		if _, accepted := acceptedGPUFamilies[family]; !accepted || slices.Contains(families, family) {
+		if !tee.AcceptedGPUFamily(family) || slices.Contains(families, family) {
 			return measurement, false
 		}
 		families = append(families, family)
@@ -184,18 +178,14 @@ func decodeMeasurementHex(value string) ([]byte, error) {
 	return decoded, nil
 }
 
-func matchMeasurement(quote *tdxpb.QuoteV4, snapshot *policySnapshot) (*measurementPolicy, error) {
-	if quote == nil || quote.GetTdQuoteBody() == nil || snapshot == nil {
+func matchMeasurement(registers [5][]byte, snapshot *policySnapshot) (*measurementPolicy, error) {
+	if snapshot == nil {
 		return nil, ErrMeasurementPolicy
-	}
-	body := quote.GetTdQuoteBody()
-	if len(body.GetRtmrs()) != 4 {
-		return nil, fmt.Errorf("%w: quote has no RTMR set", ErrAttestationFailed)
 	}
 	matches := make([]measurementPolicy, 0, 1)
 	for _, measurement := range snapshot.Measurements {
 		matched := true
-		for index, register := range [][]byte{body.GetMrTd(), body.GetRtmrs()[0], body.GetRtmrs()[1], body.GetRtmrs()[2], body.GetRtmrs()[3]} {
+		for index, register := range registers {
 			expected, _ := decodeMeasurementHex(measurement.registers()[index])
 			if !slices.Equal(register, expected) {
 				matched = false
