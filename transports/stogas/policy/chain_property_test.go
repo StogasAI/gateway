@@ -1,0 +1,251 @@
+package policy
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// The required settings of a chain combine without regard to which policy holds
+// which, and a policy that joins a chain can only narrow it. The first is why a
+// parent's later edit never depends on its children, and the second is why no
+// child, grant or key can widen what a parent requires. Orderings and default
+// rules follow scope on purpose and have tests of their own (rules_test.go).
+func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 29))
+	scopes := []Scope{OrganizationScope, RoleScope, GrantScope, KeyScope}
+	for range 2_000 {
+		documents := make([]map[string]any, 1+rng.IntN(4))
+		for index := range documents {
+			documents[index] = randomRequirements(rng)
+		}
+		combined, failed := combineRequirements(t, scopes, documents)
+
+		// Any other placement of the same documents combines to the same policy.
+		shuffled := slices.Clone(documents)
+		rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		if other, otherFailed := combineRequirements(t, scopes, shuffled); otherFailed != failed || !reflect.DeepEqual(other, combined) {
+			t.Fatalf("placement changed the combined policy\n%s\n got %s\nwant %s", encode(documents), encode(other), encode(combined))
+		}
+		// A document that the chain already holds changes nothing.
+		if len(documents) < len(scopes) {
+			again := append(slices.Clone(documents), documents[rng.IntN(len(documents))])
+			if other, otherFailed := combineRequirements(t, scopes, again); otherFailed != failed || !reflect.DeepEqual(other, combined) {
+				t.Fatalf("a repeated policy changed the combined policy\n%s\n got %s\nwant %s", encode(documents), encode(other), encode(combined))
+			}
+		}
+		// The chain without its last policy is never narrower than the chain with it.
+		if len(documents) > 1 {
+			before, beforeFailed := combineRequirements(t, scopes, documents[:len(documents)-1])
+			if beforeFailed && !failed {
+				t.Fatalf("a policy repaired a chain that refuses every request\n%s", encode(documents))
+			}
+			if !beforeFailed && !failed {
+				if reason := widened("", before, combined); reason != "" {
+					t.Fatalf("a policy widened its chain: %s\n%s\nbefore %s\n after %s", reason, encode(documents), encode(before), encode(combined))
+				}
+			}
+		}
+	}
+}
+
+var requirementChoices = []struct {
+	path   string
+	values []any
+}{
+	{"access.networks.allow", []any{[]string{"10.0.0.0/8"}, []string{"10.1.0.0/16"}, []string{"192.168.0.0/16", "10.0.0.0/8"}}},
+	{"access.networks.deny", []any{[]string{"10.1.2.0/24"}, []string{"10.9.0.0/16"}}},
+	{"access.countries.allow", []any{[]string{"US", "DE"}, []string{"US", "FR", "JP"}, []string{"DE"}}},
+	{"access.countries.deny", []any{[]string{"FR"}, []string{"JP", "US"}}},
+	{"access.transports.allow", []any{[]string{"https", "e2ee"}, []string{"e2ee", "attested_tls"}, []string{"https"}}},
+	{"access.transports.deny", []any{[]string{"https"}, []string{"attested_tls"}}},
+	{"input.asciiOnly", []any{true}},
+	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
+	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
+	{"plugins.redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}}}},
+	{"plugins.textExtraction.pdf", []any{"off", "auto", "always"}},
+	{"plugins.textExtraction.office", []any{"off", "auto", "always"}},
+	{"plugins.textExtraction.text", []any{"off", "auto", "always"}},
+	{"plugins.promptCaching", []any{"off", "5m", "1h", "12h"}},
+	{"plugins.classification", []any{[]string{"language"}}},
+	{"routing.filter", []any{"provider.id != 'x'", "model.id != 'y'", "deployment.id != 'z'"}},
+	{"routing.providers.allow", []any{[]string{"openai", "azure"}, []string{"openai"}, []string{"azure", "aws"}}},
+	{"routing.providers.deny", []any{[]string{"aws"}, []string{"openai"}}},
+	{"routing.models.allow", []any{[]string{"gpt-5.5", "gpt-5.6-sol"}, []string{"gpt-5.5"}}},
+	{"routing.models.deny", []any{[]string{"gpt-5.5"}, []string{"gpt-6-luna"}}},
+	{"routing.deployments.deny", []any{[]string{"openai-gpt-5.5"}, []string{"azure-gpt-5.6-sol"}}},
+	{"routing.authors.allow", []any{[]string{"openai", "anthropic"}, []string{"anthropic"}}},
+	{"routing.routes.deny", []any{[]string{"openai-chat-completions"}, []string{"openai-responses"}}},
+	{"routing.retries", []any{0, 1, 2, 3}},
+	{"routing.fallbacks", []any{0, 1, 2}},
+	{"timeouts.totalSeconds", []any{30, 600, 3600}},
+	{"timeouts.outputIdleSeconds", []any{15, 300, 3600}},
+}
+
+func randomRequirements(rng *rand.Rand) map[string]any {
+	document := map[string]any{}
+	for _, choice := range requirementChoices {
+		if rng.IntN(4) != 0 {
+			continue
+		}
+		at, keys := document, strings.Split(choice.path, ".")
+		for _, key := range keys[:len(keys)-1] {
+			next, _ := at[key].(map[string]any)
+			if next == nil {
+				next = map[string]any{}
+				at[key] = next
+			}
+			at = next
+		}
+		at[keys[len(keys)-1]] = choice.values[rng.IntN(len(choice.values))]
+	}
+	return document
+}
+
+// combineRequirements returns the combined policy of the documents, each at the next scope, as
+// the editor shows it, without the parts that name the policies. A chain that no request can
+// pass reports failed.
+func combineRequirements(t *testing.T, scopes []Scope, documents []map[string]any) (map[string]any, bool) {
+	t.Helper()
+	entries := make([]InspectionSource, len(documents))
+	for index, document := range documents {
+		entries[index] = InspectionSource{Scope: scopes[index], ID: fmt.Sprint("policy-", index), Config: json.RawMessage(encode(document))}
+	}
+	inspection, err := InspectSources(entries, nil)
+	if err != nil {
+		return nil, true
+	}
+	var combined map[string]any
+	if err := json.Unmarshal([]byte(encode(inspection.Effective)), &combined); err != nil {
+		t.Fatal(err)
+	}
+	delete(combined, "setBy")
+	delete(combined, "delegation")
+	normalize(combined)
+	return combined, false
+}
+
+// normalize sorts what the combined policy lists in chain order: the conjuncts of the filter and
+// lists of plain values.
+func normalize(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for key, member := range value {
+			if filter, ok := member.(string); ok && key == "filter" {
+				parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(filter, "("), ")"), ") && (")
+				sort.Strings(parts)
+				value[key] = strings.Join(slices.Compact(parts), " && ")
+				continue
+			}
+			normalize(member)
+		}
+	case []any:
+		plain := true
+		for _, member := range value {
+			if _, ok := member.(string); !ok {
+				plain = false
+				normalize(member)
+			}
+		}
+		if plain {
+			sort.Slice(value, func(i, j int) bool { return value[i].(string) < value[j].(string) })
+		} else {
+			sort.Slice(value, func(i, j int) bool { return encode(value[i]) < encode(value[j]) })
+		}
+	}
+}
+
+var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3}
+
+// widened names the first setting that the later policy holds looser than the earlier one, or
+// nothing when every setting is as narrow or narrower.
+func widened(path string, before, after any) string {
+	switch before := before.(type) {
+	case map[string]any:
+		later, _ := after.(map[string]any)
+		for key, member := range before {
+			if reason := widened(strings.TrimPrefix(path+"."+key, "."), member, later[key]); reason != "" {
+				return reason
+			}
+		}
+	case bool:
+		if before && after != true {
+			return path + " was turned off"
+		}
+	case float64:
+		if later, ok := after.(float64); !ok || later > before {
+			return path + " grew"
+		}
+	case string:
+		later, _ := after.(string)
+		if path == "routing.filter" {
+			for _, part := range strings.Split(before, " && ") {
+				if !slices.Contains(strings.Split(later, " && "), part) {
+					return path + " lost " + part
+				}
+			}
+		} else if modeRanks[later] < modeRanks[before] {
+			return path + " weakened"
+		}
+	case []any:
+		later, kept := after.([]any)
+		switch {
+		// An allow list that empties allows nothing, which is the narrowest it gets.
+		case strings.HasSuffix(path, ".allow") && !kept:
+			return path + " was removed"
+		// Each allowed network list is a condition of its own, and a narrower list may replace two.
+		case path == "access.networks.allow":
+		case strings.HasSuffix(path, ".allow"):
+			for _, member := range later {
+				// A media type narrows the family that allowed it, as image/png does image/*.
+				family, _, _ := strings.Cut(fmt.Sprint(member), "/")
+				if !slices.ContainsFunc(before, func(earlier any) bool {
+					return reflect.DeepEqual(earlier, member) || path == "input.mediaTypes.allow" && earlier == family+"/*"
+				}) {
+					return fmt.Sprintf("%s gained %v", path, member)
+				}
+			}
+		default:
+			for _, member := range before {
+				if !slices.ContainsFunc(later, func(kept any) bool { return reflect.DeepEqual(kept, member) }) &&
+					!containsPresets(later, member) {
+					return fmt.Sprintf("%s lost %v", path, member)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// containsPresets reports whether the redactions hold every preset of one earlier redaction,
+// which the combined policy may merge into another entry.
+func containsPresets(later []any, member any) bool {
+	earlier, ok := member.(map[string]any)
+	if !ok {
+		return false
+	}
+	presets, _ := earlier["presets"].([]any)
+	for _, preset := range presets {
+		if !slices.ContainsFunc(later, func(entry any) bool {
+			redaction, _ := entry.(map[string]any)
+			held, _ := redaction["presets"].([]any)
+			return slices.Contains(held, preset)
+		}) {
+			return false
+		}
+	}
+	return len(presets) > 0
+}
+
+func encode(value any) string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
