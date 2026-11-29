@@ -144,9 +144,10 @@ func TestChutesOmittedOutputLimitUsesObserved1024DefaultForWireAndHold(t *testin
 	if state.Resolution.OutputTokenLimit() != chutesDefaultOutputTokens {
 		t.Fatalf("output token limit = %d, want %d", state.Resolution.OutputTokenLimit(), chutesDefaultOutputTokens)
 	}
-	wantInput := state.Resolution.Deployment.ContextWindowTokens - chutesDefaultOutputTokens
-	if state.Resolution.InputTokenLimit() != wantInput {
-		t.Fatalf("input token limit = %d, want %d", state.Resolution.InputTokenLimit(), wantInput)
+	// The default bounds only the output, so the input hold stays the prompt's estimate.
+	wantInput, known := state.Resolution.EstimatedInputTokens()
+	if !known || state.Resolution.InputTokenLimit() != wantInput {
+		t.Fatalf("input token limit = %d, want the prompt's estimate %d", state.Resolution.InputTokenLimit(), wantInput)
 	}
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
@@ -157,7 +158,7 @@ func TestChutesOmittedOutputLimitUsesObserved1024DefaultForWireAndHold(t *testin
 	}
 	input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens)
 	if input == nil || input.Quantity != fmt.Sprintf("%d", wantInput) || !input.HoldRequired {
-		t.Fatalf("expected a full remaining-context input hold, got %#v in %#v", input, state.Hold.Meters)
+		t.Fatalf("expected the prompt's estimate as the input hold, got %#v in %#v", input, state.Hold.Meters)
 	}
 }
 

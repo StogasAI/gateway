@@ -1606,17 +1606,6 @@ func resolvedRequest(
 	}
 }
 
-func maxInputTokenHold(contextWindowTokens int, outputTokenLimit int) int {
-	if contextWindowTokens <= 0 {
-		return 0
-	}
-	remaining := contextWindowTokens - outputTokenLimit
-	if remaining < 0 {
-		return 0
-	}
-	return remaining
-}
-
 type routingFields struct {
 	Model   string
 	variant variant
@@ -2164,7 +2153,6 @@ func (r *ResolvedRequest) PrepareChutesChatWire(
 	}
 	if !limited && defaultOutputTokens >= 0 && defaultOutputTokens < r.outputTokenLimit {
 		r.outputTokenLimit = defaultOutputTokens
-		r.inputTokenLimit = min(r.Deployment.MaxInputTokens, maxInputTokenHold(r.Deployment.ContextWindowTokens, defaultOutputTokens))
 	}
 	limit := r.outputTokenLimit
 	r.chat.ChatParameters.MaxCompletionTokens = &limit

@@ -90,9 +90,6 @@ func TestInputHoldSupportsTwoMillionTokenCatalogLimit(t *testing.T) {
 	if got := inputTokenHoldEstimate(t, raw, "anthropic", RouteChat, 2_000_000); got != 2_000_000 {
 		t.Fatalf("two-million-token hold = %d, want catalog limit", got)
 	}
-	if got := maxInputTokenHold(2_000_000, 128_000); got != 1_872_000 {
-		t.Fatalf("two-million-token remaining context = %d, want 1872000", got)
-	}
 }
 
 func TestInputHoldDoesNotDependOnJSONObjectKeyOrder(t *testing.T) {
