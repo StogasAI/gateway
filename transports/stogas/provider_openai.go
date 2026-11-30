@@ -413,7 +413,7 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 	state.Hold.Meters = meters
 	state.Hold.EstimatedUpstreamCostUSD = total
 	// What hosted tools and search models read is input, which token limits count too.
-	state.Hold.ReservedTokens += heldTokens(added)
+	state.Hold.ReservedTokens = state.Hold.ReservedTokens.plus(heldTokens(added))
 	return nil
 }
 

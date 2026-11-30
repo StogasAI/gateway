@@ -50,7 +50,8 @@ type authorizationArguments struct {
 	UpstreamTarget           json.RawMessage `json:"upstream_target"`
 	EncryptionKeyID          *string         `json:"encryption_key_id"`
 	AuthorizeBefore          time.Time       `json:"authorize_before"`
-	ReservedTokens           int64           `json:"reserved_tokens"`
+	ReservedInputTokens      int64           `json:"reserved_input_tokens"`
+	ReservedOutputTokens     int64           `json:"reserved_output_tokens"`
 	ActiveUntil              time.Time       `json:"active_until"`
 	CredentialsGeneration    int             `json:"credentials_generation"`
 	CachedByok               json.RawMessage `json:"cached_byok"`
@@ -79,7 +80,8 @@ func (a *authorizationArguments) values(previousHoldID *string, finished []uuid.
 	return []any{
 		a.HashedKey, a.KeyID, a.DashboardActorUserID, a.DashboardSessionID, a.RequestID, a.HoldID,
 		a.ProviderKey, a.ProductKey, a.EstimatedUpstreamCostUSD, a.ExpiresAt, a.HoldParamsHash,
-		nullableString(string(a.UpstreamTarget)), a.EncryptionKeyID, a.AuthorizeBefore, a.ReservedTokens,
+		nullableString(string(a.UpstreamTarget)), a.EncryptionKeyID, a.AuthorizeBefore, a.ReservedInputTokens,
+		a.ReservedOutputTokens,
 		a.ActiveUntil, a.CredentialsGeneration, string(a.CachedByok), a.PolicyVersions, a.ActiveRules,
 		a.InputTextBytes, a.NodeID, previousHoldID, finished, a.WorkloadIdentityID,
 	}

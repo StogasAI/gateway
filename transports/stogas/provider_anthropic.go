@@ -592,7 +592,7 @@ func estimateAnthropicWireHold(state *State) error {
 	}
 	state.Hold.Meters = meters
 	state.Hold.EstimatedUpstreamCostUSD = total
-	state.Hold.ReservedTokens = int64(inputTokens) + int64(outputTokens)
+	state.Hold.ReservedTokens = HeldTokens{Input: int64(inputTokens), Output: int64(outputTokens)}
 	return nil
 }
 

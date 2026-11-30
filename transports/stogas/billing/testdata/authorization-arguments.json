@@ -36,7 +36,8 @@
 			},
 			"encryption_key_id": "0000000000000000000000000000000000000000000000000000000000000c0c",
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -82,7 +83,8 @@
 			},
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -124,7 +126,8 @@
 			},
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -158,7 +161,8 @@
 			"upstream_target": null,
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -192,7 +196,8 @@
 			"upstream_target": null,
 			"encryption_key_id": "0000000000000000000000000000000000000000000000000000000000000c0c",
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -226,7 +231,8 @@
 			"upstream_target": null,
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -260,7 +266,8 @@
 			"upstream_target": null,
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -300,7 +307,8 @@
 			"upstream_target": null,
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -334,7 +342,8 @@
 			"upstream_target": null,
 			"encryption_key_id": null,
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
-			"reserved_tokens": 1000,
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {

@@ -164,7 +164,7 @@ func (a GeminiAdapter) EstimateHold(state *State) error {
 	}
 	state.Hold.Meters = meters
 	state.Hold.EstimatedUpstreamCostUSD = total
-	state.Hold.ReservedTokens += heldTokens(added)
+	state.Hold.ReservedTokens = state.Hold.ReservedTokens.plus(heldTokens(added))
 	return nil
 }
 

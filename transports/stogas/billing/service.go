@@ -51,16 +51,17 @@ const authorizeHoldArguments = `
   $13::text,
   $14::timestamptz,
   $15::numeric,
-  $16::timestamptz,
-  $17::bigint,
-  $18::jsonb,
+  $16::numeric,
+  $17::timestamptz,
+  $18::bigint,
   $19::jsonb,
   $20::jsonb,
-  $21::numeric,
-  $22::text,
-  $23::uuid,
-  $24::uuid[],
-  $25::uuid
+  $21::jsonb,
+  $22::numeric,
+  $23::text,
+  $24::uuid,
+  $25::uuid[],
+  $26::uuid
 `
 
 const authorizeHoldColumns = "result, hold_id, user_id, key_id, grant_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule"
@@ -458,7 +459,8 @@ func (s *Service) ParseTokenCredential(raw string) (*TokenCredential, error) {
 // UsageReservation records quantities once before authorization. Text remains
 // in exact UTF-8 bytes; standard text tokens divide it by four.
 type UsageReservation struct {
-	Tokens         int64
+	InputTokens    int64
+	OutputTokens   int64
 	InputTextBytes int64
 }
 
@@ -603,7 +605,8 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			HoldParamsHash:           holdParamsHash,
 			EncryptionKeyID:          nullableString(credentialKeyID),
 			AuthorizeBefore:          authorizeBefore,
-			ReservedTokens:           usage.Tokens,
+			ReservedInputTokens:      usage.InputTokens,
+			ReservedOutputTokens:     usage.OutputTokens,
 			ActiveUntil:              expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute),
 			CredentialsGeneration:    snapshot.CredentialsGeneration,
 			CachedByok:               selectionJSON,

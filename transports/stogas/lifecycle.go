@@ -127,7 +127,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 		ProviderKey:              hold.ProviderKey,
 		ProductKey:               hold.ProductKey,
 		EstimatedUpstreamCostUSD: hold.EstimatedUpstreamCostUSD,
-		Usage:                    gatewaybilling.UsageReservation{Tokens: hold.ReservedTokens, InputTextBytes: int64(textBytes)},
+		Usage:                    gatewaybilling.UsageReservation{InputTokens: hold.ReservedTokens.Input, OutputTokens: hold.ReservedTokens.Output, InputTextBytes: int64(textBytes)},
 		Snapshot:                 keyConfig,
 		Prepared:                 state.PreparedCredential,
 		ActiveRules:              state.Resolution.ActivePolicyRules(),

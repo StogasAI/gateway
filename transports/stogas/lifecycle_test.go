@@ -1553,8 +1553,8 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 				outputTokens := resolution.HeldOutputTokens()
 				// Token limits reserve every token that the hold prices, which includes what hosted
 				// tools and search models read.
-				if held := heldTokens(state.Hold.Meters); state.Hold.ReservedTokens != held || held < int64(inputTokens)+int64(outputTokens) {
-					t.Fatalf("%s/%s: reserved tokens = %d, hold prices %d, want at least %d input + %d output", deploymentID, interfaceName, state.Hold.ReservedTokens, held, inputTokens, outputTokens)
+				if held := heldTokens(state.Hold.Meters); state.Hold.ReservedTokens != held || held.Input < int64(inputTokens) || held.Output < int64(outputTokens) {
+					t.Fatalf("%s/%s: reserved tokens = %+v, hold prices %+v, want at least %d input and %d output", deploymentID, interfaceName, state.Hold.ReservedTokens, held, inputTokens, outputTokens)
 				}
 				scenarios := []struct {
 					name    string
@@ -3839,8 +3839,8 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	if input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens); input == nil || input.Quantity != strconv.Itoa(resolution.Deployment.MaxInputTokens) {
 		t.Fatalf("input hold = %#v, want the deployment's %d input tokens", input, resolution.Deployment.MaxInputTokens)
 	}
-	if want := int64(resolution.Deployment.MaxInputTokens + resolution.HeldOutputTokens()); state.Hold.ReservedTokens != want {
-		t.Fatalf("reserved tokens = %d, want %d", state.Hold.ReservedTokens, want)
+	if want := (HeldTokens{Input: int64(resolution.Deployment.MaxInputTokens), Output: int64(resolution.HeldOutputTokens())}); state.Hold.ReservedTokens != want {
+		t.Fatalf("reserved tokens = %+v, want %+v", state.Hold.ReservedTokens, want)
 	}
 	// A live reply to a 17-word prompt at low context reported 16,467 prompt
 	// tokens, the pages that the model read (July 28, 2026).
@@ -4195,8 +4195,8 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 		t.Fatalf("expected one compacted Anthropic input hold of %s, got %#v", expectedInput, state.Hold.Meters)
 	}
 	inputCount, _ := strconv.ParseInt(expectedInput, 10, 64)
-	if state.Hold.ReservedTokens != inputCount+int64(resolution.OutputTokenLimit()) {
-		t.Fatalf("token hold omitted tool overhead: got %d", state.Hold.ReservedTokens)
+	if want := (HeldTokens{Input: inputCount, Output: int64(resolution.OutputTokenLimit())}); state.Hold.ReservedTokens != want {
+		t.Fatalf("token hold omitted tool overhead: got %+v, want %+v", state.Hold.ReservedTokens, want)
 	}
 	if findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite1hInputTokens) != nil || findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite5mInputTokens) != nil {
 		t.Fatalf("did not expect cache write hold meter without cache_control, got %#v", state.Hold.Meters)

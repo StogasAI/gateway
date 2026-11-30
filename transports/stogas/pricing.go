@@ -39,7 +39,7 @@ func baseHoldEstimate(state *State) (HoldEstimate, error) {
 	}
 	return HoldEstimate{
 		EstimatedUpstreamCostUSD: estimatedUpstreamCostUSD,
-		ReservedTokens:           int64(inputTokenLimit) + int64(outputTokenLimit),
+		ReservedTokens:           HeldTokens{Input: int64(inputTokenLimit), Output: int64(outputTokenLimit)},
 		ProductKey:               resolution.Deployment.ID,
 		ProviderKey:              string(resolution.Provider),
 		Meters:                   meters,
@@ -389,16 +389,24 @@ func ExecutionDeployment(state *State) catalog.Deployment {
 }
 
 // heldTokens is the input and output that meters hold.
-func heldTokens(meters []catalog.MeterEstimate) int64 {
-	var total int64
+func heldTokens(meters []catalog.MeterEstimate) HeldTokens {
+	var held HeldTokens
 	for _, meter := range meters {
-		if isInputTokenMeter(meter.MeterKey) || isOutputTokenMeter(meter.MeterKey) {
-			if quantity, err := strconv.ParseInt(meter.Quantity, 10, 64); err == nil && quantity > 0 {
-				total += quantity
-			}
+		input, output := isInputTokenMeter(meter.MeterKey), isOutputTokenMeter(meter.MeterKey)
+		if !input && !output {
+			continue
+		}
+		quantity, err := strconv.ParseInt(meter.Quantity, 10, 64)
+		if err != nil || quantity <= 0 {
+			continue
+		}
+		if input {
+			held.Input += quantity
+		} else {
+			held.Output += quantity
 		}
 	}
-	return total
+	return held
 }
 
 // canonicalizeHoldMeters prices a hold's tokens at the tier that its own input

@@ -219,9 +219,20 @@ type providerAttemptObservation struct {
 	Upstream         billing.UpstreamRecord
 }
 
+// HeldTokens is what a hold reserves under token limits. Input includes cache reads and writes,
+// and output includes reasoning, as the provider's count at settlement does.
+type HeldTokens struct {
+	Input  int64
+	Output int64
+}
+
+func (h HeldTokens) plus(other HeldTokens) HeldTokens {
+	return HeldTokens{Input: h.Input + other.Input, Output: h.Output + other.Output}
+}
+
 type HoldEstimate struct {
 	EstimatedUpstreamCostUSD string
-	ReservedTokens           int64
+	ReservedTokens           HeldTokens
 	ProductKey               string
 	ProviderKey              string
 	Meters                   []catalog.MeterEstimate
