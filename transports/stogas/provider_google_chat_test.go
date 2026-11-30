@@ -191,12 +191,11 @@ func TestGoogleChatStreamsReasoningApartFromTheAnswer(t *testing.T) {
 }
 
 // TestGoogleChatStatesTheLimitsThatGoogleTakes replays the recorded output limits of the open
-// models on Agent Platform (capture google-cloud/chat-completions-limits). Google took each
-// deployment's output limit that is below the model's context window, refused one that equals it,
-// which leaves the prompt no room, and refused a larger one with a limit that is the deployment's
-// or, for DeepSeek, above it. The gateway sends the deployment's limit to a request that sets none
-// wherever it leaves the prompt room, so that Google stops where the hold ends. The gateway refuses
-// before it holds funds a limit above the deployment's or of 0.
+// models on Agent Platform (capture google-cloud/chat-completions-limits). Google took each limit
+// below the model's context window, refused one that equals it, which leaves the prompt no room,
+// and refused a larger one with the limit that the deployment states, so the hold of a request
+// without a limit covers whatever Google lets the model write, and such a request goes out without
+// one. The gateway refuses before it holds funds a limit above the deployment's or of 0.
 func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/chat-completions-limits")
@@ -213,18 +212,18 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			var request struct {
 				MaxTokens int `json:"max_tokens"`
 			}
-			if err := json.Unmarshal(at.Request.Body, &request); err != nil || request.MaxTokens != served.MaxOutputTokens {
+			if err := json.Unmarshal(at.Request.Body, &request); err != nil || request.MaxTokens > served.MaxOutputTokens {
 				t.Fatalf("the recording sent max_tokens %d, and the deployment states %d", request.MaxTokens, served.MaxOutputTokens)
 			}
-			if fits := served.MaxOutputTokens < served.ContextWindowTokens; fits != (googleChatReply(t, at) != nil) {
-				t.Fatalf("Google answered the deployment's limit with %d: %s", at.Response.Status, at.Response.Body)
+			if fits := request.MaxTokens < served.ContextWindowTokens; fits != (googleChatReply(t, at) != nil) {
+				t.Fatalf("Google answered a limit of %d with %d: %s", request.MaxTokens, at.Response.Status, at.Response.Body)
 			}
 			match := stated.FindSubmatch(exchange(t, recorded, model+" max_tokens above the maximum").Response.Body)
 			if match == nil {
 				t.Fatal("Google's refusal states no limit")
 			}
 			limit, _ := strconv.Atoi(string(match[1]))
-			if limit < served.MaxOutputTokens {
+			if limit != served.MaxOutputTokens {
 				t.Fatalf("Google states an output limit of %d, and the deployment %d", limit, served.MaxOutputTokens)
 			}
 			var sent struct {
@@ -234,15 +233,8 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if err := json.Unmarshal(googleBody(t, geminiChatPath, `{"model":"`+deployment+`","messages":[{"role":"user","content":"Say OK."}]}`), &sent); err != nil {
 				t.Fatal(err)
 			}
-			if sent.MaxTokens != nil {
-				sent.MaxCompletionTokens = sent.MaxTokens
-			}
-			if served.MaxOutputTokens < served.ContextWindowTokens {
-				if sent.MaxCompletionTokens == nil || *sent.MaxCompletionTokens != served.MaxOutputTokens {
-					t.Fatalf("a request without a limit went out with %v, and the deployment states %d", sent.MaxCompletionTokens, served.MaxOutputTokens)
-				}
-			} else if sent.MaxCompletionTokens != nil {
-				t.Fatalf("a request without a limit went out with %d", *sent.MaxCompletionTokens)
+			if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
+				t.Fatal("a request without a limit went out with one")
 			}
 			for _, name := range []string{"max_tokens above the maximum", "max_tokens above the maximum, streamed", "max_tokens of 0"} {
 				if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" "+name))); err == nil {

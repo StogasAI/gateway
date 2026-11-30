@@ -46,8 +46,7 @@ func (a OpenAIFormatAdapter) ValidateRequest(state *State) error {
 // except on Bedrock, which turns on the reasoning of a model with only a switch at high and at no
 // other effort (capture aws/chat-completions-in-region-reasoning). Google Cloud refuses none and
 // turns reasoning on and off through each open model's chat template, and Meta's Muse models always
-// reason. Google allows output up to the context window, so a request that sets no output limit goes
-// out with the limit of its hold.
+// reason.
 func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
@@ -59,7 +58,6 @@ func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 		if state.Resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions {
 			state.Resolution.SendReasoningSwitchToTemplate()
 		}
-		state.Resolution.SendOutputLimit()
 	default:
 		state.Resolution.SendReasoningSwitchAsEffort("")
 	}

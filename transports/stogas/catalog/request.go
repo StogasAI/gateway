@@ -2089,36 +2089,6 @@ func (r *ResolvedRequest) SendReasoningSwitchToTemplate() {
 	r.setTemplateThinking(!off)
 }
 
-// SendOutputLimit sends the output limit that the hold covers when the request sets none, for a
-// provider that would otherwise allow more output: Google's servers for open models take a
-// max_tokens up to the context window, above some deployments' limits, and so does Agent
-// Platform's Responses API for Muse Ember (captures google-cloud/chat-completions-limits and
-// google-cloud/responses-limits). A limit that equals the context window would leave the prompt no
-// room, and the hold covers whatever output the prompt leaves. The prompt and the output share the
-// context window, and Google refuses a limit that leaves the prompt too little room, so the limit
-// is at most the room that the prompt's estimate leaves, which a real prompt leaves at least.
-// Where that room is under the 16 tokens that OpenAI's and Meta's Responses APIs take at least, the
-// request goes without a limit: the prompt then nearly fills the window, and the hold still covers
-// the deployment's whole output limit.
-func (r *ResolvedRequest) SendOutputLimit() {
-	if r == nil || r.outputTokenLimit <= 0 || r.outputTokenLimit >= r.Deployment.ContextWindowTokens {
-		return
-	}
-	limit := r.outputTokenLimit
-	if estimate, ok := r.EstimatedInputTokens(); ok {
-		limit = min(limit, r.Deployment.ContextWindowTokens-estimate)
-	}
-	if limit < openaiprovider.MinMaxCompletionTokens {
-		return
-	}
-	switch {
-	case r.chat != nil && r.chat.ChatParameters.MaxCompletionTokens == nil && r.chat.MaxTokens == nil:
-		r.chat.ChatParameters.MaxCompletionTokens = &limit
-	case r.responses != nil && r.responses.ResponsesParameters.MaxOutputTokens == nil:
-		r.responses.ResponsesParameters.MaxOutputTokens = &limit
-	}
-}
-
 // setTemplateThinking sets the reasoning switch of an open model's chat template, under both names
 // that templates read it by.
 func (r *ResolvedRequest) setTemplateThinking(on bool) {

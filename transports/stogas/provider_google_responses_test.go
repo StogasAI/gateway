@@ -427,10 +427,9 @@ func TestMuseTakesBackItsReasoningThroughChatCompletions(t *testing.T) {
 }
 
 // TestMuseStatesTheLimitsThatGoogleTakes replays the recorded output limits of each Muse model on
-// Agent Platform (capture google-cloud/responses-limits). A request without a limit goes out as
-// Google took it: with Muse Ember's output limit, which Google does not enforce, and without one
-// to the models whose limit is the context window. The gateway refuses before it holds funds a
-// limit under 16, as Google does, and one above the deployment's.
+// Agent Platform (capture google-cloud/responses-limits). A request without a limit goes out
+// without one, as Google took it. The gateway refuses before it holds funds a limit under 16, as
+// Google does, and one above the deployment's.
 func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-limits")
@@ -448,12 +447,12 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if status, message := museRefusal(t, under); status != "invalid_request" || !strings.Contains(message, ">= 16") {
 				t.Fatalf("Google refused a limit of 15 as %s with %q", status, message)
 			}
-			for _, name := range []string{"max_output_tokens of 15", "max_output_tokens above the deployment's limit"} {
-				if above, found := recorded[muse.model+" "+name]; found {
-					if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, above)); err == nil {
-						t.Errorf("the gateway took %s", name)
-					}
-				}
+			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, under)); err == nil {
+				t.Error("the gateway took a limit of 15")
+			}
+			// Google takes more output than Meta's own API allows, and the deployment states so.
+			if above, found := recorded[muse.model+" max_output_tokens above the limit of Meta's API"]; found {
+				museSendsAsTaken(t, above)
 			}
 			// The context window holds the input and the output, so Google refuses a limit as large
 			// as the window. The gateway sends one within the deployment's limit as it is.
