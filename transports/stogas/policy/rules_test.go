@@ -627,7 +627,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	if want := []string{
 		"access.countries", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.atMostOnce", "routing.authors", "routing.credentialFallbacks",
 		"routing.deployments", "routing.fallbacks", "routing.filter",
 		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
@@ -651,7 +651,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","providers":{"allow":["openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","providers":{"allow":["openai"]},"retries":2,"atMostOnce":true},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err != nil {
 			t.Fatalf("stable setting rejected: %s: %v", raw, err)

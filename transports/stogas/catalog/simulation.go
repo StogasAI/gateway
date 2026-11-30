@@ -74,6 +74,8 @@ type SimulatedPair struct {
 	// Retries is routing.retries in the pair's policy, which a request
 	// takes when it uses the pair.
 	Retries int
+	// AtMostOnce is routing.atMostOnce in the pair's policy.
+	AtMostOnce bool
 	// ReplacedDefaults lists, for a pair that the request tries, the
 	// settings of its matched default rules that a requirement replaces.
 	ReplacedDefaults []policy.ReplacedDefault
@@ -167,7 +169,7 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	for i, choice := range plan.choices {
 		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index}
 		if config := choice.candidate.policy; config != nil {
-			pair.Retries = config.Routing.Retries
+			pair.Retries, pair.AtMostOnce = config.Routing.Retries, config.Routing.AtMostOnce
 			if i < result.Tried {
 				pair.ReplacedDefaults = config.ReplacedDefaults()
 			}

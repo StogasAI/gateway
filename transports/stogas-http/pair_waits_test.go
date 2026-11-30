@@ -99,7 +99,7 @@ func TestFailedCallRecordsItsPairsWait(t *testing.T) {
 				failure.Error.Code = schemas.Ptr(test.code)
 			}
 			attempt := retryAfterContext(test.headers)
-			run.action = failureActionFor(failure, attempt, nil)
+			run.action = failureActionFor(failure, attempt, nil, false)
 			run.recordWait(callFailure(run.state, failure, attempt, run.action, 0, 1, "openai-gpt-5.6-sol"), failure)
 			key := pairKey{"byok", "openai-gpt-5.6-sol"}
 			answer := ""

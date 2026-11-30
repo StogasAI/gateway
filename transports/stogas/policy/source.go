@@ -171,6 +171,7 @@ type sourceBody struct {
 		Retries             *int    `json:"retries"`
 		Fallbacks           *int    `json:"fallbacks"`
 		CredentialFallbacks *int    `json:"credentialFallbacks"`
+		AtMostOnce          *bool   `json:"atMostOnce"`
 		Missing             *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
@@ -581,6 +582,9 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		if doc.Routing.CredentialFallbacks != nil {
 			config.Routing.CredentialFallbacks = *doc.Routing.CredentialFallbacks
+		}
+		if doc.Routing.AtMostOnce != nil {
+			config.Routing.AtMostOnce = *doc.Routing.AtMostOnce
 		}
 		if doc.Routing.Missing != nil {
 			if value := *doc.Routing.Missing; value != MissingKeysFail && value != MissingKeysSkip {
@@ -1347,6 +1351,10 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 		if set&permissionCredentialFallbacks != 0 && (credentialFallbacks == nil || *credentialFallbacks > config.Routing.CredentialFallbacks) {
 			credentialFallbacks = &config.Routing.CredentialFallbacks
+		}
+		// Any policy's true applies, as for input.asciiOnly.
+		if set&permissionAtMostOnce != 0 && config.Routing.AtMostOnce {
+			out.Routing.AtMostOnce = true
 		}
 		if set&permissionMissingKeys != 0 && missingKeys != MissingKeysFail {
 			missingKeys = config.Routing.MissingEncryptionKeys

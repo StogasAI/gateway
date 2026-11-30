@@ -283,8 +283,9 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	previous := r.called
 	r.called, r.last, r.lastCtx = r.pair, failure, attempt
 	r.retire(previous)
-	r.action = failureActionFor(failure, attempt, r.client.memory)
-	if providerMayHaveRun(failure, attempt) {
+	atMostOnce := r.pair.Resolution.AtMostOnce()
+	r.action = failureActionFor(failure, attempt, r.client.memory, atMostOnce)
+	if providerMayHaveRun(failure, attempt, atMostOnce) {
 		r.client.providerRan.Store(true)
 	}
 	f := callFailure(r.state, failure, attempt, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID)
@@ -348,23 +349,29 @@ const (
 	retryPair // or the next pair when the bound one cannot retry
 )
 
-// failureActionFor decides what may follow a failed provider call. Only a call
-// that proves the provider did not run the request may be followed by another:
-// one that never reached the provider, or a refusal. RFC 9110 (section 9.2.2)
-// lets a client repeat a POST automatically only when it can tell that the
-// first was never applied, and a second call could run and bill the request
-// twice. A 409 or a 429 may run again, and the provider's x-should-retry
-// decides for any refusal. A credential or deployment failure can pass on
-// another pair, as can a request beyond the deployment's own limits on
-// context, size or images. Content filters, other invalid requests and
-// failures of our own end the request.
-func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease) failureAction {
+// failureActionFor decides what may follow a failed provider call. A call that
+// proves the provider did not run the request may be followed by another: one
+// that never reached the provider, or a refusal. A 409 or a 429 may run again,
+// and the provider's x-should-retry decides for any failure it comes with. A
+// credential or deployment failure can pass on another pair, as can a request
+// beyond the deployment's own limits on context, size or images. Content
+// filters, other invalid requests and failures of our own end the request, and
+// so does a call that the provider ran.
+//
+// A lost connection, a timeout, a 408 or a 5xx does not show whether the
+// provider ran the request. Another call follows it as it follows a 429,
+// which is what the providers' own SDKs do by default and what a client would
+// do with the error anyway; the failed call reported no usage, so it costs the
+// customer nothing. A pair whose policy sets routing.atMostOnce ends the
+// request instead, for a request that must never run twice, such as one whose
+// hosted tools act on other systems.
+func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease, atMostOnce bool) failureAction {
 	switch {
 	case failure == nil, memory != nil && memory.responseFailed.Load():
 		return stopRun
 	case requestNotSent(failure):
 		return retryPair
-	case failure.AllowFallbacks != nil && !*failure.AllowFallbacks, providerMayHaveRun(failure, attempt):
+	case failure.AllowFallbacks != nil && !*failure.AllowFallbacks, providerMayHaveRun(failure, attempt, atMostOnce):
 		return stopRun
 	}
 	action := statusFailureAction(failure)
@@ -397,22 +404,38 @@ func outcomeUnknown(failure *schemas.BifrostError, attempt *schemas.BifrostConte
 		return *status == http.StatusRequestTimeout || *status >= http.StatusInternalServerError
 	}
 	switch billing.NormalizeUpstreamStatus(failure) {
-	case "connection_error", "timeout", "provider_unavailable", "provider_overloaded", "invalid_response":
+	case "connection_error", "timeout", "provider_unavailable", "provider_overloaded":
+		return true
+	}
+	return answerUnread(failure, attempt)
+}
+
+// answerUnread reports an answer that the gateway cannot read, which the
+// provider gave after it took the request.
+func answerUnread(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
+	switch billing.NormalizeUpstreamStatus(failure) {
+	case "invalid_response":
 		return true
 	case "provider_error":
 		// A failure without a status came before the call, unless the provider
 		// answered, as with a body that core cannot decode.
-		return providerAnswered(attempt)
+		return (failure.StatusCode == nil || *failure.StatusCode < http.StatusBadRequest) && providerAnswered(attempt)
 	}
 	return false
 }
 
-// providerMayHaveRun reports a failed call after which the provider may have
-// run the request, or part of it, so that another call could run it twice: a
-// failure with billed usage, or a failure that does not show whether the
-// provider ran the request.
-func providerMayHaveRun(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
-	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || outcomeUnknown(failure, attempt))
+// providerRan reports a failed call that the provider ran, or ran part of, so
+// that another call would run it twice: a failure with billed usage, or an
+// answer that the gateway cannot read.
+func providerRan(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
+	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || answerUnread(failure, attempt))
+}
+
+// providerMayHaveRun reports a failed call after which no other call follows
+// because a second run is not acceptable: one that the provider ran, or one
+// whose outcome is unknown on a pair whose policy sets routing.atMostOnce.
+func providerMayHaveRun(failure *schemas.BifrostError, attempt *schemas.BifrostContext, atMostOnce bool) bool {
+	return providerRan(failure, attempt) || atMostOnce && !requestNotSent(failure) && outcomeUnknown(failure, attempt)
 }
 
 // providerAnswered reports a call that got a response from its provider.
@@ -708,7 +731,9 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, attempt *sc
 	switch provider := callProvider(state); {
 	case requestNotSent(failure):
 		f.response = unsentResponse(call, deployment, provider)
-	case outcomeUnknown(failure, attempt):
+	case action == stopRun && outcomeUnknown(failure, attempt):
+		// The request ends here because a second run is not acceptable. A call
+		// that may run again answers with the provider's own error instead.
 		f.response = outcomeUnknownResponse(failure, call, deployment, provider)
 	}
 	switch {

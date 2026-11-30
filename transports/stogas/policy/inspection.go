@@ -331,6 +331,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		if settings&permissionCredentialFallbacks != 0 {
 			routing["credentialFallbacks"] = compiled.Routing.CredentialFallbacks
 		}
+		if settings&permissionAtMostOnce != 0 {
+			routing["atMostOnce"] = compiled.Routing.AtMostOnce
+		}
 		if settings&permissionMissingKeys != 0 {
 			routing["missingEncryptionKeys"] = compiled.Routing.MissingEncryptionKeys
 		}
@@ -585,6 +588,9 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 		if *list.lists(&compiled.Routing) != nil {
 			add("routing."+list.kind, list.permission, true, func(c *Config) bool { return *list.lists(&c.Routing) != nil })
 		}
+	}
+	if compiled.Routing.AtMostOnce {
+		add("routing.atMostOnce", permissionAtMostOnce, true, func(c *Config) bool { return c.Routing.AtMostOnce })
 	}
 	add("routing.credentialFallbacks", permissionCredentialFallbacks, false, func(c *Config) bool {
 		return c.Routing.CredentialFallbacks == compiled.Routing.CredentialFallbacks
