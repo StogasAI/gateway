@@ -1458,6 +1458,12 @@ func validateDeploymentDataHandling(owner string, handling DataHandling) error {
 			handling.TrainingUse == nil || *handling.TrainingUse) {
 		return fmt.Errorf("%s has contradictory zero data retention", owner)
 	}
+	if handling.TrainingUse != nil && *handling.TrainingUse && handling.RetentionDays != nil && *handling.RetentionDays == 0 {
+		return fmt.Errorf("%s trains on content that it does not keep", owner)
+	}
+	if handling.StorageLocation == "none" && (handling.RetentionDays == nil || *handling.RetentionDays != 0) {
+		return fmt.Errorf("%s keeps content without a storage location", owner)
+	}
 	return nil
 }
 

@@ -3,10 +3,12 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -79,8 +81,9 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 		t.Fatalf("no tools changed data handling: %+v", got)
 	}
 	search := deployment.EffectiveDataHandling(nil, []HostedTool{HostedToolWebSearch}, false, false)
-	// A tool that keeps content ends zero data retention although its record does not say so.
-	if search.ProcessingLocation != "world" || search.StorageLocation != "none" || search.RetentionDays == nil || *search.RetentionDays != 30 ||
+	// A tool that keeps content ends zero data retention although its record does not say so, and
+	// keeps it in a place that nothing states.
+	if search.ProcessingLocation != "world" || search.StorageLocation != "unknown" || search.RetentionDays == nil || *search.RetentionDays != 30 ||
 		search.ZeroDataRetention || !search.TEEVerified || !search.EndToEndEncrypted {
 		t.Fatalf("web search: %+v", search)
 	}
@@ -417,4 +420,70 @@ func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Whatever options a credential holds and whatever a request does, the facts that policies and
+// logs read keep what every catalog record must: a held option and a tool cannot together state
+// that a provider trains on content it does not keep, or keeps content nowhere.
+func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
+	loadTestCatalog(t)
+	days := func(value int) *int { return &value }
+	yes, no := true, false
+	sharing := AccountOption{ID: "data-sharing", Routes: []string{"responses"}, DataHandling: AccountOptionDataHandling{TrainingUse: &yes}}
+	zeroRetention := AccountOption{ID: "zero-data-retention", Routes: []string{"responses"},
+		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes}}
+	deployment := Deployment{
+		DataHandling:   DataHandling{ProcessingLocation: "US", StorageLocation: "US", RetentionDays: days(30), TrainingUse: &no, Certifications: []string{}},
+		Locations:      activeState().places,
+		AccountOptions: []AccountOption{zeroRetention, sharing},
+	}
+	both := deployment.EffectiveDataHandling([]HeldOption{{ID: "zero-data-retention"}, {ID: "data-sharing"}}, nil, false, false)
+	if both.RetentionDays != nil || both.StorageLocation != "US" || both.ZeroDataRetention || !isTrue(both.TrainingUse) {
+		t.Fatalf("zero retention with data sharing: %+v", both)
+	}
+	checked, state, now := 0, activeState(), time.Now()
+	for deploymentID, compiled := range state.graph.Deployments {
+		for routeID := range compiled.Routes {
+			served, ok := state.deploymentFromCompiledAt(deploymentID, state.graph.Routes[routeID], now)
+			if !ok {
+				continue
+			}
+			checked += checkEffectiveDataHandling(t, served)
+		}
+	}
+	if checked < 1000 {
+		t.Fatalf("checked only %d combinations", checked)
+	}
+}
+
+// checkEffectiveDataHandling validates the facts of every set of the deployment's options and
+// hosted tools, with and without stored content and a container's network, and counts the sets.
+func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
+	t.Helper()
+	checked := 0
+	tools := slices.Sorted(maps.Keys(served.HostedTools))
+	for options := range 1 << len(served.AccountOptions) {
+		var held []HeldOption
+		for index, option := range served.AccountOptions {
+			if options&(1<<index) != 0 {
+				held = append(held, HeldOption{ID: option.ID})
+			}
+		}
+		for chosen := range 1 << len(tools) {
+			var callable []HostedTool
+			for index, tool := range tools {
+				if chosen&(1<<index) != 0 {
+					callable = append(callable, tool)
+				}
+			}
+			for state := range 4 {
+				got := served.EffectiveDataHandling(served.AppliedOptions(held), callable, state&1 != 0, state&2 != 0)
+				if err := validateDeploymentDataHandling(served.ID, got); err != nil {
+					t.Fatalf("options %v, tools %v, stores %t, network %t: %v: %+v", held, callable, state&1 != 0, state&2 != 0, err, got)
+				}
+				checked++
+			}
+		}
+	}
+	return checked
 }

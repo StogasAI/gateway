@@ -133,9 +133,20 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 	if network {
 		d.join(&handling, unknownDestination)
 	}
-	// The joined facts keep what a deployment's own must (validateDeploymentDataHandling): a tool
-	// that keeps or trains on content ends zero data retention whether or not its record says so,
-	// and one that leaves the TEE ends what rests on it.
+	// The joined facts keep what a deployment's own must (validateDeploymentDataHandling). A
+	// provider keeps the content that it trains on, and keeps it somewhere: training use ends a
+	// retention of no days that another option set, and a retention ends a storage of none, for
+	// the deployment's own place or an unknown one. A tool that keeps or trains on content ends zero
+	// data retention whether or not its record says so, and one that leaves the TEE ends what rests
+	// on it.
+	if isTrue(handling.TrainingUse) && handling.RetentionDays != nil && *handling.RetentionDays == 0 {
+		handling.RetentionDays = nil
+	}
+	if handling.StorageLocation == "none" && (handling.RetentionDays == nil || *handling.RetentionDays != 0) {
+		if handling.StorageLocation = d.DataHandling.StorageLocation; handling.StorageLocation == "none" {
+			handling.StorageLocation = "unknown"
+		}
+	}
 	handling.ZeroDataRetention = handling.ZeroDataRetention && handling.StorageLocation == "none" &&
 		handling.RetentionDays != nil && *handling.RetentionDays == 0 && isFalse(handling.TrainingUse)
 	handling.TEEVerified = handling.TEEVerified && handling.TEE
