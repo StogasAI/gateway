@@ -54,6 +54,92 @@ func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
 	}
 }
 
+// Each required setting alone, over every chain of four policies that takes its values from
+// the list below, a policy without the setting included: the combined policy depends only on
+// which values the chain holds, and one more value never widens it. The longest chain that a
+// request can have then gives the same for every set of values. Where the list holds every value
+// that a setting takes, as for modes, switches and the retry and fallback counts, no case is
+// left out, so this proves both laws for that setting. The test above covers settings together.
+func TestEachRequiredSettingCombinesByItsValuesAlone(t *testing.T) {
+	scopes := []Scope{OrganizationScope, RoleScope, GrantScope, KeyScope}
+	longest := make([]Scope, 36)
+	for index := range longest {
+		longest[index] = FolderScope
+	}
+	longest[0], longest[len(longest)-1] = OrganizationScope, KeyScope
+	type result struct {
+		combined map[string]any
+		failed   bool
+	}
+	for _, choice := range requirementChoices {
+		document := func(value int) map[string]any {
+			if value == len(choice.values) {
+				return map[string]any{}
+			}
+			at, keys := map[string]any{}, strings.Split(choice.path, ".")
+			root := at
+			for _, key := range keys[:len(keys)-1] {
+				next := map[string]any{}
+				at[key] = next
+				at = next
+			}
+			at[keys[len(keys)-1]] = choice.values[value]
+			return root
+		}
+		options := len(choice.values) + 1
+		chains := 1
+		for range scopes {
+			chains *= options
+		}
+		bySet := map[int]result{}
+		for chain := range chains {
+			documents, set := make([]map[string]any, len(scopes)), 0
+			for index, rest := 0, chain; index < len(scopes); index, rest = index+1, rest/options {
+				value := rest % options
+				documents[index] = document(value)
+				if value < len(choice.values) {
+					set |= 1 << value
+				}
+			}
+			combined, failed := combineRequirements(t, scopes, documents)
+			if known, ok := bySet[set]; !ok {
+				bySet[set] = result{combined, failed}
+			} else if known.failed != failed || !reflect.DeepEqual(known.combined, combined) {
+				t.Fatalf("%s: two chains with the same values combine differently\n%s\n got %s\nwant %s", choice.path, encode(documents), encode(combined), encode(known.combined))
+			}
+		}
+		for set, known := range bySet {
+			// A chain of the longest length whose policies take the set's values in turn.
+			documents, held := make([]map[string]any, len(longest)), []int{len(choice.values)}
+			for value := range choice.values {
+				if set&(1<<value) != 0 {
+					held = append(held, value)
+				}
+			}
+			for index := range documents {
+				documents[index] = document(held[index%len(held)])
+			}
+			if combined, failed := combineRequirements(t, longest, documents); failed != known.failed || !reflect.DeepEqual(combined, known.combined) {
+				t.Fatalf("%s: the longest chain combines values %v differently\n got %s\nwant %s", choice.path, held[1:], encode(combined), encode(known.combined))
+			}
+			for value := range choice.values {
+				with, ok := bySet[set|1<<value]
+				if !ok {
+					t.Fatalf("%s: no chain holds values %b", choice.path, set|1<<value)
+				}
+				if known.failed && !with.failed {
+					t.Fatalf("%s: value %v repaired a chain that refuses every request", choice.path, choice.values[value])
+				}
+				if !known.failed && !with.failed {
+					if reason := widened("", known.combined, with.combined); reason != "" {
+						t.Fatalf("%s: value %v widened its chain: %s\nbefore %s\n after %s", choice.path, choice.values[value], reason, encode(known.combined), encode(with.combined))
+					}
+				}
+			}
+		}
+	}
+}
+
 var requirementChoices = []struct {
 	path   string
 	values []any
