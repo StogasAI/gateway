@@ -1,0 +1,351 @@
+{
+	"shows": "Chutes cuts no answer of a Standard deployment that sets no output limit: asked for the integers from 1 to 600, every model wrote them all, 1,274 to 8,070 completion tokens with its reasoning, and stopped by itself.",
+	"recorded": "2026-11-30",
+	"exchanges": [
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-1e643867-042c-9252-a696-a585986f091c",
+					"object": "chat.completion",
+					"created": 1796006992,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer exactly integers 1 to 600 separated by spaces nothing else. Need ensure no extra. This is huge but straightforward. Need produce sequence. Need be careful complete 1-600. We can output. Need count? Let's construct accurately. Since \"and nothing else\" no code fences. Need include all integers separated by spaces. Long. Need avoid omissions. Could output 1 2 ... 600. Need ensure final has 600. Let's generate mentally in groups. We can write long list in tens per line? They said separated by spaces, and nothing else. Newlines might count? \"separated by spaces\" likely no newlines? Need maybe single line. But long. I can provide single line. Need accuracy. Let's compose groups of 10 separated by spaces. Need no trailing extra? Trailing space likely okay but nothing else; avoid trailing.\n\nI'll create list 1-600. Need be meticulous. Since final answer can be long. I can count groups:\n1-10\n11-20\n...\n591-600.\n\nLet's produce all in one line, spaces. Need no newline? final maybe line. I'll write with spaces. Must not accidentally include commas or line breaks. The system may wrap visually but text no newline? I can keep single line. Let's write.\n\nPotential issue output length. It's fine.\n\nI need ensure exactly 600 numbers. Let's build in chunks of 10 with single spaces. I'll track group endpoints.\n\nStart:\n1 2 3 4 5 6 7 8 9 10\n11 12 ... etc.\nLet's assemble fully. Since final answer should be only content. Use no explanatory text. I can include newline at end naturally. But \"separated by spaces\" I can separate groups also by space. I'll not use line breaks.\n\nNeed avoid typo. Let's carefully enumerate. I'll create final as one continuous sequence. Maybe use grouping in my head but final no line breaks? I could use newlines but \"nothing else\" likely disallow. Newline is whitespace not text, but to be safe single line.\n\nLet's draft in final. Need check sequence. I will start from 1 to 600 in chunks, but no line breaks. I can insert spaces only.\n\nLet's manually compose:\n\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600\n\nCheck complete. Need final exactly that.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"total_tokens": 2941,
+						"completion_tokens": 2893,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 48
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 1692,
+							"text_tokens": 1200
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ec5ddac8-78f1-97a4-a546-a7bd5f7f74c1",
+					"object": "chat.completion",
+					"created": 1796007004,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user asks \"Write the integers from 1 to 600, separated by spaces, and nothing else.\" Need output exactly integers 1 to 600 separated by spaces. Need ensure no extra. This is straightforward but long. Need generate full sequence. Need be careful. We can produce. Need maybe due token limits. 1 to 600 separated spaces. Need nothing else. We need output all numbers.\n\nLet's plan. Need write 1 2 3 ... 600. We must ensure no missing/duplicates. Could generate line. Need maybe split lines? User says separated by spaces and nothing else; line breaks? \"nothing else\" maybe line breaks not allowed? Better single line with spaces. But long 600 numbers, approx 1600 tokens. We can do. Need avoid mistakes.\n\nNeed output exactly. Let's generate carefully. Could group mentally. Need produce sequence 1-600. Since final answer only. Need maybe write all in one line.\n\nLet's construct.\n\nWe need enumerate 1 to 600. I can produce in chunks maybe separated by spaces. Need ensure no line breaks maybe okay if line wrapped by UI not actual newline. I'll output one long line.\n\nLet's count. Use chunks of 100 maybe.\n\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100\n\nNeed continue. But need maybe easier with groups. Let's generate by hundreds. Need accuracy.\n\nI'll write full sequence in final. Need ensure no newline. Let's maybe use one line.\n\nBut before final, let's perhaps create sequence in chunks and then combine. Since final no analysis. I need produce exactly.\n\nLet's maybe form the entire string stepwise in mind and then final. To avoid errors, I can use pattern.\n\n1-100:\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100\n\n101-200:\n101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200\n\n201-300:\n201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300\n\n301-400:\n301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400\n\n401-500:\n401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500\n\n501-600:\n501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600\n\nNeed final with all chunks separated by space, no extra. I can concatenate. Need maybe there is risk line breaks due markdown? I'll just provide as plain text. Need include all. I'll produce final one line.\n\nLet's ensure no leading/trailing spaces. Final should start \"1 2 ... 600\". End \"600\" no period.\n\nI need maybe use \"and nothing else\" so no code fences. Fine.\n\nLet's output carefully. Use exactly sequence. Since desired oververbosity 5 but user says specific.\n\nPotential issue: The answer may be extremely long. Need maybe all in final. I'll produce now.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 101,
+						"total_tokens": 3206,
+						"completion_tokens": 3105,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 1905
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-484e8fc8-d3c8-94fa-b290-415d42674dd1",
+					"object": "chat.completion",
+					"created": 1796007052,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants me to write integers from 1 to 600, separated by spaces, and nothing else. Let me generate that.\n\nThis is a straightforward request. I need to write out 1 through 600 separated by spaces with no additional text.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 30,
+						"total_tokens": 1623,
+						"completion_tokens": 1593,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 51
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-5f548d2f-e83a-9cc2-a12a-f9d790959534",
+					"object": "chat.completion",
+					"created": 1796007061,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants me to write the integers from 1 to 600, separated by spaces, and nothing else. So I need to output the numbers 1, 2, 3, ..., 600 all on one line (or however) separated by spaces, with no other text.\n\nLet me write them out. This is a long list. I'll just write 1 2 3 4 5 ... up to 600.\n\nLet me be careful to include all numbers correctly. I'll write them in order.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 30,
+						"total_tokens": 1679,
+						"completion_tokens": 1649,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 108
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-32f669ef-7549-9f12-9c2b-54a33e64c231",
+					"object": "chat.completion",
+					"created": 1796007078,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond with integers from 1 to 600 separated by spaces, nothing else. We must produce exact list. This is long but okay. Ensure no extra text, no newline? \"separated by spaces, and nothing else.\" Could include final newline? Usually final newline is okay. Need include all numbers 1 through 600 with single spaces. Let's generate.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"total_tokens": 1300,
+						"completion_tokens": 1274,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 26
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 75,
+							"text_tokens": 1199
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8ca04358-beb8-902f-aaea-b9bb85fdce96",
+					"object": "chat.completion",
+					"created": 1796007088,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user's request exactly: Write integers from 1 to 600, separated by spaces, and nothing else. Need final only numbers. Ensure no extra. Need generate long sequence. Could produce 1 to 600 separated by spaces. Need careful no newline? fine. Let's construct. Could use mental pattern but must be exact. Need output all numbers. We can maybe generate via reasoning but final must exact. Need ensure 600 numbers. Let's create systematic.\n\nWe need final string: \"1 2 3 ... 600\". We can build in analysis and copy. Need avoid mistakes. Since token length manageable. Let's generate in chunks maybe 1-100, 101-200, etc. Final can include line breaks? User says separated by spaces and nothing else. Newline maybe whitespace? Probably okay but safest single line separated by spaces, no trailing space? \"separated by spaces\" likely no trailing? Could have final newline. We'll output one line.\n\nNeed be exact. Let's craft. Could use a script mentally? Let's write chunks.\n\n1-100:\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100\n\n101-200:\n101 102 ... 200.\n\nNeed final all. I can produce with line breaks? If linebreaks are not spaces? They said separated by spaces, and nothing else. Newline characters are not numbers but whitespace. To be safe one line. But long final can be line-wrapped by UI, but content one line.\n\nLet's compose full string. To reduce errors, use groups of 10.\n\n1-10: 1 2 3 4 5 6 7 8 9 10\n11-20: 11 12 13 14 15 16 17 18 19 20\n21-30: 21 22 23 24 25 26 27 28 29 30\n31-40: 31 32 33 34 35 36 37 38 39 40\n41-50: 41 42 43 44 45 46 47 48 49 50\n51-60: 51 52 53 54 55 56 57 58 59 60\n61-70: 61 62 63 64 65 66 67 68 69 70\n71-80: 71 72 73 74 75 76 77 78 79 80\n81-90: 81 82 83 84 85 86 87 88 89 90\n91-100: 91 92 93 94 95 96 97 98 99 100\n\n101-110: 101 102 103 104 105 106 107 108 109 110\n111-120: 111 112 113 114 115 116 117 118 119 120\n121-130: 121 122 123 124 125 126 127 128 129 130\n131-140: 131 132 133 134 135 136 137 138 139 140\n141-150: 141 142 143 144 145 146 147 148 149 150\n151-160: 151 152 153 154 155 156 157 158 159 160\n161-170: 161 162 163 164 165 166 167 168 169 170\n171-180: 171 172 173 174 175 176 177 178 179 180\n181-190: 181 182 183 184 185 186 187 188 189 190\n191-200: 191 192 193 194 195 196 197 198 199 200\n\n201-210: 201 202 203 204 205 206 207 208 209 210\n211-220: 211 212 213 214 215 216 217 218 219 220\n221-230: 221 222 223 224 225 226 227 228 229 230\n231-240: 231 232 233 234 235 236 237 238 239 240\n241-250: 241 242 243 244 245 246 247 248 249 250\n251-260: 251 252 253 254 255 256 257 258 259 260\n261-270: 261 262 263 264 265 266 267 268 269 270\n271-280: 271 272 273 274 275 276 277 278 279 280\n281-290: 281 282 283 284 285 286 287 288 289 290\n291-300: 291 292 293 294 295 296 297 298 299 300\n\n301-310 etc. Need up to 600.\n\nCould output with spaces only. I'll concatenate groups with spaces. Need ensure no newline? I can final with single paragraph. Let's assemble carefully.\n\nMaybe easier: produce using ranges. Need verify count. Final string long ~ 2300 chars? Actually numbers 1-600 average 3 digits + space = 2400. Fine.\n\nLet's build final:\n1 2 ... 100 101 ... 600.\n\nNeed no accidental commas.\n\nI'll write final as:\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600\n\nNeed verify no missing. Let's check transitions: 100 101, 200 201, 300 301, 400 401, 500 501. All consecutive. Count maybe exact.\n\nPotential issue final includes newline at end? okay. But ensure nothing else. final only that. No code block. Need perhaps if output wrapping inserts newline? It's text. Fine.\n\nDouble-check user's request: \"Write the integers from 1 to 600, separated by spaces, and nothing else.\" So no period. Good.\n\nNeed final now. Ensure no accidental double spaces? not critical but okay. I'll output one line.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 81,
+						"total_tokens": 6937,
+						"completion_tokens": 6856,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 81
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 4562,
+							"text_tokens": 6856
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Write the integers from 1 to 600, separated by spaces, and nothing else."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8bd4fda2-43e2-9b69-8f4d-ebd53b91d7f9",
+					"object": "chat.completion",
+					"created": 1796007192,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user's request exactly: \"Write the integers from 1 to 600, separated by spaces, and nothing else.\" Need produce final only numbers separated by spaces, no explanation. Need ensure 1..600. We can generate mentally? Need output long. Must be careful. Could produce via reasoning? We need final string. We can perhaps construct in analysis and final. Need ensure no missing. Since final only numbers. We can generate sequence. But long 600 numbers. Need avoid mistakes. Could use pattern. Maybe final can be generated by concatenating lines? User says separated by spaces and nothing else. Newlines? Probably okay? \"separated by spaces\" maybe no newlines? Nothing else; newline maybe okay but safest single line with spaces. Need produce all ints. We need manually write? Could use mental/programmatic? But as AI can generate. Need ensure correct. Let's think of efficient way: create blocks of 100, copy pattern.\n\nNeed final: 1 2 3 ... 600. We can produce with chunks. Need avoid omissions.\n\nMaybe produce using Python mentally? We can write blocks:\n1-100:\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100\nThen 101-200 similar.\nNeed maybe final could have newlines? If separated by spaces, newlines are whitespace but maybe not \"spaces\". Better single line, but huge. It's okay. We can include line breaks? The request says separated by spaces, and nothing else. Newline characters are not spaces. But final answer may wrap automatically. If we put newlines, might violate. So single line. But in final, line may wrap visually but actual string one line.\n\nNeed ensure exact sequence. Could generate using repeated tens. Let's compose carefully.\n\nApproach: final = concatenate 6 blocks of 100 with spaces between. I can produce each block with systematic pattern. Need check boundaries.\n\nBlock 1 (1-100) as above.\nBlock 2 (101-200): 101 102 ... 200.\nBlock 3: 201 ... 300.\nBlock 4: 301 ... 400.\nBlock 5: 401 ... 500.\nBlock 6: 501 ... 600.\n\nNeed avoid missing any. I can generate each block by rows of 10 maybe, but final single line. I'll make chunks of 10, separated by spaces.\n\nLet's create block 1 in tens:\n1-10: 1 2 3 4 5 6 7 8 9 10\n11-20: 11 12 13 14 15 16 17 18 19 20\n21-30: 21 22 23 24 25 26 27 28 29 30\n31-40: 31 32 33 34 35 36 37 38 39 40\n41-50: 41 42 43 44 45 46 47 48 49 50\n51-60: 51 52 53 54 55 56 57 58 59 60\n61-70: 61 62 63 64 65 66 67 68 69 70\n71-80: 71 72 73 74 75 76 77 78 79 80\n81-90: 81 82 83 84 85 86 87 88 89 90\n91-100: 91 92 93 94 95 96 97 98 99 100\nThen combine. Good.\n\nBlock 2 tens:\n101 102 103 104 105 106 107 108 109 110\n111 112 113 114 115 116 117 118 119 120\n121 122 123 124 125 126 127 128 129 130\n131 132 133 134 135 136 137 138 139 140\n141 142 143 144 145 146 147 148 149 150\n151 152 153 154 155 156 157 158 159 160\n161 162 163 164 165 166 167 168 169 170\n171 172 173 174 175 176 177 178 179 180\n181 182 183 184 185 186 187 188 189 190\n191 192 193 194 195 196 197 198 199 200\n\nBlock3:\n201 202 203 204 205 206 207 208 209 210\n211 212 213 214 215 216 217 218 219 220\n221 222 223 224 225 226 227 228 229 230\n231 232 233 234 235 236 237 238 239 240\n241 242 243 244 245 246 247 248 249 250\n251 252 253 254 255 256 257 258 259 260\n261 262 263 264 265 266 267 268 269 270\n271 272 273 274 275 276 277 278 279 280\n281 282 283 284 285 286 287 288 289 290\n291 292 293 294 295 296 297 298 299 300\n\nBlock4:\n301 302 303 304 305 306 307 308 309 310\n311 312 313 314 315 316 317 318 319 320\n321 322 323 324 325 326 327 328 329 330\n331 332 333 334 335 336 337 338 339 340\n341 342 343 344 345 346 347 348 349 350\n351 352 353 354 355 356 357 358 359 360\n361 362 363 364 365 366 367 368 369 370\n371 372 373 374 375 376 377 378 379 380\n381 382 383 384 385 386 387 388 389 390\n391 392 393 394 395 396 397 398 399 400\n\nBlock5:\n401 402 403 404 405 406 407 408 409 410\n411 412 413 414 415 416 417 418 419 420\n421 422 423 424 425 426 427 428 429 430\n431 432 433 434 435 436 437 438 439 440\n441 442 443 444 445 446 447 448 449 450\n451 452 453 454 455 456 457 458 459 460\n461 462 463 464 465 466 467 468 469 470\n471 472 473 474 475 476 477 478 479 480\n481 482 483 484 485 486 487 488 489 490\n491 492 493 494 495 496 497 498 499 500\n\nBlock6:\n501 502 503 504 505 506 507 508 509 510\n511 512 513 514 515 516 517 518 519 520\n521 522 523 524 525 526 527 528 529 530\n531 532 533 534 535 536 537 538 539 540\n541 542 543 544 545 546 547 548 549 550\n551 552 553 554 555 556 557 558 559 560\n561 562 563 564 565 566 567 568 569 570\n571 572 573 574 575 576 577 578 579 580\n581 582 583 584 585 586 587 588 589 590\n591 592 593 594 595 596 597 598 599 600\n\nNeed final only that. Could include line breaks? If we produce as one paragraph with spaces between all. Need ensure no extra punctuation. Let's assemble carefully. Maybe easier to produce final with line breaks per 10? User specifically spaces; newlines are not spaces. But model final can be single line. Need check tokenization maybe output line wraps? It's actual newline? I'll write one long line. Need ensure no missing spaces at boundaries: after 100 then 101; after 200 then 201; etc.\n\nLet's build final from tens lines, replacing newlines with spaces. I must be careful not to omit. I can copy blocks sequentially.\n\nFinal draft:\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600\n\nNeed verify count maybe 600. Let's spot check transitions: 100 101 yes. 200 201 yes. 300 301. 400 401. 500 501. End 600.\n\nNeed maybe no trailing space. Final as above. Ensure no newline? final can have no newline maybe okay. I'll output exactly.",
+								"content": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511 512 513 514 515 516 517 518 519 520 521 522 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 541 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 81,
+						"total_tokens": 8151,
+						"completion_tokens": 8070,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 81
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 5776,
+							"text_tokens": 8070
+						}
+					}
+				}
+			}
+		}
+	]
+}

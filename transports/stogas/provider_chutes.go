@@ -8,8 +8,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-const chutesDefaultOutputTokens = 1024
-
 var chutesAllowedChatFields = map[string]bool{
 	"frequency_penalty":     true,
 	"max_completion_tokens": true,
@@ -70,7 +68,7 @@ func (a ChutesAdapter) SanitizeRequest(state *State) error {
 		}
 		control = mapped
 	}
-	state.Resolution.PrepareChutesChatWire(chutesDefaultOutputTokens, control.Effort, control.Thinking)
+	state.Resolution.PrepareChutesChatWire(control.Effort, control.Thinking)
 	return nil
 }
 

@@ -2126,12 +2126,13 @@ func (r *ResolvedRequest) setTemplateThinking(on bool) {
 }
 
 // PrepareChutesChatWire applies Chutes-specific output and reasoning fields.
-// The resolved output limit remains the billing hold limit. It goes out as
-// max_completion_tokens, which bounds reasoning and answer together on Chutes'
-// SGLang and vLLM instances and on the operators that Standard chutes relay to,
-// some of which apply max_tokens to the answer alone.
+// A request's output limit goes out as max_completion_tokens, which bounds
+// reasoning and answer together on Chutes' SGLang and vLLM instances and on the
+// operators that Standard chutes relay to, some of which apply max_tokens to the
+// answer alone. A request without a limit goes out without one, as the client
+// sent it, and the hold covers the deployment's output limit: no Standard chute
+// then cuts the answer (capture chutes/default-output-limit).
 func (r *ResolvedRequest) PrepareChutesChatWire(
-	defaultOutputTokens int,
 	upstreamReasoningEffort string,
 	thinking *bool,
 ) {
@@ -2139,17 +2140,13 @@ func (r *ResolvedRequest) PrepareChutesChatWire(
 		return
 	}
 	// Each interface checks its own names of the output limit, so only one can be set.
-	limited := false
+	r.chat.ChatParameters.MaxCompletionTokens = nil
 	for _, name := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
 		if _, set := rawIntValue(r.pricing.RawBody[name]); set {
-			limited = true
+			limit := r.outputTokenLimit
+			r.chat.ChatParameters.MaxCompletionTokens = &limit
 		}
 	}
-	if !limited && defaultOutputTokens >= 0 && defaultOutputTokens < r.outputTokenLimit {
-		r.outputTokenLimit = defaultOutputTokens
-	}
-	limit := r.outputTokenLimit
-	r.chat.ChatParameters.MaxCompletionTokens = &limit
 	r.chat.MaxTokens = nil
 	r.chat.ChatParameters.Reasoning = nil
 	// The gateway itself delivers one tool call to a client that asks for one, so Chutes needs no

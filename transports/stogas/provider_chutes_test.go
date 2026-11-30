@@ -133,37 +133,60 @@ func TestChutesChatWireStreamingForcesUsage(t *testing.T) {
 	}
 }
 
-func TestChutesOmittedOutputLimitUsesObserved1024DefaultForWireAndHold(t *testing.T) {
-	state := resolveChutesState(t, `{"model":"qwen3.6-27b","messages":[{"role":"user","content":"hi"}]}`)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
-		t.Fatalf("ValidateRequest returned error: %v", err)
-	}
-	if err := state.Adapter.SanitizeRequest(state); err != nil {
-		t.Fatalf("SanitizeRequest returned error: %v", err)
-	}
-	if state.Resolution.OutputTokenLimit() != chutesDefaultOutputTokens {
-		t.Fatalf("output token limit = %d, want %d", state.Resolution.OutputTokenLimit(), chutesDefaultOutputTokens)
-	}
-	// The default bounds only the output, so the input hold stays the prompt's estimate.
-	wantInput, known := state.Resolution.EstimatedInputTokens()
-	if !known || state.Resolution.InputTokenLimit() != wantInput {
-		t.Fatalf("input token limit = %d, want the prompt's estimate %d", state.Resolution.InputTokenLimit(), wantInput)
-	}
-	if err := state.Adapter.EstimateHold(state); err != nil {
-		t.Fatalf("EstimateHold returned error: %v", err)
-	}
-	output := findMeterEstimate(state.Hold.Meters, billing.MeterOutputTokens)
-	if output == nil || output.Quantity != "1024" || !output.HoldRequired {
-		t.Fatalf("expected a 1024-token output hold, got %#v in %#v", output, state.Hold.Meters)
-	}
-	input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens)
-	if input == nil || input.Quantity != fmt.Sprintf("%d", wantInput) || !input.HoldRequired {
-		t.Fatalf("expected the prompt's estimate as the input hold, got %#v in %#v", input, state.Hold.Meters)
+// A request without an output limit reaches Chutes without one, as the client sent it, and the hold
+// covers the deployment's whole output limit.
+func TestChutesOmittedOutputLimitSendsNoneAndHoldsTheDeploymentLimit(t *testing.T) {
+	for name, field := range map[string]string{
+		"omitted": "", "max_completion_tokens null": `"max_completion_tokens":null`, "max_tokens null": `"max_tokens":null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := resolveChutesState(t, chutesBody(field))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatalf("ValidateRequest returned error: %v", err)
+			}
+			if err := state.Adapter.SanitizeRequest(state); err != nil {
+				t.Fatalf("SanitizeRequest returned error: %v", err)
+			}
+			want := state.Resolution.Deployment.MaxOutputTokens
+			if want <= 1024 || state.Resolution.OutputTokenLimit() != want {
+				t.Fatalf("output token limit = %d, want the deployment's %d", state.Resolution.OutputTokenLimit(), want)
+			}
+			// The output limit bounds only the output, so the input hold stays the prompt's estimate.
+			wantInput, known := state.Resolution.EstimatedInputTokens()
+			if !known || state.Resolution.InputTokenLimit() != wantInput {
+				t.Fatalf("input token limit = %d, want the prompt's estimate %d", state.Resolution.InputTokenLimit(), wantInput)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatalf("EstimateHold returned error: %v", err)
+			}
+			output := findMeterEstimate(state.Hold.Meters, billing.MeterOutputTokens)
+			if output == nil || output.Quantity != fmt.Sprintf("%d", want) || !output.HoldRequired {
+				t.Fatalf("expected an output hold of %d tokens, got %#v in %#v", want, output, state.Hold.Meters)
+			}
+			request, err := state.Resolution.ToBifrost(&schemas.BifrostContext{})
+			if err != nil {
+				t.Fatalf("ToBifrost returned error: %v", err)
+			}
+			encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, false)
+			if bifrostErr != nil {
+				t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+			}
+			var body map[string]json.RawMessage
+			if err := sonic.Unmarshal(encoded, &body); err != nil {
+				t.Fatalf("decode Chutes wire request: %v", err)
+			}
+			for _, limit := range []string{"max_completion_tokens", "max_tokens", "max_output_tokens"} {
+				if _, sent := body[limit]; sent {
+					t.Fatalf("Chutes wire sends %s, which the client did not: %s", limit, encoded)
+				}
+			}
+		})
 	}
 }
 
-func TestChutesNullOutputAliasesUseObservedDefault(t *testing.T) {
-	for _, field := range []string{`"max_completion_tokens":null`, `"max_tokens":null`} {
+// A limit that the client sends reaches Chutes as max_completion_tokens under either name.
+func TestChutesOutputLimitGoesOutAsMaxCompletionTokens(t *testing.T) {
+	for _, field := range []string{`"max_completion_tokens":40`, `"max_tokens":40`} {
 		t.Run(field, func(t *testing.T) {
 			state := resolveChutesState(t, chutesBody(field))
 			if err := state.Adapter.ValidateRequest(state); err != nil {
@@ -172,8 +195,20 @@ func TestChutesNullOutputAliasesUseObservedDefault(t *testing.T) {
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
 				t.Fatalf("SanitizeRequest returned error: %v", err)
 			}
-			if state.Resolution.OutputTokenLimit() != chutesDefaultOutputTokens {
-				t.Fatalf("output token limit = %d, want %d", state.Resolution.OutputTokenLimit(), chutesDefaultOutputTokens)
+			request, err := state.Resolution.ToBifrost(&schemas.BifrostContext{})
+			if err != nil {
+				t.Fatalf("ToBifrost returned error: %v", err)
+			}
+			encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, false)
+			if bifrostErr != nil {
+				t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+			}
+			var body map[string]json.RawMessage
+			if err := sonic.Unmarshal(encoded, &body); err != nil {
+				t.Fatalf("decode Chutes wire request: %v", err)
+			}
+			if string(body["max_completion_tokens"]) != "40" || body["max_tokens"] != nil || state.Resolution.OutputTokenLimit() != 40 {
+				t.Fatalf("limit on the wire = %s, held %d: %s", body["max_completion_tokens"], state.Resolution.OutputTokenLimit(), encoded)
 			}
 		})
 	}
