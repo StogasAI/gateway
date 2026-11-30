@@ -40,6 +40,12 @@ func (a GeminiAdapter) ValidateRequest(state *State) error {
 	if logprobs || topLogprobs > 0 {
 		return invalidRequest("logprobs is not supported for Gemini on Google Cloud")
 	}
+	// Google lists the searches of both tools in one field and names no tool for them
+	// (capture google-cloud/generate-content-grounding-tools), so no reply says what each cost.
+	if hosted := state.Resolution.HostedTools(); slices.Contains(hosted, catalog.HostedToolWebSearch) &&
+		slices.Contains(hosted, catalog.HostedToolEnterpriseWebSearch) {
+		return invalidRequest("Use web_search or enterprise_web_search, not both, for Gemini on Google Cloud")
+	}
 	// Gemini declares functions only, and core leaves any other tool out.
 	for _, tool := range wire.RawTools() {
 		if rawString(tool["type"]) != string(schemas.ChatToolTypeFunction) {
@@ -66,13 +72,14 @@ func (GeminiAdapter) ValidateRawResponsesToolType(state *State, tool map[string]
 			return validateGeminiBuiltInTool(hosted, tool)
 		}
 	}
-	return invalidRequest("Only function and namespace tools, web_search, web_fetch and code_interpreter are supported for Gemini on Google Cloud")
+	return invalidRequest("Only function and namespace tools, web_search, web_fetch, code_interpreter, enterprise_web_search and google_maps are supported for Gemini on Google Cloud")
 }
 
 // validateGeminiBuiltInTool refuses the options of a hosted tool, because Google Search, URL
 // context and code execution take none that the request's format can state
-// (capture google-cloud/generate-content-built-in-tools). OpenAI's code interpreter needs a
-// container, so the automatic one without files passes.
+// (capture google-cloud/generate-content-built-in-tools), and the gateway sends Google's own two
+// tools as their type alone. OpenAI's code interpreter needs a container, so the automatic one
+// without files passes.
 func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.RawMessage) error {
 	for key, value := range tool {
 		switch {
@@ -104,6 +111,16 @@ func geminiBuiltInTools(state *State) []string {
 	return names
 }
 
+// geminiSearchMeter is the meter of the searches that a reply lists. Google lists the searches of
+// Google Search and of Web Grounding for Enterprise in one field, so a request takes one of the
+// two (ValidateRequest), and that one bills them.
+func geminiSearchMeter(state *State) string {
+	if slices.Contains(state.Resolution.HostedTools(), catalog.HostedToolEnterpriseWebSearch) {
+		return catalog.MeterGoogleEnterpriseWebSearchCalls
+	}
+	return catalog.MeterGoogleSearchCalls
+}
+
 // geminiBuiltInToolCallsHeld is the number of calls that a hold covers for each built-in tool.
 // generateContent takes no limit on them, so the hold takes the typical value that requests
 // without a cap get on every route.
@@ -117,11 +134,14 @@ func geminiBuiltInToolHoldMeters(state *State, pricing catalog.Pricing) []billin
 	var meters []billing.MeterEstimate
 	content := 0
 	for _, name := range geminiBuiltInTools(state) {
-		if name == "googleSearch" {
-			meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleSearchCalls, geminiBuiltInToolCallsHeld, true)
-			continue
+		switch name {
+		case "googleSearch", "enterpriseWebSearch":
+			meters = billing.AppendCallMeterCost(meters, pricing, geminiSearchMeter(state), geminiBuiltInToolCallsHeld, true)
+		// Google charges no tokens for what Maps gives the model.
+		case "googleMaps":
+		default:
+			content += geminiBuiltInToolCallsHeld * hostedCallContentTokens
 		}
-		content += geminiBuiltInToolCallsHeld * hostedCallContentTokens
 	}
 	if limit := state.Resolution.Deployment.MaxInputTokens; limit > 0 {
 		content = min(content, limit)
@@ -156,7 +176,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	}
 	var meters []billing.MeterEstimate
 	if searches := actualWebSearchCalls(state); searches > 0 {
-		meters = billing.AppendCallMeterCost(nil, effectivePricingForState(state), catalog.MeterGoogleSearchCalls, searches, false)
+		meters = billing.AppendCallMeterCost(nil, effectivePricingForState(state), geminiSearchMeter(state), searches, false)
 	}
 	upstreamCostUSD, err := calculateBaseUpstreamCost(state, meters)
 	if err != nil {

@@ -813,7 +813,16 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 				continue
 			}
 			chunk := metadata.GroundingChunks[chunkIdx]
-			if chunk.Web == nil || chunk.Web.URI == "" {
+			var uri, title string
+			switch {
+			case chunk.Web != nil:
+				uri, title = chunk.Web.URI, chunk.Web.Title
+			// A place that Grounding with Google Maps cites, which Google's terms require a caller
+			// to show with its title and link.
+			case chunk.Maps != nil:
+				uri, title = chunk.Maps.URI, chunk.Maps.Title
+			}
+			if uri == "" {
 				continue
 			}
 			annotation := schemas.ChatAssistantMessageAnnotation{
@@ -821,8 +830,8 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 				URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
 					StartIndex: int(support.Segment.StartIndex),
 					EndIndex:   int(support.Segment.EndIndex),
-					Title:      chunk.Web.Title,
-					URL:        schemas.Ptr(chunk.Web.URI),
+					Title:      title,
+					URL:        schemas.Ptr(uri),
 				},
 			}
 			if support.Segment.Text != "" {

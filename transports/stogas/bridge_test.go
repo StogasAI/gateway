@@ -9,6 +9,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 const bridgedTestTools = `"tools":[{"type":"function","name":"lookup","description":"Look up a value","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}]`
@@ -133,11 +134,44 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	if !resolution.Bridged() || resolution.Deployment.RouteID != "azure-chat-completions" || resolution.WireRequestType() != schemas.ChatCompletionRequest {
 		t.Fatalf("named Chat Completions route resolved to %s on %s", resolution.Deployment.ID, resolution.Deployment.RouteID)
 	}
-	// OpenAI's search model prices its searches only through Chat Completions' web_search_options.
+	// The test catalog's Chat Completions route of OpenAI takes Chat Completions alone, so its
+	// search model takes no Responses request.
 	if _, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5-search-api-2025-10-14","input":"hi"}`),
 	}); err == nil {
-		t.Fatal("OpenAI's search model took a Responses request")
+		t.Fatal("a route that lists Chat Completions alone took a Responses request")
+	}
+}
+
+// OpenAI serves its search models on Chat Completions alone, and the catalog lists Responses on
+// that route, so a Responses request reaches one through the translation, and its hold covers the
+// search that every call of the model bills. A model with a Responses route keeps it.
+func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
+	catalogtest.UseFallback(t)
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"gpt-5-search-api","input":"hi"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resolution.Bridged() || resolution.Deployment.RouteID != "openai-chat-completions" || resolution.WireRequestType() != schemas.ChatCompletionRequest {
+		t.Fatalf("the search model resolved to %s on %s", resolution.Deployment.ID, resolution.Deployment.RouteID)
+	}
+	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	if err := state.Adapter.EstimateHold(state); err != nil {
+		t.Fatal(err)
+	}
+	if findMeterEstimate(state.Hold.Meters, MeterOpenAIChatCompletionSearchModelCalls) == nil {
+		t.Fatalf("the hold leaves out the model's search: %#v", state.Hold.Meters)
+	}
+	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5.6-sol","input":"hi"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolution.Bridged() || resolution.Deployment.RouteID != "openai-responses" {
+		t.Fatalf("a model with Responses resolved to %s", resolution.Deployment.RouteID)
 	}
 }
 

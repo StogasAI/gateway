@@ -1,0 +1,1673 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite runs Web Grounding for Enterprise (enterpriseWebSearch) alone, beside a function declaration and in a stream, and lists each search in groundingMetadata.webSearchQueries as Google Search does, in a stream on the last event. Beside Google Search, a reply lists the searches in that one field and names no tool for them. The model runs Grounding with Google Maps (googleMaps) alone, beside a function declaration, in a stream and beside Google Search, cites each place in groundingMetadata.groundingChunks[].maps with its link and title, and counts its queries nowhere. Google counts no tokens for what either tool gives the model.",
+	"recorded": "2026-11-30",
+	"exchanges": [
+		{
+			"name": "Web Grounding for Enterprise",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"enterpriseWebSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Process for Determining the 2022 FIFA World Cup Winner**\n\nMy primary objective is to definitively identify the victor of the 2022 FIFA World Cup. To achieve this, I'll execute a two-step process. First, I'll leverage the search tool to confirm the winning nation. Once I have that factual outcome, my second step will be to synthesize this information into a single, concise sentence that directly answers the question.\n\nWhile I have a strong pre-existing knowledge base that suggests Argentina emerged victorious, I recognize the imperative to strictly adhere to the established methodology. Therefore, I will proceed with the search as instructed, and *then* formulate my answer based on the verified result, rather than relying solely on my internal recall. This ensures both accuracy and compliance with the given constraints.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Definitive Conclusion on the 2022 FIFA World Cup Winner**\n\nHaving scoured the available information, my search results have unequivocally confirmed a singular, definitive outcome: Argentina emerged victorious in the 2022 FIFA World Cup. This information is now sufficiently synthesized, and I can confidently articulate this fact in a single, concise sentence.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw in the final.",
+										"thoughtSignature": "AY89a1/T5aWtmQZOfWg2H5Wrz1sHDZU55kBrlmqvpoL0DrULGxu42yltLLU717HvpAXRL31tJJli4+HzK1n0NffWpToj3AaHTEwH/TukSlxa3CyVaTzOMwFssX5fG2NVwm/9/y3VvFuPLiu65Lx9Y51bokkXfPDPYAerrHHKBBcoNfe1o3/8eMc/JKIrXbLL2MmdJB5RFDolI85GneXVwzhpvyhyOMFUYApaQXwPYkNj8r0RdKDz4livSNTHenqV0WfzcmQUH6aB2zxTFP5nHpbt+hVtTnRZm1mXu0UCPEn7U1iHY+gIKSWKIXVcK9V0ZZuGg4GLty8zU082TA=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"webSearchQueries": [
+									"who won the 2022 FIFA World Cup"
+								],
+								"searchEntryPoint": {
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG9m5TPT_B7MRfX_dItf1V3AcGIZrM5E-FNqFh3DSFblfpdVK5PaLyDQXp7MtckE8zrCX62MhlIjIeH8k9A1mDzlm_VtthGl2w4elvNr35P4nzw7_dATY1NtsSIvgAAJkYQu_y0oI9qeXiOEOUz00IPbu8GOcMrbilP2362NlPaAqep52obKHsMqat5etlhFZGgXGQ6tRBCEH9sb6F4OgsovB8=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
+								},
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGtK-3J97zPwpOK_-QIVF93QB9_FS5VJAdQRQZ2OOrA9ytuR6M11-pgyGa4NyojA1zCjq5EFAg_6UfY9GDPye5bZiTDnhrbWJlm-EQXqhwkA3KFqFJMNfA7xKrbXtw8Y8eam2DT2VI4b_wF-2SMTAr6mdg=",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									},
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQF14TMwuP7IFiDeW9M684gYoxf50fg3I5Pjx0mVHNndd11hA0UWTsYB0ZvPOeyYmWvHgBwBpvr048S82I8xRacWwPRIHvE0M2VQvqRE7V2Mc1u0Iwmg2QSrSDgrT5BkR9zdUA7apyWkv0wDO50=",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 119,
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw in the final"
+										},
+										"groundingChunkIndices": [
+											0,
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 22,
+						"candidatesTokenCount": 44,
+						"totalTokenCount": 178,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 44
+							}
+						],
+						"thoughtsTokenCount": 112
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:13.268856Z",
+					"responseId": "Ac8Na7i0EKKootQPo52Q6A8"
+				}
+			}
+		},
+		{
+			"name": "a function beside Web Grounding for Enterprise",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"enterpriseWebSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Cognitive Pathway to the 2022 FIFA World Cup Champion**\n\nHere's how my internal process unfolded to determine the victor of the 2022 FIFA World Cup, adhering to your specific requirements. My initial directive was clear: identify the winner. Although my knowledge base contains this information, the instruction stipulated a web search as a necessary verification step. Consequently, I formulated a query, precisely \"Who won the 2022 FIFA World Cup?\", to initiate this validation. This search served to confirm the pre-existing data point within my parameters, ensuring the accuracy of the eventual output. Finally, the constraint of providing the answer in *exactly one sentence* guided the synthesis of the verified information into a concise, singular statement.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Argentina won the 2022 FIFA World Cup after defeating France 4–2 on penalties following a 3–3 draw in the final.",
+										"thoughtSignature": "AY89a18GQzSGZrlpTj+FIS/JR6wImQffV0Sb1TzpaF+H9ll4FZ+Zm4D3YVGhB3HCUPymVEVi0RcsQ3bKycB4VbF1E0JH1YyL0K6wXLYoB6019DlnRtp/idtYVeMcdxYB7CF4x1BxE0+/jea7Y7qrOOoQlV2KG6khupcIM/Tyyxq9FMxK"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"webSearchQueries": [
+									"who won the 2022 FIFA World Cup"
+								],
+								"searchEntryPoint": {
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHJrMNyheYacNCVoSaQYvE127GVNRqDnk-1h5ksz_8kYOfiz_7Hiv3d7lIDbF9lLFzJereC7NmYcw2mStUMg8nFJ8HMyzB8TqpMuAc_xmbFUGPWoXJEcq5OOYJgWfM-_WMitu3U7UQaqkzz3GPnX5XT1DYWoJOnxuoPbDJeI_XB6UphkWkJdd22_Y7OAy9-t0haKdaIW-yAA7Z1MwgcikDSY6w=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
+								},
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH2BvX47HUAlt3mvLE3oqrt5RwGNvBkVColu3qtVhZ6ZwCmgTGzNB-0lkA-zehpauwHM3mpEraWUxLjuwagExKcEe9u8dEibvtC-SJ9D3Q_t5tOfynU8V1YRTZQkN7-ERKNWCAuHNt1qYZcwMb78QVNobQ=",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									},
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHznHLIZIEKaq3bXJXazwtCFRqwGWHCJ1iVkhJS6TCfqvqsolgnE1RkL1giOhPYwo7Vh54OFve3iMeadkiRWCXTktISx43BNx8n7q8EXj4nuwj70nS6sWW0QuG0uMOVVKJQPeMhyq9jWzOzyVU=",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 115,
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France 4–2 on penalties following a 3–3 draw in the final"
+										},
+										"groundingChunkIndices": [
+											0,
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 46,
+						"candidatesTokenCount": 44,
+						"totalTokenCount": 194,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 46
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 44
+							}
+						],
+						"thoughtsTokenCount": 104
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:17.087892Z",
+					"responseId": "Bc8Na9SuBYurotQP9vyv6Q8"
+				}
+			}
+		},
+		{
+			"name": "Google Search beside Web Grounding for Enterprise",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						},
+						{
+							"enterpriseWebSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Cognitive Process for Determining the 2022 FIFA World Cup Champion**\n\nMy primary objective was to definitively identify the victor of the 2022 FIFA World Cup. To achieve this, I outlined a structured approach involving three key phases:\n\nFirst, I recognized the necessity of **Information Retrieval**. My plan was to leverage a search tool to confirm this specific piece of factual information. The query I formulated for this search was direct and unambiguous: \"Who won the 2022 FIFA World Cup?\" I anticipated that this query would yield a clear and definitive result.\n\nSecond, once the information was retrieved, I needed to **Synthesize the Data**. This phase involved taking the result from my search and condensing it into a concise, single-sentence statement. The goal here is clarity and directness, avoiding any extraneous detail.\n\nFinally, the critical step of **Verification** was essential. Before presenting the answer, I planned to cross-reference the information to ensure its absolute accuracy and that it directly and completely addressed the initial prompt. My expectation was that the search would confirm Argentina as the winner.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Diagnostic Confirmation**\n\nMy internal knowledge base has been rigorously cross-referenced with the provided data. The results are conclusive and sufficient. The 2022 FIFA World Cup final was indeed contested by Argentina and France, with Argentina emerging victorious. This confirms my existing understanding and resolves the query comprehensively.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw.",
+										"thoughtSignature": "AY89a1/DN6gHMUyLUpwHexW0L811CU+pQiGQctv6/YhIKjEuAmVrPx5kKqXjs7rOdfvWk0VKuR0Ea92ZXq0/tC/2ye7+DYxw2NlDiwAl2cXOnINOFegqvueAIX5JS+f2YPSwVzu7qhlc/QB3/xcEPJhkWgCtcr+gXuOTRv+lHYGC0gX2MCT/fEcBLE6LmWU7M4aH4jKO/92MUjlM+ykcF9+xVsJqzW6L0sYe41VAOMbC/NhkgdPYYKu+eGI3buoFywb+tAVipYhY//zCd9qrrU0p8BxQiDp21cK2z2SDbnPkrrdNPjlBAV2zCoKoLkcJkvznTSAx6lScxntk5Ew7pa9UUnguGx0KxY76PgFosRNOLeiVwhY3LIWqcZxdYkGsUoU="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"webSearchQueries": [
+									"who won the 2022 FIFA World Cup",
+									"who won the 2022 FIFA World Cup"
+								],
+								"searchEntryPoint": {
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG5ALvf2x1iOKCx7wt2hchVFEAekS8i32dULKwJY7Q12VoUgAokhdFAvFGAJW770uH1WwLVJyP1vu6-GfRCyv9YLCXaM1IAc-C7p0ekVCg-mrL19R3SDgR0djnBh7fqVdXtPSTI8IcnUiQTihwbuWO5FsWavW25ZWAe8umi3WjuXHbEECLa9OgENiHd611pRx5n_FNbY9Jm_6LdhS7Exreo5rk=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
+								},
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGQahtr-1uIbQ8UeVImaUXgvPgIax76RQ6IUMllYTSrF6E-uQ5Kt3CiBgAcltXw42HIAKPSmMH-DYh8HZFo3m9kAxoIpYCum18FaA7RcMGcti0ZS_C1YO60btLDYFHkvmAOecmw8vbcPRWWyH4=",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									},
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH1H1i7owGf2DBOV1x-Fn9y3gxwxCDR1bOXNtG2HPctKR5KgbHuVf0w5raSnZX2USd85O-Z2qoIfOQF3Q7darPBC8i_s0ge2EwCRSOT-Ocftp-8PzKjlZjbqoqDg-EE-uS4KfJDGKwvF1ZzvLpfVGNMMzrG6xMo4r9lHk5VyhFzbvhEluNjvxexU6BBSseO5bl2sC74cTSHNtMJURFKrpCMuTF3rcGiw2jY7mz5SPaGCvt6NkhoBrtZLpAmyocUGkF7DIxTQqGdXYfBNadm",
+											"title": "wtsp.com",
+											"domain": "wtsp.com"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 106,
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw"
+										},
+										"groundingChunkIndices": [
+											0,
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 22,
+						"candidatesTokenCount": 41,
+						"totalTokenCount": 219,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 41
+							}
+						],
+						"thoughtsTokenCount": 156
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:20.501880Z",
+					"responseId": "CM8Na_jQHoXDsbwPqJfKyQI"
+				}
+			}
+		},
+		{
+			"name": "Web Grounding for Enterprise in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"enterpriseWebSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France in the"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:24.061363Z",
+						"responseId": "DM8Na7PfA6bqsbwP84CZgA8"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " final."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:24.061363Z",
+						"responseId": "DM8Na7PfA6bqsbwP84CZgA8"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a1/jVkdoJJZh4FhNxfgcD4/1Hrcn7lF1nuf8tSJYClgz+YXcjsw4IZ6avWjHy2In4k1lx+uALX7oleQefquUSCBpIpMfft2369OATWEG8n9EWudQZ2BKlqZbBemgHA7TAP09eVo24BoemqJAhOYRf+iSnO5kBKrDiE7oMXCnF9gUeomzDTiFYiVpGK3kQ2S7zH+7m64sLC3QunnePp/FB4ymZ0oUWUjd9dlp03P7qjX7nSnotdnBx+BazN6ytQZQWvOl4xQHgumUKY09ot6wuS1gC5ro8Ih0QpocODJLdxS1fbw1ftXTG3X2Z6XXwk+spgyxU6QxJfg5PRlwQDN7OVAvfuq0fyPg873Pq+BroPkU5qL6CsiTSaARMzaAi2kHDxEPXwU="
+										}
+									]
+								},
+								"finishReason": "STOP",
+								"groundingMetadata": {
+									"webSearchQueries": [
+										"2022 FIFA World Cup winner"
+									],
+									"searchEntryPoint": {
+										"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHEbNiQI_7NfIYT0swcKta6gpYJyiJDoEtFBIpDoIju9u5iIW2Yn5YuqcXv5e2qeYWH1X5mT7CaAv50dridjJQHnQXu8QcgtFrf5BDPCGgZ4oGEF78t86XxBIbUKqe8GrCL1Hiy0W16opQMTWkeEcweB1iJ4VnaBKp6Li3nCOwnZD7zrEHasoy7834IkPFdjX6Cb5AG7565iFb5Hq0v\">2022 FIFA World Cup winner</a>\n  </div>\n</div>\n"
+									},
+									"retrievalMetadata": {}
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 18,
+							"totalTokenCount": 165,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 18
+								}
+							],
+							"thoughtsTokenCount": 125
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:24.061363Z",
+						"responseId": "DM8Na7PfA6bqsbwP84CZgA8"
+					}
+				]
+			}
+		},
+		{
+			"name": "Grounding with Google Maps",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"googleMaps": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Finding Coffee Shops Near the Ferry Building**\n\nAlright, the user needs coffee. Specifically, they're asking for two coffee shops in the vicinity of the \"Ferry Building in San Francisco.\" My first instinct is that this is a request for physical locations, which means I'll need to leverage mapping and place-finding tools.\n\nThe most appropriate tool for this kind of query is clearly the `google:maps.query_places` tool. To get the most accurate results, I need to be as specific as possible in my query. Therefore, I'll formulate the search as \"coffee shops near Ferry Building, San Francisco.\" This ensures I'm targeting the right type of establishment and the correct geographical area.\n\nOnce the tool returns its results, my next step will be to parse through them. I'll then select two of the most relevant and well-regarded options and present their key information – things like their rating, address, and any other pertinent details that would be useful to someone looking for a place to grab a coffee. This is a straightforward process of information retrieval and presentation.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Exploration of Coffee Options Near the Ferry Building**\n\nAlright, so the request was to identify coffee shops in the vicinity of the Ferry Building in San Francisco, and specifically to provide details on two of them. My initial scan revealed a few promising contenders: Red Bay Coffee Ferry Building, Rosalind Bakery Cafe, Saint Frank Coffee, Philz Coffee, and Coffee Bodega.\n\nGiven the constraint of providing information for only two, and wanting to ensure they are truly proximate and well-established, I honed in on **Red Bay Coffee Ferry Building** and **Philz Coffee**. I have all the essential data points readily available for these two.\n\nFor **Red Bay Coffee Ferry Building**, I've noted its rating of 3.9 stars based on 354 reviews. Its address is within the Ferry Building itself, specifically Shop 46, at Ferry Building, 1, San Francisco, CA 94111. It operates daily from 7 AM to 6 PM.\n\nNext, **Philz Coffee**. This one boasts a higher rating of 4.4 stars from a substantial 1276 reviews, indicating a strong customer base. Its address is 5 Embarcadero Center, San Francisco, CA 94111. Their operating hours are a bit more varied: Monday through Friday from 5 AM to 6 PM, Saturday from 6 AM to 6:30 PM, and Sunday from 6 AM to 6 PM.\n\nI'm now ready to compile this information and present it in the requested format.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Here are two coffee shops near the Ferry Building in San Francisco:\n\n**Red Bay Coffee Ferry Building**\n*   **Rating:** 3.9 (354 reviews)\n*   **Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111\n*   **Operating Hours:** 7 AM–6 PM daily\n*   **Description:** This shop is located directly within the Ferry Building and is known for its artisanal espresso drinks and baked goods in a casual, plant-filled space with views of the bay.\n\n**Philz Coffee**\n*   **Rating:** 4.4 (1276 reviews)\n*   **Address:** 5 Embarcadero Ctr, San Francisco, CA 94111\n*   **Operating Hours:** Monday–Friday 5 AM–6 PM, Saturday 6 AM–6:30 PM, Sunday 6 AM–6 PM\n*   **Description:** A popular local chain specializing in custom-blended pour-over coffees and teas. It offers outdoor seating and is known for a friendly atmosphere.",
+										"thoughtSignature": "AY89a1/ydRg+mG02GtGkF4UzeNRRBrjLRpAA1wnIe06zd2otT2BfXxzyY7Rn+tLCz2jF0s7H+Ce9ljmK1g52+nq3Ankv5FOsVYkrduK3I/0aW8fXumnq6h8+RibptXks/5+rmcFlFemi9e5G8VNB16rB7EBvHUTg4Z561uL2I8pQM9MumsMfGiG8I26w3/+L7UDT7S4M5XyQf9hvgRZ1FGo1L+eiIothB+2bSmYgNS7s+ppsFxCEYiZULAbNeEQN12Ri66WvNPoUKHZPyh5aMFekSPybAgtVUUkZfUm5Ak8hbkLgB0iAClV/E3DZJB6eK8/EAwGmL+f5szi6iy/TxsYk21yoqxELMrnqlcQYTQ1b4MgniL7EhTd7ZsoStM38N8sUxaIJhey0kA/aTrZHgmzfMxefkEHO4+gfEfFlKtnWwAJnAy8G7+nUFMNDh58pVg2yEm0LZCBJUPugO3nvOnyhNXCXWyXp4SqWr7veL0IoZK9dJFx7UK5q+ydlD14RJPg9ruvqceCHkrUyZ218Dsogdr3f/9/PpQqSIjETCrMJCjXYN9dCWH/0f/QKg3YZDohM5c+JHL2aubtpbP87HVAtPyB3z96sxM0Gyb601SF244PWqsfcmg0/6Stwzl1y5se2BZxsPGGuA27n7vU0CSU3UnRlXo9og+eoTdRzYk3H9lGq2ZgcoqKIbT4fyoH1OREYLk8R7RkS5tiWOIdhiIozehU3fdUF6WR2hJUIC3fwHay/qSDXZHeZRx6uBaPqaj2d6RnWSsa8iv1MnMe1uL2SnXq3RxT8bpbAK/jx6DdyuRS4RZ+prC4zEWmXfm1S9XXLZBObDjS8TA4HC+cMxQBOChLHue1gIKJmxZgebNlAo5+npKOFz9L6hhlULvmj8qdCLaa2xj5Zg/F8EjLSI3mSNtycYgbbKlLRm6IWk9I+ivxqTGayjZrErvTNNCnQ6ExJBUUCo57QJRHV6j+0+o3vFkzJAc22pPqzsTyT63q/bj3bdeKT/c9viYkJX1wDAGTiV+kJ9Vp5fvRbakuKlG966o1FwfxKca5RE2nSbcjCCEHSW2HeD2rbtBisUwNWEgzZ8ManPmBRWFqu32jEHOETex8ZNMQKKRXni6Lb4mlFEIfIC+1mFdSO5yyNvt5B41pp0DVf2otwj03KqNoFG4bEMXa5NHcXyoiEBLnJ5PdVmU8/FvE7B2+OU23P4JniUrDMQVwvVo6Rb37+R/B7clBBmpT2eUIERw2507ULJNbgR83LOWcFwB6UOnzd8lgzgeha"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=10029358737033896775",
+											"title": "Red Bay Coffee Ferry Building - Google Maps",
+											"placeId": "ChIJ8zzFjcyBhYARR6PdLaJwL4s"
+										}
+									},
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=17210934789049626399",
+											"title": "Philz Coffee - Google Maps",
+											"placeId": "ChIJrXyusmaAhYARHy-30QCG2e4"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 107,
+											"endIndex": 136,
+											"text": "**Rating:** 3.9 (354 reviews)"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 141,
+											"endIndex": 205,
+											"text": "**Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 210,
+											"endIndex": 252,
+											"text": "**Operating Hours:** 7 AM–6 PM daily"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 257,
+											"endIndex": 446,
+											"text": "**Description:** This shop is located directly within the Ferry Building and is known for its artisanal espresso drinks and baked goods in a casual, plant-filled space with views of the bay"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 470,
+											"endIndex": 500,
+											"text": "**Rating:** 4.4 (1276 reviews)"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 505,
+											"endIndex": 560,
+											"text": "**Address:** 5 Embarcadero Ctr, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 565,
+											"endIndex": 670,
+											"text": "**Operating Hours:** Monday–Friday 5 AM–6 PM, Saturday 6 AM–6:30 PM, Sunday 6 AM–6 PM"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 773,
+											"endIndex": 837,
+											"text": "It offers outdoor seating and is known for a friendly atmosphere"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 16,
+						"candidatesTokenCount": 297,
+						"totalTokenCount": 707,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 16
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 297
+							}
+						],
+						"thoughtsTokenCount": 394
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:25.802273Z",
+					"responseId": "Dc8Na-H7MOiootQPp_PygAI"
+				}
+			}
+		},
+		{
+			"name": "a function beside Grounding with Google Maps",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"googleMaps": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Finding Coffee Shops**\n\nHere's how I approached your request to find two coffee shops near the Ferry Building in San Francisco:\n\nFirst and foremost, I immediately understood your core need: you wanted to locate two specific types of establishments – coffee shops – in close proximity to a well-known San Francisco landmark, the Ferry Building. This is a straightforward information retrieval task.\n\nMy internal process then segued into selecting the right tool for the job. Given the geographic nature of your request and the need to query for points of interest, the `google:maps.query_places` tool is the most logical and efficient choice. It's designed precisely for these kinds of location-based searches.\n\nWith the tool identified, my next step was to craft the most effective query to feed into it. I focused on being as direct and keyword-driven as possible, ensuring the search engine would understand the precise information you're seeking. Therefore, the query \"coffee shops near Ferry Building, San Francisco\" was formulated. This query is highly specific, naming the type of business (\"coffee shops\") and the exact location (\"Ferry Building, San Francisco\").\n\nI also considered any potential constraints or unnecessary steps. For instance, I realized there was no need to ask you for your current location. Your query already provided the necessary context by specifying the Ferry Building as the reference point. Similarly, I maintained the principle of keeping queries keyword-focused, as this generally yields the most accurate and relevant results from mapping services.\n\nIn essence, it was a process of identifying the intent, choosing the appropriate tool, formulating a precise query, and efficiently executing the search based on the information you provided.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Cogitations on Coffee Near the Ferry Building**\n\nAh, excellent! The information I've managed to unearth points directly to two highly suitable candidates for the user's coffee query. My initial sweep of the available data has yielded Red Bay Coffee Ferry Building, which is right there at index 1.1, and Rosalind Bakery Cafe, sitting at 1.4. Both are, by all accounts, conveniently situated near the Ferry Building itself, making them prime contenders. I feel confident that I now possess enough granular detail to comprehensively address what's been asked.\n\nMy thinking now crystallizes into a clear, actionable plan. First, I need to meticulously present the core information for each of these establishments: their names, their ratings (which are always helpful for setting expectations), their physical addresses so the user can navigate there, and, crucially, their operating hours. This latter point is often the make-or-break for someone looking for a caffeine fix. Second, and perhaps more subtly, I must ensure that the way I present this data is both genuinely helpful and, importantly, firmly rooted in the facts as I've retrieved them. No embellishment, just clear, data-driven assistance.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Here are two coffee shops near the Ferry Building in San Francisco:\n\n*   **Red Bay Coffee Ferry Building**\n    *   **Rating:** 3.9 (354 reviews)\n    *   **Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111\n    *   **Hours:** Open daily from 7:00 AM to 6:00 PM\n    *   **About:** An iconic coffee shop located directly within the Ferry Building, known for artisanal espresso drinks and pastries. It features casual, trendy seating and offers outdoor options.\n\n*   **Rosalind Bakery Cafe**\n    *   **Rating:** 4.4 (82 reviews)\n    *   **Address:** 4 Embarcadero Ctr #4504, San Francisco, CA 94111\n    *   **Hours:** Monday–Friday, 8:00 AM–3:00 PM; Saturday, 9:00 AM–3:00 PM (Closed Sunday)\n    *   **About:** A charming, family-friendly bakery cafe located at the Embarcadero Center that specializes in fresh bread, artisanal pastries, and coffee.",
+										"thoughtSignature": "AY89a1+hRduOyUHTyDJcdAzxyv1YDxg8tJ4JahjB2WB1VD1M8P2DJrcwCT30kzrtNVUdDeV4infl4EX/OK9sERWXRmHdJWMEogSnt65/97+rhuS2UiizYnKMnYi81b/7e5cmyNVk8imLEIo67a2SBrO0yVVqaWqvCPCn6D0fJkcr2rmo5kcasUMZPLd4dea9leKZerC232sBGIkDGrBSQqxU72MrtAzg56vrAADqKYO9IBJB9rYMOxb0mPbcOTPLa0SD4gVSjQVK9rAy/BRvFPr2WInfQYX2lhVj6s+/k0DYHp3ljqytVd4W9BDM0WmY/5MdieZiPRKvgTBUISlW93JtMUf4eANVIz3jmuCQcT/E+2ObpQJwiJrKXiczoAFu9HzYxJpQ+iPi7+NeEnXb2DLgThCUXbA33RYWpPC/Lp5i2kj3fD7CWuApl3OZ6WPunS71HYRQzS1nVFESsREKozHvRhKZyE1aCfPLoqsJQ0u46AzQyMp8uy34qwohrwDl459aKPfvO+NL7FO8SplrdxbxHAG/qKGfjCQTLH/ZK/OWzVgwNG7GbimTGyjj0M6BLYdm4pXImd3CvP8Y9HXstL8OydoJkX7YjOvr+8XjdRcZU1asb1uqcz7yN5DY6Nn8QVZq373aX5GeOsB8GCER7N8zaZPT4CQGxPbi2ESFh2ynYny+B2nz2mFRMFyTCygpi+6gguKapO5PDsdhGQCHlhYNpkaGrcOPWGeV/VsY8myqLaYSUqPj5NA="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=10029358737033896775",
+											"title": "Red Bay Coffee Ferry Building - Google Maps",
+											"placeId": "ChIJ8zzFjcyBhYARR6PdLaJwL4s"
+										}
+									},
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=7148902972135675543",
+											"title": "Rosalind Bakery Cafe - Google Maps",
+											"placeId": "ChIJz3XEOo2BhYARl5bha2ABNmM"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 115,
+											"endIndex": 144,
+											"text": "**Rating:** 3.9 (354 reviews)"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 153,
+											"endIndex": 217,
+											"text": "**Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 226,
+											"endIndex": 271,
+											"text": "**Hours:** Open daily from 7:00 AM to 6:00 PM"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 280,
+											"endIndex": 405,
+											"text": "**About:** An iconic coffee shop located directly within the Ferry Building, known for artisanal espresso drinks and pastries"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 407,
+											"endIndex": 468,
+											"text": "It features casual, trendy seating and offers outdoor options"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 508,
+											"endIndex": 536,
+											"text": "**Rating:** 4.4 (82 reviews)"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 545,
+											"endIndex": 606,
+											"text": "**Address:** 4 Embarcadero Ctr #4504, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 615,
+											"endIndex": 705,
+											"text": "**Hours:** Monday–Friday, 8:00 AM–3:00 PM; Saturday, 9:00 AM–3:00 PM (Closed Sunday)"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 714,
+											"endIndex": 862,
+											"text": "**About:** A charming, family-friendly bakery cafe located at the Embarcadero Center that specializes in fresh bread, artisanal pastries, and coffee"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 40,
+						"candidatesTokenCount": 302,
+						"totalTokenCount": 562,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 40
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 302
+							}
+						],
+						"thoughtsTokenCount": 220
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:31.533892Z",
+					"responseId": "E88Na4TLIN_QsbwP7b7tmAo"
+				}
+			}
+		},
+		{
+			"name": "Grounding with Google Maps in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"googleMaps": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "**Sharing Nearby Coffee**\n\nI've identified two specific coffee shops, Red Bay Coffee and Philz Coffee, both conveniently located near the Ferry Building. I'm now prepared to share their details.\n\n",
+											"thought": true
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Here are two coffee shops located"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " near the Ferry Building in San Francisco:\n\n### 1. Red Bay Coffee Ferry Building\n*   **Rating:** 3.9 (3"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "54 reviews)\n*   **Address:** Ferry Building, 1, Shop 46, San Francisco, CA "
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "94111\n*   **Opening Hours:** 7:00 AM – 6"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ":00 PM daily\n*   **Key Features:** This is a casual, trendy spot"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " known for its espresso drinks and pastries. It offers a great view of the bay and features wheelchair-accessible entrances and seating. It"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " is popular for breakfast and solo dining, offering outdoor seating options.\n\n### 2. Philz Coffee\n*   "
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "**Rating:** 4.4 (1,276 reviews)\n*   **"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Address:** 5 Embarcadero Ctr, San Francisco, CA 94111"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n*   **Opening Hours:** \n    *   Monday – Friday: 5:00 AM – 6:00 PM"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n    *   Saturday: 6:00 AM – 6:30 PM"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n    *   Sunday: 6:00 AM – 6:00 PM"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n*   **Key Features:** Known for its custom-blended coffees, this cafe offers a cozy"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " atmosphere with amenities such as Wi-Fi and a fireplace. It is family-friendly, good for working"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " on a laptop, and features wheelchair-accessible entrances, restrooms, and seating."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a19tgQR6hccSkKMd2HpJCk1y09vkhF+b2SNqZzqVl3kzeKpdfgSqgkG37OJavL62/KVBK528WNR9bj3D10PHNgkPuuToPAlJpjGfc1QaBokmr630v1xxeisFbW6tcwNPBM9QbOuvQYomLQ/bx0Zama3Qe+MUbHZpatySTYQu6AbHtqmuIORY3Lf6I+3b6CWYfqhYYY2drtfMTuYRgSu5VvBI5KRm9HzvaR15dkokEM8/ZK/7DWHg5DmkPP8nxRDtuhQWnvkWjFEIYi+/KIwifXvq7iabqijqEWE77l//3p3HTdsiHslMSYtkhkNP6BG/MBbTekzpdIbiG8ngV9aYLo6VBIBsDEatQv124H8sBEknRetk3FhXAslHBhte1gPYYv1SRfq1pt9GIPC2f+G630kLAUDf4/C45IwszCHcBL79tQQGDuCLCpMwOQ2PWU1CTfmanLc7y7btkPRc6rAx6KJrp/Pqhf/Wce4bBW7m8q+ZdJ8lc5o9bG3oBCnPE8JeNi6Cnu7TjWNyWRxS0VzvHOxNeLlVVCa5r1cbGa1ZVgJbtGe4ZmsciRqJmKmkzGVesiCKLMrtrXwExgIy8arY5Bwb5R/lozWt99huJFup3FZU4ABc95Aczr8IouIijx43PTFz9D9JoTS/SB0zaZAW6jJtOUOpzyeOfA12ID4iQ37M/reptS0Vf+W0H5x5+FOGD9TKRzGpyDQMmF5EaQyj3NFZKAHB2//1+IIXPfScOLmHoVCGljikk4C+drq3B2ePybmJX6cMhoJ6Z5NLfD504VkZPKOq4NU61p3/mteYGfdSwqQm/tT/v9/8jLpZ9I/AwZ69XoOZAklJVe7M/X/fntS3tVzwYZymEx5HOJxqM2Rh+pv62wdAb57S6NYHuDeD8DBv1iwIZ9ou90h/fSALuNKJBjncAV0PCpoG+50hFIOKavaOxTHdrlSWgur1Do3KtdbQbdAnr9Ph8/apdqPkFpJ/iPE/2nXo8lF1MVao+B0wNB8ow36s4uslLcjZkw0PcG4smBH6T7U38mD/esd2vwPrCBaeSD6gP4ZeJFoTC3fIETLD+JNxOMdEWuMP4c5HTh7A7BOojSUMEccE5HWnYO1rnuSeBwvoFm64HS7zp84MXFwWFGVFHTdqimuAHOpCtGHVxWL/KJLwNVLN5M65cbrTazV/2M+ijJv/wb/A7XtYCSV/NvY2V6enckRwwCRZ4HVQcjyY/zBOtzcBUwsTFhfxFUp47Qk+l7NtQaI7j0ZTSU8RqrGGcGEWmOip12YCeF9CIrKtGdspby0gSREKeyg0dF0rKKmaMlRAK86Da09LoAna0U5kEwMezdmlSqLfbgL6pCh5eVQj"
+										}
+									]
+								},
+								"finishReason": "STOP",
+								"groundingMetadata": {
+									"groundingChunks": [
+										{
+											"maps": {
+												"uri": "https://maps.google.com/maps?cid=10029358737033896775",
+												"title": "Red Bay Coffee Ferry Building - Google Maps",
+												"placeId": "ChIJ8zzFjcyBhYARR6PdLaJwL4s"
+											}
+										},
+										{
+											"maps": {
+												"uri": "https://maps.google.com/maps?cid=17210934789049626399",
+												"title": "Philz Coffee - Google Maps",
+												"placeId": "ChIJrXyusmaAhYARHy-30QCG2e4"
+											}
+										}
+									],
+									"groundingSupports": [
+										{
+											"segment": {
+												"startIndex": 118,
+												"endIndex": 147,
+												"text": "**Rating:** 3.9 (354 reviews)"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 152,
+												"endIndex": 216,
+												"text": "**Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 221,
+												"endIndex": 265,
+												"text": "**Opening Hours:** 7:00 AM – 6:00 PM daily"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 362,
+												"endIndex": 452,
+												"text": "It offers a great view of the bay and features wheelchair-accessible entrances and seating"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 454,
+												"endIndex": 531,
+												"text": "It is popular for breakfast and solo dining, offering outdoor seating options"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 558,
+												"endIndex": 589,
+												"text": "**Rating:** 4.4 (1,276 reviews)"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 594,
+												"endIndex": 649,
+												"text": "**Address:** 5 Embarcadero Ctr, San Francisco, CA 94111"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 682,
+												"endIndex": 720,
+												"text": "Monday – Friday: 5:00 AM – 6:00 PM"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 729,
+												"endIndex": 758,
+												"text": "Saturday: 6:00 AM – 6:30 PM"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 767,
+												"endIndex": 794,
+												"text": "Sunday: 6:00 AM – 6:00 PM"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 799,
+												"endIndex": 934,
+												"text": "**Key Features:** Known for its custom-blended coffees, this cafe offers a cozy atmosphere with amenities such as Wi-Fi and a fireplace"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 936,
+												"endIndex": 1057,
+												"text": "It is family-friendly, good for working on a laptop, and features wheelchair-accessible entrances, restrooms, and seating"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 16,
+							"candidatesTokenCount": 372,
+							"totalTokenCount": 759,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 16
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 372
+								}
+							],
+							"thoughtsTokenCount": 371
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-11-30T19:31:36.238079Z",
+						"responseId": "GM8Na__DDr6Wl7oPzMblWQ"
+					}
+				]
+			}
+		},
+		{
+			"name": "Google Search beside Grounding with Google Maps",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						},
+						{
+							"googleMaps": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Finding Coffee Shops Near the Ferry Building**\n\nAlright, so the user needs some intel on coffee shops, specifically two of them, and they want them located conveniently close to the Ferry Building in San Francisco. This is pretty straightforward. My internal directive is to leverage the `google:maps.query_places` tool for this. It's the most efficient way to get reliable, up-to-date information on local businesses.\n\nMy plan is simple and direct:\n\n1.  I'll initiate a call to the `google:maps.query_places` tool.\n2.  The query for this call will be \"coffee shops near Ferry Building, San Francisco.\" This is specific enough to get targeted results while broad enough to capture a good selection.\n3.  Once I have the list of results from the tool, I'll sift through them and pick out two of the most promising candidates.\n4.  Finally, I'll extract the key details for these two chosen coffee shops – things like their ratings, a snippet of reviews to give a feel for the experience, and their full address – and present them exactly as requested.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Strategic Approach to Identifying and Detailing Nearby Coffee Establishments**\n\nHere's how I've approached this task of pinpointing and characterizing coffee shops in the vicinity of the Ferry Building in San Francisco. My process began with a broad scan to identify potential candidates. I've compiled a preliminary list of establishments that appear to be relevant: Red Bay Coffee Ferry Building, Rosalind Bakery Cafe, Saint Frank Coffee, Philz Coffee, and Coffee Bodega. This initial enumeration serves as my foundational dataset.\n\nFrom this list, I've evaluated which options offer the most robust information for the requested output. My objective is to select two distinct locations that are not only conveniently situated but also possess readily available and sufficiently detailed data points. After a brief review, I've settled on \"Red Bay Coffee Ferry Building\" and \"Philz Coffee.\" My rationale for this selection is twofold: their proximity to the Ferry Building is notable, and critically, they appear to have ample, high-quality data points readily accessible.\n\nFor each of these chosen establishments, my plan is to extract and present specific, actionable information. This includes their user rating, the volume of reviews to provide context for the rating, their precise address, their operating hours, and any distinctive or key features that set them apart. This detailed breakdown will ensure a comprehensive and useful summary for anyone seeking these particular coffee experiences.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Here are two coffee shops located near the Ferry Building in San Francisco:\n\n### 1. Red Bay Coffee Ferry Building\n*   **Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111\n*   **Rating:** 3.9 (354 reviews)\n*   **Opening Hours:** Open daily from 7:00 AM to 6:00 PM\n*   **Key Features:** This shop offers artisanal espresso drinks and pastries in a casual, plant-filled space with a view of the bay. It provides outdoor seating, takeout, and is well-regarded for its fast service. It is popular for breakfast and solo dining.\n\n### 2. Philz Coffee\n*   **Address:** 5 Embarcadero Ctr, San Francisco, CA 94111\n*   **Rating:** 4.4 (1,276 reviews)\n*   **Opening Hours:**\n    *   Monday–Friday: 5:00 AM – 6:00 PM\n    *   Saturday: 6:00 AM – 6:30 PM\n    *   Sunday: 6:00 AM – 6:00 PM\n*   **Key Features:** A local chain known for its custom-blended pour-over coffees, teas, and pastries. The location features a fireplace, outdoor seating, and Wi-Fi, making it a popular spot for working or casual hangouts. It is generally considered family-friendly and good for groups.",
+										"thoughtSignature": "AY89a1/jzcc0BMMdcidBlc3bW9sRZehElGwZvtZkNyi6ab9zoqxg6qul9+06gOWqZscxu6H5YoHmiQgCAdabyW8nUUJt4e9AS98fC1fCNo9IXxHSbvpE8dzLOJdUfNG1hT8vfKIZhH2xIZ+xEETzaJ4lJKpthZvC2ZP/9oDdJyO1xhDSJwIC9ath+JAGqFMXFCg99qHiIvve6k9ARnULrIcIz3WI30X6KRefxBMy0EX8Ob8ZIUX3tHVR1/C+Vz8xUtyA2l8dK+1DB8FvYTEiEoqiaO92JRD44r4qcquW5haSWfZ9xiiveYciDEycRQM6S53GWYsdyOH+8lDtXfyvytC2vHsG6sI0egZRGe7P7CxfkbNqQEHWiaNXJ9JiBpQ6sc4pNcNIKF6Gci9emEg676n9kob717xkssdT7yg5ahyTYc2OXTOIfYgfLcT51I/1cKL2bpIpuCZ8OByeOYO0PtM3vf02dwepY/xJNeO6f9DWtSmj6S9syUC5ziaxeqPMRAW51na1QGCsfJ/YkKum6Mv1xPvJivY5mI/Ky24KQngwEqIaxlkfUOq3dBF3RoM5mrnAt06pWr7p9amYy8PcQEEcL1KOAAkXmUICuBklJBIB81FuVp5r+Y2jI0U0Xy7ILOv17RKkdhfrHtL7+V/98fw3+fU7p0M/ZfnEVJH8jWGBryA+69o43u0i6f3VHFdxcoR9cVgYnntGDW/6KvZFqzy1uj56bffgCJ5OWfhllWtlMhCROxDsFCehk3tl+uMfOcDGBnIBoLk3qiMMLvqeSPzqDy7tNObKhBkHINb2kxor99dLvsINXVBjzxtJN10AL14voW2z3wauGMSXyEqSZou/AGdR5pvvSsCQ90gZadbLCk1UGyprxOdLW5NLmA=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=10029358737033896775",
+											"title": "Red Bay Coffee Ferry Building - Google Maps",
+											"placeId": "ChIJ8zzFjcyBhYARR6PdLaJwL4s"
+										}
+									},
+									{
+										"maps": {
+											"uri": "https://maps.google.com/maps?cid=17210934789049626399",
+											"title": "Philz Coffee - Google Maps",
+											"placeId": "ChIJrXyusmaAhYARHy-30QCG2e4"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 118,
+											"endIndex": 182,
+											"text": "**Address:** Ferry Building, 1, Shop 46, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 187,
+											"endIndex": 216,
+											"text": "**Rating:** 3.9 (354 reviews)"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 221,
+											"endIndex": 274,
+											"text": "**Opening Hours:** Open daily from 7:00 AM to 6:00 PM"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 279,
+											"endIndex": 407,
+											"text": "**Key Features:** This shop offers artisanal espresso drinks and pastries in a casual, plant-filled space with a view of the bay"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 409,
+											"endIndex": 488,
+											"text": "It provides outdoor seating, takeout, and is well-regarded for its fast service"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 490,
+											"endIndex": 533,
+											"text": "It is popular for breakfast and solo dining"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 560,
+											"endIndex": 615,
+											"text": "**Address:** 5 Embarcadero Ctr, San Francisco, CA 94111"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 620,
+											"endIndex": 651,
+											"text": "**Rating:** 4.4 (1,276 reviews)"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 683,
+											"endIndex": 719,
+											"text": "Monday–Friday: 5:00 AM – 6:00 PM"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 728,
+											"endIndex": 757,
+											"text": "Saturday: 6:00 AM – 6:30 PM"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 766,
+											"endIndex": 793,
+											"text": "Sunday: 6:00 AM – 6:00 PM"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 798,
+											"endIndex": 896,
+											"text": "**Key Features:** A local chain known for its custom-blended pour-over coffees, teas, and pastries"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 898,
+											"endIndex": 1016,
+											"text": "The location features a fireplace, outdoor seating, and Wi-Fi, making it a popular spot for working or casual hangouts"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 1018,
+											"endIndex": 1080,
+											"text": "It is generally considered family-friendly and good for groups"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 16,
+						"candidatesTokenCount": 391,
+						"totalTokenCount": 658,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 16
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 391
+							}
+						],
+						"thoughtsTokenCount": 251
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-11-30T19:31:39.753531Z",
+					"responseId": "G88Na_v-LaGTotQP5sjvoQo"
+				}
+			}
+		}
+	]
+}

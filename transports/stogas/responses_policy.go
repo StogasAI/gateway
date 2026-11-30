@@ -373,7 +373,8 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 				seenNames[memberName] = true
 			}
 		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
-			schemas.ResponsesToolTypeToolSearch, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeImageGeneration:
+			schemas.ResponsesToolTypeToolSearch, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeImageGeneration,
+			catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps:
 			if seenHostedTypes[toolType] {
 				return nil, invalidRequest(fmt.Sprintf("tools[%d].type duplicates another %s tool", index, toolType))
 			}
@@ -410,8 +411,9 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 		case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
 		case schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration:
 		case catalog.AnthropicBashToolType, catalog.AnthropicTextEditorToolType:
+		case catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps:
 		default:
-			return nil, invalidRequest("Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, web_fetch, and priced hosted web search tools are supported")
+			return nil, invalidRequest("Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, web_fetch, enterprise_web_search, google_maps, and priced hosted web search tools are supported")
 		}
 	}
 	return tools, nil

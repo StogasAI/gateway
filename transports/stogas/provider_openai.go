@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -46,7 +47,11 @@ type openAIAdapterDeployment struct {
 }
 
 type openAIAdapterContext struct {
-	Route                openAIAdapterRoute
+	Route openAIAdapterRoute
+	// WireRoute is the API on which the gateway calls the deployment, which differs from Route for
+	// a bridged request. A search model bills each call on Chat Completions, whichever API the
+	// client called. Empty means Route.
+	WireRoute            openAIAdapterRoute
 	Deployment           openAIAdapterDeployment
 	OutputTokenLimit     int
 	HasWebSearchOptions  bool
@@ -467,7 +472,7 @@ func (OpenAIAdapter) CalculateUpstreamCost(state *State) error {
 		return nil
 	}
 	var meters []billing.MeterEstimate
-	if req := openAIAdapterContextForState(state); req.Route != openAIAdapterRouteChat || hasMeasuredUsage(state.Signals) {
+	if req := openAIAdapterContextForState(state); req.wireRoute() != openAIAdapterRouteChat || hasMeasuredUsage(state.Signals) {
 		// A search model searches only in a request that OpenAI ran, which reports usage.
 		meters = openAIFinalMeters(req)
 	}
@@ -535,7 +540,8 @@ func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployme
 		inputTokenLimit = deployment.ContextWindowTokens
 	}
 	return openAIAdapterContext{
-		Route: openAIAdapterRoute(resolution.Route),
+		Route:     openAIAdapterRoute(resolution.Route),
+		WireRoute: openAIAdapterRoute(resolution.WireRoute()),
 		Deployment: openAIAdapterDeployment{
 			Model:              deployment.Upstream.Model,
 			MaxInputTokens:     deployment.MaxInputTokens,
@@ -628,6 +634,8 @@ func openAIWebSearchToolType(rawType string) bool {
 	}
 }
 
+func (c openAIAdapterContext) wireRoute() openAIAdapterRoute { return cmp.Or(c.WireRoute, c.Route) }
+
 func openAIHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 	meters := []billing.MeterEstimate{}
 	if req.Route == openAIAdapterRouteResponses {
@@ -635,7 +643,7 @@ func openAIHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 		meters = append(meters, openAIResponsesMCPHoldMeters(req)...)
 		meters = append(meters, openAIResponsesCallOutputHoldMeters(req)...)
 	}
-	if req.Route == openAIAdapterRouteChat {
+	if req.wireRoute() == openAIAdapterRouteChat {
 		meters = append(meters, openAIChatSearchModelHoldMeters(req)...)
 	}
 	return meters
@@ -646,7 +654,7 @@ func openAIFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
 	if req.Route == openAIAdapterRouteResponses {
 		meters = append(meters, openAIResponsesHostedToolFinalMeters(req)...)
 	}
-	if req.Route == openAIAdapterRouteChat {
+	if req.wireRoute() == openAIAdapterRouteChat {
 		meters = append(meters, openAIChatSearchModelFinalMeters(req)...)
 	}
 	return meters

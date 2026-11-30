@@ -27,12 +27,22 @@ const (
 	HostedToolCodeInterpreter HostedTool = "code_interpreter"
 	HostedToolShell           HostedTool = "shell"
 	HostedToolImageGeneration HostedTool = "image_generation"
+	// Web Grounding for Enterprise and Grounding with Google Maps, which only Gemini on Google
+	// Cloud runs. OpenAI's formats have no type for either, so a request names each by its ID.
+	HostedToolEnterpriseWebSearch HostedTool = "enterprise_web_search"
+	HostedToolGoogleMaps          HostedTool = "google_maps"
+)
+
+// The tool types of a Responses request that name Google's own tools.
+const (
+	ResponsesToolTypeEnterpriseWebSearch = schemas.ResponsesToolType(HostedToolEnterpriseWebSearch)
+	ResponsesToolTypeGoogleMaps          = schemas.ResponsesToolType(HostedToolGoogleMaps)
 )
 
 // HostedTools lists every hosted tool in canonical order.
 var HostedTools = []HostedTool{
 	HostedToolWebSearch, HostedToolWebFetch, HostedToolMCP, HostedToolFileSearch, HostedToolCodeInterpreter, HostedToolShell,
-	HostedToolImageGeneration,
+	HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps,
 }
 
 func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool) }
@@ -220,7 +230,10 @@ var webSearchMeters = map[toolWire][]string{
 // customers' own credentials and bills its tokens alone: OpenAI bills containers to the account by
 // the session, which no request's reply reports (ProviderState.Container), and images at the image
 // model's prices, whose cached part no reply reports (the loader's refusal of a managed offer).
-// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone.
+// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone,
+// Web Grounding for Enterprise, which bills each search on a meter of its own, and Grounding with
+// Google Maps, whose queries no reply counts, so it prices nothing and serves only customers' own
+// credentials (capture google-cloud/generate-content-grounding-tools).
 // validateLocations checks the tools' locations.
 func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRoute, deployment Pricing) error {
 	for tool, offer := range route.HostedTools {
@@ -262,6 +275,13 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 			if wire == toolWireGemini {
 				return fmt.Errorf("%s offers remote MCP on %s, which has none", owner, wire)
 			}
+		case HostedToolEnterpriseWebSearch, HostedToolGoogleMaps:
+			if wire != toolWireGemini {
+				return fmt.Errorf("%s offers %s on %s, which has none", owner, tool, wire)
+			}
+			if tool == HostedToolEnterpriseWebSearch {
+				meters = []string{MeterGoogleEnterpriseWebSearchCalls}
+			}
 		}
 		for _, meter := range meters {
 			if len(offer.Pricing[meter]) == 0 {
@@ -273,7 +293,7 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 		}
 	}
 	for _, meters := range webSearchMeters {
-		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls) {
+		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls, MeterGoogleEnterpriseWebSearchCalls) {
 			if len(deployment[meter]) > 0 {
 				return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
 			}
@@ -283,9 +303,14 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 }
 
 // GeminiBuiltInTool names the tool of generateContent that runs a hosted tool on Gemini's wire:
-// Google Search for web search, URL context for web fetch and code execution for code interpreter.
+// Google Search for web search, URL context for web fetch, code execution for code interpreter,
+// and Google's own two by their names.
 func GeminiBuiltInTool(tool HostedTool) (string, bool) {
 	switch tool {
+	case HostedToolEnterpriseWebSearch:
+		return "enterpriseWebSearch", true
+	case HostedToolGoogleMaps:
+		return "googleMaps", true
 	case HostedToolWebSearch:
 		return "googleSearch", true
 	case HostedToolWebFetch:
@@ -309,7 +334,8 @@ func withoutGeminiBuiltInTools(tools []schemas.ResponsesTool) []schemas.Response
 	for _, tool := range tools {
 		switch CanonicalResponsesToolType(string(tool.Type)) {
 		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview,
-			schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter:
+			schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter,
+			ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps:
 			continue
 		}
 		kept = append(kept, tool)
@@ -403,6 +429,10 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		return HostedToolFileSearch, true
 	case schemas.ResponsesToolTypeImageGeneration:
 		return HostedToolImageGeneration, true
+	case ResponsesToolTypeEnterpriseWebSearch:
+		return HostedToolEnterpriseWebSearch, true
+	case ResponsesToolTypeGoogleMaps:
+		return HostedToolGoogleMaps, true
 	case schemas.ResponsesToolTypeCodeInterpreter:
 		// Claude's code execution tools read as code interpreter, but they are another tool, which
 		// the gateway does not run.

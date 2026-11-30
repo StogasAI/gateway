@@ -127,7 +127,8 @@ var compiledRouteContracts = map[string]struct {
 	"openai-chat-completions": {
 		providerID: "openai",
 		api:        "chat_completions",
-		accepted:   []string{"chat_completions"},
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"responses"},
 	},
 	"openai-responses": {
 		providerID: "openai",
@@ -141,7 +142,10 @@ const (
 	meterAnthropicWebSearchCalls = "anthropic_web_search_calls"
 	// MeterGoogleSearchCalls counts the searches that Grounding with Google Search runs for a
 	// request, which Google bills each.
-	MeterGoogleSearchCalls                                = "google_search_calls"
+	MeterGoogleSearchCalls = "google_search_calls"
+	// MeterGoogleEnterpriseWebSearchCalls counts the searches that Web Grounding for Enterprise
+	// runs for a request, which Google bills each.
+	MeterGoogleEnterpriseWebSearchCalls                   = "google_enterprise_web_search_calls"
 	meterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
 	meterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
 	meterOpenAIResponsesWebSearchCalls                    = "openai_responses_web_search_calls"
@@ -167,6 +171,7 @@ var tokenPricingMeters = map[string]bool{
 var callPricingMeters = map[string]bool{
 	meterAnthropicWebSearchCalls:                          true,
 	MeterGoogleSearchCalls:                                true,
+	MeterGoogleEnterpriseWebSearchCalls:                   true,
 	meterOpenAIChatCompletionSearchModelCalls:             true,
 	meterOpenAIResponsesWebSearchCalls:                    true,
 	meterOpenAIResponsesWebSearchPreviewCalls:             true,
@@ -1097,6 +1102,11 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		// reports their cached part, so no request on Stogas's own account could pay for them.
 		if _, offered := route.HostedTools[HostedToolImageGeneration]; offered && deployment.StogasManaged {
 			return fmt.Errorf("%s offers image generation on Stogas's own account", owner)
+		}
+		// Google bills each query of Grounding with Google Maps, and no reply counts them, so no
+		// request on Stogas's own account could pay for them.
+		if _, offered := route.HostedTools[HostedToolGoogleMaps]; offered && deployment.StogasManaged {
+			return fmt.Errorf("%s offers Grounding with Google Maps on Stogas's own account", owner)
 		}
 		if !validSHA256Digest(route.ChainHash) {
 			return fmt.Errorf("%s has an invalid resolved chain", owner)

@@ -960,11 +960,94 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 		"remote MCP":           {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
 		"a container by ID":    {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
 		"a cap on tool calls":  {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
+		"a Maps option":        {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini on Google Cloud"},
+		"both searches":        {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
 			if err == nil || !strings.Contains(err.Error(), test.message) {
 				t.Fatalf("error %v, want %q", err, test.message)
+			}
+		})
+	}
+}
+
+// TestGeminiRunsGooglesGroundingTools sends enterprise_web_search and google_maps as Web Grounding
+// for Enterprise and Grounding with Google Maps, as Agent Platform took them, bills each search of
+// the first on its own meter and nothing for the second, whose queries no reply counts, and gives
+// the client each place that Maps cites as a citation.
+func TestGeminiRunsGooglesGroundingTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/generate-content-grounding-tools")
+	const places = "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
+	for _, test := range []struct {
+		name, exchange, question, tool string
+		searches                       bool
+	}{
+		{"enterprise search", "a function beside Web Grounding for Enterprise", geminiSearchQuestion, `{"type":"enterprise_web_search"}`, true},
+		{"Maps", "a function beside Grounding with Google Maps", places, `{"type":"google_maps"}`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			took := exchange(t, recorded, test.exchange)
+			client := geminiToolsRequest(test.question, geminiResponsesFunction+","+test.tool, "")
+			if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
+				t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
+			}
+			var report struct {
+				Candidates []struct {
+					GroundingMetadata struct {
+						WebSearchQueries []string `json:"webSearchQueries"`
+						GroundingChunks  []struct {
+							Maps struct {
+								URI string `json:"uri"`
+							} `json:"maps"`
+						} `json:"groundingChunks"`
+					} `json:"groundingMetadata"`
+				} `json:"candidates"`
+			}
+			if err := json.Unmarshal(took.Response.Body, &report); err != nil {
+				t.Fatal(err)
+			}
+			grounding := report.Candidates[0].GroundingMetadata
+			state, err := resolveGoogleState(t, geminiResponsesPath, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			reply := geminiChatReply(t, took)
+			if err := ingestReportedUsage(state, reply.Usage); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			if findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil || findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls) != nil {
+				t.Fatalf("Google Search is on the bill: hold %#v, final %#v", state.Hold.Meters, state.FinalMeters)
+			}
+			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleEnterpriseWebSearchCalls)
+			billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleEnterpriseWebSearchCalls))
+			if !test.searches {
+				if held != nil || billed != "" || len(grounding.WebSearchQueries) != 0 {
+					t.Fatalf("Maps counts searches: hold %#v, billed %q, listed %v", state.Hold.Meters, billed, grounding.WebSearchQueries)
+				}
+				var cited []string
+				for _, annotation := range reply.Choices[0].Message.Annotations {
+					cited = append(cited, *annotation.URLCitation.URL)
+				}
+				for _, chunk := range grounding.GroundingChunks {
+					if chunk.Maps.URI == "" || !slices.Contains(cited, chunk.Maps.URI) {
+						t.Fatalf("the reply cites %v and leaves out the place %q", cited, chunk.Maps.URI)
+					}
+				}
+				return
+			}
+			if held == nil || held.Quantity != strconv.Itoa(geminiBuiltInToolCallsHeld) || len(grounding.WebSearchQueries) == 0 || billed != strconv.Itoa(len(grounding.WebSearchQueries)) {
+				t.Fatalf("held %#v and billed %q searches, Google listed %v", held, billed, grounding.WebSearchQueries)
+			}
+			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
 			}
 		})
 	}
