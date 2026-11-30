@@ -97,6 +97,21 @@ func (s *Service) RefuseAzureCheck(ctx context.Context, byokID string, startedAt
 	return nil
 }
 
+// ReleaseAzureCheck gives up the claim of a check that started at startedAt and ended without a
+// reading, so the next gateway that uses the credential checks at once.
+func (s *Service) ReleaseAzureCheck(ctx context.Context, byokID string, startedAt time.Time) error {
+	if s == nil || s.db == nil {
+		return ErrGatewayUnavailable
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, azureCheckQueryTimeout)
+	defer cancel()
+	var released bool
+	if err := s.db.pool.QueryRow(queryCtx, s.releaseAzureCheckQuery, byokID, startedAt).Scan(&released); err != nil {
+		return fmt.Errorf("%w: release Azure check: %v", ErrGatewayUnavailable, err)
+	}
+	return nil
+}
+
 // AzureDiscoveryResult is what a gateway's discovery of an Azure credential's targets found, as
 // azure_save_discovery reads it: the targets, already encoded, every deployment that the account
 // lists, and whether the account holds each account option that Azure reports.

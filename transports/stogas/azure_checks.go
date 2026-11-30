@@ -74,6 +74,7 @@ type azureCheckStore interface {
 	ClaimAzureCheck(ctx context.Context, byokID string, staleAfter time.Duration) (billing.AzureClaim, error)
 	RecordAzureCheck(ctx context.Context, byokID string, startedAt time.Time, deployments []billing.AzureDeployment) error
 	RefuseAzureCheck(ctx context.Context, byokID string, startedAt time.Time) error
+	ReleaseAzureCheck(ctx context.Context, byokID string, startedAt time.Time) error
 	ClaimAzureDiscovery(ctx context.Context, byokID string) (billing.AzureDiscoveryClaim, error)
 	RecordAzureDiscovery(ctx context.Context, byokID string, claim billing.AzureDiscoveryClaim, envelope string, failure string, discovery *billing.AzureDiscoveryResult) (changed bool, err error)
 }
@@ -354,20 +355,25 @@ func (c *AzureChecks) mark(byokID string, mark azureCheckMark) {
 
 // check reads the account's deployments and records them, which stops the selected targets that
 // they no longer serve. startedAt comes from the database before the read, so a check that started
-// earlier never overwrites a newer one.
+// earlier never overwrites a newer one. A check that ends without a reading gives up its claim:
+// each gateway refuses a credential only on its own failed check, so the others must be free to
+// check at once and find for themselves that checks fail.
 func (c *AzureChecks) check(ctx context.Context, target azureCheckTarget, key string, fresh time.Duration, startedAt time.Time) {
 	select {
 	case c.slots <- struct{}{}:
 		defer func() { <-c.slots }()
 	case <-ctx.Done():
+		c.release(target.ByokID, startedAt)
 		c.fail(key)
 		return
 	}
+	began := c.now()
 	deployments, reason, err := c.deployments(ctx, target)
 	switch {
 	case err == nil:
 		if err = c.store.RecordAzureCheck(ctx, target.ByokID, startedAt, deployments); err == nil {
-			c.pause(key, fresh)
+			// The confirmation dates from the check's start, so the next check is due then.
+			c.pause(key, max(azureCheckPace, fresh-c.now().Sub(began)))
 			return
 		}
 		reason = "record_failed"
@@ -381,8 +387,10 @@ func (c *AzureChecks) check(ctx context.Context, target azureCheckTarget, key st
 		}
 		c.refuse(key, fresh)
 	case errors.Is(err, errAzureThrottled):
+		c.release(target.ByokID, startedAt)
 		c.refuse(key, azureCheckRetry)
 	default:
+		c.release(target.ByokID, startedAt)
 		c.fail(key)
 	}
 	writeOperationalLog(operationalLogEvent{
@@ -390,6 +398,12 @@ func (c *AzureChecks) check(ctx context.Context, target azureCheckTarget, key st
 		ReasonCode: reason,
 		Severity:   "warning",
 	})
+}
+
+// release gives up a check's claim. The check's own time may be over, so the release has the
+// gateway's; a claim that it fails to give up lapses by itself.
+func (c *AzureChecks) release(byokID string, startedAt time.Time) {
+	_ = c.store.ReleaseAzureCheck(c.ctx, byokID, startedAt)
 }
 
 // deployments lists the account's deployments as discoveries report them. On failure

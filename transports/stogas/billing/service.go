@@ -262,6 +262,7 @@ type Service struct {
 	networkListQuery           string
 	claimAzureCheckQuery       string
 	recordAzureCheckQuery      string
+	releaseAzureCheckQuery     string
 	claimAzureDiscoveryQuery   string
 	recordAzureDiscoveryQuery  string
 	byokCheckTargetQuery       string
@@ -326,6 +327,7 @@ func NewService(
 		networkListQuery:          db.functionQuery("gateway_network_list", "source, data", "$1::text"),
 		claimAzureCheckQuery:      db.functionQuery("gateway_claim_azure_check", "claimed, verified_at, started_at", "$1::uuid, make_interval(secs => $2::double precision)"),
 		recordAzureCheckQuery:     db.functionQuery("gateway_record_azure_check", "result", "$1::uuid, $2::timestamptz, $3::jsonb"),
+		releaseAzureCheckQuery:    db.functionQuery("gateway_release_azure_check", "released", "$1::uuid, $2::timestamptz"),
 		claimAzureDiscoveryQuery:  db.functionQuery("gateway_claim_azure_discovery", "claimed, started_at, claimed_until", "$1::uuid"),
 		recordAzureDiscoveryQuery: db.functionQuery("gateway_record_azure_discovery", "result", "$1::uuid, $2::timestamptz, $3::timestamptz, $4::text, $5::text, $6::jsonb, $7::jsonb, $8::jsonb"),
 		byokCheckTargetQuery:      db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
@@ -352,6 +354,7 @@ func NewService(
 		service.networkListQuery,
 		service.claimAzureCheckQuery,
 		service.recordAzureCheckQuery,
+		service.releaseAzureCheckQuery,
 		service.claimAzureDiscoveryQuery,
 		service.recordAzureDiscoveryQuery,
 		service.byokCheckTargetQuery,

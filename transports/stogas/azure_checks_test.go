@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,7 +28,9 @@ type fakeAzureCheckStore struct {
 	recorded [][]billing.AzureDeployment
 	started  []time.Time
 	// refused lists when each check that Azure refused started.
-	refused  []time.Time
+	refused []time.Time
+	// released lists when each check that gave up its claim started.
+	released []time.Time
 	claimErr error
 	// staleAfter lists how old each claim let the last confirmation be.
 	staleAfter []time.Duration
@@ -81,6 +84,19 @@ func (s *fakeAzureCheckStore) RefuseAzureCheck(_ context.Context, _ string, star
 	defer s.mu.Unlock()
 	s.refused = append(s.refused, startedAt)
 	return nil
+}
+
+func (s *fakeAzureCheckStore) ReleaseAzureCheck(_ context.Context, _ string, startedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.released = append(s.released, startedAt)
+	return nil
+}
+
+func (s *fakeAzureCheckStore) releases() []time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.released)
 }
 
 func (s *fakeAzureCheckStore) refusals() int {
@@ -409,6 +425,10 @@ func TestAzureChecksServeThroughFailuresOnlyWithinGrace(t *testing.T) {
 			if _, recorded := store.counts(); recorded != 0 || store.refusals() != 0 {
 				t.Fatal("a check that Azure could not answer recorded deployments or a refusal")
 			}
+			// It gives up its claim, so the next gateway checks at once and finds the failure itself.
+			if released := store.releases(); len(released) != 1 || !released[0].Equal(store.claims[0].StartedAt) {
+				t.Fatalf("released claims = %v, want the check's own", released)
+			}
 			// A failed check waits before the gateway tries Azure again.
 			if err := checks.Confirm(context.Background(), target); !errors.Is(err, test.want) {
 				t.Fatalf("Confirm() after the failure = %v, want %v", err, test.want)
@@ -460,8 +480,9 @@ func TestAzureChecksRecordRefusalsAndWaitBeforeTheNext(t *testing.T) {
 			}
 			waitFor(func() bool { return store.refusals() == 1 && checks.failing("byok-1") })
 			settle(checks, "byok-1")
-			if _, recorded := store.counts(); recorded != 0 {
-				t.Fatal("a refused check recorded deployments")
+			// The refusal's record gives up the claim.
+			if _, recorded := store.counts(); recorded != 0 || len(store.releases()) != 0 {
+				t.Fatal("a refused check recorded deployments or gave up its claim twice")
 			}
 			// Trying again soon does not fix a refusal, so the next check waits as after a success.
 			clock.Advance(azureCheckFresh - time.Second)
