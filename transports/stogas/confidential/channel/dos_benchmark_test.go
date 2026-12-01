@@ -109,7 +109,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.client = &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, NextProtos: []string{attest.NativeALPN([32]byte{1}), "h2"}}
+	probe.client = &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}, NextProtos: []string{attest.NativeALPN([32]byte{1}), "h2"}}
 	// Capture one genuine ClientHello. Replaying it then abandoning the handshake
 	// measures server work without charging repeated client key generation.
 	wire := &dosWire{Reader: bytes.NewReader(nil), capture: true}

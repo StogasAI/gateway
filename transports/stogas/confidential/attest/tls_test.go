@@ -151,7 +151,7 @@ func testTLSExchange(serverConfig, clientConfig *tls.Config, wrapClient func(net
 func testNativeClient() *tls.Config {
 	// These tests exercise server negotiation/callback order. Client evidence and
 	// CertificateVerify validation are covered by the verifier transport tests.
-	return &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, NextProtos: []string{NativeALPN([32]byte{1}), "h2", "http/1.1"}}
+	return &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}, NextProtos: []string{NativeALPN([32]byte{1}), "h2", "http/1.1"}}
 }
 
 func TestNativeALPNRejectsMalformedAmbiguousAndUnsupportedOffers(t *testing.T) {
@@ -234,7 +234,7 @@ func TestNativeTLSIsStrictAndOrdinaryTLSKeepsItsCertificate(t *testing.T) {
 				if state.NegotiatedProtocol != "h2" || !bytes.Equal(state.PeerCertificates[0].Raw, wantCertificate.Certificate[0]) {
 					t.Fatal("wrong ALPN or certificate")
 				}
-				if expectIssue && (state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 || state.DidResume) {
+				if expectIssue && (state.Version != tls.VersionTLS13 || state.CurveID != tls.SecP384r1MLKEM1024 || state.DidResume) {
 					t.Fatal("native security policy not enforced")
 				}
 			} else if clientErr == nil || serverErr == nil {
@@ -326,7 +326,7 @@ func (c *corruptKeyShareConn) Write(encoded []byte) (int, error) {
 				if i+n > len(encoded) {
 					break
 				}
-				if kind == 51 && n >= 8 && binary.BigEndian.Uint16(encoded[i+2:]) == uint16(tls.X25519MLKEM768) {
+				if kind == 51 && n >= 8 && binary.BigEndian.Uint16(encoded[i+2:]) == uint16(tls.SecP384r1MLKEM1024) {
 					encoded[i+6], encoded[i+7] = 255, 255
 					c.changed = true
 					break

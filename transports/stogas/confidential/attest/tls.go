@@ -93,7 +93,7 @@ func ConfigureTLS(base *tls.Config, admitted func() bool, issue NativeCertificat
 		}
 		strict := base.Clone()
 		strict.MinVersion, strict.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
-		strict.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+		strict.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}
 		strict.NextProtos = []string{"h2", "http/1.1"}
 		strict.Certificates = nil
 		strict.NameToCertificate = nil
