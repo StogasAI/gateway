@@ -2,6 +2,7 @@ package billing
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,23 +46,25 @@ const authorizeHoldArguments = `
   $7::text,
   $8::text,
   $9::numeric,
-  $10::timestamptz,
-  $11::text,
-  $12::jsonb,
-  $13::text,
-  $14::timestamptz,
-  $15::numeric,
+  $10::numeric,
+  $11::timestamptz,
+  $12::text,
+  $13::jsonb,
+  $14::text,
+  $15::timestamptz,
   $16::numeric,
-  $17::timestamptz,
-  $18::bigint,
-  $19::jsonb,
-  $20::jsonb,
+  $17::numeric,
+  $18::numeric,
+  $19::timestamptz,
+  $20::bigint,
   $21::jsonb,
-  $22::numeric,
-  $23::text,
-  $24::uuid,
-  $25::uuid[],
-  $26::uuid
+  $22::jsonb,
+  $23::jsonb,
+  $24::numeric,
+  $25::text,
+  $26::uuid,
+  $27::uuid[],
+  $28::uuid
 `
 
 const authorizeHoldColumns = "result, hold_id, user_id, key_id, grant_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule"
@@ -459,9 +462,11 @@ func (s *Service) ParseTokenCredential(raw string) (*TokenCredential, error) {
 // UsageReservation records quantities once before authorization. Text remains
 // in exact UTF-8 bytes; standard text tokens divide it by four.
 type UsageReservation struct {
-	InputTokens    int64
-	OutputTokens   int64
-	InputTextBytes int64
+	InputTokens  int64
+	OutputTokens int64
+	// ReasoningTokens is the part of OutputTokens that the request can spend on reasoning.
+	ReasoningTokens int64
+	InputTextBytes  int64
 }
 
 // HoldRequest authorizes one deployment and credential pair. Previous is the
@@ -475,14 +480,16 @@ type HoldRequest struct {
 	ProviderKey              string
 	ProductKey               string
 	EstimatedUpstreamCostUSD string
-	Usage                    UsageReservation
-	Snapshot                 *KeyConfigSnapshot
-	Prepared                 *PreparedCredential
-	ActiveRules              []policy.RuleMatch
-	EncryptionKeys           customerkey.Keys
-	UpstreamTarget           *UpstreamTarget
-	RequestLifetime          time.Duration
-	Previous                 *Authorization
+	// EstimatedInputCostUSD is the part of the estimate that input tokens cost.
+	EstimatedInputCostUSD string
+	Usage                 UsageReservation
+	Snapshot              *KeyConfigSnapshot
+	Prepared              *PreparedCredential
+	ActiveRules           []policy.RuleMatch
+	EncryptionKeys        customerkey.Keys
+	UpstreamTarget        *UpstreamTarget
+	RequestLifetime       time.Duration
+	Previous              *Authorization
 	// KeepMemory keeps the request's memory charge after the request ends,
 	// until the returned function runs. A close of a hold that the database
 	// may have made without answering keeps it.
@@ -601,12 +608,14 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			ProviderKey:              providerKey,
 			ProductKey:               productKey,
 			EstimatedUpstreamCostUSD: request.EstimatedUpstreamCostUSD,
+			EstimatedInputCostUSD:    cmp.Or(request.EstimatedInputCostUSD, ZeroChargeUSD),
 			ExpiresAt:                expiresAt,
 			HoldParamsHash:           holdParamsHash,
 			EncryptionKeyID:          nullableString(credentialKeyID),
 			AuthorizeBefore:          authorizeBefore,
 			ReservedInputTokens:      usage.InputTokens,
 			ReservedOutputTokens:     usage.OutputTokens,
+			ReservedReasoningTokens:  usage.ReasoningTokens,
 			ActiveUntil:              expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute),
 			CredentialsGeneration:    snapshot.CredentialsGeneration,
 			CachedByok:               selectionJSON,

@@ -45,6 +45,7 @@ type authorizationArguments struct {
 	ProviderKey              string          `json:"provider_key"`
 	ProductKey               string          `json:"product_key"`
 	EstimatedUpstreamCostUSD string          `json:"estimated_upstream_cost_usd"`
+	EstimatedInputCostUSD    string          `json:"estimated_input_cost_usd"`
 	ExpiresAt                time.Time       `json:"expires_at"`
 	HoldParamsHash           string          `json:"hold_params_hash"`
 	UpstreamTarget           json.RawMessage `json:"upstream_target"`
@@ -52,6 +53,7 @@ type authorizationArguments struct {
 	AuthorizeBefore          time.Time       `json:"authorize_before"`
 	ReservedInputTokens      int64           `json:"reserved_input_tokens"`
 	ReservedOutputTokens     int64           `json:"reserved_output_tokens"`
+	ReservedReasoningTokens  int64           `json:"reserved_reasoning_tokens"`
 	ActiveUntil              time.Time       `json:"active_until"`
 	CredentialsGeneration    int             `json:"credentials_generation"`
 	CachedByok               json.RawMessage `json:"cached_byok"`
@@ -79,9 +81,9 @@ type matchedRule struct {
 func (a *authorizationArguments) values(previousHoldID *string, finished []uuid.UUID) []any {
 	return []any{
 		a.HashedKey, a.KeyID, a.DashboardActorUserID, a.DashboardSessionID, a.RequestID, a.HoldID,
-		a.ProviderKey, a.ProductKey, a.EstimatedUpstreamCostUSD, a.ExpiresAt, a.HoldParamsHash,
-		nullableString(string(a.UpstreamTarget)), a.EncryptionKeyID, a.AuthorizeBefore, a.ReservedInputTokens,
-		a.ReservedOutputTokens,
+		a.ProviderKey, a.ProductKey, a.EstimatedUpstreamCostUSD, a.EstimatedInputCostUSD, a.ExpiresAt,
+		a.HoldParamsHash, nullableString(string(a.UpstreamTarget)), a.EncryptionKeyID, a.AuthorizeBefore,
+		a.ReservedInputTokens, a.ReservedOutputTokens, a.ReservedReasoningTokens,
 		a.ActiveUntil, a.CredentialsGeneration, string(a.CachedByok), a.PolicyVersions, a.ActiveRules,
 		a.InputTextBytes, a.NodeID, previousHoldID, finished, a.WorkloadIdentityID,
 	}

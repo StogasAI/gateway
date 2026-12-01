@@ -2063,6 +2063,15 @@ func (r *ResolvedRequest) ReasoningOff() bool {
 	return effort == "none" || set && !enabled
 }
 
+// MayReason reports whether the request can spend output on reasoning: its deployment reasons,
+// and the request leaves reasoning on or the deployment cannot turn it off.
+func (r *ResolvedRequest) MayReason() bool {
+	if r == nil || !r.Deployment.ReasoningSupported {
+		return false
+	}
+	return r.Deployment.Reasoning == "required" || !r.ReasoningOff()
+}
+
 // SendReasoningSwitchAsEffort sends a binary reasoning control as an effort, for a wire format that
 // carries reasoning only as an effort: off as "none", and on as the effort given, or as nothing,
 // which leaves the model's default, when none is given.

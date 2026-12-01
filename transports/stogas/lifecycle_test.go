@@ -69,6 +69,42 @@ func (f *fakeBillingAuthorizer) FinalizeRequest(authorization *billing.Authoriza
 	return nil
 }
 
+// The limits on input cost, output cost and reasoning tokens read these parts of the hold.
+func TestAuthorizeStateHoldsInputCostAndReasoningApart(t *testing.T) {
+	held := func(deployment catalog.Deployment) billing.HoldRequest {
+		t.Helper()
+		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+		ctx.SetValue(schemas.BifrostContextKeyRequestID, "11111111-1111-1111-1111-111111111111")
+		state := NewState(&catalog.ResolvedRequest{
+			Route: catalog.RouteChat, RequestType: schemas.ChatCompletionRequest, Provider: schemas.OpenAI, Model: "gpt-5",
+			Deployment: deployment,
+		}, "", nil, DefaultAdapter{})
+		state.SetTokenCredential(&billing.TokenCredential{ActorUserID: "actor", KeyID: "key", SessionID: "session"})
+		state.Hold = HoldEstimate{
+			ProviderKey: "openai", ProductKey: "gpt-5", EstimatedUpstreamCostUSD: "0.0425",
+			ReservedTokens: HeldTokens{Input: 1200, Output: 800},
+			Meters: []catalog.MeterEstimate{
+				{MeterKey: billing.MeterInputTokens, AmountUSD: "0.002"},
+				{MeterKey: billing.MeterCachedInputTokens, AmountUSD: "0.0005"},
+				{MeterKey: billing.MeterOutputTokens, AmountUSD: "0.03"},
+				{MeterKey: "openai_web_search_calls", AmountUSD: "0.01"},
+			},
+		}
+		authorizer := &fakeBillingAuthorizer{}
+		if err := AuthorizeState(ctx, ctx, authorizer, state, &billing.KeyConfigSnapshot{}, nil, nil); err != nil {
+			t.Fatalf("AuthorizeState error = %v", err)
+		}
+		return authorizer.requests[0]
+	}
+	request := held(catalog.Deployment{ReasoningSupported: true})
+	if request.EstimatedInputCostUSD != "0.0025" || request.Usage.OutputTokens != 800 || request.Usage.ReasoningTokens != 800 {
+		t.Fatalf("a reasoning request held input cost %s and usage %#v", request.EstimatedInputCostUSD, request.Usage)
+	}
+	if request := held(catalog.Deployment{}); request.Usage.ReasoningTokens != 0 || request.Usage.OutputTokens != 800 {
+		t.Fatalf("a request that cannot reason held usage %#v", request.Usage)
+	}
+}
+
 func TestPublicBillingErrorTypes(t *testing.T) {
 	for _, tt := range []struct {
 		name       string

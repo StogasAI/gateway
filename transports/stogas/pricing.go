@@ -409,6 +409,24 @@ func heldTokens(meters []catalog.MeterEstimate) HeldTokens {
 	return held
 }
 
+// heldInputCostUSD is the part of a hold's cost that its input tokens cost. Everything else that
+// the hold prices, output tokens and hosted tool calls, is output cost, so the two parts add up
+// to the hold.
+func heldInputCostUSD(meters []catalog.MeterEstimate) (string, error) {
+	total := new(money.USD)
+	for _, meter := range meters {
+		if !isInputTokenMeter(meter.MeterKey) {
+			continue
+		}
+		amount, err := billing.ParseUSD(meter.AmountUSD)
+		if err != nil {
+			return "", fmt.Errorf("meter %s has an invalid amount", meter.MeterKey)
+		}
+		total.Add(total, amount)
+	}
+	return total.String(), nil
+}
+
 // canonicalizeHoldMeters prices a hold's tokens at the tier that its own input
 // reaches, as settlement prices usage at the tier of the reported prompt. Hold
 // meters choose between alternatives at the highest tier before this.

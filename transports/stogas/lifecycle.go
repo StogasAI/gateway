@@ -120,6 +120,16 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 	}
 
 	textBytes, _ := state.Resolution.InputTextBytes()
+	inputCostUSD, err := heldInputCostUSD(hold.Meters)
+	if err != nil {
+		return err
+	}
+	usage := gatewaybilling.UsageReservation{
+		InputTokens: hold.ReservedTokens.Input, OutputTokens: hold.ReservedTokens.Output, InputTextBytes: int64(textBytes),
+	}
+	if state.Resolution.MayReason() {
+		usage.ReasoningTokens = usage.OutputTokens
+	}
 	authorization, err := billing.Authorize(caller, gatewaybilling.HoldRequest{
 		RawAPIKey:                state.RawAPIKey,
 		Token:                    state.TokenCredential,
@@ -127,7 +137,8 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 		ProviderKey:              hold.ProviderKey,
 		ProductKey:               hold.ProductKey,
 		EstimatedUpstreamCostUSD: hold.EstimatedUpstreamCostUSD,
-		Usage:                    gatewaybilling.UsageReservation{InputTokens: hold.ReservedTokens.Input, OutputTokens: hold.ReservedTokens.Output, InputTextBytes: int64(textBytes)},
+		EstimatedInputCostUSD:    inputCostUSD,
+		Usage:                    usage,
 		Snapshot:                 keyConfig,
 		Prepared:                 state.PreparedCredential,
 		ActiveRules:              state.Resolution.ActivePolicyRules(),

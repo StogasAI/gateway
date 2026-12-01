@@ -23,6 +23,7 @@
 			"provider_key": "azure",
 			"product_key": "gpt-5.6-sol",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "bccec311c6df32ad94bb718a0485b7d90e96de91c4c9ce9057cbd191d980f529",
 			"upstream_target": {
@@ -38,6 +39,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -66,6 +68,7 @@
 			"provider_key": "azure",
 			"product_key": "gpt-5.6-sol",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "9f9157c7bef15a4a483a2f716317d7cbeb2d03b7cb11426525ac61a9fbe72ac6",
 			"upstream_target": {
@@ -85,6 +88,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -113,6 +117,7 @@
 			"provider_key": "azure",
 			"product_key": "gpt-5.6-sol",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "bccec311c6df32ad94bb718a0485b7d90e96de91c4c9ce9057cbd191d980f529",
 			"upstream_target": {
@@ -128,6 +133,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -156,6 +162,7 @@
 			"provider_key": "chutes",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "1612d2b7c7bb669ed7144b77f54be9c159de5ed82a084dba6159fa1651032089",
 			"upstream_target": null,
@@ -163,6 +170,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -191,6 +199,7 @@
 			"provider_key": "openai",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "965485cd4a2c4c6c7ac8510d0fc8fbc4b31ac31280897f66a4a63c4241aff012",
 			"upstream_target": null,
@@ -198,6 +207,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -226,6 +236,7 @@
 			"provider_key": "chutes",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "1612d2b7c7bb669ed7144b77f54be9c159de5ed82a084dba6159fa1651032089",
 			"upstream_target": null,
@@ -233,6 +244,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -261,6 +273,7 @@
 			"provider_key": "chutes",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "1612d2b7c7bb669ed7144b77f54be9c159de5ed82a084dba6159fa1651032089",
 			"upstream_target": null,
@@ -268,6 +281,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -302,6 +316,7 @@
 			"provider_key": "openai",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "965485cd4a2c4c6c7ac8510d0fc8fbc4b31ac31280897f66a4a63c4241aff012",
 			"upstream_target": null,
@@ -309,6 +324,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
@@ -337,6 +353,7 @@
 			"provider_key": "chutes",
 			"product_key": "gpt-4o-mini",
 			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
 			"expires_at": "2026-01-02T03:19:05.678901Z",
 			"hold_params_hash": "1612d2b7c7bb669ed7144b77f54be9c159de5ed82a084dba6159fa1651032089",
 			"upstream_target": null,
@@ -344,6 +361,7 @@
 			"authorize_before": "2026-01-02T03:04:07.178901Z",
 			"reserved_input_tokens": 600,
 			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
 			"active_until": "2026-01-02T03:00:05.678901Z",
 			"credentials_generation": 1,
 			"cached_byok": {
