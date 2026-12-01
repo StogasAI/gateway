@@ -299,6 +299,7 @@ type ResolvedRequest struct {
 	policy            *policy.Config
 	activePolicyRules []policy.RuleMatch
 	retries           int
+	fallbackOn        *policy.Lists
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
@@ -359,6 +360,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
 		r.policyTimeouts = config.Timeouts
 		r.retries = config.Routing.Retries
+		r.fallbackOn = config.Routing.FallbackOn
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
 	}
@@ -579,6 +581,12 @@ func (r *ResolvedRequest) Retries() int {
 		return 0
 	}
 	return r.retries
+}
+
+// FallsBackOn reports whether the pair's policies let a fallback follow a
+// failed call with this status.
+func (r *ResolvedRequest) FallsBackOn(status string) bool {
+	return r == nil || r.fallbackOn.Admits(status)
 }
 
 // NextPair resolves the next deployment and credential pair. failure is the

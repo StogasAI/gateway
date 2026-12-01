@@ -547,6 +547,9 @@ func (l *Lists) admits(value string) bool {
 	return l == nil || (l.Allow == nil || l.holds(l.Allow, value)) && !l.holds(l.Deny, value)
 }
 
+// Admits reports whether the lists accept value, as every absent list does.
+func (l *Lists) Admits(value string) bool { return l.admits(value) }
+
 func (l *Lists) holds(list []string, value string) bool {
 	if l.sorted {
 		_, found := slices.BinarySearch(list, value)

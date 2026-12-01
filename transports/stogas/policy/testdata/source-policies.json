@@ -14,8 +14,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -36,8 +36,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -80,8 +80,8 @@
           "orderBy": []
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": [
         "routing.filter",
@@ -148,8 +148,8 @@
         },
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -204,8 +204,8 @@
           "orderBy": []
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -361,8 +361,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -412,8 +412,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -485,8 +485,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -553,8 +553,8 @@
           ]
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -604,8 +604,8 @@
           ]
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -682,8 +682,8 @@
           ]
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -753,8 +753,8 @@
           ]
         },
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -796,8 +796,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -832,8 +832,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1",
@@ -866,8 +866,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1",
@@ -934,7 +934,7 @@
         },
         "retries": 0,
         "fallbacks": 1,
-        "credentialFallbacks": 1
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
@@ -994,8 +994,8 @@
       "routing": {
         "query": null,
         "retries": 0,
-        "fallbacks": 2,
-        "credentialFallbacks": 1
+        "fallbacks": 0,
+        "credentialFallbacks": 0
       },
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"

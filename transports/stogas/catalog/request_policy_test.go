@@ -938,7 +938,7 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 
 	// Each pair holds against the rules of its own credential, so a fallback
 	// to another kind of credential changes the limits that it holds.
-	const budget = `{"rules":{"managed_budget":{"when":"credential.kind == 'managed'","limits":{"spend":{"usd":"100"}}}}}`
+	const budget = `{"routing":{"fallbacks":1},"rules":{"managed_budget":{"when":"credential.kind == 'managed'","limits":{"spend":{"usd":"100"}}}}}`
 	for _, test := range []struct {
 		order []int
 		rules [][]string
@@ -962,6 +962,37 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 			}
 			if resolved.CredentialIndex != test.order[pair] || !slices.Equal(rules, want) {
 				t.Fatalf("credentials %v, pair %d: credential %d with rules %v, want %d with %v", test.order, pair, resolved.CredentialIndex, rules, test.order[pair], want)
+			}
+		}
+	}
+
+	// routing.fallbackOn belongs to the pair whose call failed: a rule on the
+	// customer's own credentials keeps a refused key from passing to managed
+	// access, and the managed pair still falls back after any failure.
+	const ownKey = `{"routing":{"fallbacks":1,"fallbackOn":{"deny":["content_filter"]}},"rules":{"own_key":{"when":"credential.kind != 'managed'","routing":{"fallbackOn":{"deny":["authentication_error"]}}}}}`
+	for _, test := range []struct {
+		order []int
+		want  [2]map[string]bool
+	}{
+		{[]int{1, 0}, [2]map[string]bool{
+			{"authentication_error": false, "content_filter": false, "rate_limited": true},
+			{"authentication_error": true, "content_filter": false, "rate_limited": true},
+		}},
+	} {
+		request := input(ownKey, test.order...)
+		request.Body, request.Method, request.Path = []byte(`{"model":"chutes-kimi-k3","messages":[{"role":"user","content":"hi"}]}`), "POST", "/v1/chat/completions"
+		resolved, err := ResolveRequest(request)
+		for pair, statuses := range test.want {
+			if pair > 0 {
+				resolved, err = resolved.NextPair(nil)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for status, want := range statuses {
+				if resolved.FallsBackOn(status) != want {
+					t.Errorf("pair %d: a fallback after %s = %v", pair, status, !want)
+				}
 			}
 		}
 	}

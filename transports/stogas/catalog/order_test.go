@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -373,11 +374,16 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			source, err := policy.CompileSource([]byte(test.policy))
+			// The cases are about the pairs that a request with fallbacks tries.
+			source := test.policy
+			if !strings.Contains(source, `"fallbacks"`) {
+				source = strings.Replace(source, `{"routing":{`, `{"routing":{"fallbacks":2,"credentialFallbacks":1,`, 1)
+			}
+			compiled, err := policy.CompileSource([]byte(source))
 			if err != nil {
 				t.Fatal(err)
 			}
-			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: compiled}})
 			if err != nil {
 				t.Fatal(err)
 			}

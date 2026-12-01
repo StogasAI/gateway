@@ -171,6 +171,7 @@ type sourceBody struct {
 		Retries             *int    `json:"retries"`
 		Fallbacks           *int    `json:"fallbacks"`
 		CredentialFallbacks *int    `json:"credentialFallbacks"`
+		FallbackOn          *Lists  `json:"fallbackOn"`
 		Missing             *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
@@ -573,6 +574,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		config.Routing.Authors, config.Routing.Models, config.Routing.Deployments = doc.Routing.Authors, doc.Routing.Models, doc.Routing.Deployments
 		config.Routing.Routes, config.Routing.Providers = doc.Routing.Routes, doc.Routing.Providers
+		config.Routing.FallbackOn = doc.Routing.FallbackOn
 		if doc.Routing.Retries != nil {
 			config.Routing.Retries = *doc.Routing.Retries
 		}
@@ -1237,7 +1239,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
-	var countries, transportLists []*Lists
+	var countries, transportLists, fallbackOn []*Lists
 	var catalogLists [len(routingLists)][]*Lists
 	for index, entry := range sources {
 		scope, source := entry.Scope, entry.Value
@@ -1338,6 +1340,11 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				catalogLists[kind] = append(catalogLists[kind], lists)
 			}
 		}
+		// A fallback follows a failure that every policy allows and that no
+		// policy denies.
+		if allowed&permissionFallbackOn != 0 && config.Routing.FallbackOn != nil {
+			fallbackOn = append(fallbackOn, config.Routing.FallbackOn)
+		}
 		set := allowed & source.settings
 		if set&permissionRetries != 0 && (retries == nil || *retries > config.Routing.Retries) {
 			retries = &config.Routing.Retries
@@ -1375,6 +1382,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.Access.Countries = combineLists(countries)
 		out.Access.Transports = combineLists(transportLists)
 	}
+	out.Routing.FallbackOn = combineLists(fallbackOn)
 	if retries != nil {
 		out.Routing.Retries = *retries
 	}

@@ -26,7 +26,12 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			}
 			sources[index] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.KeyScope}[index], Value: source}
 		}
-		config, err := policy.ComposeSources(sources)
+		// The cases are about requests with fallbacks, which a policy must set.
+		counts, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"credentialFallbacks":1}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := policy.ComposeSources(append(sources, policy.ScopedSource{Scope: policy.FolderScope, Value: counts}))
 		if err != nil {
 			t.Fatal(err)
 		}

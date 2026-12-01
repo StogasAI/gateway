@@ -24,15 +24,14 @@ import (
 )
 
 const (
-	CompilerVersion  = 1
-	MaxSorts         = 4
-	MaxRetries       = 3
-	MaxFallbacks     = 2
-	DefaultFallbacks = 2
-	// Without a policy value a request calls two credentials of a deployment
-	// before the next deployment: the second covers what belongs to an account,
-	// such as its rate limit, and the next deployment what belongs to the first.
-	DefaultCredentialFallbacks = 1
+	CompilerVersion = 1
+	MaxSorts        = 4
+	MaxRetries      = 3
+	MaxFallbacks    = 2
+	// Without a policy value a request makes one call: no retry, no fallback
+	// and no second credential of a deployment before the next deployment.
+	DefaultFallbacks           = 0
+	DefaultCredentialFallbacks = 0
 	MaxRequestTimeout          = time.Hour
 	// Without a policy value only the total limit applies. Models reason for
 	// minutes without output, and expiry neither stops nor refunds the call.
@@ -276,6 +275,7 @@ type Routing struct {
 	Providers             *Lists `json:"providers,omitempty"`
 	Fallbacks             int    `json:"fallbacks"`
 	CredentialFallbacks   int    `json:"credentialFallbacks"`
+	FallbackOn            *Lists `json:"fallbackOn,omitempty"`
 	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
 	Query                 *Query `json:"query"`
 	Retries               int    `json:"retries"`
@@ -313,7 +313,21 @@ func (r *Routing) Admits(authorID, modelID, deploymentID, routeID, providerID st
 		r.Routes.admits(routeID) && r.Providers.admits(providerID)
 }
 
+// FallbackStatuses are the statuses of a failed provider call that
+// routing.fallbackOn lists, as request records name them. A call that the
+// provider ran never has a fallback, so its statuses are not among them.
+var FallbackStatuses = []string{
+	"authentication_error", "connection_error", "content_filter", "context_length_exceeded", "invalid_image", "invalid_request",
+	"model_retired", "model_unavailable", "over_budget", "permission_error", "provider_error", "provider_overloaded",
+	"provider_unavailable", "rate_limited", "request_too_large", "timeout",
+}
+
 func (r *Routing) validateLists() error {
+	if err := r.FallbackOn.validate("routing.fallbackOn", "status", "a status of a failed provider call", func(status string) bool {
+		return slices.Contains(FallbackStatuses, status)
+	}); err != nil {
+		return err
+	}
 	for _, list := range routingLists {
 		if err := (*list.lists(r)).validate("routing."+list.kind, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
 			return err

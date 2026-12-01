@@ -306,7 +306,8 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		return 0, false
 	}
 	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
-		func() time.Duration { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(), r.plan.HasNextPair())
+		func() time.Duration { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(),
+		r.plan.HasNextPair() && r.pair.Resolution.FallsBackOn(billing.NormalizeUpstreamStatus(failure)))
 	switch step {
 	case stepRetry:
 		r.retries++
@@ -329,14 +330,15 @@ const (
 // nextStep decides what follows a failed provider call. The bound pair runs
 // again while its retries last and its wait fits both the longest retry wait
 // and the time the caller still waits; otherwise any failure but a final one
-// passes to the next pair, while one remains.
-func nextStep(action failureAction, used, retries int, wait func() time.Duration, remaining time.Duration, hasNext bool) (runStep, time.Duration) {
+// passes to the next pair, while one remains and the bound pair's
+// routing.fallbackOn admits the failure.
+func nextStep(action failureAction, used, retries int, wait func() time.Duration, remaining time.Duration, fallback bool) (runStep, time.Duration) {
 	if action == retryPair && used < retries {
 		if wait := wait(); wait <= retryMaxWait && wait < remaining {
 			return stepRetry, wait
 		}
 	}
-	if action != stopRun && hasNext {
+	if action != stopRun && fallback {
 		return stepAdvance, 0
 	}
 	return stepStop, 0
@@ -353,19 +355,19 @@ const (
 // failureActionFor decides what may follow a failed provider call. A call that
 // proves the provider did not run the request may be followed by another: one
 // that never reached the provider, or a refusal. A 409 or a 429 may run again,
-// and the provider's x-should-retry decides for any failure it comes with. A
-// credential or deployment failure can pass on another pair, as can a request
-// beyond the deployment's own limits on context, size or images. Content
-// filters, other invalid requests and failures of our own end the request, and
-// so does a call that the provider ran.
+// and the provider's x-should-retry decides for any failure it comes with.
+// Every other refusal can pass on another pair: the provider's reading of a
+// request, its content filter and its limits are its own, and a refusal that
+// this gateway does not know must not end a request that another pair serves.
+// Failures of our own end the request, and so does a call that the provider
+// ran. routing.fallbackOn narrows the failures that a fallback follows.
 //
 // A lost connection, a timeout, a 408 or a 5xx does not show whether the
 // provider ran the request. Another call follows it as it follows a 429,
 // which is what the providers' own SDKs do by default and what a client would
 // do with the error anyway; the failed call reported no usage, so it costs the
-// customer nothing. A request that must never run twice, such as one whose
-// hosted tools act on other systems, sets routing.fallbacks and
-// routing.retries to zero.
+// customer nothing. A request makes one call unless its policies set
+// routing.retries or routing.fallbacks.
 func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease) failureAction {
 	switch {
 	case failure == nil, memory != nil && memory.responseFailed.Load():
@@ -446,11 +448,10 @@ func statusFailureAction(failure *schemas.BifrostError) failureAction {
 	switch billing.NormalizeUpstreamStatus(failure) {
 	case "connection_error", "timeout", "rate_limited", "provider_unavailable", "provider_overloaded", "provider_error", "invalid_response":
 		return retryPair
-	case "authentication_error", "permission_error", "over_budget", "model_unavailable", "model_retired",
-		"context_length_exceeded", "request_too_large", "invalid_image":
-		return nextPair
-	default:
+	case "cancelled":
 		return stopRun
+	default:
+		return nextPair
 	}
 }
 

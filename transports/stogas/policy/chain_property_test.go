@@ -150,6 +150,8 @@ var requirementChoices = []struct {
 	{"access.countries.deny", []any{[]string{"FR"}, []string{"JP", "US"}}},
 	{"access.transports.allow", []any{[]string{"https", "e2ee"}, []string{"e2ee", "attested_tls"}, []string{"https"}}},
 	{"access.transports.deny", []any{[]string{"https"}, []string{"attested_tls"}}},
+	{"routing.fallbackOn.allow", []any{[]string{"rate_limited", "timeout"}, []string{"timeout", "provider_error"}, []string{"rate_limited"}}},
+	{"routing.fallbackOn.deny", []any{[]string{"content_filter"}, []string{"invalid_request", "timeout"}}},
 	{"input.asciiOnly", []any{true}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
