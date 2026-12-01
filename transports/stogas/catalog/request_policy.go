@@ -836,10 +836,14 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		variant.language = v.inputLanguage()
 	}
 	// The gateway cannot count an opaque file or content that the provider holds, so the hold
-	// covers the deployment's whole input.
-	if files.Opaque != "" || v.providerState.Held != "" {
+	// covers the deployment's whole input. An image counts at most what its model's author
+	// documents for one.
+	switch {
+	case files.Uncounted != "" || v.providerState.Held != "":
 		variant.estimate = func(deployment Deployment) (int, error) { return deployment.MaxInputTokens, nil }
-	} else {
+	case files.Images > 0:
+		variant.estimate = withImageHold(requestTokenEstimator(fields, fileTexts, v.route, v.selections), files.Images)
+	default:
 		variant.estimate = requestTokenEstimator(fields, fileTexts, v.route, v.selections)
 	}
 	if v.route == RouteChat {

@@ -34,6 +34,11 @@ type Stats struct {
 	// there is none: a URL, a file ID, or a file that stays one, unless it is a text file, which
 	// Text reads. An Office file or a PDF that stays a file is opaque.
 	Opaque string
+	// Images counts the opaque attachments that are image parts, and Uncounted names the first
+	// opaque attachment that is none, or is "": a model's author documents the most tokens that
+	// one image costs, and no such number for a file.
+	Images    int
+	Uncounted string
 	// Extracted counts the files that became prompt text, and ExtractionTime is what reading
 	// them took.
 	Extracted      int
@@ -435,7 +440,7 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	kind := stringField(block, "type")
 	var file map[string]json.RawMessage
 	var data, sourceURL, id, audioType string
-	document := false
+	document, image := false, false
 	switch {
 	case !responses && kind == "file":
 		var err error
@@ -447,13 +452,13 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	case responses && kind == "input_file":
 		file, document = block, true
 	case !responses && kind == "image_url":
-		image, err := rawjson.Object(block["image_url"])
+		part, err := rawjson.Object(block["image_url"])
 		if err != nil {
 			return nil, refuse("image_url must be an object")
 		}
-		sourceURL, id = stringField(image, "url"), stringField(image, "file_id")
+		sourceURL, id, image = stringField(part, "url"), stringField(part, "file_id"), true
 	case responses && (kind == "input_image" || kind == "computer_screenshot"):
-		sourceURL, id = stringField(block, "image_url"), stringField(block, "file_id")
+		sourceURL, id, image = stringField(block, "image_url"), stringField(block, "file_id"), true
 	case !responses && kind == "input_audio":
 		audio, err := rawjson.Object(block["input_audio"])
 		if err != nil {
@@ -501,12 +506,12 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	}
 	if id != "" {
 		p.stats.IDs++
-		p.opaque(path)
+		p.opaque(path, image)
 		return nil, nil
 	}
 	if sourceURL != "" {
 		p.stats.URLs++
-		p.opaque(path)
+		p.opaque(path, image)
 		return nil, nil
 	}
 	if document && data != "" {
@@ -533,7 +538,7 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		return nil, refuse("has invalid base64")
 	}
 	p.stats.InlineBytes += int(count)
-	p.opaque(path)
+	p.opaque(path, image)
 	return nil, nil
 }
 
@@ -578,7 +583,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		// The provider decides whether it reads text in another encoding, which the gateway
 		// cannot count.
 		if !valid {
-			p.opaque(path)
+			p.opaque(path, false)
 		} else if p.Text != nil {
 			p.Text(string(decoded))
 		}
@@ -713,9 +718,14 @@ func textBlock(path string, block, file map[string]json.RawMessage, responses bo
 	return sonic.Marshal(replacement)
 }
 
-func (p *processor) opaque(path string) {
+func (p *processor) opaque(path string, image bool) {
 	if p.stats.Opaque == "" {
 		p.stats.Opaque = path
+	}
+	if image {
+		p.stats.Images++
+	} else if p.stats.Uncounted == "" {
+		p.stats.Uncounted = path
 	}
 }
 

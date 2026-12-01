@@ -247,7 +247,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 				{"cache with narrow cap", `,"max_tool_calls":2`, `,"cache_control":{"type":"ephemeral"}`, 2, 2},
 			} {
 				t.Run(model+"/"+tool+"/"+tc.name, func(t *testing.T) {
-					raw := `{"model":"` + model + `","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.invalid/image.png"}]}],"tools":[{"type":"` + tool + `","max_uses":` + strconv.Itoa(tc.perTool) + `} ]` + tc.cap + tc.cache + `}`
+					raw := `{"model":"` + model + `","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.invalid/report.pdf"}]}],"tools":[{"type":"` + tool + `","max_uses":` + strconv.Itoa(tc.perTool) + `} ]` + tc.cap + tc.cache + `}`
 					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(raw)})
 					if err != nil {
 						t.Fatal(err)
@@ -276,7 +276,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					if err := state.Adapter.EstimateHold(state); err != nil {
 						t.Fatal(err)
 					}
-					// An opaque image fills each pass's input limit, and a pass follows each call
+					// An opaque file fills each pass's input limit, and a pass follows each call
 					// that the hold covers.
 					full := resolved.Deployment.MaxInputTokens
 					passes := 1 + min(9, tc.want)

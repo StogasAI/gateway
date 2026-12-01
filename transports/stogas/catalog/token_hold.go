@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -135,6 +136,43 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []strin
 			estimate = min(estimate, limit)
 		}
 		return estimate, nil
+	}
+}
+
+// imageHoldTokens is the most input tokens that the deployment's model counts for one image, where
+// its author documents such a number for all of its models that the catalog lists, and false
+// elsewhere. Claude scales an image down to its model's limit, 4,784 tokens on Claude 4.7 and later
+// and 1,568 before (https://platform.claude.com/docs/en/build-with-claude/vision, December 1, 2026).
+// Gemini 3 and 4 give an image at most 1,120 tokens at the media resolution that a request without
+// one gets, and the gateway sends none (https://aistudio.google.com/docs/media-resolution, December
+// 1, 2026; capture google-cloud/generate-content-files counts 1,080 and 1,089). OpenAI's count
+// follows a rule and a limit for each model, from 1,190 to 48,169 tokens, and open models state
+// none, so their images hold the whole input limit.
+func imageHoldTokens(author, modelID string) (int, bool) {
+	switch {
+	case author == "anthropic":
+		return 4784, true
+	case author == "google" && strings.HasPrefix(modelID, "gemini-"):
+		return 1120, true
+	default:
+		return 0, false
+	}
+}
+
+// withImageHold adds what images cost to a text estimate, or holds the deployment's whole input
+// where its model states no bound for an image.
+func withImageHold(text func(Deployment) (int, error), images int) func(Deployment) (int, error) {
+	return func(deployment Deployment) (int, error) {
+		estimate, err := text(deployment)
+		if err != nil {
+			return 0, err
+		}
+		perImage, bounded := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID)
+		limit := deployment.MaxInputTokens
+		if !bounded || limit <= 0 || images > (limit-estimate)/perImage {
+			return limit, nil
+		}
+		return estimate + images*perImage, nil
 	}
 }
 
@@ -394,6 +432,11 @@ func collectTextLike(raw json.RawMessage, stats *inputHoldStats) {
 }
 
 func collectTextObject(object map[string]json.RawMessage, stats *inputHoldStats) {
+	// An image part holds no text: imageHoldTokens covers what the model reads of it.
+	switch rawStringValue(object["type"]) {
+	case "image_url", "input_image", "computer_screenshot":
+		return
+	}
 	for childKey, child := range object {
 		if childKey != "authorization_token" && childKey != "metadata" {
 			collectTextLike(child, stats)
