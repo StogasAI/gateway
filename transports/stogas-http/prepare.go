@@ -51,7 +51,8 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	decodeStarted := time.Now()
 	s.jsonDecode.start()
 	fields, err := catalog.DecodeRequestBody(ctx.body, lease.admitJSON)
-	s.jsonDecode.finish(time.Since(decodeStarted), uint64(len(ctx.body)))
+	decoded := time.Since(decodeStarted)
+	s.jsonDecode.finish(decoded, uint64(len(ctx.body)))
 	if err != nil {
 		if errors.Is(err, errRequestMemoryCapacity) {
 			s.writeRequestMemoryCapacity(ctx)
@@ -79,8 +80,18 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeBillingError(ctx, err)
 		return nil
 	}
+	// Selection is the first work that an organization's own policies make
+	// expensive, so the request takes its turn before it. The place ends with
+	// the first preparation, when this function returns.
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, keyConfig))
+	if !ok {
+		credential.EncryptionKeys.Clear()
+		return nil
+	}
+	defer ticket.leave()
+	ticket.charge(decoded)
 	run := &providerRun{
-		server: s, client: ctx, credential: credential, keyConfig: keyConfig,
+		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ticket,
 		policyMemory: s.memory.newLease(requestLifetimeMemory), preparation: preparation,
 		bodyBytes: len(ctx.body), startedAt: startedAt,
 	}
@@ -110,7 +121,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	// roots are the ones the request needs.
 	var roots []string
 	bodyCapacity := cap(ctx.body)
-	run.finishPreprocessing = s.preprocessing.begin(len(ctx.body))
+	run.finishPreprocessing = s.beginWork(ticket, len(ctx.body))
 	first, err := catalog.ResolveRequest(catalog.RequestInput{
 		Body:                 ctx.body,
 		Fields:               fields,
@@ -260,4 +271,15 @@ func (s *Server) keyConfigForCredential(credential apiCredential) (*billing.KeyC
 		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys)
 	}
 	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys)
+}
+
+// shareOrganization names the organization whose CPU share a request uses.
+func shareOrganization(credential apiCredential, keyConfig *billing.KeyConfigSnapshot) string {
+	switch {
+	case keyConfig != nil && keyConfig.Claims != nil:
+		return keyConfig.Claims.OrganizationID
+	case credential.Claims != nil:
+		return credential.Claims.OrganizationID
+	}
+	return ""
 }

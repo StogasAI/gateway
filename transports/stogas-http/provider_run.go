@@ -50,6 +50,8 @@ type providerRun struct {
 	bodyBytes           int
 	startedAt           time.Time
 	finishPreprocessing func()
+	// share is the request's place in its organization's CPU share.
+	share *shareTicket
 
 	// pair is bound for calls, held has the hold, called made the last logged
 	// call, and attempted is the last pair whose preparation started.
@@ -213,7 +215,7 @@ func (r *providerRun) advance(failure error) bool {
 			r.local = err
 			return false
 		}
-		r.finishPreprocessing = r.server.preprocessing.begin(r.bodyBytes)
+		r.finishPreprocessing = r.server.beginWork(r.share, r.bodyBytes)
 		resolution, err := r.plan.NextPair(failure)
 		if err == nil {
 			err = r.accountPolicyMemory()

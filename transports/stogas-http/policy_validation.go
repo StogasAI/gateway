@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -80,7 +81,14 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 		}
 		organizationID = claims.OrganizationID
 	}
+	ticket, ok := s.enterShare(ctx, organizationID)
+	if !ok {
+		return
+	}
+	started := time.Now()
 	result, err := s.runtime.Billing().ValidatePolicySources(sources, organizationID, key)
+	ticket.chargeSince(started)
+	ticket.leave()
 	if err != nil {
 		if errors.Is(err, customerkey.ErrKey) || errors.Is(err, billing.ErrGatewayUnavailable) {
 			s.writeBillingError(ctx, err)

@@ -82,6 +82,7 @@ type Server struct {
 	waitingClients        waitingClients
 	jsonDecode            requestWorkActivity
 	preprocessing         requestWorkActivity
+	share                 *cpuShare
 	memory                *requestMemoryAdmission
 	startedAt             time.Time
 	publicConnections     connectionCounters
@@ -163,6 +164,7 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		secure:             secure,
 		sanctionedNetworks: sanctioned,
 		networkLists:       lists,
+		share:              newCPUShare(),
 	}
 	s.exports = exporter.New(context.Background(), exporter.Options{Local: config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork, NewLease: s.exportLease})
 	if secure != nil {
@@ -327,6 +329,9 @@ func (s *Server) Start() error {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
+	stopShare := make(chan struct{})
+	defer close(stopShare)
+	go s.share.run(stopShare)
 
 	s.logger.Info("stogas gateway listening on %s", serverAddr)
 	s.logger.Info("stogas gateway private readiness listening on %s", readinessAddr)

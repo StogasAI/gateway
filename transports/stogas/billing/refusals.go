@@ -14,6 +14,9 @@ type retryAfterError struct {
 	delay time.Duration
 }
 
+// RateLimited refuses a request for wait with the answer of the local buckets.
+func RateLimited(wait time.Duration) error { return &retryAfterError{ErrRateLimit, wait} }
+
 func (e *retryAfterError) Unwrap() error             { return e.error }
 func (e *retryAfterError) RetryAfter() time.Duration { return e.delay }
 

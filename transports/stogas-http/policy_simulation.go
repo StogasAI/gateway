@@ -236,6 +236,12 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return
 	}
 	ctx.claims = config.Claims
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, config))
+	if !ok {
+		return
+	}
+	defer ticket.leave()
+	defer ticket.chargeSince(time.Now())
 	if input.EncryptionKeys != nil {
 		seen := make(map[string]bool, len(*input.EncryptionKeys))
 		for _, label := range *input.EncryptionKeys {

@@ -104,6 +104,7 @@ type requestDiagnostics struct {
 	Memory        requestMemoryDiagnostics    `json:"memory"`
 	JSONDecode    requestWorkDiagnostics      `json:"jsonDecode"`
 	Preprocessing requestWorkDiagnostics      `json:"preprocessing"`
+	CPUShare      cpuShareDiagnostics         `json:"cpuShare"`
 }
 
 func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics {
@@ -142,6 +143,7 @@ func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics
 		Memory:        s.memory.diagnostics(),
 		JSONDecode:    s.jsonDecode.diagnostics(),
 		Preprocessing: s.preprocessing.diagnostics(),
+		CPUShare:      s.share.diagnostics(),
 	}
 	if s.runtime != nil {
 		result.AzureAuth = s.runtime.AzureAuthDiagnostics()
