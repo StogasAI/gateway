@@ -642,11 +642,71 @@ func openAIHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 		meters = append(meters, openAIResponsesHostedToolHoldMeters(req)...)
 		meters = append(meters, openAIResponsesMCPHoldMeters(req)...)
 		meters = append(meters, openAIResponsesCallOutputHoldMeters(req)...)
+		meters = append(meters, openAIResponsesLaterPassHoldMeters(req, int(heldTokens(meters).Input))...)
 	}
 	if req.wireRoute() == openAIAdapterRouteChat {
 		meters = append(meters, openAIChatSearchModelHoldMeters(req)...)
 	}
 	return meters
+}
+
+// openAIResponsesLoopCalls returns the hosted calls that the hold covers in the request's own loop,
+// and how many of them give the model content that the hold covers. max_tool_calls caps every
+// hosted tool but a hosted shell, whose calls come on top.
+func openAIResponsesLoopCalls(req openAIAdapterContext) (calls int, reading int) {
+	callable := catalog.EffectiveResponsesToolTypes(req.RawBody, req.ToolTypes)
+	searchKind := responsesSearchHoldKind(req)
+	searches := responsesHostedToolChoiceAllowsCalls(req.RawBody) && searchKind != ""
+	reads := searches && searchContentHoldTokensForKind(req, searchKind) > 0 ||
+		responsesMCPServerUnattended(enabledMCPServers(req.RawBody, req.RawTools)) ||
+		usesToolType(callable, string(schemas.ResponsesToolTypeCodeInterpreter)) ||
+		usesToolType(callable, string(schemas.ResponsesToolTypeImageGeneration))
+	if searches || reads {
+		calls = responsesHostedToolHoldQuantity(req)
+	}
+	if reads {
+		reading = calls
+	}
+	if hostedShellCallable(req, callable) {
+		calls += defaultResponsesHostedToolCalls
+		reading += defaultResponsesHostedToolCalls
+	}
+	return calls, reading
+}
+
+// openAIResponsesLaterPassHoldMeters holds what the passes after a hosted call read again. OpenAI
+// runs the model once more after a pass's calls and bills each pass's input, so a pass reads the
+// request's input and the content of every earlier call again. OpenAI caches by itself and the
+// passes follow within seconds, so the hold takes these reads at the cached input rate, as a
+// Claude request that asks for caching does, and at the input rate where the deployment prices no
+// cached input. It takes one pass after each call that the hold covers. A model that runs several
+// calls in one pass settles below the hold, and a cache miss above it. content is the input that
+// the hold covers for the tools: tool lists, approved calls and images sent back are read from the
+// first pass, and each call's content from the pass after it.
+func openAIResponsesLaterPassHoldMeters(req openAIAdapterContext, content int) []billing.MeterEstimate {
+	calls, reading := openAIResponsesLoopCalls(req)
+	first := saturatingTokenTotal(req.InputTokenLimit, content-reading*hostedCallContentTokens)
+	reads := 0
+	for call := range calls {
+		pass := saturatingTokenTotal(first, min(call, reading)*hostedCallContentTokens)
+		if limit := req.Deployment.MaxInputTokens; limit > 0 {
+			pass = min(pass, limit)
+		}
+		reads = saturatingTokenTotal(reads, pass)
+	}
+	meter := billing.MeterCachedInputTokens
+	if _, _, priced := billing.PricingRate(req.Deployment.Pricing, meter, billing.TokenRateHighest); !priced {
+		meter = billing.MeterInputTokens
+	}
+	return billing.AppendTokenMeterCost(nil, req.Deployment.Pricing, meter, reads, true, billing.TokenRateHighest)
+}
+
+// hostedShellCallable reports whether the model may call a hosted shell.
+func hostedShellCallable(req openAIAdapterContext, callable []string) bool {
+	return usesToolType(callable, string(schemas.ResponsesToolTypeShell)) && slices.ContainsFunc(req.RawTools, func(tool map[string]json.RawMessage) bool {
+		hosted, _ := catalog.HostedToolOf(tool)
+		return hosted == catalog.HostedToolShell
+	})
 }
 
 func openAIFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
@@ -744,10 +804,7 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 	}
 	callable := catalog.EffectiveResponsesToolTypes(req.RawBody, req.ToolTypes)
 	reads := imageCallsSentBack(req.RawBody["input"])
-	if usesToolType(callable, string(schemas.ResponsesToolTypeShell)) && slices.ContainsFunc(req.RawTools, func(tool map[string]json.RawMessage) bool {
-		hosted, _ := catalog.HostedToolOf(tool)
-		return hosted == catalog.HostedToolShell
-	}) {
+	if hostedShellCallable(req, callable) {
 		reads += defaultResponsesHostedToolCalls
 	}
 	if (usesToolType(callable, string(schemas.ResponsesToolTypeCodeInterpreter)) || usesToolType(callable, string(schemas.ResponsesToolTypeImageGeneration))) &&
@@ -1024,9 +1081,8 @@ func responsesSearchHoldKind(ctx openAIAdapterContext) string {
 
 // searchContentHoldTokensForKind is the content that the hold covers for each search of kind: what
 // a hosted call typically reads, where the provider bills it as input. A file search's results are
-// chunks of the vector stores' files, which OpenAI bills at the model's rates. Later passes read
-// earlier results again mostly from OpenAI's automatic cache, so a hold covers each call's content
-// once.
+// chunks of the vector stores' files, which OpenAI bills at the model's rates. The passes after a
+// call read its content again from OpenAI's automatic cache (openAIResponsesLaterPassHoldMeters).
 func searchContentHoldTokensForKind(ctx openAIAdapterContext, kind string) int {
 	if kind == "file_search" || webSearchFixedContentTokensForKind(ctx.Deployment.Model, kind) > 0 ||
 		webSearchContentTokensBilledAtModelRatesForKind(ctx, kind) {

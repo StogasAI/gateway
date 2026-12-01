@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -478,6 +479,63 @@ func TestResponsesPreviewSearchNonReasoningUses25DollarMeterWithoutContentTokens
 	}
 	if finalMeters[0].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || finalMeters[0].Quantity != "1" || finalMeters[0].AmountUSD != "0.025" {
 		t.Fatalf("expected non-reasoning preview final meter at $25/1k calls, got %#v", finalMeters[0])
+	}
+}
+
+// Each pass after a hosted call reads the request's input and every earlier call's content again.
+func TestResponsesHoldCoversWhatLaterPassesReadAgain(t *testing.T) {
+	pricing := billing.Pricing{
+		billing.MeterInputTokens:           {billing.RatePerMillionTokens: "2"},
+		billing.MeterCachedInputTokens:     {billing.RatePerMillionTokens: "0.2"},
+		MeterOpenAIResponsesWebSearchCalls: {billing.RatePerThousandCalls: "10"},
+	}
+	req := openAIAdapterContext{
+		Route:           openAIAdapterRouteResponses,
+		Deployment:      openAIAdapterDeployment{Model: "gpt-5.6-sol", MaxInputTokens: 30000, Pricing: pricing},
+		ToolTypes:       []string{"web_search"},
+		InputTokenLimit: 5000,
+	}
+	held := func(meterKey string) string {
+		t.Helper()
+		quantity := ""
+		for _, meter := range openAIHoldMeters(req) {
+			if meter.MeterKey == meterKey {
+				quantity = meter.Quantity
+			}
+		}
+		return quantity
+	}
+
+	// Three passes follow three searches and read 5,000, 13,000 and 21,000 tokens again.
+	req.RawBody = rawJSON(t, `{"max_tool_calls":3}`)
+	if held(billing.MeterInputTokens) != "24000" || held(billing.MeterCachedInputTokens) != "39000" {
+		t.Fatalf("hold = %#v, want 24,000 new and 39,000 cached input tokens", openAIHoldMeters(req))
+	}
+	// No pass reads more than the deployment's input limit: 5,000, 13,000, 21,000, 29,000, 30,000.
+	req.RawBody = rawJSON(t, `{"max_tool_calls":5}`)
+	if held(billing.MeterCachedInputTokens) != "98000" {
+		t.Fatalf("hold = %#v, want 98,000 cached input tokens", openAIHoldMeters(req))
+	}
+	// A request whose tool_choice allows no hosted call runs one pass.
+	req.RawBody = rawJSON(t, `{"tool_choice":"none"}`)
+	if meters := openAIHoldMeters(req); len(meters) != 0 {
+		t.Fatalf("hold = %#v, want none", meters)
+	}
+	// A deployment without a cached input price charges each pass in full.
+	delete(pricing, billing.MeterCachedInputTokens)
+	req.RawBody = rawJSON(t, `{"max_tool_calls":3}`)
+	if held(billing.MeterCachedInputTokens) != "" {
+		t.Fatalf("hold = %#v, want no cached input", openAIHoldMeters(req))
+	}
+	total := 0
+	for _, meter := range openAIHoldMeters(req) {
+		if meter.MeterKey == billing.MeterInputTokens {
+			quantity, _ := strconv.Atoi(meter.Quantity)
+			total += quantity
+		}
+	}
+	if total != 63000 {
+		t.Fatalf("held input = %d, want 63,000", total)
 	}
 }
 
