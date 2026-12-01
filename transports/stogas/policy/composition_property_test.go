@@ -277,7 +277,6 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.routes":                {"candidate", "allowed IDs intersect and denied IDs join"},
 		"routing.providers":             {"candidate", "allowed IDs intersect and denied IDs join"},
 		"routing.retries":               {"candidate", "minimum"},
-		"routing.atMostOnce":            {"candidate", "true wins"},
 		"routing.missingEncryptionKeys": {"candidate", "fail wins"},
 		"timeouts.outputIdleSeconds":    {"candidate", "minimum"},
 		"routing.sort":                  {"request", "one ordering: broadest required, else closest default"},

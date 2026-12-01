@@ -299,7 +299,6 @@ type ResolvedRequest struct {
 	policy            *policy.Config
 	activePolicyRules []policy.RuleMatch
 	retries           int
-	atMostOnce        bool
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
@@ -360,7 +359,6 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
 		r.policyTimeouts = config.Timeouts
 		r.retries = config.Routing.Retries
-		r.atMostOnce = config.Routing.AtMostOnce
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
 	}
@@ -582,10 +580,6 @@ func (r *ResolvedRequest) Retries() int {
 	}
 	return r.retries
 }
-
-// AtMostOnce reports whether the pair's policy ends the request after a call
-// that the provider may have run.
-func (r *ResolvedRequest) AtMostOnce() bool { return r != nil && r.atMostOnce }
 
 // NextPair resolves the next deployment and credential pair. failure is the
 // local error that stopped this pair before its provider call, or nil after a

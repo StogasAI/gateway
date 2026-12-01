@@ -71,9 +71,7 @@ func TestFailureActionFor(t *testing.T) {
 		failure *schemas.BifrostError
 		headers map[string]string
 		memory  *requestMemoryLease
-		// atMostOnce is routing.atMostOnce in the failed pair's policy.
-		atMostOnce bool
-		want       failureAction
+		want    failureAction
 	}{
 		{name: "rate limit", failure: failure(http.StatusTooManyRequests, ""), want: retryPair},
 		{name: "conflict", failure: failure(http.StatusConflict, ""), want: retryPair},
@@ -81,8 +79,7 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "never sent", failure: unsent, want: retryPair},
 		{name: "write timeout", failure: unsentTimeout, want: retryPair},
 		{name: "failure before the call", failure: failure(0, ""), want: retryPair},
-		// The provider may have run these, and another call follows unless the
-		// pair's policy sets routing.atMostOnce.
+		// The provider may have run these, and another call follows.
 		{name: "server error", failure: failure(http.StatusInternalServerError, ""), want: retryPair},
 		{name: "unavailable", failure: failure(http.StatusServiceUnavailable, ""), want: retryPair},
 		{name: "overloaded", failure: failure(529, ""), want: retryPair},
@@ -91,15 +88,6 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "connection", failure: unreachable, want: retryPair},
 		{name: "provider asks to retry a server error", failure: failure(http.StatusInternalServerError, ""), headers: map[string]string{"x-should-retry": "true"}, want: retryPair},
 		{name: "provider refuses a retry of a server error", failure: failure(http.StatusInternalServerError, ""), headers: map[string]string{"x-should-retry": "false"}, want: nextPair},
-		{name: "server error, at most once", failure: failure(http.StatusInternalServerError, ""), atMostOnce: true, want: stopRun},
-		{name: "overloaded, at most once", failure: failure(529, ""), atMostOnce: true, want: stopRun},
-		{name: "timeout, at most once", failure: timedOut, atMostOnce: true, want: stopRun},
-		{name: "connection, at most once", failure: unreachable, atMostOnce: true, want: stopRun},
-		{name: "provider asks to retry a server error, at most once", failure: failure(http.StatusInternalServerError, ""), headers: map[string]string{"x-should-retry": "true"}, atMostOnce: true, want: stopRun},
-		// A refusal proves that nothing ran, so the setting changes nothing.
-		{name: "rate limit, at most once", failure: failure(http.StatusTooManyRequests, ""), atMostOnce: true, want: retryPair},
-		{name: "never sent, at most once", failure: unsent, atMostOnce: true, want: retryPair},
-		{name: "authentication, at most once", failure: failure(http.StatusUnauthorized, ""), atMostOnce: true, want: nextPair},
 		// The provider answered these, so it ran the request.
 		{name: "invalid response", failure: failure(http.StatusBadGateway, "upstream_protocol_error"), want: stopRun},
 		{name: "answer that core cannot read", failure: failure(0, ""), headers: answered, want: stopRun},
@@ -134,7 +122,7 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "provider asks to retry billed usage", failure: billed, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
 		{name: "provider asks to retry our failure", failure: ours, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
 	} {
-		if got := failureActionFor(test.failure, retryAfterContext(test.headers), test.memory, test.atMostOnce); got != test.want {
+		if got := failureActionFor(test.failure, retryAfterContext(test.headers), test.memory); got != test.want {
 			t.Errorf("%s: action = %d, want %d", test.name, got, test.want)
 		}
 	}
@@ -142,9 +130,8 @@ func TestFailureActionFor(t *testing.T) {
 
 // A call that never reached its provider leaves the request safe to send
 // again, even when core reports it as a timeout. One that the provider ran, or
-// ran part of, does not, and one whose outcome is unknown does not on a pair
-// whose policy sets routing.atMostOnce.
-func TestProviderMayHaveRun(t *testing.T) {
+// ran part of, does not.
+func TestProviderRan(t *testing.T) {
 	failure := func(status int) *schemas.BifrostError {
 		return &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{Message: "provider failure"}}
 	}
@@ -158,23 +145,23 @@ func TestProviderMayHaveRun(t *testing.T) {
 	billedUnsent.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
 	noStatus := &schemas.BifrostError{Error: &schemas.ErrorField{Message: "provider failure"}}
 	for _, test := range []struct {
-		name       string
-		failure    *schemas.BifrostError
-		headers    map[string]string
-		want, once bool // without and with routing.atMostOnce
+		name    string
+		failure *schemas.BifrostError
+		headers map[string]string
+		want    bool
 	}{
-		{"a timeout that never reached the provider", unsentTimeout, nil, false, false},
-		{"a refusal", failure(http.StatusTooManyRequests), nil, false, false},
-		{"an invalid request", failure(http.StatusBadRequest), nil, false, false},
-		{"a server error", failure(http.StatusInternalServerError), nil, false, true},
-		{"a refusal after billed usage", billedRefusal, nil, true, true},
-		{"billed usage before a call that never reached the provider", billedUnsent, nil, true, true},
-		{"an answer that core cannot read", noStatus, map[string]string{"content-type": "application/json"}, true, true},
-		{"a failure before the call", noStatus, nil, false, false},
+		{"a timeout that never reached the provider", unsentTimeout, nil, false},
+		{"a refusal", failure(http.StatusTooManyRequests), nil, false},
+		{"an invalid request", failure(http.StatusBadRequest), nil, false},
+		{"a server error", failure(http.StatusInternalServerError), nil, false},
+		{"a refusal after billed usage", billedRefusal, nil, true},
+		{"billed usage before a call that never reached the provider", billedUnsent, nil, true},
+		{"an answer that core cannot read", noStatus, map[string]string{"content-type": "application/json"}, true},
+		{"a failure before the call", noStatus, nil, false},
 	} {
 		attempt := retryAfterContext(test.headers)
-		if got, once := providerMayHaveRun(test.failure, attempt, false), providerMayHaveRun(test.failure, attempt, true); got != test.want || once != test.once {
-			t.Errorf("%s: providerMayHaveRun = %v, %v with atMostOnce, want %v, %v", test.name, got, once, test.want, test.once)
+		if got := providerRan(test.failure, attempt); got != test.want {
+			t.Errorf("%s: providerRan = %v, want %v", test.name, got, test.want)
 		}
 	}
 }
@@ -380,7 +367,7 @@ func TestProviderPanicReachesTheOwner(t *testing.T) {
 	if pending != nil || result.panic != http.ErrAbortHandler || calls != 1 {
 		t.Fatalf("panic = %v, calls = %d", result.panic, calls)
 	}
-	if result.failure == nil || *result.failure.StatusCode != http.StatusInternalServerError || failureActionFor(result.failure, result.ctx, nil, false) != stopRun {
+	if result.failure == nil || *result.failure.StatusCode != http.StatusInternalServerError || failureActionFor(result.failure, result.ctx, nil) != stopRun {
 		t.Fatal("a provider panic can start another call")
 	}
 }
@@ -491,7 +478,6 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		unsent  bool          // the provider failure came before the call was sent
 		notSent bool          // the call failed before the provider received the request
 		billed  bool          // the provider ran part of the request before it failed
-		once    bool          // the pair's policy sets routing.atMostOnce
 	}
 	wait := func(seconds string) map[string]string { return map[string]string{"retry-after": seconds} }
 	noRetry := map[string]string{"x-should-retry": "false"}
@@ -513,17 +499,8 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 			status: 503, code: "upstream_unreachable"},
 		{name: "an unreachable provider passes before a long wait", failures: []failure{{status: 502, notSent: true}, {pair: 1, status: 429, headers: wait("30")}},
 			status: 503, code: "upstream_unreachable"},
-		// A call that the provider may have run ends the request on a pair whose
-		// policy sets routing.atMostOnce.
-		{name: "a dropped connection ends the run at most once", failures: []failure{{status: 404}, {pair: 1, code: schemas.ProviderConnectionFailed, once: true}},
-			status: 502, code: "upstream_outcome_unknown", shouldRetry: "false"},
-		{name: "a server error ends the run at most once", failures: []failure{{status: 429, headers: wait("30")}, {pair: 1, status: 500, once: true}},
-			status: 502, code: "upstream_outcome_unknown", shouldRetry: "false"},
-		{name: "a timeout ends the run at most once", failures: []failure{{status: 401}, {pair: 1, status: 504, once: true}},
-			status: 504, code: "upstream_outcome_unknown", shouldRetry: "false"},
-		{name: "an overload ends the run with its wait at most once", failures: []failure{{status: 429, headers: wait("2")}, {pair: 1, status: 529, headers: wait("30"), once: true}},
-			status: 502, code: "upstream_outcome_unknown", retryAfter: []string{"30", "31"}, shouldRetry: "false"},
-		// Otherwise it answers as the provider did, and the caller's retry can
+		// A call that the provider may have run answers as the provider did, and
+		// the caller's retry can
 		// pass it, so it yields to no failure that only another pair avoids.
 		{name: "a dropped connection", failures: []failure{{status: 404}, {pair: 1, code: schemas.ProviderConnectionFailed}}, status: 502},
 		{name: "a server error", failures: []failure{{status: 401}, {pair: 1, status: 500}}, status: 500},
@@ -613,7 +590,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 						failure.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
 					}
 					run.last, run.lastCtx = failure, attempt
-					run.note(callFailure(run.state, failure, attempt, failureActionFor(failure, attempt, nil, f.once), f.pair, 1+f.pair, "deployment"))
+					run.note(callFailure(run.state, failure, attempt, failureActionFor(failure, attempt, nil), f.pair, 1+f.pair, "deployment"))
 				}
 				if run.reportsLocal() != test.gateway {
 					t.Fatalf("gateway error = %v", run.reportsLocal())

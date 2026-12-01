@@ -42,8 +42,7 @@ const (
 	permissionPromptCaching
 	permissionClassification
 	permissionCredentialFallbacks
-	permissionAtMostOnce
-	allPermissions     = permissionAtMostOnce | (permissionAtMostOnce - 1)
+	allPermissions     = permissionCredentialFallbacks | (permissionCredentialFallbacks - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -73,7 +72,7 @@ var permissionSections = map[string]Permission{
 	"plugins.textExtraction.pdf":    permissionPDFExtraction,
 	"plugins.redaction":             permissionRedaction,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionFilter | permissionSort | routingListUnits | permissionRetries | permissionFallbacks | permissionCredentialFallbacks | permissionAtMostOnce | permissionMissingKeys,
+	"routing":                       permissionFilter | permissionSort | routingListUnits | permissionRetries | permissionFallbacks | permissionCredentialFallbacks | permissionMissingKeys,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.authors":               permissionAuthors,
@@ -84,7 +83,6 @@ var permissionSections = map[string]Permission{
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
 	"routing.credentialFallbacks":   permissionCredentialFallbacks,
-	"routing.atMostOnce":            permissionAtMostOnce,
 	"routing.missingEncryptionKeys": permissionMissingKeys,
 	"delegation":                    permissionDelegation,
 }

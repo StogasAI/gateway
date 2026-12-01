@@ -283,9 +283,8 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	previous := r.called
 	r.called, r.last, r.lastCtx = r.pair, failure, attempt
 	r.retire(previous)
-	atMostOnce := r.pair.Resolution.AtMostOnce()
-	r.action = failureActionFor(failure, attempt, r.client.memory, atMostOnce)
-	if providerMayHaveRun(failure, attempt, atMostOnce) {
+	r.action = failureActionFor(failure, attempt, r.client.memory)
+	if providerRan(failure, attempt) {
 		r.client.providerRan.Store(true)
 	}
 	f := callFailure(r.state, failure, attempt, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID)
@@ -362,16 +361,16 @@ const (
 // provider ran the request. Another call follows it as it follows a 429,
 // which is what the providers' own SDKs do by default and what a client would
 // do with the error anyway; the failed call reported no usage, so it costs the
-// customer nothing. A pair whose policy sets routing.atMostOnce ends the
-// request instead, for a request that must never run twice, such as one whose
-// hosted tools act on other systems.
-func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease, atMostOnce bool) failureAction {
+// customer nothing. A request that must never run twice, such as one whose
+// hosted tools act on other systems, sets routing.fallbacks and
+// routing.retries to zero.
+func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease) failureAction {
 	switch {
 	case failure == nil, memory != nil && memory.responseFailed.Load():
 		return stopRun
 	case requestNotSent(failure):
 		return retryPair
-	case failure.AllowFallbacks != nil && !*failure.AllowFallbacks, providerMayHaveRun(failure, attempt, atMostOnce):
+	case failure.AllowFallbacks != nil && !*failure.AllowFallbacks, providerRan(failure, attempt):
 		return stopRun
 	}
 	action := statusFailureAction(failure)
@@ -429,13 +428,6 @@ func answerUnread(failure *schemas.BifrostError, attempt *schemas.BifrostContext
 // answer that the gateway cannot read.
 func providerRan(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
 	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || answerUnread(failure, attempt))
-}
-
-// providerMayHaveRun reports a failed call after which no other call follows
-// because a second run is not acceptable: one that the provider ran, or one
-// whose outcome is unknown on a pair whose policy sets routing.atMostOnce.
-func providerMayHaveRun(failure *schemas.BifrostError, attempt *schemas.BifrostContext, atMostOnce bool) bool {
-	return providerRan(failure, attempt) || atMostOnce && !requestNotSent(failure) && outcomeUnknown(failure, attempt)
 }
 
 // providerAnswered reports a call that got a response from its provider.

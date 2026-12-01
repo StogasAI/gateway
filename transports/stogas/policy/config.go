@@ -265,9 +265,7 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // deployment and credential. Fallbacks move to the next pair in routing
 // order, so a request calls at most three pairs. CredentialFallbacks is how
 // many of them in a row may call another credential of one deployment before
-// the order moves to the next deployment. AtMostOnce ends the request after a
-// call that the provider may have run, where another call would otherwise
-// follow. Query sorts candidates.
+// the order moves to the next deployment. Query sorts candidates.
 // Sorting never adds a deployment that lists, filters or credentials exclude.
 // MissingEncryptionKeys is empty when no policy sets it, which fails.
 type Routing struct {
@@ -281,7 +279,6 @@ type Routing struct {
 	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
 	Query                 *Query `json:"query"`
 	Retries               int    `json:"retries"`
-	AtMostOnce            bool   `json:"atMostOnce,omitzero"`
 }
 
 // SkipsMissingKeys reports whether a candidate whose encryption key the
