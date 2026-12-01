@@ -725,7 +725,7 @@ func TestAzureChecksRetryDiscoveriesThatRecordedNothing(t *testing.T) {
 	}
 	waitFor(func() bool { return checks.failing("byok-1/discover") })
 
-	// A gateway too busy to discover records nothing: the claim lapses for a later request.
+	// A gateway too busy to discover takes no claim, so another gateway can.
 	busy := &fakeAzureCheckStore{discoverClaimed: true}
 	checks, arm, clock, entry := newTestAzureDiscoveries(t, busy, "named-deployments", nil)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -738,8 +738,8 @@ func TestAzureChecksRetryDiscoveriesThatRecordedNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(func() bool { return checks.failing("byok-1/discover") })
-	if _, recorded := busy.discoveryCounts(); recorded != 0 {
-		t.Fatal("a busy gateway recorded a discovery")
+	if claims, recorded := busy.discoveryCounts(); claims != 0 || recorded != 0 {
+		t.Fatalf("a busy gateway claimed %d discoveries and recorded %d", claims, recorded)
 	}
 	if answered, _ := arm.counts(); answered != 0 {
 		t.Fatal("a busy gateway read Azure")

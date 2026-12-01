@@ -174,6 +174,11 @@ func (c *AzureChecks) background(target azureCheckTarget, key string, fresh time
 	go c.flights.Do(key, func() (any, error) {
 		ctx, cancel := context.WithTimeout(c.ctx, azureCheckTimeout)
 		defer cancel()
+		if !c.slot(ctx) {
+			c.fail(key)
+			return nil, nil
+		}
+		defer func() { <-c.slots }()
 		claim, err := c.store.ClaimAzureCheck(ctx, target.ByokID, fresh)
 		switch {
 		case err != nil:
@@ -200,27 +205,24 @@ func (c *AzureChecks) discover(target azureCheckTarget) {
 		return
 	}
 	go c.flights.Do(key, func() (any, error) {
-		// The claim, the wait for a slot, the sign-in and the reads end within the discovery's bound,
+		// The wait for a slot, the claim, the sign-in and the reads end within the discovery's bound,
 		// and the record has its own, so a discovery records before its 30-second claim lapses.
 		ctx, cancel := context.WithTimeout(c.ctx, azureDiscoveryTimeout)
 		defer cancel()
-		claim, err := c.store.ClaimAzureDiscovery(ctx, target.ByokID)
-		if err != nil {
-			c.fail(key)
-			return nil, nil
-		}
-		if !claim.Claimed {
-			// Another gateway holds the claim, or a check recorded since the hold.
-			c.pause(key, azureCheckRetry)
-			return nil, nil
-		}
-		select {
-		case c.slots <- struct{}{}:
-		case <-ctx.Done():
-			// This gateway was too busy, which says nothing about the credential: the claim lapses,
-			// and a later request tries again.
+		if !c.slot(ctx) {
 			c.fail(key)
 			writeOperationalLog(operationalLogEvent{Event: "azure_discovery_failed", ReasonCode: "busy", Severity: "warning"})
+			return nil, nil
+		}
+		claim, err := c.store.ClaimAzureDiscovery(ctx, target.ByokID)
+		if err != nil || !claim.Claimed {
+			<-c.slots
+			if err != nil {
+				c.fail(key)
+			} else {
+				// Another gateway holds the claim, or a check recorded since the hold.
+				c.pause(key, azureCheckRetry)
+			}
 			return nil, nil
 		}
 		failure, discovery, reason := c.discoverTargets(ctx, target, claim.StartedAt)
@@ -359,14 +361,6 @@ func (c *AzureChecks) mark(byokID string, mark azureCheckMark) {
 // each gateway refuses a credential only on its own failed check, so the others must be free to
 // check at once and find for themselves that checks fail.
 func (c *AzureChecks) check(ctx context.Context, target azureCheckTarget, key string, fresh time.Duration, startedAt time.Time) {
-	select {
-	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
-	case <-ctx.Done():
-		c.release(target.ByokID, startedAt)
-		c.fail(key)
-		return
-	}
 	began := c.now()
 	deployments, reason, err := c.deployments(ctx, target)
 	switch {
@@ -398,6 +392,19 @@ func (c *AzureChecks) check(ctx context.Context, target azureCheckTarget, key st
 		ReasonCode: reason,
 		Severity:   "warning",
 	})
+}
+
+// slot takes one of this gateway's check slots before a claim, so a gateway claims only a read that
+// it starts at once and a busy one never keeps the rest of the fleet from a credential. A gateway
+// that gets none was too busy, which says nothing about the credential, and a later request tries
+// again.
+func (c *AzureChecks) slot(ctx context.Context) bool {
+	select {
+	case c.slots <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // release gives up a check's claim. The check's own time may be over, so the release has the
