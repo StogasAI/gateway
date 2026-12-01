@@ -154,6 +154,8 @@ type RequestInput struct {
 	// (messagesToResponses).
 	messages        bool
 	messagesContext map[any]any
+	// responseHealing marks a request that turns on the response-healing plugin.
+	responseHealing bool
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
 	// that take them (MessagesBetas).
 	AnthropicBeta []string
@@ -246,6 +248,9 @@ type ResolvedRequest struct {
 	// Responses form: Route is RouteResponses, and policies and records name the interface
 	// messages (Interface).
 	Messages bool
+	// ResponseHealing marks a request that asks the gateway to repair the JSON text of a whole
+	// reply (takeRequestPlugins).
+	ResponseHealing bool
 	// messagesContext holds what core's conversion of a Messages request keeps on its context to
 	// write the client's thinking, effort and tools back into each hosting's body. ToBifrost gives
 	// it to each provider call.
@@ -378,6 +383,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
 	r.policyBodyBytes = len(input.Body)
 	r.Messages, r.messagesContext, r.AnthropicBeta = input.messages, input.messagesContext, input.AnthropicBeta
+	r.ResponseHealing = input.responseHealing
 }
 
 type requestPricingContext struct {
@@ -1125,6 +1131,9 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err := dropClientMetadata(rawData); err != nil {
 		return nil, err
 	}
+	if input.responseHealing, err = takeRequestPlugins(rawData); err != nil {
+		return nil, err
+	}
 	if route == RouteResponses {
 		if err := hoistAdditionalTools(rawData); err != nil {
 			return nil, err
@@ -1274,7 +1283,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.chat = &request
 		resolution.hostedTools = variants.hostedTools
 		resolution.providerState = variants.providerState
-		resolution.retainVariant(variant, candidatePolicy.Config, input)
+		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
 	return plan.take(nil)
@@ -1367,7 +1376,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.responses = &request
 		resolution.hostedTools = variants.hostedTools
 		resolution.providerState = variants.providerState
-		resolution.retainVariant(variant, candidatePolicy.Config, input)
+		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
 	return plan.take(nil)
@@ -1803,6 +1812,55 @@ func dropClientMetadata(rawData map[string]json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// responseHealingPlugin is the one plugin that a request can turn on. The gateway repairs the
+// JSON text of a whole reply for it, as OpenRouter does for the same request field.
+const responseHealingPlugin = "response-healing"
+
+// takeRequestPlugins reads the request's plugins, a list of {id, enabled} objects as OpenRouter
+// defines it, and reports whether it turns on response healing. The field is the gateway's own
+// and never reaches a provider. Another plugin gets 400, because OpenRouter's other plugins change
+// what the model reads or which model answers, and a client that asks for one must not get a
+// reply made without it.
+func takeRequestPlugins(rawData map[string]json.RawMessage) (bool, error) {
+	raw, ok := rawData["plugins"]
+	if !ok {
+		return false, nil
+	}
+	delete(rawData, "plugins")
+	invalid := func(param, message string) error {
+		return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: message, Param: param}
+	}
+	var listed []map[string]json.RawMessage
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) || json.Unmarshal(raw, &listed) != nil {
+		return false, invalid("plugins", "plugins must be an array of objects")
+	}
+	healing, seen := false, false
+	for index, plugin := range listed {
+		path := "plugins[" + strconv.Itoa(index) + "]"
+		if plugin == nil {
+			return false, invalid(path, path+" must be an object")
+		}
+		for name, value := range plugin {
+			if name != "id" && name != "enabled" && !rawJSONNull(value) {
+				return false, unknownParameter(path + "." + name)
+			}
+		}
+		var id string
+		if json.Unmarshal(plugin["id"], &id) != nil || id != responseHealingPlugin {
+			return false, invalid(path+".id", path+".id must be "+responseHealingPlugin+", the one plugin that requests can turn on")
+		}
+		if seen {
+			return false, invalid(path+".id", path+".id repeats a plugin")
+		}
+		enabled := true
+		if value, ok := plugin["enabled"]; ok && !rawJSONNull(value) && json.Unmarshal(value, &enabled) != nil {
+			return false, invalid(path+".enabled", path+".enabled must be a boolean")
+		}
+		healing, seen = enabled, true
+	}
+	return healing, nil
 }
 
 func twoLetterCode(value string) bool {

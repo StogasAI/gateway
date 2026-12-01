@@ -33,9 +33,12 @@ func replyRedactionFailure(err error) *schemas.BifrostError {
 }
 
 // unaryReplyPayload is the response of a request that is no stream, as the caller gets it: the
-// provider's reply, changed when a redaction of the request's policies changes replies. A
+// provider's reply, with its JSON text repaired when the request asks for that, and changed when
+// a redaction of the request's policies changes replies. A
 // failure is the request's, and its state keeps it.
 func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *schemas.BifrostResponse) (any, *schemas.BifrostError) {
+	// A repaired text is JSON, which the redaction of a JSON reply expects.
+	stogas.HealReply(state, reply, replyGrowth(memory))
 	var payload any
 	if usesMessages(state) {
 		claude, err := messagesReply(reply.ResponsesResponse, servedModel(state))

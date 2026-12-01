@@ -8,6 +8,13 @@ type Metrics struct {
 	Redaction      *RedactionMetrics      `json:"redaction,omitempty"`
 	Export         *ExportMetrics         `json:"export,omitempty"`
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
+	// ResponseHealing is present when the gateway repaired the reply's JSON text.
+	ResponseHealing *ResponseHealingMetrics `json:"response_healing,omitempty"`
+}
+
+// ResponseHealingMetrics counts the texts of a reply whose JSON the gateway repaired.
+type ResponseHealingMetrics struct {
+	Repaired uint32 `json:"repaired"`
 }
 
 // ClassificationMetrics holds the result of each classifier that the request's policy runs.

@@ -495,7 +495,7 @@ func TestChutesFieldPolicyIsClosedOverTheSharedChatSurface(t *testing.T) {
 	}
 	for field := range catalog.KnownFields(catalog.RouteChat) {
 		// Gateway-only metadata is consumed before provider validation.
-		if chutesAllowedChatFields[field] || field == "policy" || field == "encryption_keys" {
+		if chutesAllowedChatFields[field] || field == "policy" || field == "encryption_keys" || field == "plugins" {
 			continue
 		}
 		if value, tunes := leftOut[field]; tunes {

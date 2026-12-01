@@ -407,3 +407,44 @@ func TestUnaryBridgedReplyReachesTheClientAsChatCompletions(t *testing.T) {
 		t.Fatalf("payload = %s", encoded)
 	}
 }
+
+// A repair changes the reply in the client's interface, after the output check has read the
+// provider's reply, so the record still shows that the model wrote invalid JSON.
+func TestUnaryBridgedReplyIsRepairedForTheClient(t *testing.T) {
+	const fenced = "```json\n{\"city\": \"Paris\",}\n```"
+	state := bridgedTestState(t, "/v1/chat/completions", chatBridgeBody+`,"response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}]}`)
+	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	defer cancel()
+	completed := responsesReply("completed")
+	completed.Output = []schemas.ResponsesMessage{*responsesTextItem("completed", fenced)}
+	completed.Usage = &schemas.ResponsesResponseUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}
+	response := &schemas.BifrostResponse{ResponsesResponse: completed}
+	reply, outcome, failure := ingestProviderResult(nil, bifrostCtx, state, response, nil)
+	if outcome != nil || failure != nil || reply == nil || reply.ChatResponse == nil {
+		t.Fatalf("reply = %#v, outcome = %v, failure = %v", reply, outcome, failure)
+	}
+	payload, replyFailure := unaryReplyPayload(state, nil, reply)
+	if replyFailure != nil {
+		t.Fatalf("failure = %v", replyFailure)
+	}
+	encoded, err := marshalPayload(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(encoded, &sent); err != nil || len(sent.Choices) != 1 || sent.Choices[0].Message.Content != `{"city":"Paris"}` {
+		t.Fatalf("payload = %s (%v)", encoded, err)
+	}
+	if metrics := state.PluginMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
+		t.Fatalf("metrics = %#v", metrics)
+	}
+	if got := *completed.Output[0].Content.ContentBlocks[0].Text; got != fenced {
+		t.Fatalf("the provider's reply changed to %q", got)
+	}
+}

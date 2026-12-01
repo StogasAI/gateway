@@ -1,0 +1,205 @@
+package stogas
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
+
+func TestRepairJSONFixesSyntaxOnly(t *testing.T) {
+	for _, tc := range []struct{ name, text, want string }{
+		// The cases that OpenRouter's response healing documents.
+		{"missing closing bracket", `{"name": "Alice", "age": 30`, `{"name":"Alice","age":30}`},
+		{"markdown code block", "```json\n{\"name\": \"Bob\"}\n```", `{"name":"Bob"}`},
+		{"text before the document", `Here's the data you requested: {"name": "Charlie", "age": 25}`, `{"name":"Charlie","age":25}`},
+		{"trailing comma", `{"name": "David", "age": 35,}`, `{"name":"David","age":35}`},
+		{"keys without quotes", `{name: "Eve", age: 40}`, `{"name":"Eve","age":40}`},
+		{"missing comma", `{"a": 1 "b": [1 2] "c": {"d": null}}`, `{"a":1,"b":[1,2],"c":{"d":null}}`},
+		{"missing closing quote", `{"a": "open`, `{"a":"open"}`},
+
+		{"text after the document", "{\"a\": 1,}\nLet me know if you need more.", `{"a":1}`},
+		{"code block without a language", "```\n[1, 2,]\n```", `[1,2]`},
+		{"code block on one line", "```{\"a\": {\"b\": 1,}}```", `{"a":{"b":1}}`},
+		{"code block that starts with the document", "```{\"a\":\n{\"b\": 1,}}\n```", `{"a":{"b":1}}`},
+		{"open code block", "```json\n{\"a\": [1, 2", `{"a":[1,2]}`},
+		{"single quoted strings", `{'a': 'x', 'b': 'say "hi"'}`, `{"a":"x","b":"say \"hi\""}`},
+		{"python literals", `{"a": True, "b": False, "c": None}`, `{"a":true,"b":false,"c":null}`},
+		{"raw line break in a string", "{\"a\": \"one\ntwo\ttab\"}", `{"a":"one\ntwo\ttab"}`},
+		{"control character in a string", "{\"a\": \"x\x01y\"}", `{"a":"x\u0001y"}`},
+		{"escape that JSON lacks", `{"path": "C:\dir\x"}`, `{"path":"C:\\dir\\x"}`},
+		{"escapes that JSON has", `{"a": "\"q\" \\ \/ \n é \u00e9",}`, `{"a":"\"q\" \\ \/ \n é \u00e9"}`},
+		{"member cut after its key", `{"a": 1, "b":`, `{"a":1}`},
+		{"member cut inside its key", `{"a": 1, "b`, `{"a":1}`},
+		{"numbers stay as written", `{"a": -1.50e+3, "b": 0,}`, `{"a":-1.50e+3,"b":0}`},
+
+		// Text that is JSON already, or that no syntax repair makes JSON, stays as it is.
+		{"valid object", ` {"a": 1} `, ""},
+		{"valid string", `"plain"`, ""},
+		{"no document", "I cannot answer that.", ""},
+		{"empty", "", ""},
+		{"missing colon", `{"a" 1}`, ""},
+		{"value without quotes", `{"a": yes}`, ""},
+		{"number that is not JSON", `{"a": 01}`, ""},
+		{"quote inside a string", `{"a": "he said "hi" to me"}`, ""},
+		{"prose after an open document", "{\"a\": 1\nHope this helps", ""},
+		// A part of the answer is never returned as the whole.
+		{"prose with a bracket before the document", `Use {braces}. Result: {"a": 1,}`, ""},
+		{"broken document with a whole one inside", `{"a" 1, "b": {"c": 2}}`, ""},
+		{"two documents", `{"a": 1,} {"b": 2}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := repairJSON(tc.text)
+			if got != tc.want || ok != (tc.want != "") {
+				t.Fatalf("repairJSON = %q, %v, want %q", got, ok, tc.want)
+			}
+			if ok && !json.Valid([]byte(got)) {
+				t.Fatalf("repair is not JSON: %q", got)
+			}
+		})
+	}
+}
+
+// A model's text is untrusted, so a repair is one pass within fixed bounds of depth and size.
+func TestRepairJSONStaysBounded(t *testing.T) {
+	if got, ok := repairJSON(strings.Repeat("[", maxCheckedValueDepth+2)); ok {
+		t.Fatalf("a document past the depth bound was repaired to %d bytes", len(got))
+	}
+	if got, ok := repairJSON(strings.Repeat("[", maxCheckedValueDepth+1)); !ok || len(got) != 2*(maxCheckedValueDepth+1) {
+		t.Fatalf("a document at the depth bound was not closed: %v", ok)
+	}
+	// Control characters grow sixfold as escapes, which is past twice the text.
+	if _, ok := repairJSON(`{"a": "` + strings.Repeat("\x01", 4096) + `"`); ok {
+		t.Fatal("a repair grew past twice its text")
+	}
+	if _, ok := repairJSON("{" + strings.Repeat(" ", maxCheckedValueBytes)); ok {
+		t.Fatal("a text past the size bound was repaired")
+	}
+}
+
+func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
+	const fenced = "```json\n{\"city\": \"Paris\",}\n```"
+	const format = `"response_format":{"type":"json_object"}`
+	const plugin = `"plugins":[{"id":"response-healing"}]`
+	chat := func(extra ...string) string {
+		return `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],` + strings.Join(extra, ",") + `}`
+	}
+	reply := func(finish, content string) *schemas.BifrostResponse {
+		response := validUnaryChatProviderResponse()
+		response.Choices[0].FinishReason = schemas.Ptr(finish)
+		response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr(content)}
+		return &schemas.BifrostResponse{ChatResponse: response}
+	}
+	text := func(response *schemas.BifrostResponse) string {
+		return *response.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.Content.ContentStr
+	}
+	for _, tc := range []struct {
+		name, request, finish, content, want string
+	}{
+		{"repairs", chat(format, plugin), "stop", fenced, `{"city":"Paris"}`},
+		{"plugin off", chat(format), "stop", fenced, fenced},
+		{"plugin disabled", chat(format, `"plugins":[{"id":"response-healing","enabled":false}]`), "stop", fenced, fenced},
+		{"no JSON format", chat(plugin), "stop", fenced, fenced},
+		{"cut at the output limit", chat(format, plugin), "length", `{"city": "Par`, `{"city": "Par`},
+		{"valid already", chat(format, plugin), "stop", ` {"city": "Paris"} `, ` {"city": "Paris"} `},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := resolvedChatValidationState(t, tc.request)
+			response := reply(tc.finish, tc.content)
+			HealReply(state, response, nil)
+			if got := text(response); got != tc.want {
+				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+			if repaired := state.PluginMetrics.ResponseHealing != nil; repaired != (tc.want != tc.content) {
+				t.Fatalf("the record says repaired = %v", repaired)
+			}
+		})
+	}
+
+	t.Run("a refusal and a tool call stay", func(t *testing.T) {
+		state := resolvedChatValidationState(t, chat(format, plugin))
+		refused := reply("stop", fenced)
+		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("No.")}
+		HealReply(state, refused, nil)
+		if text(refused) != fenced || state.PluginMetrics.ResponseHealing != nil {
+			t.Fatal("a refusal was repaired")
+		}
+	})
+
+	t.Run("growth that the request's memory refuses stays", func(t *testing.T) {
+		state := resolvedChatValidationState(t, chat(format, plugin))
+		response := reply("stop", `{a: 1`)
+		HealReply(state, response, func(int) error { return errors.New("full") })
+		if text(response) != `{a: 1` || state.PluginMetrics.ResponseHealing != nil {
+			t.Fatal("a repair grew a reply past the request's memory")
+		}
+	})
+
+	t.Run("responses", func(t *testing.T) {
+		request := `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"json_object"}},` + plugin + `}`
+		state := resolvedResponseValidationState(t, request)
+		response := validUnaryResponsesProviderResponse("resp_1")
+		response.Status = schemas.Ptr(schemas.ResponsesResponseStatusCompleted)
+		response.Output = []schemas.ResponsesMessage{responsesMessageItem("msg_1", responsesText(fenced))}
+		HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
+		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != `{"city":"Paris"}` {
+			t.Fatalf("text = %q", got)
+		}
+		if metrics := state.PluginMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
+			t.Fatalf("metrics = %#v", metrics)
+		}
+		// A reply with a tool call has no final text to repair.
+		response.Output = []schemas.ResponsesMessage{responsesMessageItem("msg_2", responsesText(fenced)), responsesFunctionItem("fc_1", "lookup", `{}`)}
+		HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
+		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != fenced {
+			t.Fatalf("text beside a tool call = %q", got)
+		}
+	})
+}
+
+func TestRequestPluginsAcceptOnlyResponseHealing(t *testing.T) {
+	resolve := func(plugins string) (*catalog.ResolvedRequest, error) {
+		return catalog.ResolveRequest(catalog.RequestInput{
+			Method: "POST", Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"plugins":` + plugins + `}`),
+		})
+	}
+	for plugins, want := range map[string]bool{
+		`[{"id":"response-healing"}]`:                 true,
+		`[{"id":"response-healing","enabled":true}]`:  true,
+		`[{"id":"response-healing","enabled":null}]`:  true,
+		`[{"id":"response-healing","enabled":false}]`: false,
+		`[]`:   false,
+		`null`: false,
+	} {
+		resolution, err := resolve(plugins)
+		if err != nil || resolution.ResponseHealing != want {
+			t.Fatalf("plugins %s: healing = %v, error = %v", plugins, resolution != nil && resolution.ResponseHealing, err)
+		}
+		// The field is the gateway's own, so no provider body carries it.
+		if _, sent := resolution.RawBody()["plugins"]; sent {
+			t.Fatalf("plugins %s stayed in the request body", plugins)
+		}
+	}
+	for plugins, param := range map[string]string{
+		`{"id":"response-healing"}`: "plugins",
+		`"response-healing"`:        "plugins",
+		`["response-healing"]`:      "plugins",
+		`[null]`:                    "plugins[0]",
+		`[{"id":"web"}]`:            "plugins[0].id",
+		`[{}]`:                      "plugins[0].id",
+		`[{"id":7}]`:                "plugins[0].id",
+		`[{"id":"response-healing","enabled":"yes"}]`:           "plugins[0].enabled",
+		`[{"id":"response-healing","max_results":3}]`:           "plugins[0].max_results",
+		`[{"id":"response-healing"},{"id":"response-healing"}]`: "plugins[1].id",
+	} {
+		_, err := resolve(plugins)
+		var apiErr catalog.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != param {
+			t.Fatalf("plugins %s: error = %#v, want 400 for %s", plugins, err, param)
+		}
+	}
+}
