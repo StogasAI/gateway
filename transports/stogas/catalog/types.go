@@ -146,9 +146,12 @@ type Deployment struct {
 	AccountOptions []AccountOption
 	// Locations are the places of the catalog that the deployment belongs to, which say what
 	// lies within each data handling location.
-	Locations        *location.Places
-	ApprovalRequired bool
-	WeightPrecision  string
+	Locations *location.Places
+	// RequiredAccountOptions are the account options that the provider serves the deployment
+	// only to accounts with. A customer's credential pairs with the deployment only when it
+	// holds them all.
+	RequiredAccountOptions []string
+	WeightPrecision        string
 	Serving
 	// snapshot is the catalog state in effect when the request started, so the hold and the
 	// charge use the same facts.
@@ -262,7 +265,6 @@ type compiledAuthor struct {
 // A compiled deployment holds the facts that hold on all its routes, and for each route the
 // facts that combine the route with the model and deployment.
 type compiledDeployment struct {
-	ApprovalRequired    bool     `json:"approvalRequired"`
 	ContextWindowTokens int      `json:"contextWindowTokens"`
 	Hosting             string   `json:"hosting"`
 	MaxInputTokens      int      `json:"maxInputTokens"`
@@ -275,12 +277,15 @@ type compiledDeployment struct {
 	// ReasoningDefault what a request that sets no reasoning gets. Policies read both, and the
 	// gateway sends nothing because of either: the default only tells it whether one of OpenAI's
 	// models reasons (ResolvedRequest.openAIRefusesSampling).
-	PromptCacheMinimumTokens *int                               `json:"promptCacheMinimumTokens"`
-	Reasoning                string                             `json:"reasoning"`
-	ReasoningDefault         *string                            `json:"reasoningDefault"`
-	ReasoningMaxTokens       *ReasoningMaxTokens                `json:"reasoningMaxTokens"`
-	RetirementDate           *string                            `json:"retirementDate"`
-	Routes                   map[string]compiledDeploymentRoute `json:"routes"`
+	PromptCacheMinimumTokens *int                `json:"promptCacheMinimumTokens"`
+	Reasoning                string              `json:"reasoning"`
+	ReasoningDefault         *string             `json:"reasoningDefault"`
+	ReasoningMaxTokens       *ReasoningMaxTokens `json:"reasoningMaxTokens"`
+	RetirementDate           *string             `json:"retirementDate"`
+	// RequiredAccountOptions are the IDs of the provider's account options that an account must
+	// hold before the provider serves it the deployment.
+	RequiredAccountOptions []string                           `json:"requiredAccountOptions"`
+	Routes                 map[string]compiledDeploymentRoute `json:"routes"`
 	Serving
 	Upstream        compiledUpstream `json:"upstream"`
 	WeightPrecision string           `json:"weightPrecision"`

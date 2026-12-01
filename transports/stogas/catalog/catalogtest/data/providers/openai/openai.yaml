@@ -17,6 +17,9 @@ providers:
       routes: [openai-chat-completions, openai-responses]
       dataHandling:
         trainingUse: true
+    - id: daybreak-cyber-access
+      name: Daybreak cyber access
+      routes: [openai-responses]
   dataHandling:
     processingLocation: world
     storageLocation: unknown

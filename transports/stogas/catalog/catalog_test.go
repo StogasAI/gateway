@@ -1069,6 +1069,8 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		policy      string
 		deployment  string
 		code        string
+		// held lists the account options that the credentials hold.
+		held []string
 	}{
 		// gpt-5.5 is OpenAI's alias of its snapshot, and the group needs group:.
 		{body: `{"model":"gpt-5.5","input":"hello"}`, credentials: openAI, deployment: "openai-gpt-5.5-2026-04-23"},
@@ -1077,8 +1079,10 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		{body: `{"model":"group:gpt-6","input":"hello","service_tier":"flex"}`, credentials: openAI, deployment: "openai-gpt-6.1-sol-flex"},
 		{body: `{"model":"provider:anthropic group:gpt-6","input":"hello"}`, code: ErrModelUnavailable.Code},
 		{body: `{"model":"gpt-6","input":"hello"}`, credentials: openAI, code: "invalid_request"},
-		// Every Claude Mythos deployment needs approval, which only an exact selector requests.
-		{body: `{"model":"group:claude-mythos","input":"hello"}`, code: ErrModelUnavailable.Code},
+		// Every Claude Mythos deployment requires an account option, so the group serves only the
+		// credentials that hold it.
+		{body: `{"model":"group:claude-mythos","input":"hello"}`, credentials: anthropic, code: ErrByokAccountOption.Code},
+		{body: `{"model":"group:claude-mythos","input":"hello"}`, credentials: anthropic, held: []string{"claude-mythos-access"}, deployment: "anthropic-claude-mythos-5-1"},
 		// Without a sort, the models of a group tie.
 		{body: `{"model":"group:gpt-5.6","input":"hello"}`, credentials: openAI, policy: `{}`, code: ErrModelAmbiguous.Code},
 		// GPT-5.6 Luna, Sol and Terra share a release date, so price decides for the group, while
@@ -1121,6 +1125,13 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 			Method:               "POST",
 			Path:                 "/v1/responses",
 			Policy:               config,
+			CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+				held := make([]HeldOption, len(test.held))
+				for index, id := range test.held {
+					held[index] = HeldOption{ID: id, Declared: true}
+				}
+				return held
+			},
 		})
 		if test.code != "" {
 			if err == nil || PublicError(err).Code != test.code {
@@ -1141,12 +1152,13 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 	for _, model := range models.Data {
 		listed[model.ID] = true
 	}
-	// Every group with a deployment that needs no approval is listed as group:<id>, even one whose
-	// newest models share a release date: policies choose. An alias that shares a group's ID is
-	// listed as itself as well.
+	// Every group with an available deployment is listed as group:<id>, even one whose newest
+	// models share a release date, since policies choose, and one whose deployments all require an
+	// account option, since a credential can hold it. An alias that shares a group's ID is listed
+	// as itself as well.
 	for selector, want := range map[string]bool{
 		"gpt-5.5": true, "group:gpt-5.5": true, "group:gpt-6": true, "gpt-6": false, "gpt-5.6": true,
-		"group:gpt-5.6": true, "group:claude-mythos": false, "claude-4.5-haiku": true,
+		"group:gpt-5.6": true, "group:claude-mythos": true, "claude-4.5-haiku": true,
 	} {
 		if listed[selector] != want {
 			t.Fatalf("/v1/models lists %s: %t, want %t", selector, listed[selector], want)

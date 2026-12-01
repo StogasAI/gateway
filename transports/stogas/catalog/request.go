@@ -32,9 +32,11 @@ var (
 	ErrCatalogUnavailable = APIError{Code: "catalog_unavailable", StatusCode: http.StatusInternalServerError, Type: ErrorTypeInternal, Message: "Catalog unavailable"}
 	ErrInvalidJSON        = APIError{Code: "invalid_json", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid JSON body"}
 	// The ambiguity errors fill in the tied IDs.
-	ErrModelAmbiguous           = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Models %s tie in the routing order. Name one model, or add a routing.sort criterion that orders them."}
-	ErrDeploymentAmbiguous      = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Deployments %s tie in the routing order. Add a routing.sort criterion that orders them, such as {\"by\": \"random()\"}."}
-	ErrByokTargetUnavailable    = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings and Azure deployments."}
+	ErrModelAmbiguous        = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Models %s tie in the routing order. Name one model, or add a routing.sort criterion that orders them."}
+	ErrDeploymentAmbiguous   = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Deployments %s tie in the routing order. Add a routing.sort criterion that orders them, such as {\"by\": \"random()\"}."}
+	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings and Azure deployments."}
+	// ErrByokAccountOption fills in the provider's names of the options.
+	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a BYOK credential whose provider account holds %s. Turn the option on in the credential's account options."}
 	ErrModelUnavailable         = APIError{Code: "model_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No deployment is available for this request. Check the model, provider credentials and routing policies."}
 	ErrProviderUnavailable      = APIError{Code: "provider_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Provider is not available"}
 	ErrScheduleDenied           = APIError{Code: "schedule_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed at this time"}
@@ -188,8 +190,10 @@ type RequestInput struct {
 	// customer's own reads provider file IDs, so a request that sends one skips the other pairs.
 	// Nil counts every credential as a customer's stored one.
 	CredentialKind func(schemas.ModelProvider, int) string
-	// CredentialOptions gives the account options that a credential holds. Nil means none.
-	CredentialOptions    func(schemas.ModelProvider, int) []HeldOption
+	// CredentialOptions gives the account options that a credential holds for requests to a
+	// deployment. Nil means that no credential holds an option that changes a fact, and leaves
+	// the options that a deployment requires to the caller.
+	CredentialOptions    func(schemas.ModelProvider, int, Deployment) []HeldOption
 	CompileRequestPolicy func([]byte) (*policy.Request, error)
 	// CheckCandidate prepares local credential prerequisites after metadata
 	// routing. An explicit fallback allowance permits another candidate only for

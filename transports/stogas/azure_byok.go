@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,6 +74,28 @@ func CredentialDeploymentFilter(snapshot *billing.KeyConfigSnapshot, now time.Ti
 			}
 		}
 		return false
+	}
+}
+
+// CredentialAccountOptions gives the account options that each assigned credential holds for
+// requests to a deployment: those that its owner declares or its provider reported, and for an
+// Azure credential every option that the deployment requires. An Azure account creates each
+// deployment itself, and Azure lets it create one of a model that needs approval only once the
+// account has that approval, so a deployment in the account shows that it holds the option.
+// Routing asks only about the deployments that the account holds (CredentialDeploymentFilter).
+func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) []billing.HeldOption {
+	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) []billing.HeldOption {
+		held := snapshot.AccountOptions(string(provider), index)
+		if provider != schemas.Azure || len(deployment.RequiredAccountOptions) == 0 || !snapshot.UsesBYOK(string(provider), index) {
+			return held
+		}
+		held = slices.DeleteFunc(slices.Clone(held), func(option billing.HeldOption) bool {
+			return slices.Contains(deployment.RequiredAccountOptions, option.ID)
+		})
+		for _, id := range deployment.RequiredAccountOptions {
+			held = append(held, billing.HeldOption{ID: id})
+		}
+		return held
 	}
 }
 

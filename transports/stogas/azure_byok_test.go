@@ -132,6 +132,63 @@ func TestAzureCredentialEligibilityRetainsMultipleTargetsAndRequestVariants(t *t
 	}
 }
 
+// Azure lets an account deploy Claude Mythos only once Anthropic approved it, so an Azure
+// credential serves the deployment that its account holds without stating the option that the
+// deployment requires, also for a group. A credential of another provider must hold the option.
+func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
+	binding := azureTestBinding()
+	binding.DeploymentName, binding.Endpoint = "customer-mythos", "https://example.services.ai.azure.com"
+	binding.Hosting, binding.ModelFormat, binding.ModelName, binding.ModelVersion = "anthropic", "Anthropic", "claude-mythos-5", "1"
+	binding.ProcessingLocation, binding.StorageLocation = "unknown", "US"
+	credential := func(held ...billing.HeldOption) []billing.CredentialSelection {
+		return []billing.CredentialSelection{{Mode: "stored", ID: "credential", Credential: &billing.CachedCredential{
+			ID: "credential", EncryptedSecret: "sealed", AccountOptions: held, Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}},
+		}}}
+	}
+	for _, test := range []struct {
+		name, model string
+		credentials map[string][]billing.CredentialSelection
+		deployment  string
+		code        string
+	}{
+		{name: "Azure's own deployment", model: "provider:azure claude-mythos-5", credentials: map[string][]billing.CredentialSelection{"azure": credential()},
+			deployment: "azure-claude-mythos-5-anthropic-hosted"},
+		{name: "Azure's own deployment in a group", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"azure": credential()},
+			deployment: "azure-claude-mythos-5-anthropic-hosted"},
+		{name: "another provider without the option", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"anthropic": credential()},
+			code: catalog.ErrByokAccountOption.Code},
+		{name: "another provider with the option", model: "anthropic-claude-mythos-5",
+			credentials: map[string][]billing.CredentialSelection{"anthropic": credential(billing.HeldOption{ID: "claude-mythos-access", Declared: true})},
+			deployment:  "anthropic-claude-mythos-5"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			snapshot := &billing.KeyConfigSnapshot{Credentials: test.credentials}
+			available := map[string][]int{}
+			for provider := range test.credentials {
+				available[provider] = []int{0}
+			}
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+				Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/messages",
+				AvailableCredentials: available,
+				DeploymentEligible:   CredentialDeploymentFilter(snapshot, time.Now()),
+				CredentialOptions:    CredentialAccountOptions(snapshot),
+			})
+			if test.code != "" {
+				if err == nil || catalog.PublicError(err).Code != test.code {
+					t.Fatalf("error %v, want %s", err, test.code)
+				}
+				if message := catalog.PublicError(err).Message; !strings.Contains(message, "holds Claude Mythos access.") {
+					t.Fatalf("the refusal does not name the option: %s", message)
+				}
+				return
+			}
+			if err != nil || resolution.Deployment.ID != test.deployment {
+				t.Fatalf("deployment %v, %v, want %s", resolution, err, test.deployment)
+			}
+		})
+	}
+}
+
 // An Azure pair names the deployment that the cached credential selects and takes back the
 // encrypted reasoning of its resource, until its hold chooses another deployment, which the body
 // then names and which binds what the pair returns.

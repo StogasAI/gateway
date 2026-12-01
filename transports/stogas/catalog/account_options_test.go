@@ -81,7 +81,7 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
-			CredentialOptions: func(_ schemas.ModelProvider, index int) []HeldOption { return held[index] }},
+			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption { return held[index] }},
 			RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
 		if simulation.Err != nil {
 			t.Fatal(simulation.Err)
@@ -114,7 +114,7 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
-		CredentialOptions: func(_ schemas.ModelProvider, index int) []HeldOption { return held[index] }},
+		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption { return held[index] }},
 		RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
@@ -139,11 +139,14 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	unknownTraining := record("zero-data-retention")
 	unknownTraining.DataHandling.TrainingUse = nil
 	for _, test := range []struct {
-		name   string
-		record compiledDeploymentRoute
-		valid  bool
+		name     string
+		record   compiledDeploymentRoute
+		required []string
+		valid    bool
 	}{
 		{name: "both options", record: record("zero-data-retention", "business-associate-agreement"), valid: true},
+		{name: "a required option that reaches the record", record: record("zero-data-retention"), required: []string{"zero-data-retention"}, valid: true},
+		{name: "a required option that does not reach the record", record: record("zero-data-retention"), required: []string{"business-associate-agreement"}},
 		{name: "no option", record: record(), valid: true},
 		{name: "another provider's option", record: record("modified-abuse-monitoring")},
 		{name: "out of the provider's order", record: record("business-associate-agreement", "zero-data-retention")},
@@ -151,7 +154,7 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 		{name: "zero data retention with unknown training use", record: unknownTraining},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateReachingOptions("record", test.record, provider)
+			err := validateReachingOptions("record", test.required, test.record, provider)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
 			}
@@ -186,7 +189,9 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 	}
 	input := func(config *policy.Config) RequestInput {
 		return RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}, "anthropic": {0, 1}},
-			CredentialOptions: func(provider schemas.ModelProvider, index int) []HeldOption { return held[string(provider)][index] }}
+			CredentialOptions: func(provider schemas.ModelProvider, index int, _ Deployment) []HeldOption {
+				return held[string(provider)][index]
+			}}
 	}
 	for _, test := range []struct {
 		name, filter, model string

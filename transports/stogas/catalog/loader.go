@@ -1124,7 +1124,7 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		if err := validateDeploymentDataHandling(owner, route.DataHandling); err != nil {
 			return err
 		}
-		if err := validateReachingOptions(owner, route, graph.Providers[providerID]); err != nil {
+		if err := validateReachingOptions(owner, deployment.RequiredAccountOptions, route, graph.Providers[providerID]); err != nil {
 			return err
 		}
 		if err := validateDeploymentPricing(owner, providerID, deployment.ModelID, route); err != nil {

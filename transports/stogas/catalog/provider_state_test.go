@@ -84,7 +84,7 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
 				Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials, CredentialKind: kind,
-				CredentialOptions: func(_ schemas.ModelProvider, index int) []HeldOption {
+				CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption {
 					if tc.zeroRetention && index == 0 {
 						return []HeldOption{{ID: "zero-data-retention"}}
 					}

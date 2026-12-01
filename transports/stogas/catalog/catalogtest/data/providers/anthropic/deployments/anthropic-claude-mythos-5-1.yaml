@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: claude-mythos-5-1
     inferenceGeo: global
-  approvalRequired: true
+  requiredAccountOptions: [claude-mythos-access]
   overrides:
     dataHandling:
       storageLocation: unknown

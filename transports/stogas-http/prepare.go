@@ -136,9 +136,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return keyConfig.CredentialKind(string(provider), index)
 		},
-		CredentialOptions: func(provider schemas.ModelProvider, index int) []billing.HeldOption {
-			return keyConfig.AccountOptions(string(provider), index)
-		},
+		CredentialOptions:   stogas.CredentialAccountOptions(keyConfig),
 		LoadRedactionPolicy: keyConfig.RedactionPolicy,
 		ReserveBody: func(bytes int) error {
 			if !lease.resize(max(bodyCapacity, bytes)) {

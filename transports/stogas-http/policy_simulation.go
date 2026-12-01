@@ -61,6 +61,9 @@ type simulationRemoval struct {
 	Code       string                `json:"code,omitempty"`
 	Labels     []string              `json:"labels,omitempty"`
 	Tools      []string              `json:"tools,omitempty"`
+	// AccountOptions are the IDs of the account options that the deployment requires and the
+	// credential does not hold.
+	AccountOptions []string `json:"accountOptions,omitempty"`
 }
 
 type simulationCredential struct {
@@ -296,9 +299,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return config.CredentialKind(string(provider), index)
 		},
-		CredentialOptions: func(provider schemas.ModelProvider, index int) []billing.HeldOption {
-			return config.AccountOptions(string(provider), index)
-		},
+		CredentialOptions: stogas.CredentialAccountOptions(config),
 		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
 			selected, err := config.SimulatedPolicyForCredential(string(provider), index, now)
 			if err != nil {
@@ -327,7 +328,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		}
 		entry := simulationRemoval{Reason: removed.Reason, Provider: removed.Provider, Deployment: removed.Deployment, Model: removed.Model,
 			Credential: removed.Credential, Expression: removed.Expression, Unknown: removed.Unknown, Code: removed.Code, Labels: removed.Labels,
-			Tools: removed.Tools}
+			Tools: removed.Tools, AccountOptions: removed.Options}
 		var hidden bool
 		if entry.Origin, hidden = originFor(removed.Origin, versions, input.Policy); hidden {
 			entry.Expression = ""

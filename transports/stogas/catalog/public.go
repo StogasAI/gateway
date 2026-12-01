@@ -56,9 +56,6 @@ func PublicModelsPayload() (PublicModelsResponse, bool) {
 		}
 		modelIDsBySelector[deploymentID] = deployment.ModelID
 		available[deployment.ModelID] = true
-		if deployment.ApprovalRequired {
-			continue
-		}
 		released := snap.graph.Models[deployment.ModelID].ReleaseDate
 		for _, groupID := range snap.graph.Models[deployment.ModelID].GroupIDs {
 			selector := groupSelector(groupID)

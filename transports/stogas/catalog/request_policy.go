@@ -3,9 +3,11 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -169,6 +171,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	// request names the policies whose routing lists or filters removed a pair,
 	// and the simulator names each cause.
 	targetRemoved, targetPassed := false, false
+	// A deployment that its provider serves only to approved accounts leaves the credentials whose
+	// accounts do not hold the options that it requires. missingOptions names those options for
+	// a request that no credential is left for.
+	var missingOptions []string
 	var routedOut []routingOrigin
 	// A pair whose policy skips missing encryption keys leaves before it
 	// takes a place among the deployment's pairs. Its candidate stays pending
@@ -238,6 +244,17 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialTarget})
 				continue
 			}
+			var options []HeldOption
+			if input.CredentialOptions != nil {
+				options = selection.deployment.AppliedOptions(input.CredentialOptions(selection.provider, index, selection.deployment))
+			}
+			if ids, names := selection.deployment.missingOptions(options); len(ids) > 0 && input.CredentialOptions != nil {
+				if missing := strings.Join(names, " and "); !slices.Contains(missingOptions, missing) {
+					missingOptions = append(missingOptions, missing)
+				}
+				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedAccountOption, Options: ids})
+				continue
+			}
 			targetPassed = true
 			if fileID != nil && !byok {
 				fileIDManaged = true
@@ -259,10 +276,6 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 				continue
 			}
 			original := value.Config
-			var options []HeldOption
-			if input.CredentialOptions != nil {
-				options = selection.deployment.AppliedOptions(input.CredentialOptions(selection.provider, index))
-			}
 			withCredential := template
 			withCredential.credentialKind, withCredential.accountOptions = kind, options
 			group := pairGroup{original, credentialFacts{kind, optionsKey(options)}}
@@ -424,6 +437,11 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		}
 	}
 	variants.attachments = nil
+	if len(candidates.filtered) == 0 && len(missingOptions) > 0 && !targetPassed {
+		refusal := ErrByokAccountOption
+		refusal.Message = fmt.Sprintf(refusal.Message, strings.Join(missingOptions, " or "))
+		return nil, refusal
+	}
 	if len(candidates.filtered) == 0 && targetRemoved && !targetPassed {
 		if err := variants.ruledOutError(input, route); err != nil {
 			return nil, err

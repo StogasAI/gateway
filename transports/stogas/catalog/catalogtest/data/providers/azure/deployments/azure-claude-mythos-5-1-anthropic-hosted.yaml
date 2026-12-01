@@ -8,7 +8,7 @@ deployments:
     # Azure hides gated models from unapproved subscriptions; every visible Anthropic-hosted Claude uses version 1.
     modelVersion: '1'
     deploymentType: global_standard
-  approvalRequired: true
+  requiredAccountOptions: [claude-mythos-access]
   overrides:
     # Foundry offers no max effort for Claude Fable and Mythos; its xhigh gives the same result.
     # Reviewed 2026-10-14: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/claude-models

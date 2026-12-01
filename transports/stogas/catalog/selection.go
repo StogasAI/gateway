@@ -60,12 +60,6 @@ func (sel modelSelection) names() bool {
 	return sel.model != "" || sel.group != "" || sel.deployment != ""
 }
 
-// approved says whether the selection reaches deployments that need the provider's approval:
-// only one that names their model or the deployment itself does.
-func (sel modelSelection) approved() bool {
-	return sel.model != "" || sel.deployment != ""
-}
-
 // normalizedID is the form in which the model field matches a catalog ID.
 func normalizedID(id string) string {
 	return strings.Map(func(r rune) rune {
@@ -361,13 +355,11 @@ func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
 
 // routingSelections returns the deployments that a selection reaches on an interface at a
 // variant. A named deployment keeps its own tier and reasoning mode unless the request sets one;
-// other selections use the Standard tier, or the request's. Deployments that need approval join
-// only when the selection names their model or the deployment. A deployment joins on one route
+// other selections use the Standard tier, or the request's. A deployment joins on one route
 // (servedElsewhere). throughResponses, which may be nil, reports a Chat Completions request that
 // deployments with both interfaces serve through Responses (chatThroughResponses).
 //
-// A trace names providers without a credential or the interface, deployments that need approval,
-// and, for a selection that names a model, group or deployment, providers that serve it only at
+// A trace names providers without a credential or the interface and, for a selection that names a model, group or deployment, providers that serve it only at
 // another tier or reasoning mode. A selection without a name leaves out providers without the
 // interface, since every provider would show.
 func (s *snapshot) routingSelections(route Route, sel modelSelection, want variant, throughResponses func() bool, availableCredentials map[string][]int, trace *routingTrace, now time.Time) []routingSelection {
@@ -409,14 +401,6 @@ func (s *snapshot) routingSelections(route Route, sel modelSelection, want varia
 			if !supported || !credentialed {
 				skipped.add(provider, supported)
 				break
-			}
-			if compiled.ApprovalRequired && !sel.approved() {
-				if trace != nil {
-					if deployment, ok := s.deploymentFromCompiledAt(id, routeNode, now); ok {
-						trace.removeSelection(routingSelection{deployment: deployment, provider: provider}, RemovedApproval, nil)
-					}
-				}
-				continue
 			}
 			if deployment, ok := s.deploymentFromCompiledAt(id, routeNode, now); ok {
 				selections = append(selections, routingSelection{deployment: deployment, provider: provider})

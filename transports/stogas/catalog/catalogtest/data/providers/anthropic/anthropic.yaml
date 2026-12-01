@@ -7,6 +7,12 @@ providers:
       name: Business associate agreement
       routes: [anthropic-messages]
       grants: [hipaa]
+    - id: claude-mythos-access
+      name: Claude Mythos access
+      routes: [anthropic-messages]
+    - id: claude-opus-5-fast-access
+      name: Claude Opus 5 Fast access
+      routes: [anthropic-messages]
   dataHandling:
     processingLocation: world
     storageLocation: none

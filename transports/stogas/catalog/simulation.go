@@ -19,8 +19,6 @@ const (
 	RemovedReasoningMode = "reasoning_mode"
 	// The provider does not run the model at the requested service tier.
 	RemovedServiceTier = "service_tier"
-	// The deployment needs a request that names it exactly.
-	RemovedApproval = "approval"
 	// An allow or deny list of routing excludes the deployment's author, model,
 	// deployment, route or provider.
 	RemovedLists = "lists"
@@ -29,6 +27,9 @@ const (
 	RemovedCredentialKind = "credential_kind"
 	// The credential's provider account has no matching deployment.
 	RemovedCredentialTarget = "credential_target"
+	// The credential does not hold an account option that the deployment requires. Options
+	// names the missing ones.
+	RemovedAccountOption = "account_option"
 	// The credential cannot serve requests; Code says why.
 	RemovedCredential = "credential"
 	// A rule's condition reads a fact the deployment does not state.
@@ -64,6 +65,7 @@ type RemovedCandidate struct {
 	Code       string
 	Labels     []string
 	Tools      []string
+	Options    []string
 }
 
 // SimulatedPair is one deployment and credential in routing order.

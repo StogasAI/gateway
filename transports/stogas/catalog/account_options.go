@@ -67,6 +67,22 @@ func (d Deployment) AppliedOptions(held []HeldOption) []HeldOption {
 	return kept
 }
 
+// missingOptions names, as the provider does, the options that the deployment requires and that
+// applied lacks. A credential serves the deployment only when none is missing.
+func (d Deployment) missingOptions(applied []HeldOption) (ids, names []string) {
+	for _, id := range d.RequiredAccountOptions {
+		if slices.ContainsFunc(applied, func(held HeldOption) bool { return held.ID == id }) {
+			continue
+		}
+		name := id
+		if i := slices.IndexFunc(d.AccountOptions, func(option AccountOption) bool { return option.ID == id }); i >= 0 {
+			name = d.AccountOptions[i].Name
+		}
+		ids, names = append(ids, id), append(names, name)
+	}
+	return ids, names
+}
+
 // optionsKey names a set of applied options, so that pairs with equal options share a candidate.
 func optionsKey(applied []HeldOption) string {
 	var key strings.Builder
@@ -127,12 +143,20 @@ func (p compiledProvider) optionsNamed(ids []string) []AccountOption {
 }
 
 // validateReachingOptions checks the account options that a deployment's route record lists: each
-// is an option of the provider, once, in the provider's order, and with any one of them the record
-// keeps the facts that every record must. The catalog's build decides which options reach a record.
-func validateReachingOptions(owner string, record compiledDeploymentRoute, provider compiledProvider) error {
+// is an option of the provider, once, in the provider's order, each option that the deployment
+// requires is among them, and with any one of them the record keeps the facts that every record
+// must. The catalog's build decides which options reach a record.
+func validateReachingOptions(owner string, required []string, record compiledDeploymentRoute, provider compiledProvider) error {
 	options := provider.optionsNamed(record.AccountOptions)
 	if !slices.EqualFunc(options, record.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
 		return fmt.Errorf("%s lists account options that are not its provider's, in its provider's order", owner)
+	}
+	// A credential can hold only an option that reaches the record, so a required one that does
+	// not would leave the deployment without any credential.
+	for _, id := range required {
+		if !slices.Contains(record.AccountOptions, id) {
+			return fmt.Errorf("%s requires account option %s, which does not reach it", owner, id)
+		}
 	}
 	for _, option := range options {
 		handling := record.DataHandling

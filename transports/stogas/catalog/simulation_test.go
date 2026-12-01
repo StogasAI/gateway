@@ -57,6 +57,9 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		client string
 		// managed lists Stogas's own credentials by provider. The others are the customer's.
 		managed map[string][]int
+		// held lists the account options that every credential holds. Nil leaves the options
+		// that a deployment requires unchecked.
+		held []string
 	}{
 		{name: "every pair beyond the fallbacks", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}}, pairs: 6, tried: 3},
 		{name: "another interface", route: RouteResponses, model: "openai-gpt-5-search-api-2025-10-14", credentials: map[string][]int{"openai": {0}},
@@ -85,9 +88,19 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			removed: []string{"no_credential openai"}, pairs: 4, tried: 3},
 		{name: "any model in a reasoning mode", route: RouteResponses, mode: "pro", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			removed: []string{"no_credential azure"}, code: "model_ambiguous"},
-		{name: "approval and ambiguity", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
-			removed: []string{"approval openai/openai-gpt-5.6-cyber", "no_credential azure"}, code: "model_ambiguous",
-			ambiguous: []string{"gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"}},
+		// A group holds a deployment that requires an account option for the credentials that hold it.
+		{name: "a group without a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
+			held: []string{"zero-data-retention"}, removed: []string{"account_option openai/openai-gpt-5.6-cyber#0 daybreak-cyber-access", "no_credential azure"},
+			code: "model_ambiguous", ambiguous: []string{"gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"}},
+		{name: "a group with a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
+			held: []string{"daybreak-cyber-access"}, removed: []string{"no_credential azure"},
+			code: "model_ambiguous", ambiguous: []string{"gpt-5.6-cyber", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"}},
+		{name: "an exact deployment without its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0, 1}},
+			held: []string{}, removed: []string{
+				"account_option openai/openai-gpt-5.6-cyber#0 daybreak-cyber-access", "account_option openai/openai-gpt-5.6-cyber#1 daybreak-cyber-access",
+			}, code: "byok_target_unavailable"},
+		{name: "an exact deployment with its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
+			held: []string{"daybreak-cyber-access"}, pairs: 1, tried: 1},
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
 			removed: []string{"no_credential openai"}, code: "deployment_ambiguous",
 			ambiguous: []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-apac", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-gpt-5.6-sol-us"}},
@@ -171,7 +184,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"filter openai/openai-gpt-5.6-sol#1 @0 provider.id == 'azure'",
 			}, code: "model_unavailable"},
 		{name: "any model", credentials: map[string][]int{"openai": {0}}, base: unsorted,
-			removed: []string{"approval openai/openai-gpt-5.6-cyber", "no_credential anthropic", "no_credential aws", "no_credential azure", "no_credential chutes", "no_credential google-cloud"}, code: "model_ambiguous"},
+			removed: []string{"no_credential anthropic", "no_credential aws", "no_credential azure", "no_credential chutes", "no_credential google-cloud"}, code: "model_ambiguous"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			route := RouteChat
@@ -191,6 +204,15 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 						return CredentialManaged
 					}
 					return CredentialStored
+				}
+			}
+			if test.held != nil {
+				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []HeldOption {
+					held := make([]HeldOption, len(test.held))
+					for index, id := range test.held {
+						held[index] = HeldOption{ID: id, Declared: true}
+					}
+					return held
 				}
 			}
 			if test.eligible != nil {
@@ -380,7 +402,7 @@ func describeRemovals(removed []RemovedCandidate) []string {
 		if entry.Origin != nil {
 			text += fmt.Sprintf(" @%d%s", entry.Origin.Source, entry.Origin.Rule)
 		}
-		for _, detail := range []string{entry.Expression, map[bool]string{true: "unknown"}[entry.Unknown], entry.Code} {
+		for _, detail := range []string{entry.Expression, map[bool]string{true: "unknown"}[entry.Unknown], entry.Code, strings.Join(entry.Options, ",")} {
 			if detail != "" {
 				text += " " + detail
 			}
