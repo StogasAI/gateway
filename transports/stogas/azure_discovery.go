@@ -22,6 +22,11 @@ import (
 // gateway can open, when a request finds its discovery due, and a stored one's when Control checks
 // it. Both read Azure Resource Manager alike, so the dashboard shows both kinds alike.
 const (
+	armHost                  = "management.azure.com"
+	armAPIVersion            = "2025-06-01"
+	armScope                 = "https://management.azure.com/.default"
+	armMaxPages              = 100
+	armMaxResponseBytes      = 16 << 20
 	armInstantAPIVersion     = "2026-01-15-preview"
 	armLocationsAPIVersion   = "2022-12-01"
 	armPermissionsAPIVersion = "2022-04-01"
@@ -47,7 +52,10 @@ const (
 )
 
 var (
-	azureAccountProblems = map[string]string{
+	azureDeploymentNamePart = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,255}$`)
+	// Control's account ID schema, so a hold can name only an account that discovery accepted.
+	azureAccountIDPattern = regexp.MustCompile(`^/subscriptions/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/resourcegroups/[-\w.()\p{L}\p{N}]{0,89}[-\w()\p{L}\p{N}]/providers/microsoft\.cognitiveservices/accounts/[a-z0-9][a-z0-9-]{1,63}$`)
+	azureAccountProblems  = map[string]string{
 		"endpoint":  "Azure lists no endpoint on this account’s custom subdomain, so requests cannot sign in.",
 		"network":   "This account admits only selected networks or private endpoints. Allow access from all networks to use it.",
 		"subdomain": "This account has no custom subdomain, which Entra sign-in needs. Add one to use the account.",
@@ -1175,4 +1183,56 @@ func azureActionCovers(pattern, action string) bool {
 		return strings.HasPrefix(action, prefix)
 	}
 	return pattern == action
+}
+
+// armRefused reports a Resource Manager status that refuses the application the account, which
+// trying again does not fix.
+func armRefused(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusNotFound
+}
+
+// armNextLink accepts a continuation only on Azure Resource Manager over HTTPS.
+func armNextLink(link string) (string, error) {
+	next, err := url.Parse(link)
+	if err != nil || next.Scheme != "https" || next.Hostname() != armHost ||
+		(next.Port() != "" && next.Port() != "443") || next.User != nil || next.Fragment != "" {
+		return "", errors.New("invalid continuation URL")
+	}
+	next.Host = armHost
+	return next.String(), nil
+}
+
+// armDeploymentFactOf reads a listed deployment as discoveries report it, from its decoded objects,
+// each nil when the deployment has no such object: its model, SKU and provisioning state, each
+// trimmed, or "" where the deployment has no such string.
+func armDeploymentFactOf(id string, properties, model, sku map[string]json.RawMessage) billing.AzureDeployment {
+	return billing.AzureDeployment{
+		ID:           id,
+		ModelFormat:  jsonText(model["format"]),
+		ModelName:    jsonText(model["name"]),
+		ModelVersion: jsonText(model["version"]),
+		SkuName:      jsonText(sku["name"]),
+		State:        jsonText(properties["provisioningState"]),
+	}
+}
+
+// jsonText reads a string, trimmed, or "" when value is not one.
+func jsonText(value json.RawMessage) string {
+	var text string
+	if json.Unmarshal(value, &text) != nil {
+		return ""
+	}
+	return trimJS(text)
+}
+
+// trimJS trims what JavaScript's String.prototype.trim does, as the dashboard's schemas trim the
+// values that discovery reports.
+func trimJS(value string) string {
+	return strings.TrimFunc(value, func(r rune) bool {
+		switch r {
+		case '\t', '\n', '\v', '\f', '\r', ' ', 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+			return true
+		}
+		return r >= 0x2000 && r <= 0x200a
+	})
 }

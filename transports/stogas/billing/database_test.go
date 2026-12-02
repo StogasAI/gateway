@@ -559,7 +559,7 @@ func scriptedService(t *testing.T, connections int, answer func(fakeStatement) (
 
 var fakeTypes = map[string]uint32{"text": 25, "uuid": 2950, "uuid[]": 2951, "numeric": 1700, "timestamptz": 1184, "jsonb": 3802, "bigint": 20, "int8": 20, "bool": 16}
 
-var fakeColumnTypes = map[string]string{"ordinal": "int8", "hold_id": "uuid", "created_at": "timestamptz", "expires_at": "timestamptz", "config_current": "bool", "wait_ms": "int8"}
+var fakeColumnTypes = map[string]string{"ordinal": "int8", "hold_id": "uuid", "created_at": "timestamptz", "expires_at": "timestamptz", "config_current": "bool", "wait_ms": "int8", "check_due": "bool"}
 
 func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse)) {
 	defer conn.Close()
@@ -650,7 +650,7 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 						values[column] = fakeInt8(int64(index+1), format)
 					case name == "result":
 						values[column] = []byte(row.result)
-					case name == "config_current":
+					case name == "config_current" || name == "check_due":
 						values[column] = []byte("f")
 						if format == 1 {
 							values[column] = []byte{0}

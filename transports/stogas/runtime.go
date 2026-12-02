@@ -31,10 +31,10 @@ type Runtime struct {
 	chutesE2EE   *chutese2ee.Transport
 	azureTokens  *azureauth.Cache
 	awsRoles     *awsauth.Cache
-	azureChecks  *AzureChecks
 	googleTokens *googleauth.Cache
 	byokChecks   *byokChecker
-	// stopChecks stops this gateway's checks of stored credentials and waits for them to end.
+	dueChecks    *dueChecks
+	// stopChecks stops the checks that requests started and waits for them to end.
 	stopChecks func()
 	cancel     context.CancelFunc
 }
@@ -101,23 +101,19 @@ func NewRuntime(ctx context.Context, config Config, nodeID string) (*Runtime, er
 	byokChecks.azure = azureTokens
 	byokChecks.roles = awsRoles
 	checksCtx, stopChecks := context.WithCancel(runtimeCtx)
-	checksDone := make(chan struct{})
-	go func() {
-		defer close(checksDone)
-		runStoredChecks(checksCtx, billingService, byokChecks)
-	}()
+	dueChecks := newDueChecks(checksCtx, billingService, byokChecks)
 	return &Runtime{
 		client:       client,
 		billing:      billingService,
 		chutesE2EE:   chutesTransport,
 		azureTokens:  azureTokens,
-		azureChecks:  NewAzureChecks(runtimeCtx, billingService, azureTokens),
 		googleTokens: googleTokens,
 		awsRoles:     awsRoles,
 		byokChecks:   byokChecks,
+		dueChecks:    dueChecks,
 		stopChecks: func() {
 			stopChecks()
-			<-checksDone
+			dueChecks.wait()
 		},
 		cancel: cancel,
 	}, nil
@@ -127,7 +123,7 @@ func (r *Runtime) ApplyUpstreamCredentials(ctx *schemas.BifrostContext, state *S
 	if r == nil {
 		return billing.ErrGatewayUnavailable
 	}
-	return applyUpstreamCredentials(ctx, state, r.azureTokens, cloudSignIns{google: r.googleTokens, roles: r.awsRoles}, r.azureChecks)
+	return applyUpstreamCredentials(ctx, state, r.azureTokens, cloudSignIns{google: r.googleTokens, roles: r.awsRoles}, r.dueChecks)
 }
 
 func (r *Runtime) AzureAuthDiagnostics() azureauth.Diagnostics {

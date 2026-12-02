@@ -15,7 +15,9 @@ import (
 // A member checks a customer-encrypted credential through a gateway, the only place that can open
 // it, with the key that the member sends. Control signs a short check grant for one credential
 // after it finds that the member manages it, and the database finds those rights again when the
-// gateway reads the credential and when it records the result.
+// gateway reads the credential and when it records the result. Control checks a stored credential
+// through a gateway with its own grant (stored_byok.go), and a request runs its credential's due
+// check with the secret that it opened.
 const (
 	byokCheckGrantPrefix      = "stogas_byok_check_v1."
 	byokCheckGrantAudience    = "stogas-byok-check"
@@ -36,7 +38,8 @@ var (
 )
 
 // ByokCheckGrant names the member, organization and credential that Control allowed to be checked.
-// ActorUserID is empty for a gateway's own check of a stored credential, which names no member.
+// ActorUserID is empty for Control's check of a stored credential and a request's check, which
+// name no member.
 type ByokCheckGrant struct {
 	ActorUserID    string
 	OrganizationID string
@@ -102,8 +105,8 @@ func (s *Service) ParseByokCheckGrant(raw string) (*ByokCheckGrant, error) {
 	return parseByokCheckGrant(raw, s.inferenceTokenPublicKey, time.Now())
 }
 
-// ByokCheckTarget is a credential that a gateway checks, as the database showed it: a
-// customer-encrypted one for a member, or a stored one that the gateway claimed. The result is
+// ByokCheckTarget is a credential that a gateway checks: a customer-encrypted one for a member or
+// a stored one for Control, as the database showed it, or one that a request holds. The result is
 // recorded only if no other check finished after checkedAt. A discovery of an Azure credential's
 // targets reads the account AzureAccountID from StartedAt, the database's time.
 type ByokCheckTarget struct {
@@ -117,8 +120,6 @@ type ByokCheckTarget struct {
 	Registered map[string]string
 	StartedAt  time.Time
 	checkedAt  pgtype.Timestamptz
-	// The due time that the gateway's claim set, null for a member's check.
-	claimedUntil pgtype.Timestamptz
 }
 
 // ByokCheckRecord is a recorded check: when it was recorded and, for an Azure credential, its
@@ -138,8 +139,44 @@ type AzureTargetCounts struct {
 // ByokCheckTarget reads the customer-encrypted credential that grant names, after the database finds
 // again that its member manages it.
 func (s *Service) ByokCheckTarget(ctx context.Context, grant *ByokCheckGrant) (*ByokCheckTarget, error) {
-	if s == nil || s.db == nil || grant == nil || grant.ActorUserID == "" {
+	if grant == nil || grant.ActorUserID == "" {
 		return nil, ErrGatewayUnavailable
+	}
+	target, result, err := s.byokCheckTarget(ctx, *grant)
+	switch {
+	case err != nil:
+		return nil, err
+	case result == "stored":
+		return nil, ErrByokCheckStored
+	case result != "ok":
+		return nil, byokCheckResultError(result)
+	}
+	return target, nil
+}
+
+// StoredByokCheckTarget reads the stored credential that Control's grant names.
+func (s *Service) StoredByokCheckTarget(ctx context.Context, grant *StoredByokGrant) (*ByokCheckTarget, error) {
+	if grant == nil || grant.Scope != StoredByokCheck {
+		return nil, ErrStoredByokGrant
+	}
+	target, result, err := s.byokCheckTarget(ctx, ByokCheckGrant{OrganizationID: grant.OrganizationID, ByokID: grant.ByokID})
+	switch {
+	case err != nil:
+		return nil, err
+	case result == "encrypted":
+		return nil, ErrStoredByokRequest
+	case result != "ok":
+		return nil, byokCheckResultError(result)
+	case target.Provider != grant.Provider:
+		return nil, ErrStoredByokRequest
+	}
+	return target, nil
+}
+
+// byokCheckTarget reads the credential that grant names, with the database's result.
+func (s *Service) byokCheckTarget(ctx context.Context, grant ByokCheckGrant) (*ByokCheckTarget, string, error) {
+	if s == nil || s.db == nil {
+		return nil, "", ErrGatewayUnavailable
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, byokCheckQueryTimeout)
 	defer cancel()
@@ -147,93 +184,59 @@ func (s *Service) ByokCheckTarget(ctx context.Context, grant *ByokCheckGrant) (*
 	var provider, encryptedSecret, encryptionKeyID, azureAccountID pgtype.Text
 	var cloudTarget, keys []byte
 	var startedAt pgtype.Timestamptz
-	checked := &ByokCheckTarget{Grant: *grant}
-	if err := s.db.pool.QueryRow(queryCtx, s.byokCheckTargetQuery, grant.ActorUserID, grant.OrganizationID, grant.ByokID).
+	checked := &ByokCheckTarget{Grant: grant}
+	if err := s.db.pool.QueryRow(queryCtx, s.byokCheckTargetQuery, optionalText(grant.ActorUserID), grant.OrganizationID, grant.ByokID).
 		Scan(&result, &provider, &encryptedSecret, &encryptionKeyID, &cloudTarget, &azureAccountID, &keys, &checked.checkedAt, &startedAt); err != nil {
-		return nil, fmt.Errorf("%w: read credential check: %v", ErrGatewayUnavailable, err)
+		return nil, "", fmt.Errorf("%w: read credential check: %v", ErrGatewayUnavailable, err)
 	}
-	switch result {
-	case "ok":
-	case "not_found":
-		return nil, ErrByokCheckNotFound
-	case "inactive":
-		return nil, ErrByokCheckInactive
-	case "forbidden":
-		return nil, ErrByokCheckForbidden
-	case "stored":
-		return nil, ErrByokCheckStored
-	default:
-		return nil, fmt.Errorf("%w: read credential check: %s", ErrGatewayUnavailable, result)
+	if result != "ok" {
+		return nil, result, nil
 	}
-	if !provider.Valid || !encryptedSecret.Valid || !encryptionKeyID.Valid || !startedAt.Valid ||
+	// A stored credential has no key, and a member's has one.
+	if !provider.Valid || !encryptedSecret.Valid || encryptionKeyID.Valid != (grant.ActorUserID != "") || !startedAt.Valid ||
 		(provider.String == "azure") != azureAccountID.Valid || json.Unmarshal(keys, &checked.Registered) != nil {
-		return nil, fmt.Errorf("%w: read credential check: incomplete credential", ErrGatewayUnavailable)
+		return nil, "", fmt.Errorf("%w: read credential check: incomplete credential", ErrGatewayUnavailable)
 	}
 	checked.Provider, checked.EncryptedSecret, checked.EncryptionKeyID = provider.String, encryptedSecret.String, encryptionKeyID.String
 	checked.AzureAccountID, checked.StartedAt = azureAccountID.String, startedAt.Time
 	if len(cloudTarget) > 0 && string(cloudTarget) != "null" {
 		checked.Target = new(CloudTarget)
 		if err := json.Unmarshal(cloudTarget, checked.Target); err != nil {
-			return nil, fmt.Errorf("%w: read credential check: %v", ErrGatewayUnavailable, err)
+			return nil, "", fmt.Errorf("%w: read credential check: %v", ErrGatewayUnavailable, err)
 		}
 	}
-	return checked, nil
+	return checked, "ok", nil
 }
 
-// ClaimByokChecks claims at most limit stored credentials whose checks are due, for this gateway to
-// check. Each claim lasts two minutes, after which another gateway may claim the credential again.
-func (s *Service) ClaimByokChecks(ctx context.Context, limit int) ([]*ByokCheckTarget, error) {
-	if s == nil || s.db == nil {
-		return nil, ErrGatewayUnavailable
+// byokCheckResultError is the error of a credential that a check cannot read.
+func byokCheckResultError(result string) error {
+	switch result {
+	case "not_found":
+		return ErrByokCheckNotFound
+	case "inactive":
+		return ErrByokCheckInactive
+	case "forbidden":
+		return ErrByokCheckForbidden
+	}
+	return fmt.Errorf("%w: read credential check: %s", ErrGatewayUnavailable, result)
+}
+
+// ClaimByokCheck claims the due check of the credential that target names, which a request holds,
+// for this gateway to run. It fills in the check that the result must follow and the time that
+// the check starts from, and reports false when the check is not due or another gateway claimed it.
+// A claim lasts two minutes, after which the check is due again unless this gateway recorded it.
+func (s *Service) ClaimByokCheck(ctx context.Context, target *ByokCheckTarget) (bool, error) {
+	if s == nil || s.db == nil || target == nil {
+		return false, ErrGatewayUnavailable
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, byokCheckQueryTimeout)
 	defer cancel()
-	rows, err := s.db.pool.Query(queryCtx, s.claimByokChecksQuery, limit)
-	if err != nil {
-		return nil, fmt.Errorf("%w: claim credential checks: %v", ErrGatewayUnavailable, err)
+	var claimed bool
+	if err := s.db.pool.QueryRow(queryCtx, s.claimByokCheckQuery, target.Grant.OrganizationID, target.Grant.ByokID).
+		Scan(&claimed, &target.checkedAt, &target.StartedAt); err != nil {
+		return false, fmt.Errorf("%w: claim credential check: %v", ErrGatewayUnavailable, err)
 	}
-	defer rows.Close()
-	targets := []*ByokCheckTarget{}
-	for rows.Next() {
-		target := &ByokCheckTarget{}
-		var azureAccountID pgtype.Text
-		var cloudTarget []byte
-		if err := rows.Scan(&target.Grant.OrganizationID, &target.Grant.ByokID, &target.Provider, &target.EncryptedSecret,
-			&cloudTarget, &azureAccountID, &target.checkedAt, &target.StartedAt, &target.claimedUntil); err != nil {
-			return nil, fmt.Errorf("%w: claim credential checks: %v", ErrGatewayUnavailable, err)
-		}
-		if (target.Provider == "azure") != azureAccountID.Valid || !target.claimedUntil.Valid {
-			return nil, fmt.Errorf("%w: claim credential checks: incomplete credential", ErrGatewayUnavailable)
-		}
-		target.AzureAccountID = azureAccountID.String
-		if len(cloudTarget) > 0 && string(cloudTarget) != "null" {
-			target.Target = new(CloudTarget)
-			if err := json.Unmarshal(cloudTarget, target.Target); err != nil {
-				return nil, fmt.Errorf("%w: claim credential checks: %v", ErrGatewayUnavailable, err)
-			}
-		}
-		targets = append(targets, target)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("%w: claim credential checks: %v", ErrGatewayUnavailable, err)
-	}
-	return targets, nil
-}
-
-// OpenStored opens the secret of a stored credential that this gateway claimed, as requests open
-// stored credentials.
-func (s *Service) OpenStored(target *ByokCheckTarget) (string, error) {
-	if s == nil || s.byok == nil || target == nil || !target.claimedUntil.Valid {
-		return "", ErrGatewayUnavailable
-	}
-	if len(target.EncryptedSecret) > storedByokMaxEnvelope {
-		return "", ErrStoredByokSecret
-	}
-	secret, err := s.byok.decrypt(target.EncryptedSecret, target.Grant.ByokID, target.Grant.OrganizationID, target.Provider)
-	if err != nil {
-		return "", ErrStoredByokSecret
-	}
-	return secret, nil
+	return claimed, nil
 }
 
 // Open opens the credential's secret with keys, as a request would: every key must be the one that
@@ -274,9 +277,8 @@ func (s *Service) RecordByokCheck(ctx context.Context, target *ByokCheckTarget, 
 
 // RecordByokCheckFailure records that the check of a stored credential failed for a reason of ours,
 // such as a secret that the gateway cannot open, which the credential shows and operators hear of.
-func (s *Service) RecordByokCheckFailure(ctx context.Context, target *ByokCheckTarget) error {
-	_, err := s.recordByokCheck(ctx, target, "", true, nil)
-	return err
+func (s *Service) RecordByokCheckFailure(ctx context.Context, target *ByokCheckTarget) (*ByokCheckRecord, error) {
+	return s.recordByokCheck(ctx, target, "", true, nil)
 }
 
 func (s *Service) recordByokCheck(ctx context.Context, target *ByokCheckTarget, failure string, ours bool, discovery *AzureDiscoveryResult) (*ByokCheckRecord, error) {
@@ -294,7 +296,7 @@ func (s *Service) recordByokCheck(ctx context.Context, target *ByokCheckTarget, 
 	var targets []byte
 	grant := target.Grant
 	if err := s.db.pool.QueryRow(queryCtx, s.recordByokCheckQuery, optionalText(grant.ActorUserID), grant.OrganizationID, grant.ByokID,
-		target.EncryptedSecret, target.checkedAt, optionalText(failure), ours, target.StartedAt, target.claimedUntil,
+		target.EncryptedSecret, target.checkedAt, optionalText(failure), ours, target.StartedAt,
 		bindings, deployments, accountOptions).Scan(&result, &checkedAt, &targets); err != nil {
 		return nil, fmt.Errorf("%w: record credential check: %v", ErrGatewayUnavailable, err)
 	}

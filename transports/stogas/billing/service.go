@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, grant_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, grant_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, check_due"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -97,13 +97,15 @@ type authorizeRow struct {
 	// LimitName and LimitRule name the policy limit that refused the request,
 	// and the rule that holds it, if any.
 	LimitName, LimitRule *string
+	// CheckDue says that the customer credential's check is due.
+	CheckDue bool
 }
 
 func (r *authorizeRow) fields() []any {
 	return []any{
 		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.GrantID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
-		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule,
+		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.CheckDue,
 	}
 }
 
@@ -121,18 +123,20 @@ type Authorization struct {
 	UserID                  string
 	UpstreamByok            string
 	UpstreamByokSecret      string
-	AzureBinding            *AzureBinding
-	// AzureAccountID is the account whose deployments the gateway checks, and AzureVerifiedAt
-	// the last confirmation of the credential's targets, zero when there was none.
-	AzureAccountID  string
-	AzureVerifiedAt time.Time
-	// AzureDiscoverAt is when a gateway should next discover a customer-encrypted credential's
-	// targets, which only gateways can open; zero for a stored credential, which Control
-	// discovers. UpstreamByokEnvelope is that credential's envelope, so a discovery records only
-	// while the credential holds the application that it used.
-	AzureDiscoverAt      time.Time
+	// UpstreamByokEnvelope is a customer credential's secret as the credential stores it, so a
+	// check records only while the credential holds the secret that it used, UpstreamByokStored
+	// says that Stogas stores it, and UpstreamByokTarget is an AWS or Google Cloud credential's
+	// target.
 	UpstreamByokEnvelope string
-	UpstreamTargetJSON   string
+	UpstreamByokStored   bool
+	UpstreamByokTarget   *CloudTarget
+	// CheckDue says that the customer credential's check is due, which the gateway runs beside
+	// the request.
+	CheckDue     bool
+	AzureBinding *AzureBinding
+	// AzureAccountID is the account that an Azure credential connects.
+	AzureAccountID     string
+	UpstreamTargetJSON string
 	// PostgreSQL spreads an organization's requests over time at its platform
 	// request rate: a request admitted beyond it calls no provider before
 	// StartAt. A move keeps it.
@@ -170,22 +174,19 @@ type AzureBinding struct {
 }
 
 type azureBoundBinding struct {
-	AccountID  string       `json:"accountId"`
-	Binding    AzureBinding `json:"binding"`
-	DiscoverAt *time.Time   `json:"discoverAt"`
-	Schema     string       `json:"schema"`
-	VerifiedAt *time.Time   `json:"verifiedAt"`
+	AccountID string       `json:"accountId"`
+	Binding   AzureBinding `json:"binding"`
+	Schema    string       `json:"schema"`
 }
 
 // takeBinding takes the Azure target that a hold bound to a credential of the mode and provider,
 // and reports whether the hold returned what such a credential needs: a valid binding for a
-// customer's Azure credential, which a customer-encrypted one pairs with the time to discover its
-// targets again, and no binding otherwise.
+// customer's Azure credential, and no binding otherwise.
 func (a *Authorization) takeBinding(mode, provider string, raw *string) bool {
 	if mode == "managed" || provider != "azure" {
 		return raw == nil
 	}
-	return a.bindAzure(raw) && (mode != "encrypted" || !a.AzureDiscoverAt.IsZero())
+	return a.bindAzure(raw)
 }
 
 // bindAzure takes the Azure target that the hold bound, and reports whether there was a valid one.
@@ -196,13 +197,16 @@ func (a *Authorization) bindAzure(raw *string) bool {
 	}
 	a.AzureBinding = &bound.Binding
 	a.AzureAccountID = bound.AccountID
-	if bound.VerifiedAt != nil {
-		a.AzureVerifiedAt = *bound.VerifiedAt
-	}
-	if bound.DiscoverAt != nil {
-		a.AzureDiscoverAt = *bound.DiscoverAt
-	}
 	return true
+}
+
+// held takes the customer credential that the hold bound, with the secret that the request opened.
+func (a *Authorization) held(credential *CachedCredential, secret string, checkDue bool) {
+	a.UpstreamByokSecret = secret
+	a.UpstreamByokEnvelope = credential.EncryptedSecret
+	a.UpstreamByokStored = credential.Kind == "stored"
+	a.UpstreamByokTarget = credential.Target
+	a.CheckDue = checkDue
 }
 
 // parseAzureBoundBinding reads the binding that the hold function wrote. It accepts keys that it
@@ -264,13 +268,8 @@ type Service struct {
 	sanctionedNetworksQuery    string
 	networkListSourcesQuery    string
 	networkListQuery           string
-	claimAzureCheckQuery       string
-	recordAzureCheckQuery      string
-	releaseAzureCheckQuery     string
-	claimAzureDiscoveryQuery   string
-	recordAzureDiscoveryQuery  string
 	byokCheckTargetQuery       string
-	claimByokChecksQuery       string
+	claimByokCheckQuery        string
 	recordByokCheckQuery       string
 	// Each hold records the boot that owns it, so Control can release the
 	// holds of a boot that stopped.
@@ -316,32 +315,27 @@ func NewService(
 	}
 
 	service := &Service{
-		db:                        db,
-		authorizeHoldQuery:        db.functionQuery("authorize_gateway_hold", authorizeHoldColumns, authorizeHoldArguments),
-		authorizeHoldsQuery:       db.functionQuery("authorize_gateway_holds", "ordinal, "+authorizeHoldColumns, "$1::jsonb, $2::uuid[]"),
-		closeRequestQuery:         db.functionQuery("close_gateway_request", "*", closeRequestArguments),
-		keyConfigQuery:            db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
-		toolQueries:               make(chan struct{}, poolConns/3),
-		settleQuery:               db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json"),
-		keepFailedLogQuery:        db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
-		storeLogBatchQuery:        db.functionQuery("store_gateway_log_batch", "*", "$1::json"),
-		sanctionedSourceQuery:     db.functionQuery("gateway_sanctioned_networks_source", "*", ""),
-		sanctionedNetworksQuery:   db.functionQuery("gateway_sanctioned_networks", "first_address, last_address", ""),
-		networkListSourcesQuery:   db.functionQuery("gateway_network_list_sources", "kind, source", ""),
-		networkListQuery:          db.functionQuery("gateway_network_list", "source, data", "$1::text"),
-		claimAzureCheckQuery:      db.functionQuery("gateway_claim_azure_check", "claimed, verified_at, started_at", "$1::uuid, make_interval(secs => $2::double precision)"),
-		recordAzureCheckQuery:     db.functionQuery("gateway_record_azure_check", "result", "$1::uuid, $2::timestamptz, $3::jsonb"),
-		releaseAzureCheckQuery:    db.functionQuery("gateway_release_azure_check", "released", "$1::uuid, $2::timestamptz"),
-		claimAzureDiscoveryQuery:  db.functionQuery("gateway_claim_azure_discovery", "claimed, started_at, claimed_until", "$1::uuid"),
-		recordAzureDiscoveryQuery: db.functionQuery("gateway_record_azure_discovery", "result", "$1::uuid, $2::timestamptz, $3::timestamptz, $4::text, $5::text, $6::jsonb, $7::jsonb, $8::jsonb"),
-		byokCheckTargetQuery:      db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
-		claimByokChecksQuery:      db.functionQuery("gateway_claim_byok_checks", "organization_id, byok_id, provider, encrypted_secret, target, azure_account_id, checked_at, started_at, claimed_until", "$1::integer"),
-		recordByokCheckQuery:      db.functionQuery("gateway_record_byok_check", "result, checked_at, azure_targets", "$1::text, $2::text, $3::uuid, $4::text, $5::timestamptz, $6::text, $7::boolean, $8::timestamptz, $9::timestamptz, $10::jsonb, $11::jsonb, $12::jsonb"),
-		inferenceTokenPublicKey:   publicKey,
-		nodeID:                    nodeID,
-		apiKeyPepper:              apiKeyPepper,
-		apiKeyPepperFingerprint:   apiKeyPepperFingerprint(apiKeyPepper),
-		byok:                      byok,
+		db:                      db,
+		authorizeHoldQuery:      db.functionQuery("authorize_gateway_hold", authorizeHoldColumns, authorizeHoldArguments),
+		authorizeHoldsQuery:     db.functionQuery("authorize_gateway_holds", "ordinal, "+authorizeHoldColumns, "$1::jsonb, $2::uuid[]"),
+		closeRequestQuery:       db.functionQuery("close_gateway_request", "*", closeRequestArguments),
+		keyConfigQuery:          db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
+		toolQueries:             make(chan struct{}, poolConns/3),
+		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json"),
+		keepFailedLogQuery:      db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
+		storeLogBatchQuery:      db.functionQuery("store_gateway_log_batch", "*", "$1::json"),
+		sanctionedSourceQuery:   db.functionQuery("gateway_sanctioned_networks_source", "*", ""),
+		sanctionedNetworksQuery: db.functionQuery("gateway_sanctioned_networks", "first_address, last_address", ""),
+		networkListSourcesQuery: db.functionQuery("gateway_network_list_sources", "kind, source", ""),
+		networkListQuery:        db.functionQuery("gateway_network_list", "source, data", "$1::text"),
+		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
+		claimByokCheckQuery:     db.functionQuery("gateway_claim_byok_check", "claimed, checked_at, started_at", "$1::text, $2::uuid"),
+		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at, azure_targets", "$1::text, $2::text, $3::uuid, $4::text, $5::timestamptz, $6::text, $7::boolean, $8::timestamptz, $9::jsonb, $10::jsonb, $11::jsonb"),
+		inferenceTokenPublicKey: publicKey,
+		nodeID:                  nodeID,
+		apiKeyPepper:            apiKeyPepper,
+		apiKeyPepperFingerprint: apiKeyPepperFingerprint(apiKeyPepper),
+		byok:                    byok,
 	}
 	if err := db.checkQueries(
 		ctx,
@@ -356,13 +350,8 @@ func NewService(
 		service.sanctionedNetworksQuery,
 		service.networkListSourcesQuery,
 		service.networkListQuery,
-		service.claimAzureCheckQuery,
-		service.recordAzureCheckQuery,
-		service.releaseAzureCheckQuery,
-		service.claimAzureDiscoveryQuery,
-		service.recordAzureDiscoveryQuery,
 		service.byokCheckTargetQuery,
-		service.claimByokChecksQuery,
+		service.claimByokCheckQuery,
 		service.recordByokCheckQuery,
 	); err != nil {
 		db.Close()
@@ -733,7 +722,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			if !authorization.takeBinding(selection.Mode, providerKey, row.UpstreamByokBinding) {
 				return authorization, ErrByok
 			}
-			authorization.UpstreamByokSecret = prepared.Secret
+			authorization.held(credential, prepared.Secret, row.CheckDue)
 		} else if selection.Mode == "encrypted" {
 			credential := selection.Credential
 			if credential == nil || credential.ID != upstreamByok || !encryptionKeys.Matches(credential.EncryptionKeyID) {
@@ -745,10 +734,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 				}
 				return authorization, customerkey.ErrKey
 			}
-			if providerKey == "azure" {
-				authorization.UpstreamByokEnvelope = credential.EncryptedSecret
-			}
-			authorization.UpstreamByokSecret = prepared.Secret
+			authorization.held(credential, prepared.Secret, row.CheckDue)
 
 		} else if upstreamByok != ManagedUpstreamByok || !authorization.takeBinding("managed", providerKey, row.UpstreamByokBinding) {
 			return authorization, ErrByok

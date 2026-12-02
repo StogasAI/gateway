@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -505,5 +506,25 @@ func TestAzureReportsModifiedAbuseMonitoringFromItsCapabilities(t *testing.T) {
 		if got := azureReportedOptions(properties); len(got) != 1 || got[azureAbuseMonitoringOption] != test.held {
 			t.Errorf("%s: reported %v, want held %t", name, got, test.held)
 		}
+	}
+}
+
+// armRedirect sends the checker's Azure Resource Manager requests to a test server.
+type armRedirect struct{ server *httptest.Server }
+
+func (r armRedirect) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Scheme != "https" || request.URL.Host != armHost {
+		return nil, fmt.Errorf("request left Azure Resource Manager: %s", request.URL)
+	}
+	target, _ := url.Parse(r.server.URL)
+	clone := request.Clone(request.Context())
+	clone.URL.Scheme, clone.URL.Host = target.Scheme, target.Host
+	return http.DefaultTransport.RoundTrip(clone)
+}
+
+func TestTrimJSMatchesJavaScript(t *testing.T) {
+	// JavaScript trims U+FEFF but not U+0085 or U+200B.
+	if got := trimJS("\ufeff\u00a0 \u2028gpt\u0085\u200b\u3000\t"); got != "gpt\u0085\u200b" {
+		t.Fatalf("trimJS() = %q", got)
 	}
 }

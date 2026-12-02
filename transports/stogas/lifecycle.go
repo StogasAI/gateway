@@ -179,15 +179,15 @@ type azureTokenSource interface {
 }
 
 // applyUpstreamCredentials installs the request-scoped provider credential and
-// binds provider-owned target names before the provider body is serialized. An
-// Azure target is confirmed against its account's deployments first; tests
-// without azureChecks skip that.
+// binds provider-owned target names before the provider body is serialized, and
+// starts the credential's check when its hold found it due; tests without
+// checks skip that.
 func applyUpstreamCredentials(
 	ctx *schemas.BifrostContext,
 	state *State,
 	azureTokens azureTokenSource,
 	signIns cloudSignIns,
-	azureChecks azureTargetChecker,
+	checks *dueChecks,
 ) error {
 	if ctx == nil || state == nil || state.Authorization == nil || state.Resolution == nil {
 		return gatewaybilling.ErrByok
@@ -238,23 +238,6 @@ func applyUpstreamCredentials(
 				return gatewaybilling.ErrGatewayUnavailable
 			}
 			azure := directKey.AzureKeyConfig
-			if azureChecks != nil {
-				if err := azureChecks.Confirm(ctx, azureCheckTarget{
-					ByokID:     authorization.UpstreamByok,
-					AccountID:  authorization.AzureAccountID,
-					VerifiedAt: authorization.AzureVerifiedAt,
-					DiscoverAt: authorization.AzureDiscoverAt,
-					Envelope:   authorization.UpstreamByokEnvelope,
-					Credential: azureauth.Credential{
-						TenantID:       azure.TenantID.GetValue(),
-						ClientID:       azure.ClientID.GetValue(),
-						Secret:         azure.ClientSecret.GetValue(),
-						OrganizationID: authorization.OrganizationID,
-					},
-				}); err != nil {
-					return err
-				}
-			}
 			signIn := azureauth.Credential{
 				TenantID:       azure.TenantID.GetValue(),
 				ClientID:       azure.ClientID.GetValue(),
@@ -270,6 +253,7 @@ func applyUpstreamCredentials(
 			ctx.SetValue(schemas.BifrostContextKeyRequestSigner, bearerSigner(func() (string, error) { return azureTokens.Token(ctx, signIn) }))
 		}
 		ctx.SetValue(schemas.BifrostContextKeyDirectKey, directKey)
+		checks.start(authorization)
 	}
 	return nil
 }

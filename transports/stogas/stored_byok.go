@@ -2,7 +2,9 @@ package stogas
 
 import (
 	"context"
+	"errors"
 	"regexp"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -71,7 +73,7 @@ type storedByokOpener interface {
 
 // ProbeStoredByok checks a secret that Control has not saved, so that Control saves only a secret
 // that its provider accepts, and records nothing. An Azure application signs in and reads the
-// account that it would connect, and the first check after the save discovers its targets.
+// account that it would connect, and Control's check after the save discovers its targets.
 func (r *Runtime) ProbeStoredByok(ctx context.Context, grant *billing.StoredByokGrant, request StoredByokProbeRequest) (*StoredByokProbe, error) {
 	if r == nil || r.billing == nil || r.byokChecks == nil {
 		return nil, billing.ErrGatewayUnavailable
@@ -102,6 +104,70 @@ func probeStoredByok(ctx context.Context, opener storedByokOpener, checker *byok
 		return nil, err
 	}
 	return &StoredByokProbe{Outcome: storedByokOutcome(failure), Message: optionalMessage(failure.message), AccountName: optionalMessage(accountName)}, nil
+}
+
+// StoredByokCheck is when a check of a stored credential that Control asked for was recorded. Control
+// reads the result from the credential.
+type StoredByokCheck struct {
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
+// CheckStoredByok checks the stored credential that Control's grant names, when a member saves it or
+// asks for a check, and records the result on the credential.
+func (r *Runtime) CheckStoredByok(ctx context.Context, grant *billing.StoredByokGrant) (*StoredByokCheck, error) {
+	if r == nil || r.billing == nil || r.byokChecks == nil {
+		return nil, billing.ErrGatewayUnavailable
+	}
+	return checkStoredByok(ctx, r.billing, r.byokChecks, grant)
+}
+
+type storedCheckStore interface {
+	storedByokOpener
+	StoredByokCheckTarget(context.Context, *billing.StoredByokGrant) (*billing.ByokCheckTarget, error)
+	RecordByokCheck(context.Context, *billing.ByokCheckTarget, string, *billing.AzureDiscoveryResult) (*billing.ByokCheckRecord, error)
+	RecordByokCheckFailure(context.Context, *billing.ByokCheckTarget) (*billing.ByokCheckRecord, error)
+}
+
+// checkStoredByok checks a stored credential as a request's check does. A secret that this gateway
+// cannot open, or that cannot serve the target stored beside it, is a failure of ours: the check
+// reaches no provider, and the credential shows that it failed, which operators are alerted to.
+func checkStoredByok(ctx context.Context, store storedCheckStore, checker *byokChecker, grant *billing.StoredByokGrant) (*StoredByokCheck, error) {
+	target, err := store.StoredByokCheckTarget(ctx, grant)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := store.OpenStoredByok(grant, target.EncryptedSecret)
+	if err == nil {
+		var found *azureDiscovery
+		var failure byokFailure
+		if found, failure, err = checker.run(ctx, grant.OrganizationID, target.Provider, secret, target.Target, target.AzureAccountID, target.StartedAt); err != nil {
+			return nil, err
+		}
+		if failure, err = storedByokFailure(target.Provider, failure); err == nil {
+			message, discovery := failure.message, (*billing.AzureDiscoveryResult)(nil)
+			if found != nil {
+				message, discovery = azureDiscoveryOutcome(found, nil)
+			}
+			record, err := store.RecordByokCheck(ctx, target, message, discovery)
+			if err != nil {
+				return nil, err
+			}
+			return &StoredByokCheck{CheckedAt: record.CheckedAt}, nil
+		}
+	}
+	reason := "target_mismatch"
+	switch {
+	case errors.Is(err, billing.ErrStoredByokSecret):
+		reason = "secret_unreadable"
+	case !errors.Is(err, billing.ErrStoredByokTarget):
+		return nil, err
+	}
+	writeOperationalLog(operationalLogEvent{Event: "credential_check_failed", ReasonCode: reason, Severity: "error"})
+	record, err := store.RecordByokCheckFailure(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	return &StoredByokCheck{CheckedAt: record.CheckedAt}, nil
 }
 
 // storedByokFailure is a check's failure as a stored credential shows it.

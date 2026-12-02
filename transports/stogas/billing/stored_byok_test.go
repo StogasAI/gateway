@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func storedByokTestClaims(t *testing.T, now time.Time) storedByokGrantClaims {
@@ -49,12 +48,15 @@ func TestParseStoredByokGrant(t *testing.T) {
 	if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, accounts), key.public, now); err != nil || grant.Scope != StoredByokAzureAccounts {
 		t.Fatalf("Azure account listing grant = %#v, %v", grant, err)
 	}
+	check := claims
+	check.Scope = StoredByokCheck
+	if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, check), key.public, now); err != nil || grant.Scope != StoredByokCheck {
+		t.Fatalf("check grant = %#v, %v", grant, err)
+	}
 
 	for name, change := range map[string]func(*storedByokGrantClaims){
-		"another audience": func(c *storedByokGrantClaims) { c.Audience = byokCheckGrantAudience },
-		"another scope":    func(c *storedByokGrantClaims) { c.Scope = byokCheckGrantScope },
-		// Gateways check stored credentials themselves, so no grant asks for a check.
-		"a check":                   func(c *storedByokGrantClaims) { c.Scope = "check" },
+		"another audience":          func(c *storedByokGrantClaims) { c.Audience = byokCheckGrantAudience },
+		"another scope":             func(c *storedByokGrantClaims) { c.Scope = byokCheckGrantScope },
 		"account listing of OpenAI": func(c *storedByokGrantClaims) { c.Scope = StoredByokAzureAccounts },
 		"unknown provider":          func(c *storedByokGrantClaims) { c.Provider = "mistral" },
 		"uppercase provider":        func(c *storedByokGrantClaims) { c.Provider = "OpenAI" },
@@ -190,25 +192,5 @@ func TestOpenStoredByokOpensOnlyTheGrantsCredential(t *testing.T) {
 	}
 	if _, err := service.OpenStoredByok(nil, sealed); !errors.Is(err, ErrGatewayUnavailable) {
 		t.Fatalf("no grant: %v", err)
-	}
-
-	// A gateway's claimed check opens its credential's secret in the same way, and only a claimed one
-	// opens, so a member's customer-encrypted credential never takes this path.
-	claimed := &ByokCheckTarget{
-		Grant:    ByokCheckGrant{OrganizationID: grant.OrganizationID, ByokID: grant.ByokID},
-		Provider: grant.Provider, EncryptedSecret: sealed, claimedUntil: pgtype.Timestamptz{Time: time.Now(), Valid: true},
-	}
-	if secret, err := service.OpenStored(claimed); err != nil || secret != "sk-stored" {
-		t.Fatalf("claimed secret = %q, %v", secret, err)
-	}
-	moved := *claimed
-	moved.Grant.ByokID = mustUUIDV7(t)
-	if _, err := service.OpenStored(&moved); !errors.Is(err, ErrStoredByokSecret) {
-		t.Fatalf("another credential's claim: %v", err)
-	}
-	unclaimed := *claimed
-	unclaimed.claimedUntil = pgtype.Timestamptz{}
-	if _, err := service.OpenStored(&unclaimed); !errors.Is(err, ErrGatewayUnavailable) {
-		t.Fatalf("unclaimed: %v", err)
 	}
 }

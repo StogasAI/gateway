@@ -420,9 +420,6 @@
 				"binding.tokenScope": {
 					"type": "string"
 				},
-				"discoverAt": {
-					"type": "time"
-				},
 				"schema": {
 					"equals": "stogas.azure-binding.v1"
 				}

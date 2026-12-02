@@ -600,3 +600,71 @@ func TestListStoredAzureAccountsStopsAtTheFirstFailure(t *testing.T) {
 		}
 	}
 }
+
+// fakeStoredCheck is the database's stored credential that Control's grant names, whose envelope
+// "sealed" opens as secret, and what its checks recorded.
+type fakeStoredCheck struct {
+	fakeStoredOpener
+	target   billing.ByokCheckTarget
+	recorded []string
+	ours     int
+}
+
+func (s *fakeStoredCheck) StoredByokCheckTarget(_ context.Context, grant *billing.StoredByokGrant) (*billing.ByokCheckTarget, error) {
+	if grant == nil || grant.Scope != billing.StoredByokCheck {
+		return nil, billing.ErrStoredByokGrant
+	}
+	target := s.target
+	return &target, nil
+}
+
+func (s *fakeStoredCheck) RecordByokCheck(_ context.Context, _ *billing.ByokCheckTarget, failure string, _ *billing.AzureDiscoveryResult) (*billing.ByokCheckRecord, error) {
+	s.recorded = append(s.recorded, failure)
+	return &billing.ByokCheckRecord{CheckedAt: time.Now()}, nil
+}
+
+func (s *fakeStoredCheck) RecordByokCheckFailure(context.Context, *billing.ByokCheckTarget) (*billing.ByokCheckRecord, error) {
+	s.ours++
+	return &billing.ByokCheckRecord{CheckedAt: time.Now()}, nil
+}
+
+// Control's check of a stored credential reads it from the database, checks it as a request's check
+// does and records the result, which Control then reads from the credential. A secret that this
+// gateway cannot open, or that cannot serve the target stored beside it, records our failure
+// without reaching the provider.
+func TestCheckStoredByokRecordsTheResult(t *testing.T) {
+	status := http.StatusUnauthorized
+	server, seen := byokCheckTestServer(t, &status)
+	checker := newTestByokChecker(server, nil, time.Now())
+	grant := storedTestGrant("openai", billing.StoredByokCheck)
+	store := &fakeStoredCheck{fakeStoredOpener: fakeStoredOpener{secret: "sk-stored"}, target: billing.ByokCheckTarget{
+		Grant: billing.ByokCheckGrant{OrganizationID: grant.OrganizationID, ByokID: grant.ByokID}, Provider: "openai", EncryptedSecret: "sealed",
+	}}
+	if result, err := checkStoredByok(context.Background(), store, checker, grant); err != nil || result.CheckedAt.IsZero() ||
+		len(store.recorded) != 1 || store.recorded[0] != byokRejected("openai") {
+		t.Fatalf("check = %+v, %v; recorded %q", result, err, store.recorded)
+	}
+	if r := seen()[len(seen())-1]; r.path != "/v1/models" || r.header.Get("Authorization") != "Bearer sk-stored" {
+		t.Fatalf("the provider got %+v", r)
+	}
+	if _, err := checkStoredByok(context.Background(), store, checker, storedTestGrant("openai", billing.StoredByokProbe)); !errors.Is(err, billing.ErrStoredByokGrant) {
+		t.Fatalf("a probe grant: %v", err)
+	}
+
+	before := len(seen())
+	unreadable := *store
+	unreadable.target.EncryptedSecret = "other"
+	mismatched := *store
+	mismatched.secret, mismatched.target.Provider = awsIAMSecret(t, "us-east-1", ""), "aws"
+	mismatched.target.Target = &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}
+	for name, failing := range map[string]*fakeStoredCheck{"unreadable": &unreadable, "mismatched": &mismatched} {
+		failing.recorded, failing.ours = nil, 0
+		if result, err := checkStoredByok(context.Background(), failing, checker, grant); err != nil || result.CheckedAt.IsZero() ||
+			failing.ours != 1 || len(failing.recorded) != 0 {
+			t.Fatalf("%s: check = %+v, %v; recorded %q and %d failures of ours", name, result, err, failing.recorded, failing.ours)
+		}
+	}
+	if len(seen()) != before {
+		t.Fatal("a check that cannot run reached the provider")
+	}
+}
