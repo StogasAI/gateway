@@ -118,7 +118,9 @@ Description=GNU Guix build daemon
 After=network.target
 
 [Service]
-ExecStart=$guix_bin/guix-daemon --build-users-group=guixbuild
+# A garbage collection keeps the outputs of live derivations, so a root on a build also keeps its
+# build inputs, such as the toolchains that the release compiles from source.
+ExecStart=$guix_bin/guix-daemon --build-users-group=guixbuild --gc-keep-outputs=yes
 Restart=on-failure
 # When the kernel kills a build process for lack of memory, only that build
 # fails. By default, systemd would stop the daemon and every other build.
@@ -141,7 +143,7 @@ EOF
   fi
 else
   if ! daemon_answers; then
-    as_root nohup "$guix_bin/guix-daemon" --build-users-group=guixbuild >/dev/null 2>&1 &
+    as_root nohup "$guix_bin/guix-daemon" --build-users-group=guixbuild --gc-keep-outputs=yes >/dev/null 2>&1 &
   fi
 fi
 if [[ -n "${GITHUB_PATH:-}" ]]; then

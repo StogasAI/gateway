@@ -26,7 +26,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 2. Runs `scripts/verify-pins.mjs`, which checks the pins that Guix cannot check: a full Guix commit, the Go toolchain line in `transports/go.mod`, the commit of the Go verifier bindings, and full-commit GitHub Action pins.
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
 4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
-5. Runs `guix build -f guix/release.scm`.
+5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root, which changes no output.
 
 A source digest identifies a directory with SHA-256 instead of Git's SHA-1. It is the SHA-256 of the canonical JSON array with one `{"mode","path","sha256"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha256` is the file's SHA-256 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 

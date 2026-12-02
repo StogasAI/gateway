@@ -60,8 +60,14 @@ STOGAS_RELEASE_VERIFIER_SHA256="$(digest "$verifier_source")"
 STOGAS_RELEASE_VENDOR_SHA256="$(digest "$snapshot/gateway/transports/vendor")"
 export STOGAS_RELEASE_SOURCE_SHA256 STOGAS_RELEASE_VERIFIER_SHA256 STOGAS_RELEASE_VENDOR_SHA256
 
+# STOGAS_RELEASE_GUIX_ROOT names a link that registers the result as a Guix garbage collector root,
+# so that `guix gc` keeps the build, and its build inputs when the daemon keeps outputs.
+gc_root=()
+if [ -n "${STOGAS_RELEASE_GUIX_ROOT:-}" ]; then
+  gc_root=(--root="$STOGAS_RELEASE_GUIX_ROOT")
+fi
 result="$(
-  stogas_guix build -L "$release_root/guix/modules" -f "$release_root/guix/release.scm"
+  stogas_guix build "${gc_root[@]}" -L "$release_root/guix/modules" -f "$release_root/guix/release.scm"
 )"
 mkdir -p "$out_dir"
 cp -r -- "$result"/. "$out_dir"/
