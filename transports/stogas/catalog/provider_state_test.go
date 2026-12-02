@@ -16,6 +16,10 @@ import (
 func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 	// A file search tool after another, so that the refusal names its place.
 	const fileSearch = `"tools":[{"type":"function","name":"lookup"},{"type":"file_search","vector_store_ids":["vs_1"]}]`
+	const (
+		tunnel     = `"tools":[{"type":"function","name":"lookup"},{"type":"mcp","server_label":"wiki","tunnel_id":"tun_1"}]`
+		tunnelless = `"tools":[{"type":"function","name":"lookup"},{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp"}]`
+	)
 	// Stogas serves this deployment with its own account too, so its credentials reach it.
 	loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"].StogasManaged = true
 	customer := func(schemas.ModelProvider, int) string { return CredentialStored }
@@ -70,6 +74,11 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 			wantErr: "tools[1].vector_store_ids names content that your provider account holds, which input.asciiOnly cannot check. Remove the tool."},
 		{name: "a policy that refuses stored input refuses a file search", body: fileSearch, policy: `{"routing":{"filter":"!request.storedInput"}}`,
 			wantErr: "The routing lists and filters of the organization policy leave no deployment for this request."},
+		// A tunnel reaches its server only through the accounts that its owner chose.
+		{name: "a tunnel", body: tunnel, want: ProviderState{Tunnel: "tools[1].tunnel_id"}},
+		{name: "a tunnel with two customer credentials", body: tunnel, credentials: map[string][]int{"openai": {0, 1}},
+			wantErr: "tools[1].tunnel_id names a tunnel that only some provider accounts can use, and this request can use 2 credentials; use a key with one credential for this model"},
+		{name: "a server by URL with two customer credentials", body: tunnelless, credentials: map[string][]int{"openai": {0, 1}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := policyConfig(1)

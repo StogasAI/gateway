@@ -59,6 +59,10 @@ type ProviderState struct {
 	// a network policy that allows domains, or a container that the request names or sends back,
 	// which keeps the network policy that it was made with and that the gateway never sees.
 	Network string
+	// Tunnel is the path of the first remote MCP server that the request names by tunnel_id.
+	// OpenAI reaches a server through a tunnel only for the organizations that its owner chose,
+	// so, as with content in one account, routing must not choose between credentials.
+	Tunnel string
 }
 
 // readProviderState reads what a request keeps or reads at its provider, after planning has
@@ -96,6 +100,10 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			case HostedToolFileSearch:
 				vectorStores = true
 				state.read(path + ".vector_store_ids")
+			case HostedToolMCP:
+				if state.Tunnel == "" && rawStringValue(tool["tunnel_id"]) != "" {
+					state.Tunnel = path + ".tunnel_id"
+				}
 			case HostedToolCodeInterpreter, HostedToolShell:
 				if state.Container == "" {
 					state.Container = path
@@ -309,16 +317,16 @@ func heldInputCheckRefusal(field, check string) error {
 	return providerStateRefusal(field, field+" names content that your provider account holds, which "+check+" cannot check.")
 }
 
-// heldStateAccounts refuses held content that more than one credential could serve. It names an
-// object in the account that holds it, and nothing tells which credential that is, so routing
-// must not choose one.
-func heldStateAccounts(field string, candidates []*ResolvedRequest, credentials map[*ResolvedRequest][]int) error {
+// heldStateAccounts refuses a request that names an object in one provider account, which held
+// content and a tunnel are, when more than one credential could serve it. Nothing tells which
+// credential's account holds the object, so routing must not choose one.
+func heldStateAccounts(field, object string, candidates []*ResolvedRequest, credentials map[*ResolvedRequest][]int) error {
 	count, fix := credentialSpread(candidates, credentials)
 	if count <= 1 {
 		return nil
 	}
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: ProviderStateUnsupported, Type: ErrorTypeInvalidRequest, Param: field,
-		Message: fmt.Sprintf("%s names content that one provider account holds, and this request can use %d credentials; %s", field, count, fix),
+		Message: fmt.Sprintf("%s names %s, and this request can use %d credentials; %s", field, object, count, fix),
 	}
 }

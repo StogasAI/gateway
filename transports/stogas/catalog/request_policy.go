@@ -448,7 +448,12 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		}
 	}
 	if held := variants.providerState.Reads; held != "" {
-		if err := heldStateAccounts(held, candidates.filtered, credentials); err != nil {
+		if err := heldStateAccounts(held, "content that one provider account holds", candidates.filtered, credentials); err != nil {
+			return nil, err
+		}
+	}
+	if tunnel := variants.providerState.Tunnel; tunnel != "" {
+		if err := heldStateAccounts(tunnel, "a tunnel that only some provider accounts can use", candidates.filtered, credentials); err != nil {
 			return nil, err
 		}
 	}
