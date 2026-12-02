@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -174,5 +175,106 @@ func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
 		if state := resolved.ProviderState(); len(state.Fields) > 0 || state.Keeps {
 			t.Fatalf("%s: provider state %+v", text, state)
 		}
+	}
+}
+
+// A container keeps request content, and an MCP server gets it, only where content reaches them:
+// tool_choice none leaves a container that no file or skill fills, and a server that no call in
+// the input runs, out of the request's data handling.
+func TestDataHandlingCountsContainersAndServersThatContentReaches(t *testing.T) {
+	loadTestCatalog(t)
+	const (
+		empty    = `{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"]}}}`
+		mounted  = `{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`
+		server   = `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp","require_approval":"always"}`
+		approval = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
+	)
+	notStored := `{"routing":{"filter":"!request.store"}}`
+	zeroRetention := `{"routing":{"filter":"deployment.dataHandling.zeroDataRetention"}}`
+	for _, test := range []struct {
+		name, policy, body string
+		passes             bool
+	}{
+		{name: "a container the model may use", policy: notStored, body: `"tools":[` + empty + `]`},
+		{name: "an empty container under tool_choice none", policy: notStored, body: `"tools":[` + empty + `],"tool_choice":"none"`, passes: true},
+		{name: "an empty container keeps zero retention", policy: zeroRetention, body: `"tools":[` + empty + `],"tool_choice":"none"`, passes: true},
+		{name: "mounted files under tool_choice none", policy: zeroRetention, body: `"tools":[` + mounted + `],"tool_choice":"none"`},
+		{name: "a server the model may call", policy: zeroRetention, body: `"tools":[` + server + `]`},
+		{name: "a server under tool_choice none", policy: zeroRetention, body: `"tools":[` + server + `],"tool_choice":"none"`, passes: true},
+		{name: "an approved call under tool_choice none", policy: zeroRetention,
+			body: `"tools":[` + server + `],"tool_choice":"none","input":[` + approval + `]`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body := `{"model":"openai-gpt-5.6-sol",` + test.body + `}`
+			if !strings.Contains(test.body, `"input"`) {
+				body = `{"model":"openai-gpt-5.6-sol","input":"hi",` + test.body + `}`
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
+				AvailableCredentials: map[string][]int{"openai": {0}},
+				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+					return []HeldOption{{ID: "zero-data-retention"}}
+				},
+			})
+			if passes := err == nil; passes != test.passes {
+				t.Fatalf("passes %t, want %t: %v", passes, test.passes, err)
+			}
+			if err == nil && !slices.Contains(resolved.HostedTools(), resolved.tools.listed[0]) {
+				t.Fatalf("policies read %v without the listed %v", resolved.HostedTools(), resolved.tools.listed)
+			}
+		})
+	}
+}
+
+// A whole reply shows which reached tools ran, so the log states the facts of what the request
+// did: a container that no code ran in and that got no files keeps nothing, and a server that no
+// call reached gets nothing.
+func TestCalledDataHandlingCountsOnlyWhatTheReplyCalled(t *testing.T) {
+	loadTestCatalog(t)
+	resolve := func(tools string) *ResolvedRequest {
+		t.Helper()
+		resolved, err := ResolveRequest(RequestInput{
+			Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + tools + `]}`),
+			Method: "POST", Path: "/v1/responses", Policy: policyConfig(1), AvailableCredentials: map[string][]int{"openai": {0}},
+			CredentialKind: func(schemas.ModelProvider, int) string { return CredentialStored },
+			CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+				return []HeldOption{{ID: "zero-data-retention"}}
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved
+	}
+	none := func(HostedTool) bool { return false }
+	called := func(tool HostedTool) func(HostedTool) bool {
+		return func(other HostedTool) bool { return other == tool }
+	}
+	plain := resolve(`{"type":"function","name":"lookup","parameters":{}}`).EffectiveDataHandling()
+	if !plain.ZeroDataRetention {
+		t.Fatalf("zero data retention without tools: %+v", plain)
+	}
+	for _, test := range []struct {
+		name, tools string
+		called      func(HostedTool) bool
+		zero        bool
+	}{
+		{name: "a container that ran no code", tools: `{"type":"code_interpreter","container":{"type":"auto"}}`, called: none, zero: true},
+		{name: "a container that ran code", tools: `{"type":"code_interpreter","container":{"type":"auto"}}`, called: called(HostedToolCodeInterpreter)},
+		{name: "a container that got files", tools: `{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, called: none},
+		{name: "a server that no call reached", tools: `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`, called: none, zero: true},
+		{name: "a server that a call reached", tools: `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`, called: called(HostedToolMCP)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resolved := resolve(test.tools)
+			if before := resolved.EffectiveDataHandling(); before.ZeroDataRetention {
+				t.Fatalf("policies read zero data retention for a tool that may keep content: %+v", before)
+			}
+			got := resolved.CalledDataHandling(test.called)
+			if got.ZeroDataRetention != test.zero || test.zero && !reflect.DeepEqual(got, plain) {
+				t.Fatalf("called data handling %+v, want zero data retention %t", got, test.zero)
+			}
+		})
 	}
 }

@@ -278,8 +278,9 @@ type ResolvedRequest struct {
 	reportedModel string
 	// accountTag names the provider account that the pair's credential reaches (SetAccountTag).
 	accountTag string
-	// hostedTools are the hosted tools that the request lets the model call.
-	hostedTools []HostedTool
+	// tools are the hosted tools that the request lists, lets the model call and lets reach its
+	// content.
+	tools hostedToolUse
 	// accountOptions are the account options of the pair's credential that apply to the deployment.
 	accountOptions []HeldOption
 	// credentialKind is the kind of the pair's credential (RequestInput.CredentialKind).
@@ -326,12 +327,13 @@ const (
 	CredentialStored  = "stored"
 )
 
-// HostedTools lists, in canonical order, the hosted tools that the request lets the model call.
+// HostedTools lists, in canonical order, the hosted tools that the request lets the model call,
+// with every remote MCP server, code interpreter and hosted shell that it lists.
 func (r *ResolvedRequest) HostedTools() []HostedTool {
 	if r == nil {
 		return nil
 	}
-	return r.hostedTools
+	return r.tools.enabled
 }
 
 // AccountOptions lists, in the provider's order, the account options of the pair's credential
@@ -344,9 +346,34 @@ func (r *ResolvedRequest) AccountOptions() []HeldOption {
 }
 
 // EffectiveDataHandling is the deployment's data handling with the facts that the credential's
-// account options set, joined with that of each hosted tool that the request lets the model call.
+// account options set, joined with that of each hosted tool that the request's content can reach.
 func (r *ResolvedRequest) EffectiveDataHandling() DataHandling {
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.hostedTools, r.providerState.Keeps, r.providerState.Network != "")
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.tools.reached, r.keeps(), r.providerState.Network != "" && r.tools.codeRuns)
+}
+
+// keeps reports whether the provider keeps the request's content after the call: it stores the
+// reply, adds the turn to a conversation, or runs a container that the request's content reaches,
+// which keeps the files that its tool mounts and its code writes until it expires.
+func (r *ResolvedRequest) keeps() bool {
+	return r.providerState.Keeps || r.providerState.Container != "" &&
+		(slices.Contains(r.tools.reached, HostedToolCodeInterpreter) || slices.Contains(r.tools.reached, HostedToolShell))
+}
+
+// CalledDataHandling is the data handling of what a whole reply shows that the request did: the
+// facts of EffectiveDataHandling with only the reached tools that the reply called, and a
+// container that got files or skills. A container keeps content and its code can reach the
+// network only when the reply ran code in it. Policies read EffectiveDataHandling before the call,
+// since nothing tells which tools the model will call.
+func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataHandling {
+	code := called(HostedToolCodeInterpreter) || called(HostedToolShell)
+	var tools []HostedTool
+	for _, tool := range r.tools.reached {
+		if called(tool) || r.tools.filled && (tool == HostedToolCodeInterpreter || tool == HostedToolShell) {
+			tools = append(tools, tool)
+		}
+	}
+	keeps := r.providerState.Keeps || r.providerState.Container != "" && (code || r.tools.filled)
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code)
 }
 
 // ProviderState is what the request keeps or reads in its provider account.
@@ -1239,7 +1266,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body),
-		attachments: requestAttachments(rawData, route), hostedTools: tools.hosted.enabled, facts: tools.facts, providerState: providerState,
+		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut),
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
@@ -1287,7 +1314,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 			return nil, err
 		}
 		resolution.chat = &request
-		resolution.hostedTools = variants.hostedTools
+		resolution.tools = variants.tools
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
@@ -1380,7 +1407,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Reasoning = deploymentReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment)
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses = &request
-		resolution.hostedTools = variants.hostedTools
+		resolution.tools = variants.tools
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil

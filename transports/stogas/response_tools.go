@@ -1988,6 +1988,9 @@ func validateAndRecordProviderResponsesToolCall(state *State, item *schemas.Resp
 	}
 	if newCall {
 		state.responsesToolCalls++
+		if tool, ok := calledHostedTool(item); ok {
+			state.recordHostedCall(tool)
+		}
 		switch *item.Type {
 		case schemas.ResponsesMessageTypeShellCall:
 			state.responsesDeclaredCalls++
@@ -2821,4 +2824,25 @@ func sameProviderResponsesItem(left, right providerResponsesItem) bool {
 func rawProviderExtensionSet(raw json.RawMessage) bool {
 	trimmed := bytes.TrimSpace(raw)
 	return len(trimmed) != 0 && !bytes.Equal(trimmed, []byte("null"))
+}
+
+// calledHostedTool is the hosted tool that a reply's call item runs.
+func calledHostedTool(item *schemas.ResponsesMessage) (catalog.HostedTool, bool) {
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeWebSearchCall:
+		return catalog.HostedToolWebSearch, true
+	case schemas.ResponsesMessageTypeWebFetchCall:
+		return catalog.HostedToolWebFetch, true
+	case schemas.ResponsesMessageTypeMCPCall:
+		return catalog.HostedToolMCP, true
+	case schemas.ResponsesMessageTypeFileSearchCall:
+		return catalog.HostedToolFileSearch, true
+	case schemas.ResponsesMessageTypeCodeInterpreterCall:
+		return catalog.HostedToolCodeInterpreter, true
+	case schemas.ResponsesMessageTypeImageGenerationCall:
+		return catalog.HostedToolImageGeneration, true
+	case schemas.ResponsesMessageTypeShellCall:
+		return catalog.HostedToolShell, providerHostedShellCall(item.ResponsesToolMessage)
+	}
+	return "", false
 }

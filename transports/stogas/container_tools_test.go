@@ -78,6 +78,14 @@ func TestOpenAIContainerRepliesPass(t *testing.T) {
 			if !slices.Equal(logged, test.calls) {
 				t.Fatalf("logged calls %v, want %v", logged, test.calls)
 			}
+			// The log's data handling counts the container whose calls the reply shows.
+			tool := catalog.HostedToolCodeInterpreter
+			if test.calls[0] == "shell_call" {
+				tool = catalog.HostedToolShell
+			}
+			if !state.hostedCalls[tool] || len(state.hostedCalls) != 1 {
+				t.Fatalf("called hosted tools %v, want %s", state.hostedCalls, tool)
+			}
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 				t.Fatal(err)
 			}
@@ -371,9 +379,14 @@ func TestOpenAIContainerProviderState(t *testing.T) {
 		{"a call sent back", sentBack, "input[1]"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			provider := customerFileSearchState(t, test.request).Resolution.ProviderState()
-			if !slices.Contains(provider.Fields, "container") || !provider.Keeps || !strings.HasPrefix(provider.Reads, test.reads) || (test.reads == "") != (provider.Reads == "") {
+			resolution := customerFileSearchState(t, test.request).Resolution
+			provider := resolution.ProviderState()
+			if !slices.Contains(provider.Fields, "container") || !strings.HasPrefix(provider.Reads, test.reads) || (test.reads == "") != (provider.Reads == "") {
 				t.Fatalf("provider state %+v, want reads %q", provider, test.reads)
+			}
+			// The model may run code, so the container keeps what its tool mounts and the code writes.
+			if handling := resolution.EffectiveDataHandling(); handling.RetentionDays != nil || handling.ZeroDataRetention {
+				t.Fatalf("data handling %+v of a request whose container keeps content", handling)
 			}
 		})
 	}

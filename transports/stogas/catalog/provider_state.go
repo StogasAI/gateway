@@ -35,9 +35,9 @@ type ProviderState struct {
 	// the gateway sends false where OpenAI's default stores, so nothing stays at the provider
 	// unless the request asks.
 	Store bool
-	// Keeps reports whether the provider keeps the request's content after the call: it stores
-	// the reply, adds the turn to a conversation, or runs a container, which keeps the files that
-	// its tool mounts and its code writes until it expires.
+	// Keeps reports whether the provider keeps the request's content after the call because it
+	// stores the reply or adds the turn to a conversation. A container keeps content too when its
+	// tool reaches it (ResolvedRequest.keeps).
 	Keeps bool
 	// Held names the first field whose earlier conversation the provider holds and the gateway
 	// never reads: previous_response_id or conversation. Its size is unknown, and it can hold the
@@ -126,7 +126,7 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			state.read(image)
 		}
 	}
-	state.Keeps = state.Store || slices.Contains(held, "conversation") || state.Container != ""
+	state.Keeps = state.Store || slices.Contains(held, "conversation")
 	return state
 }
 

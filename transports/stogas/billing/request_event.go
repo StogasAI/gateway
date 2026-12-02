@@ -41,6 +41,11 @@ type ProviderAttempt struct {
 	// AccountOptions are the options of the credential's provider account that changed the facts
 	// of the call, and an empty list when none did.
 	AccountOptions []HeldOption `json:"account_options"`
+	// DataHandling is what the catalog states of where the call sent and kept content: the
+	// deployment's facts with the credential's options, storage and the hosted tools that the
+	// request's content reached, or, for a whole reply, those that it called. Null for a call
+	// without a deployment.
+	DataHandling json.RawMessage `json:"data_handling"`
 }
 
 // NullableString is a value of a provider call that the gateway may not know. The record writes

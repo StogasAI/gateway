@@ -2,6 +2,7 @@ package billing
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"strings"
@@ -66,9 +67,11 @@ type ProviderAttemptInput struct {
 	Provider                 string
 	Byok                     string
 	AccountOptions           []HeldOption
-	StartedAt                time.Time
-	CompletedAt              time.Time
-	OutputObserved           bool
+	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
+	DataHandling   json.RawMessage
+	StartedAt      time.Time
+	CompletedAt    time.Time
+	OutputObserved bool
 	// Refusal is set when the reply carries refusal content, which its finish reason need not
 	// show.
 	Refusal  bool
@@ -279,6 +282,7 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			FinishReason:             NullableString(finishReason(observed.Response)),
 			Byok:                     loggedCredentialID(observed.Byok),
 			AccountOptions:           append([]HeldOption{}, observed.AccountOptions...),
+			DataHandling:             observed.DataHandling,
 		}
 	}
 	return attempts

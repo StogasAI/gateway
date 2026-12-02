@@ -65,9 +65,9 @@ type requestVariants struct {
 	// files are its inline text files, Office files and PDFs, which stay files where a pair's
 	// deployment reads them, unless the pair's policy always extracts them.
 	files []Attachment
-	// hostedTools are the hosted tools that the request lets the model call, whose data
-	// handling joins each candidate's.
-	hostedTools []HostedTool
+	// tools are the hosted tools that the request lists, lets the model call and lets reach its
+	// content, whose data handling joins each candidate's.
+	tools hostedToolUse
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
 	// facts are what policies read about the request's tools and messages.
@@ -220,7 +220,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			Route: route, Messages: input.messages, messagesContext: input.messagesContext, AnthropicBeta: input.AnthropicBeta,
 			policyModel: model, Provider: selection.provider, Deployment: selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
-			hostedTools: variants.hostedTools, policyFacts: variants.facts, providerState: variants.providerState.on(selection.deployment),
+			tools: variants.tools, policyFacts: variants.facts, providerState: variants.providerState.on(selection.deployment),
 		}
 		indexes := []int{0}
 		if input.AvailableCredentials != nil {

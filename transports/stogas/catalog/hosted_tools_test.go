@@ -52,8 +52,59 @@ func TestRequestHostedToolsFollowToolChoice(t *testing.T) {
 				t.Fatal(err)
 			}
 			use := readRequestTools(test.route, raw).hosted
-			if !slices.Equal(use.listed, test.listed) || !slices.Equal(use.enabled, test.enabled) {
-				t.Fatalf("listed %v and enabled %v, want %v and %v", use.listed, use.enabled, test.listed, test.enabled)
+			if !slices.Equal(use.listed, test.listed) || !slices.Equal(use.enabled, test.enabled) || !slices.Equal(use.reached, test.enabled) {
+				t.Fatalf("listed %v, enabled %v and reached %v, want %v and %v", use.listed, use.enabled, use.reached, test.listed, test.enabled)
+			}
+		})
+	}
+}
+
+// Policies read every MCP server and container tool as the request's, since the provider contacts
+// or starts them whatever tool_choice says, while data handling joins only the tools that request
+// content can reach.
+func TestRequestContentReachesOnlyToolsThatCanGetIt(t *testing.T) {
+	const (
+		server      = `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`
+		interpreter = `{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"]}}}`
+		mounted     = `{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`
+		skilled     = `{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"inline","name":"s","description":"d","source":{"type":"base64","media_type":"application/zip","data":"UEs="}}]}}`
+		approval    = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
+		declined    = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":false}`
+		deferred    = `{"type":"mcp_call","id":"mcp_1","server_label":"a","name":"lookup","arguments":"{}","status":"in_progress"}`
+		finished    = `{"type":"mcp_call","id":"mcp_1","server_label":"a","name":"lookup","arguments":"{}","output":"ok"}`
+	)
+	mcp := []HostedTool{HostedToolMCP}
+	code := []HostedTool{HostedToolCodeInterpreter}
+	for _, test := range []struct {
+		name, body       string
+		enabled, reached []HostedTool
+		codeRuns         bool
+	}{
+		{name: "a server the model may call", body: `{"tools":[` + server + `]}`, enabled: mcp, reached: mcp},
+		{name: "a server under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none"}`, enabled: mcp},
+		{name: "an approved call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + approval + `]}`,
+			enabled: mcp, reached: mcp},
+		{name: "a declined call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + declined + `]}`, enabled: mcp},
+		{name: "a deferred call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + deferred + `]}`,
+			enabled: mcp, reached: mcp},
+		{name: "a finished call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + finished + `]}`, enabled: mcp},
+		{name: "a container the model may use", body: `{"tools":[` + interpreter + `]}`, enabled: code, reached: code, codeRuns: true},
+		{name: "an empty container under tool_choice none", body: `{"tools":[` + interpreter + `],"tool_choice":"none"}`, enabled: code},
+		{name: "mounted files under tool_choice none", body: `{"tools":[` + mounted + `],"tool_choice":"none"}`, enabled: code, reached: code},
+		{name: "a skill under tool_choice none", body: `{"tools":[` + skilled + `],"tool_choice":"none"}`,
+			enabled: []HostedTool{HostedToolShell}, reached: []HostedTool{HostedToolShell}},
+		{name: "a container that allowed_tools leaves out", body: `{"tools":[` + interpreter + `,{"type":"web_search"}],` +
+			`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`,
+			enabled: []HostedTool{HostedToolWebSearch, HostedToolCodeInterpreter}, reached: []HostedTool{HostedToolWebSearch}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(test.body), &raw); err != nil {
+				t.Fatal(err)
+			}
+			use := readRequestTools(RouteResponses, raw).hosted
+			if !slices.Equal(use.enabled, test.enabled) || !slices.Equal(use.reached, test.reached) || use.codeRuns != test.codeRuns {
+				t.Fatalf("enabled %v, reached %v and code %t, want %v, %v and %t", use.enabled, use.reached, use.codeRuns, test.enabled, test.reached, test.codeRuns)
 			}
 		})
 	}
@@ -440,6 +491,34 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 	both := deployment.EffectiveDataHandling([]HeldOption{{ID: "zero-data-retention"}, {ID: "data-sharing"}}, nil, false, false)
 	if both.RetentionDays != nil || both.StorageLocation != "US" || both.ZeroDataRetention || !isTrue(both.TrainingUse) {
 		t.Fatalf("zero retention with data sharing: %+v", both)
+	}
+	// Storing ends what zero data retention says of the content, while a business associate
+	// agreement also covers what the provider keeps, unless a tool that it leaves out is reached.
+	agreement := AccountOption{ID: "business-associate-agreement", Routes: []string{"responses"}, Grants: []string{"hipaa"}}
+	eligible := deployment
+	eligible.DataHandling.Certifications = []string{"hipaa-eligible"}
+	eligible.AccountOptions = []AccountOption{zeroRetention, agreement}
+	eligible.HostedTools = map[HostedTool]HostedToolOffer{
+		HostedToolWebSearch:       {DataHandling: HostedToolDataHandling{Certifications: []string{}}},
+		HostedToolCodeInterpreter: {},
+	}
+	held := []HeldOption{{ID: "zero-data-retention"}, {ID: "business-associate-agreement"}}
+	for _, test := range []struct {
+		name   string
+		tools  []HostedTool
+		stores bool
+		want   []string
+	}{
+		{name: "processed", want: []string{"hipaa-eligible", "hipaa"}},
+		{name: "stored", stores: true, want: []string{"hipaa-eligible", "hipaa"}},
+		{name: "kept in a container", tools: []HostedTool{HostedToolCodeInterpreter}, stores: true, want: []string{"hipaa-eligible", "hipaa"}},
+		{name: "searched", tools: []HostedTool{HostedToolWebSearch}, stores: true, want: []string{}},
+	} {
+		got := eligible.EffectiveDataHandling(held, test.tools, test.stores, false)
+		if !slices.Equal(got.Certifications, test.want) || test.stores && (got.ZeroDataRetention || got.RetentionDays != nil) ||
+			!test.stores && !got.ZeroDataRetention {
+			t.Fatalf("%s: %+v", test.name, got)
+		}
 	}
 	checked, state, now := 0, activeState(), time.Now()
 	for deploymentID, compiled := range state.graph.Deployments {

@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"bytes"
+	"encoding/json"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -128,6 +129,8 @@ type State struct {
 	// responsesHostedShellCalls holds the call IDs of the reply's hosted shell calls, whose
 	// output OpenAI writes.
 	responsesHostedShellCalls map[string]bool
+	// hostedCalls holds each hosted tool that the reply's items call.
+	hostedCalls map[catalog.HostedTool]bool
 	// mcpDeferredCalls holds the server of each MCP call that Claude deferred from the previous
 	// reply and runs in this request, by call ID (claudeDeferredMCPCalls).
 	mcpDeferredCalls map[string]string
@@ -215,11 +218,13 @@ type providerAttemptObservation struct {
 	Provider         string
 	Byok             string
 	AccountOptions   []billing.HeldOption
-	StartedAt        time.Time
-	CompletedAt      time.Time
-	Response         *schemas.BifrostResponse
-	Error            *schemas.BifrostError
-	Upstream         billing.UpstreamRecord
+	// DataHandling is the data handling of the request on the attempt's deployment and credential.
+	DataHandling *catalog.DataHandling
+	StartedAt    time.Time
+	CompletedAt  time.Time
+	Response     *schemas.BifrostResponse
+	Error        *schemas.BifrostError
+	Upstream     billing.UpstreamRecord
 	// stopped says that the gateway stopped the call and recorded its outcome.
 	stopped bool
 }
@@ -380,6 +385,8 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	if s.Resolution != nil {
 		attempt.CatalogChainHash = s.Resolution.Deployment.ChainHash
 		attempt.AccountOptions = s.Resolution.AccountOptions()
+		handling := s.Resolution.EffectiveDataHandling()
+		attempt.DataHandling = &handling
 	}
 	if s.Authorization != nil {
 		attempt.Byok = s.Authorization.UpstreamByok
@@ -493,6 +500,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 			Provider:                 attempt.Provider,
 			Byok:                     attempt.Byok,
 			AccountOptions:           attempt.AccountOptions,
+			DataHandling:             loggedDataHandling(attempt.DataHandling),
 			CatalogChainHash:         attempt.CatalogChainHash,
 			ResolvedCatalogChainHash: attempt.CatalogChainHash,
 			StartedAt:                attempt.StartedAt,
@@ -513,6 +521,10 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	finalAttempt.OutputObserved = s.ProviderOutputObserved
 	if s.Response != nil {
 		finalAttempt.Response = s.Response
+	}
+	if s.repliedWithEveryCall() {
+		handling := s.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return s.hostedCalls[tool] })
+		finalAttempt.DataHandling = loggedDataHandling(&handling)
 	}
 	finalAttempt.Refusal = s.responseRefusal()
 	// A streamed call ends without the hook that reads its reply, so its model comes from the
@@ -1157,4 +1169,31 @@ func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
 	}
 	state, ok := ctx.Value(stateContextKey).(*State)
 	return state, ok && state != nil
+}
+
+// repliedWithEveryCall reports a whole reply to a Responses request whose items show each hosted
+// tool call: Gemini's built-in tools leave no item, and a Messages request keeps Claude's own reply.
+func (s *State) repliedWithEveryCall() bool {
+	return s.Resolution != nil && s.Response != nil && s.BifrostError == nil &&
+		(s.RequestType == string(schemas.ResponsesRequest) || s.responsesStreamEnded) && !messagesRequest(s) && !stateRunsGemini(s)
+}
+
+// recordHostedCall notes a hosted tool that the reply calls.
+func (s *State) recordHostedCall(tool catalog.HostedTool) {
+	if s.hostedCalls == nil {
+		s.hostedCalls = make(map[catalog.HostedTool]bool)
+	}
+	s.hostedCalls[tool] = true
+}
+
+// loggedDataHandling is the JSON of an attempt's data handling for its log, or null without one.
+func loggedDataHandling(handling *catalog.DataHandling) json.RawMessage {
+	if handling == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(handling)
+	if err != nil {
+		return nil
+	}
+	return encoded
 }

@@ -99,13 +99,15 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 // and a shell's environment do (HostedToolOf), so a client's function named web_search changes
 // nothing.
 //
-// A request that stores (ProviderState.Keeps) asks the provider to keep its content, which it then
-// keeps for as long as it decides, OpenAI for at least 30 days and a conversation until someone
-// deletes it, where the deployment keeps what it stores. No option or agreement of the account
-// covers that content: OpenAI keeps it under Modified Abuse Monitoring. Zero Data Retention makes
-// OpenAI ignore store, but no option states such a rule, so a request that stores reads as stored
-// on every account. A container keeps the files that its tool mounts and its code writes until it
-// expires, which each use postpones, and Zero Data Retention changes none of that.
+// A request that stores (ResolvedRequest.keeps) asks the provider to keep its content, which it
+// then keeps for as long as it decides, OpenAI for at least 30 days and a conversation until
+// someone deletes it, where the deployment keeps what it stores. No option's retention covers that
+// content: OpenAI keeps it under Modified Abuse Monitoring. Zero Data Retention makes OpenAI ignore
+// store, but no option states such a rule, so a request that stores reads as stored on every
+// account. A container keeps the files that its tool mounts and its code writes until it expires,
+// which each use postpones, and Zero Data Retention changes none of that. An agreement still
+// covers stored content: a business associate agreement covers what the service keeps as well as
+// what it processes, so its grant stays wherever the deployment and the tools are still eligible.
 //
 // A container that can reach the network (ProviderState.Network) can send content to the domains
 // that it allows, third parties that the request or the container names, so the request reads as
@@ -120,7 +122,7 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 		}
 	}
 	if stores {
-		handling.RetentionDays, applied = nil, nil
+		handling.RetentionDays = nil
 		if handling.StorageLocation = d.DataHandling.StorageLocation; handling.StorageLocation == "none" {
 			handling.StorageLocation = "unknown"
 		}

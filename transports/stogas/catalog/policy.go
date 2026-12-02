@@ -527,8 +527,8 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 	// A hosted tool that the request lets the model call can send its content further, so the
 	// policy reads the deployment's data handling joined with the tools'.
 	dataHandling := candidate.EffectiveDataHandling()
-	hostedTools := make([]string, len(candidate.hostedTools))
-	for i, tool := range candidate.hostedTools {
+	hostedTools := make([]string, len(candidate.tools.enabled))
+	for i, tool := range candidate.tools.enabled {
 		hostedTools[i] = string(tool)
 	}
 	accountOptions, declaredOptions := []string{}, []string{}
@@ -597,7 +597,7 @@ func receivingCompanies(provider, hosting string, sharedWith []string) []string 
 func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestData {
 	data := policyRequestData{
 		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(), Model: r.policyModel,
-		Store: r.providerState.Keeps, StoredInput: r.providerState.Reads != "",
+		Store: r.keeps(), StoredInput: r.providerState.Reads != "",
 	}
 	if facts := r.policyFacts; facts != nil {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
