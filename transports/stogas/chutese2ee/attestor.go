@@ -461,8 +461,9 @@ func (a *attestor) verifyOnce(
 					// A service that did not answer says nothing about the instance, so the chute
 					// tries again after its own wait.
 					unavailable = cmpError(unavailable, verifyErr)
-				} else {
-					result.FirstFailure = cmpError(result.FirstFailure, verifyErr)
+				} else if result.FirstFailure == nil || errors.Is(result.FirstFailure, errEvidenceMissing) {
+					// A verdict on an instance says more than an instance without evidence.
+					result.FirstFailure = verifyErr
 				}
 				resultMu.Unlock()
 				if !errors.Is(verifyErr, ErrVerifierUnavailable) && groupContext.Err() == nil {

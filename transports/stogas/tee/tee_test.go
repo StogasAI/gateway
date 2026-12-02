@@ -589,10 +589,11 @@ func TestNVIDIAClaimHelpersFailClosed(t *testing.T) {
 	}
 }
 
+// validDetachedClaimsForTest are the claims of NVIDIA's version 2.0 GPU token, which names no
+// subject: the overall token's GPU label for its digest says what it attests.
 func validDetachedClaimsForTest(now time.Time, nonce string) jwt.MapClaims {
 	claims := jwt.MapClaims{
 		"iss":                          nrasIssuer,
-		"sub":                          "NVIDIA-GPU-ATTESTATION",
 		"iat":                          now.Add(-10 * time.Second).Unix(),
 		"nbf":                          now.Add(-10 * time.Second).Unix(),
 		"exp":                          now.Add(10 * time.Minute).Unix(),

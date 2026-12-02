@@ -101,9 +101,10 @@ func TestLiveChutesAttestation(t *testing.T) {
 }
 
 // attestLiveChute reports whether Chutes did not serve the chute, or the reason that an instance
-// failed verification. An instance without evidence is starting or stopping, so it fails nothing.
-// A discovery that answers 404 lists no instance to verify, so Chutes did not serve the chute: on
-// November 18, 2026 it answered so for a hot chute for more than ten minutes.
+// failed verification. An instance without evidence is starting or stopping, so it fails nothing,
+// and a verifier that did not answer says nothing about the instances. A discovery that answers
+// 404 lists no instance to verify, so Chutes did not serve the chute: on November 18, 2026 it
+// answered so for a hot chute for more than ten minutes.
 func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (bool, error) {
 	target := ModelTarget{ChuteID: live.ChuteID, GPUCount: live.GPUCount}
 	discovered, _, err := pools.discover(target)
@@ -113,24 +114,20 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 		return notFound || chutesOutage(err), err
 	}
 	result, err := pools.attestor.verify(t.Context(), target, discovered, true)
-	if err == nil {
-		return false, nil
-	}
 	if result != nil {
-		counts := result.FailureCounts
-		t.Logf("%s: %d of %d instances verified; failures %v", live.Model, len(result.Instances), len(discovered), counts)
-		if counts["tdx"]+counts["gpu"]+counts["measurement_policy"] == 0 &&
-			counts["evidence_missing"]+counts["evidence_unavailable"] > 0 {
-			if len(result.Instances) > 0 {
-				return false, nil
-			}
-			return true, errors.New("no instance returned evidence")
+		t.Logf("%s: %d of %d instances verified; failures %v", live.Model, len(result.Instances), len(discovered), result.FailureCounts)
+		// A run succeeds while its instances fail, and names the first failure.
+		if err == nil {
+			err = result.FirstFailure
 		}
 	}
-	// A failed verification joins ErrAttestationFailed with its cause.
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		causes := joined.Unwrap()
-		err = causes[len(causes)-1]
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, errEvidenceMissing) && len(result.Instances) > 0:
+		return false, nil
+	case errors.Is(err, errEvidenceMissing):
+		return true, errors.New("no instance returned evidence")
 	}
 	return chutesOutage(err), err
 }
@@ -140,7 +137,7 @@ func chutesOutage(err error) bool {
 	case "upstream_unavailable", "rate_limited", "timeout":
 		return true
 	}
-	return false
+	return errors.Is(err, ErrVerifierUnavailable)
 }
 
 // TestChutesMeasurements fails when Chutes publishes a TDX record that the gateway skips, or any

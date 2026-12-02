@@ -292,9 +292,6 @@ func (v *NVIDIA) Verify(
 		if err != nil {
 			return time.Time{}, time.Time{}, err
 		}
-		if subject, _ := claims.GetSubject(); subject != "NVIDIA-GPU-ATTESTATION" {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: invalid NVIDIA GPU token subject", ErrGPU)
-		}
 		hardwareModel := claimString(claims, "hwmodel")
 		family, exactFamily := gpuFamilyForHardwareModel(hardwareModel)
 		if !constantTimeStringEqual(claimString(claims, "eat_nonce"), expectedNonce) {
