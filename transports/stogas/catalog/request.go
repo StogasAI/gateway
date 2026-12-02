@@ -1438,6 +1438,8 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
+	// Only OpenAI runs its access programs: Azure OpenAI refuses the field, and Claude has none.
+	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
 	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
@@ -1453,6 +1455,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "logit_bias is not supported for the selected deployment", Param: "logit_bias"}
+		}
+		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
 		}
 		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
@@ -1483,6 +1488,13 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		return nil, nil, removed[limited].err
 	}
 	return kept, removed, nil
+}
+
+// selectsAccessProgram reports an access_programs object that names a program. OpenAI reads an
+// empty object as no program, and the Responses checks refuse any other shape.
+func selectsAccessProgram(raw json.RawMessage) bool {
+	programs, ok := rawObjectValue(raw)
+	return ok && rawJSONValueSet(programs["cyber"])
 }
 
 func resolveOpenAIRequest(

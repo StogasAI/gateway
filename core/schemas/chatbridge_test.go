@@ -341,9 +341,10 @@ func TestToBifrostResponsesResponseCarriesLogProbsAndCitations(t *testing.T) {
 		ChatNonStreamResponseChoice: &ChatNonStreamResponseChoice{Message: &ChatMessage{
 			Role:    ChatMessageRoleAssistant,
 			Content: &ChatMessageContent{ContentBlocks: []ChatContentBlock{{Type: ChatContentBlockTypeText, Text: Ptr("Hi")}, {Type: ChatContentBlockTypeRefusal, Refusal: Ptr("no")}}},
+			// An annotation of a type that Chat Completions does not define is left out.
 			ChatAssistantMessage: &ChatAssistantMessage{Annotations: []ChatAssistantMessageAnnotation{{
 				Type: "url_citation", URLCitation: ChatAssistantMessageAnnotationCitation{StartIndex: 0, EndIndex: 2, Title: "T", URL: Ptr("https://example.com")},
-			}}},
+			}, {Type: "file_citation"}}},
 		}},
 	}}}
 	blocks := reply.ToBifrostResponsesResponse().Output[0].Content.ContentBlocks

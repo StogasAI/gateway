@@ -1807,7 +1807,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai shell skill without path", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"local","skills":[{"name":"lint","description":"Lint"}]}}]}`, "tools[0].environment.skills[0].path is required"},
 		{"openai hosted shell skill", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"local","skills":[{"skill_id":"skill_1"}]}}]}`, "tools[0].environment.skills[0].skill_id is not supported"},
 		{"openai local shell", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"local_shell"}]}`, "OpenAI no longer serves it"},
-		{"openai apply patch unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"apply_patch","name":"patch"}]}`, "tools[0].name is not supported"},
+		{"openai apply patch unknown fields name the first in order", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"apply_patch","zone":"a","name":"patch","strict":true}]}`, "tools[0].name is not supported"},
 		{"shell choice without the tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"apply_patch"}],"tool_choice":{"type":"shell"}}`, "tool_choice selects an undeclared shell tool"},
 		{"shell choice with a name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"shell","name":"shell"}}`, "tool_choice.name is not supported"},
 		{"allowed apply_patch without the tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"apply_patch"}]}}`, "tool_choice selects an undeclared apply_patch tool"},

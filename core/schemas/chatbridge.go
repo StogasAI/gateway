@@ -890,6 +890,11 @@ func replyCallItem(ids chatReplyIDs, index int, status string, callID, name, arg
 func responsesAnnotations(annotations []ChatAssistantMessageAnnotation) []ResponsesOutputMessageContentTextAnnotation {
 	converted := make([]ResponsesOutputMessageContentTextAnnotation, 0, len(annotations))
 	for _, annotation := range annotations {
+		// URL citations are the only annotations of Chat Completions, and another type would carry
+		// none of their fields.
+		if annotation.Type != "url_citation" {
+			continue
+		}
 		citation := annotation.URLCitation
 		converted = append(converted, ResponsesOutputMessageContentTextAnnotation{
 			Type:       annotation.Type,

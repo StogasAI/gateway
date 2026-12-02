@@ -37,9 +37,8 @@ const (
 // compiledRouteContracts pins each route that the gateway serves: its provider, the provider's API
 // there, the client APIs that the gateway accepts on it, and those among them that it serves only
 // through the translation between Chat Completions and Responses (bridge.go). Core converts the
-// rest to the provider's API. OpenAI's Chat Completions route translates
-// nothing: its only deployment without Responses is the search model, whose searches only Chat
-// Completions' web_search_options prices.
+// rest to the provider's API. OpenAI's Chat Completions route translates Responses for the search
+// models, which OpenAI's Responses API refuses.
 var compiledRouteContracts = map[string]struct {
 	providerID string
 	api        string

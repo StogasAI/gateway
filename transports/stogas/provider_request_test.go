@@ -802,9 +802,11 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 
 func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 	for _, item := range []struct {
-		name, model, programs, want, err string
+		name, model, programs, extra, want, err string
 	}{
 		{name: "OpenAI selection", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_red"}`, want: `{"cyber":"daybreak_red"}`},
+		// Routing passes over the provider that the request ranks first, which cannot serve it.
+		{name: "selection skips Azure for OpenAI", model: "gpt-5.6-sol", programs: `{"cyber":"standard"}`, extra: `,"provider":{"order":["azure","openai"]}`, want: `{"cyber":"standard"}`},
 		{name: "OpenAI standard", model: "provider:openai gpt-5.5", programs: `{"cyber":"standard"}`, want: `{"cyber":"standard"}`},
 		{name: "OpenAI empty selection", model: "provider:openai gpt-5.5", programs: `{}`, want: `{}`},
 		{name: "OpenAI null program", model: "provider:openai gpt-5.5", programs: `{"cyber":null}`, want: `{"cyber":null}`},
@@ -817,13 +819,13 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: "/v1/responses",
-				Body: []byte(`{"model":"` + item.model + `","input":"hi","max_output_tokens":16,"access_programs":` + item.programs + `}`),
+				Body: []byte(`{"model":"` + item.model + `","input":"hi","max_output_tokens":16,"access_programs":` + item.programs + item.extra + `}`),
 			})
-			if err != nil {
-				t.Fatal(err)
+			var state *State
+			if err == nil {
+				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				err = state.Adapter.ValidateRequest(state)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			err = state.Adapter.ValidateRequest(state)
 			if item.err != "" {
 				if err == nil || err.Error() != item.err || catalog.PublicError(err).StatusCode != 400 {
 					t.Fatalf("expected %q, got %v", item.err, err)
@@ -832,6 +834,9 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatal(err)
+			}
+			if item.want != "{}" && item.want != "" && resolved.Provider != schemas.OpenAI {
+				t.Fatalf("a selected program went to %s", resolved.Provider)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.RequestType)

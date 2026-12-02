@@ -3,6 +3,7 @@ package stogas
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -473,7 +474,6 @@ func TestChutesFieldPolicyIsClosedOverTheSharedChatSurface(t *testing.T) {
 		"prompt_cache_key":           `"tenant-a"`,
 		"prompt_cache_options":       `{"type":"ephemeral"}`,
 		"reasoning_display":          `"summarized"`,
-		"service_tier":               `"priority"`,
 		"speed":                      `"fast"`,
 		"text":                       `{"verbosity":"low"}`,
 		"top_logprobs":               `1`,
@@ -514,6 +514,28 @@ func TestChutesFieldPolicyIsClosedOverTheSharedChatSurface(t *testing.T) {
 				t.Fatalf("shared field %q bypassed the closed Chutes policy", field)
 			}
 		})
+	}
+}
+
+func TestChutesServesStandardServiceTierWithoutSendingIt(t *testing.T) {
+	for _, tier := range []string{"auto", "default", "standard"} {
+		field := fmt.Sprintf(`"service_tier":%q`, tier)
+		for path, body := range map[string]string{
+			"/v1/chat/completions": chutesBodyForModel("chutes-glm-5.2", field),
+			"/v1/responses":        `{"model":"chutes-glm-5.2","input":"hi",` + field + `}`,
+		} {
+			t.Run(tier+" "+path, func(t *testing.T) {
+				sent, _, _ := providerBody(t, path, body)
+				if value, ok := sent["service_tier"]; ok {
+					t.Fatalf("service_tier %s reached Chutes", value)
+				}
+			})
+		}
+	}
+	// Chutes serves only the Standard tier, so routing refuses another tier.
+	var refusal catalog.APIError
+	if err := validateResolvedChat(t, chutesBodyForModel("chutes-glm-5.2", `"service_tier":"flex"`)); !errors.As(err, &refusal) || refusal.Code != "service_tier_unavailable" {
+		t.Fatalf("Flex on Chutes = %v, want service_tier_unavailable", err)
 	}
 }
 

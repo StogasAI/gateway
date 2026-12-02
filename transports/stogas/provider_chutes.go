@@ -8,6 +8,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
+// chutesAllowedChatFields is the closed field list of Chutes chat requests. Routing has matched
+// service_tier to the deployment's Standard tier, and Chutes receives no tier.
 var chutesAllowedChatFields = map[string]bool{
 	"frequency_penalty":     true,
 	"max_completion_tokens": true,
@@ -27,6 +29,7 @@ var chutesAllowedChatFields = map[string]bool{
 	"response_format":       true,
 	"safety_identifier":     true,
 	"seed":                  true,
+	"service_tier":          true,
 	"session_id":            true,
 	"stop":                  true,
 	"stream":                true,

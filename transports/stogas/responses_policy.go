@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -115,7 +117,7 @@ func validateCommonResponsesPolicy(state *State) error {
 	if err := validateResponsesTruncation(raw["truncation"]); err != nil {
 		return err
 	}
-	if err := validateResponsesAccessPrograms(state, raw["access_programs"]); err != nil {
+	if err := validateResponsesAccessPrograms(raw["access_programs"]); err != nil {
 		return err
 	}
 	return validateResponsesInput(state, raw["input"])
@@ -167,43 +169,28 @@ func validateBridgedResponsesNamespaces(raw json.RawMessage) error {
 	return nil
 }
 
-// validateResponsesAccessPrograms accepts OpenAI's cyber access program
-// selection. Only OpenAI runs these programs: Azure OpenAI refuses the field
-// and Claude has no equivalent, so a program selected for another provider is
-// refused rather than dropped.
-func validateResponsesAccessPrograms(state *State, raw json.RawMessage) error {
-	program, err := responsesCyberAccessProgram(raw)
-	if err != nil || program == "" {
-		return err
-	}
-	if state.Resolution.Provider != schemas.OpenAI {
-		return invalidRequest("access_programs is supported only on OpenAI deployments")
-	}
-	return nil
-}
-
-// responsesCyberAccessProgram returns access_programs.cyber, or "" when the
-// request selects no program. OpenAI treats an empty object as omission.
-func responsesCyberAccessProgram(raw json.RawMessage) (string, error) {
+// validateResponsesAccessPrograms checks OpenAI's cyber access program selection, which routing
+// sends to OpenAI's own Responses route alone. OpenAI treats an empty object as omission.
+func validateResponsesAccessPrograms(raw json.RawMessage) error {
 	if !rawJSONValueSet(raw) {
-		return "", nil
+		return nil
 	}
 	programs, ok := rawObject(raw)
 	if !ok {
-		return "", invalidRequest("access_programs must be an object")
+		return invalidRequest("access_programs must be an object")
 	}
 	if err := rejectUnsupportedInputKeys(programs, "access_programs", "cyber"); err != nil {
-		return "", err
+		return err
 	}
 	cyber, exists := programs["cyber"]
 	if !exists {
-		return "", nil
+		return nil
 	}
 	switch program, _ := rawStringValue(cyber); program {
 	case "standard", "daybreak_blue", "daybreak_red":
-		return program, nil
+		return nil
 	}
-	return "", invalidRequest("access_programs.cyber must be standard, daybreak_blue or daybreak_red")
+	return invalidRequest("access_programs.cyber must be standard, daybreak_blue or daybreak_red")
 }
 
 func validateResponsesTextConfig(state *State, raw json.RawMessage) error {
@@ -1170,13 +1157,11 @@ func isASCIIAlpha(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
+// rejectUnsupportedResponsesToolKeys names the first unsupported key in sorted order, so a request
+// gets the same error every time.
 func rejectUnsupportedResponsesToolKeys(object map[string]json.RawMessage, path string, keys ...string) error {
-	allowed := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		allowed[key] = true
-	}
-	for key := range object {
-		if !allowed[key] {
+	for _, key := range slices.Sorted(maps.Keys(object)) {
+		if !slices.Contains(keys, key) {
 			return invalidRequest(path + "." + key + " is not supported")
 		}
 	}
