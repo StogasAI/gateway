@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
@@ -735,6 +736,22 @@ func TestTicketLifecycleDiagnostics(t *testing.T) {
 	want := TicketTotals{Installed: 6, Reserved: 1, Expired: 1, Discarded: 4}
 	if got.Tickets != want || got.PooledTickets != 0 {
 		t.Fatalf("ticket lifecycle = %+v, pooled=%d; want %+v", got.Tickets, got.PooledTickets, want)
+	}
+}
+
+// A verdict keeps the check that failed, so the alert on it names the cause, within a fixed size.
+func TestVerdictKeepsItsReason(t *testing.T) {
+	state := newPoolState(nil, nil, &diagnostics{})
+	defer state.close()
+	state.diagnostics.recordVerdict(testChuteID, fmt.Errorf("%w: %w", ErrGPUAttestationFailed, errors.New("invalid NVIDIA token")))
+	got := state.diagnostics.snapshot(state.health()).Chutes[0].LastAttestationFailure
+	if got.Error != "gpu_attestation" || got.Reason != "NVIDIA GPU attestation failed: invalid NVIDIA token" {
+		t.Fatalf("verdict = %+v", got)
+	}
+	state.diagnostics.recordVerdict(testChuteID, fmt.Errorf("%w: %s", ErrGPUAttestationFailed, strings.Repeat("é", 200)))
+	got = state.diagnostics.snapshot(state.health()).Chutes[0].LastAttestationFailure
+	if len(got.Reason) < maximumVerdictReasonBytes-1 || len(got.Reason) > maximumVerdictReasonBytes || !utf8.ValidString(got.Reason) {
+		t.Fatalf("long reason kept %d bytes, valid UTF-8 %t", len(got.Reason), utf8.ValidString(got.Reason))
 	}
 }
 

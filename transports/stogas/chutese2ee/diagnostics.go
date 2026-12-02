@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,7 +21,13 @@ type OperationDiagnostic struct {
 	Status    int       `json:"status,omitempty"`
 	LatencyMS int64     `json:"latencyMs,omitempty"`
 	Error     string    `json:"error,omitempty"`
+	// Reason is the check that evidence failed, which only a verdict keeps. The gateway's own
+	// checks write it about a provider's instance, so it names no request or credential.
+	Reason string `json:"reason,omitempty"`
 }
+
+// A verdict's reason is a chain of the gateway's check messages, which stay far below this.
+const maximumVerdictReasonBytes = 256
 
 // Bucket 0 is below 1 ms; bucket i is [2^(i-1), 2^i) ms.
 // The last bucket is >=65,536 ms, beyond the 55-second ticket-wait deadline.
@@ -356,9 +363,17 @@ func (d *diagnostics) recordColdPath(chuteID string, latency time.Duration, err 
 	metrics.coldPath.set(0, latency, err)
 }
 
-// recordVerdict keeps the last evidence of the chute that failed a check.
+// recordVerdict keeps the last evidence of the chute that failed a check, and why it failed.
 func (d *diagnostics) recordVerdict(chuteID string, err error) {
-	d.chute(chuteID).verdict.set(0, 0, err)
+	reason := err.Error()
+	if len(reason) > maximumVerdictReasonBytes {
+		reason = strings.ToValidUTF8(reason[:maximumVerdictReasonBytes], "")
+	}
+	d.chute(chuteID).verdict.value.Store(&OperationDiagnostic{
+		At:     time.Now().UTC(),
+		Error:  diagnosticErrorClass(err),
+		Reason: reason,
+	})
 }
 
 func (d *diagnostics) recordAttestationFailure(chuteID, category string) {

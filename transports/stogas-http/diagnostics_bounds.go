@@ -31,7 +31,7 @@ func operationalDiagnosticFits(row stogas.OperationalLogSeries) bool {
 func chuteDiagnosticFits(row chutese2ee.ChuteDiagnostic) bool {
 	remaining := maximumResourceDiagnosticBytes - 4096
 	for _, values := range [][]string{
-		{row.ChuteID, row.LastDiscovery.Error, row.LastEvidence.Error, row.LastAttestationFailure.Error, row.LastColdPath.Error, row.LastInvoke.Error, row.LastProtocolFailure.Error, row.LastTicketStarvation.Error},
+		{row.ChuteID, row.LastDiscovery.Error, row.LastEvidence.Error, row.LastAttestationFailure.Error, row.LastAttestationFailure.Reason, row.LastColdPath.Error, row.LastInvoke.Error, row.LastProtocolFailure.Error, row.LastTicketStarvation.Error},
 		row.UpstreamModels, row.MeasurementDigests, row.MeasurementVersions,
 	} {
 		if !diagnosticStringsFit(values, &remaining) {
