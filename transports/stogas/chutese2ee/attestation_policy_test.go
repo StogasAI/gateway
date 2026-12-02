@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -161,16 +162,17 @@ func TestAttestationCacheRequiresAnExactFreshBinding(t *testing.T) {
 		InstanceID:        "instance-a",
 		PublicKey:         "public-key-a",
 		GPUCount:          testGPUCount,
-		MeasurementDigest: "policy-a",
+		MeasurementRecord: "record-a",
 		ValidUntil:        now.Add(time.Minute),
 	}
+	listing := &policySnapshot{records: map[string]struct{}{"record-a": {}}}
 	cache := &attestor{cache: make(map[string]verifiedInstance)}
 	cache.storeCachedInstances(targetA, map[string]verifiedInstance{verification.InstanceID: verification})
 
 	matching := cache.cachedInstances(
 		targetA,
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: verification.PublicKey}},
-		verification.MeasurementDigest,
+		listing,
 		now,
 	)
 	if got, ok := matching[verification.InstanceID]; !ok || got != verification {
@@ -179,7 +181,7 @@ func TestAttestationCacheRequiresAnExactFreshBinding(t *testing.T) {
 	rotatedKey := cache.cachedInstances(
 		targetA,
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: "public-key-b"}},
-		verification.MeasurementDigest,
+		listing,
 		now,
 	)
 	if len(rotatedKey) != 0 {
@@ -188,7 +190,7 @@ func TestAttestationCacheRequiresAnExactFreshBinding(t *testing.T) {
 	otherChute := cache.cachedInstances(
 		targetB,
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: verification.PublicKey}},
-		verification.MeasurementDigest,
+		listing,
 		now,
 	)
 	if len(otherChute) != 0 {
@@ -197,28 +199,28 @@ func TestAttestationCacheRequiresAnExactFreshBinding(t *testing.T) {
 	differentGPUCount := cache.cachedInstances(
 		ModelTarget{ChuteID: targetA.ChuteID, GPUCount: 1},
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: verification.PublicKey}},
-		verification.MeasurementDigest,
+		listing,
 		now,
 	)
 	if len(differentGPUCount) != 0 {
 		t.Fatal("attestation cache entry crossed assigned GPU-count boundaries")
 	}
 
-	changedPolicy := cache.cachedInstances(
+	withdrawn := cache.cachedInstances(
 		targetA,
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: verification.PublicKey}},
-		"policy-b",
+		&policySnapshot{records: map[string]struct{}{"record-b": {}}},
 		now,
 	)
-	if len(changedPolicy) != 0 || len(cache.cache) != 0 {
-		t.Fatal("changed measurement policy did not invalidate cached attestation")
+	if len(withdrawn) != 0 || len(cache.cache) != 0 {
+		t.Fatal("a measurement list without the record did not revoke the cached attestation")
 	}
 
 	cache.storeCachedInstances(targetA, map[string]verifiedInstance{verification.InstanceID: verification})
 	expired := cache.cachedInstances(
 		targetA,
 		[]discoveredInstance{{ID: verification.InstanceID, PublicKey: verification.PublicKey}},
-		verification.MeasurementDigest,
+		listing,
 		verification.ValidUntil,
 	)
 	if len(expired) != 0 || len(cache.cache) != 0 {
@@ -267,7 +269,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	measurements, digest := policy.Measurements, policy.Digest
+	policy.FetchedAt, policy.ExpiresAt = now, now.Add(time.Minute)
 	var discoveryAuthorization string
 	var evidenceAuthorization string
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -309,23 +311,21 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 		api:          managedAPI,
 		refreshSlots: make(chan struct{}, maximumConcurrentEvidenceRefreshes),
 		diagnostics:  &diagnostics{},
-		policies: &policyCache{api: managedAPI, value: &policySnapshot{
-			Measurements: measurements,
-			Digest:       digest,
-			FetchedAt:    now,
-			ExpiresAt:    now.Add(time.Minute),
-		}},
-		cache:    make(map[string]verifiedInstance),
-		observed: make(map[string]map[string]observedAttestationInstance),
-		refresh:  make(map[string]*attestationRefreshState),
+		policies:     &policyCache{api: managedAPI, value: &policy},
+		cache:        make(map[string]verifiedInstance),
+		observed:     make(map[string]map[string]observedAttestationInstance),
+		refresh:      make(map[string]*attestationRefreshState),
 	}
+	// The verification is valid and due for renewal.
 	verification := verifiedInstance{
 		InstanceID:        testInstanceID,
 		PublicKey:         publicKey,
 		GPUCount:          testGPUCount,
-		MeasurementDigest: digest,
+		MeasurementDigest: policy.Digest,
+		MeasurementRecord: policy.Measurements[0].record(),
 		VerifiedAt:        now.Add(-time.Minute),
 		ValidUntil:        now.Add(time.Minute),
+		RenewAt:           now,
 	}
 	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
 	pool := newPoolState(byokAPI, attestor, &diagnostics{})
@@ -346,7 +346,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 		attestor.refreshSlots <- struct{}{}
 	}
 	if _, err := attestor.verify(context.Background(), testModelTarget, discovered, true); err == nil || evidenceAuthorization != "" {
-		t.Fatal("full evidence capacity allowed a forced refresh")
+		t.Fatal("full evidence capacity allowed a renewal")
 	}
 	attestor.cacheMu.Lock()
 	clear(attestor.cache)
@@ -363,7 +363,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
 	refreshed, err := attestor.verify(context.Background(), testModelTarget, discovered, true)
 	if err == nil || refreshed == nil || refreshed.Complete {
-		t.Fatalf("failed forced refresh was accepted: result=%#v err=%v", refreshed, err)
+		t.Fatalf("failed renewal was accepted: result=%#v err=%v", refreshed, err)
 	}
 	if discoveryAuthorization != "Bearer customer-key" {
 		t.Fatalf("discovery authorization = %q", discoveryAuthorization)
@@ -390,15 +390,80 @@ func TestEvidenceRefreshHonorsProviderDelayAndClearsAfterSuccess(t *testing.T) {
 	now := time.Now()
 	attestor := &attestor{refresh: make(map[string]*attestationRefreshState)}
 	err := &retry.StatusError{StatusCode: http.StatusTooManyRequests, RetryAfter: 2 * time.Minute}
-	attestor.recordRefreshResult(testModelTarget, nil, err, true, now, now)
+	attestor.recordRefreshResult(testModelTarget, nil, err, true, now)
 	state := attestor.refresh[testChuteID]
 	if state == nil || !state.NextAttempt.Equal(now.Add(2*time.Minute)) {
 		t.Fatalf("provider cooldown was shortened: %#v", state)
 	}
-	attestor.recordRefreshResult(testModelTarget, &attestationResult{Complete: true}, nil, true, now, now)
-	if state.Failures != 0 || state.NextAttempt.Before(now.Add(attestationRefreshInterval)) ||
-		state.NextAttempt.After(now.Add(attestationRefreshInterval+attestationRefreshJitter)) {
-		t.Fatalf("successful refresh did not restore ordinary maintenance: %#v", state)
+	attestor.recordRefreshResult(testModelTarget, &attestationResult{Complete: true}, nil, true, now)
+	if state.Failures != 0 || !state.NextAttempt.IsZero() {
+		t.Fatalf("successful renewal kept the failure delay: %#v", state)
+	}
+}
+
+// A chute in use renews when an instance has no verification, passed its renewal time or lost
+// its measurement record, and not while a failed renewal delays it.
+func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
+	policy, err := supportedMeasurements(measurementRecordsForTest(t, validMeasurementForTest()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attestor := &attestor{
+		policies: &policyCache{value: &policy},
+		cache:    make(map[string]verifiedInstance),
+		observed: make(map[string]map[string]observedAttestationInstance),
+		refresh:  make(map[string]*attestationRefreshState),
+	}
+	instance := discoveredInstance{ID: testInstanceID, PublicKey: "key"}
+	attestor.observe(testModelTarget, []discoveredInstance{instance})
+	now := time.Now()
+	due := func(at time.Time) bool {
+		attestor.refreshMu.Lock()
+		attestor.observed[testChuteID][testInstanceID] = observedAttestationInstance{Instance: instance, LastSeen: at}
+		attestor.refreshMu.Unlock()
+		_, ok := attestor.dueRefreshes(at)[testChuteID]
+		attestor.refreshMu.Lock()
+		attestor.refresh[testChuteID].Refreshing = false
+		attestor.refreshMu.Unlock()
+		return ok
+	}
+	if !due(now) {
+		t.Fatal("an instance without a verification was not renewed")
+	}
+
+	verification := verifiedInstance{
+		InstanceID:        testInstanceID,
+		PublicKey:         "key",
+		GPUCount:          testGPUCount,
+		MeasurementRecord: policy.Measurements[0].record(),
+		VerifiedAt:        now,
+		ValidUntil:        now.Add(time.Hour),
+		RenewAt:           renewalTime(now, now.Add(time.Hour)),
+	}
+	if verification.RenewAt.Before(now.Add(30*time.Minute)) || verification.RenewAt.After(now.Add(45*time.Minute)) {
+		t.Fatalf("renewal after %s, want between 30 and 45 minutes", verification.RenewAt.Sub(now))
+	}
+	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
+	if due(now.Add(time.Minute)) {
+		t.Fatal("a fresh verification was renewed")
+	}
+	if !due(verification.RenewAt) {
+		t.Fatal("a verification past its renewal time was not renewed")
+	}
+
+	attestor.recordRefreshResult(testModelTarget, nil, errors.New("evidence unavailable"), true, verification.RenewAt)
+	if due(verification.RenewAt.Add(time.Second)) {
+		t.Fatal("a failed renewal was retried without a delay")
+	}
+	if !due(verification.RenewAt.Add(attestationRetryMaximum)) {
+		t.Fatal("a failed renewal was not retried")
+	}
+
+	attestor.recordRefreshResult(testModelTarget, &attestationResult{Complete: true}, nil, true, now)
+	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
+	attestor.policies.value = &policySnapshot{records: map[string]struct{}{"another-record": {}}}
+	if !due(now.Add(time.Minute)) {
+		t.Fatal("a withdrawn measurement did not require a new verification")
 	}
 }
 

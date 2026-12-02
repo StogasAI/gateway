@@ -292,17 +292,25 @@ func (s *poolState) canRefillLocked(chuteID string, now time.Time) bool {
 	return state == nil || !now.Before(state.NotBefore)
 }
 
+// usableLocked returns an instance's verification when the instance can serve now: the
+// verification matches its key and the target's GPU count, has not expired and holds a listed
+// measurement, and the instance is not cooling down.
+func (s *poolState) usableLocked(target ModelTarget, instanceID string, tickets *instanceTickets, now time.Time) (verifiedInstance, bool) {
+	verification, ok := s.verified[target.ChuteID][instanceID]
+	if tickets == nil || !ok || verification.PublicKey != tickets.PublicKey || verification.GPUCount != target.GPUCount ||
+		!now.Before(verification.ValidUntil) || now.Before(s.cooldowns[target.ChuteID][instanceID]) ||
+		(s.attestor != nil && !s.attestor.policies.lists(verification.MeasurementRecord)) {
+		return verifiedInstance{}, false
+	}
+	return verification, true
+}
+
 func (s *poolState) usablePoolStateLocked(target ModelTarget, now time.Time) (int, time.Time) {
-	chuteID := target.ChuteID
-	pool := s.pools[chuteID]
-	verified := s.verified[chuteID]
-	cooldowns := s.cooldowns[chuteID]
+	pool := s.pools[target.ChuteID]
 	remaining := 0
 	var nearestExpiry time.Time
 	for instanceID, tickets := range poolInstances(pool) {
-		verification, ok := verified[instanceID]
-		if tickets == nil || !ok || verification.PublicKey != tickets.PublicKey ||
-			verification.GPUCount != target.GPUCount || !now.Before(verification.ValidUntil) || now.Before(cooldowns[instanceID]) {
+		if _, ok := s.usableLocked(target, instanceID, tickets, now); !ok {
 			continue
 		}
 		remaining += len(tickets.Values)
@@ -323,9 +331,7 @@ func (s *poolState) hasUsable(target ModelTarget, now time.Time) bool {
 	s.pruneLocked(chuteID, now)
 	pool := s.pools[chuteID]
 	for instanceID, tickets := range poolInstances(pool) {
-		verification, ok := s.verified[chuteID][instanceID]
-		if ok && verification.PublicKey == tickets.PublicKey && verification.GPUCount == target.GPUCount && now.Before(verification.ValidUntil) &&
-			!now.Before(s.cooldowns[chuteID][instanceID]) && len(tickets.Values) > 0 {
+		if _, ok := s.usableLocked(target, instanceID, tickets, now); ok && len(tickets.Values) > 0 {
 			return true
 		}
 	}
@@ -349,16 +355,12 @@ func (s *poolState) take(target ModelTarget, now time.Time) (reservedTicket, boo
 	if pool == nil || len(pool.Order) == 0 {
 		return reservedTicket{}, false
 	}
-	verified := s.verified[chuteID]
-	cooldowns := s.cooldowns[chuteID]
 	for offset := 0; offset < len(pool.Order); offset++ {
 		index := (pool.Cursor + offset) % len(pool.Order)
 		instanceID := pool.Order[index]
 		instanceTickets := pool.Instances[instanceID]
-		verification, ok := verified[instanceID]
-		if instanceTickets == nil || len(instanceTickets.Values) == 0 || !ok ||
-			verification.PublicKey != instanceTickets.PublicKey || verification.GPUCount != target.GPUCount || !now.Before(verification.ValidUntil) ||
-			now.Before(cooldowns[instanceID]) {
+		verification, ok := s.usableLocked(target, instanceID, instanceTickets, now)
+		if !ok || len(instanceTickets.Values) == 0 {
 			continue
 		}
 		value := instanceTickets.Values[0]
@@ -630,7 +632,8 @@ func (s *poolState) cachedVerified(target ModelTarget, discovered []discoveredIn
 				ok = true
 			}
 		}
-		if ok && verification.PublicKey == instance.PublicKey && verification.GPUCount == target.GPUCount && now.Before(verification.ValidUntil) {
+		if ok && verification.PublicKey == instance.PublicKey && verification.GPUCount == target.GPUCount && now.Before(verification.ValidUntil) &&
+			(s.attestor == nil || s.attestor.policies.lists(verification.MeasurementRecord)) {
 			result[instance.ID] = verification
 		}
 	}
@@ -892,30 +895,13 @@ func (s *poolState) health() map[string]poolHealth {
 		}
 		s.pruneLocked(chuteID, now)
 		state := poolHealth{
-			CredentialPools:       1,
-			verifiedBindings:      make(map[string]struct{}),
-			keyPossessionBindings: make(map[string]struct{}),
-			cooldownInstanceIDs:   make(map[string]struct{}),
+			CredentialPools:     1,
+			cooldownInstanceIDs: make(map[string]struct{}),
 		}
 		if refill := s.refillState[chuteID]; refill != nil && now.Before(refill.NotBefore) {
 			remaining := refill.NotBefore.Sub(now)
 			state.RefillBackoffSeconds = max(1, int64((remaining+time.Second-1)/time.Second))
 			state.CredentialPoolsInRefillBackoff = 1
-		}
-		digests := map[string]struct{}{}
-		versions := map[string]struct{}{}
-		for instanceID, verification := range s.verified[chuteID] {
-			binding := instanceID + "\x00" + verification.PublicKey
-			state.verifiedBindings[binding] = struct{}{}
-			if verification.KeyPossessionVerified {
-				state.keyPossessionBindings[binding] = struct{}{}
-			}
-			age := int64(now.Sub(verification.VerifiedAt).Seconds())
-			if age > state.OldestVerificationAgeSeconds {
-				state.OldestVerificationAgeSeconds = age
-			}
-			digests[verification.MeasurementDigest] = struct{}{}
-			versions[verification.MeasurementName+"@"+verification.MeasurementVersion] = struct{}{}
 		}
 		if s.pools[chuteID] != nil {
 			for _, tickets := range s.pools[chuteID].Instances {
@@ -934,17 +920,7 @@ func (s *poolState) health() map[string]poolHealth {
 				state.cooldownInstanceIDs[instanceID] = struct{}{}
 			}
 		}
-		state.VerifiedInstances = len(state.verifiedBindings)
-		state.KeyPossessionVerifiedInstances = len(state.keyPossessionBindings)
 		state.CooldownInstances = len(state.cooldownInstanceIDs)
-		for digest := range digests {
-			state.MeasurementDigests = append(state.MeasurementDigests, digest)
-		}
-		for version := range versions {
-			state.MeasurementVersions = append(state.MeasurementVersions, version)
-		}
-		sort.Strings(state.MeasurementDigests)
-		sort.Strings(state.MeasurementVersions)
 		result[chuteID] = state
 	}
 	return result
@@ -969,50 +945,15 @@ func aggregatePoolHealth(states []*poolState) map[string]poolHealth {
 				(target.NearestTicketExpirySeconds == 0 || source.NearestTicketExpirySeconds < target.NearestTicketExpirySeconds) {
 				target.NearestTicketExpirySeconds = source.NearestTicketExpirySeconds
 			}
-			if source.OldestVerificationAgeSeconds > target.OldestVerificationAgeSeconds {
-				target.OldestVerificationAgeSeconds = source.OldestVerificationAgeSeconds
-			}
-			if target.verifiedBindings == nil {
-				target.verifiedBindings = make(map[string]struct{})
-				target.keyPossessionBindings = make(map[string]struct{})
+			if target.cooldownInstanceIDs == nil {
 				target.cooldownInstanceIDs = make(map[string]struct{})
-			}
-			for binding := range source.verifiedBindings {
-				target.verifiedBindings[binding] = struct{}{}
-			}
-			for binding := range source.keyPossessionBindings {
-				target.keyPossessionBindings[binding] = struct{}{}
 			}
 			for instanceID := range source.cooldownInstanceIDs {
 				target.cooldownInstanceIDs[instanceID] = struct{}{}
 			}
-			target.MeasurementDigests = appendUniqueStrings(target.MeasurementDigests, source.MeasurementDigests...)
-			target.MeasurementVersions = appendUniqueStrings(target.MeasurementVersions, source.MeasurementVersions...)
-			target.VerifiedInstances = len(target.verifiedBindings)
-			target.KeyPossessionVerifiedInstances = len(target.keyPossessionBindings)
 			target.CooldownInstances = len(target.cooldownInstanceIDs)
 			result[chuteID] = target
 		}
 	}
-	for chuteID, state := range result {
-		sort.Strings(state.MeasurementDigests)
-		sort.Strings(state.MeasurementVersions)
-		result[chuteID] = state
-	}
 	return result
-}
-
-func appendUniqueStrings(values []string, additions ...string) []string {
-	seen := make(map[string]struct{}, len(values)+len(additions))
-	for _, value := range values {
-		seen[value] = struct{}{}
-	}
-	for _, value := range additions {
-		if _, exists := seen[value]; exists {
-			continue
-		}
-		seen[value] = struct{}{}
-		values = append(values, value)
-	}
-	return values
 }

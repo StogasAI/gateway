@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -232,6 +234,9 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	detachedClaims := validDetachedClaimsForTest(now, nonce)
+	// The result holds until the first of its tokens expires.
+	detachedExpiry := now.Add(9 * time.Minute)
+	detachedClaims["exp"] = detachedExpiry.Unix()
 	detached := signNRASClaimsForTest(t, privateKey, detachedClaims)
 	detachedDigest := sha256.Sum256([]byte(detached))
 	overallClaims := jwt.MapClaims{
@@ -291,13 +296,19 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 	}))
 	defer server.Close()
 
-	verifier := NewNVIDIA("expired-key")
+	var observedMu sync.Mutex
+	var observed []int
+	verifier := NewNVIDIA("expired-key", func(status int, _ time.Duration, _ error) {
+		observedMu.Lock()
+		observed = append(observed, status)
+		observedMu.Unlock()
+	})
 	defer verifier.Close()
 	verifier.endpoint = server.URL
 	verifier.keys["test-key"] = &privateKey.PublicKey
 	verifier.keysUntil = now.Add(time.Hour)
 	verify := func() error {
-		return verifier.Verify(
+		expiresAt, err := verifier.Verify(
 			context.Background(),
 			[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
 			nonce,
@@ -305,6 +316,10 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 			[]string{"h200"},
 			now,
 		)
+		if err == nil && !expiresAt.Equal(detachedExpiry) {
+			t.Errorf("NVIDIA result expires at %s, want %s", expiresAt, detachedExpiry)
+		}
+		return err
 	}
 	if err := verify(); err != nil {
 		t.Fatalf("verify NVIDIA claims: %v", err)
@@ -318,6 +333,10 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 	}
 	if withKey.Load() != 1 || !verifier.ServiceKeyRefused() {
 		t.Fatalf("requests with the refused key = %d, refused = %t", withKey.Load(), verifier.ServiceKeyRefused())
+	}
+	// Diagnostics see every call, retries and the refused key included.
+	if want := []int{http.StatusUnauthorized, http.StatusServiceUnavailable, http.StatusOK, http.StatusOK}; !slices.Equal(observed, want) {
+		t.Fatalf("observed NVIDIA calls = %v, want %v", observed, want)
 	}
 }
 
@@ -341,7 +360,7 @@ func TestNVIDIAClaimHelpersFailClosed(t *testing.T) {
 		"nbf": now.Add(-10 * time.Minute).Unix(),
 		"exp": now.Add(time.Minute).Unix(),
 	}
-	if err := validateTokenTimes(claims, now); err == nil {
+	if _, err := validateTokenTimes(claims, now); err == nil {
 		t.Fatal("expected stale NVIDIA token to be rejected")
 	}
 }
@@ -389,7 +408,7 @@ func (function roundTripFunc) RoundTrip(request *http.Request) (*http.Response, 
 // A retry must not wait on an HTTP/2 connection that stopped answering.
 func TestPooledClientsCheckTheirHTTP2Connections(t *testing.T) {
 	for name, client := range map[string]*http.Client{
-		"NVIDIA attestation": NewNVIDIA("").client, "Intel collateral": newCollateralGetter().client,
+		"NVIDIA attestation": NewNVIDIA("", nil).client, "Intel collateral": newCollateralGetter().client,
 	} {
 		transport, ok := client.Transport.(*http.Transport)
 		if !ok || transport.HTTP2 == nil || transport.HTTP2.SendPingTimeout == 0 {

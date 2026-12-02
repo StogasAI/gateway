@@ -468,7 +468,7 @@ func TestNewInstanceKeyBypassesScheduledRefresh(t *testing.T) {
 	knownNext := attestor.refresh[testChuteID].NextAttempt
 	attestor.refreshMu.Unlock()
 	if time.Until(knownNext) < 50*time.Second {
-		t.Fatal("known instance key did not honor the normal refresh schedule")
+		t.Fatal("known instance key cleared the delay after a failed renewal")
 	}
 
 	attestor.observe(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "changed-key"}})
@@ -501,28 +501,38 @@ func TestTicketBatchesMergeWithIndependentExpiry(t *testing.T) {
 	}
 }
 
-func TestSharedAttestationMakesStoredTicketUsable(t *testing.T) {
+// A shared attestation makes stored tickets usable until the measurement list withdraws the
+// record that accepted the instance.
+func TestSharedAttestationServesUntilItsMeasurementIsWithdrawn(t *testing.T) {
 	now := time.Now()
-	shared := &attestor{cache: make(map[string]verifiedInstance)}
+	shared := &attestor{
+		cache:    make(map[string]verifiedInstance),
+		policies: &policyCache{value: &policySnapshot{records: map[string]struct{}{"record-a": {}}}},
+	}
 	state := newPoolState(nil, shared, &diagnostics{})
 	defer state.close()
 	state.install(testModelTarget, []discoveredInstance{{
-		ID: testInstanceID, PublicKey: "key", Tickets: []string{"ticket"},
+		ID: testInstanceID, PublicKey: "key", Tickets: []string{"first", "second"},
 	}}, now.Add(time.Minute))
 	if _, ok := state.take(testModelTarget, now); ok {
 		t.Fatal("ticket was usable before attestation")
 	}
 	shared.storeCachedInstances(testModelTarget, map[string]verifiedInstance{
 		testInstanceID: {
-			InstanceID: testInstanceID,
-			PublicKey:  "key",
-			GPUCount:   testGPUCount,
-			VerifiedAt: now,
-			ValidUntil: now.Add(time.Minute),
+			InstanceID:        testInstanceID,
+			PublicKey:         "key",
+			GPUCount:          testGPUCount,
+			MeasurementRecord: "record-a",
+			VerifiedAt:        now,
+			ValidUntil:        now.Add(time.Hour),
 		},
 	})
-	if ticket, ok := state.take(testModelTarget, now); !ok || ticket.Value != "ticket" {
+	if ticket, ok := state.take(testModelTarget, now); !ok || ticket.Value != "first" {
 		t.Fatalf("ticket after shared attestation = %#v usable=%t", ticket, ok)
+	}
+	shared.policies.value = &policySnapshot{records: map[string]struct{}{"record-b": {}}}
+	if _, ok := state.take(testModelTarget, now); ok {
+		t.Fatal("a withdrawn measurement still served")
 	}
 }
 
@@ -721,5 +731,23 @@ func TestTicketLifecycleDiagnostics(t *testing.T) {
 	want := TicketTotals{Installed: 6, Reserved: 1, Expired: 1, Discarded: 4}
 	if got.Tickets != want || got.PooledTickets != 0 {
 		t.Fatalf("ticket lifecycle = %+v, pooled=%d; want %+v", got.Tickets, got.PooledTickets, want)
+	}
+}
+
+// The monitor alerts on failures that go on, so a success ends a run and later failures start a new one.
+func TestOperationTotalsTrackTheCurrentRunOfFailures(t *testing.T) {
+	var totals operationTotals
+	totals.record(http.StatusTooManyRequests, time.Millisecond, nil)
+	first := totals.snapshot()
+	totals.record(0, time.Millisecond, errors.New("connection reset"))
+	failing := totals.snapshot()
+	if first.FailingSince == nil || failing.FailingSince == nil || !failing.FailingSince.Equal(*first.FailingSince) ||
+		failing.LastFailureStatus != 0 || failing.RateLimited != 1 || failing.Failures != 2 {
+		t.Fatalf("failing run = %+v after %+v", failing, first)
+	}
+	totals.record(http.StatusOK, time.Millisecond, nil)
+	recovered := totals.snapshot()
+	if recovered.FailingSince != nil || recovered.LastFailedAt == nil || !recovered.LastFailedAt.Equal(*failing.LastFailedAt) {
+		t.Fatalf("recovered = %+v", recovered)
 	}
 }

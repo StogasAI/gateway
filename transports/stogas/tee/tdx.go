@@ -124,12 +124,15 @@ type TDX struct {
 	roots      *x509.CertPool
 }
 
-func NewTDX() (*TDX, error) {
+// NewTDX takes an observer of the calls that read Intel's collateral, or nil.
+func NewTDX(observe CallObserver) (*TDX, error) {
 	roots, err := loadIntelTrustedRoots()
 	if err != nil {
 		return nil, err
 	}
-	return &TDX{collateral: newCollateralGetter(), roots: roots}, nil
+	collateral := newCollateralGetter()
+	collateral.observe = observe
+	return &TDX{collateral: collateral, roots: roots}, nil
 }
 
 // CollateralStale reports whether a cached copy of Intel's collateral is serving because the
@@ -175,6 +178,7 @@ type collateralGetter struct {
 	flight singleflight.Group
 	// staleUntil is set while a cached copy serves in place of a read that failed.
 	staleUntil atomic.Int64
+	observe    CallObserver
 }
 
 func newCollateralGetter() *collateralGetter {
@@ -260,7 +264,11 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 func (g *collateralGetter) fetch(ctx context.Context, rawURL string) (map[string][]string, []byte, error) {
 	var headers map[string][]string
 	var body []byte
-	err := retry.Read(ctx, false, 2*time.Second, func() error {
+	err := retry.Read(ctx, false, 2*time.Second, func() (err error) {
+		status, started := 0, time.Now()
+		if g.observe != nil {
+			defer func() { g.observe(status, time.Since(started), err) }()
+		}
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
 			return err
@@ -269,6 +277,7 @@ func (g *collateralGetter) fetch(ctx context.Context, rawURL string) (map[string
 		if err != nil {
 			return err
 		}
+		status = response.StatusCode
 		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxCollateralSize+1))
 		closeErr := response.Body.Close()
 		switch {
@@ -377,6 +386,10 @@ func validateTDOwnerFields(body *tdxpb.TDQuoteBody) error {
 	}
 	return nil
 }
+
+// CallObserver receives each HTTP call to a vendor's service, retries included: the status of
+// its answer, or 0 when none arrived, how long it took and the error that failed it.
+type CallObserver func(status int, latency time.Duration, err error)
 
 // retryAfter is the wait that a vendor's reply asks for, or 0.
 func retryAfter(response *http.Response) time.Duration {

@@ -266,7 +266,9 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 	byokCredentialPools := len(t.credentials)
 	t.credentialsMu.Unlock()
 
-	snapshot := t.diagnostics.snapshot(aggregatePoolHealth(poolStates))
+	health := aggregatePoolHealth(poolStates)
+	t.attestor.addVerificationHealth(health, time.Now())
+	snapshot := t.diagnostics.snapshot(health)
 	snapshot.CredentialPools = credentialPools
 	snapshot.ActiveCredentialPools = activeCredentialPools
 	snapshot.BYOKCredentialPools = byokCredentialPools
@@ -282,6 +284,8 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 	snapshot.EvidenceInFlight = t.diagnostics.evidenceInFlight.Load()
 	snapshot.EvidenceCapacity = maximumConcurrentEvidenceRefreshes
 	snapshot.EvidenceRejected = t.diagnostics.evidenceRejected.Load()
+	snapshot.NVIDIA = t.diagnostics.nvidia.snapshot()
+	snapshot.IntelCollateral = t.diagnostics.intelCollateral.snapshot()
 	if t.attestor != nil {
 		snapshot.SkippedMeasurements = t.attestor.policies.skipped()
 		snapshot.NVIDIAServiceKeyRefused = t.attestor.gpus.ServiceKeyRefused()

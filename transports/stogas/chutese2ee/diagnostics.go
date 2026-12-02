@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/bits"
 	"net/http"
+	"net/url"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -26,13 +27,19 @@ const operationLatencyBucketCount = 18
 
 // OperationTotals count upstream attempts (including retries), or callers that
 // waited for a ticket. Durations include failures and caller cancellation.
+// FailingSince is the first failure since the last success, while no success has
+// followed it, so the monitor can tell failures that go on from one that passed.
+// LastFailureStatus is the last failure's HTTP status, or 0 when no answer arrived.
 type OperationTotals struct {
-	LatencyMSBuckets [operationLatencyBucketCount]uint64 `json:"latencyMsBuckets"`
-	Calls            uint64                              `json:"calls"`
-	Failures         uint64                              `json:"failures"`
-	RateLimited      uint64                              `json:"rateLimited"`
-	TotalLatencyMS   int64                               `json:"totalLatencyMs"`
-	MaxLatencyMS     int64                               `json:"maxLatencyMs"`
+	LatencyMSBuckets  [operationLatencyBucketCount]uint64 `json:"latencyMsBuckets"`
+	Calls             uint64                              `json:"calls"`
+	Failures          uint64                              `json:"failures"`
+	RateLimited       uint64                              `json:"rateLimited"`
+	TotalLatencyMS    int64                               `json:"totalLatencyMs"`
+	MaxLatencyMS      int64                               `json:"maxLatencyMs"`
+	FailingSince      *time.Time                          `json:"failingSince,omitempty"`
+	LastFailedAt      *time.Time                          `json:"lastFailedAt,omitempty"`
+	LastFailureStatus int                                 `json:"lastFailureStatus,omitempty"`
 }
 
 type TicketTotals struct {
@@ -50,12 +57,22 @@ type operationTotals struct {
 	rateLimited    atomic.Uint64
 	totalLatency   atomic.Int64
 	maxLatency     atomic.Int64
+	// Unix nanoseconds, or 0.
+	failingSince      atomic.Int64
+	lastFailedAt      atomic.Int64
+	lastFailureStatus atomic.Int64
 }
 
 func (s *operationTotals) record(status int, latency time.Duration, err error) {
 	s.calls.Add(1)
 	if err != nil || status >= http.StatusBadRequest {
 		s.failures.Add(1)
+		now := time.Now().UnixNano()
+		s.failingSince.CompareAndSwap(0, now)
+		s.lastFailedAt.Store(now)
+		s.lastFailureStatus.Store(int64(status))
+	} else {
+		s.failingSince.Store(0)
 	}
 	if status == http.StatusTooManyRequests {
 		s.rateLimited.Add(1)
@@ -79,45 +96,57 @@ func (s *operationTotals) snapshot() OperationTotals {
 	for index := range result.LatencyMSBuckets {
 		result.LatencyMSBuckets[index] = s.latencyBuckets[index].Load()
 	}
+	result.FailingSince = unixNanoTime(s.failingSince.Load())
+	result.LastFailedAt = unixNanoTime(s.lastFailedAt.Load())
+	result.LastFailureStatus = int(s.lastFailureStatus.Load())
 	return result
 }
 
+func unixNanoTime(value int64) *time.Time {
+	if value == 0 {
+		return nil
+	}
+	at := time.Unix(0, value).UTC()
+	return &at
+}
+
 type ChuteDiagnostic struct {
-	ManagedDiscoveryCalls          uint64              `json:"managedDiscoveryCalls"`
-	ManagedTicketsReserved         uint64              `json:"managedTicketsReserved"`
-	CountersSince                  time.Time           `json:"countersSince"`
-	Discovery                      OperationTotals     `json:"discovery"`
-	Evidence                       OperationTotals     `json:"evidence"`
-	TicketWait                     OperationTotals     `json:"ticketWait"`
-	Tickets                        TicketTotals        `json:"tickets"`
-	PooledTickets                  int                 `json:"pooledTickets"`
-	ChuteID                        string              `json:"chuteId"`
-	UpstreamModels                 []string            `json:"upstreamModels"`
-	CredentialPools                int                 `json:"credentialPools"`
-	CredentialPoolsInRefillBackoff int                 `json:"credentialPoolsInRefillBackoff"`
-	VerifiedInstances              int                 `json:"verifiedInstances"`
-	KeyPossessionVerifiedInstances int                 `json:"keyPossessionVerifiedInstances"`
-	UsableTickets                  int                 `json:"usableTickets"`
-	CooldownInstances              int                 `json:"cooldownInstances"`
-	RefillBackoffSeconds           int64               `json:"refillBackoffSeconds,omitempty"`
-	NearestTicketExpirySeconds     int64               `json:"nearestTicketExpirySeconds,omitempty"`
-	OldestVerificationAgeSeconds   int64               `json:"oldestVerificationAgeSeconds,omitempty"`
-	MeasurementDigests             []string            `json:"measurementDigests"`
-	MeasurementVersions            []string            `json:"measurementVersions"`
-	LastDiscovery                  OperationDiagnostic `json:"lastDiscovery"`
-	LastEvidence                   OperationDiagnostic `json:"lastEvidence"`
-	LastColdPath                   OperationDiagnostic `json:"lastColdPath"`
-	LastInvoke                     OperationDiagnostic `json:"lastInvoke"`
-	LastProtocolFailure            OperationDiagnostic `json:"lastProtocolFailure"`
-	LastTicketStarvation           OperationDiagnostic `json:"lastTicketStarvation"`
-	AttestationFailures            map[string]uint64   `json:"attestationFailures"`
-	TicketStarvation               uint64              `json:"ticketStarvation"`
-	ColdPaths                      uint64              `json:"coldPaths"`
-	InvokeRateLimited              uint64              `json:"invokeRateLimited"`
-	InvokeUnavailable              uint64              `json:"invokeUnavailable"`
-	InvokeNotFound                 uint64              `json:"invokeNotFound"`
-	InvokeTransportErrors          uint64              `json:"invokeTransportErrors"`
-	ProtocolFailures               uint64              `json:"protocolFailures"`
+	ManagedDiscoveryCalls          uint64          `json:"managedDiscoveryCalls"`
+	ManagedTicketsReserved         uint64          `json:"managedTicketsReserved"`
+	CountersSince                  time.Time       `json:"countersSince"`
+	Discovery                      OperationTotals `json:"discovery"`
+	Evidence                       OperationTotals `json:"evidence"`
+	TicketWait                     OperationTotals `json:"ticketWait"`
+	Tickets                        TicketTotals    `json:"tickets"`
+	PooledTickets                  int             `json:"pooledTickets"`
+	ChuteID                        string          `json:"chuteId"`
+	UpstreamModels                 []string        `json:"upstreamModels"`
+	CredentialPools                int             `json:"credentialPools"`
+	CredentialPoolsInRefillBackoff int             `json:"credentialPoolsInRefillBackoff"`
+	VerifiedInstances              int             `json:"verifiedInstances"`
+	KeyPossessionVerifiedInstances int             `json:"keyPossessionVerifiedInstances"`
+	UsableTickets                  int             `json:"usableTickets"`
+	CooldownInstances              int             `json:"cooldownInstances"`
+	RefillBackoffSeconds           int64           `json:"refillBackoffSeconds,omitempty"`
+	NearestTicketExpirySeconds     int64           `json:"nearestTicketExpirySeconds,omitempty"`
+	// VerificationExpirySeconds is how long the chute's first verification stays valid.
+	VerificationExpirySeconds int64               `json:"verificationExpirySeconds,omitempty"`
+	MeasurementDigests        []string            `json:"measurementDigests"`
+	MeasurementVersions       []string            `json:"measurementVersions"`
+	LastDiscovery             OperationDiagnostic `json:"lastDiscovery"`
+	LastEvidence              OperationDiagnostic `json:"lastEvidence"`
+	LastColdPath              OperationDiagnostic `json:"lastColdPath"`
+	LastInvoke                OperationDiagnostic `json:"lastInvoke"`
+	LastProtocolFailure       OperationDiagnostic `json:"lastProtocolFailure"`
+	LastTicketStarvation      OperationDiagnostic `json:"lastTicketStarvation"`
+	AttestationFailures       map[string]uint64   `json:"attestationFailures"`
+	TicketStarvation          uint64              `json:"ticketStarvation"`
+	ColdPaths                 uint64              `json:"coldPaths"`
+	InvokeRateLimited         uint64              `json:"invokeRateLimited"`
+	InvokeUnavailable         uint64              `json:"invokeUnavailable"`
+	InvokeNotFound            uint64              `json:"invokeNotFound"`
+	InvokeTransportErrors     uint64              `json:"invokeTransportErrors"`
+	ProtocolFailures          uint64              `json:"protocolFailures"`
 }
 
 type DiagnosticsSnapshot struct {
@@ -140,9 +169,13 @@ type DiagnosticsSnapshot struct {
 	// NVIDIAServiceKeyRefused is true for an hour after NVIDIA refused the attestation service key.
 	// IntelCollateralStale is true while a cached copy of Intel's collateral serves because the
 	// last read of it failed.
-	IntelCollateralStale    bool              `json:"intelCollateralStale"`
-	NVIDIAServiceKeyRefused bool              `json:"nvidiaServiceKeyRefused"`
-	Chutes                  []ChuteDiagnostic `json:"chutes"`
+	IntelCollateralStale    bool `json:"intelCollateralStale"`
+	NVIDIAServiceKeyRefused bool `json:"nvidiaServiceKeyRefused"`
+	// NVIDIA counts the calls to NVIDIA's attestation service, one for each instance that a
+	// refresh verifies, and IntelCollateral the reads of Intel's collateral, since the gateway started.
+	NVIDIA          OperationTotals   `json:"nvidia"`
+	IntelCollateral OperationTotals   `json:"intelCollateral"`
+	Chutes          []ChuteDiagnostic `json:"chutes"`
 }
 
 type operationState struct {
@@ -210,8 +243,12 @@ type diagnostics struct {
 	targetRejections   atomic.Uint64
 	evidenceInFlight   atomic.Int64
 	evidenceRejected   atomic.Uint64
+	nvidia             operationTotals
+	intelCollateral    operationTotals
 }
 
+// poolHealth is a chute's state across the credential pools. The verification fields come from
+// the attestor, whose verifications every pool shares and which outlive a pool that went idle.
 type poolHealth struct {
 	PooledTickets                  int
 	CredentialPools                int
@@ -222,11 +259,9 @@ type poolHealth struct {
 	CooldownInstances              int
 	RefillBackoffSeconds           int64
 	NearestTicketExpirySeconds     int64
-	OldestVerificationAgeSeconds   int64
+	VerificationExpirySeconds      int64
 	MeasurementDigests             []string
 	MeasurementVersions            []string
-	verifiedBindings               map[string]struct{}
-	keyPossessionBindings          map[string]struct{}
 	cooldownInstanceIDs            map[string]struct{}
 }
 
@@ -369,7 +404,7 @@ func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot
 			CooldownInstances:              state.CooldownInstances,
 			RefillBackoffSeconds:           state.RefillBackoffSeconds,
 			NearestTicketExpirySeconds:     state.NearestTicketExpirySeconds,
-			OldestVerificationAgeSeconds:   state.OldestVerificationAgeSeconds,
+			VerificationExpirySeconds:      state.VerificationExpirySeconds,
 			MeasurementDigests:             state.MeasurementDigests,
 			MeasurementVersions:            state.MeasurementVersions,
 			LastDiscovery:                  metrics.discovery.get(),
@@ -411,6 +446,10 @@ func diagnosticErrorClass(err error) string {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
+	}
+	// A vendor's service that cannot be reached, such as NVIDIA's, refuses no evidence.
+	if errors.As(err, new(*url.Error)) {
+		return "transport"
 	}
 	if errors.Is(err, ErrMeasurementPolicy) {
 		return "measurement_policy"

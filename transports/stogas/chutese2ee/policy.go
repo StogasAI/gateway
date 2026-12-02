@@ -19,11 +19,17 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+// While the gateway holds verifications it reads Chutes' measurement list every 5 minutes, so a
+// measurement that Chutes withdraws stops serving within 5 minutes although a verification lasts
+// as long as NVIDIA's result.
 const measurementPolicyTTL = 5 * time.Minute
 
 type policySnapshot struct {
 	Measurements []measurementPolicy
-	Digest       string
+	// records holds the record of every measurement, so a verification can be checked against
+	// the current list without verifying the instance again.
+	records map[string]struct{}
+	Digest  string
 	// Skipped counts published records the gateway cannot use.
 	Skipped   int
 	FetchedAt time.Time
@@ -87,6 +93,24 @@ func (c *policyCache) current(ctx context.Context) (*policySnapshot, error) {
 	return result.(*policySnapshot), nil
 }
 
+// lists reports whether the last accepted list holds a measurement record, without fetching the
+// list.
+func (c *policyCache) lists(record string) bool {
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.value.lists(record)
+}
+
+// stale reports whether the list is due to be read again.
+func (c *policyCache) stale(now time.Time) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.value == nil || !now.Before(c.value.ExpiresAt)
+}
+
 // skipped reports how many records of the last accepted list the gateway cannot
 // use, without fetching the list.
 func (c *policyCache) skipped() int {
@@ -131,7 +155,19 @@ func supportedMeasurements(records []json.RawMessage) (policySnapshot, error) {
 		return policySnapshot{}, fmt.Errorf("%w: encode policy", ErrMeasurementPolicy)
 	}
 	digest := sha256.Sum256(encoded)
-	return policySnapshot{Measurements: measurements, Digest: hex.EncodeToString(digest[:]), Skipped: skipped}, nil
+	listed := make(map[string]struct{}, len(measurements))
+	for _, measurement := range measurements {
+		listed[measurement.record()] = struct{}{}
+	}
+	return policySnapshot{Measurements: measurements, records: listed, Digest: hex.EncodeToString(digest[:]), Skipped: skipped}, nil
+}
+
+func (p *policySnapshot) lists(record string) bool {
+	if p == nil {
+		return false
+	}
+	_, listed := p.records[record]
+	return listed
 }
 
 func parseMeasurement(record json.RawMessage) (measurementPolicy, bool) {

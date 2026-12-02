@@ -8,11 +8,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"crypto/mlkem"
@@ -48,12 +52,13 @@ type observedAttestationInstance struct {
 	LastSeen time.Time
 }
 
+// attestationRefreshState holds a chute's renewals. NextAttempt delays a renewal after a failure,
+// and a changed instance key clears the delay.
 type attestationRefreshState struct {
-	Target        ModelTarget
-	Failures      int
-	InvalidatedAt time.Time
-	NextAttempt   time.Time
-	Refreshing    bool
+	Target      ModelTarget
+	Failures    int
+	NextAttempt time.Time
+	Refreshing  bool
 }
 
 const (
@@ -66,7 +71,7 @@ func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey stri
 	if api == nil || diagnostics == nil {
 		return nil, ErrAttestationFailed
 	}
-	tdx, err := tee.NewTDX()
+	tdx, err := tee.NewTDX(diagnostics.intelCollateral.record)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +81,7 @@ func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey stri
 		diagnostics:  diagnostics,
 		policies:     &policyCache{api: api},
 		tdx:          tdx,
-		gpus:         tee.NewNVIDIA(nvidiaServiceKey),
+		gpus:         tee.NewNVIDIA(nvidiaServiceKey, diagnostics.nvidia.record),
 		cache:        make(map[string]verifiedInstance),
 		ctx:          ctx,
 		cancel:       cancel,
@@ -115,20 +120,21 @@ func (a *attestor) close() {
 	a.cacheMu.Unlock()
 }
 
+// verify verifies the discovered instances that have no verification, and when renewing also
+// those past their renewal time.
 func (a *attestor) verify(
 	ctx context.Context,
 	target ModelTarget,
 	discovered []discoveredInstance,
-	forceRefresh bool,
+	renewing bool,
 ) (*attestationResult, error) {
 	if a == nil || a.api == nil || a.diagnostics == nil {
 		return nil, ErrAttestationFailed
 	}
 	key := attestationFlightKey(target, discovered)
 	value, err, _ := a.flights.Do(key, func() (any, error) {
-		started := time.Now()
-		result, verifyErr := a.verifyOnce(ctx, target, discovered, forceRefresh)
-		a.recordRefreshResult(target, result, verifyErr, forceRefresh, started, time.Now())
+		result, verifyErr := a.verifyOnce(ctx, target, discovered, renewing)
+		a.recordRefreshResult(target, result, verifyErr, renewing, time.Now())
 		return result, verifyErr
 	})
 	if value == nil {
@@ -211,7 +217,7 @@ func (a *attestor) verifyOnce(
 	ctx context.Context,
 	target ModelTarget,
 	discovered []discoveredInstance,
-	forceRefresh bool,
+	renewing bool,
 ) (*attestationResult, error) {
 	if !validModelTarget(target) || len(discovered) == 0 || len(discovered) > maximumObservedInstancesPerChute {
 		return nil, ErrAttestationFailed
@@ -237,15 +243,16 @@ func (a *attestor) verifyOnce(
 		a.diagnostics.recordAttestationFailure(chuteID, "measurement_policy")
 		return nil, err
 	}
-	cached := a.cachedInstances(target, discovered, policy.Digest, time.Now())
+	now := time.Now()
+	cached := a.cachedInstances(target, discovered, policy, now)
 	result := &attestationResult{
 		Instances:       cached,
 		FailureCounts:   make(map[string]int),
 		PolicyDigest:    policy.Digest,
 		PolicyFetchedAt: policy.FetchedAt,
 	}
-	if !forceRefresh {
-		for instanceID := range cached {
+	for instanceID, verification := range cached {
+		if !renewing || now.Before(verification.RenewAt) {
 			delete(discoveredByID, instanceID)
 		}
 	}
@@ -350,16 +357,19 @@ func (a *attestor) verifyOnce(
 					verifyErr = fmt.Errorf("%w: assigned GPU count exceeds the TEE host policy", ErrGPUAttestationFailed)
 				}
 			}
+			var expiresAt time.Time
 			if verifyErr == nil {
 				binding := sha256.Sum256([]byte(nonce + instance.PublicKey))
-				if err := a.gpus.Verify(
+				var err error
+				expiresAt, err = a.gpus.Verify(
 					groupContext,
 					item.GPUEvidence,
 					hex.EncodeToString(binding[:]),
 					target.GPUCount,
 					measurement.ExpectedGPUs,
 					verifiedAt,
-				); err != nil {
+				)
+				if err != nil {
 					verifyErr = fmt.Errorf("%w: %w", ErrGPUAttestationFailed, err)
 				}
 				category = "gpu"
@@ -384,9 +394,11 @@ func (a *attestor) verifyOnce(
 				MeasurementName:       measurement.Name,
 				MeasurementVersion:    measurement.Version,
 				MeasurementSHA256:     measurement.registersSHA256(),
+				MeasurementRecord:     measurement.record(),
 				KeyPossessionVerified: keyPossessionVerified,
 				VerifiedAt:            verifiedAt,
-				ValidUntil:            verifiedAt.Add(attestationLifetime),
+				ValidUntil:            expiresAt,
+				RenewAt:               renewalTime(verifiedAt, expiresAt),
 			}
 			result.Instances[instanceID] = verification
 			freshCount++
@@ -444,12 +456,11 @@ func (a *attestor) observe(target ModelTarget, discovered []discoveredInstance) 
 	}
 	state := a.refresh[chuteID]
 	if state == nil {
-		state = &attestationRefreshState{Target: target, NextAttempt: now}
+		state = &attestationRefreshState{Target: target}
 		a.refresh[chuteID] = state
 	}
 	if state.Target != target {
 		state.Target = target
-		state.InvalidatedAt = now
 		state.NextAttempt = now
 	}
 	for _, instance := range discovered {
@@ -460,7 +471,6 @@ func (a *attestor) observe(target ModelTarget, discovered []discoveredInstance) 
 			LastSeen: now,
 		}
 		if changed {
-			state.InvalidatedAt = now
 			state.NextAttempt = now
 		}
 	}
@@ -483,11 +493,22 @@ func (a *attestor) refreshLoop() {
 	defer ticker.Stop()
 	var refreshes sync.WaitGroup
 	defer refreshes.Wait()
+	var readingPolicy atomic.Bool
 	for {
 		select {
 		case <-a.ctx.Done():
 			return
 		case now := <-ticker.C:
+			if a.holdsVerifications() && a.policies.stale(now) && readingPolicy.CompareAndSwap(false, true) {
+				refreshes.Add(1)
+				go func() {
+					defer refreshes.Done()
+					defer readingPolicy.Store(false)
+					ctx, cancel := context.WithTimeout(a.ctx, attestationTimeout)
+					defer cancel()
+					_, _ = a.policies.current(ctx)
+				}()
+			}
 			for _, batch := range a.dueRefreshes(now) {
 				refreshes.Add(1)
 				go func() {
@@ -504,6 +525,8 @@ type attestationRefreshBatch struct {
 	Instances []discoveredInstance
 }
 
+// dueRefreshes returns the chutes in use that have an instance without a verification or past
+// its renewal time, unless a failed renewal still delays them.
 func (a *attestor) dueRefreshes(now time.Time) map[string]attestationRefreshBatch {
 	result := make(map[string]attestationRefreshBatch)
 	a.refreshMu.Lock()
@@ -531,11 +554,14 @@ func (a *attestor) dueRefreshes(now time.Time) map[string]attestationRefreshBatc
 		if !validModelTarget(state.Target) || state.Refreshing || now.Before(state.NextAttempt) {
 			continue
 		}
-		state.Refreshing = true
 		batch := attestationRefreshBatch{Target: state.Target}
 		for _, instance := range instances {
 			batch.Instances = append(batch.Instances, instance.Instance)
 		}
+		if !a.renewalDue(state.Target, batch.Instances, now) {
+			continue
+		}
+		state.Refreshing = true
 		sort.Slice(batch.Instances, func(left, right int) bool {
 			return batch.Instances[left].ID < batch.Instances[right].ID
 		})
@@ -562,12 +588,11 @@ func (a *attestor) recordRefreshResult(
 	target ModelTarget,
 	result *attestationResult,
 	err error,
-	forceRefresh bool,
-	started time.Time,
+	renewing bool,
 	now time.Time,
 ) {
 	chuteID := target.ChuteID
-	attempted := forceRefresh || (result != nil && result.Attempted)
+	attempted := renewing || (result != nil && result.Attempted)
 	if !attempted {
 		return
 	}
@@ -586,9 +611,7 @@ func (a *attestor) recordRefreshResult(
 	}
 	if err == nil && result != nil && result.Complete {
 		state.Failures = 0
-		if !state.InvalidatedAt.After(started) {
-			state.NextAttempt = now.Add(attestationRefreshInterval + randomAttestationRefreshJitter())
-		}
+		state.NextAttempt = time.Time{}
 		return
 	}
 	state.Failures++
@@ -606,16 +629,86 @@ func (a *attestor) recordRefreshResult(
 	state.NextAttempt = now.Add(delay)
 }
 
-func randomAttestationRefreshJitter() time.Duration {
-	maximum := int64(attestationRefreshJitter)
-	if maximum <= 0 {
-		return 0
+// renewalTime picks a random time between half and three quarters of a verification's lifetime.
+// Instances verified together then renew apart, which spreads calls to Chutes' shared evidence
+// limit, and a failed renewal keeps a quarter of the lifetime to retry before it expires.
+func renewalTime(verifiedAt, validUntil time.Time) time.Time {
+	lifetime := validUntil.Sub(verifiedAt)
+	if lifetime <= 0 {
+		return verifiedAt
 	}
-	value, err := rand.Int(rand.Reader, big.NewInt(maximum+1))
+	spread := int64(lifetime / 4)
+	offset, err := rand.Int(rand.Reader, big.NewInt(spread+1))
 	if err != nil {
-		return 0
+		return verifiedAt.Add(lifetime / 2)
 	}
-	return time.Duration(value.Int64())
+	return verifiedAt.Add(lifetime/2 + time.Duration(offset.Int64()))
+}
+
+// renewalDue reports whether an instance in use has no verification or is past its renewal time.
+func (a *attestor) renewalDue(target ModelTarget, instances []discoveredInstance, now time.Time) bool {
+	for _, instance := range instances {
+		verification, ok := a.cachedInstance(target, instance, now)
+		if !ok || !now.Before(verification.RenewAt) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsVerifications reports whether the cache holds a verification, which the measurement list
+// can revoke.
+func (a *attestor) holdsVerifications() bool {
+	a.cacheMu.Lock()
+	defer a.cacheMu.Unlock()
+	return len(a.cache) > 0
+}
+
+// addVerificationHealth adds each chute's valid verifications to its health: how many instance
+// keys they verify, how many of those proved that the instance holds its key, when the first one
+// expires and which measurements they matched.
+func (a *attestor) addVerificationHealth(health map[string]poolHealth, now time.Time) {
+	if a == nil {
+		return
+	}
+	keyPossession := make(map[string]map[string]bool)
+	digests := make(map[string]map[string]struct{})
+	versions := make(map[string]map[string]struct{})
+	a.cacheMu.Lock()
+	for key, verification := range a.cache {
+		if !now.Before(verification.ValidUntil) || !a.policies.lists(verification.MeasurementRecord) {
+			continue
+		}
+		chuteID, _, _ := strings.Cut(key, "\x00")
+		if keyPossession[chuteID] == nil {
+			keyPossession[chuteID] = make(map[string]bool)
+			digests[chuteID] = make(map[string]struct{})
+			versions[chuteID] = make(map[string]struct{})
+		}
+		binding := verification.InstanceID + "\x00" + verification.PublicKey
+		keyPossession[chuteID][binding] = keyPossession[chuteID][binding] || verification.KeyPossessionVerified
+		digests[chuteID][verification.MeasurementDigest] = struct{}{}
+		versions[chuteID][verification.MeasurementName+"@"+verification.MeasurementVersion] = struct{}{}
+		state := health[chuteID]
+		if left := max(1, int64(verification.ValidUntil.Sub(now).Seconds())); state.VerificationExpirySeconds == 0 ||
+			left < state.VerificationExpirySeconds {
+			state.VerificationExpirySeconds = left
+		}
+		health[chuteID] = state
+	}
+	a.cacheMu.Unlock()
+	for chuteID, bindings := range keyPossession {
+		state := health[chuteID]
+		state.VerifiedInstances = len(bindings)
+		for _, proved := range bindings {
+			if proved {
+				state.KeyPossessionVerifiedInstances++
+			}
+		}
+		state.MeasurementDigests = slices.Sorted(maps.Keys(digests[chuteID]))
+		state.MeasurementVersions = slices.Sorted(maps.Keys(versions[chuteID]))
+		health[chuteID] = state
+	}
 }
 
 func (a *attestor) cachedInstance(
@@ -634,7 +727,8 @@ func (a *attestor) cachedInstance(
 		return verifiedInstance{}, false
 	}
 	if !now.Before(verification.ValidUntil) || verification.InstanceID != instance.ID ||
-		verification.PublicKey != instance.PublicKey || verification.GPUCount != target.GPUCount {
+		verification.PublicKey != instance.PublicKey || verification.GPUCount != target.GPUCount ||
+		!a.policies.lists(verification.MeasurementRecord) {
 		delete(a.cache, key)
 		return verifiedInstance{}, false
 	}
@@ -644,7 +738,7 @@ func (a *attestor) cachedInstance(
 func (a *attestor) cachedInstances(
 	target ModelTarget,
 	discovered []discoveredInstance,
-	policyDigest string,
+	policy *policySnapshot,
 	now time.Time,
 ) map[string]verifiedInstance {
 	result := make(map[string]verifiedInstance)
@@ -654,7 +748,7 @@ func (a *attestor) cachedInstances(
 	a.cacheMu.Lock()
 	defer a.cacheMu.Unlock()
 	for key, verification := range a.cache {
-		if !now.Before(verification.ValidUntil) || verification.MeasurementDigest != policyDigest {
+		if !now.Before(verification.ValidUntil) || !policy.lists(verification.MeasurementRecord) {
 			delete(a.cache, key)
 		}
 	}

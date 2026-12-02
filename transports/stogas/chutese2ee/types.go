@@ -5,31 +5,29 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 )
 
 const (
-	invocationPath             = "/e2e/invoke"
-	discoveryPathPrefix        = "/e2e/instances/"
-	evidencePathPrefix         = "/chutes/"
-	measurementsPath           = "/servers/tdx/measurements"
-	ticketExpiryMargin         = 5 * time.Second
-	attestationLifetime        = 3 * time.Minute
-	instanceCooldown           = 5 * time.Second
-	warmExpiryThreshold        = 15 * time.Second
-	ticketWarmCheckInterval    = time.Second
-	ticketDemandWindow         = 30 * time.Second
-	ticketRefillRunway         = 5 * time.Second
-	ticketRefillRetryMinimum   = time.Second
-	ticketRefillRetryMaximum   = 30 * time.Second
-	attestationRefreshInterval = 2 * time.Minute
-	attestationRefreshJitter   = 15 * time.Second
-	attestationRefreshTick     = 5 * time.Second
-	attestationObservationTTL  = 3 * time.Minute
-	attestationRetryMinimum    = 10 * time.Second
-	attestationRetryMaximum    = 30 * time.Second
-	transportTimeout           = 30 * time.Second
-	attestationTimeout         = 55 * time.Second
+	invocationPath            = "/e2e/invoke"
+	discoveryPathPrefix       = "/e2e/instances/"
+	evidencePathPrefix        = "/chutes/"
+	measurementsPath          = "/servers/tdx/measurements"
+	ticketExpiryMargin        = 5 * time.Second
+	instanceCooldown          = 5 * time.Second
+	warmExpiryThreshold       = 15 * time.Second
+	ticketWarmCheckInterval   = time.Second
+	ticketDemandWindow        = 30 * time.Second
+	ticketRefillRunway        = 5 * time.Second
+	ticketRefillRetryMinimum  = time.Second
+	ticketRefillRetryMaximum  = 30 * time.Second
+	attestationRefreshTick    = 5 * time.Second
+	attestationObservationTTL = 3 * time.Minute
+	attestationRetryMinimum   = 10 * time.Second
+	attestationRetryMaximum   = 30 * time.Second
+	transportTimeout          = 30 * time.Second
+	attestationTimeout        = 55 * time.Second
 	// Chutes collects evidence from every instance of a chute before it answers, which took 26 to
 	// 34 seconds on November 9, 2026. The GPU and TDX checks that follow get the rest.
 	evidenceTimeout            = attestationTimeout - 10*time.Second
@@ -82,16 +80,22 @@ type reservedTicket struct {
 }
 
 type verifiedInstance struct {
-	InstanceID            string
-	PublicKey             string
-	GPUCount              int
-	MeasurementDigest     string
-	MeasurementName       string
-	MeasurementVersion    string
-	MeasurementSHA256     string
+	InstanceID         string
+	PublicKey          string
+	GPUCount           int
+	MeasurementDigest  string
+	MeasurementName    string
+	MeasurementVersion string
+	MeasurementSHA256  string
+	// MeasurementRecord names the measurement record that accepted the quote. A measurement list
+	// that no longer holds it revokes the verification.
+	MeasurementRecord     string
 	KeyPossessionVerified bool
 	VerifiedAt            time.Time
-	ValidUntil            time.Time
+	// ValidUntil is when NVIDIA's result for the instance's GPUs expires, and RenewAt is when the
+	// gateway verifies the instance again if it is still in use.
+	ValidUntil time.Time
+	RenewAt    time.Time
 }
 
 type instanceTickets struct {
@@ -177,6 +181,12 @@ type measurementPolicy struct {
 // registers lists MRTD and RTMR0-3 in quote order.
 func (m measurementPolicy) registers() [5]string {
 	return [5]string{m.MRTD, m.RTMR0, m.RTMR1, m.RTMR2, m.RTMR3}
+}
+
+// record identifies what a record accepts: the measured software and the GPUs it must run with.
+// Names and versions are only labels.
+func (m measurementPolicy) record() string {
+	return m.registersSHA256() + "/" + strconv.Itoa(m.GPUCount) + "/" + strings.Join(m.ExpectedGPUs, ",")
 }
 
 // registersSHA256 is the SHA-256 of the five registers' 240 bytes in quote order, which names

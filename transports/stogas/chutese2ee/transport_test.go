@@ -393,6 +393,32 @@ func TestTransportUsesCredentialScopedBYOKPool(t *testing.T) {
 	}
 }
 
+// A credential's pool goes when the credential is idle, but the attestor keeps its verifications
+// for every credential, so diagnostics still report them.
+func TestDiagnosticsReportVerificationsWithoutPools(t *testing.T) {
+	instanceKey, err := mlkem.GenerateKey768()
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := transportWithPoolForTest(t, "http://provider.invalid", instanceKey, "ticket")
+	defer transport.Close()
+	transport.pools.mu.Lock()
+	clear(transport.pools.pools)
+	clear(transport.pools.verified)
+	transport.pools.mu.Unlock()
+
+	snapshot := transport.Diagnostics()
+	if len(snapshot.Chutes) != 1 {
+		t.Fatalf("chutes = %#v", snapshot.Chutes)
+	}
+	chute := snapshot.Chutes[0]
+	if chute.PooledTickets != 0 || chute.VerifiedInstances != 1 ||
+		chute.VerificationExpirySeconds < 1 || chute.VerificationExpirySeconds > 60 ||
+		!slices.Equal(chute.MeasurementVersions, []string{"fixture-image@fixture-v1"}) {
+		t.Fatalf("verifications without pools = %#v", chute)
+	}
+}
+
 func TestTransportNeverRetriesInvokeAndAppliesCooldown(t *testing.T) {
 	instanceKey, err := mlkem.GenerateKey768()
 	if err != nil {
@@ -578,11 +604,12 @@ func TestTransportRetriesPreComputeInstanceFailureWithFreshTicket(t *testing.T) 
 	}, now.Add(time.Minute))
 	transport.pools.mu.Lock()
 	transport.pools.verified[testChuteID] = map[string]verifiedInstance{
-		testInstanceID:   {InstanceID: testInstanceID, PublicKey: firstPublicKey, GPUCount: testGPUCount, ValidUntil: now.Add(time.Minute)},
-		secondInstanceID: {InstanceID: secondInstanceID, PublicKey: secondPublicKey, GPUCount: testGPUCount, ValidUntil: now.Add(time.Minute)},
+		testInstanceID:   {InstanceID: testInstanceID, PublicKey: firstPublicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute)},
+		secondInstanceID: {InstanceID: secondInstanceID, PublicKey: secondPublicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute)},
 	}
 	transport.pools.warming[testChuteID] = true
 	transport.pools.mu.Unlock()
+	listFixtureMeasurement(transport.pools)
 
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
@@ -663,7 +690,7 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 						ID: instanceID, PublicKey: publicKey, Tickets: []string{ticket},
 					})
 					verified[instanceID] = verifiedInstance{
-						InstanceID: instanceID, PublicKey: publicKey, GPUCount: testGPUCount, ValidUntil: now.Add(time.Minute),
+						InstanceID: instanceID, PublicKey: publicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute),
 					}
 				}
 				transport.pools.install(testModelTarget, discovered, now.Add(time.Minute))
@@ -671,6 +698,7 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 				transport.pools.verified[testChuteID] = verified
 				transport.pools.warming[testChuteID] = true
 				transport.pools.mu.Unlock()
+				listFixtureMeasurement(transport.pools)
 
 				request := fasthttp.AcquireRequest()
 				response := fasthttp.AcquireResponse()
@@ -1201,8 +1229,7 @@ func installPoolForTest(pool *poolState, instanceKey *mlkem.DecapsulationKey768,
 		[]discoveredInstance{{ID: testInstanceID, PublicKey: publicKey, Tickets: tickets}},
 		now.Add(time.Minute),
 	)
-	pool.mu.Lock()
-	pool.verified[testChuteID] = map[string]verifiedInstance{
+	verified := map[string]verifiedInstance{
 		testInstanceID: {
 			InstanceID:         testInstanceID,
 			PublicKey:          publicKey,
@@ -1212,7 +1239,27 @@ func installPoolForTest(pool *poolState, instanceKey *mlkem.DecapsulationKey768,
 			MeasurementName:    "fixture-image",
 			MeasurementVersion: "fixture-v1",
 			MeasurementSHA256:  strings.Repeat("ab", 32),
+			MeasurementRecord:  fixtureMeasurementRecord,
 		},
 	}
+	pool.mu.Lock()
+	pool.verified[testChuteID] = verified
 	pool.mu.Unlock()
+	pool.attestor.storeCachedInstances(testModelTarget, verified)
+	listFixtureMeasurement(pool)
+}
+
+const fixtureMeasurementRecord = "fixture-record"
+
+// listFixtureMeasurement makes the pool's measurement list hold the fixtures' record.
+func listFixtureMeasurement(pool *poolState) {
+	if pool.attestor == nil {
+		return
+	}
+	pool.attestor.policies.mu.Lock()
+	pool.attestor.policies.value = &policySnapshot{
+		records:   map[string]struct{}{fixtureMeasurementRecord: {}},
+		ExpiresAt: time.Now().Add(time.Hour),
+	}
+	pool.attestor.policies.mu.Unlock()
 }
