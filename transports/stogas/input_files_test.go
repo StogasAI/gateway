@@ -15,7 +15,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-func TestAttachmentsHoldFullInputAndPreserveProviderPayload(t *testing.T) {
+func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 	for _, route := range []string{"chat/completions", "responses"} {
 		for _, source := range []string{"https://example.invalid/image.png", "data:image/png;base64,aGVsbG8="} {
 			t.Run(route+"/"+source, func(t *testing.T) {
@@ -29,8 +29,8 @@ func TestAttachmentsHoldFullInputAndPreserveProviderPayload(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate != resolved.Deployment.MaxInputTokens {
-					t.Fatalf("opaque input hold = %d, want %d", estimate, resolved.Deployment.MaxInputTokens)
+				if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < 24085 || estimate >= resolved.Deployment.MaxInputTokens {
+					t.Fatalf("image input hold = %d, want an OpenAI image's 24,085 below the whole input %d", estimate, resolved.Deployment.MaxInputTokens)
 				}
 				if text, _ := resolved.InputTextBytes(); text != 0 {
 					t.Fatalf("binary payload counted as %d text bytes", text)
@@ -195,7 +195,9 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 	return snapshot, prepared
 }
 
-func TestProviderFileIDWithPreparedBYOKHoldsFullInput(t *testing.T) {
+// A file ID that the client uploaded with its own key reaches OpenAI. The gateway cannot count a
+// file, so it holds the whole input, and an image holds what one image of the model holds.
+func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 	snapshot, prepared := customerOpenAICredential(t)
 	for _, kind := range []string{"input_file", "input_image"} {
 		t.Run(kind, func(t *testing.T) {
@@ -213,9 +215,9 @@ func TestProviderFileIDWithPreparedBYOKHoldsFullInput(t *testing.T) {
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatal(err)
 			}
-			full := resolved.Deployment.MaxInputTokens
-			if findMeter(state.Hold.Meters, billing.MeterInputTokens, strconv.Itoa(full)) == nil || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(full+100) {
-				t.Fatalf("full input plus output hold missing: %+v", state.Hold)
+			input, full := heldInput(state), resolved.Deployment.MaxInputTokens
+			if kind == "input_file" && input != full || kind == "input_image" && (input < 24085 || input >= full) || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
+				t.Fatalf("held %d input tokens of %d: %+v", input, full, state.Hold)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.RequestType)
@@ -612,4 +614,15 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 			}
 		})
 	}
+}
+
+// heldInput is the input tokens that a state's hold reserves.
+func heldInput(state *State) int {
+	for _, meter := range state.Hold.Meters {
+		if meter.MeterKey == billing.MeterInputTokens {
+			quantity, _ := strconv.Atoi(meter.Quantity)
+			return quantity
+		}
+	}
+	return 0
 }

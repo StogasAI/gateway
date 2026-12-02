@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// An image holds what its model's author documents as the most for one image, and the whole input
-// limit where the author documents no such number or the request also carries a file.
-func TestImagesHoldTheirDocumentedMaximum(t *testing.T) {
+// An image holds what imageHoldTokens gives its model, and the whole input limit beside a file,
+// which the gateway cannot count.
+func TestImagesHoldTheirModelsBound(t *testing.T) {
 	image := `{"type":"image_url","image_url":{"url":"https://example.invalid/image.png"}}`
 	// A megabyte of image bytes costs what any other image does.
 	inline := `{"type":"image_url","image_url":{"url":"data:image/png;base64,` + strings.Repeat("AAAA", 1<<18) + `"}}`
@@ -36,6 +36,8 @@ func TestImagesHoldTheirDocumentedMaximum(t *testing.T) {
 		{"provider:anthropic anthropic-claude-sonnet-5-5", 4784},
 		{"provider:azure azure-claude-sonnet-5-5", 4784},
 		{"provider:google-cloud google-cloud-gemini-3.5-flash", 1120},
+		{"provider:openai gpt-5.5", 24085},
+		{"provider:azure azure-gpt-5.6-sol", 24085},
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			// A content block's framing is the same for an image as for text.
@@ -49,8 +51,5 @@ func TestImagesHoldTheirDocumentedMaximum(t *testing.T) {
 	}
 	if held, limit := hold(t, "provider:anthropic anthropic-claude-sonnet-5-5", image, file); held != limit {
 		t.Fatalf("an image beside a file holds %d, want the input limit %d", held, limit)
-	}
-	if held, limit := hold(t, "provider:openai gpt-5.5", image); held != limit {
-		t.Fatalf("an OpenAI image holds %d, want the input limit %d", held, limit)
 	}
 }

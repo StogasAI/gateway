@@ -139,21 +139,27 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []strin
 	}
 }
 
-// imageHoldTokens is the most input tokens that the deployment's model counts for one image, where
-// its author documents such a number for all of its models that the catalog lists, and false
-// elsewhere. Claude scales an image down to its model's limit, 4,784 tokens on Claude 4.7 and later
-// and 1,568 before (https://platform.claude.com/docs/en/build-with-claude/vision, December 1, 2026).
-// Gemini 3 and 4 give an image at most 1,120 tokens at the media resolution that a request without
-// one gets, and the gateway sends none (https://aistudio.google.com/docs/media-resolution, December
-// 1, 2026; capture google-cloud/generate-content-files counts 1,080 and 1,089). OpenAI's count
-// follows a rule and a limit for each model, from 1,190 to 48,169 tokens, and open models state
-// none, so their images hold the whole input limit.
+// imageHoldTokens is what one image holds on the deployment's model, and false where its author
+// documents no bound, as for open models, whose images hold the whole input limit. Claude and Gemini
+// scale an image to their limit, which a photo usually reaches, so an image holds that limit:
+// 4,784 tokens on Claude 4.7 and later and 1,568 before
+// (https://platform.claude.com/docs/en/build-with-claude/vision, December 1, 2026), and 1,120 on
+// Gemini 3 and 4 at the media resolution that a request without one gets, since the gateway sends
+// none (https://aistudio.google.com/docs/media-resolution, December 1, 2026; capture
+// google-cloud/generate-content-files counts 1,080 and 1,089). OpenAI's limit, by model and detail,
+// runs to 48,169 tokens for one image on gpt-4o-mini and 36,000 on gpt-6-astra at original detail,
+// far above a typical image, and OpenAI documents none for some of its models
+// (https://developers.openai.com/api/docs/guides/images-vision, December 2, 2026). So an OpenAI
+// image holds half of 48,169: the least that keeps a hold at most half below the true cost, as
+// billing allows, on every model that OpenAI documents.
 func imageHoldTokens(author, modelID string) (int, bool) {
 	switch {
 	case author == "anthropic":
 		return 4784, true
 	case author == "google" && strings.HasPrefix(modelID, "gemini-"):
 		return 1120, true
+	case author == "openai":
+		return 24085, true
 	default:
 		return 0, false
 	}

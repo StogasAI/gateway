@@ -386,8 +386,8 @@ func TestComputerRequestChecks(t *testing.T) {
 	}
 }
 
-// A screenshot that the client uploaded with its own key goes to OpenAI by its file ID, and the
-// hold covers the deployment's whole input, because the gateway cannot count the image.
+// A screenshot that the client uploaded with its own key goes to OpenAI by its file ID, and holds
+// what one image of the model holds.
 func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	snapshot, prepared := customerOpenAICredential(t)
 	body := `{"model":"provider:openai gpt-5.5","max_output_tokens":100,"tools":[{"type":"computer"}],"input":[{"role":"user","content":"Click the button."},` +
@@ -406,9 +406,9 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	full := resolved.Deployment.MaxInputTokens
-	if findMeter(state.Hold.Meters, billing.MeterInputTokens, strconv.Itoa(full)) == nil || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(full+100) {
-		t.Fatalf("full input plus output hold missing: %+v", state.Hold)
+	input, full := heldInput(state), resolved.Deployment.MaxInputTokens
+	if input < 24085 || input >= full || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
+		t.Fatalf("held %d input tokens of %d for a screenshot: %+v", input, full, state.Hold)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.RequestType)
@@ -426,7 +426,8 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 }
 
 // The tool adds 811 input tokens to what OpenAI counts, which the hold takes whatever tool_choice
-// says. A screenshot makes the hold cover the deployment's whole input.
+// says. A screenshot holds what one image of the model holds, which covers what OpenAI counted for
+// the recorded one.
 func TestComputerToolHold(t *testing.T) {
 	recorded, request := computerExchange(t, "a call")
 	_, bare := computerExchange(t, "without the tool")
@@ -444,9 +445,12 @@ func TestComputerToolHold(t *testing.T) {
 	if withTool < usage.Usage.InputTokens || withTool-without < 811 || none != withTool {
 		t.Fatalf("held %d with the tool, %d without it and %d with tools off; OpenAI counted %d", withTool, without, none, usage.Usage.InputTokens)
 	}
-	_, answered := computerExchange(t, "a screenshot returned")
+	screenshot, answered := computerExchange(t, "a screenshot returned")
 	held, state := heldInputTokens(t, answered)
-	if full := int64(state.Resolution.Deployment.MaxInputTokens); held < full {
-		t.Fatalf("held %d input tokens for a screenshot, want the whole input %d", held, full)
+	if err := json.Unmarshal(screenshot.Response.Body, &usage); err != nil {
+		t.Fatal(err)
+	}
+	if full := int64(state.Resolution.Deployment.MaxInputTokens); held < usage.Usage.InputTokens || held < 24085 || held >= full {
+		t.Fatalf("held %d input tokens for a screenshot of %d, want an OpenAI image's 24,085 and what OpenAI counted, %d", held, full, usage.Usage.InputTokens)
 	}
 }

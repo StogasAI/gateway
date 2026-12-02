@@ -503,8 +503,8 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 			if err != nil || resolved.Deployment.ID != tc.want {
 				t.Fatalf("want %s: resolved=%v error=%v", tc.want, resolved, err)
 			}
-			if estimate, _ := resolved.EstimatedInputTokens(); estimate != resolved.Deployment.MaxInputTokens {
-				t.Fatalf("a screenshot holds %d input tokens, want the whole input %d", estimate, resolved.Deployment.MaxInputTokens)
+			if estimate, _ := resolved.EstimatedInputTokens(); estimate < 24085 || estimate >= resolved.Deployment.MaxInputTokens {
+				t.Fatalf("a screenshot holds %d input tokens, want an OpenAI image's 24,085 below the whole input %d", estimate, resolved.Deployment.MaxInputTokens)
 			}
 		})
 	}
