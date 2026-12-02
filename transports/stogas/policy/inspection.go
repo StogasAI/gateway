@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"cel.dev/cel-go/common/ast"
+	"cel.dev/cel-go/common/types"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
@@ -24,6 +27,18 @@ type Inspection struct {
 	Effective       map[string]any    `json:"effective,omitempty"`
 	Conditions      map[string]string `json:"conditions,omitempty"`
 	Notes           []InspectionNote  `json:"notes,omitempty"`
+	// Names lists the catalog names in one source, which Control compares with the catalog in
+	// effect to warn about those that match nothing. A save keeps them, since a later catalog can
+	// list a name.
+	Names []InspectionName `json:"names,omitempty"`
+}
+
+// InspectionName is a name that a source gives a catalog record: in a routing or sort list, or as
+// a constant that an expression compares with a catalog ID or request.model. Kind is author,
+// model, group, deployment, route or provider.
+type InspectionName struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 // InspectionNote names another policy that affects the edited one. "kept"
@@ -71,10 +86,12 @@ func InspectSource(raw []byte) (*Inspection, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := compileForSave(document, nil)
+	compiler := &celCompiler{prepare: true}
+	source, err := compileForSave(document, nil, compiler)
 	if err != nil {
 		return nil, err
 	}
+	names := sourceNames(source, compiler)
 	if !source.Config.Input.applies() {
 		source.Config.Input = nil
 	}
@@ -84,7 +101,67 @@ func InspectSource(raw []byte) (*Inspection, error) {
 			conditions[rule.Name] = rule.ConditionDigest()
 		}
 	}
-	return &Inspection{Compiled: source.Config, CompilerVersion: CompilerVersion, Digest: source.Digest, Conditions: conditions}, nil
+	return &Inspection{Compiled: source.Config, CompilerVersion: CompilerVersion, Digest: source.Digest, Conditions: conditions, Names: names}, nil
+}
+
+// sourceNames returns the catalog names of a compiled source, in its lists and its expressions,
+// each once and sorted by kind and name.
+func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
+	var names []InspectionName
+	add := func(kind string, values ...string) {
+		for _, name := range values {
+			names = append(names, InspectionName{kind, name})
+		}
+	}
+	configs := []*Config{source.Config}
+	for _, rule := range source.Rules {
+		if rule.Value != nil {
+			configs = append(configs, rule.Value.Config)
+		}
+	}
+	for _, config := range configs {
+		for _, list := range routingLists {
+			if lists := *list.lists(&config.Routing); lists != nil {
+				add(list.noun, lists.Allow...)
+				add(list.noun, lists.Deny...)
+			}
+		}
+		if config.Routing.Query == nil {
+			continue
+		}
+		for index := range config.Routing.Query.OrderBy {
+			if _, field, ids := config.Routing.Query.OrderBy[index].list(); ids != nil {
+				kind, _, _ := strings.Cut(field, ".")
+				add(kind, ids...)
+			}
+		}
+	}
+	for _, expression := range compiler.expressions {
+		if expression.named == nil {
+			continue
+		}
+		ast.PostOrderVisit(expression.named.checked.NativeRep().Expr(), ast.NewExprVisitor(func(constant ast.Expr) {
+			kind, named := expression.named.constants[constant.ID()]
+			text, literal := constant.AsLiteral().(types.String)
+			if !named || constant.Kind() != ast.LiteralKind || !literal {
+				return
+			}
+			if kind != selectionKind {
+				add(kind, string(text))
+				return
+			}
+			// request.model holds kind:ID terms.
+			for term := range strings.SplitSeq(string(text), " ") {
+				if kind, name, ok := strings.Cut(term, ":"); ok {
+					add(kind, name)
+				}
+			}
+		}))
+	}
+	slices.SortFunc(names, func(a, b InspectionName) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))
+	})
+	return slices.Compact(names)
 }
 
 // InspectStored compiles a stored source as a gateway does for a request: with checked
@@ -104,8 +181,8 @@ func InspectStored(raw []byte) (*Inspection, error) {
 
 // compileForSave compiles a source with every check that a save runs: CEL type
 // checks, which an unchanged stored source skips, and its redaction patterns.
-func compileForSave(document *SourceDocument, plugins map[[32]byte]*Plugins) (*Source, error) {
-	source, err := document.compile(plugins, &celCompiler{prepare: true})
+func compileForSave(document *SourceDocument, plugins map[[32]byte]*Plugins, compiler *celCompiler) (*Source, error) {
+	source, err := document.compile(plugins, compiler)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +235,7 @@ func (v *Inspector) Add(entry InspectionSource) error {
 		}
 		// The edited source gets a save's checks, so the preview fails where saving it would.
 		if v.edit.covers(entry) {
-			source, err = compileForSave(document, v.plugins)
+			source, err = compileForSave(document, v.plugins, &celCompiler{prepare: true})
 		} else {
 			source, err = document.compile(v.plugins, &celCompiler{})
 		}

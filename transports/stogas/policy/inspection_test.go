@@ -878,3 +878,33 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 	}
 	t.Logf("checked %v", seen)
 }
+
+func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
+	result, err := InspectSource([]byte(`{
+		"routing":{
+			"models":{"allow":["gpt-5.5","claude-sonnet-5-5"],"deny":["gpt-4o-search-preview"]},
+			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && request.model != 'provider:openai model:gpt-5' && request.interface != 'responses'",
+			"sort":[{"providers":["openai","azure"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
+		},
+		"rules":{"cheap":{"when":"author.id == 'openai'","routing":{"deployments":{"deny":["azure-gpt-5.5"]}}}}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []InspectionName{
+		{"author", "openai"},
+		{"deployment", "azure-gpt-5.5"},
+		{"deployment", "openai-gpt-5.5"},
+		{"group", "frontier"},
+		{"model", "claude-sonnet-5-5"},
+		{"model", "gpt-4o-mini"},
+		{"model", "gpt-4o-search-preview"},
+		{"model", "gpt-5"},
+		{"model", "gpt-5.5"},
+		{"provider", "azure"},
+		{"provider", "openai"},
+	}
+	if !slices.Equal(result.Names, want) {
+		t.Fatalf("names = %v, want %v", result.Names, want)
+	}
+}
