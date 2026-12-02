@@ -3,6 +3,7 @@ package chutese2ee
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/cipher"
 	"crypto/mlkem"
 	"crypto/rand"
 	"encoding/base64"
@@ -145,16 +146,12 @@ func deriveStreamKey(responseKey *mlkem.DecapsulationKey768, ciphertextBase64 st
 	return deriveKey(sharedKey, kemCiphertext, streamKeyInfo)
 }
 
-func decryptStreamEvent(key []byte, valueBase64 string) ([]byte, error) {
+func decryptStreamEvent(aead cipher.AEAD, valueBase64 string) ([]byte, error) {
 	raw, err := base64.StdEncoding.Strict().DecodeString(valueBase64)
 	if err != nil || len(raw) < nonceSize+chacha20poly1305.Overhead {
 		return nil, fmt.Errorf("%w: invalid stream event", ErrInvalidE2EEResponse)
 	}
-	aead, err := chacha20poly1305.New(key)
-	if err != nil {
-		return nil, fmt.Errorf("initialize stream decryption: %w", err)
-	}
-	plaintext, err := aead.Open(nil, raw[:nonceSize], raw[nonceSize:], nil)
+	plaintext, err := aead.Open(raw[nonceSize:nonceSize], raw[:nonceSize], raw[nonceSize:], nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: stream event authentication failed", ErrInvalidE2EEResponse)
 	}

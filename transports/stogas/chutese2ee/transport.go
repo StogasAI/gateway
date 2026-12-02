@@ -285,9 +285,12 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 	snapshot.EvidenceCapacity = maximumConcurrentEvidenceRefreshes
 	snapshot.EvidenceRejected = t.diagnostics.evidenceRejected.Load()
 	snapshot.NVIDIA = t.diagnostics.nvidia.snapshot()
+	snapshot.NVIDIAKeys = t.diagnostics.nvidiaKeys.snapshot()
 	snapshot.IntelCollateral = t.diagnostics.intelCollateral.snapshot()
+	snapshot.MeasurementList = t.diagnostics.measurementList.snapshot()
 	if t.attestor != nil {
-		snapshot.SkippedMeasurements = t.attestor.policies.skipped()
+		snapshot.MeasurementListAgeSeconds = int64(t.attestor.policies.age(time.Now()).Seconds())
+		snapshot.Measurements, snapshot.SkippedMeasurements = t.attestor.policies.counts()
 		snapshot.NVIDIAServiceKeyRefused = t.attestor.gpus.ServiceKeyRefused()
 		snapshot.IntelCollateralStale = t.attestor.tdx.CollateralStale()
 	}
@@ -352,6 +355,10 @@ func (t *Transport) roundTrip(ctx context.Context, request *fasthttp.Request, re
 		return false, nil
 	}
 	credential, releaseCredential, err := t.acquireCredential(apiKey)
+	if errors.Is(err, errCredentialCapacity) {
+		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_capacity_unavailable", "No verified Chutes private capacity is currently available", time.Second)
+		return false, nil
+	}
 	if err != nil {
 		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_configuration_error", "Chutes private inference is unavailable", 0)
 		return false, nil
@@ -434,6 +441,9 @@ func (t *Transport) roundTrip(ctx context.Context, request *fasthttp.Request, re
 	return false, nil
 }
 
+// setTicketReservationError answers a request that got no ticket. The gateway's own credential and
+// services verify every instance, so only discovery, which the request's credential makes, can
+// blame that credential.
 func setTicketReservationError(response *fasthttp.Response, err error, managed bool) {
 	retryAfter := time.Second
 	var backoff *ticketRefillBackoffError
@@ -441,35 +451,29 @@ func setTicketReservationError(response *fasthttp.Response, err error, managed b
 		retryAfter = min(backoff.RetryAfter, time.Minute)
 	}
 	var statusErr *retry.StatusError
-	if errors.As(err, &statusErr) {
-		if statusErr.RetryAfter > retryAfter {
-			retryAfter = min(statusErr.RetryAfter, time.Minute)
-		}
-		switch statusErr.StatusCode {
-		case http.StatusUnauthorized:
-			if !managed {
-				setSyntheticError(response, http.StatusUnauthorized, "upstream_authentication_failed", "The configured Chutes credential was rejected", 0)
-				return
-			}
-		case http.StatusForbidden:
-			if !managed {
-				setSyntheticError(response, http.StatusForbidden, "upstream_access_denied", "The Chutes API key cannot access this model", 0)
-				return
-			}
-		case http.StatusTooManyRequests:
-			setSyntheticError(response, http.StatusTooManyRequests, "upstream_rate_limit_error", "Chutes ticket discovery is rate limited", retryAfter)
-			return
-		}
+	if errors.As(err, &statusErr) && statusErr.RetryAfter > retryAfter {
+		retryAfter = min(statusErr.RetryAfter, time.Minute)
 	}
-	if errors.Is(err, ErrAttestationFailed) || errors.Is(err, ErrGPUAttestationFailed) || errors.Is(err, ErrMeasurementPolicy) {
-		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_verification_failed", "Chutes private capacity did not pass verification", retryAfter)
-		return
-	}
-	if managed && statusErr != nil && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
+	refused := statusErr != nil &&
+		(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden)
+	switch {
+	case errors.Is(err, ErrVerifierUnavailable) && refused:
 		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_configuration_error", "The managed Chutes configuration is unavailable", retryAfter)
-		return
+	case errors.Is(err, ErrVerifierUnavailable):
+		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_capacity_unavailable", "No verified Chutes private capacity is currently available", retryAfter)
+	case errors.Is(err, ErrAttestationFailed), errors.Is(err, ErrGPUAttestationFailed), errors.Is(err, ErrMeasurementPolicy):
+		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_verification_failed", "Chutes private capacity did not pass verification", retryAfter)
+	case refused && managed:
+		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_configuration_error", "The managed Chutes configuration is unavailable", retryAfter)
+	case refused && statusErr.StatusCode == http.StatusUnauthorized:
+		setSyntheticError(response, http.StatusUnauthorized, "upstream_authentication_failed", "The configured Chutes credential was rejected", 0)
+	case refused:
+		setSyntheticError(response, http.StatusForbidden, "upstream_access_denied", "The Chutes API key cannot access this model", 0)
+	case statusErr != nil && statusErr.StatusCode == http.StatusTooManyRequests:
+		setSyntheticError(response, http.StatusTooManyRequests, "upstream_rate_limit_error", "Chutes ticket discovery is rate limited", retryAfter)
+	default:
+		setSyntheticError(response, http.StatusServiceUnavailable, "upstream_capacity_unavailable", "No verified Chutes private capacity is currently available", retryAfter)
 	}
-	setSyntheticError(response, http.StatusServiceUnavailable, "upstream_capacity_unavailable", "No verified Chutes private capacity is currently available", retryAfter)
 }
 
 func configureInvokeRequest(
@@ -524,7 +528,13 @@ func (t *Transport) roundTripUnary(ctx context.Context, credential *credentialSt
 	err := utils.DoRequestWithContext(ctx, t.unaryClient, request, response)
 	err = requestContextError(ctx, err)
 	status := response.StatusCode()
-	credential.pools.observeInvoke(ticket, status, parseRetryAfter(string(response.Header.Peek("Retry-After")), time.Now()), err)
+	credential.pools.observeInvoke(
+		ticket,
+		status,
+		parseRetryAfter(string(response.Header.Peek("Retry-After")), time.Now()),
+		err,
+		err == nil && status == http.StatusForbidden && safeInvokeFallbackResponse(response),
+	)
 	if err != nil {
 		return err
 	}
@@ -562,16 +572,19 @@ func (t *Transport) roundTripStream(
 	err = requestContextError(ctx, err)
 	if err != nil {
 		fasthttp.ReleaseResponse(upstream)
-		credential.pools.observeInvoke(ticket, 0, 0, err)
+		credential.pools.observeInvoke(ticket, 0, 0, err, false)
 		return false, err
 	}
 	status := upstream.StatusCode()
-	credential.pools.observeInvoke(ticket, status, parseRetryAfter(string(upstream.Header.Peek("Retry-After")), time.Now()), nil)
+	retryAfter := parseRetryAfter(string(upstream.Header.Peek("Retry-After")), time.Now())
 	if status != http.StatusOK {
 		copyStreamErrorResponse(upstream, response)
 		fasthttp.ReleaseResponse(upstream)
+		credential.pools.observeInvoke(ticket, status, retryAfter, nil,
+			status == http.StatusForbidden && safeInvokeFallbackResponse(response))
 		return false, nil
 	}
+	credential.pools.observeInvoke(ticket, status, retryAfter, nil, false)
 	upstream.Header.CopyTo(&response.Header)
 	response.SetStatusCode(status)
 	response.Header.SetContentType("text/event-stream")
@@ -643,6 +656,8 @@ func copyStreamErrorResponse(source, target *fasthttp.Response) {
 	target.SetStatusCode(source.StatusCode())
 	body, err := io.ReadAll(io.LimitReader(source.BodyStream(), (2<<20)+1))
 	if err != nil || len(body) > 2<<20 {
+		// The unread rest of the body must not reach the next call on this connection.
+		source.SetConnectionClose()
 		setSyntheticError(target, http.StatusBadGateway, "upstream_protocol_error", "Invalid error response from Chutes", 0)
 		return
 	}

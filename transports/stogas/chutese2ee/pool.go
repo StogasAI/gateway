@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -132,10 +131,12 @@ func (s *poolState) rememberTarget(target ModelTarget) error {
 		return errCredentialUnavailable
 	}
 	if _, tracked := s.trackedTargets[target.ChuteID]; !tracked {
-		if s.diagnostics.poolTargets.Add(1) > maximumPoolTargets {
+		// The managed pool serves only the catalog's chutes, so customers' credentials alone can
+		// fill the cap, and they never shut the managed pool out.
+		if s.diagnostics.poolTargets.Add(1) > maximumPoolTargets && !s.managed {
 			s.diagnostics.poolTargets.Add(-1)
 			s.diagnostics.targetRejections.Add(1)
-			return errCredentialUnavailable
+			return errCredentialCapacity
 		}
 		s.trackedTargets[target.ChuteID] = struct{}{}
 	}
@@ -145,7 +146,13 @@ func (s *poolState) rememberTarget(target ModelTarget) error {
 		s.activity[target.ChuteID] = activity
 	}
 	if validModelTarget(activity.Target) && activity.Target != target {
-		return fmt.Errorf("%w: conflicting Chutes deployment target", ErrMeasurementPolicy)
+		// A new catalog can give the chute another GPU count, which the tickets and
+		// verifications of the old count do not serve.
+		s.discardPoolLocked(target.ChuteID, time.Now())
+		delete(s.verified, target.ChuteID)
+		delete(s.cooldowns, target.ChuteID)
+		delete(s.refillState, target.ChuteID)
+		activity.Takes = nil
 	}
 	activity.Target = target
 	activity.LastDemandAt = time.Now()
@@ -436,29 +443,26 @@ func (s *poolState) refill(target ModelTarget) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	now = time.Now()
-	usable := s.cachedVerified(target, discovered, now)
-	if len(usable) == 0 {
+	if len(s.servingVerified(target, discovered, time.Now())) == 0 {
 		if verifyErr := s.attest(target, discovered, true); verifyErr != nil {
 			return verifyErr
 		}
-		usable = s.cachedVerified(target, discovered, time.Now())
+		if len(s.servingVerified(target, discovered, time.Now())) == 0 {
+			return ErrAttestationFailed
+		}
 	}
-	if len(usable) == 0 {
-		return ErrAttestationFailed
-	}
-	if time.Until(expiresAt) < 10*time.Second {
+	// A verification can take most of the tickets' lifetime. Tickets that still last serve the
+	// caller at once, and the pool fetches the next ones while they run out.
+	if time.Until(expiresAt) <= time.Second {
 		discovered, expiresAt, err = s.discover(target)
 		if err != nil {
 			return err
 		}
-		usable = s.cachedVerified(target, discovered, time.Now())
-		if len(usable) == 0 {
+		if len(s.servingVerified(target, discovered, time.Now())) == 0 {
 			if verifyErr := s.attest(target, discovered, true); verifyErr != nil {
 				return verifyErr
 			}
-			usable = s.cachedVerified(target, discovered, time.Now())
-			if len(usable) == 0 {
+			if len(s.servingVerified(target, discovered, time.Now())) == 0 {
 				return ErrNoUsableTicket
 			}
 		}
@@ -549,7 +553,11 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 		if requestErr == nil {
 			instances, expiresAt, requestErr = validateDiscovery(response, time.Now())
 		}
-		s.diagnostics.recordDiscovery(chuteID, status, latency, requestErr)
+		if !s.managed && credentialRefused(requestErr) {
+			s.diagnostics.chute(chuteID).discoveryCredentialRefusals.Add(1)
+		} else {
+			s.diagnostics.recordDiscovery(chuteID, status, latency, requestErr)
+		}
 		if s.managed {
 			s.diagnostics.chute(chuteID).managedDiscoveryCalls.Add(1)
 		}
@@ -569,6 +577,15 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 		s.attestor.observe(target, instances)
 	}
 	return instances, expiresAt, nil
+}
+
+// credentialRefused reports whether Chutes refused the credential of a call, as discovery's 401
+// and 403 do. A verification that failed is never one, since the gateway's own credential reads
+// the evidence and the measurement list.
+func credentialRefused(err error) bool {
+	var statusErr *retry.StatusError
+	return !errors.Is(err, ErrVerifierUnavailable) && errors.As(err, &statusErr) &&
+		(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden)
 }
 
 func validateDiscovery(response discoveryResponse, now time.Time) ([]discoveredInstance, time.Time, error) {
@@ -610,6 +627,20 @@ func validateDiscovery(response discoveryResponse, now time.Time) ([]discoveredI
 		}
 	}
 	return response.Instances, expiresAt, nil
+}
+
+// servingVerified returns the discovered instances that have a verification and can serve now,
+// which an instance that cools down after a failed call cannot.
+func (s *poolState) servingVerified(target ModelTarget, discovered []discoveredInstance, now time.Time) map[string]verifiedInstance {
+	result := s.cachedVerified(target, discovered, now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for instanceID := range result {
+		if now.Before(s.cooldowns[target.ChuteID][instanceID]) {
+			delete(result, instanceID)
+		}
+	}
+	return result
 }
 
 func (s *poolState) cachedVerified(target ModelTarget, discovered []discoveredInstance, now time.Time) map[string]verifiedInstance {
@@ -671,7 +702,7 @@ func (s *poolState) syncVerifiedLocked(target ModelTarget, now time.Time) {
 
 func (s *poolState) storeVerifiedLocked(chuteID, instanceID string, verification verifiedInstance) {
 	verified := s.verified[chuteID]
-	if _, exists := verified[instanceID]; !exists && len(verified) >= maximumDiscoveredInstances {
+	if _, exists := verified[instanceID]; !exists && len(verified) >= maximumInstancesPerChute {
 		var oldestID string
 		var oldest time.Time
 		for id, entry := range verified {
@@ -707,7 +738,7 @@ func (s *poolState) install(target ModelTarget, discovered []discoveredInstance,
 	var installed, discarded uint64
 	for _, instance := range discovered {
 		tickets := pool.Instances[instance.ID]
-		if tickets == nil && len(pool.Instances) >= maximumDiscoveredInstances {
+		if tickets == nil && len(pool.Instances) >= maximumInstancesPerChute {
 			continue
 		}
 		if tickets == nil || tickets.PublicKey != instance.PublicKey {
@@ -748,7 +779,9 @@ func (s *poolState) install(target ModelTarget, discovered []discoveredInstance,
 	return usable > 0
 }
 
-func (s *poolState) observeInvoke(ticket reservedTicket, status int, retryAfter time.Duration, err error) {
+// observeInvoke records a call's outcome. A call that failed cools its instance down, and a
+// ticket that Chutes rejected discards the pool, whose other tickets came with it.
+func (s *poolState) observeInvoke(ticket reservedTicket, status int, retryAfter time.Duration, err error, ticketRejected bool) {
 	s.diagnostics.recordInvoke(ticket.ChuteID, status, err)
 	now := time.Now()
 	s.mu.Lock()
@@ -757,35 +790,41 @@ func (s *poolState) observeInvoke(ticket reservedTicket, status int, retryAfter 
 		return
 	}
 	s.pruneLocked(ticket.ChuteID, now)
-	if s.cooldowns[ticket.ChuteID] == nil {
-		s.cooldowns[ticket.ChuteID] = make(map[string]time.Time)
-	}
-	if cooldowns := s.cooldowns[ticket.ChuteID]; len(cooldowns) >= maximumDiscoveredInstances {
-		var oldestID string
-		var oldest time.Time
-		for id, until := range cooldowns {
-			if oldestID == "" || until.Before(oldest) {
-				oldestID, oldest = id, until
-			}
-		}
-		delete(cooldowns, oldestID)
-	}
 	switch {
 	case err != nil:
 		s.clearInstanceTicketsLocked(ticket.ChuteID, ticket.InstanceID)
-		s.cooldowns[ticket.ChuteID][ticket.InstanceID] = now.Add(instanceCooldown)
+		s.coolDownLocked(ticket.ChuteID, ticket.InstanceID, now.Add(instanceCooldown))
 	case status == 404 || status == 410:
 		s.clearInstanceTicketsLocked(ticket.ChuteID, ticket.InstanceID)
 		delete(s.verified[ticket.ChuteID], ticket.InstanceID)
-		s.cooldowns[ticket.ChuteID][ticket.InstanceID] = now.Add(30 * time.Second)
-	case status == 403:
+		s.coolDownLocked(ticket.ChuteID, ticket.InstanceID, now.Add(30*time.Second))
+	case status == 403 && ticketRejected:
 		s.discardPoolLocked(ticket.ChuteID, now)
 	case status == 429 || status == 500 || status == 502 || status == 503 || status == 504:
 		if retryAfter <= 0 {
 			retryAfter = instanceCooldown
 		}
-		s.cooldowns[ticket.ChuteID][ticket.InstanceID] = now.Add(retryAfter)
+		s.coolDownLocked(ticket.ChuteID, ticket.InstanceID, now.Add(retryAfter))
 	}
+}
+
+func (s *poolState) coolDownLocked(chuteID, instanceID string, until time.Time) {
+	cooldowns := s.cooldowns[chuteID]
+	if cooldowns == nil {
+		cooldowns = make(map[string]time.Time)
+		s.cooldowns[chuteID] = cooldowns
+	}
+	if _, exists := cooldowns[instanceID]; !exists && len(cooldowns) >= maximumInstancesPerChute {
+		var oldestID string
+		var oldest time.Time
+		for id, candidate := range cooldowns {
+			if oldestID == "" || candidate.Before(oldest) {
+				oldestID, oldest = id, candidate
+			}
+		}
+		delete(cooldowns, oldestID)
+	}
+	cooldowns[instanceID] = until
 }
 
 func (s *poolState) clearInstanceTicketsLocked(chuteID, instanceID string) {
@@ -898,7 +937,10 @@ func (s *poolState) health() map[string]poolHealth {
 			CredentialPools:     1,
 			cooldownInstanceIDs: make(map[string]struct{}),
 		}
-		if refill := s.refillState[chuteID]; refill != nil && now.Before(refill.NotBefore) {
+		// A customer's credential that Chutes refused is the customer's to fix, not a fault of
+		// the chute.
+		if refill := s.refillState[chuteID]; refill != nil && now.Before(refill.NotBefore) &&
+			(s.managed || !credentialRefused(refill.LastError)) {
 			remaining := refill.NotBefore.Sub(now)
 			state.RefillBackoffSeconds = max(1, int64((remaining+time.Second-1)/time.Second))
 			state.CredentialPoolsInRefillBackoff = 1

@@ -330,6 +330,7 @@ func TestInvokeOutcomeInvalidatesOnlyUnsafeState(t *testing.T) {
 		status              int
 		retryAfter          time.Duration
 		err                 error
+		ticketRejected      bool
 		wantTickets         bool
 		wantVerification    bool
 		wantCooldown        bool
@@ -337,7 +338,8 @@ func TestInvokeOutcomeInvalidatesOnlyUnsafeState(t *testing.T) {
 	}{
 		{name: "success", status: http.StatusOK, wantTickets: true, wantVerification: true},
 		{name: "bad request burns only reserved ticket", status: http.StatusBadRequest, wantTickets: true, wantVerification: true},
-		{name: "forbidden invalidates issued tickets", status: http.StatusForbidden, wantVerification: true},
+		{name: "a rejected ticket invalidates the issued tickets", status: http.StatusForbidden, ticketRejected: true, wantVerification: true},
+		{name: "another refusal keeps the tickets", status: http.StatusForbidden, wantTickets: true, wantVerification: true},
 		{name: "not found invalidates instance", status: http.StatusNotFound, wantCooldown: true, wantCooldownAtLeast: 25 * time.Second},
 		{name: "gone invalidates instance", status: http.StatusGone, wantCooldown: true, wantCooldownAtLeast: 25 * time.Second},
 		{name: "rate limited keeps tickets", status: http.StatusTooManyRequests, wantTickets: true, wantVerification: true, wantCooldown: true},
@@ -367,6 +369,7 @@ func TestInvokeOutcomeInvalidatesOnlyUnsafeState(t *testing.T) {
 				test.status,
 				test.retryAfter,
 				test.err,
+				test.ticketRejected,
 			)
 			state.mu.Lock()
 			hasTickets := false
@@ -417,6 +420,7 @@ func TestForbiddenInvokeInvalidatesTheWholeIssuedBatch(t *testing.T) {
 		http.StatusForbidden,
 		0,
 		nil,
+		true,
 	)
 	state.mu.Lock()
 	_, hasPool := state.pools[testChuteID]
@@ -452,31 +456,31 @@ func TestTicketPoolRejectsChangedOrExpiredAttestation(t *testing.T) {
 	}
 }
 
-func TestNewInstanceKeyBypassesScheduledRefresh(t *testing.T) {
+// A chute whose run failed waits before its next run, even for an instance key that it has not
+// seen: discovery returns instances at random, so new keys arrive all the time, and the wait
+// keeps the gateway within Chutes' limit on evidence calls.
+func TestNewInstanceKeyWaitsForTheChutesRetry(t *testing.T) {
 	attestor := &attestor{
 		cache:    make(map[string]verifiedInstance),
 		observed: make(map[string]map[string]observedAttestationInstance),
 		refresh:  make(map[string]*attestationRefreshState),
+		failures: make(map[string]instanceFailure),
+		policies: &policyCache{},
 	}
 	attestor.observe(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "known-key"}})
-	attestor.refreshMu.Lock()
-	attestor.refresh[testChuteID].NextAttempt = time.Now().Add(time.Minute)
-	attestor.refreshMu.Unlock()
-
-	attestor.observe(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "known-key"}})
-	attestor.refreshMu.Lock()
-	knownNext := attestor.refresh[testChuteID].NextAttempt
-	attestor.refreshMu.Unlock()
-	if time.Until(knownNext) < 50*time.Second {
-		t.Fatal("known instance key cleared the delay after a failed renewal")
+	failure := fmt.Errorf("%w: fetch Chutes evidence", ErrVerifierUnavailable)
+	now := time.Now()
+	attestor.recordRefreshResult(testModelTarget, failure, now)
+	changed := []discoveredInstance{{ID: testInstanceID, PublicKey: "changed-key"}}
+	attestor.observe(testModelTarget, changed)
+	if err := attestor.waiting(testModelTarget, changed, now.Add(time.Second)); !errors.Is(err, failure) {
+		t.Fatalf("a changed key skipped the wait: %v", err)
 	}
-
-	attestor.observe(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "changed-key"}})
-	attestor.refreshMu.Lock()
-	changedNext := attestor.refresh[testChuteID].NextAttempt
-	attestor.refreshMu.Unlock()
-	if time.Until(changedNext) > time.Second {
-		t.Fatal("changed instance key did not request immediate evidence")
+	if err := attestor.waiting(testModelTarget, changed, now.Add(attestationRetryMinimum)); err != nil {
+		t.Fatalf("the wait outlasted the retry: %v", err)
+	}
+	if batches := attestor.dueRefreshes(now.Add(time.Second)); len(batches) != 0 {
+		t.Fatalf("a changed key started a run during the wait: %#v", batches)
 	}
 }
 
@@ -507,7 +511,7 @@ func TestSharedAttestationServesUntilItsMeasurementIsWithdrawn(t *testing.T) {
 	now := time.Now()
 	shared := &attestor{
 		cache:    make(map[string]verifiedInstance),
-		policies: &policyCache{value: &policySnapshot{records: map[string]struct{}{"record-a": {}}}},
+		policies: &policyCache{value: &policySnapshot{records: map[string]struct{}{"record-a": {}}, ExpiresAt: now.Add(time.Hour)}},
 	}
 	state := newPoolState(nil, shared, &diagnostics{})
 	defer state.close()
@@ -530,7 +534,7 @@ func TestSharedAttestationServesUntilItsMeasurementIsWithdrawn(t *testing.T) {
 	if ticket, ok := state.take(testModelTarget, now); !ok || ticket.Value != "first" {
 		t.Fatalf("ticket after shared attestation = %#v usable=%t", ticket, ok)
 	}
-	shared.policies.value = &policySnapshot{records: map[string]struct{}{"record-b": {}}}
+	shared.policies.value = &policySnapshot{records: map[string]struct{}{"record-b": {}}, ExpiresAt: now.Add(time.Hour)}
 	if _, ok := state.take(testModelTarget, now); ok {
 		t.Fatal("a withdrawn measurement still served")
 	}
@@ -724,7 +728,7 @@ func TestTicketLifecycleDiagnostics(t *testing.T) {
 	state.mu.Unlock()
 	state.install(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "first", Tickets: []string{"rekeyed"}}}, now.Add(time.Minute))
 	state.install(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "second", Tickets: []string{"rejected", "rejected2"}}}, now.Add(time.Minute))
-	state.observeInvoke(reservedTicket{ChuteID: testChuteID, InstanceID: testInstanceID}, 403, 0, nil)
+	state.observeInvoke(reservedTicket{ChuteID: testChuteID, InstanceID: testInstanceID}, 403, 0, nil, true)
 	state.install(testModelTarget, []discoveredInstance{{ID: testInstanceID, PublicKey: "second", Tickets: []string{"closed"}}}, now.Add(time.Minute))
 	state.close()
 	got := state.diagnostics.snapshot(state.health()).Chutes[0]

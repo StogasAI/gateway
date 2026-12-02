@@ -104,7 +104,7 @@ func TestCredentialCapacityEvictsOnlyInactiveState(t *testing.T) {
 		}
 		releases = append(releases, release)
 	}
-	if _, _, err := transport.acquireCredential("overflow-key"); err != errCredentialUnavailable {
+	if _, _, err := transport.acquireCredential("overflow-key"); err != errCredentialCapacity {
 		t.Fatalf("full active cache returned %v", err)
 	}
 	releases[0]()

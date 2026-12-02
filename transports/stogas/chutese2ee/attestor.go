@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"crypto/mlkem"
@@ -27,6 +26,9 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+// attestor verifies Chutes instances and shares the verifications across every credential. One
+// call to a chute's evidence returns every instance of the chute, so a chute has at most one
+// verification run at a time, which covers every instance that the gateway saw and needs it.
 type attestor struct {
 	api          *apiClient
 	diagnostics  *diagnostics
@@ -43,6 +45,7 @@ type attestor struct {
 	refreshMu    sync.Mutex
 	observed     map[string]map[string]observedAttestationInstance
 	refresh      map[string]*attestationRefreshState
+	failures     map[string]instanceFailure
 	flights      singleflight.Group
 	refreshSlots chan struct{}
 }
@@ -52,19 +55,39 @@ type observedAttestationInstance struct {
 	LastSeen time.Time
 }
 
-// attestationRefreshState holds a chute's renewals. NextAttempt delays a renewal after a failure,
-// and a changed instance key clears the delay.
+// attestationRefreshState holds a chute's verification runs. NextAttempt delays the next run after
+// a run that failed, and LastError is that failure, which a caller that arrives meanwhile gets.
+// RenewAfter is the share of a verification's lifetime after which the chute renews, chosen once
+// for the chute between a half and three quarters, so gateways renew a chute at different times.
 type attestationRefreshState struct {
 	Target      ModelTarget
 	Failures    int
 	NextAttempt time.Time
+	LastError   error
 	Refreshing  bool
+	RenewAfter  float64
+}
+
+// instanceFailure delays checking an instance key again after its evidence failed. A verdict on
+// the evidence holds while the measurement list keeps the digest it was made under.
+type instanceFailure struct {
+	Until        time.Time
+	PolicyDigest string
+	Missing      int
+	Err          error
 }
 
 const (
-	maximumAttestationCacheEntries     = 1024
-	maximumObservedInstancesPerChute   = 128
+	maximumAttestationCacheEntries     = 2048
 	maximumConcurrentEvidenceRefreshes = 3
+)
+
+var (
+	errAttestorClosed   = fmt.Errorf("%w: the gateway is stopping", ErrVerifierUnavailable)
+	errVerificationBusy = fmt.Errorf("%w: the gateway is verifying other chutes", ErrVerifierUnavailable)
+	// errEvidenceMissing is an instance that Chutes returned no evidence for, as for an instance
+	// that just started.
+	errEvidenceMissing = errors.New("Chutes has no evidence for the instance")
 )
 
 func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey string) (*attestor, error) {
@@ -79,14 +102,15 @@ func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey stri
 	result := &attestor{
 		api:          api,
 		diagnostics:  diagnostics,
-		policies:     &policyCache{api: api},
+		policies:     &policyCache{api: api, ctx: ctx, observe: diagnostics.measurementList.record},
 		tdx:          tdx,
-		gpus:         tee.NewNVIDIA(nvidiaServiceKey, diagnostics.nvidia.record),
+		gpus:         tee.NewNVIDIA(nvidiaServiceKey, diagnostics.nvidia.record, diagnostics.nvidiaKeys.record),
 		cache:        make(map[string]verifiedInstance),
 		ctx:          ctx,
 		cancel:       cancel,
 		observed:     make(map[string]map[string]observedAttestationInstance),
 		refresh:      make(map[string]*attestationRefreshState),
+		failures:     make(map[string]instanceFailure),
 		refreshSlots: make(chan struct{}, maximumConcurrentEvidenceRefreshes),
 	}
 	result.wg.Add(1)
@@ -114,14 +138,41 @@ func (a *attestor) close() {
 	a.refreshMu.Lock()
 	a.observed = nil
 	a.refresh = nil
+	a.failures = nil
 	a.refreshMu.Unlock()
 	a.cacheMu.Lock()
 	a.cache = nil
 	a.cacheMu.Unlock()
 }
 
-// verify verifies the discovered instances that have no verification, and when renewing also
-// those past their renewal time.
+// enter registers work that close waits for, unless the attestor is closing.
+func (a *attestor) enter() bool {
+	a.lifecycleMu.Lock()
+	defer a.lifecycleMu.Unlock()
+	if a.closing {
+		return false
+	}
+	a.wg.Add(1)
+	return true
+}
+
+// start runs the chute's verification, or joins the run in progress. The run has its own
+// deadline, so a caller that gives up does not fail the callers that wait with it.
+func (a *attestor) start(target ModelTarget, discovered []discoveredInstance, renewing bool) <-chan singleflight.Result {
+	return a.flights.DoChan(modelTargetKey(target), func() (any, error) {
+		if !a.enter() {
+			return nil, errAttestorClosed
+		}
+		defer a.wg.Done()
+		ctx, cancel := context.WithTimeout(a.ctx, attestationTimeout)
+		defer cancel()
+		result, err := a.verifyOnce(ctx, target, discovered, renewing)
+		a.recordRefreshResult(target, err, time.Now())
+		return result, err
+	})
+}
+
+// verify runs the chute's verification and waits for it.
 func (a *attestor) verify(
 	ctx context.Context,
 	target ModelTarget,
@@ -131,54 +182,22 @@ func (a *attestor) verify(
 	if a == nil || a.api == nil || a.diagnostics == nil {
 		return nil, ErrAttestationFailed
 	}
-	key := attestationFlightKey(target, discovered)
-	value, err, _ := a.flights.Do(key, func() (any, error) {
-		result, verifyErr := a.verifyOnce(ctx, target, discovered, renewing)
-		a.recordRefreshResult(target, result, verifyErr, renewing, time.Now())
-		return result, verifyErr
-	})
-	if value == nil {
-		return nil, err
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case outcome := <-a.start(target, discovered, renewing):
+		result, _ := outcome.Val.(*attestationResult)
+		return result, outcome.Err
 	}
-	return value.(*attestationResult), err
 }
 
+// verifyFirst returns the first discovered instance with a verification, as soon as the chute's
+// run verifies one. Instances that discovery returned after a run began get a run of their own.
 func (a *attestor) verifyFirst(
 	ctx context.Context,
 	target ModelTarget,
 	discovered []discoveredInstance,
 ) (verifiedInstance, error) {
-	for _, instance := range discovered {
-		if verification, ok := a.cachedInstance(target, instance, time.Now()); ok {
-			return verification, nil
-		}
-	}
-	type outcome struct {
-		result *attestationResult
-		err    error
-	}
-	baseContext := a.ctx
-	if baseContext == nil {
-		baseContext = context.Background()
-	}
-	verifyContext, cancel := context.WithTimeout(baseContext, attestationTimeout)
-	done := make(chan outcome, 1)
-	a.lifecycleMu.Lock()
-	if a.closing {
-		a.lifecycleMu.Unlock()
-		cancel()
-		return verifiedInstance{}, ErrAttestationFailed
-	}
-	a.wg.Add(1)
-	a.lifecycleMu.Unlock()
-	go func() {
-		defer a.wg.Done()
-		defer cancel()
-		result, err := a.verify(verifyContext, target, discovered, false)
-		done <- outcome{result: result, err: err}
-	}()
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
 	firstCached := func() (verifiedInstance, bool) {
 		now := time.Now()
 		for _, instance := range discovered {
@@ -188,42 +207,101 @@ func (a *attestor) verifyFirst(
 		}
 		return verifiedInstance{}, false
 	}
-	for {
-		if verification, ok := firstCached(); ok {
-			return verification, nil
+	if verification, ok := firstCached(); ok {
+		return verification, nil
+	}
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for round := 0; ; round++ {
+		if err := a.waiting(target, discovered, time.Now()); err != nil {
+			return verifiedInstance{}, err
 		}
-		select {
-		case <-ctx.Done():
-			return verifiedInstance{}, errors.Join(ErrAttestationFailed, ctx.Err())
-		case completed := <-done:
-			if verification, ok := firstCached(); ok {
-				return verification, nil
-			}
-			if completed.err != nil {
-				return verifiedInstance{}, completed.err
-			}
-			if completed.result != nil {
-				for _, verification := range completed.result.Instances {
+		results := a.start(target, discovered, false)
+	waiting:
+		for {
+			select {
+			case <-ctx.Done():
+				return verifiedInstance{}, ctx.Err()
+			case outcome := <-results:
+				if verification, ok := firstCached(); ok {
+					return verification, nil
+				}
+				result, _ := outcome.Val.(*attestationResult)
+				if outcome.Err == nil && round == 0 && !result.coversAny(discovered) {
+					break waiting
+				}
+				if outcome.Err != nil {
+					return verifiedInstance{}, outcome.Err
+				}
+				if result != nil && result.FirstFailure != nil {
+					return verifiedInstance{}, result.FirstFailure
+				}
+				return verifiedInstance{}, ErrAttestationFailed
+			case <-ticker.C:
+				if verification, ok := firstCached(); ok {
 					return verification, nil
 				}
 			}
-			return verifiedInstance{}, ErrAttestationFailed
-		case <-ticker.C:
 		}
 	}
 }
 
+func (r *attestationResult) coversAny(discovered []discoveredInstance) bool {
+	if r == nil {
+		return false
+	}
+	for _, instance := range discovered {
+		if _, covered := r.Covered[instance.ID]; covered {
+			return true
+		}
+	}
+	return false
+}
+
+// waiting returns why a caller gets no verification run now: the chute's last run failed and its
+// wait has not passed, or every discovered instance waits after its evidence failed.
+func (a *attestor) waiting(target ModelTarget, discovered []discoveredInstance, now time.Time) error {
+	a.refreshMu.Lock()
+	defer a.refreshMu.Unlock()
+	if state := a.refresh[target.ChuteID]; state != nil && state.LastError != nil && now.Before(state.NextAttempt) {
+		return state.LastError
+	}
+	var first error
+	for _, instance := range discovered {
+		failure, waiting := a.failureLocked(target, instance, a.policies.digest(), now)
+		if !waiting {
+			return nil
+		}
+		if first == nil {
+			first = failure.Err
+		}
+	}
+	return first
+}
+
+// failureLocked returns an instance key's failure while it still delays the next check.
+func (a *attestor) failureLocked(target ModelTarget, instance discoveredInstance, policyDigest string, now time.Time) (instanceFailure, bool) {
+	failure, ok := a.failures[attestationCacheKey(target, instance.ID, instance.PublicKey)]
+	if !ok || !now.Before(failure.Until) || (failure.PolicyDigest != "" && failure.PolicyDigest != policyDigest) {
+		return instanceFailure{}, false
+	}
+	return failure, true
+}
+
+// verifyOnce fetches the chute's evidence once and checks the instances that need it: every
+// instance that the gateway saw recently, when renewing, and otherwise those without a current
+// verification. Instances whose evidence failed recently wait. An error is a failure of the run
+// itself, such as evidence that could not be fetched. A failure of one instance's evidence is
+// counted in the result.
 func (a *attestor) verifyOnce(
 	ctx context.Context,
 	target ModelTarget,
 	discovered []discoveredInstance,
 	renewing bool,
 ) (*attestationResult, error) {
-	if !validModelTarget(target) || len(discovered) == 0 || len(discovered) > maximumObservedInstancesPerChute {
+	if !validModelTarget(target) || len(discovered) > maximumInstancesPerChute {
 		return nil, ErrAttestationFailed
 	}
-	chuteID := target.ChuteID
-	discoveredByID := make(map[string]discoveredInstance, len(discovered))
 	for _, instance := range discovered {
 		if !canonicalUUID(instance.ID) || len(instance.PublicKey) == 0 {
 			return nil, fmt.Errorf("%w: invalid discovered instance", ErrAttestationFailed)
@@ -232,44 +310,47 @@ func (a *attestor) verifyOnce(
 		if err != nil || len(keyBytes) != mlkem.EncapsulationKeySize768 {
 			return nil, fmt.Errorf("%w: invalid discovered instance key", ErrAttestationFailed)
 		}
-		if _, duplicate := discoveredByID[instance.ID]; duplicate {
-			return nil, fmt.Errorf("%w: duplicate discovered instance", ErrAttestationFailed)
-		}
-		discoveredByID[instance.ID] = instance
 	}
-
+	chuteID := target.ChuteID
 	policy, err := a.policies.current(ctx)
 	if err != nil {
-		a.diagnostics.recordAttestationFailure(chuteID, "measurement_policy")
+		a.diagnostics.recordAttestationFailure(chuteID, diagnosticErrorClass(err))
 		return nil, err
 	}
 	now := time.Now()
-	cached := a.cachedInstances(target, discovered, policy, now)
+	candidates := a.candidates(target, discovered)
+	cached := a.cachedInstances(target, candidates, policy, now)
 	result := &attestationResult{
-		Instances:       cached,
-		FailureCounts:   make(map[string]int),
-		PolicyDigest:    policy.Digest,
-		PolicyFetchedAt: policy.FetchedAt,
+		Instances:     cached,
+		Covered:       make(map[string]struct{}),
+		FailureCounts: make(map[string]int),
+		PolicyDigest:  policy.Digest,
 	}
-	for instanceID, verification := range cached {
-		if !renewing || now.Before(verification.RenewAt) {
-			delete(discoveredByID, instanceID)
+	// The caller's instances come first, so the caller waits for as few checks as possible.
+	var pending []discoveredInstance
+	a.refreshMu.Lock()
+	for _, instance := range candidates {
+		if _, current := cached[instance.ID]; current && !renewing {
+			continue
 		}
+		if _, waiting := a.failureLocked(target, instance, policy.Digest, now); waiting {
+			continue
+		}
+		pending = append(pending, instance)
+		result.Covered[instance.ID] = struct{}{}
 	}
-	if len(discoveredByID) == 0 {
-		result.Complete = true
+	renewAfter := a.renewAfterLocked(target)
+	a.refreshMu.Unlock()
+	if len(pending) == 0 {
 		return result, nil
 	}
-	result.Attempted = true
 	select {
 	case a.refreshSlots <- struct{}{}:
 		a.diagnostics.evidenceInFlight.Add(1)
 		defer func() { a.diagnostics.evidenceInFlight.Add(-1); <-a.refreshSlots }()
-	case <-ctx.Done():
-		return result, ctx.Err()
 	default:
 		a.diagnostics.evidenceRejected.Add(1)
-		return result, ErrAttestationFailed
+		return result, errVerificationBusy
 	}
 	nonceBytes := make([]byte, 32)
 	if _, err := rand.Read(nonceBytes); err != nil {
@@ -293,9 +374,9 @@ func (a *attestor) verifyOnce(
 		return requestErr
 	})
 	if err != nil {
-		return result, fmt.Errorf("fetch Chutes evidence: %w", err)
+		return result, fmt.Errorf("%w: fetch Chutes evidence: %w", ErrVerifierUnavailable, err)
 	}
-	if len(response.Evidence) > 128 || len(response.FailedInstanceIDs) > 128 {
+	if len(response.Evidence) > maximumInstancesPerChute || len(response.FailedInstanceIDs) > maximumInstancesPerChute {
 		return nil, fmt.Errorf("%w: evidence response is too large", ErrAttestationFailed)
 	}
 	evidenceByID := make(map[string]instanceEvidence, len(response.Evidence))
@@ -323,24 +404,24 @@ func (a *attestor) verifyOnce(
 	}
 
 	var resultMu sync.Mutex
-	var firstFailure error
-	freshCount := 0
+	var unavailable error
 	group, groupContext := errgroup.WithContext(ctx)
 	group.SetLimit(3)
-	for instanceID, instance := range discoveredByID {
-		item, ok := evidenceByID[instanceID]
+	for _, instance := range pending {
+		item, ok := evidenceByID[instance.ID]
 		if !ok {
 			category := "evidence_missing"
-			if _, explicitlyFailed := failed[instanceID]; explicitlyFailed {
+			if _, explicitlyFailed := failed[instance.ID]; explicitlyFailed {
 				category = "evidence_unavailable"
 			}
 			resultMu.Lock()
 			result.FailureCounts[category]++
+			result.FirstFailure = cmpError(result.FirstFailure, errEvidenceMissing)
 			resultMu.Unlock()
+			a.recordInstanceFailure(target, instance, "", errEvidenceMissing, time.Now())
 			continue
 		}
 		group.Go(func() error {
-			verifiedAt := time.Now()
 			measurement, keyPossessionVerified, verifyErr := verifyTDXEvidence(
 				groupContext,
 				item,
@@ -348,46 +429,50 @@ func (a *attestor) verifyOnce(
 				instance.PublicKey,
 				policy,
 				a.tdx,
-				verifiedAt,
+				time.Now(),
 			)
-			category := "tdx"
-			if verifyErr == nil {
-				category = "gpu"
-				if target.GPUCount > measurement.GPUCount {
-					verifyErr = fmt.Errorf("%w: assigned GPU count exceeds the TEE host policy", ErrGPUAttestationFailed)
-				}
+			if verifyErr == nil && target.GPUCount > measurement.GPUCount {
+				verifyErr = fmt.Errorf("%w: assigned GPU count exceeds the TEE host policy", ErrGPUAttestationFailed)
 			}
-			var expiresAt time.Time
+			var checkedAt, validUntil time.Time
 			if verifyErr == nil {
 				binding := sha256.Sum256([]byte(nonce + instance.PublicKey))
 				var err error
-				expiresAt, err = a.gpus.Verify(
+				checkedAt, validUntil, err = a.gpus.Verify(
 					groupContext,
 					item.GPUEvidence,
 					hex.EncodeToString(binding[:]),
 					target.GPUCount,
 					measurement.ExpectedGPUs,
-					verifiedAt,
 				)
-				if err != nil {
+				switch {
+				case errors.Is(err, tee.ErrNVIDIAUnavailable):
+					verifyErr = fmt.Errorf("%w: %w", ErrVerifierUnavailable, err)
+				case err != nil:
 					verifyErr = fmt.Errorf("%w: %w", ErrGPUAttestationFailed, err)
 				}
-				category = "gpu"
 			}
-			resultMu.Lock()
 			if verifyErr != nil {
-				if errors.Is(verifyErr, ErrMeasurementPolicy) {
-					category = "measurement_policy"
-				}
+				category := diagnosticErrorClass(verifyErr)
+				resultMu.Lock()
 				result.FailureCounts[category]++
-				if firstFailure == nil {
-					firstFailure = verifyErr
+				if errors.Is(verifyErr, ErrVerifierUnavailable) || errors.Is(verifyErr, context.DeadlineExceeded) ||
+					errors.Is(verifyErr, context.Canceled) {
+					// A service that did not answer says nothing about the instance, so the chute
+					// tries again after its own wait.
+					unavailable = cmpError(unavailable, verifyErr)
+				} else {
+					result.FirstFailure = cmpError(result.FirstFailure, verifyErr)
 				}
 				resultMu.Unlock()
+				if !errors.Is(verifyErr, ErrVerifierUnavailable) && groupContext.Err() == nil {
+					a.diagnostics.recordVerdict(chuteID, verifyErr)
+					a.recordInstanceFailure(target, instance, policy.Digest, verifyErr, time.Now())
+				}
 				return nil
 			}
 			verification := verifiedInstance{
-				InstanceID:            instanceID,
+				InstanceID:            instance.ID,
 				PublicKey:             instance.PublicKey,
 				GPUCount:              target.GPUCount,
 				MeasurementDigest:     policy.Digest,
@@ -396,43 +481,96 @@ func (a *attestor) verifyOnce(
 				MeasurementSHA256:     measurement.registersSHA256(),
 				MeasurementRecord:     measurement.record(),
 				KeyPossessionVerified: keyPossessionVerified,
-				VerifiedAt:            verifiedAt,
-				ValidUntil:            expiresAt,
-				RenewAt:               renewalTime(verifiedAt, expiresAt),
+				VerifiedAt:            checkedAt,
+				ValidUntil:            validUntil,
+				RenewAt:               renewalTime(checkedAt, validUntil, renewAfter),
 			}
-			result.Instances[instanceID] = verification
-			freshCount++
+			resultMu.Lock()
+			result.Instances[instance.ID] = verification
 			resultMu.Unlock()
-			a.storeCachedInstances(target, map[string]verifiedInstance{instanceID: verification})
+			a.storeCachedInstances(target, map[string]verifiedInstance{instance.ID: verification})
+			a.clearInstanceFailure(target, instance)
 			return nil
 		})
 	}
 	_ = group.Wait()
-	result.Complete = freshCount == len(discoveredByID)
-	a.storeCachedInstances(target, result.Instances)
 	for category, count := range result.FailureCounts {
 		for range count {
 			a.diagnostics.recordAttestationFailure(chuteID, category)
 		}
 	}
-	if !result.Complete {
-		return result, errors.Join(ErrAttestationFailed, firstFailure)
+	if unavailable != nil {
+		return result, unavailable
 	}
 	return result, nil
 }
 
-func attestationFlightKey(target ModelTarget, discovered []discoveredInstance) string {
-	bindings := make([]string, 0, len(discovered))
+func cmpError(first, next error) error {
+	if first != nil {
+		return first
+	}
+	return next
+}
+
+// candidates are the instances that a run of the chute covers: those the caller discovered,
+// then the others that the gateway saw recently.
+func (a *attestor) candidates(target ModelTarget, discovered []discoveredInstance) []discoveredInstance {
+	result := slices.Clone(discovered)
+	seen := make(map[string]struct{}, len(discovered))
 	for _, instance := range discovered {
-		bindings = append(bindings, attestationCacheKey(target, instance.ID, instance.PublicKey))
+		seen[instance.ID] = struct{}{}
 	}
-	sort.Strings(bindings)
-	digest := sha256.New()
-	for _, binding := range bindings {
-		_, _ = digest.Write([]byte(binding))
-		_, _ = digest.Write([]byte{0})
+	a.refreshMu.Lock()
+	defer a.refreshMu.Unlock()
+	observed := slices.Collect(maps.Values(a.observed[target.ChuteID]))
+	sort.Slice(observed, func(left, right int) bool { return observed[left].Instance.ID < observed[right].Instance.ID })
+	for _, instance := range observed {
+		if _, duplicate := seen[instance.Instance.ID]; duplicate || len(result) >= maximumInstancesPerChute {
+			continue
+		}
+		seen[instance.Instance.ID] = struct{}{}
+		result = append(result, instance.Instance)
 	}
-	return hex.EncodeToString(digest.Sum(nil))
+	return result
+}
+
+// recordInstanceFailure delays the next check of an instance key whose evidence failed: a verdict
+// waits 15 to 30 minutes unless the measurement list changes, and missing evidence waits 30
+// seconds, doubling up to 10 minutes.
+func (a *attestor) recordInstanceFailure(target ModelTarget, instance discoveredInstance, policyDigest string, err error, now time.Time) {
+	a.refreshMu.Lock()
+	defer a.refreshMu.Unlock()
+	if a.failures == nil {
+		return
+	}
+	key := attestationCacheKey(target, instance.ID, instance.PublicKey)
+	failure := instanceFailure{Err: err, PolicyDigest: policyDigest}
+	if policyDigest == "" {
+		failure.Missing = a.failures[key].Missing + 1
+		wait := missingEvidenceWaitMinimum
+		for range min(failure.Missing-1, 8) {
+			wait *= 2
+		}
+		failure.Until = now.Add(retry.Jitter(min(wait, missingEvidenceWaitMaximum)))
+	} else {
+		failure.Until = now.Add(retry.Jitter(failedInstanceWait))
+	}
+	if _, exists := a.failures[key]; !exists && len(a.failures) >= maximumAttestationCacheEntries {
+		oldestKey := ""
+		for candidateKey, candidate := range a.failures {
+			if oldestKey == "" || candidate.Until.Before(a.failures[oldestKey].Until) {
+				oldestKey = candidateKey
+			}
+		}
+		delete(a.failures, oldestKey)
+	}
+	a.failures[key] = failure
+}
+
+func (a *attestor) clearInstanceFailure(target ModelTarget, instance discoveredInstance) {
+	a.refreshMu.Lock()
+	defer a.refreshMu.Unlock()
+	delete(a.failures, attestationCacheKey(target, instance.ID, instance.PublicKey))
 }
 
 func (a *attestor) observe(target ModelTarget, discovered []discoveredInstance) {
@@ -454,27 +592,18 @@ func (a *attestor) observe(target ModelTarget, discovered []discoveredInstance) 
 		instances = make(map[string]observedAttestationInstance)
 		a.observed[chuteID] = instances
 	}
-	state := a.refresh[chuteID]
+	state := a.refreshStateLocked(target)
 	if state == nil {
-		state = &attestationRefreshState{Target: target}
-		a.refresh[chuteID] = state
+		return
 	}
-	if state.Target != target {
-		state.Target = target
-		state.NextAttempt = now
-	}
+	state.Target = target
 	for _, instance := range discovered {
-		prior, exists := instances[instance.ID]
-		changed := !exists || prior.Instance.PublicKey != instance.PublicKey
 		instances[instance.ID] = observedAttestationInstance{
 			Instance: discoveredInstance{ID: instance.ID, PublicKey: instance.PublicKey},
 			LastSeen: now,
 		}
-		if changed {
-			state.NextAttempt = now
-		}
 	}
-	for len(instances) > maximumObservedInstancesPerChute {
+	for len(instances) > maximumInstancesPerChute {
 		oldestID := ""
 		var oldest time.Time
 		for instanceID, instance := range instances {
@@ -487,33 +616,57 @@ func (a *attestor) observe(target ModelTarget, discovered []discoveredInstance) 
 	}
 }
 
+// refreshStateLocked returns the chute's state, made on first use with its own renewal point.
+func (a *attestor) refreshStateLocked(target ModelTarget) *attestationRefreshState {
+	state := a.refresh[target.ChuteID]
+	if state != nil {
+		return state
+	}
+	if a.refresh == nil || len(a.refresh) >= maximumDiagnosticChutes {
+		return nil
+	}
+	offset, err := rand.Int(rand.Reader, big.NewInt(1000))
+	share := 0.625
+	if err == nil {
+		share = 0.5 + 0.25*float64(offset.Int64())/1000
+	}
+	state = &attestationRefreshState{Target: target, RenewAfter: share}
+	a.refresh[target.ChuteID] = state
+	return state
+}
+
+func (a *attestor) renewAfterLocked(target ModelTarget) float64 {
+	if state := a.refreshStateLocked(target); state != nil {
+		return state.RenewAfter
+	}
+	return 0.5
+}
+
 func (a *attestor) refreshLoop() {
 	defer a.wg.Done()
 	ticker := time.NewTicker(attestationRefreshTick)
 	defer ticker.Stop()
 	var refreshes sync.WaitGroup
 	defer refreshes.Wait()
-	var readingPolicy atomic.Bool
+	var readingPolicy sync.Mutex
 	for {
 		select {
 		case <-a.ctx.Done():
 			return
 		case now := <-ticker.C:
-			if a.holdsVerifications() && a.policies.stale(now) && readingPolicy.CompareAndSwap(false, true) {
+			if a.holdsVerifications() && a.policies.due(now) && readingPolicy.TryLock() {
 				refreshes.Add(1)
 				go func() {
 					defer refreshes.Done()
-					defer readingPolicy.Store(false)
-					ctx, cancel := context.WithTimeout(a.ctx, attestationTimeout)
-					defer cancel()
-					_, _ = a.policies.current(ctx)
+					defer readingPolicy.Unlock()
+					_, _ = a.policies.current(a.ctx)
 				}()
 			}
 			for _, batch := range a.dueRefreshes(now) {
 				refreshes.Add(1)
 				go func() {
 					defer refreshes.Done()
-					a.refreshObserved(batch.Target, batch.Instances)
+					a.refreshObserved(batch.Target, batch.Instances, batch.Renewing)
 				}()
 			}
 		}
@@ -523,14 +676,22 @@ func (a *attestor) refreshLoop() {
 type attestationRefreshBatch struct {
 	Target    ModelTarget
 	Instances []discoveredInstance
+	Renewing  bool
 }
 
-// dueRefreshes returns the chutes in use that have an instance without a verification or past
-// its renewal time, unless a failed renewal still delays them.
+// dueRefreshes returns the chutes in use that need a verification run: one whose first
+// verification passed its renewal point renews every instance, and one with an instance that has
+// no verification and no recent failure checks those instances. A run that failed delays the next.
 func (a *attestor) dueRefreshes(now time.Time) map[string]attestationRefreshBatch {
 	result := make(map[string]attestationRefreshBatch)
+	policyDigest := a.policies.digest()
 	a.refreshMu.Lock()
 	defer a.refreshMu.Unlock()
+	for key, failure := range a.failures {
+		if !now.Before(failure.Until) {
+			delete(a.failures, key)
+		}
+	}
 	for chuteID := range a.refresh {
 		if len(a.observed[chuteID]) == 0 {
 			delete(a.refresh, chuteID)
@@ -548,17 +709,25 @@ func (a *attestor) dueRefreshes(now time.Time) map[string]attestationRefreshBatc
 			continue
 		}
 		state := a.refresh[chuteID]
-		if state == nil {
-			continue
-		}
-		if !validModelTarget(state.Target) || state.Refreshing || now.Before(state.NextAttempt) {
+		if state == nil || !validModelTarget(state.Target) || state.Refreshing || now.Before(state.NextAttempt) {
 			continue
 		}
 		batch := attestationRefreshBatch{Target: state.Target}
-		for _, instance := range instances {
-			batch.Instances = append(batch.Instances, instance.Instance)
+		missing := false
+		for _, observed := range instances {
+			batch.Instances = append(batch.Instances, observed.Instance)
+			if _, waiting := a.failureLocked(state.Target, observed.Instance, policyDigest, now); waiting {
+				continue
+			}
+			verification, ok := a.cachedInstance(state.Target, observed.Instance, now)
+			switch {
+			case ok && !now.Before(verification.RenewAt):
+				batch.Renewing = true
+			case !ok:
+				missing = true
+			}
 		}
-		if !a.renewalDue(state.Target, batch.Instances, now) {
+		if !batch.Renewing && !missing {
 			continue
 		}
 		state.Refreshing = true
@@ -570,7 +739,7 @@ func (a *attestor) dueRefreshes(now time.Time) map[string]attestationRefreshBatc
 	return result
 }
 
-func (a *attestor) refreshObserved(target ModelTarget, discovered []discoveredInstance) {
+func (a *attestor) refreshObserved(target ModelTarget, discovered []discoveredInstance, renewing bool) {
 	chuteID := target.ChuteID
 	defer func() {
 		a.refreshMu.Lock()
@@ -579,39 +748,26 @@ func (a *attestor) refreshObserved(target ModelTarget, discovered []discoveredIn
 		}
 		a.refreshMu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(a.ctx, attestationTimeout)
-	_, _ = a.verify(ctx, target, discovered, true)
-	cancel()
+	_, _ = a.verify(a.ctx, target, discovered, renewing)
 }
 
-func (a *attestor) recordRefreshResult(
-	target ModelTarget,
-	result *attestationResult,
-	err error,
-	renewing bool,
-	now time.Time,
-) {
-	chuteID := target.ChuteID
-	attempted := renewing || (result != nil && result.Attempted)
-	if !attempted {
-		return
-	}
+// recordRefreshResult delays the chute's next run after one that failed: 15 seconds, doubling up
+// to 2 minutes, at a random point within each wait, or longer when Chutes asks.
+func (a *attestor) recordRefreshResult(target ModelTarget, err error, now time.Time) {
 	a.refreshMu.Lock()
 	defer a.refreshMu.Unlock()
-	if a.refresh == nil {
+	// A run that the gateway did not start asked Chutes nothing, so it delays nothing.
+	if a.refresh == nil || errors.Is(err, errAttestorClosed) || errors.Is(err, errVerificationBusy) {
 		return
 	}
-	state := a.refresh[chuteID]
+	state := a.refreshStateLocked(target)
 	if state == nil {
-		if len(a.refresh) >= maximumDiagnosticChutes {
-			return
-		}
-		state = &attestationRefreshState{Target: target}
-		a.refresh[chuteID] = state
+		return
 	}
-	if err == nil && result != nil && result.Complete {
+	if err == nil {
 		state.Failures = 0
 		state.NextAttempt = time.Time{}
+		state.LastError = nil
 		return
 	}
 	state.Failures++
@@ -619,41 +775,23 @@ func (a *attestor) recordRefreshResult(
 	for attempt := 1; attempt < state.Failures && delay < attestationRetryMaximum; attempt++ {
 		delay *= 2
 	}
-	if delay > attestationRetryMaximum {
-		delay = attestationRetryMaximum
-	}
+	delay = retry.Jitter(min(delay, attestationRetryMaximum))
 	var statusErr *retry.StatusError
 	if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusTooManyRequests && statusErr.RetryAfter > delay {
 		delay = statusErr.RetryAfter
 	}
 	state.NextAttempt = now.Add(delay)
+	state.LastError = err
 }
 
-// renewalTime picks a random time between half and three quarters of a verification's lifetime.
-// Instances verified together then renew apart, which spreads calls to Chutes' shared evidence
-// limit, and a failed renewal keeps a quarter of the lifetime to retry before it expires.
-func renewalTime(verifiedAt, validUntil time.Time) time.Time {
+// renewalTime is when a verification renews: at the chute's share of its lifetime. A failed
+// renewal then keeps a quarter to a half of the lifetime to try again before it expires.
+func renewalTime(verifiedAt, validUntil time.Time, share float64) time.Time {
 	lifetime := validUntil.Sub(verifiedAt)
 	if lifetime <= 0 {
 		return verifiedAt
 	}
-	spread := int64(lifetime / 4)
-	offset, err := rand.Int(rand.Reader, big.NewInt(spread+1))
-	if err != nil {
-		return verifiedAt.Add(lifetime / 2)
-	}
-	return verifiedAt.Add(lifetime/2 + time.Duration(offset.Int64()))
-}
-
-// renewalDue reports whether an instance in use has no verification or is past its renewal time.
-func (a *attestor) renewalDue(target ModelTarget, instances []discoveredInstance, now time.Time) bool {
-	for _, instance := range instances {
-		verification, ok := a.cachedInstance(target, instance, now)
-		if !ok || !now.Before(verification.RenewAt) {
-			return true
-		}
-	}
-	return false
+	return verifiedAt.Add(time.Duration(float64(lifetime) * share))
 }
 
 // holdsVerifications reports whether the cache holds a verification, which the measurement list
@@ -709,6 +847,23 @@ func (a *attestor) addVerificationHealth(health map[string]poolHealth, now time.
 		state.MeasurementVersions = slices.Sorted(maps.Keys(versions[chuteID]))
 		health[chuteID] = state
 	}
+	a.refreshMu.Lock()
+	for chuteID, instances := range a.observed {
+		state := health[chuteID]
+		state.ObservedInstances = len(instances)
+		health[chuteID] = state
+	}
+	policyDigest := a.policies.digest()
+	now = time.Now()
+	for key, failure := range a.failures {
+		if now.Before(failure.Until) && (failure.PolicyDigest == "" || failure.PolicyDigest == policyDigest) {
+			chuteID, _, _ := strings.Cut(key, "\x00")
+			state := health[chuteID]
+			state.WaitingInstances++
+			health[chuteID] = state
+		}
+	}
+	a.refreshMu.Unlock()
 }
 
 func (a *attestor) cachedInstance(

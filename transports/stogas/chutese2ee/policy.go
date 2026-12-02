@@ -19,10 +19,15 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// While the gateway holds verifications it reads Chutes' measurement list every 5 minutes, so a
-// measurement that Chutes withdraws stops serving within 5 minutes although a verification lasts
-// as long as NVIDIA's result.
-const measurementPolicyTTL = 5 * time.Minute
+// While the gateway holds verifications it reads Chutes' measurement list every 2.5 to 5 minutes,
+// so a measurement that Chutes withdraws stops serving within 5 minutes. A read that fails keeps
+// the last list for 30 minutes more, so an outage of the list alone stops no chute, and tries
+// again after 15 seconds, doubling up to 2 minutes. A list without a measurement that the gateway
+// can use is an answer, not a failure: it ends every verification at once.
+const (
+	measurementPolicyRefresh  = 5 * time.Minute
+	measurementPolicyStaleFor = 30 * time.Minute
+)
 
 type policySnapshot struct {
 	Measurements []measurementPolicy
@@ -33,101 +38,163 @@ type policySnapshot struct {
 	// Skipped counts published records the gateway cannot use.
 	Skipped   int
 	FetchedAt time.Time
+	RefreshAt time.Time
 	ExpiresAt time.Time
 }
 
 type policyCache struct {
-	api    *apiClient
-	mu     sync.RWMutex
-	value  *policySnapshot
-	flight singleflight.Group
+	api *apiClient
+	// ctx ends with the attestor. A read runs under it, so a caller that gives up fails no other
+	// caller that waits for the same read.
+	ctx      context.Context
+	observe  func(status int, latency time.Duration, err error)
+	mu       sync.RWMutex
+	value    *policySnapshot
+	failures int
+	retryAt  time.Time
+	lastErr  error
+	flight   singleflight.Group
 }
 
+// current returns the measurement list, read again when it is due. After a read failed, callers
+// get the last list while it lasts, and otherwise the failure, until the next read is due.
 func (c *policyCache) current(ctx context.Context) (*policySnapshot, error) {
 	now := time.Now()
 	c.mu.RLock()
-	value := c.value
+	value, retryAt, lastErr := c.value, c.retryAt, c.lastErr
 	c.mu.RUnlock()
-	if value != nil && now.Before(value.ExpiresAt) {
-		return value, nil
+	if value != nil && now.Before(value.RefreshAt) {
+		return value.usable()
 	}
-	result, err, _ := c.flight.Do("measurements", func() (any, error) {
-		now := time.Now()
-		c.mu.RLock()
-		cached := c.value
-		c.mu.RUnlock()
-		if cached != nil && now.Before(cached.ExpiresAt) {
-			return cached, nil
+	if now.Before(retryAt) {
+		if value != nil && now.Before(value.ExpiresAt) {
+			return value.usable()
 		}
-		var records []json.RawMessage
-		fetchErr := retry.Read(ctx, false, 5*time.Second, func() error {
-			records = nil
-			_, _, requestErr := c.api.requestJSON(
-				ctx,
-				transportTimeout,
-				http.MethodGet,
-				measurementsPath,
-				nil,
-				maxMeasurementBody,
-				&records,
-			)
-			return requestErr
-		})
-		if fetchErr != nil {
-			return nil, fmt.Errorf("fetch measurement policy: %w", fetchErr)
-		}
-		snapshot, err := supportedMeasurements(records)
-		if err != nil {
-			return nil, err
-		}
-		snapshot.FetchedAt = now
-		snapshot.ExpiresAt = now.Add(measurementPolicyTTL)
-		c.mu.Lock()
-		c.value = &snapshot
-		c.mu.Unlock()
-		return &snapshot, nil
-	})
-	if err != nil {
-		return nil, err
+		return nil, lastErr
 	}
-	return result.(*policySnapshot), nil
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case outcome := <-c.flight.DoChan("measurements", func() (any, error) { return c.read() }):
+		if outcome.Err != nil {
+			c.mu.RLock()
+			value := c.value
+			c.mu.RUnlock()
+			if value != nil && time.Now().Before(value.ExpiresAt) && !errors.Is(outcome.Err, ErrMeasurementPolicy) {
+				return value.usable()
+			}
+			return nil, outcome.Err
+		}
+		return outcome.Val.(*policySnapshot), nil
+	}
 }
 
-// lists reports whether the last accepted list holds a measurement record, without fetching the
-// list.
+func (c *policyCache) read() (*policySnapshot, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, attestationTimeout)
+	defer cancel()
+	var records []json.RawMessage
+	err := retry.Read(ctx, false, 5*time.Second, func() error {
+		records = nil
+		status, latency, requestErr := c.api.requestJSON(
+			ctx,
+			transportTimeout,
+			http.MethodGet,
+			measurementsPath,
+			nil,
+			maxMeasurementBody,
+			&records,
+		)
+		if c.observe != nil {
+			c.observe(status, latency, requestErr)
+		}
+		return requestErr
+	})
+	now := time.Now()
+	if err != nil {
+		err = fmt.Errorf("%w: read the measurement list: %w", ErrVerifierUnavailable, err)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.failures++
+		delay := attestationRetryMinimum
+		for attempt := 1; attempt < c.failures && delay < attestationRetryMaximum; attempt++ {
+			delay *= 2
+		}
+		delay = retry.Jitter(min(delay, attestationRetryMaximum))
+		var statusErr *retry.StatusError
+		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusTooManyRequests && statusErr.RetryAfter > delay {
+			delay = statusErr.RetryAfter
+		}
+		c.retryAt = now.Add(delay)
+		c.lastErr = err
+		return nil, err
+	}
+	snapshot := supportedMeasurements(records)
+	snapshot.FetchedAt = now
+	snapshot.RefreshAt = now.Add(retry.Jitter(measurementPolicyRefresh))
+	snapshot.ExpiresAt = snapshot.RefreshAt.Add(measurementPolicyStaleFor)
+	c.mu.Lock()
+	c.value = &snapshot
+	c.failures = 0
+	c.retryAt = time.Time{}
+	c.lastErr = nil
+	c.mu.Unlock()
+	return snapshot.usable()
+}
+
+// lists reports whether the last list holds a measurement record while that list lasts, without
+// reading the list.
 func (c *policyCache) lists(record string) bool {
 	if c == nil {
 		return false
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.value.lists(record)
+	return c.value != nil && time.Now().Before(c.value.ExpiresAt) && c.value.lists(record)
 }
 
-// stale reports whether the list is due to be read again.
-func (c *policyCache) stale(now time.Time) bool {
+// due reports whether the list is due to be read again.
+func (c *policyCache) due(now time.Time) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.value == nil || !now.Before(c.value.ExpiresAt)
+	return (c.value == nil || !now.Before(c.value.RefreshAt)) && !now.Before(c.retryAt)
 }
 
-// skipped reports how many records of the last accepted list the gateway cannot
-// use, without fetching the list.
-func (c *policyCache) skipped() int {
+// digest is the digest of the last list, or empty before the first.
+func (c *policyCache) digest() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.value == nil {
+		return ""
+	}
+	return c.value.Digest
+}
+
+// age is how long ago the last list was read, or 0 before the first.
+func (c *policyCache) age(now time.Time) time.Duration {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if c.value == nil {
 		return 0
 	}
-	return c.value.Skipped
+	return now.Sub(c.value.FetchedAt)
 }
 
-// supportedMeasurements returns the records a quote can match, in a stable order,
-// their digest, and how many records it skipped. The list is an allowlist, so
-// dropping a record can only narrow it: a record that does not decode, is
-// malformed, or names GPUs that NRAS verification rejects is skipped instead of
-// disabling every chute. Node diagnostics report the skipped count.
-func supportedMeasurements(records []json.RawMessage) (policySnapshot, error) {
+// counts reports how many records of the last list the gateway can use and how many it cannot,
+// without reading the list.
+func (c *policyCache) counts() (usable, skipped int) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.value == nil {
+		return 0, 0
+	}
+	return len(c.value.Measurements), c.value.Skipped
+}
+
+// supportedMeasurements returns the records a quote can match, in a stable order, their digest,
+// and how many records it skipped. The list is an allowlist, so dropping a record can only narrow
+// it: a record that does not decode, is malformed, or names GPUs that NRAS verification rejects is
+// skipped instead of disabling every chute. Node diagnostics report the skipped count.
+func supportedMeasurements(records []json.RawMessage) policySnapshot {
 	unique := make(map[string]measurementPolicy, len(records))
 	skipped := 0
 	for _, record := range records {
@@ -138,28 +205,32 @@ func supportedMeasurements(records []json.RawMessage) (policySnapshot, error) {
 		}
 		identity, err := json.Marshal(measurement)
 		if err != nil {
-			return policySnapshot{}, fmt.Errorf("%w: encode measurement", ErrMeasurementPolicy)
+			skipped++
+			continue
 		}
 		unique[string(identity)] = measurement
-	}
-	if len(unique) == 0 {
-		return policySnapshot{}, fmt.Errorf("%w: no supported measurement", ErrMeasurementPolicy)
 	}
 	identities := slices.Sorted(maps.Keys(unique))
 	measurements := make([]measurementPolicy, 0, len(identities))
 	for _, identity := range identities {
 		measurements = append(measurements, unique[identity])
 	}
-	encoded, err := json.Marshal(measurements)
-	if err != nil {
-		return policySnapshot{}, fmt.Errorf("%w: encode policy", ErrMeasurementPolicy)
-	}
+	// Each measurement encoded once already, so the list encodes too.
+	encoded, _ := json.Marshal(measurements)
 	digest := sha256.Sum256(encoded)
 	listed := make(map[string]struct{}, len(measurements))
 	for _, measurement := range measurements {
 		listed[measurement.record()] = struct{}{}
 	}
-	return policySnapshot{Measurements: measurements, records: listed, Digest: hex.EncodeToString(digest[:]), Skipped: skipped}, nil
+	return policySnapshot{Measurements: measurements, records: listed, Digest: hex.EncodeToString(digest[:]), Skipped: skipped}
+}
+
+// usable returns the list, or a failure when it holds no measurement that the gateway can use.
+func (p *policySnapshot) usable() (*policySnapshot, error) {
+	if len(p.Measurements) == 0 {
+		return nil, fmt.Errorf("%w: no supported measurement", ErrMeasurementPolicy)
+	}
+	return p, nil
 }
 
 func (p *policySnapshot) lists(record string) bool {

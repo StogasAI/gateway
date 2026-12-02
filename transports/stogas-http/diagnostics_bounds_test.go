@@ -43,6 +43,19 @@ func TestPrivateDiagnosticsRetainsCountersWhenDetailOverflows(t *testing.T) {
 	}
 }
 
+// The monitor reads security alerts from chute rows, so a burst of logs must not push them out.
+func TestPrivateDiagnosticsKeepChutesBeforeLogs(t *testing.T) {
+	node := privateNodeDiagnostics{}
+	for range 4096 {
+		node.OperationalLogs = append(node.OperationalLogs, stogas.OperationalLogSeries{Event: "other", ReasonCode: strings.Repeat("r", 64), Occurrences: 1})
+	}
+	node.ChutesE2EE.Chutes = []chutese2ee.ChuteDiagnostic{{ChuteID: "known", LastAttestationFailure: chutese2ee.OperationDiagnostic{Error: "tdx_attestation"}}}
+	bounded := boundPrivateDiagnostics(node)
+	if len(bounded.ChutesE2EE.Chutes) != 1 || bounded.OmittedChutes != 0 || bounded.OmittedOperationalLogs == 0 {
+		t.Fatalf("chutes=%d omitted_chutes=%d omitted_logs=%d", len(bounded.ChutesE2EE.Chutes), bounded.OmittedChutes, bounded.OmittedOperationalLogs)
+	}
+}
+
 type diagnosticLeaseWriter struct {
 	*httptest.ResponseRecorder
 	t      *testing.T

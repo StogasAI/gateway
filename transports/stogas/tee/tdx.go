@@ -14,14 +14,17 @@ import (
 	"crypto/x509"
 	_ "embed"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/go-tdx-guest/abi"
@@ -37,18 +40,23 @@ import (
 // collateral or revocations do not support.
 var ErrTDX = errors.New("failed Intel TDX verification")
 
+// ErrCollateral is a quote that could not be checked because Intel's collateral could not be read.
+// It says nothing about the quote.
+var ErrCollateral = errors.New("Intel TDX collateral is unavailable")
+
 const (
 	maxTDXQuoteSize      = 128 << 10
 	maxCollateralSize    = 8 << 20
 	maxCollateralEntries = 64
-	// Collateral is read again after 15 to 30 minutes, at a random point so that gateways
-	// which started together do not all ask Intel at once.
-	collateralRefreshAfter = 30 * time.Minute
-	// A copy that cannot be read again stays in use this long, as Intel's own verifier keeps
-	// collateral for days. The quote verifier still refuses a copy past the dates Intel signed.
+	// Collateral is read again after 1 to 2 hours, at a random point so that gateways which
+	// started together do not all ask Intel at once. Intel signs each document to stay current
+	// for about a month, and Intel's own caching service reads it once a day.
+	collateralRefreshAfter = 2 * time.Hour
+	// A verified copy that cannot be read again stays in use this long, but never past the date
+	// that Intel signed for its next update.
 	collateralStaleFor = 24 * time.Hour
-	// After a failed read, the cached copy serves this long before the next try.
-	collateralRetryAfter  = time.Minute
+	// After a failed read, the cached copy serves 2.5 to 5 minutes before the next try.
+	collateralRetryAfter  = 5 * time.Minute
 	collateralHTTPTimeout = 20 * time.Second
 )
 
@@ -60,12 +68,12 @@ var intelCollateralHosts = map[string]struct{}{
 //go:embed intel-sgx-root-ca.pem
 var intelSGXRootCAPEM []byte
 
-func loadIntelTrustedRoots() (*x509.CertPool, error) {
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(intelSGXRootCAPEM) {
+func loadIntelRoot() (*x509.Certificate, error) {
+	block, _ := pem.Decode(intelSGXRootCAPEM)
+	if block == nil || block.Type != "CERTIFICATE" {
 		return nil, errors.New("parse pinned Intel SGX root CA")
 	}
-	return pool, nil
+	return x509.ParseCertificate(block.Bytes)
 }
 
 // Quote is the TDX quote of a production TD that the host gave no
@@ -126,19 +134,24 @@ type TDX struct {
 
 // NewTDX takes an observer of the calls that read Intel's collateral, or nil.
 func NewTDX(observe CallObserver) (*TDX, error) {
-	roots, err := loadIntelTrustedRoots()
+	root, err := loadIntelRoot()
 	if err != nil {
 		return nil, err
 	}
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
 	collateral := newCollateralGetter()
 	collateral.observe = observe
+	collateral.check = func(rawURL string, header http.Header, body []byte, now time.Time) (time.Time, error) {
+		return checkCollateral(rawURL, header, body, root, now)
+	}
 	return &TDX{collateral: collateral, roots: roots}, nil
 }
 
 // CollateralStale reports whether a cached copy of Intel's collateral is serving because the
-// last read of it failed.
+// last read of it failed. It stays true until a read of that document succeeds.
 func (v *TDX) CollateralStale() bool {
-	return time.Now().Unix() < v.collateral.staleUntil.Load()
+	return v.collateral.stale(time.Now())
 }
 
 func (v *TDX) Close() {
@@ -148,15 +161,20 @@ func (v *TDX) Close() {
 }
 
 // Verify checks Intel's signature on the quote, the collateral that covers
-// its platform and that none of its certificates is revoked.
+// its platform and that none of its certificates is revoked. A quote whose
+// collateral cannot be read fails with ErrCollateral instead of ErrTDX.
 func (v *TDX) Verify(ctx context.Context, quote *Quote, now time.Time) error {
+	getter := &scopedCollateralGetter{ctx: ctx, shared: v.collateral}
 	if err := verify.RawTdxQuote(quote.raw, &verify.Options{
 		CheckRevocations: true,
 		GetCollateral:    true,
-		Getter:           scopedCollateralGetter{ctx: ctx, shared: v.collateral},
+		Getter:           getter,
 		Now:              now,
 		TrustedRoots:     v.roots,
 	}); err != nil {
+		if getter.failed != nil {
+			return fmt.Errorf("%w: %w", ErrCollateral, getter.failed)
+		}
 		return fmt.Errorf("%w: TDX signature or collateral validation", ErrTDX)
 	}
 	return nil
@@ -169,20 +187,27 @@ type collateralEntry struct {
 	// even if no read succeeded.
 	refreshAt time.Time
 	expiresAt time.Time
+	// stale is set while the entry serves in place of a read that failed.
+	stale bool
 }
 
 type collateralGetter struct {
 	client *http.Client
+	ctx    context.Context
+	cancel context.CancelFunc
 	mu     sync.RWMutex
 	cache  map[string]collateralEntry
 	flight singleflight.Group
-	// staleUntil is set while a cached copy serves in place of a read that failed.
-	staleUntil atomic.Int64
-	observe    CallObserver
+	// check verifies a document that Intel returned and returns the date of its next update.
+	check   func(rawURL string, header http.Header, body []byte, now time.Time) (time.Time, error)
+	observe CallObserver
 }
 
 func newCollateralGetter() *collateralGetter {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &collateralGetter{
+		ctx:    ctx,
+		cancel: cancel,
 		client: &http.Client{
 			Transport: &http.Transport{
 				ForceAttemptHTTP2:      true,
@@ -201,6 +226,18 @@ func newCollateralGetter() *collateralGetter {
 		},
 		cache: make(map[string]collateralEntry),
 	}
+}
+
+// stale reports whether a cached copy serves in place of a read that failed.
+func (g *collateralGetter) stale(now time.Time) bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, entry := range g.cache {
+		if entry.stale && now.Before(entry.expiresAt) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][]string, []byte, error) {
@@ -226,25 +263,34 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 		if _, allowed := intelCollateralHosts[parsed.Hostname()]; !allowed {
 			return nil, errors.New("disallowed Intel collateral URL host")
 		}
-		requestContext, cancel := context.WithTimeout(context.Background(), collateralHTTPTimeout)
+		requestContext, cancel := context.WithTimeout(g.ctx, collateralHTTPTimeout)
 		defer cancel()
 		headers, body, err := g.fetch(requestContext, parsed.String())
 		storedAt := time.Now()
+		var nextUpdate time.Time
+		if err == nil {
+			// A damaged or outdated answer must not replace a copy that Intel signed.
+			nextUpdate, err = g.check(rawURL, headers, body, storedAt)
+		}
 		if err != nil {
 			if !exists || !storedAt.Before(cached.expiresAt) {
 				return nil, err
 			}
 			// Intel cannot be read, so the copy it signed serves until the next try.
 			cached.refreshAt = storedAt.Add(retry.Jitter(collateralRetryAfter))
-			g.staleUntil.Store(cached.refreshAt.Unix())
+			cached.stale = true
 			g.store(rawURL, cached, storedAt)
 			return cached, nil
+		}
+		expiresAt := storedAt.Add(collateralStaleFor)
+		if nextUpdate.Before(expiresAt) {
+			expiresAt = nextUpdate
 		}
 		fresh := collateralEntry{
 			headers:   headers,
 			body:      slices.Clone(body),
 			refreshAt: storedAt.Add(retry.Jitter(collateralRefreshAfter)),
-			expiresAt: storedAt.Add(collateralStaleFor),
+			expiresAt: expiresAt,
 		}
 		g.store(rawURL, fresh, storedAt)
 		return fresh, nil
@@ -325,22 +371,138 @@ func (g *collateralGetter) store(rawURL string, fresh collateralEntry, now time.
 	g.cache[rawURL] = fresh
 }
 
+// scopedCollateralGetter serves one verification and keeps the read that failed it.
 type scopedCollateralGetter struct {
 	ctx    context.Context
 	shared *collateralGetter
+	failed error
 }
 
-func (g scopedCollateralGetter) Get(rawURL string) (map[string][]string, []byte, error) {
-	return g.shared.get(g.ctx, rawURL)
+func (g *scopedCollateralGetter) Get(rawURL string) (map[string][]string, []byte, error) {
+	headers, body, err := g.shared.get(g.ctx, rawURL)
+	if err != nil && g.failed == nil {
+		g.failed = err
+	}
+	return headers, body, err
 }
 
 func (g *collateralGetter) close() {
-	if g == nil || g.client == nil {
+	if g == nil {
+		return
+	}
+	if g.cancel != nil {
+		g.cancel()
+	}
+	if g.client == nil {
 		return
 	}
 	if transport, ok := g.client.Transport.(*http.Transport); ok {
 		transport.CloseIdleConnections()
 	}
+}
+
+// checkCollateral verifies a document of Intel's collateral, chosen by its address, before the
+// cache keeps it: Intel's signature from the pinned root, and a next update that is still ahead,
+// which it returns. The quote verifier checks the same again for every quote.
+func checkCollateral(rawURL string, header http.Header, body []byte, root *x509.Certificate, now time.Time) (time.Time, error) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return time.Time{}, err
+	}
+	switch path := parsed.Path; {
+	case strings.HasSuffix(path, "/tcb"):
+		return checkSignedCollateral(header, "Tcb-Info-Issuer-Chain", body, "tcbInfo", root, now)
+	case strings.HasSuffix(path, "/qe/identity"):
+		return checkSignedCollateral(header, "Sgx-Enclave-Identity-Issuer-Chain", body, "enclaveIdentity", root, now)
+	case strings.HasSuffix(path, "/pckcrl"):
+		signer, err := collateralSigner(header, "Sgx-Pck-Crl-Issuer-Chain", root, now)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return checkRevocationList(body, signer, now)
+	case parsed.Hostname() == "certificates.trustedservices.intel.com":
+		// The root's own revocation list, at the address that the root certificate names.
+		return checkRevocationList(body, root, now)
+	default:
+		return time.Time{}, fmt.Errorf("unknown Intel collateral %s", path)
+	}
+}
+
+// collateralSigner returns the first certificate of an issuer chain header, once it chains to
+// the root.
+func collateralSigner(header http.Header, name string, root *x509.Certificate, now time.Time) (*x509.Certificate, error) {
+	values := header.Values(name)
+	if len(values) != 1 {
+		return nil, fmt.Errorf("Intel collateral has no %s header", name)
+	}
+	chain, err := url.QueryUnescape(values[0])
+	if err != nil {
+		return nil, fmt.Errorf("decode Intel %s: %w", name, err)
+	}
+	block, _ := pem.Decode([]byte(chain))
+	if block == nil || block.Type != "CERTIFICATE" {
+		return nil, fmt.Errorf("parse Intel %s", name)
+	}
+	signer, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("parse Intel %s: %w", name, err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	if _, err := signer.Verify(x509.VerifyOptions{
+		Roots: roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+	}); err != nil {
+		return nil, fmt.Errorf("verify Intel %s: %w", name, err)
+	}
+	return signer, nil
+}
+
+// checkSignedCollateral verifies a JSON document that Intel signs: the signature covers the
+// named field's bytes as Intel sent them.
+func checkSignedCollateral(header http.Header, chain string, body []byte, field string, root *x509.Certificate, now time.Time) (time.Time, error) {
+	signer, err := collateralSigner(header, chain, root, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var document struct {
+		Signature string `json:"signature"`
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(body, &document) != nil || len(fields[field]) == 0 {
+		return time.Time{}, fmt.Errorf("Intel collateral has no %s", field)
+	}
+	signature, err := hex.DecodeString(document.Signature)
+	if err != nil {
+		return time.Time{}, errors.New("Intel collateral signature is not hexadecimal")
+	}
+	der, err := abi.SignatureToDER(signature)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if err := signer.CheckSignature(x509.ECDSAWithSHA256, fields[field], der); err != nil {
+		return time.Time{}, fmt.Errorf("verify Intel %s: %w", field, err)
+	}
+	var dates struct {
+		NextUpdate time.Time `json:"nextUpdate"`
+	}
+	if err := json.Unmarshal(fields[field], &dates); err != nil || !now.Before(dates.NextUpdate) {
+		return time.Time{}, fmt.Errorf("Intel %s is past its next update", field)
+	}
+	return dates.NextUpdate, nil
+}
+
+func checkRevocationList(body []byte, signer *x509.Certificate, now time.Time) (time.Time, error) {
+	list, err := x509.ParseRevocationList(body)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("parse Intel revocation list: %w", err)
+	}
+	if err := list.CheckSignatureFrom(signer); err != nil {
+		return time.Time{}, fmt.Errorf("verify Intel revocation list: %w", err)
+	}
+	if !now.Before(list.NextUpdate) {
+		return time.Time{}, errors.New("Intel revocation list is past its next update")
+	}
+	return list.NextUpdate, nil
 }
 
 func cloneHeaders(source map[string][]string) map[string][]string {

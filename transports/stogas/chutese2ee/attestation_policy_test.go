@@ -22,10 +22,7 @@ import (
 
 func TestMeasurementPolicyValidationAndMatching(t *testing.T) {
 	measurement := validMeasurementForTest()
-	policy, err := supportedMeasurements(measurementRecordsForTest(t, measurement))
-	if err != nil {
-		t.Fatalf("validate policy: %v", err)
-	}
+	policy := supportedMeasurements(measurementRecordsForTest(t, measurement))
 	measurements, digest := policy.Measurements, policy.Digest
 	if len(digest) != sha256.Size*2 {
 		t.Fatalf("policy digest length = %d", len(digest))
@@ -76,17 +73,13 @@ func TestMeasurementPolicyReadsPublishedRecords(t *testing.T) {
 	retyped := record("1.5.0", []string{"h200"}, register(0x14))
 	retyped["gpu_count"] = "8"
 
-	policy, err := supportedMeasurements(measurementRecordsForTest(t, current, unverifiableGPU, malformed, retyped, previous))
-	if err != nil {
-		t.Fatalf("read policy: %v", err)
-	}
+	policy := supportedMeasurements(measurementRecordsForTest(t, current, unverifiableGPU, malformed, retyped, previous))
 	measurements := policy.Measurements
 	if len(measurements) != 2 || measurements[0].RTMR3 != strings.ToLower(register(0x23)) || policy.Skipped != 3 {
 		t.Fatalf("policy = %#v", policy)
 	}
-	reordered, err := supportedMeasurements(measurementRecordsForTest(t, previous, malformed, current))
-	if err != nil || reordered.Digest != policy.Digest {
-		t.Fatalf("reordered digest = %q, %v; want %q", reordered.Digest, err, policy.Digest)
+	if reordered := supportedMeasurements(measurementRecordsForTest(t, previous, malformed, current)); reordered.Digest != policy.Digest {
+		t.Fatalf("reordered digest = %q; want %q", reordered.Digest, policy.Digest)
 	}
 	for _, measurement := range measurements {
 		if _, err := matchMeasurement(quoteForMeasurementForTest(measurement), &policySnapshot{Measurements: measurements}); err != nil {
@@ -105,11 +98,7 @@ func TestMeasurementPolicySkipsUnsupportedGPUFamilies(t *testing.T) {
 	future := validMeasurementForTest()
 	future.Version = "2.0.0"
 	future.ExpectedGPUs = []string{"future_gpu"}
-	policy, err := supportedMeasurements(measurementRecordsForTest(t, future, validMeasurementForTest()))
-	if err != nil {
-		t.Fatalf("validate policy: %v", err)
-	}
-	measurements := policy.Measurements
+	measurements := supportedMeasurements(measurementRecordsForTest(t, future, validMeasurementForTest())).Measurements
 	if len(measurements) != 1 || measurements[0].Version != "1.3.1" {
 		t.Fatalf("measurements = %#v", measurements)
 	}
@@ -132,12 +121,12 @@ func TestMeasurementPolicySkipsMalformedRecordsAndRejectsAmbiguousMatches(t *tes
 		t.Run(name, func(t *testing.T) {
 			measurement := validMeasurementForTest()
 			mutate(&measurement)
-			if _, err := supportedMeasurements(measurementRecordsForTest(t, measurement)); err == nil {
-				t.Fatal("expected a list without usable records to fail")
+			if alone := supportedMeasurements(measurementRecordsForTest(t, measurement)); len(alone.Measurements) != 0 || alone.Skipped != 1 {
+				t.Fatalf("list without usable records = %#v", alone)
 			}
-			policy, err := supportedMeasurements(measurementRecordsForTest(t, measurement, validMeasurementForTest()))
-			if err != nil || len(policy.Measurements) != 1 || policy.Skipped != 1 {
-				t.Fatalf("valid sibling = %#v, %v", policy, err)
+			policy := supportedMeasurements(measurementRecordsForTest(t, measurement, validMeasurementForTest()))
+			if len(policy.Measurements) != 1 || policy.Skipped != 1 {
+				t.Fatalf("valid sibling = %#v", policy)
 			}
 		})
 	}
@@ -265,11 +254,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	}
 	publicKey := base64.StdEncoding.EncodeToString(instanceKey.EncapsulationKey().Bytes())
 	now := time.Now()
-	policy, err := supportedMeasurements(measurementRecordsForTest(t, validMeasurementForTest()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	policy.FetchedAt, policy.ExpiresAt = now, now.Add(time.Minute)
+	policy := listedPolicyForTest(t, validMeasurementForTest())
 	var discoveryAuthorization string
 	var evidenceAuthorization string
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -308,6 +293,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	}
 	defer byokAPI.close()
 	attestor := &attestor{
+		ctx:          context.Background(),
 		api:          managedAPI,
 		refreshSlots: make(chan struct{}, maximumConcurrentEvidenceRefreshes),
 		diagnostics:  &diagnostics{},
@@ -315,6 +301,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 		cache:        make(map[string]verifiedInstance),
 		observed:     make(map[string]map[string]observedAttestationInstance),
 		refresh:      make(map[string]*attestationRefreshState),
+		failures:     make(map[string]instanceFailure),
 	}
 	// The verification is valid and due for renewal.
 	verification := verifiedInstance{
@@ -336,7 +323,7 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	}
 
 	cached, err := attestor.verify(context.Background(), testModelTarget, discovered, false)
-	if err != nil || !cached.Complete {
+	if _, ok := cached.Instances[testInstanceID]; err != nil || !ok || len(cached.Covered) != 0 {
 		t.Fatalf("use fresh cached attestation: result=%#v err=%v", cached, err)
 	}
 	if evidenceAuthorization != "" {
@@ -345,15 +332,21 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 	for range maximumConcurrentEvidenceRefreshes {
 		attestor.refreshSlots <- struct{}{}
 	}
-	if _, err := attestor.verify(context.Background(), testModelTarget, discovered, true); err == nil || evidenceAuthorization != "" {
-		t.Fatal("full evidence capacity allowed a renewal")
+	if _, err := attestor.verify(context.Background(), testModelTarget, discovered, true); !errors.Is(err, errVerificationBusy) || evidenceAuthorization != "" {
+		t.Fatalf("full evidence capacity allowed a renewal: %v", err)
 	}
 	attestor.cacheMu.Lock()
 	clear(attestor.cache)
 	attestor.cacheMu.Unlock()
-	if _, err := attestor.verify(context.Background(), testModelTarget, discovered, false); err == nil || evidenceAuthorization != "" {
-		t.Fatal("cold attestation bypassed full evidence capacity")
+	if _, err := attestor.verify(context.Background(), testModelTarget, discovered, false); !errors.Is(err, errVerificationBusy) || evidenceAuthorization != "" {
+		t.Fatalf("cold attestation bypassed full evidence capacity: %v", err)
 	}
+	// Busy runs asked Chutes nothing, so they delay no later run.
+	attestor.refreshMu.Lock()
+	if state := attestor.refresh[testChuteID]; state != nil && !state.NextAttempt.IsZero() {
+		t.Fatalf("a busy run delayed the chute: %#v", state)
+	}
+	attestor.refreshMu.Unlock()
 	if attestor.diagnostics.evidenceRejected.Load() != 2 {
 		t.Fatal("missing evidence rejections")
 	}
@@ -361,9 +354,12 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 		<-attestor.refreshSlots
 	}
 	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
+	// Chutes collected no evidence of the instance, which says nothing against it: the
+	// instance waits 15 to 30 seconds, and the chute's run did not fail.
 	refreshed, err := attestor.verify(context.Background(), testModelTarget, discovered, true)
-	if err == nil || refreshed == nil || refreshed.Complete {
-		t.Fatalf("failed renewal was accepted: result=%#v err=%v", refreshed, err)
+	if err != nil || refreshed == nil || !errors.Is(refreshed.FirstFailure, errEvidenceMissing) ||
+		refreshed.FailureCounts["evidence_unavailable"] != 1 {
+		t.Fatalf("renewal without evidence: result=%#v err=%v", refreshed, err)
 	}
 	if discoveryAuthorization != "Bearer customer-key" {
 		t.Fatalf("discovery authorization = %q", discoveryAuthorization)
@@ -379,10 +375,11 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 		t.Fatal("failed evidence refresh extended or removed the valid fallback")
 	}
 	attestor.refreshMu.Lock()
-	nextAttempt := attestor.refresh[testChuteID].NextAttempt
+	failure, waiting := attestor.failureLocked(testModelTarget, discovered[0], policy.Digest, time.Now())
 	attestor.refreshMu.Unlock()
-	if until := time.Until(nextAttempt); until < 0 || until > attestationRetryMaximum+time.Second {
-		t.Fatalf("failed refresh retry = %s, want at most %s", until, attestationRetryMaximum)
+	if until := time.Until(failure.Until); !waiting || until < missingEvidenceWaitMinimum/2-time.Second ||
+		until > missingEvidenceWaitMinimum {
+		t.Fatalf("missing evidence waits %s, want 15 to 30 seconds", until)
 	}
 }
 
@@ -390,13 +387,13 @@ func TestEvidenceRefreshHonorsProviderDelayAndClearsAfterSuccess(t *testing.T) {
 	now := time.Now()
 	attestor := &attestor{refresh: make(map[string]*attestationRefreshState)}
 	err := &retry.StatusError{StatusCode: http.StatusTooManyRequests, RetryAfter: 2 * time.Minute}
-	attestor.recordRefreshResult(testModelTarget, nil, err, true, now)
+	attestor.recordRefreshResult(testModelTarget, err, now)
 	state := attestor.refresh[testChuteID]
-	if state == nil || !state.NextAttempt.Equal(now.Add(2*time.Minute)) {
+	if state == nil || !state.NextAttempt.Equal(now.Add(2*time.Minute)) || state.LastError != err {
 		t.Fatalf("provider cooldown was shortened: %#v", state)
 	}
-	attestor.recordRefreshResult(testModelTarget, &attestationResult{Complete: true}, nil, true, now)
-	if state.Failures != 0 || !state.NextAttempt.IsZero() {
+	attestor.recordRefreshResult(testModelTarget, nil, now)
+	if state.Failures != 0 || !state.NextAttempt.IsZero() || state.LastError != nil {
 		t.Fatalf("successful renewal kept the failure delay: %#v", state)
 	}
 }
@@ -404,15 +401,14 @@ func TestEvidenceRefreshHonorsProviderDelayAndClearsAfterSuccess(t *testing.T) {
 // A chute in use renews when an instance has no verification, passed its renewal time or lost
 // its measurement record, and not while a failed renewal delays it.
 func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
-	policy, err := supportedMeasurements(measurementRecordsForTest(t, validMeasurementForTest()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	policy := listedPolicyForTest(t, validMeasurementForTest())
 	attestor := &attestor{
+		ctx:      context.Background(),
 		policies: &policyCache{value: &policy},
 		cache:    make(map[string]verifiedInstance),
 		observed: make(map[string]map[string]observedAttestationInstance),
 		refresh:  make(map[string]*attestationRefreshState),
+		failures: make(map[string]instanceFailure),
 	}
 	instance := discoveredInstance{ID: testInstanceID, PublicKey: "key"}
 	attestor.observe(testModelTarget, []discoveredInstance{instance})
@@ -431,6 +427,9 @@ func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
 		t.Fatal("an instance without a verification was not renewed")
 	}
 
+	attestor.refreshMu.Lock()
+	share := attestor.renewAfterLocked(testModelTarget)
+	attestor.refreshMu.Unlock()
 	verification := verifiedInstance{
 		InstanceID:        testInstanceID,
 		PublicKey:         "key",
@@ -438,8 +437,9 @@ func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
 		MeasurementRecord: policy.Measurements[0].record(),
 		VerifiedAt:        now,
 		ValidUntil:        now.Add(time.Hour),
-		RenewAt:           renewalTime(now, now.Add(time.Hour)),
+		RenewAt:           renewalTime(now, now.Add(time.Hour), share),
 	}
+	// The chute renews after a half to three quarters of the hour, at a point of its own.
 	if verification.RenewAt.Before(now.Add(30*time.Minute)) || verification.RenewAt.After(now.Add(45*time.Minute)) {
 		t.Fatalf("renewal after %s, want between 30 and 45 minutes", verification.RenewAt.Sub(now))
 	}
@@ -451,7 +451,7 @@ func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
 		t.Fatal("a verification past its renewal time was not renewed")
 	}
 
-	attestor.recordRefreshResult(testModelTarget, nil, errors.New("evidence unavailable"), true, verification.RenewAt)
+	attestor.recordRefreshResult(testModelTarget, errors.New("evidence unavailable"), verification.RenewAt)
 	if due(verification.RenewAt.Add(time.Second)) {
 		t.Fatal("a failed renewal was retried without a delay")
 	}
@@ -459,11 +459,104 @@ func TestRenewalIsDueOnlyWhenAnInstanceNeedsIt(t *testing.T) {
 		t.Fatal("a failed renewal was not retried")
 	}
 
-	attestor.recordRefreshResult(testModelTarget, &attestationResult{Complete: true}, nil, true, now)
+	attestor.recordRefreshResult(testModelTarget, nil, now)
 	attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: verification})
-	attestor.policies.value = &policySnapshot{records: map[string]struct{}{"another-record": {}}}
+	withdrawn := listedPolicyForTest(t)
+	withdrawn.records = map[string]struct{}{"another-record": {}}
+	attestor.policies.value = &withdrawn
 	if !due(now.Add(time.Minute)) {
 		t.Fatal("a withdrawn measurement did not require a new verification")
+	}
+
+	// An instance whose evidence failed a check waits, so its chute does not run again for it.
+	attestor.policies.value = &policy
+	attestor.cacheMu.Lock()
+	clear(attestor.cache)
+	attestor.cacheMu.Unlock()
+	attestor.recordInstanceFailure(testModelTarget, instance, policy.Digest, ErrAttestationFailed, now)
+	if due(now.Add(time.Minute)) {
+		t.Fatal("an instance that failed a check was checked again at once")
+	}
+	if !due(now.Add(failedInstanceWait)) {
+		t.Fatal("an instance that failed a check was never checked again")
+	}
+}
+
+// A list without a measurement that the gateway can use ends every verification. A list that
+// cannot be read keeps the last one for a while, and the reads that follow back off.
+func TestMeasurementListOutagesAndWithdrawals(t *testing.T) {
+	measurement := validMeasurementForTest()
+	var status int
+	var records []any
+	var reads int
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		reads++
+		if status != http.StatusOK {
+			response.WriteHeader(status)
+			return
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(response).Encode(records)
+	}))
+	defer server.Close()
+	api, err := newAPIClient("managed-key", server.URL, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer api.close()
+	var observed []int
+	cache := &policyCache{api: api, ctx: context.Background(), observe: func(status int, _ time.Duration, _ error) {
+		observed = append(observed, status)
+	}}
+	status, records = http.StatusOK, []any{measurement}
+	listed, err := cache.current(context.Background())
+	if err != nil || len(listed.Measurements) != 1 || cache.digest() != listed.Digest {
+		t.Fatalf("first read = %#v, %v", listed, err)
+	}
+	record := listed.Measurements[0].record()
+	if !cache.lists(record) {
+		t.Fatal("the list lacks its measurement")
+	}
+
+	// Chutes fails, and the last list serves until it expires.
+	status = http.StatusServiceUnavailable
+	cache.mu.Lock()
+	cache.value.RefreshAt = time.Now().Add(-time.Second)
+	cache.mu.Unlock()
+	readsBefore := reads
+	if served, err := cache.current(context.Background()); err != nil || served != listed {
+		t.Fatalf("outage = %#v, %v", served, err)
+	}
+	if reads-readsBefore != 3 || cache.due(time.Now()) {
+		t.Fatalf("an outage read %d times and is due again at once", reads-readsBefore)
+	}
+	readsBefore = reads
+	if served, err := cache.current(context.Background()); err != nil || served != listed || reads != readsBefore {
+		t.Fatal("a read during the wait reached Chutes")
+	}
+	cache.mu.Lock()
+	cache.value.ExpiresAt = time.Now().Add(-time.Second)
+	cache.mu.Unlock()
+	if _, err := cache.current(context.Background()); !errors.Is(err, ErrVerifierUnavailable) || cache.lists(record) {
+		t.Fatalf("an expired list served: %v", err)
+	}
+
+	// Chutes answers with no measurement that the gateway can use, which revokes at once.
+	status, records = http.StatusOK, []any{}
+	cache.mu.Lock()
+	cache.retryAt = time.Time{}
+	cache.mu.Unlock()
+	if _, err := cache.current(context.Background()); !errors.Is(err, ErrMeasurementPolicy) {
+		t.Fatalf("an empty list = %v", err)
+	}
+	if cache.lists(record) || cache.due(time.Now()) {
+		t.Fatal("an empty list kept a measurement or is due again at once")
+	}
+	if _, err := cache.current(context.Background()); !errors.Is(err, ErrMeasurementPolicy) {
+		t.Fatalf("the empty list served: %v", err)
+	}
+	if len(observed) != reads || observed[0] != http.StatusOK || observed[1] != http.StatusServiceUnavailable {
+		t.Fatalf("observed reads = %v", observed)
 	}
 }
 
@@ -478,6 +571,16 @@ func measurementRecordsForTest(t *testing.T, records ...any) []json.RawMessage {
 		encoded = append(encoded, value)
 	}
 	return encoded
+}
+
+// listedPolicyForTest is a list of the measurements that was read just now.
+func listedPolicyForTest(t *testing.T, measurements ...any) policySnapshot {
+	t.Helper()
+	policy := supportedMeasurements(measurementRecordsForTest(t, measurements...))
+	policy.FetchedAt = time.Now()
+	policy.RefreshAt = policy.FetchedAt.Add(measurementPolicyRefresh)
+	policy.ExpiresAt = policy.RefreshAt.Add(measurementPolicyStaleFor)
+	return policy
 }
 
 func validMeasurementForTest() measurementPolicy {

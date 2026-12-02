@@ -24,6 +24,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
+	"github.com/maximhq/bifrost/transports/stogas/tee"
 	"github.com/valyala/fasthttp"
 )
 
@@ -779,11 +780,12 @@ func TestInvokeFallbackRequiresExactPreComputeFailure(t *testing.T) {
 
 func TestTicketReservationErrorClassification(t *testing.T) {
 	tests := []struct {
-		name       string
-		err        error
-		managed    bool
-		wantStatus int
-		wantCode   string
+		name           string
+		err            error
+		managed        bool
+		wantStatus     int
+		wantCode       string
+		wantRetryAfter string
 	}{
 		{
 			name:       "BYOK authentication",
@@ -810,8 +812,38 @@ func TestTicketReservationErrorClassification(t *testing.T) {
 				Cause:      &retry.StatusError{StatusCode: http.StatusTooManyRequests},
 				RetryAfter: 6*time.Second + 200*time.Millisecond,
 			}),
-			wantStatus: http.StatusTooManyRequests,
-			wantCode:   "upstream_rate_limit_error",
+			wantStatus:     http.StatusTooManyRequests,
+			wantCode:       "upstream_rate_limit_error",
+			wantRetryAfter: "7",
+		},
+		{
+			// The gateway's own credential reads the evidence, so its refusal is never the
+			// customer's.
+			name: "a refused evidence read during a BYOK request is an operator failure",
+			err: errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: fetch Chutes evidence: %w",
+				ErrVerifierUnavailable, &retry.StatusError{StatusCode: http.StatusUnauthorized})),
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "upstream_configuration_error",
+		},
+		{
+			name: "a rate limited verifier leaves no capacity, with its retry advice",
+			err: errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: fetch Chutes evidence: %w",
+				ErrVerifierUnavailable, &retry.StatusError{StatusCode: http.StatusTooManyRequests, RetryAfter: 6*time.Second + 200*time.Millisecond})),
+			wantStatus:     http.StatusServiceUnavailable,
+			wantCode:       "upstream_capacity_unavailable",
+			wantRetryAfter: "7",
+		},
+		{
+			name:       "an unavailable NVIDIA service leaves no capacity",
+			err:        errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: %w", ErrVerifierUnavailable, tee.ErrNVIDIAUnavailable)),
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "upstream_capacity_unavailable",
+		},
+		{
+			name:       "an instance without evidence leaves no capacity",
+			err:        errors.Join(ErrNoUsableTicket, errEvidenceMissing),
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   "upstream_capacity_unavailable",
 		},
 		{
 			name:       "attestation failure is unavailable",
@@ -842,8 +874,8 @@ func TestTicketReservationErrorClassification(t *testing.T) {
 			if err := json.Unmarshal(response.Body(), &body); err != nil || body.Error.Code != test.wantCode {
 				t.Fatalf("body = %s error=%v", response.Body(), err)
 			}
-			if test.wantStatus == http.StatusTooManyRequests && string(response.Header.Peek("Retry-After")) != "7" {
-				t.Fatalf("Retry-After = %q", response.Header.Peek("Retry-After"))
+			if test.wantRetryAfter != "" && string(response.Header.Peek("Retry-After")) != test.wantRetryAfter {
+				t.Fatalf("Retry-After = %q, want %q", response.Header.Peek("Retry-After"), test.wantRetryAfter)
 			}
 		})
 	}

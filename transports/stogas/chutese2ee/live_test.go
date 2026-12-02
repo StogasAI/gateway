@@ -167,8 +167,8 @@ func TestChutesMeasurements(t *testing.T) {
 			t.Errorf("gateway skips TDX measurement %.400s", record)
 		}
 	}
-	if _, err := supportedMeasurements(records); err != nil {
-		t.Error(err)
+	if policy := supportedMeasurements(records); len(policy.Measurements) == 0 {
+		t.Error("the gateway can use none of Chutes' TDX measurements")
 	}
 	var snp []json.RawMessage
 	read("snp.json", &snp)

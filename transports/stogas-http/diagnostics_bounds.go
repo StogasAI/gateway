@@ -31,7 +31,7 @@ func operationalDiagnosticFits(row stogas.OperationalLogSeries) bool {
 func chuteDiagnosticFits(row chutese2ee.ChuteDiagnostic) bool {
 	remaining := maximumResourceDiagnosticBytes - 4096
 	for _, values := range [][]string{
-		{row.ChuteID, row.LastDiscovery.Error, row.LastEvidence.Error, row.LastColdPath.Error, row.LastInvoke.Error, row.LastProtocolFailure.Error, row.LastTicketStarvation.Error},
+		{row.ChuteID, row.LastDiscovery.Error, row.LastEvidence.Error, row.LastAttestationFailure.Error, row.LastColdPath.Error, row.LastInvoke.Error, row.LastProtocolFailure.Error, row.LastTicketStarvation.Error},
 		row.UpstreamModels, row.MeasurementDigests, row.MeasurementVersions,
 	} {
 		if !diagnosticStringsFit(values, &remaining) {
@@ -81,7 +81,9 @@ func boundPrivateDiagnostics(node privateNodeDiagnostics) privateNodeDiagnostics
 		node.OmittedOperationalLogs, node.OmittedChutes = len(logs), len(chutes)
 		return node
 	}
-	node.OperationalLogs, node.OmittedOperationalLogs = boundedDiagnosticRows(logs, &remaining, operationalDiagnosticFits)
+	// Chute rows come first, because the monitor reads its security alerts from them, while the
+	// omitted log count still shows a burst of logs.
 	node.ChutesE2EE.Chutes, node.OmittedChutes = boundedDiagnosticRows(chutes, &remaining, chuteDiagnosticFits)
+	node.OperationalLogs, node.OmittedOperationalLogs = boundedDiagnosticRows(logs, &remaining, operationalDiagnosticFits)
 	return node
 }

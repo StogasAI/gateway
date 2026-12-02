@@ -10,33 +10,47 @@ import (
 )
 
 const (
-	invocationPath            = "/e2e/invoke"
-	discoveryPathPrefix       = "/e2e/instances/"
-	evidencePathPrefix        = "/chutes/"
-	measurementsPath          = "/servers/tdx/measurements"
-	ticketExpiryMargin        = 5 * time.Second
-	instanceCooldown          = 5 * time.Second
-	warmExpiryThreshold       = 15 * time.Second
-	ticketWarmCheckInterval   = time.Second
-	ticketDemandWindow        = 30 * time.Second
-	ticketRefillRunway        = 5 * time.Second
-	ticketRefillRetryMinimum  = time.Second
-	ticketRefillRetryMaximum  = 30 * time.Second
-	attestationRefreshTick    = 5 * time.Second
-	attestationObservationTTL = 3 * time.Minute
-	attestationRetryMinimum   = 10 * time.Second
-	attestationRetryMaximum   = 30 * time.Second
-	transportTimeout          = 30 * time.Second
-	attestationTimeout        = 55 * time.Second
+	invocationPath           = "/e2e/invoke"
+	discoveryPathPrefix      = "/e2e/instances/"
+	evidencePathPrefix       = "/chutes/"
+	measurementsPath         = "/servers/tdx/measurements"
+	ticketExpiryMargin       = 5 * time.Second
+	instanceCooldown         = 5 * time.Second
+	warmExpiryThreshold      = 15 * time.Second
+	ticketWarmCheckInterval  = time.Second
+	ticketDemandWindow       = 30 * time.Second
+	ticketRefillRunway       = 5 * time.Second
+	ticketRefillRetryMinimum = time.Second
+	ticketRefillRetryMaximum = 30 * time.Second
+	attestationRefreshTick   = 5 * time.Second
+	// A chute keeps renewing its verifications for 15 minutes after its last discovery, so a
+	// chute in use every few minutes never waits for a verification.
+	attestationObservationTTL = 15 * time.Minute
+	// A chute whose evidence call failed tries again after 15 seconds, doubling up to 2 minutes,
+	// at a random point within each wait. A chute renews its verifications at a random point
+	// between half and three quarters of their lifetime, so a failing renewal keeps retrying for at
+	// least a quarter of it before any instance stops serving.
+	attestationRetryMinimum = 15 * time.Second
+	attestationRetryMaximum = 2 * time.Minute
+	transportTimeout        = 30 * time.Second
+	attestationTimeout      = 65 * time.Second
 	// Chutes collects evidence from every instance of a chute before it answers, which took 26 to
 	// 34 seconds on November 9, 2026. The GPU and TDX checks that follow get the rest.
-	evidenceTimeout            = attestationTimeout - 10*time.Second
+	evidenceTimeout = 45 * time.Second
+	// An instance whose evidence fails a check is not checked again for 15 to 30 minutes, or until
+	// the measurement list changes. One without evidence waits 30 seconds, doubling up to 10
+	// minutes, as Chutes collects evidence for an instance that just started.
+	failedInstanceWait         = 30 * time.Minute
+	missingEvidenceWaitMinimum = 30 * time.Second
+	missingEvidenceWaitMaximum = 10 * time.Minute
 	maxDiscoveryBody           = 2 << 20
 	maxEvidenceBody            = 64 << 20
 	maxMeasurementBody         = 4 << 20
 	maxDecryptedResponse       = 64 << 20
 	maxEncryptedSSELine        = 8 << 20
+	// Discovery returns up to 5 instances of a chute at random. A chute runs up to 48.
 	maximumDiscoveredInstances = 5
+	maximumInstancesPerChute   = 128
 )
 
 var (
@@ -46,6 +60,9 @@ var (
 	ErrInvalidE2EEResponse  = errors.New("invalid Chutes E2EE response")
 	ErrMeasurementPolicy    = errors.New("invalid Chutes TEE measurement policy")
 	ErrGPUAttestationFailed = errors.New("NVIDIA GPU attestation failed")
+	// ErrVerifierUnavailable is a verification that could not run because a service that it reads
+	// failed or the gateway is busy verifying other chutes. It says nothing about an instance.
+	ErrVerifierUnavailable = errors.New("Chutes TEE verification is unavailable")
 )
 
 type ModelTarget struct {
@@ -140,13 +157,15 @@ func (e *ticketRefillBackoffError) Unwrap() error {
 	return e.Cause
 }
 
+// attestationResult is one verification run of a chute. Instances holds the current
+// verifications of the instances it covered, and FirstFailure the first instance whose evidence
+// failed a check.
 type attestationResult struct {
-	Instances       map[string]verifiedInstance
-	FailureCounts   map[string]int
-	PolicyDigest    string
-	PolicyFetchedAt time.Time
-	Attempted       bool
-	Complete        bool
+	Instances     map[string]verifiedInstance
+	Covered       map[string]struct{}
+	FailureCounts map[string]int
+	FirstFailure  error
+	PolicyDigest  string
 }
 
 type instanceEvidence struct {

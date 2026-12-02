@@ -18,9 +18,16 @@ func TestTargetCapacityIsSharedAndIdleStateIsFullyReleased(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := second.rememberTarget(testModelTarget); err != errCredentialUnavailable {
+	if err := second.rememberTarget(testModelTarget); err != errCredentialCapacity {
 		t.Fatal("target budget was not shared")
 	}
+	// Customers' credentials never shut the managed pool out.
+	managed := newPoolState(nil, nil, d)
+	managed.managed = true
+	if err := managed.rememberTarget(testModelTarget); err != nil {
+		t.Fatalf("the managed pool was refused: %v", err)
+	}
+	managed.close()
 	first.maintain(time.Now().Add(credentialIdleLifetime))
 	if d.poolTargets.Load() != 0 {
 		t.Fatal("idle targets retained capacity")
@@ -33,7 +40,7 @@ func TestTargetCapacityIsSharedAndIdleStateIsFullyReleased(t *testing.T) {
 	second.cooldowns[testChuteID] = map[string]time.Time{testInstanceID: time.Now()}
 	second.refillState[testChuteID] = &ticketRefillState{}
 	second.maintain(time.Now().Add(credentialIdleLifetime))
-	second.observeInvoke(reservedTicket{ChuteID: testChuteID, InstanceID: testInstanceID}, 503, 0, nil)
+	second.observeInvoke(reservedTicket{ChuteID: testChuteID, InstanceID: testInstanceID}, 503, 0, nil, false)
 	if len(second.pools)+len(second.verified)+len(second.cooldowns)+len(second.refillState)+len(second.activity) != 0 {
 		t.Fatal("idle state retained or late response resurrected it")
 	}
@@ -57,10 +64,10 @@ func TestRepeatedDiscoveryHasFiniteTicketAndVerificationState(t *testing.T) {
 		t.Fatalf("tickets = %d", got)
 	}
 	state.verified[testChuteID] = make(map[string]verifiedInstance)
-	for i := range maximumDiscoveredInstances + 100 {
+	for i := range maximumInstancesPerChute + 100 {
 		state.storeVerifiedLocked(testChuteID, fmt.Sprint(i), verifiedInstance{ValidUntil: time.Now().Add(time.Minute)})
 	}
-	if len(state.verified[testChuteID]) != maximumDiscoveredInstances {
+	if len(state.verified[testChuteID]) != maximumInstancesPerChute {
 		t.Fatal("verification state exceeded capacity")
 	}
 }

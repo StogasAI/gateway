@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -75,6 +76,9 @@ func verifyTDXEvidence(
 		return nil, false, err
 	}
 	if err := verifier.Verify(ctx, quote, now); err != nil {
+		if errors.Is(err, tee.ErrCollateral) {
+			return nil, false, fmt.Errorf("%w: %w", ErrVerifierUnavailable, err)
+		}
 		return nil, false, fmt.Errorf("%w: %w", ErrAttestationFailed, err)
 	}
 	return measurement, keyPossessionVerified, nil
@@ -124,7 +128,8 @@ func verifyAttestedEvidenceBody(body []byte, evidence instanceEvidence) error {
 	}
 	err := json.Unmarshal(body, &attested)
 	signedQuote := cmp.Or(attested.Evidence.Quote, attested.Evidence.TDXQuote)
-	if err != nil || signedQuote == "" || len(attested.Evidence.NVTrustEvidence) == 0 {
+	if err != nil || signedQuote == "" || len(attested.Evidence.NVTrustEvidence) == 0 ||
+		(attested.Evidence.Quote != "" && attested.Evidence.TDXQuote != "") {
 		return fmt.Errorf("%w: malformed signed evidence body", ErrAttestationFailed)
 	}
 	outerQuote, outerErr := base64.StdEncoding.Strict().DecodeString(evidence.Quote)

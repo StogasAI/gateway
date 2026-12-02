@@ -7,6 +7,9 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -14,10 +17,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -79,8 +85,8 @@ func TestPinnedIntelRootCA(t *testing.T) {
 	if got, want := hex.EncodeToString(fingerprint[:]), "44a0196b2b99f889b8e149e95b807a350e7424964399e885a7cbb8ccfab674d3"; got != want {
 		t.Fatalf("Intel root fingerprint = %s, want %s", got, want)
 	}
-	if roots, err := loadIntelTrustedRoots(); err != nil || roots == nil {
-		t.Fatalf("load Intel trusted roots: roots=%v err=%v", roots, err)
+	if root, err := loadIntelRoot(); err != nil || root.Subject.CommonName != "Intel SGX Root CA" {
+		t.Fatalf("load Intel root: root=%v err=%v", root, err)
 	}
 }
 
@@ -124,7 +130,9 @@ func TestCollateralFetchRetriesOnlyTransientFailures(t *testing.T) {
 				Body:       io.NopCloser(bytes.NewReader(body)),
 			}, nil
 		})},
+		ctx:   context.Background(),
 		cache: make(map[string]collateralEntry),
+		check: acceptCollateral,
 	}
 	_, body, err := getter.get(
 		context.Background(),
@@ -135,24 +143,36 @@ func TestCollateralFetchRetriesOnlyTransientFailures(t *testing.T) {
 	}
 }
 
-// While Intel cannot be read, verification goes on with the copy that Intel signed, for a day.
+// While Intel cannot be read, or answers with something that does not verify, verification goes
+// on with the copy that Intel signed, for a day.
 func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
 	const address = "https://api.trustedservices.intel.com/tdx/certification/v4/qe/identity"
 	var calls atomic.Int32
-	var down atomic.Bool
+	var down, damaged atomic.Bool
 	getter := &collateralGetter{
 		client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 			calls.Add(1)
 			if down.Load() {
 				return nil, errors.New("connection refused")
 			}
+			body := "collateral"
+			if damaged.Load() {
+				body = "<html>maintenance</html>"
+			}
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
-				Body:       io.NopCloser(bytes.NewReader([]byte("collateral"))),
+				Body:       io.NopCloser(bytes.NewReader([]byte(body))),
 			}, nil
 		})},
+		ctx:   context.Background(),
 		cache: make(map[string]collateralEntry),
+		check: func(_ string, _ http.Header, body []byte, now time.Time) (time.Time, error) {
+			if string(body) != "collateral" {
+				return time.Time{}, errors.New("not Intel collateral")
+			}
+			return now.Add(30 * 24 * time.Hour), nil
+		},
 	}
 	read := func() (string, error) {
 		_, body, err := getter.get(context.Background(), address)
@@ -169,11 +189,18 @@ func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
 	}
 	if entry := getter.cache[address]; entry.refreshAt.Sub(time.Now()) > collateralRefreshAfter ||
 		entry.refreshAt.Sub(time.Now()) < collateralRefreshAfter/2-time.Second {
-		t.Fatalf("refresh in %s, want 15 to 30 minutes", entry.refreshAt.Sub(time.Now()))
+		t.Fatalf("refresh in %s, want 1 to 2 hours", entry.refreshAt.Sub(time.Now()))
 	}
-	// Due for a refresh that fails: the copy serves, and the next use does not ask again at once.
-	down.Store(true)
+	// Due for a refresh that returns a damaged page: the verified copy serves and is reported.
+	damaged.Store(true)
 	age(collateralRefreshAfter)
+	if body, err := read(); err != nil || body != "collateral" || !getter.stale(time.Now()) {
+		t.Fatalf("read of a damaged answer: %q, %v, stale %t", body, err, getter.stale(time.Now()))
+	}
+	// Due again while Intel is down: the copy serves, and the next use does not ask again at once.
+	damaged.Store(false)
+	down.Store(true)
+	age(collateralRetryAfter)
 	if body, err := read(); err != nil || body != "collateral" {
 		t.Fatalf("read while Intel is down: %q, %v", body, err)
 	}
@@ -181,13 +208,114 @@ func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
 	if body, err := read(); err != nil || body != "collateral" || calls.Load() != failed {
 		t.Fatalf("next read while Intel is down: %q, %v, %d more calls", body, err, calls.Load()-failed)
 	}
-	if time.Now().Unix() >= getter.staleUntil.Load() {
+	// The copy stays reported for as long as no read succeeds, past the wait for the next try.
+	age(collateralRetryAfter / 4)
+	if !getter.stale(time.Now()) {
 		t.Fatal("the cached copy in use was not reported")
 	}
+	// A read that succeeds clears it.
+	down.Store(false)
+	age(collateralRetryAfter)
+	if body, err := read(); err != nil || body != "collateral" || getter.stale(time.Now()) {
+		t.Fatalf("read after Intel recovered: %q, %v, stale %t", body, err, getter.stale(time.Now()))
+	}
 	// After a day without a successful read the copy is not used.
+	down.Store(true)
 	age(collateralStaleFor)
 	if _, err := read(); err == nil {
 		t.Fatal("collateral served more than a day after its last read")
+	}
+}
+
+func acceptCollateral(_ string, _ http.Header, _ []byte, now time.Time) (time.Time, error) {
+	return now.Add(30 * 24 * time.Hour), nil
+}
+
+// Intel's collateral is kept only when Intel's signature from the pinned root covers it and its
+// next update is still ahead.
+func TestCheckCollateralVerifiesIntelsSignatures(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0).UTC()
+	rootKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	signingKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	certificate := func(serial int64, name string, key *ecdsa.PrivateKey, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) *x509.Certificate {
+		template := &x509.Certificate{
+			SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: name},
+			NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour),
+			IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+		}
+		if parent == nil {
+			parent, parentKey = template, key
+		}
+		der, err := x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, parentKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, _ := x509.ParseCertificate(der)
+		return parsed
+	}
+	root := certificate(1, "Intel SGX Root CA", rootKey, nil, nil)
+	signer := certificate(2, "Intel SGX TCB Signing", signingKey, root, rootKey)
+	stranger := certificate(3, "Intel SGX TCB Signing", otherKey, nil, nil)
+	chain := func(certificates ...*x509.Certificate) http.Header {
+		var encoded []byte
+		for _, item := range certificates {
+			encoded = append(encoded, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: item.Raw})...)
+		}
+		header := make(http.Header)
+		header.Set("Tcb-Info-Issuer-Chain", url.QueryEscape(string(encoded)))
+		return header
+	}
+	document := func(nextUpdate time.Time, key *ecdsa.PrivateKey) []byte {
+		info := fmt.Sprintf(`{"id":"TDX","version":3,"nextUpdate":%q}`, nextUpdate.Format(time.RFC3339))
+		digest := sha256.Sum256([]byte(info))
+		r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		signature := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
+		return []byte(fmt.Sprintf(`{"tcbInfo":%s,"signature":%q}`, info, hex.EncodeToString(signature)))
+	}
+	const tcb = "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=00806F050000"
+	nextUpdate := now.Add(30 * 24 * time.Hour)
+	if got, err := checkCollateral(tcb, chain(signer, root), document(nextUpdate, signingKey), root, now); err != nil || !got.Equal(nextUpdate) {
+		t.Fatalf("signed collateral: next update %s, %v", got, err)
+	}
+	for name, test := range map[string]struct {
+		header http.Header
+		body   []byte
+	}{
+		"a body that someone changed": {chain(signer, root), bytes.Replace(document(nextUpdate, signingKey), []byte(`"version":3`), []byte(`"version":4`), 1)},
+		"a signer outside the root":   {chain(stranger), document(nextUpdate, otherKey)},
+		"no issuer chain":             {make(http.Header), document(nextUpdate, signingKey)},
+		"a page that is not JSON":     {chain(signer, root), []byte("<html>maintenance</html>")},
+		"a past next update":          {chain(signer, root), document(now.Add(-time.Minute), signingKey)},
+	} {
+		if _, err := checkCollateral(tcb, test.header, test.body, root, now); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	list := func(key *ecdsa.PrivateKey, issuer *x509.Certificate, nextUpdate time.Time) []byte {
+		der, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
+			Number: big.NewInt(1), ThisUpdate: now.Add(-time.Hour), NextUpdate: nextUpdate,
+		}, issuer, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der
+	}
+	const rootList = "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der"
+	if _, err := checkCollateral(rootList, nil, list(rootKey, root, nextUpdate), root, now); err != nil {
+		t.Fatalf("root revocation list: %v", err)
+	}
+	if _, err := checkCollateral(rootList, nil, list(otherKey, stranger, nextUpdate), root, now); err == nil {
+		t.Fatal("a revocation list from another key was accepted")
+	}
+	if _, err := checkCollateral(rootList, nil, list(rootKey, root, now.Add(-time.Minute)), root, now); err == nil {
+		t.Fatal("a revocation list past its next update was accepted")
+	}
+	if _, err := checkCollateral("https://api.trustedservices.intel.com/other", nil, nil, root, now); err == nil {
+		t.Fatal("an unknown document was accepted")
 	}
 }
 
@@ -302,22 +430,23 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 		observedMu.Lock()
 		observed = append(observed, status)
 		observedMu.Unlock()
-	})
+	}, nil)
 	defer verifier.Close()
 	verifier.endpoint = server.URL
+	verifier.now = func() time.Time { return now }
 	verifier.keys["test-key"] = &privateKey.PublicKey
 	verifier.keysUntil = now.Add(time.Hour)
 	verify := func() error {
-		expiresAt, err := verifier.Verify(
+		checkedAt, validUntil, err := verifier.Verify(
 			context.Background(),
 			[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
 			nonce,
 			1,
 			[]string{"h200"},
-			now,
 		)
-		if err == nil && !expiresAt.Equal(detachedExpiry) {
-			t.Errorf("NVIDIA result expires at %s, want %s", expiresAt, detachedExpiry)
+		if err == nil && (!validUntil.Equal(detachedExpiry.Add(-nrasExpiryMargin)) || !checkedAt.Equal(now)) {
+			t.Errorf("NVIDIA result checked at %s and serving until %s, want %s and %s",
+				checkedAt, validUntil, now, detachedExpiry.Add(-nrasExpiryMargin))
 		}
 		return err
 	}
@@ -337,6 +466,101 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 	// Diagnostics see every call, retries and the refused key included.
 	if want := []int{http.StatusUnauthorized, http.StatusServiceUnavailable, http.StatusOK, http.StatusOK}; !slices.Equal(observed, want) {
 		t.Fatalf("observed NVIDIA calls = %v, want %v", observed, want)
+	}
+}
+
+// NVIDIA's signing keys are read once an hour. A key that cannot be read again keeps checking
+// tokens for a day, and a token with a key ID that the cached keys lack reads them at most once a
+// minute.
+func TestNVIDIASigningKeys(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0).UTC()
+	privateKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwk := func(kid string) map[string]any {
+		encoded, _ := privateKey.PublicKey.Bytes()
+		return map[string]any{"kty": "EC", "crv": "P-384", "kid": kid,
+			"x": base64.RawURLEncoding.EncodeToString(encoded[1:49]), "y": base64.RawURLEncoding.EncodeToString(encoded[49:])}
+	}
+	var reads atomic.Int32
+	var down atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		reads.Add(1)
+		if down.Load() {
+			response.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(response).Encode(map[string]any{"keys": []any{jwk("listed")}})
+	}))
+	defer server.Close()
+	var keyReads atomic.Int32
+	verifier := NewNVIDIA("", nil, func(int, time.Duration, error) { keyReads.Add(1) })
+	defer verifier.Close()
+	verifier.jwksEndpoint = server.URL
+	clock := now
+	verifier.now = func() time.Time { return clock }
+	if _, err := verifier.key(context.Background(), "listed"); err != nil || reads.Load() != 1 {
+		t.Fatalf("first read: %v, %d reads", err, reads.Load())
+	}
+	if keyReads.Load() != 1 {
+		t.Fatalf("observed %d key reads, want 1", keyReads.Load())
+	}
+	// An unknown key ID reads the keys again only after a minute.
+	if _, err := verifier.key(context.Background(), "rotated"); err == nil || reads.Load() != 1 {
+		t.Fatalf("unknown key within a minute: %v, %d reads", err, reads.Load())
+	}
+	clock = clock.Add(nrasUnknownKeyWait)
+	if _, err := verifier.key(context.Background(), "rotated"); err == nil || reads.Load() != 2 {
+		t.Fatalf("unknown key after a minute: %v, %d reads", err, reads.Load())
+	}
+	// Past the hour, NVIDIA cannot be read: the listed key still checks tokens for a day.
+	down.Store(true)
+	clock = clock.Add(nrasKeyTTL)
+	if _, err := verifier.key(context.Background(), "listed"); err != nil {
+		t.Fatalf("listed key while NVIDIA is down: %v", err)
+	}
+	clock = clock.Add(nrasKeyStaleFor)
+	if _, err := verifier.key(context.Background(), "listed"); !errors.Is(err, ErrNVIDIAUnavailable) {
+		t.Fatalf("listed key a day after the last read: %v", err)
+	}
+}
+
+// NVIDIA signs its tokens during the call, so a slow call does not make them look early, and a
+// verifier that cannot be reached is not a verdict on the GPUs.
+func TestNVIDIAChecksTokenTimesAfterTheCall(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0).UTC()
+	claims := jwt.MapClaims{"iat": float64(now.Unix()), "nbf": float64(now.Unix()), "exp": float64(now.Add(time.Hour).Unix())}
+	if validUntil, err := validateTokenTimes(claims, now.Add(-nrasClockLeeway)); err != nil ||
+		!validUntil.Equal(now.Add(time.Hour-nrasExpiryMargin)) {
+		t.Fatalf("token signed within the leeway: %s, %v", validUntil, err)
+	}
+	if _, err := validateTokenTimes(claims, now.Add(-nrasClockLeeway-time.Second)); err == nil {
+		t.Fatal("a token signed after the call ended was accepted")
+	}
+	if _, err := validateTokenTimes(claims, now.Add(time.Hour-nrasExpiryMargin)); err == nil {
+		t.Fatal("a token within the expiry margin was accepted")
+	}
+	for status, want := range map[int]error{
+		http.StatusBadRequest:         ErrGPU,
+		http.StatusTooManyRequests:    ErrNVIDIAUnavailable,
+		http.StatusServiceUnavailable: ErrNVIDIAUnavailable,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+			response.WriteHeader(status)
+		}))
+		verifier := NewNVIDIA("", nil, nil)
+		verifier.endpoint = server.URL
+		_, _, err := verifier.Verify(
+			context.Background(),
+			[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
+			strings.Repeat("5a", sha256.Size), 1, []string{"h200"},
+		)
+		if !errors.Is(err, want) {
+			t.Errorf("status %d: %v, want %v", status, err, want)
+		}
+		verifier.Close()
+		server.Close()
 	}
 }
 
@@ -408,7 +632,7 @@ func (function roundTripFunc) RoundTrip(request *http.Request) (*http.Response, 
 // A retry must not wait on an HTTP/2 connection that stopped answering.
 func TestPooledClientsCheckTheirHTTP2Connections(t *testing.T) {
 	for name, client := range map[string]*http.Client{
-		"NVIDIA attestation": NewNVIDIA("", nil).client, "Intel collateral": newCollateralGetter().client,
+		"NVIDIA attestation": NewNVIDIA("", nil, nil).client, "Intel collateral": newCollateralGetter().client,
 	} {
 		transport, ok := client.Transport.(*http.Transport)
 		if !ok || transport.HTTP2 == nil || transport.HTTP2.SendPingTimeout == 0 {

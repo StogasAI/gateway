@@ -1,7 +1,6 @@
 package chutese2ee
 
 import (
-	"bytes"
 	"crypto/mlkem"
 	"crypto/rand"
 	"encoding/base64"
@@ -365,7 +364,7 @@ func TestEncryptedStreamCloseEndsAWaitingRead(t *testing.T) {
 	if err := <-read; !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("interrupted read = %v, want a closed stream", err)
 	}
-	if failures.Load() != 0 || !bytes.Equal(reader.streamKey, make([]byte, len(reader.streamKey))) {
+	if failures.Load() != 0 || reader.aead != nil {
 		t.Fatalf("closing the stream counted %d protocol failures or kept its key", failures.Load())
 	}
 }

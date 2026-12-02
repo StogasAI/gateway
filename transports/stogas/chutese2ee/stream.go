@@ -3,6 +3,7 @@ package chutese2ee
 import (
 	"bufio"
 	"bytes"
+	"crypto/cipher"
 	"crypto/mlkem"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 type streamReader struct {
@@ -27,13 +29,15 @@ type streamReader struct {
 	admit        func([]byte) error
 	observeUsage func()
 	usageSeen    bool
+	// line holds a line longer than the reader's buffer.
+	line []byte
 
 	// Core closes the stream from its own goroutine while a read waits on the network. mu keeps
 	// that close from retiring the key while a line is decrypted, and a read that the close
 	// interrupts is not a protocol failure.
-	mu        sync.Mutex
-	streamKey []byte
-	closed    bool
+	mu     sync.Mutex
+	aead   cipher.AEAD
+	closed bool
 }
 
 func newStreamReader(source io.Reader, responseKey *mlkem.DecapsulationKey768, onError func()) *streamReader {
@@ -105,7 +109,7 @@ func (r *streamReader) Close() error {
 		return nil
 	}
 	r.closed = true
-	clear(r.streamKey)
+	r.aead = nil
 	r.mu.Unlock()
 	// Closing the connection ends a read that waits on it.
 	if r.closer != nil {
@@ -114,24 +118,27 @@ func (r *streamReader) Close() error {
 	return nil
 }
 
+// readLine returns the next line without its line break. A line that fits the reader's buffer is
+// that buffer itself, which holds it until the next read.
 func (r *streamReader) readLine() ([]byte, error) {
-	line := make([]byte, 0, 64*1024)
+	fragment, err := r.source.ReadSlice('\n')
+	switch {
+	case err == nil, errors.Is(err, io.EOF) && len(fragment) > 0:
+		return bytes.TrimRight(fragment, "\r\n"), nil
+	case !errors.Is(err, bufio.ErrBufferFull):
+		return nil, err
+	}
+	r.line = append(r.line[:0], fragment...)
 	for {
-		fragment, err := r.source.ReadSlice('\n')
-		if len(line)+len(fragment) > maxEncryptedSSELine {
+		fragment, err = r.source.ReadSlice('\n')
+		if len(r.line)+len(fragment) > maxEncryptedSSELine {
 			return nil, fmt.Errorf("%w: encrypted stream event is too large", ErrInvalidE2EEResponse)
 		}
-		line = append(line, fragment...)
+		r.line = append(r.line, fragment...)
 		switch {
-		case err == nil:
-			return bytes.TrimRight(line, "\r\n"), nil
-		case errors.Is(err, bufio.ErrBufferFull):
-			continue
-		case errors.Is(err, io.EOF) && len(line) == 0:
-			return nil, io.EOF
-		case errors.Is(err, io.EOF):
-			return bytes.TrimRight(line, "\r\n"), nil
-		default:
+		case err == nil, errors.Is(err, io.EOF):
+			return bytes.TrimRight(r.line, "\r\n"), nil
+		case !errors.Is(err, bufio.ErrBufferFull):
 			return nil, err
 		}
 	}
@@ -146,15 +153,9 @@ func (r *streamReader) processLine(line []byte) error {
 	}
 	raw := strings.TrimSpace(string(line[len("data:"):]))
 	if raw == "[DONE]" {
-		if !r.initialized {
-			return fmt.Errorf("%w: stream ended before initialization", ErrInvalidE2EEResponse)
-		}
-		if !r.authDone {
-			return fmt.Errorf("%w: outer completion preceded authenticated completion", ErrInvalidE2EEResponse)
-		}
-		r.pending.WriteString("data: [DONE]\n\n")
-		r.done = true
-		return nil
+		// The authenticated completion ends the stream, so Chutes' own marker arrives only
+		// before it.
+		return fmt.Errorf("%w: outer completion preceded authenticated completion", ErrInvalidE2EEResponse)
 	}
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(raw), &envelope); err != nil || len(envelope) != 1 {
@@ -172,7 +173,12 @@ func (r *streamReader) processLine(line []byte) error {
 		if err != nil {
 			return err
 		}
-		r.streamKey = key
+		aead, err := chacha20poly1305.New(key)
+		clear(key)
+		if err != nil {
+			return fmt.Errorf("initialize stream decryption: %w", err)
+		}
+		r.aead = aead
 		r.initialized = true
 		return nil
 	}
@@ -184,7 +190,7 @@ func (r *streamReader) processLine(line []byte) error {
 		if !r.initialized {
 			return fmt.Errorf("%w: encrypted data preceded stream initialization", ErrInvalidE2EEResponse)
 		}
-		plaintext, err := decryptStreamEvent(r.streamKey, encryptedEvent)
+		plaintext, err := decryptStreamEvent(r.aead, encryptedEvent)
 		if err != nil {
 			return err
 		}

@@ -14,7 +14,12 @@ const (
 	credentialCleanupInterval = 15 * time.Second
 )
 
-var errCredentialUnavailable = errors.New("unavailable Chutes credential")
+var (
+	errCredentialUnavailable = errors.New("unavailable Chutes credential")
+	// errCredentialCapacity is a gateway that holds as many customers' credentials, or as many of
+	// their chutes, as it can.
+	errCredentialCapacity = errors.New("the gateway serves as many Chutes credentials as it can")
+)
 
 type credentialFingerprint [sha256.Size]byte
 
@@ -95,7 +100,7 @@ func (t *Transport) acquireCredential(apiKey string) (*credentialState, func(), 
 					t.diagnostics.credentialRejected.Add(1)
 					t.credentialsMu.Unlock()
 					closeCredentialStates(retired)
-					return nil, nil, errCredentialUnavailable
+					return nil, nil, errCredentialCapacity
 				}
 				delete(t.credentials, oldestFingerprint)
 				t.diagnostics.credentialEvicted.Add(1)

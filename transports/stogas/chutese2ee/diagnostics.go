@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/retry"
+	"github.com/maximhq/bifrost/transports/stogas/tee"
 )
 
 type OperationDiagnostic struct {
@@ -111,10 +112,13 @@ func unixNanoTime(value int64) *time.Time {
 }
 
 type ChuteDiagnostic struct {
-	ManagedDiscoveryCalls          uint64          `json:"managedDiscoveryCalls"`
-	ManagedTicketsReserved         uint64          `json:"managedTicketsReserved"`
-	CountersSince                  time.Time       `json:"countersSince"`
-	Discovery                      OperationTotals `json:"discovery"`
+	ManagedDiscoveryCalls  uint64          `json:"managedDiscoveryCalls"`
+	ManagedTicketsReserved uint64          `json:"managedTicketsReserved"`
+	CountersSince          time.Time       `json:"countersSince"`
+	Discovery              OperationTotals `json:"discovery"`
+	// DiscoveryCredentialRefusals counts the discoveries that Chutes refused for a customer's
+	// credential. Discovery leaves them out, since the customer fixes them.
+	DiscoveryCredentialRefusals    uint64          `json:"discoveryCredentialRefusals"`
 	Evidence                       OperationTotals `json:"evidence"`
 	TicketWait                     OperationTotals `json:"ticketWait"`
 	Tickets                        TicketTotals    `json:"tickets"`
@@ -130,23 +134,30 @@ type ChuteDiagnostic struct {
 	RefillBackoffSeconds           int64           `json:"refillBackoffSeconds,omitempty"`
 	NearestTicketExpirySeconds     int64           `json:"nearestTicketExpirySeconds,omitempty"`
 	// VerificationExpirySeconds is how long the chute's first verification stays valid.
-	VerificationExpirySeconds int64               `json:"verificationExpirySeconds,omitempty"`
-	MeasurementDigests        []string            `json:"measurementDigests"`
-	MeasurementVersions       []string            `json:"measurementVersions"`
-	LastDiscovery             OperationDiagnostic `json:"lastDiscovery"`
-	LastEvidence              OperationDiagnostic `json:"lastEvidence"`
-	LastColdPath              OperationDiagnostic `json:"lastColdPath"`
-	LastInvoke                OperationDiagnostic `json:"lastInvoke"`
-	LastProtocolFailure       OperationDiagnostic `json:"lastProtocolFailure"`
-	LastTicketStarvation      OperationDiagnostic `json:"lastTicketStarvation"`
-	AttestationFailures       map[string]uint64   `json:"attestationFailures"`
-	TicketStarvation          uint64              `json:"ticketStarvation"`
-	ColdPaths                 uint64              `json:"coldPaths"`
-	InvokeRateLimited         uint64              `json:"invokeRateLimited"`
-	InvokeUnavailable         uint64              `json:"invokeUnavailable"`
-	InvokeNotFound            uint64              `json:"invokeNotFound"`
-	InvokeTransportErrors     uint64              `json:"invokeTransportErrors"`
-	ProtocolFailures          uint64              `json:"protocolFailures"`
+	VerificationExpirySeconds int64 `json:"verificationExpirySeconds,omitempty"`
+	// ObservedInstances counts the instances that discovery returned in the last 15 minutes, which
+	// the chute keeps verified, and WaitingInstances those that wait after their evidence failed.
+	ObservedInstances   int                 `json:"observedInstances"`
+	WaitingInstances    int                 `json:"waitingInstances"`
+	MeasurementDigests  []string            `json:"measurementDigests"`
+	MeasurementVersions []string            `json:"measurementVersions"`
+	LastDiscovery       OperationDiagnostic `json:"lastDiscovery"`
+	LastEvidence        OperationDiagnostic `json:"lastEvidence"`
+	// LastAttestationFailure is the last evidence that failed a check, which is a verdict on an
+	// instance, unlike a service that did not answer.
+	LastAttestationFailure OperationDiagnostic `json:"lastAttestationFailure"`
+	LastColdPath           OperationDiagnostic `json:"lastColdPath"`
+	LastInvoke             OperationDiagnostic `json:"lastInvoke"`
+	LastProtocolFailure    OperationDiagnostic `json:"lastProtocolFailure"`
+	LastTicketStarvation   OperationDiagnostic `json:"lastTicketStarvation"`
+	AttestationFailures    map[string]uint64   `json:"attestationFailures"`
+	TicketStarvation       uint64              `json:"ticketStarvation"`
+	ColdPaths              uint64              `json:"coldPaths"`
+	InvokeRateLimited      uint64              `json:"invokeRateLimited"`
+	InvokeUnavailable      uint64              `json:"invokeUnavailable"`
+	InvokeNotFound         uint64              `json:"invokeNotFound"`
+	InvokeTransportErrors  uint64              `json:"invokeTransportErrors"`
+	ProtocolFailures       uint64              `json:"protocolFailures"`
 }
 
 type DiagnosticsSnapshot struct {
@@ -165,17 +176,25 @@ type DiagnosticsSnapshot struct {
 	CredentialPools       int    `json:"credentialPools"`
 	ActiveCredentialPools int    `json:"activeCredentialPools"`
 	BYOKCredentialPools   int    `json:"byokCredentialPools"`
-	SkippedMeasurements   int    `json:"skippedMeasurements"`
+	// Measurements counts the records of the last measurement list that the gateway can use, and
+	// SkippedMeasurements those it cannot.
+	Measurements        int `json:"measurements"`
+	SkippedMeasurements int `json:"skippedMeasurements"`
 	// NVIDIAServiceKeyRefused is true for an hour after NVIDIA refused the attestation service key.
 	// IntelCollateralStale is true while a cached copy of Intel's collateral serves because the
 	// last read of it failed.
 	IntelCollateralStale    bool `json:"intelCollateralStale"`
 	NVIDIAServiceKeyRefused bool `json:"nvidiaServiceKeyRefused"`
-	// NVIDIA counts the calls to NVIDIA's attestation service, one for each instance that a
-	// refresh verifies, and IntelCollateral the reads of Intel's collateral, since the gateway started.
-	NVIDIA          OperationTotals   `json:"nvidia"`
-	IntelCollateral OperationTotals   `json:"intelCollateral"`
-	Chutes          []ChuteDiagnostic `json:"chutes"`
+	// NVIDIA counts the calls to NVIDIA's attestation service, one for each instance that a run
+	// verifies, NVIDIAKeys the reads of its signing keys, IntelCollateral the reads of Intel's
+	// collateral, and MeasurementList the reads of Chutes' measurement list, since the gateway
+	// started. MeasurementListAgeSeconds is how long ago the last list was read.
+	NVIDIA                    OperationTotals   `json:"nvidia"`
+	NVIDIAKeys                OperationTotals   `json:"nvidiaKeys"`
+	IntelCollateral           OperationTotals   `json:"intelCollateral"`
+	MeasurementList           OperationTotals   `json:"measurementList"`
+	MeasurementListAgeSeconds int64             `json:"measurementListAgeSeconds,omitempty"`
+	Chutes                    []ChuteDiagnostic `json:"chutes"`
 }
 
 type operationState struct {
@@ -206,28 +225,32 @@ type chuteMetrics struct {
 	discoveryTotals        operationTotals
 	evidenceTotals         operationTotals
 	ticketWait             operationTotals
-	ticketsReceived        atomic.Uint64
-	ticketsInstalled       atomic.Uint64
-	ticketsReserved        atomic.Uint64
-	ticketsExpired         atomic.Uint64
-	ticketsDiscarded       atomic.Uint64
-	lastUsed               atomic.Int64
-	modelsMu               sync.RWMutex
-	models                 map[string]struct{}
-	discovery              operationState
-	evidence               operationState
-	coldPath               operationState
-	invoke                 operationState
-	protocolFailure        operationState
-	starvation             operationState
-	failures               sync.Map
-	ticketStarvation       atomic.Uint64
-	coldPaths              atomic.Uint64
-	invokeRateLimited      atomic.Uint64
-	invokeUnavailable      atomic.Uint64
-	invokeNotFound         atomic.Uint64
-	invokeTransportErrors  atomic.Uint64
-	protocolFailures       atomic.Uint64
+	// discoveryCredentialRefusals counts the discoveries that Chutes refused for a customer's
+	// credential, which the discovery totals leave out.
+	discoveryCredentialRefusals atomic.Uint64
+	ticketsReceived             atomic.Uint64
+	ticketsInstalled            atomic.Uint64
+	ticketsReserved             atomic.Uint64
+	ticketsExpired              atomic.Uint64
+	ticketsDiscarded            atomic.Uint64
+	lastUsed                    atomic.Int64
+	modelsMu                    sync.RWMutex
+	models                      map[string]struct{}
+	discovery                   operationState
+	evidence                    operationState
+	coldPath                    operationState
+	invoke                      operationState
+	verdict                     operationState
+	protocolFailure             operationState
+	starvation                  operationState
+	failures                    sync.Map
+	ticketStarvation            atomic.Uint64
+	coldPaths                   atomic.Uint64
+	invokeRateLimited           atomic.Uint64
+	invokeUnavailable           atomic.Uint64
+	invokeNotFound              atomic.Uint64
+	invokeTransportErrors       atomic.Uint64
+	protocolFailures            atomic.Uint64
 }
 
 type diagnostics struct {
@@ -244,7 +267,9 @@ type diagnostics struct {
 	evidenceInFlight   atomic.Int64
 	evidenceRejected   atomic.Uint64
 	nvidia             operationTotals
+	nvidiaKeys         operationTotals
 	intelCollateral    operationTotals
+	measurementList    operationTotals
 }
 
 // poolHealth is a chute's state across the credential pools. The verification fields come from
@@ -260,12 +285,19 @@ type poolHealth struct {
 	RefillBackoffSeconds           int64
 	NearestTicketExpirySeconds     int64
 	VerificationExpirySeconds      int64
+	ObservedInstances              int
+	WaitingInstances               int
 	MeasurementDigests             []string
 	MeasurementVersions            []string
 	cooldownInstanceIDs            map[string]struct{}
 }
 
 func (d *diagnostics) chute(chuteID string) *chuteMetrics {
+	// Every request records into its chute, so a chute that has metrics takes no lock.
+	if value, ok := d.chutes.Load(chuteID); ok {
+		value.(*chuteMetrics).lastUsed.Store(time.Now().UnixNano())
+		return value.(*chuteMetrics)
+	}
 	d.registryMu.Lock()
 	defer d.registryMu.Unlock()
 	if value, ok := d.chutes.Load(chuteID); ok {
@@ -322,6 +354,11 @@ func (d *diagnostics) recordColdPath(chuteID string, latency time.Duration, err 
 	metrics := d.chute(chuteID)
 	metrics.coldPaths.Add(1)
 	metrics.coldPath.set(0, latency, err)
+}
+
+// recordVerdict keeps the last evidence of the chute that failed a check.
+func (d *diagnostics) recordVerdict(chuteID string, err error) {
+	d.chute(chuteID).verdict.set(0, 0, err)
 }
 
 func (d *diagnostics) recordAttestationFailure(chuteID, category string) {
@@ -382,12 +419,13 @@ func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot
 		})
 		state := health[chuteID]
 		result.Chutes = append(result.Chutes, ChuteDiagnostic{
-			ManagedDiscoveryCalls:  metrics.managedDiscoveryCalls.Load(),
-			ManagedTicketsReserved: metrics.managedTicketsReserved.Load(),
-			CountersSince:          metrics.countersSince,
-			Discovery:              metrics.discoveryTotals.snapshot(),
-			Evidence:               metrics.evidenceTotals.snapshot(),
-			TicketWait:             metrics.ticketWait.snapshot(),
+			ManagedDiscoveryCalls:       metrics.managedDiscoveryCalls.Load(),
+			ManagedTicketsReserved:      metrics.managedTicketsReserved.Load(),
+			CountersSince:               metrics.countersSince,
+			Discovery:                   metrics.discoveryTotals.snapshot(),
+			DiscoveryCredentialRefusals: metrics.discoveryCredentialRefusals.Load(),
+			Evidence:                    metrics.evidenceTotals.snapshot(),
+			TicketWait:                  metrics.ticketWait.snapshot(),
 			Tickets: TicketTotals{
 				Received: metrics.ticketsReceived.Load(), Installed: metrics.ticketsInstalled.Load(),
 				Reserved: metrics.ticketsReserved.Load(), Expired: metrics.ticketsExpired.Load(),
@@ -405,10 +443,13 @@ func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot
 			RefillBackoffSeconds:           state.RefillBackoffSeconds,
 			NearestTicketExpirySeconds:     state.NearestTicketExpirySeconds,
 			VerificationExpirySeconds:      state.VerificationExpirySeconds,
+			ObservedInstances:              state.ObservedInstances,
+			WaitingInstances:               state.WaitingInstances,
 			MeasurementDigests:             state.MeasurementDigests,
 			MeasurementVersions:            state.MeasurementVersions,
 			LastDiscovery:                  metrics.discovery.get(),
 			LastEvidence:                   metrics.evidence.get(),
+			LastAttestationFailure:         metrics.verdict.get(),
 			LastColdPath:                   metrics.coldPath.get(),
 			LastInvoke:                     metrics.invoke.get(),
 			LastProtocolFailure:            metrics.protocolFailure.get(),
@@ -430,9 +471,21 @@ func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot
 	return result
 }
 
+// diagnosticErrorClass names what failed without any value from the failure. A service that did
+// not answer comes before a verdict, because it says nothing about the instance.
 func diagnosticErrorClass(err error) string {
 	if err == nil {
 		return ""
+	}
+	switch {
+	case errors.Is(err, tee.ErrNVIDIAUnavailable):
+		return "nvidia_unavailable"
+	case errors.Is(err, tee.ErrCollateral):
+		return "intel_collateral"
+	case errors.Is(err, errVerificationBusy):
+		return "busy"
+	case errors.Is(err, errEvidenceMissing):
+		return "evidence_missing"
 	}
 	var statusError *retry.StatusError
 	if errors.As(err, &statusError) {
@@ -444,27 +497,23 @@ func diagnosticErrorClass(err error) string {
 		}
 		return "upstream_rejected"
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	}
-	// A vendor's service that cannot be reached, such as NVIDIA's, refuses no evidence.
-	if errors.As(err, new(*url.Error)) {
+	case errors.As(err, new(*url.Error)):
 		return "transport"
-	}
-	if errors.Is(err, ErrMeasurementPolicy) {
+	case errors.Is(err, ErrMeasurementPolicy):
 		return "measurement_policy"
-	}
-	if errors.Is(err, ErrGPUAttestationFailed) {
+	case errors.Is(err, ErrGPUAttestationFailed):
 		return "gpu_attestation"
-	}
-	if errors.Is(err, ErrAttestationFailed) {
+	case errors.Is(err, ErrAttestationFailed):
 		return "tdx_attestation"
-	}
-	if errors.Is(err, ErrInvalidE2EERequest) || errors.Is(err, ErrInvalidE2EEResponse) {
+	case errors.Is(err, ErrInvalidE2EERequest), errors.Is(err, ErrInvalidE2EEResponse):
 		return "protocol"
-	}
-	if errors.Is(err, ErrNoUsableTicket) {
+	case errors.Is(err, ErrNoUsableTicket):
 		return "capacity"
+	case errors.Is(err, ErrVerifierUnavailable):
+		return "verifier_unavailable"
 	}
 	return "transport"
 }

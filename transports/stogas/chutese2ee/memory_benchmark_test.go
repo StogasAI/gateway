@@ -56,16 +56,16 @@ func BenchmarkCacheFootprint(b *testing.B) {
 			a := &attestor{observed: make(map[string]map[string]observedAttestationInstance), refresh: make(map[string]*attestationRefreshState)}
 			for targetIndex := range maximumDiagnosticChutes {
 				target := ModelTarget{ChuteID: fmt.Sprintf("%08x-1111-4111-8111-111111111111", targetIndex), GPUCount: testGPUCount}
-				for instanceIndex := range maximumObservedInstancesPerChute {
+				for instanceIndex := range maximumInstancesPerChute {
 					id := fmt.Sprintf("%08x-2222-4222-8222-%012x", targetIndex, instanceIndex)
-					key := fmt.Sprintf("%016x", targetIndex*maximumObservedInstancesPerChute+instanceIndex) + strings.Repeat("A", 1564)
+					key := fmt.Sprintf("%016x", targetIndex*maximumInstancesPerChute+instanceIndex) + strings.Repeat("A", 1564)
 					a.observe(target, []discoveredInstance{{ID: id, PublicKey: key}})
 				}
 			}
 			runtime.GC()
 			runtime.ReadMemStats(&after)
 			b.ReportMetric(float64(after.HeapAlloc-before.HeapAlloc), "retained-B")
-			b.ReportMetric(float64(len(a.observed)*maximumObservedInstancesPerChute), "instances")
+			b.ReportMetric(float64(len(a.observed)*maximumInstancesPerChute), "instances")
 			runtime.KeepAlive(a)
 		}
 	})
