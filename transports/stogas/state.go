@@ -1171,11 +1171,12 @@ func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
 	return state, ok && state != nil
 }
 
-// repliedWithEveryCall reports a whole reply to a Responses request whose items show each hosted
-// tool call: Gemini's built-in tools leave no item, and a Messages request keeps Claude's own reply.
+// repliedWithEveryCall reports a whole reply whose items show each hosted tool call: a reply to a
+// Responses request, or to a Messages request, whose events core converts to the same items.
+// Gemini's built-in tools leave no item.
 func (s *State) repliedWithEveryCall() bool {
 	return s.Resolution != nil && s.Response != nil && s.BifrostError == nil &&
-		(s.RequestType == string(schemas.ResponsesRequest) || s.responsesStreamEnded) && !messagesRequest(s) && !stateRunsGemini(s)
+		(s.RequestType == string(schemas.ResponsesRequest) || s.responsesStreamEnded) && !stateRunsGemini(s)
 }
 
 // recordHostedCall notes a hosted tool that the reply calls.

@@ -72,22 +72,30 @@ func TestRequestContentReachesOnlyToolsThatCanGetIt(t *testing.T) {
 		declined    = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":false}`
 		deferred    = `{"type":"mcp_call","id":"mcp_1","server_label":"a","name":"lookup","arguments":"{}","status":"in_progress"}`
 		finished    = `{"type":"mcp_call","id":"mcp_1","server_label":"a","name":"lookup","arguments":"{}","output":"ok"}`
+		paused      = `{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"q"}}`
+		searched    = `{"type":"web_search_call","id":"srvtoolu_1","status":"completed","action":{"type":"search","query":"q"}}`
 	)
+	search := []HostedTool{HostedToolWebSearch}
 	mcp := []HostedTool{HostedToolMCP}
 	code := []HostedTool{HostedToolCodeInterpreter}
 	for _, test := range []struct {
-		name, body       string
-		enabled, reached []HostedTool
-		codeRuns         bool
+		name, body              string
+		enabled, reached, first []HostedTool
+		codeRuns                bool
 	}{
 		{name: "a server the model may call", body: `{"tools":[` + server + `]}`, enabled: mcp, reached: mcp},
 		{name: "a server under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none"}`, enabled: mcp},
 		{name: "an approved call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + approval + `]}`,
-			enabled: mcp, reached: mcp},
+			enabled: mcp, reached: mcp, first: mcp},
 		{name: "a declined call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + declined + `]}`, enabled: mcp},
 		{name: "a deferred call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + deferred + `]}`,
-			enabled: mcp, reached: mcp},
+			enabled: mcp, reached: mcp, first: mcp},
 		{name: "a finished call under tool_choice none", body: `{"tools":[` + server + `],"tool_choice":"none","input":[` + finished + `]}`, enabled: mcp},
+		{name: "a paused search under tool_choice none", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + paused + `]}`,
+			enabled: search, reached: search, first: search},
+		{name: "a finished search under tool_choice none", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + searched + `]}`},
+		{name: "a paused search the model may call again", body: `{"tools":[{"type":"web_search"}],"input":[` + paused + `]}`,
+			enabled: search, reached: search, first: search},
 		{name: "a container the model may use", body: `{"tools":[` + interpreter + `]}`, enabled: code, reached: code, codeRuns: true},
 		{name: "an empty container under tool_choice none", body: `{"tools":[` + interpreter + `],"tool_choice":"none"}`, enabled: code},
 		{name: "mounted files under tool_choice none", body: `{"tools":[` + mounted + `],"tool_choice":"none"}`, enabled: code, reached: code},
@@ -103,8 +111,10 @@ func TestRequestContentReachesOnlyToolsThatCanGetIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			use := readRequestTools(RouteResponses, raw).hosted
-			if !slices.Equal(use.enabled, test.enabled) || !slices.Equal(use.reached, test.reached) || use.codeRuns != test.codeRuns {
-				t.Fatalf("enabled %v, reached %v and code %t, want %v, %v and %t", use.enabled, use.reached, use.codeRuns, test.enabled, test.reached, test.codeRuns)
+			if !slices.Equal(use.enabled, test.enabled) || !slices.Equal(use.reached, test.reached) || !slices.Equal(use.first, test.first) ||
+				use.codeRuns != test.codeRuns {
+				t.Fatalf("enabled %v, reached %v, first %v and code %t, want %v, %v, %v and %t",
+					use.enabled, use.reached, use.first, use.codeRuns, test.enabled, test.reached, test.first, test.codeRuns)
 			}
 		})
 	}

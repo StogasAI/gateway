@@ -360,15 +360,15 @@ func (r *ResolvedRequest) keeps() bool {
 }
 
 // CalledDataHandling is the data handling of what a whole reply shows that the request did: the
-// facts of EffectiveDataHandling with only the reached tools that the reply called, and a
-// container that got files or skills. A container keeps content and its code can reach the
-// network only when the reply ran code in it. Policies read EffectiveDataHandling before the call,
-// since nothing tells which tools the model will call.
+// facts of EffectiveDataHandling with only the reached tools that the reply called or whose calls
+// ran before the model wrote, and a container that got files or skills. A container keeps content
+// and its code can reach the network only when the reply ran code in it. Policies read
+// EffectiveDataHandling before the call, since nothing tells which tools the model will call.
 func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataHandling {
 	code := called(HostedToolCodeInterpreter) || called(HostedToolShell)
 	var tools []HostedTool
 	for _, tool := range r.tools.reached {
-		if called(tool) || r.tools.filled && (tool == HostedToolCodeInterpreter || tool == HostedToolShell) {
+		if called(tool) || slices.Contains(r.tools.first, tool) || r.tools.filled && (tool == HostedToolCodeInterpreter || tool == HostedToolShell) {
 			tools = append(tools, tool)
 		}
 	}

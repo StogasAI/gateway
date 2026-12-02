@@ -247,3 +247,59 @@ func claudeSearchRoundTrip(t *testing.T, stream []string) {
 		t.Fatalf("output %s\ncame back as\n%s\nwant\n%s", strings.Join(items, "\n"), got, want)
 	}
 }
+
+// A whole reply of Claude's records the search that it ran in the data handling of its call, for a
+// Responses client and a Messages client alike, and a reply that only writes records none.
+func TestClaudeRepliesRecordTheirSearches(t *testing.T) {
+	plain := []string{
+		`{"type":"message_start","message":{"id":"msg_01plain","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":1}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"It routes requests."}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20}}`,
+		`{"type":"message_stop"}`,
+	}
+	for _, client := range []struct{ path, body string }{
+		{"/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","max_output_tokens":2048,"stream":true,"tools":[{"type":"web_search"}],` +
+			`"input":[{"role":"user","content":"Search for the gateway."}]}`},
+		{"/v1/messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":2048,"stream":true,` +
+			`"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"Search for the gateway."}]}`},
+	} {
+		for name, stream := range map[string][]string{"search": claudeSearchTurnStream(true), "text": plain} {
+			t.Run(client.path+" "+name, func(t *testing.T) {
+				_, ctx, state := providerBody(t, client.path, client.body)
+				streamState := anthropic.AcquireAnthropicResponsesStreamState()
+				defer anthropic.ReleaseAnthropicResponsesStreamState(streamState)
+				sequence := 0
+				for _, line := range stream {
+					var event anthropic.AnthropicStreamEvent
+					if err := json.Unmarshal([]byte(line), &event); err != nil {
+						t.Fatal(err)
+					}
+					chunks, bifrostErr, _ := event.ToBifrostResponsesStream(ctx, sequence, streamState)
+					if bifrostErr != nil {
+						t.Fatalf("convert %s: %v", event.Type, bifrostErr.Error)
+					}
+					for _, chunk := range chunks {
+						if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: chunk}); err != nil {
+							t.Fatalf("ingest %s: %v", chunk.Type, err)
+						}
+					}
+					sequence += len(chunks)
+				}
+				if !state.repliedWithEveryCall() {
+					t.Fatal("the whole reply does not count")
+				}
+				searched := state.Resolution.EffectiveDataHandling()
+				called := state.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return state.hostedCalls[tool] })
+				none := state.Resolution.CalledDataHandling(func(catalog.HostedTool) bool { return false })
+				if reflect.DeepEqual(searched, none) {
+					t.Fatal("the search changes no data handling, so the test shows nothing")
+				}
+				if want := map[string]catalog.DataHandling{"search": searched, "text": none}[name]; !reflect.DeepEqual(called, want) {
+					t.Fatalf("data handling %+v, want %+v", called, want)
+				}
+			})
+		}
+	}
+}
