@@ -370,11 +370,16 @@ func (r *ResolvedRequest) toolCallIDs(claude bool) func(string) (string, bool) {
 
 // runsMistralModel reports a deployment of a model by Mistral AI.
 func (r *ResolvedRequest) runsMistralModel() bool {
+	return r.runsModelOf("mistral-ai")
+}
+
+// runsModelOf reports a deployment of a model by the author.
+func (r *ResolvedRequest) runsModelOf(authorID string) bool {
 	if r.Deployment.snapshot == nil {
 		return false
 	}
 	model, ok := r.Deployment.snapshot.graph.Models[r.Deployment.ModelID]
-	return ok && model.AuthorID == "mistral-ai"
+	return ok && model.AuthorID == authorID
 }
 
 // carriedChatMessage returns a message as the deployment gets it and whether it differs.

@@ -33,6 +33,9 @@ type AccountOptionDataHandling struct {
 	RetentionDays     *int   `json:"retentionDays,omitzero"`
 	TrainingUse       *bool  `json:"trainingUse,omitzero"`
 	ZeroDataRetention *bool  `json:"zeroDataRetention,omitzero"`
+	// SharedWith lists the companies that receive request content under the option, which join
+	// the deployment's.
+	SharedWith []string `json:"sharedWith,omitzero"`
 }
 
 // HeldOption is an account option that a credential holds.
@@ -112,6 +115,9 @@ func (o AccountOption) set(handling *DataHandling) {
 	}
 	if effect.ZeroDataRetention != nil {
 		handling.ZeroDataRetention = *effect.ZeroDataRetention
+	}
+	if len(effect.SharedWith) > 0 {
+		handling.SharedWith = slices.Compact(slices.Sorted(slices.Values(slices.Concat(handling.SharedWith, effect.SharedWith))))
 	}
 }
 

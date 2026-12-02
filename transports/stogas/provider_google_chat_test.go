@@ -346,3 +346,66 @@ func TestGoogleChatBillsTheCacheAsGoogleReports(t *testing.T) {
 		t.Fatalf("%d replies are mostly cached, want 7", hits)
 	}
 }
+
+// googleGrok names the catalog deployment of each Grok model on Agent Platform.
+var googleGrok = map[string]string{
+	"xai/grok-4.20-reasoning":     "google-cloud-grok-4.20-reasoning",
+	"xai/grok-4.20-non-reasoning": "google-cloud-grok-4.20-non-reasoning",
+}
+
+// TestGoogleGrokSendsNoEffortAndHoldsWhatItGenerates replays the recorded requests to the Grok
+// models on Agent Platform (capture google-cloud/chat-completions-grok). SpaceXSI documents no
+// effort for them, so a request at any effort goes out as the one that Google took without one.
+// Grok 4.20 Reasoning reasons past max_tokens, so its hold is the deployment's output limit, and
+// billing counts the reasoning that Google reports apart from completion_tokens. The hold of the
+// model without reasoning is the client's limit.
+func TestGoogleGrokSendsNoEffortAndHoldsWhatItGenerates(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/chat-completions-grok")
+	question := `"messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}]`
+	for model, deployment := range googleGrok {
+		unset := exchange(t, recorded, model+" effort unset")
+		for _, effort := range []string{"unset", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
+			t.Run(model+" effort "+effort, func(t *testing.T) {
+				client := `{"model":"` + deployment + `",` + question + `,"max_tokens":2000`
+				if effort != "unset" {
+					client += `,"reasoning_effort":"` + effort + `"`
+				}
+				client += `}`
+				if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, unset.Request.Body) {
+					t.Fatalf("sent %s, want the request that Google took without an effort, %s", sent, unset.Request.Body)
+				}
+			})
+		}
+		t.Run(model+" hold", func(t *testing.T) {
+			limited := exchange(t, recorded, model+" max_tokens 16")
+			reply := googleChatReply(t, limited)
+			if reply == nil || reply.Usage == nil {
+				t.Fatalf("Google answered %d: %s", limited.Response.Status, limited.Response.Body)
+			}
+			usage := reply.Usage
+			generated := usage.TotalTokens - usage.PromptTokens
+			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deployment+`",`+question+`,"max_tokens":16}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			want := 16
+			if state.Resolution.Deployment.Reasoning != "unsupported" {
+				want = state.Resolution.Deployment.MaxOutputTokens
+			}
+			held := findMeterEstimate(state.Hold.Meters, billing.MeterOutputTokens)
+			if held == nil || held.Quantity != strconv.Itoa(want) || want < generated {
+				t.Fatalf("output hold = %#v, want %d tokens, at least the %d generated", held, want, generated)
+			}
+			if err := ingestReportedUsage(state, usage); err != nil {
+				t.Fatal(err)
+			}
+			if got := state.Signals.CompletionTokens(); got != generated {
+				t.Fatalf("completion tokens = %d billed, want the %d generated", got, generated)
+			}
+		})
+	}
+}

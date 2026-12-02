@@ -63,6 +63,18 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	if *deployment.DataHandling.RetentionDays != 30 || len(deployment.DataHandling.Certifications) != 2 {
 		t.Fatal("the options changed the deployment's own facts")
 	}
+	// An option that shares content adds its companies to the deployment's, once each and in order.
+	program := AccountOption{ID: "cyber-verification-program", Routes: []string{"messages"},
+		DataHandling: AccountOptionDataHandling{RetentionDays: days(30), SharedWith: []string{"anthropic"}}}
+	shared := Deployment{DataHandling: DataHandling{StorageLocation: "unknown", SharedWith: []string{"google", "anthropic"}, Certifications: []string{}},
+		AccountOptions: []AccountOption{program}}
+	enrolled := shared.EffectiveDataHandling([]HeldOption{{ID: program.ID, Declared: true}}, nil, false, false)
+	if !slices.Equal(enrolled.SharedWith, []string{"anthropic", "google"}) || *enrolled.RetentionDays != 30 {
+		t.Fatalf("an option that shares content: %+v", enrolled)
+	}
+	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"google", "anthropic"}) || got.RetentionDays != nil {
+		t.Fatalf("the option changed the facts of an account without it: %+v", got)
+	}
 }
 
 // A sort that reads a fact which an account option sets ranks the credentials of one deployment,

@@ -287,13 +287,14 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 // need get_weather under tool_choice none, fresh and after an earlier call (captures
 // aws/chat-completions-tool-choice-none, azure/other-model-formats-tool-choice-none,
 // chutes/tool-choice-none, google-cloud/generate-content-tool-choice-none,
-// google-cloud/chat-completions-tool-choice-none and google-cloud/responses-tools). The gateway
-// sends tool_choice none with tools to each deployment of a model that answered thirty questions in
-// text, fifteen of them after an earlier call, and refuses it before it holds funds for each one of
-// a model that called the tool, wrote the call or answered fewer questions. Agent Platform holds
-// none of Gemini and the open models to none, and Chutes most of its models, a different few in
-// each run, so the gateway refuses it on these routes. Of Meta's models on Agent Platform, only
-// Muse Spark 1.3 answered every question in text.
+// google-cloud/chat-completions-tool-choice-none, google-cloud/chat-completions-grok and
+// google-cloud/responses-tools). The gateway sends tool_choice none with tools to each deployment of
+// a model that answered thirty questions in text, fifteen of them after an earlier call, and refuses
+// it before it holds funds for each one of a model that called the tool, wrote the call or answered
+// fewer questions. Agent Platform holds none of Gemini and the open models to none, and Chutes most
+// of its models, a different few in each run, so the gateway refuses it on these routes. Of the
+// partner models on Agent Platform, Muse Spark 1.3 and both Grok 4.20 models answered every
+// question in text.
 func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) {
 	catalogtest.UseFallback(t)
 	// The catalog deployments of each recorded model on Bedrock and Azure: the profiles of every
@@ -322,13 +323,17 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 	for _, muse := range googleMuse {
 		deployments[muse.model] = []string{muse.deployment}
 	}
+	for model, deployment := range googleGrok {
+		deployments[model] = []string{deployment}
+	}
 	held := map[string]bool{}
 	leaked := map[string]int{}
 	models := map[string]int{}
 	for _, id := range []string{
 		"aws/chat-completions-tool-choice-none", "azure/other-model-formats-tool-choice-none",
 		"chutes/tool-choice-none", "google-cloud/generate-content-tool-choice-none",
-		"google-cloud/chat-completions-tool-choice-none", "google-cloud/responses-tools",
+		"google-cloud/chat-completions-tool-choice-none", "google-cloud/chat-completions-grok",
+		"google-cloud/responses-tools",
 	} {
 		type answers struct {
 			text, afterCall int
@@ -336,9 +341,10 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		}
 		asked := map[string]*answers{}
 		for _, took := range providerCapture(t, id) {
-			// The capture of Meta's models holds other tool requests too.
+			// The captures of Meta's and Grok's models hold other requests too.
 			if strings.Contains(took.Name, "without tools") || took.Response.Status != http.StatusOK ||
-				id == "google-cloud/responses-tools" && !strings.Contains(took.Name, " none ") {
+				id == "google-cloud/responses-tools" && !strings.Contains(took.Name, " none ") ||
+				id == "google-cloud/chat-completions-grok" && !strings.Contains(took.Name, " tool_choice none, ") {
 				continue
 			}
 			// Gemini's requests name the model in the path, and the others in the body.

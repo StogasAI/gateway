@@ -308,7 +308,6 @@ type ResolvedRequest struct {
 	policy            *policy.Config
 	activePolicyRules []policy.RuleMatch
 	retries           int
-	fallbackOn        *policy.Lists
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
@@ -369,7 +368,6 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
 		r.policyTimeouts = config.Timeouts
 		r.retries = config.Routing.Retries
-		r.fallbackOn = config.Routing.FallbackOn
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
 	}
@@ -593,12 +591,6 @@ func (r *ResolvedRequest) Retries() int {
 	return r.retries
 }
 
-// FallsBackOn reports whether the pair's policies let a fallback follow a
-// failed call with this status.
-func (r *ResolvedRequest) FallsBackOn(status string) bool {
-	return r == nil || r.fallbackOn.Admits(status)
-}
-
 // NextPair resolves the next deployment and credential pair. failure is the
 // local error that stopped this pair before its provider call, or nil after a
 // provider failure. With no pair left, it returns the request's first local
@@ -722,16 +714,17 @@ func (r *ResolvedRequest) OutputTokenLimit() int {
 	return r.outputTokenLimit
 }
 
-// HeldOutputTokens is the most output that the request can produce. On Azure, xAI's models apply
-// max_tokens and max_completion_tokens to the answer alone and reason past them: Grok 4.6 and 4.7
-// reasoned for thousands of tokens beside an answer limited to 12 (capture
-// azure/other-model-formats-output-limits). Their requests can therefore produce the deployment's
-// maximum output whatever limit they set.
+// HeldOutputTokens is the most output that the request can produce. SpaceXSI's reasoning models
+// apply max_tokens and max_completion_tokens to the answer alone and reason past them, wherever
+// they run: on Azure, Grok 4.6 and 4.7 reasoned for thousands of tokens beside an answer limited
+// to 12 (capture azure/other-model-formats-output-limits), and on Google Cloud, Grok 4.20
+// Reasoning for hundreds beside one limited to 16 (capture google-cloud/chat-completions-grok).
+// Their requests can therefore produce the deployment's maximum output whatever limit they set.
 func (r *ResolvedRequest) HeldOutputTokens() int {
 	if r == nil {
 		return 0
 	}
-	if r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "xAI" {
+	if r.Deployment.Reasoning != "unsupported" && r.runsModelOf("spacex") {
 		return r.Deployment.MaxOutputTokens
 	}
 	return r.outputTokenLimit
