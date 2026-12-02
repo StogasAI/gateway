@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -967,6 +968,61 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
 			if err == nil || !strings.Contains(err.Error(), test.message) {
 				t.Fatalf("error %v, want %q", err, test.message)
+			}
+		})
+	}
+}
+
+// TestGeminiGetsOnlyTheToolsThatItMayCall leaves out of the request each built-in tool that
+// tool_choice rules out, since Gemini's function calling mode names functions only, so the data
+// handling that policies read covers every tool that Gemini can run, and no hold covers a tool
+// that it cannot.
+func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
+	catalogtest.UseFallback(t)
+	tools := geminiResponsesFunction + `,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`
+	for _, test := range []struct {
+		name, choice string
+		sent         []string
+	}{
+		{"auto", `,"tool_choice":"auto"`, []string{"googleSearch", "urlContext", "codeExecution"}},
+		{"a function", `,"tool_choice":{"type":"function","name":"get_weather"}`, nil},
+		{"required", `,"tool_choice":"required"`, []string{"googleSearch", "urlContext", "codeExecution"}},
+		{"functions alone", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"get_weather"}]}`, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := geminiToolsRequest(geminiSearchQuestion, tools, test.choice)
+			var body struct {
+				Tools []map[string]json.RawMessage `json:"tools"`
+			}
+			if err := json.Unmarshal(googleBody(t, geminiResponsesPath, client), &body); err != nil {
+				t.Fatal(err)
+			}
+			var sent []string
+			for _, tool := range body.Tools {
+				for name := range tool {
+					if name != "functionDeclarations" {
+						sent = append(sent, name)
+					}
+				}
+			}
+			if !slices.Equal(sent, test.sent) {
+				t.Fatalf("Gemini got %v, want %v", sent, test.sent)
+			}
+			state, err := resolveGoogleState(t, geminiResponsesPath, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil
+			reaches := slices.Contains(state.Resolution.ReachedHostedTools(), catalog.HostedToolWebSearch)
+			if held != slices.Contains(test.sent, "googleSearch") || reaches != held {
+				t.Fatalf("searches held %v and reached %v, sent %v", held, reaches, sent)
+			}
+			own := state.Resolution.Deployment.EffectiveDataHandling(nil, nil, false, false)
+			if joined := state.Resolution.EffectiveDataHandling(); (len(test.sent) == 0) != reflect.DeepEqual(joined, own) {
+				t.Fatalf("data handling %+v with tools %v; the deployment's own is %+v", joined, sent, own)
 			}
 		})
 	}

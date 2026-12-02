@@ -336,6 +336,15 @@ func (r *ResolvedRequest) HostedTools() []HostedTool {
 	return r.tools.enabled
 }
 
+// ReachedHostedTools lists, in canonical order, the hosted tools that the request's content can
+// reach, whose data handling EffectiveDataHandling joins.
+func (r *ResolvedRequest) ReachedHostedTools() []HostedTool {
+	if r == nil {
+		return nil
+	}
+	return r.tools.reached
+}
+
 // AccountOptions lists, in the provider's order, the account options of the pair's credential
 // that apply to the deployment.
 func (r *ResolvedRequest) AccountOptions() []HeldOption {

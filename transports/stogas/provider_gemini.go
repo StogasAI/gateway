@@ -96,14 +96,16 @@ func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.R
 	return nil
 }
 
-// geminiBuiltInTools names the tools of generateContent that run the hosted tools which the request
-// lets the model call.
+// geminiBuiltInTools names the tools of generateContent that run the hosted tools which the
+// request's content can reach. Gemini's functionCallingConfig names functions only, so the request
+// leaves out each tool that tool_choice rules out, code execution included, which has no container
+// to start.
 func geminiBuiltInTools(state *State) []string {
 	if !stateRunsGemini(state) {
 		return nil
 	}
 	var names []string
-	for _, hosted := range state.Resolution.HostedTools() {
+	for _, hosted := range state.Resolution.ReachedHostedTools() {
 		if name, ok := catalog.GeminiBuiltInTool(hosted); ok {
 			names = append(names, name)
 		}
@@ -115,7 +117,7 @@ func geminiBuiltInTools(state *State) []string {
 // Google Search and of Web Grounding for Enterprise in one field, so a request takes one of the
 // two (ValidateRequest), and that one bills them.
 func geminiSearchMeter(state *State) string {
-	if slices.Contains(state.Resolution.HostedTools(), catalog.HostedToolEnterpriseWebSearch) {
+	if slices.Contains(state.Resolution.ReachedHostedTools(), catalog.HostedToolEnterpriseWebSearch) {
 		return catalog.MeterGoogleEnterpriseWebSearchCalls
 	}
 	return catalog.MeterGoogleSearchCalls
