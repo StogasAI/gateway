@@ -11,9 +11,14 @@ stogas/release/scripts/build-release.sh "$CI_COMMIT_TAG" /builds/release
 node stogas/release/scripts/provenance.mjs /builds/release > /builds/statement.json
 
 curl --fail --location --silent --show-error --retry 5 --retry-all-errors --output /usr/local/bin/cosign \
-  https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
-echo '424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  /usr/local/bin/cosign' |
+  https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+echo '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  /usr/local/bin/cosign' |
   sha256sum --check --strict -
 chmod 755 /usr/local/bin/cosign
-# Cosign signs with a Fulcio certificate for the job's ID token and logs the proof in Rekor.
-cosign attest-blob --statement /builds/statement.json --bundle gitlab-attestation.jsonl --yes
+# Cosign signs with a Fulcio certificate for the job's ID token and logs the proof in the Rekor v2
+# log that Sigstore's TUF repository names, with a timestamp that dates the entry. Verifiers accept
+# GitLab's proof only from Rekor v2, whose every entry can be read, so no proof made in the
+# project's name can go unseen.
+cosign signing-config create --with-default-rekor-v2 --out /builds/signing-config.json
+cosign attest-blob --signing-config /builds/signing-config.json --statement /builds/statement.json \
+  --bundle gitlab-attestation.jsonl --yes
