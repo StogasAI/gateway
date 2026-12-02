@@ -74,9 +74,12 @@ const (
 	// queue for processors, and stays far under it while processors are free.
 	shareDelayLimit = 5 * time.Millisecond
 	shareHalfLife   = 5 * time.Second
-	// shareMaxWait is how long a request waits for its turn. A longer wait
-	// outlasts what a caller expects before the first byte, and the refusal
-	// tells its SDK to send again.
+	// shareMaxWait is how long a request waits for its turn. It is twice the
+	// longest preparation, preset redaction of the largest request at about
+	// 2.5 seconds, so a request of an organization that used little gets the
+	// next free place even while every place holds such a preparation. A
+	// longer wait outlasts what a caller expects before the first byte, and
+	// the refusal tells its SDK to send again.
 	shareMaxWait = 5 * time.Second
 	// shareOrgQueue bounds the waiting requests of one organization, each of
 	// which holds its admitted body.
@@ -85,8 +88,8 @@ const (
 	shareCalmSamples = 20
 )
 
-// errCPUShare refuses a request whose organization waited too long for its
-// turn, or already has a full queue.
+// errCPUShare refuses a request that waited too long for its turn, or whose
+// organization already queues more than can start in that time.
 var errCPUShare = errors.New("gateway CPU is shared between organizations")
 
 func newCPUShare() *cpuShare {
@@ -118,7 +121,12 @@ func (c *cpuShare) enter(org string, gone <-chan struct{}) (*shareTicket, error)
 		c.mu.Unlock()
 		return ticket, nil
 	}
-	if len(o.queue) >= shareOrgQueue {
+	// A request that could not start within shareMaxWait even if its
+	// organization took every place is refused now rather than when its wait
+	// ends, so it holds no body while it waits. Once the requests ahead of it
+	// fill the places, each place frees after about one of their preparations.
+	if len(o.queue) >= shareOrgQueue ||
+		float64(len(o.queue)-c.limit)*o.mean >= shareMaxWait.Seconds()*float64(c.limit) {
 		c.stats.Refused++
 		c.mu.Unlock()
 		return nil, errCPUShare

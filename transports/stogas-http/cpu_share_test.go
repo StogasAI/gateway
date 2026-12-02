@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"errors"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"strings"
@@ -353,6 +354,53 @@ func TestCPUShareRefusalIsARateLimitAnswer(t *testing.T) {
 			t.Fatal("a server without the step refused")
 		}
 		held.leave()
+		time.Sleep(shareMaxWait)
+	})
+}
+
+// An organization whose requests take a second each queues only what can start
+// within shareMaxWait, and the next request is refused at once instead of after
+// the wait, while an organization with short requests still queues.
+func TestCPUShareRefusesAtOnceWhatCannotStartInTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share := newCPUShare()
+		share.procs = 2
+		var running []*shareTicket
+		for range 2 {
+			ticket, _ := share.enter("heavy", nil)
+			ticket.charge(time.Second)
+			running = append(running, ticket)
+		}
+		share.observe(shareDelayLimit)
+		share.observe(shareDelayLimit)
+		for _, ticket := range running {
+			ticket.leave()
+		}
+		// The two places hold heavy requests again, and the step keeps its limit of two.
+		running = running[:0]
+		for range 2 {
+			ticket, _ := share.enter("heavy", nil)
+			running = append(running, ticket)
+		}
+		mean := share.orgs["heavy"].mean
+		// A request queues while (queued - places) × mean stays under shareMaxWait × places.
+		fits := int(math.Ceil(2 + shareMaxWait.Seconds()*2/mean))
+		for range fits {
+			go func() { _, _ = share.enter("heavy", nil) }()
+		}
+		synctest.Wait()
+		started := time.Now()
+		if _, err := share.enter("heavy", nil); !errors.Is(err, errCPUShare) || time.Since(started) != 0 {
+			t.Fatalf("a request that cannot start in time: %v after %s", err, time.Since(started))
+		}
+		go func() { _, _ = share.enter("light", nil) }()
+		synctest.Wait()
+		if got := share.diagnostics(); got.Waiting != fits+1 || got.Refused != 1 {
+			t.Fatalf("diagnostics %+v, want %d waiting", got, fits+1)
+		}
+		for _, ticket := range running {
+			ticket.leave()
+		}
 		time.Sleep(shareMaxWait)
 	})
 }
