@@ -999,3 +999,24 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 		t.Fatalf("credentials %v, draws for caching %v", got, asked)
 	}
 }
+
+// A request whose own policy fails to compile hears which field is wrong, not the compiler's
+// internal name for saved configuration.
+func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
+	loadTestCatalog(t)
+	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":["routing"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: org}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":{"routing":{"filter":"provider.id == ''"}}}`)
+	_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})
+	var apiErr APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != "policy" ||
+		!strings.HasPrefix(apiErr.Message, "The request policy is invalid: provider.id cannot be ''") || !strings.HasSuffix(apiErr.Message, ".") {
+		t.Fatalf("error %#v", err)
+	}
+}
