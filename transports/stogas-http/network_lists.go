@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -23,10 +24,18 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// Control replaces the Tor exit list every hour and the other lists monthly or
-// when it deploys. A check every five minutes is one small query, and it keeps
-// a gateway at most five minutes behind Control.
-const networkListsRefreshInterval = 5 * time.Minute
+// Control replaces the Tor exit list about every hour and the other lists
+// monthly or when it deploys, and a check reads one short row a list, so a
+// gateway checks once an hour. Its first check comes at a random point of the
+// first hour and each later wait varies by a tenth, so a fleet that starts
+// together reads a new list at different times instead of all at once.
+const networkListsCheckInterval = time.Hour
+
+// A check that leaves a list unloaded or out of date is tried again after a
+// minute, and after twice as long each further time, up to the check
+// interval. This loads the lists soon after Control stores them in a new or
+// reset database, without reading a list that fails to parse every minute.
+const networkListsRetryInterval = time.Minute
 
 // The largest list, DB-IP's AS numbers, is about 30 MiB of text. A list four
 // times larger is not one that Control stored.
@@ -39,15 +48,24 @@ var networkListKinds = map[string]policy.NetworkLists{
 	"vpn": policy.VPNList, "hosting": policy.HostingList,
 }
 
+// sanctionedListKind is the list of networks in sanctioned places, which the
+// gateway refuses before it reads a request.
+const sanctionedListKind = "sanctioned"
+
+func knownNetworkList(kind string) bool {
+	_, known := networkListKinds[kind]
+	return known || kind == sanctionedListKind
+}
+
 // networkListSource reads the lists and the sources that name their versions.
 type networkListSource interface {
 	NetworkListSources(context.Context) (map[string]string, error)
 	NetworkList(context.Context, string) (string, []byte, error)
 }
 
-// networkLists holds the lists that access policies read. A failed reload
-// keeps the previous version of a list, and a list that never loaded leaves
-// the requests whose policies read it to fail until it does.
+// networkLists holds the lists that admission and access policies read. A
+// failed reload keeps the previous version of a list, and a list that never
+// loaded fails the requests that need it until it does.
 type networkLists struct {
 	tables atomic.Pointer[networkTables]
 	status atomic.Pointer[networkListsStatus]
@@ -66,11 +84,14 @@ type networkTables struct {
 	asns         *addressTable[uint32]
 	torExits     map[netip.Addr]struct{}
 	vpn, hosting map[uint32]struct{}
+	// sanctioned holds sorted ranges, which do not touch one another.
+	sanctioned []networkRange
 }
 
 // networkListsStatus names the version of each list in use and when a check
-// of every list last succeeded. A failing check leaves CheckedAt behind, and
-// it stays empty until every list has loaded, which the monitor reports.
+// last found every list loaded and current. A failing check leaves CheckedAt
+// behind, and it stays empty until every list has loaded, which the monitor
+// reports.
 type networkListsStatus struct {
 	Sources   map[string]string `json:"sources"`
 	CheckedAt time.Time         `json:"checkedAt,omitzero"`
@@ -78,7 +99,7 @@ type networkListsStatus struct {
 
 // startNetworkLists loads the lists before the gateway accepts requests. Only
 // a failed database read stops the start: a list that Control has not stored,
-// or one that does not parse, fails only the requests whose policies read it.
+// or one that does not parse, fails only the requests that need it.
 func startNetworkLists(ctx context.Context, source networkListSource, logger schemas.Logger) (*networkLists, error) {
 	n := &networkLists{done: make(chan struct{})}
 	n.tables.Store(&networkTables{sources: map[string]string{}})
@@ -87,27 +108,47 @@ func startNetworkLists(ctx context.Context, source networkListSource, logger sch
 	if err != nil {
 		return nil, err
 	}
-	if err := n.install(ctx, source, sources); err != nil && logger != nil {
-		logger.Warn("network lists: %s", err)
+	failures, wait := 0, rand.N(networkListsCheckInterval)
+	if err := n.install(ctx, source, sources); err != nil {
+		failures, wait = 1, nextNetworkListsCheck(1)
+		if logger != nil {
+			logger.Warn("network lists: %s", err)
+		}
 	}
 	refresh, stop := context.WithCancel(context.Background())
 	n.stop = stop
 	go func() {
 		defer close(n.done)
-		ticker := time.NewTicker(networkListsRefreshInterval)
-		defer ticker.Stop()
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
 		for {
 			select {
 			case <-refresh.Done():
 				return
-			case <-ticker.C:
-				if err := n.load(refresh, source); err != nil && refresh.Err() == nil && logger != nil {
-					logger.Warn("network list refresh failed: %s", err)
+			case <-timer.C:
+				if err := n.load(refresh, source); err == nil {
+					failures = 0
+				} else if refresh.Err() == nil {
+					failures++
+					if logger != nil {
+						logger.Warn("network list refresh failed: %s", err)
+					}
 				}
+				timer.Reset(nextNetworkListsCheck(failures))
 			}
 		}
 	}()
 	return n, nil
+}
+
+// nextNetworkListsCheck is the wait after a check that ended with the given
+// number of failed checks in a row, varied by a tenth.
+func nextNetworkListsCheck(failures int) time.Duration {
+	wait := networkListsCheckInterval
+	if failures > 0 {
+		wait = min(networkListsRetryInterval<<min(failures-1, 8), networkListsCheckInterval)
+	}
+	return wait - wait/10 + rand.N(wait/5)
 }
 
 func (n *networkLists) load(ctx context.Context, source networkListSource) error {
@@ -119,14 +160,23 @@ func (n *networkLists) load(ctx context.Context, source networkListSource) error
 }
 
 // install reads each list whose source changed. A kind that Control no longer
-// stores keeps its loaded version.
+// stores keeps its loaded version, and one that Control has never stored
+// fails the check.
 func (n *networkLists) install(ctx context.Context, source networkListSource, sources map[string]string) error {
 	current := n.tables.Load()
 	next := *current
 	next.sources = maps.Clone(current.sources)
 	var failures []error
+	for _, kind := range slices.Sorted(maps.Keys(networkListKinds)) {
+		if _, stored := sources[kind]; !stored && !next.loaded(kind) {
+			failures = append(failures, fmt.Errorf("%s: Control has not stored the list", kind))
+		}
+	}
+	if _, stored := sources[sanctionedListKind]; !stored && next.sanctioned == nil {
+		failures = append(failures, fmt.Errorf("%s: Control has not stored the list", sanctionedListKind))
+	}
 	for _, kind := range slices.Sorted(maps.Keys(sources)) {
-		if _, known := networkListKinds[kind]; !known || current.sources[kind] == sources[kind] {
+		if !knownNetworkList(kind) || current.sources[kind] == sources[kind] {
 			continue
 		}
 		loaded, data, err := source.NetworkList(ctx, kind)
@@ -148,10 +198,27 @@ func (n *networkLists) install(ctx context.Context, source networkListSource, so
 	return errors.Join(failures...)
 }
 
+// loaded says whether a policy list has loaded.
+func (t *networkTables) loaded(kind string) bool {
+	switch kind {
+	case "countries":
+		return t.countries != nil
+	case "asns":
+		return t.asns != nil
+	case "tor":
+		return t.torExits != nil
+	case "vpn":
+		return t.vpn != nil
+	default:
+		return t.hosting != nil
+	}
+}
+
 // read replaces one list with gzip text: lines of first,last,value for the
 // countries and AS numbers, of which DB-IP adds further fields to the AS
 // numbers; one address a line for the Tor exits; one AS number a line for
-// VPN and hosting networks. A list that does not parse leaves t unchanged.
+// VPN and hosting networks; lines of first,last,place for the sanctioned
+// networks, in any order. A list that does not parse leaves t unchanged.
 func (t *networkTables) read(kind string, data []byte) error {
 	unzipped, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -207,6 +274,24 @@ func (t *networkTables) read(kind string, data []byte) error {
 			next.vpn = numbers
 		} else {
 			next.hosting = numbers
+		}
+	case sanctionedListKind:
+		ranges := []networkRange{}
+		for err == nil && lines.Scan() {
+			fields := strings.Split(lines.Text(), ",")
+			if len(fields) != 3 || fields[2] == "" {
+				err = fmt.Errorf("%q is not first,last,place", lines.Text())
+				break
+			}
+			first, errFirst := netip.ParseAddr(fields[0])
+			last, errLast := netip.ParseAddr(fields[1])
+			if errFirst != nil || errLast != nil {
+				err = fmt.Errorf("%q is not a range", lines.Text())
+			}
+			ranges = append(ranges, networkRange{First: first, Last: last})
+		}
+		if err == nil {
+			next.sanctioned, err = mergeNetworkRanges(ranges)
 		}
 	}
 	if err == nil {

@@ -9,8 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A country or AS list is a few megabytes of gzip text.
-const networkListFetchTimeout = 30 * time.Second
+// A country or AS list is a few megabytes of gzip text, and the sources are
+// one short row a list.
+const (
+	networkListFetchTimeout        = 30 * time.Second
+	networkListSourcesFetchTimeout = 10 * time.Second
+)
 
 // NetworkListSources names the version of each list that Control has loaded,
 // by kind.
@@ -18,7 +22,7 @@ func (s *Service) NetworkListSources(ctx context.Context) (map[string]string, er
 	if s == nil || s.db == nil {
 		return nil, ErrGatewayUnavailable
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, sanctionedNetworksFetchTimeout)
+	queryCtx, cancel := context.WithTimeout(ctx, networkListSourcesFetchTimeout)
 	defer cancel()
 	rows, err := s.db.pool.Query(queryCtx, s.networkListSourcesQuery)
 	if err != nil {

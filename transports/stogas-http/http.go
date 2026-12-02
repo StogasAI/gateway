@@ -1184,7 +1184,6 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// The last loaded lists keep refusing clients while requests drain.
-	s.sanctionedNetworks.close()
 	s.networkLists.close()
 	var idle <-chan struct{}
 	if s.requests != nil {

@@ -58,7 +58,10 @@ func (s *storedLists) store(kind, source string, data []byte) {
 
 func testLists(t *testing.T) *storedLists {
 	return &storedLists{
-		sources: map[string]string{"countries": "dbip-country-lite-2026-11", "asns": "dbip-asn-lite-2026-11", "tor": "sha256-1", "vpn": "x4bnet-1", "hosting": "x4bnet-1"},
+		sources: map[string]string{
+			"countries": "dbip-country-lite-2026-11", "asns": "dbip-asn-lite-2026-11", "tor": "sha256-1", "vpn": "x4bnet-1",
+			"hosting": "x4bnet-1", "sanctioned": "dbip-city-lite-2026-11 CU,IR",
+		},
 		data: map[string][]byte{
 			// DB-IP's files start at the first address, leave gaps and end with IPv6.
 			"countries": gzipLines(t,
@@ -70,6 +73,9 @@ func testLists(t *testing.T) *storedLists {
 			"tor":     gzipLines(t, "198.51.100.7", "2001:db8::7"),
 			"vpn":     gzipLines(t, "64496"),
 			"hosting": gzipLines(t, "64497", "64498"),
+			// Control keeps a place's ranges from an earlier month after the
+			// ranges of the current one, so they come in any order.
+			"sanctioned": gzipLines(t, "203.0.113.0,203.0.113.15,CU", "2001:db8::,2001:db8::ffff,IR", "198.51.100.200,198.51.100.210,IR"),
 		},
 	}
 }
@@ -103,7 +109,7 @@ func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
 		}
 	}
 	status := n.diagnostics()
-	if len(status.Sources) != 5 || status.CheckedAt.IsZero() {
+	if len(status.Sources) != 6 || status.CheckedAt.IsZero() {
 		t.Fatalf("status %+v", status)
 	}
 	// Without its lists the gateway knows nothing about an address.
@@ -118,8 +124,9 @@ func TestNetworkListsRefuseMalformedLists(t *testing.T) {
 		"countries": {"198.51.100.0,198.51.100.255,us"},
 		"asns":      {"198.51.100.0,198.51.100.255,AS64496"},
 		"tor":       {"198.51.100.7", "exit"},
-		"vpn":       {"0"},
-		"hosting":   {"AS64496"},
+		"vpn":        {"0"},
+		"hosting":    {"AS64496"},
+		"sanctioned": {"198.51.100.0,198.51.100.255", "203.0.113.0,203.0.113.255,CU"},
 	} {
 		if err := (&networkTables{}).read(kind, gzipLines(t, lines...)); err == nil {
 			t.Errorf("%s accepted %q", kind, lines)
@@ -146,6 +153,11 @@ func TestNetworkListsRefuseMalformedLists(t *testing.T) {
 // loaded stays missing, while the other lists load.
 func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		// Two hours hold at least one check at any point of the schedule.
+		checkAgain := func() {
+			time.Sleep(2 * networkListsCheckInterval)
+			synctest.Wait()
+		}
 		lists := testLists(t)
 		lists.store("tor", "sha256-bad", gzipLines(t, "exit"))
 		n, err := startNetworkLists(t.Context(), lists, nil)
@@ -164,8 +176,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 
 		lists.store("tor", "sha256-2", gzipLines(t, "198.51.100.7"))
 		lists.store("countries", "dbip-country-lite-2026-12", gzipLines(t, "198.51.100.0,198.51.100.255,CA"))
-		time.Sleep(networkListsRefreshInterval)
-		synctest.Wait()
+		checkAgain()
 		if got := n.client(address); got.Missing != 0 || !got.TorExit || got.Country != "CA" {
 			t.Fatalf("changed lists did not load: %+v", got)
 		}
@@ -179,8 +190,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		delete(lists.sources, "tor")
 		lists.mu.Unlock()
 		checked := n.diagnostics().CheckedAt
-		time.Sleep(networkListsRefreshInterval)
-		synctest.Wait()
+		checkAgain()
 		if got := n.client(address); got.Country != "CA" || !got.TorExit {
 			t.Fatalf("a failed reload replaced a list: %+v", got)
 		}
@@ -192,13 +202,72 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		lists.mu.Lock()
 		lists.err = errors.New("database down")
 		lists.mu.Unlock()
-		time.Sleep(networkListsRefreshInterval)
-		synctest.Wait()
+		checkAgain()
 		if got := n.client(address); got.Country != "CA" {
 			t.Fatalf("a failed check dropped the lists: %+v", got)
 		}
 		if _, err := startNetworkLists(t.Context(), lists, nil); err == nil {
 			t.Fatal("started without the database")
+		}
+	})
+}
+
+// A gateway checks once an hour, and soon again while a list is missing, such
+// as one that Control has not stored yet.
+func TestNetworkListsCheckHourlyAndRetryAMissingListSooner(t *testing.T) {
+	for failures := range 12 {
+		want := min(networkListsRetryInterval<<max(failures-1, 0), networkListsCheckInterval)
+		if failures == 0 {
+			want = networkListsCheckInterval
+		}
+		for range 100 {
+			if wait := nextNetworkListsCheck(failures); wait < want-want/10 || wait >= want+want/10 {
+				t.Fatalf("after %d failed checks: %s, want %s within a tenth", failures, wait, want)
+			}
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		lists := testLists(t)
+		lists.mu.Lock()
+		delete(lists.sources, "sanctioned")
+		lists.mu.Unlock()
+		n, err := startNetworkLists(t.Context(), lists, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer n.close()
+		address := netip.MustParseAddr("203.0.113.1")
+		if _, loaded := n.sanctioned(address); loaded || !n.diagnostics().CheckedAt.IsZero() {
+			t.Fatal("a list that Control has not stored counted as loaded")
+		}
+		lists.store("sanctioned", "dbip-city-lite-2026-12 CU", gzipLines(t, "203.0.113.0,203.0.113.15,CU"))
+		// The check that loads the list comes within the second before loadedAt.
+		started := time.Now()
+		for {
+			time.Sleep(time.Second)
+			synctest.Wait()
+			if _, loaded := n.sanctioned(address); loaded {
+				break
+			}
+		}
+		loadedAt := time.Now()
+		if retry := loadedAt.Sub(started); retry < networkListsRetryInterval*9/10 || retry > networkListsRetryInterval*11/10+time.Second {
+			t.Fatalf("the missing list loaded after %s", retry)
+		}
+		if listed, _ := n.sanctioned(address); !listed || n.diagnostics().CheckedAt.IsZero() {
+			t.Fatal("the stored list did not complete the check")
+		}
+
+		lists.store("tor", "sha256-2", gzipLines(t, "203.0.113.1"))
+		time.Sleep(networkListsCheckInterval*9/10 - 2*time.Second)
+		synctest.Wait()
+		if n.client(address).TorExit {
+			t.Fatal("a gateway with every list loaded checked again within the hour")
+		}
+		time.Sleep(networkListsCheckInterval/5 + 2*time.Second)
+		synctest.Wait()
+		if !n.client(address).TorExit {
+			t.Fatal("the hourly check did not load a changed list")
 		}
 	})
 }

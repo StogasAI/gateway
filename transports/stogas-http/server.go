@@ -76,7 +76,6 @@ type Server struct {
 	providerCalls         providerCalls
 	pairWaits             pairWaits
 	ipAdmission           *ipAdmission
-	sanctionedNetworks    *sanctionedNetworks
 	networkLists          *networkLists
 	idleConnections       idleConnections
 	waitingClients        waitingClients
@@ -136,17 +135,8 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		// The boot's key signs every request log row in minute batches.
 		runtime.Billing().SetLogSigner(secure.Proofs)
 	}
-	sanctioned, err := startSanctionedNetworks(ctx, runtime.Billing(), logger)
-	if err != nil {
-		runtime.Close()
-		if secure != nil {
-			secure.Close()
-		}
-		return nil, fmt.Errorf("%w: load sanctioned networks: %w", ErrGatewayRuntimeInitialization, err)
-	}
 	lists, err := startNetworkLists(ctx, runtime.Billing(), logger)
 	if err != nil {
-		sanctioned.close()
 		runtime.Close()
 		if secure != nil {
 			secure.Close()
@@ -155,16 +145,15 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 	}
 
 	s := &Server{
-		config:             config,
-		logger:             logger,
-		requests:           newRequestDrain(),
-		memory:             memory,
-		startedAt:          time.Now().UTC(),
-		runtime:            runtime,
-		secure:             secure,
-		sanctionedNetworks: sanctioned,
-		networkLists:       lists,
-		share:              newCPUShare(),
+		config:       config,
+		logger:       logger,
+		requests:     newRequestDrain(),
+		memory:       memory,
+		startedAt:    time.Now().UTC(),
+		runtime:      runtime,
+		secure:       secure,
+		networkLists: lists,
+		share:        newCPUShare(),
 	}
 	s.exports = exporter.New(context.Background(), exporter.Options{Local: config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork, NewLease: s.exportLease})
 	if secure != nil {
@@ -174,7 +163,7 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 	}
 	memory.reclaim = s.reclaimIdleMemory
 	if err := s.routes(); err != nil {
-		sanctioned.close()
+		lists.close()
 		s.exports.Close()
 		if secure != nil {
 			secure.Close()
