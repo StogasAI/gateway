@@ -288,13 +288,21 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 					t.Fatalf("PrepareProviderRequest returned error: %v", err)
 				}
 				var body []byte
+				var limit *int
 				if request.ChatRequest != nil {
 					body = preparedProviderBody(t, ctx, request.ChatRequest)
+					limit = request.ChatRequest.Params.MaxCompletionTokens
 				} else {
 					body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-					if limit := request.ResponsesRequest.Params.MaxOutputTokens; tc.anthropicLimit && (limit == nil || *limit != 128000) {
-						t.Fatalf("Anthropic max_output_tokens = %#v, want pinned limit 128000", limit)
+					limit = request.ResponsesRequest.Params.MaxOutputTokens
+				}
+				// Only Anthropic's interface requires an output limit, so only it gets the deployment's.
+				if tc.anthropicLimit != (limit != nil) || limit != nil && *limit != 128000 {
+					sent := "no output limit"
+					if limit != nil {
+						sent = fmt.Sprint("an output limit of ", *limit)
 					}
+					t.Fatalf("sent %s, want the deployment's 128000 only on Anthropic's interface", sent)
 				}
 				var wire struct {
 					User             string            `json:"user"`
