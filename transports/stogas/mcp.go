@@ -15,10 +15,15 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// Remote MCP tools run on OpenAI's side. OpenAI lists a server's tools, asks the client to
+// Remote MCP tools run on the provider's side. OpenAI lists a server's tools, asks the client to
 // approve a call or makes the call itself, and reports each step as an output item that names
 // the server by its label. A call needs the client's approval unless require_approval says
 // never for its tool, and an approved call runs in the next request, which carries the approval.
+//
+// Anthropic's MCP connector runs each call that Claude makes without asking, and puts the call
+// and its result in Claude's message, which core reads as an mcp_call. Beside a call of a client
+// tool, Claude defers the MCP call: it runs in the next request, which sends the call back, and
+// its result opens the next reply (capture anthropic/mcp-connector).
 //
 // The gateway checks every MCP item against the declared servers, holds a typical result for
 // each listing and call, counts each call as a hosted tool call, and keeps the server's
@@ -41,16 +46,26 @@ type mcpServer struct {
 }
 
 // responsesMCPSupported reports whether the deployment takes remote MCP tools: OpenAI's own
-// Responses API, which documents approvals and zero data retention for them.
+// Responses API, which documents approvals and zero data retention for them, and Claude where the
+// catalog offers Anthropic's MCP connector on the deployment's route.
 func responsesMCPSupported(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.Route == catalog.RouteResponses &&
-		state.Resolution.Provider == schemas.OpenAI
+	if state == nil || state.Resolution == nil {
+		return false
+	}
+	if stateUsesClaudeWire(state) {
+		_, offered := state.Resolution.Deployment.HostedTools[catalog.HostedToolMCP]
+		return offered
+	}
+	return state.Resolution.Route == catalog.RouteResponses && state.Resolution.Provider == schemas.OpenAI
 }
 
 // validateResponsesMCPTool reads one MCP tool. The typed decode of the request has already
 // checked the type of each field that it keeps, and it drops keys that it does not know, so
 // this refuses those keys rather than forward a tool that differs from the one that was sent.
-func validateResponsesMCPTool(tool map[string]json.RawMessage, path string) (mcpServer, error) {
+func validateResponsesMCPTool(state *State, tool map[string]json.RawMessage, path string) (mcpServer, error) {
+	if stateUsesClaudeWire(state) {
+		return validateClaudeMCPTool(state, tool, path)
+	}
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, mcpToolKeys...); err != nil {
 		return mcpServer{}, err
 	}
@@ -85,6 +100,42 @@ func validateResponsesMCPTool(tool map[string]json.RawMessage, path string) (mcp
 		return mcpServer{}, err
 	}
 	return mcpServer{label: label, unattended: unattended}, nil
+}
+
+// claudeMCPToolKeys are the keys of a remote MCP tool that Anthropic's MCP connector runs: it takes
+// a server's URL, name and authorization token, and which of the server's tools are on.
+var claudeMCPToolKeys = []string{"type", "server_label", "server_url", "authorization", "allowed_tools", "require_approval", "cache_control"}
+
+// validateClaudeMCPTool reads a remote MCP tool for Claude. Claude runs each call without asking
+// the client, which require_approval must say, and core writes allowed_tools as the toolset's tools
+// that are on, so only a list of names says what Claude may call. A Messages request keeps its
+// toolset's own settings (default_config and tool_configs), whose deferred loading it refuses.
+func validateClaudeMCPTool(state *State, tool map[string]json.RawMessage, path string) (mcpServer, error) {
+	keys := claudeMCPToolKeys
+	if messagesRequest(state) {
+		keys = append(slices.Clone(keys), "default_config", "tool_configs")
+	}
+	if err := rejectUnsupportedResponsesToolKeys(tool, path, keys...); err != nil {
+		return mcpServer{}, err
+	}
+	label, ok := rawStringValue(tool["server_label"])
+	if !ok || !validMCPServerLabel(label) {
+		return mcpServer{}, invalidRequest(path + ".server_label must name the server in 1 to 256 bytes without spaces at either end")
+	}
+	if slices.Contains(catalog.MCPServerNames(tool), "") {
+		return mcpServer{}, invalidRequest(path + " must name its server by a server_url with a plain host and path: " +
+			"no backslash, dot segment, empty segment or encoded slash")
+	}
+	if setting, _ := rawStringValue(tool["require_approval"]); setting != "never" {
+		return mcpServer{}, invalidRequest(path + ".require_approval must be never, because Claude runs each call without asking")
+	}
+	if raw := tool["allowed_tools"]; rawJSONValueSet(raw) {
+		var names []string
+		if sonic.Unmarshal(raw, &names) != nil {
+			return mcpServer{}, invalidRequest(path + ".allowed_tools must list the names of the tools that Claude may call")
+		}
+	}
+	return mcpServer{label: label, unattended: true}, validateResponsesToolCacheControl(tool["cache_control"], path+".cache_control")
 }
 
 func validMCPServerLabel(label string) bool {
@@ -145,18 +196,16 @@ func mcpRunsWithoutApproval(raw json.RawMessage, path string) (bool, error) {
 	return catalog.MCPRunsWithoutApproval(raw), nil
 }
 
-// enabledMCPServers returns the declared MCP tools that tool_choice leaves callable.
+// enabledMCPServers returns the declared MCP tools that tool_choice leaves callable, of a request
+// whose checks passed.
 func enabledMCPServers(rawBody map[string]json.RawMessage, rawTools []map[string]json.RawMessage) []mcpServer {
 	var servers []mcpServer
 	allowed := mcpLabelsAllowedByToolChoice(rawBody)
-	for index, tool := range rawTools {
+	for _, tool := range rawTools {
 		if catalog.CanonicalResponsesToolType(rawString(tool["type"])) != schemas.ResponsesToolTypeMCP {
 			continue
 		}
-		server, err := validateResponsesMCPTool(tool, "tools["+strconv.Itoa(index)+"]")
-		if err != nil {
-			continue
-		}
+		server := mcpServer{label: rawString(tool["server_label"]), unattended: catalog.MCPRunsWithoutApproval(tool["require_approval"])}
 		if allowed == nil || allowed[server.label] {
 			servers = append(servers, server)
 		}
@@ -200,9 +249,9 @@ func mcpLabelsAllowedByToolChoice(rawBody map[string]json.RawMessage) map[string
 type mcpApprovedCall struct {
 	// index is the approval's position in the input.
 	index int
-	// server is the label of the approval request that the approval answers, or "" when the
-	// input holds no such request.
-	server string
+	// server and name are the server's label and the tool of the approval request that the
+	// approval answers, or "" when the input holds no such request.
+	server, name string
 }
 
 // mcpApprovedCalls returns the approvals in an input that let a call run, once per approval
@@ -215,7 +264,7 @@ func mcpApprovedCalls(rawInput json.RawMessage) []mcpApprovedCall {
 		return nil
 	}
 	objects := make([]map[string]json.RawMessage, len(items))
-	servers, ran := map[string]string{}, map[string]bool{}
+	requests, ran := map[string]map[string]json.RawMessage{}, map[string]bool{}
 	for index, raw := range items {
 		item, err := rawjson.Object(raw)
 		if err != nil {
@@ -224,7 +273,7 @@ func mcpApprovedCalls(rawInput json.RawMessage) []mcpApprovedCall {
 		objects[index] = item
 		switch rawString(item["type"]) {
 		case string(schemas.ResponsesMessageTypeMCPApprovalRequest):
-			servers[rawString(item["id"])] = rawString(item["server_label"])
+			requests[rawString(item["id"])] = item
 		case string(schemas.ResponsesMessageTypeMCPCall):
 			if id := rawString(item["approval_request_id"]); id != "" {
 				ran[id] = true
@@ -242,27 +291,23 @@ func mcpApprovedCalls(rawInput json.RawMessage) []mcpApprovedCall {
 			continue
 		}
 		ran[id] = true
-		approved = append(approved, mcpApprovedCall{index: index, server: servers[id]})
+		request := requests[id]
+		approved = append(approved, mcpApprovedCall{index: index, server: rawString(request["server_label"]), name: rawString(request["name"])})
 	}
 	return approved
 }
 
 // validateResponsesMCPApprovals checks that each approved call that a request lets run answers
-// an approval request in the same input, from a server that the request declares. OpenAI needs
-// both to run the call, and the hold covers only such calls. A request that continues what the
-// provider holds (held) can approve a request that only the provider has, whose server OpenAI
-// finds among the declared ones.
+// an approval request in the same input, of a tool that a server that the request declares lets
+// the model call, which is what the request's policies read. OpenAI needs both to run the call,
+// and the hold covers only such calls. A request that continues what the provider holds (held) can
+// approve a request that only the provider has, whose server OpenAI finds among the declared ones.
 func validateResponsesMCPApprovals(rawInput json.RawMessage, rawTools []map[string]json.RawMessage, held bool) error {
 	approved := mcpApprovedCalls(rawInput)
 	if len(approved) == 0 {
 		return nil
 	}
-	declared := map[string]bool{}
-	for _, tool := range rawTools {
-		if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
-			declared[rawString(tool["server_label"])] = true
-		}
-	}
+	declared := declaredMCPTools(rawTools)
 	for _, call := range approved {
 		path := "input[" + strconv.Itoa(call.index) + "]"
 		if call.server == "" {
@@ -271,9 +316,54 @@ func validateResponsesMCPApprovals(rawInput json.RawMessage, rawTools []map[stri
 			}
 			return invalidRequest(path + " must answer an mcp_approval_request in the same input")
 		}
-		if !declared[call.server] {
-			return invalidRequest(path + " approves a call to an MCP server that tools does not declare")
+		if err := checkMCPCallDeclared(declared, call.server, call.name, path+" approves"); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// declaredMCPTools returns a request's MCP tools by their server's label.
+func declaredMCPTools(rawTools []map[string]json.RawMessage) map[string]map[string]json.RawMessage {
+	declared := map[string]map[string]json.RawMessage{}
+	for _, tool := range rawTools {
+		if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
+			declared[rawString(tool["server_label"])] = tool
+		}
+	}
+	return declared
+}
+
+// checkMCPCallDeclared refuses a call that the input makes run, unless a declared MCP tool names
+// its server and lets the model call its tool: one that allowed_tools names when it lists names,
+// and for Claude one that the toolset's settings leave on. The request's policies read the declared
+// tools, and the provider runs the call that the input names.
+func checkMCPCallDeclared(declared map[string]map[string]json.RawMessage, server, name, path string) error {
+	tool, ok := declared[server]
+	if !ok {
+		return invalidRequest(path + " a call to an MCP server that tools does not declare")
+	}
+	allowed := tool["allowed_tools"]
+	if filter, ok := rawObject(allowed); ok {
+		allowed = filter["tool_names"]
+	}
+	var names []string
+	if sonic.Unmarshal(allowed, &names) == nil && names != nil && !slices.Contains(names, name) {
+		return invalidRequest(path + " a call to a tool that allowed_tools leaves out")
+	}
+	type config struct {
+		Enabled *bool `json:"enabled"`
+	}
+	var defaults config
+	var configs map[string]*config
+	_ = sonic.Unmarshal(tool["default_config"], &defaults)
+	_ = sonic.Unmarshal(tool["tool_configs"], &configs)
+	enabled := defaults.Enabled == nil || *defaults.Enabled
+	if own := configs[name]; own != nil && own.Enabled != nil {
+		enabled = *own.Enabled
+	}
+	if !enabled {
+		return invalidRequest(path + " a call to a tool that the MCP server's tool turns off")
 	}
 	return nil
 }
@@ -336,8 +426,12 @@ func mcpListedServers(rawInput json.RawMessage) map[string]bool {
 }
 
 // validateResponsesMCPInput checks an MCP item that a stateless request replays: an earlier
-// listing, call or approval request, or the client's answer to an approval request.
-func validateResponsesMCPInput(item map[string]json.RawMessage, path string, itemType string) error {
+// listing, call or approval request, or the client's answer to an approval request. Claude lists
+// no tools and asks for no approval, so its input holds calls alone.
+func validateResponsesMCPInput(item map[string]json.RawMessage, path string, itemType string, claude bool) error {
+	if claude && itemType != "mcp_call" {
+		return invalidRequest(itemType + " input items are not supported for Claude, which lists an MCP server's tools and runs its calls without asking")
+	}
 	switch itemType {
 	case "mcp_list_tools":
 		if err := rejectUnsupportedInputKeys(item, path, "type", "id", "server_label", "tools", "error"); err != nil {
@@ -357,6 +451,9 @@ func validateResponsesMCPInput(item map[string]json.RawMessage, path string, ite
 		}
 		return optionalInputStrings(item, path, "error")
 	case "mcp_call":
+		if claude {
+			return validateClaudeMCPCallInput(item, path)
+		}
 		if err := rejectUnsupportedInputKeys(item, path, "type", "id", "server_label", "name", "arguments", "output", "error", "status", "approval_request_id"); err != nil {
 			return err
 		}
@@ -400,13 +497,34 @@ func validateResponsesMCPInput(item map[string]json.RawMessage, path string, ite
 }
 
 // validateProviderResponsesMCPItem checks an MCP output item from a server that the request
-// declared. A call or an approval request also needs tool_choice to allow the server, unless the
-// call answers an approval. OpenAI lists a declared server's tools whatever tool_choice says
-// (capture openai/mcp-listing).
+// declared. A call or an approval request also needs a tool that the server's tool lets the model
+// call, and tool_choice to allow the server, unless the call answers an approval. OpenAI lists a declared server's tools whatever tool_choice says
+// (capture openai/mcp-listing). Claude writes calls alone, and the result of a call that it
+// deferred from the previous reply, which the request's input holds (claudeDeferredMCPCalls),
+// names only the call: it ran before Claude wrote this reply, whatever tool_choice says.
 func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessage, observed *providerResponsesItem) error {
 	tool := item.ResponsesToolMessage
-	if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil || tool == nil ||
-		tool.ServerLabel == nil || state == nil || !state.providerTools().mcpDeclared[*tool.ServerLabel] {
+	if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil || tool == nil || state == nil {
+		return ErrProviderResponseMalformed
+	}
+	claude := responsesUsesAnthropicWire(state)
+	if claude && (*item.Type != schemas.ResponsesMessageTypeMCPCall || !validClaudeMCPResult(item)) {
+		return ErrProviderResponseMalformed
+	}
+	if claude && tool.Name == nil {
+		if _, deferred := state.mcpDeferredCalls[*item.ID]; !deferred || tool.ServerLabel != nil || tool.Arguments != nil ||
+			item.Status == nil || *item.Status == "in_progress" || !validProviderMCPCallFields(tool) {
+			return ErrProviderResponseMalformed
+		}
+		observed.callID = observed.id
+		return nil
+	}
+	if tool.ServerLabel == nil || !state.providerTools().mcpDeclared[*tool.ServerLabel] {
+		return ErrProviderResponseMalformed
+	}
+	// A call or an approval request names a tool that the request lets the model call, which is
+	// what the request's policies read.
+	if tool.Name != nil && checkMCPCallDeclared(declaredMCPTools(state.Resolution.RawTools()), *tool.ServerLabel, *tool.Name, "") != nil {
 		return ErrProviderResponseMalformed
 	}
 	approved := *item.Type == schemas.ResponsesMessageTypeMCPCall && tool.ResponsesMCPApprovalResponse != nil &&
@@ -414,13 +532,7 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 	if *item.Type != schemas.ResponsesMessageTypeMCPListTools && !approved && !state.providerTools().mcp[*tool.ServerLabel] {
 		return ErrProviderResponseMalformed
 	}
-	if tool.CallID != nil || tool.Namespace != nil || tool.Execution != nil || tool.Async != nil || tool.Action != nil ||
-		tool.Caller != nil || tool.ToolsetName != nil || tool.ItemCaller != nil || tool.CreatedBy != nil ||
-		tool.ResponsesFileSearchToolCall != nil || tool.ResponsesComputerToolCall != nil ||
-		tool.ResponsesComputerToolCallOutput != nil || tool.ResponsesCodeInterpreterToolCall != nil ||
-		tool.ResponsesCustomToolCall != nil || tool.ResponsesImageGenerationCall != nil ||
-		tool.ResponsesShellCall != nil || tool.ResponsesApplyPatchCall != nil || tool.ResponsesAdvisorCall != nil ||
-		tool.ResponsesToolSearchCall != nil || tool.ResponsesWebFetchCall != nil || tool.ResponsesCodeExecutionCall != nil {
+	if !validProviderMCPCallFields(tool) {
 		return ErrProviderResponseMalformed
 	}
 	switch *item.Type {
@@ -446,7 +558,7 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 		return recordProviderResponsesMCPApprovalRequest(state, observed.id)
 	case schemas.ResponsesMessageTypeMCPCall:
 		if tool.ResponsesMCPListTools != nil || !validMCPCallNameAndArguments(tool) ||
-			tool.Output != nil && (tool.Output.ResponsesToolCallOutputStr == nil ||
+			tool.Output != nil && !claude && (tool.Output.ResponsesToolCallOutputStr == nil ||
 				tool.Output.ResponsesFunctionToolCallOutputBlocks != nil || tool.Output.ResponsesComputerToolCallOutput != nil ||
 				tool.Output.ResponsesShellCallOutput != nil ||
 				!validProviderText(*tool.Output.ResponsesToolCallOutputStr, maxProviderResponseBodySize, true)) ||
@@ -458,6 +570,58 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 	default:
 		return ErrProviderResponseMalformed
 	}
+}
+
+// validProviderMCPCallFields reports an MCP item that sets none of the fields of other tools' items.
+func validProviderMCPCallFields(tool *schemas.ResponsesToolMessage) bool {
+	return tool.CallID == nil && tool.Namespace == nil && tool.Execution == nil && tool.Async == nil && tool.Action == nil &&
+		tool.Caller == nil && tool.ToolsetName == nil && tool.ItemCaller == nil && tool.CreatedBy == nil &&
+		tool.ResponsesFileSearchToolCall == nil && tool.ResponsesComputerToolCall == nil &&
+		tool.ResponsesComputerToolCallOutput == nil && tool.ResponsesCodeInterpreterToolCall == nil &&
+		tool.ResponsesCustomToolCall == nil && tool.ResponsesImageGenerationCall == nil &&
+		tool.ResponsesShellCall == nil && tool.ResponsesApplyPatchCall == nil && tool.ResponsesAdvisorCall == nil &&
+		tool.ResponsesToolSearchCall == nil && tool.ResponsesWebFetchCall == nil && tool.ResponsesCodeExecutionCall == nil
+}
+
+// validClaudeMCPResult checks a call of Anthropic's MCP connector as core reads it: in progress
+// without a result, completed with text, or failed with the result's content in an
+// mcp_tool_execution_error.
+func validClaudeMCPResult(item *schemas.ResponsesMessage) bool {
+	tool := item.ResponsesToolMessage
+	if item.Status == nil || tool.ResponsesMCPApprovalResponse != nil || tool.ResponsesMCPListTools != nil {
+		return false
+	}
+	switch output := tool.Output; *item.Status {
+	case "in_progress":
+		return output == nil && tool.Error == nil
+	case "completed":
+		if output == nil || tool.Error != nil || output.ResponsesComputerToolCallOutput != nil || output.ResponsesShellCallOutput != nil {
+			return false
+		}
+		if output.ResponsesToolCallOutputStr != nil {
+			return output.ResponsesFunctionToolCallOutputBlocks == nil &&
+				validProviderText(*output.ResponsesToolCallOutputStr, maxProviderResponseBodySize, true)
+		}
+		for _, part := range output.ResponsesFunctionToolCallOutputBlocks {
+			if part.Type != schemas.ResponsesOutputMessageContentTypeText || part.Text == nil || part.CacheControl != nil ||
+				!validProviderText(*part.Text, maxProviderResponseBodySize, true) {
+				return false
+			}
+		}
+		return output.ResponsesFunctionToolCallOutputBlocks != nil
+	case "failed":
+		return output == nil && tool.Error != nil && tool.Error.ResponsesToolMessageErrorStruct != nil &&
+			tool.Error.ResponsesToolMessageErrorStruct.Type == "mcp_tool_execution_error" && validProviderToolError(tool.Error)
+	}
+	return false
+}
+
+// claudeDeferredMCPCall reports an mcp_call that Claude deferred beside a call of a client tool: it
+// ends its reply in progress, and runs in the next request, which sends it back.
+func claudeDeferredMCPCall(state *State, item *schemas.ResponsesMessage) bool {
+	return responsesUsesAnthropicWire(state) && item != nil && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall &&
+		item.Status != nil && *item.Status == "in_progress" && item.ResponsesToolMessage != nil &&
+		item.ResponsesToolMessage.Name != nil && item.ResponsesToolMessage.Output == nil && item.ResponsesToolMessage.Error == nil
 }
 
 func validMCPCallNameAndArguments(tool *schemas.ResponsesToolMessage) bool {
@@ -595,6 +759,136 @@ func validateProviderResponsesCompletedMCPItem(streamItem providerResponsesItem,
 		return ErrProviderResponseMalformed
 	}
 	return nil
+}
+
+// claudeMCPOutputBlock and claudeMCPErrorShape are the result of a call of Anthropic's MCP
+// connector as core reads it: text, as a string or a list of text parts, and a failed call's
+// error, which keeps the result's content blocks as Anthropic wrote them.
+var (
+	claudeMCPOutputBlock = inputShape{"type": inputText, "text": inputText}
+	claudeMCPErrorShape  = inputShape{"type": inputText, "content": inputObjects(claudeMCPOutputBlock)}
+)
+
+// validateClaudeMCPCallInput checks an mcp_call that a Claude request replays, in each of the forms
+// in which core reads the blocks of Anthropic's MCP connector: a call with its result, a call that
+// Claude deferred beside a call of a client tool (in_progress, without a result), and the result
+// of a deferred call, which opens the next reply and names only the call's ID.
+func validateClaudeMCPCallInput(item map[string]json.RawMessage, path string) error {
+	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "server_label", "name", "arguments", "output", "error", "status"); err != nil {
+		return err
+	}
+	if err := requiredInputStrings(item, path, "id"); err != nil {
+		return err
+	}
+	_, output := item["output"]
+	_, failure := item["error"]
+	status, _ := rawStringValue(item["status"])
+	switch _, named := item["name"]; {
+	case output && failure:
+		return invalidRequest(path + " must hold either output or error")
+	case named:
+		if err := requiredInputStrings(item, path, "server_label", "name"); err != nil {
+			return err
+		}
+		if _, err := requiredInputString(item, "arguments", path, true); err != nil {
+			return err
+		}
+	case !output && !failure:
+		return invalidRequest(path + " must name the tool that it calls, or hold the result of a call before it")
+	default:
+		if err := rejectUnsupportedInputKeys(item, path, "type", "id", "output", "error", "status"); err != nil {
+			return err
+		}
+	}
+	if raw := item["status"]; rawJSONValueSet(raw) && !(status == "in_progress" && !output && !failure ||
+		status == "completed" && output || status == "failed" && failure) {
+		return invalidRequest(path + ".status must be in_progress for a call without a result, completed for one with output, or failed for one with error")
+	}
+	if raw := item["output"]; output {
+		if _, ok := rawStringValue(raw); !ok {
+			parts, err := rawjson.Array(raw)
+			if err != nil {
+				return invalidRequest(path + ".output must be a string or a list of text parts")
+			}
+			for index, rawPart := range parts {
+				partPath := path + ".output[" + strconv.Itoa(index) + "]"
+				part, ok := rawObject(rawPart)
+				kind := rawString(part["type"])
+				if !ok || kind != "output_text" && kind != "input_text" {
+					return invalidRequest(partPath + " must be a text part")
+				}
+				if err := checkInputShape(part, partPath, claudeMCPOutputBlock); err != nil {
+					return err
+				}
+				if _, err := requiredInputString(part, "text", partPath, true); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if failure {
+		object, ok := rawObject(item["error"])
+		if !ok || rawString(object["type"]) != "mcp_tool_execution_error" {
+			return invalidRequest(path + ".error must be an mcp_tool_execution_error")
+		}
+		if err := checkInputShape(object, path+".error", claudeMCPErrorShape); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// claudeDeferredMCPCalls returns the MCP calls that Claude runs in a request before it writes its
+// reply: each call that it deferred beside a call of a client tool, and whose result the input
+// does not hold, by ID. Each must be a call of a tool that the request declares, as for an approved
+// call on OpenAI. A result must answer a call before it in the input.
+func claudeDeferredMCPCalls(rawInput json.RawMessage, rawTools []map[string]json.RawMessage) (map[string]string, error) {
+	items, err := rawjson.Array(rawInput)
+	if err != nil {
+		return nil, nil
+	}
+	type deferredCall struct {
+		index            int
+		id, server, name string
+		answered         bool
+	}
+	var pending []deferredCall
+	ids := map[string]int{}
+	for index, raw := range items {
+		item, err := rawjson.Object(raw)
+		if err != nil || rawString(item["type"]) != string(schemas.ResponsesMessageTypeMCPCall) {
+			continue
+		}
+		path := "input[" + strconv.Itoa(index) + "]"
+		id := rawString(item["id"])
+		named := rawJSONValueSet(item["name"])
+		switch result := rawJSONValueSet(item["output"]) || rawJSONValueSet(item["error"]); {
+		case named && !result:
+			if _, repeated := ids[id]; repeated {
+				return nil, invalidRequest(path + ".id repeats the ID of an MCP call before it")
+			}
+			ids[id] = len(pending)
+			pending = append(pending, deferredCall{index: index, id: id, server: rawString(item["server_label"]), name: rawString(item["name"])})
+		case !named:
+			at, ok := ids[id]
+			if !ok || pending[at].answered {
+				return nil, invalidRequest(path + " holds the result of an MCP call that the input does not hold before it")
+			}
+			pending[at].answered = true
+		}
+	}
+	declared := declaredMCPTools(rawTools)
+	calls := map[string]string{}
+	for _, call := range pending {
+		if call.answered {
+			continue
+		}
+		if err := checkMCPCallDeclared(declared, call.server, call.name, "input["+strconv.Itoa(call.index)+"] runs"); err != nil {
+			return nil, err
+		}
+		calls[call.id] = call.server
+	}
+	return calls, nil
 }
 
 // redactResponsesToolCredentials writes the reply's copy of each tool, which the gateway builds

@@ -64,13 +64,16 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 	// Only a reply that the provider cut holds an unfinished call, or no call that the request required.
 	cut := response.Status != nil && *response.Status == schemas.ResponsesResponseStatusIncomplete
 	seenIDs := make(map[string]struct{}, len(response.Output))
+	deferredMCPCall := false
 	for index := range response.Output {
 		item := &response.Output[index]
 		observed, err := validateProviderResponsesItem(state, item)
 		if err != nil {
 			return err
 		}
-		if terminal && (validateProviderResponsesTerminalItem(item, false) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
+		if terminal && claudeDeferredMCPCall(state, item) {
+			deferredMCPCall = true
+		} else if terminal && (validateProviderResponsesTerminalItem(item, false) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
 			return ErrProviderResponseMalformed
 		}
 		if _, duplicate := seenIDs[observed.id]; duplicate {
@@ -99,6 +102,10 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 		if providerResponsesToolCallRequired(state) && state.responsesDeclaredCalls == 0 {
 			return ErrProviderResponseMalformed
 		}
+	}
+	// Claude defers an MCP call only beside a call of a client tool, which ends its reply.
+	if deferredMCPCall && state.responsesClientCalls == 0 {
+		return ErrProviderResponseMalformed
 	}
 	return sanitizeProviderResponsesEcho(state, response)
 }
@@ -607,9 +614,11 @@ func validateProviderResponsesOutputItemEvent(state *State, response *schemas.Bi
 		state.observeResponsesToolCall(item, time.Now())
 		return nil
 	}
-	if !exists || prior.done || response.Item.Status != nil && *response.Item.Status == "in_progress" ||
+	// A call that Claude deferred ends its reply in progress.
+	deferred := claudeDeferredMCPCall(state, response.Item)
+	if !exists || prior.done || response.Item.Status != nil && *response.Item.Status == "in_progress" && !deferred ||
 		!sameProviderResponsesItem(prior, item) ||
-		validateProviderResponsesTerminalItem(response.Item, responsesUsesAnthropicWire(state)) != nil ||
+		!deferred && validateProviderResponsesTerminalItem(response.Item, responsesUsesAnthropicWire(state)) != nil ||
 		validateProviderResponsesCompletedStreamItem(prior, response.Item) != nil {
 		return ErrProviderResponseMalformed
 	}

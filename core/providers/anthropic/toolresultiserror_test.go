@@ -91,7 +91,6 @@ func TestAnthropicToolResultBuildersPreserveStructuredErrors(t *testing.T) {
 	}{
 		{name: "function", build: convertBifrostFunctionCallOutputToAnthropicToolResultBlock},
 		{name: "computer", build: convertBifrostComputerCallOutputToAnthropicToolResultBlock},
-		{name: "mcp", build: convertBifrostMCPCallOutputToAnthropicToolResultBlock},
 	}
 
 	for _, builder := range builders {

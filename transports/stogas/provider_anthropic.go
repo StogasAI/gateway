@@ -43,6 +43,9 @@ type anthropicAdapterContext struct {
 	RawBody               map[string]json.RawMessage
 	RawTools              []map[string]json.RawMessage
 	ActualWebSearchCalls  int
+	// MCPDeferredCalls counts the MCP calls that Claude deferred from the previous reply and runs
+	// before its first pass (claudeDeferredMCPCalls).
+	MCPDeferredCalls int
 	// PromptCache is the lifetime of the cache entries that the gateway's marks ask for, or "".
 	PromptCache string
 }
@@ -503,6 +506,10 @@ func validateAnthropicResponsesHostedToolCaps(state *State, raw map[string]json.
 	if state == nil || state.Resolution == nil {
 		return nil
 	}
+	// Anthropic's MCP connector takes no cap on its calls, which max_tool_calls would set.
+	if rawJSONValueSet(raw["max_tool_calls"]) && responsesToolTypeExists(tools, schemas.ResponsesToolTypeMCP) {
+		return invalidRequest("max_tool_calls is not supported beside remote MCP tools on Claude, which takes no cap on their calls")
+	}
 	if !responsesToolTypeExists(tools, schemas.ResponsesToolTypeWebSearch) && !responsesToolTypeExists(tools, schemas.ResponsesToolTypeWebFetch) {
 		return nil
 	}
@@ -680,7 +687,7 @@ func anthropicRefusal(response *schemas.BifrostResponse) (*schemas.ResponsesStop
 func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
 	rawType := rawString(tool["type"])
 	if rawType == "mcp" {
-		return invalidRequest("Remote MCP tools are supported only for OpenAI deployments")
+		return hostedToolOffered(state, tool)
 	}
 	if rawType == "custom" {
 		return invalidRequest("Custom tools are not supported for Anthropic-format deployments because free-form input formats are not preserved by the provider translation")
@@ -755,16 +762,23 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 		RawBody:               state.Resolution.RawBody(),
 		RawTools:              state.Resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
+		MCPDeferredCalls:      len(state.mcpDeferredCalls),
 		PromptCache:           gatewayPromptCache(state),
 	}
 }
 
 // A synchronous server-tool request runs at most ten sampling passes, and the
 // hold covers one after each hosted call that it covers. Attempts after
-// max_uses, which return errors, and longer loops settle above the hold.
+// max_uses, which return errors, and longer loops settle above the hold. Anthropic's
+// MCP connector takes no cap on its calls, so the hold covers every pass.
 func anthropicSamplingIterationLimit(req anthropicAdapterContext) int {
-	if req.Route == anthropicAdapterRouteResponses && req.ToolChoiceAllowsCalls &&
-		(usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "web_fetch")) {
+	if req.Route != anthropicAdapterRouteResponses || !req.ToolChoiceAllowsCalls {
+		return 1
+	}
+	switch {
+	case usesToolType(req.ToolTypes, "mcp"):
+		return 10
+	case usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "web_fetch"):
 		return 1 + min(9, anthropicHostedCallsHeld(req, anthropicResponsesHostedToolType))
 	}
 	return 1
@@ -806,11 +820,23 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // anthropicPassInputs returns the input that each sampling pass reads: the first
 // pass's input and the content of every hosted call before it, within the input
 // limit. Anthropic bills each pass's input, so later passes read earlier results
-// again. Text that the model writes between calls is short and settles.
+// again. Text that the model writes between calls is short and settles. Every pass
+// also reads the tool list of each remote MCP server that the request declares, and
+// the first pass the result of each MCP call that Claude deferred from the previous
+// reply. Neither has a known size, so each takes what a hosted call typically reads.
 func anthropicPassInputs(req anthropicAdapterContext) []int {
 	limit := req.Deployment.MaxInputTokens
 	first := min(limit, req.InputTokenLimit)
 	first += min(limit-first, anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes))
+	if req.Route == anthropicAdapterRouteResponses {
+		reads := req.MCPDeferredCalls
+		for _, tool := range req.RawTools {
+			if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
+				reads++
+			}
+		}
+		first += min(limit-first, reads*hostedCallContentTokens)
+	}
 	content := anthropicHostedContentHoldTokens(req)
 	passes := make([]int, anthropicSamplingIterationLimit(req))
 	for calls := range passes {
@@ -889,7 +915,7 @@ func anthropicHostedContentHoldTokens(req anthropicAdapterContext) int {
 		return 0
 	}
 	content := 0
-	if usesToolType(req.ToolTypes, "web_search") {
+	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "mcp") {
 		content = hostedCallContentTokens
 	}
 	if !usesToolType(req.ToolTypes, "web_fetch") {

@@ -1,0 +1,1029 @@
+{
+	"shows": "Anthropic's MCP connector puts each call and its result in the assistant message, as an mcp_tool_use and an mcp_tool_result with is_error and a list of text blocks, streams the result block whole at its start, takes the message back unchanged and refuses the result in a user message. Beside a call of a client tool, the MCP call runs once the client's result comes back, and its result opens the next assistant message.",
+	"recorded": "2026-12-02",
+	"exchanges": [
+		{
+			"name": "call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMAAYZ4j8CV8v9DN4k",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						},
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						},
+						{
+							"type": "text",
+							"text": "The first topic is \"1 Overview.\""
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1523,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 79,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "call streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011ChcFMGzZ8tuvqg1nkaiRQ",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 469,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01Jyti8PrWPLJMTPmZgJPwHX",
+							"name": "read_wiki_structure",
+							"input": {},
+							"server_name": "wiki"
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"repoN"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ame\": \""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "openai/"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "tiktoke"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "n\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01Jyti8PrWPLJMTPmZgJPwHX",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "The first topic is"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " \"1 Overview.\""
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1523,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 79,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "reply sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "The first topic is \"1 Overview.\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMPbBTqZRqDKmaaQNZ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1084,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "result in a user message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								},
+								{
+									"type": "text",
+									"text": "The first topic is \"1 Overview.\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Thanks. Reply with OK."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1: `mcp_tool_use` with id `mcptoolu_017Jq2PJ78Zc8xjqGe6Yxqmr` was found without a corresponding `mcp_tool_result` block"
+					},
+					"request_id": "req_011ChcFMT6HNuf9ySjPNfQ3v"
+				}
+			}
+		},
+		{
+			"name": "call beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and read the wiki structure of openai/tiktoken with the tool, both at once. Then tell me both results."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMTgkGTiEraNdwS9h6",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_019QwswxndFcTPoxvsADQ16v",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01Wbr9M8ttA5MSLuAjb9i2dT",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 550,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 112,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "deferred call run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and read the wiki structure of openai/tiktoken with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_019QwswxndFcTPoxvsADQ16v",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01Wbr9M8ttA5MSLuAjb9i2dT",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_019QwswxndFcTPoxvsADQ16v",
+									"content": "18 C"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMYnaNCGDpebJUyhpe",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01Wbr9M8ttA5MSLuAjb9i2dT",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						},
+						{
+							"type": "text",
+							"text": "Both calls returned results.\n\n**Paris weather:** The temperature in Paris is 18 °C.\n\n**openai/tiktoken wiki structure:** The wiki has 10 top-level sections, with subsections under several of them:\n\n1. Overview\n2. Architecture (Core BPE Implementation, Python-Rust Bridge (PyO3 Bindings), Python Encoding Wrapper, Encoding Registry and Model Mapping, Plugin System and Encoding Definitions)\n3. API Reference (Core Encoding API, Model and Registry Functions, Working with Special Tokens, Data Loading and Format Conversion)\n4. Build System and Distribution (Python Package Configuration, Rust Crate Configuration, Cross-Platform CI/CD, Python-Rust Integration Details)\n5. Data Loading and Caching (Caching Strategy and Configuration, Multi-Protocol File Loading, Format Conversion and Compatibility)\n6. Educational Tools\n7. Testing Strategy (Test Infrastructure and Helpers, Core Functionality Tests, Serialization and Persistence, Offset Calculation and Unicode Handling)\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1246,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 419,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "deferred result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and read the wiki structure of openai/tiktoken with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_019QwswxndFcTPoxvsADQ16v",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01Wbr9M8ttA5MSLuAjb9i2dT",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_019QwswxndFcTPoxvsADQ16v",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01Wbr9M8ttA5MSLuAjb9i2dT",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Both calls returned results.\n\n**Paris weather:** The temperature in Paris is 18 °C.\n\n**openai/tiktoken wiki structure:** The wiki has 10 top-level sections, with subsections under several of them:\n\n1. Overview\n2. Architecture (Core BPE Implementation, Python-Rust Bridge (PyO3 Bindings), Python Encoding Wrapper, Encoding Registry and Model Mapping, Plugin System and Encoding Definitions)\n3. API Reference (Core Encoding API, Model and Registry Functions, Working with Special Tokens, Data Loading and Format Conversion)\n4. Build System and Distribution (Python Package Configuration, Rust Crate Configuration, Cross-Platform CI/CD, Python-Rust Integration Details)\n5. Data Loading and Caching (Caching Strategy and Configuration, Multi-Protocol File Loading, Format Conversion and Compatibility)\n6. Educational Tools\n7. Testing Strategy (Test Infrastructure and Helpers, Core Functionality Tests, Serialization and Persistence, Offset Calculation and Unicode Handling)\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMk4VLv1aezEviAJ8k",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1681,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "server refuses the credential",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki",
+							"authorization_token": "authorization-value-of-the-contract"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChcFMozNcEo3XfRCAcJkV",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_012aar5H9tR7g6zEdMxZ7PR4",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						},
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_012aar5H9tR7g6zEdMxZ7PR4",
+							"is_error": true,
+							"content": [
+								{
+									"type": "text",
+									"text": "Authentication is not allowed on the public DeepWiki endpoint (mcp.deepwiki.com). This endpoint is for public repositories only. Please use the Devin MCP endpoint (mcp.devin.ai) for private repositories."
+								}
+							]
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS9AcKEAgUGAI4AUIIdGhpbmtpbmcSDFtPv//YtQA4ytv0ZRoMDjBLwTFqw4a3IAEyIjCaYjOVQKBJFSPPIAbjtnvXmyQfTWFo0ezRs8d3nCs0S2ckq1/f7Hmz6uJsviP7T6AqkQefkNf/1owEb73uSK7bxpbAzMQNweK9+ev0aszrdwFvu6YF8IKVLAxMWgklAMjcWN0WKlmaZz81dYf4WOsOJAYwpJgfB/C6WliYbI8zqhR/WLBt66x0XkiOQHDjkcOFMIczImnsLTLzAkwOu6WWMienYiBpNQj5O6m7kt754jBRrR+hoTLtMhZHlF44pYvs4HPqGAC8+xq6yf3k5x2MCqRUs86tisdKOVpXjOMYUCufTYvTBJ8SXYZP15ncy+0oCdQdSt+bClxLFHRQGEK3kvD6Eop++qdrWsypDQGopWNTadFn8H4iGij838eC9+NPwtxNX2o2FXB94eHVcb8dT0+psRimqcBMZsUGX2gGLXCO1XCo3RiIlJYWMWMZFRn5REYu5bvj2+o/Ykwr/e1qB3fU9/hRtOF0pVGgbI7qZ2vij2uL8S1OHRUb6TW2lZGsBMIkEtFIXxQ5ay+l4nvOChOXOqrC6uxPh5cLyTixt1SDDsgu2cf6ECoG2wPuWLh2RR+XG7TV16ICHz0mM+kQ0BM7dIFexiFpHBnXygKsDfrTa03unKM6rIr3PnZZpHvenOLmfE0iHtem9k0DSDmR2a3zmn0kxvG55iGjIIyzWZRTAVj08Ej82MQtFvEWOHfVCQpsTsdgZeiTpYzagom57oDmol7i1lb5yd7SMgBWihaa49dGgYk6CkNhrfNYpaxPu8zS2v/Buruq5mIjwCrHMCwTvLP5+oJobUulRQgzAp3hZxK/ha0keeK9ec5uQlnv7wWVnPMaE7751684+kno6mLvLcOQuD+mcYgwYmMaiWEZ8FRR44jMMMHv4eLopJ9SOTmcMOCvYY1w7FGYyctBqCO80EsdwpZ637q3jhDNDQ8+1WmFf4Qh9Y9/HWEFKot/iYOUp4oSbqV3b+3nkf2EOVsCTi5EtkXi+g4AxRJqXlaOqUDuEhkr30ACtRCwqKfz/AEDG3vQoUrXpo30RL57I7Mucp1qsVpzwkJwL14Q7wO1xFTplm7S2SO7eYhqZgq77aY9jhlbJguJjZnhHCbeGiFS+QXlGOagNK+6qfzUEmhhOSVNcRCvO8/y+LDQ0xWpfRB2WTWS671FUpNW1vkS7OEAp4OV382PWTN7cdSxSgqg1xyw5NcgXHaxXzvjfK6SVQeDxeWZuk9VnStcFLASiUYX5/NegVAMPhi7P+6OAjDO6RPmxjhYoJ8uSb4HRQEC30OyGAE="
+						},
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01AArL2ho7Ykt9puh17sxAfC",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						},
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01AArL2ho7Ykt9puh17sxAfC",
+							"is_error": true,
+							"content": [
+								{
+									"type": "text",
+									"text": "Authentication is not allowed on the public DeepWiki endpoint (mcp.deepwiki.com). This endpoint is for public repositories only. Please use the Devin MCP endpoint (mcp.devin.ai) for private repositories."
+								}
+							]
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS4gUKEAgUGAI4AUIIdGhpbmtpbmcSDCH8pQK1IhahOXy40xoMFagF3vSBNWFTgG4MIjBH736lZbyj5K+FKDkahm5jKqmy2R6RpIAudaR+2MjwgJ90IhIIFGZXYBnfSClD0gwq/wQOqTdwk8WGW7Fk/WwGQ79TOpCvgc/bon3L5UICcnkcODrCHaAUvTbmw1AbjGYNVhlWibaq/zQcOdUzK9pIZSUDQT8CW3JWqq82oXNseFSuIdZR6Wtv0q2FP/16XupwKs3+i/WEYXOifLTAtQ6knfkqwDGRnFdsSdzijM3/pfdeN9R7THdW5iN21D9FO+s4VQNqnSMx2BjBmC1qjbR25Xpp4ySY7qt0Uo1FRTfbJhJ5J9xDb2adiS0whqU3V2SYbu9a+Qz7a4yohF9iaCyhqGhKHaFJjXW4RqMeGJh9eVPn8sjC72pSrq7E3U83TQHqdj/LpgXIfP67Pb7yB0Mmh+pJ80dwFHTtbuwkgqxlM/30BxUqiVDwat6EGhBowO/6KJG+RP9onwMoQtpMzxiXSdH3pvVsIV2SdRRRmLa2LWK3I76ZIZ95KbADLRuK1ek5Qn1kZV3FGvjB1eNzc+lvvjy7qp625E6yXsWS+85YeV5OHWHhan7VpiYjI/OQh4vBuNuHhFQBL7avRn9a8+Td+FqCvRLMb9xwtW/we44weeP58m//rNJ2i9w9Pn79U8Ji2j1VRtXqHUnyfsp5oPps7S8yuKCc21sHQFIthHCshete2Op/KhrsUMitEEXkrgc8oEBgLZHKiXbIpzYCa21gwUbpIWJsSf8BCcA5QyRJjW+jsn+KpZ60QEk+FO9HMgHEKX/DhMBiIOfhgeTWLL9pz2ZFXxAr3/xfc/SQfa12AfzJQog2hKLgv4dmlctEYYZsbxwPgEauTcOaf9i1n2Pc2g7+bUbI3SPI4JJWYgdpUw/rjs1IBDPy8wEXDRSVNIScSgpx7Brsr/opBO+McZ0dc8AYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "I couldn't read the wiki structure for openai/tiktoken, so I can't name its first topic. I tried twice and both attempts failed with the same error: \"Authentication is not allowed on the public DeepWiki endpoint (mcp.deepwiki.com).\" The error says to use the Devin MCP endpoint (mcp.devin.ai) instead, but I only have access to this wiki tool and can't switch endpoints. Since tiktoken is a public repository, the error may be a configuration problem on the tool's side. If you can check that, or give me another way to reach the wiki, I can try again."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2010,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 493,
+						"output_tokens_details": {
+							"thinking_tokens": 168
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

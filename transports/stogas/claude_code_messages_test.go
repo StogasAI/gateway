@@ -122,6 +122,14 @@ func TestClaudeCodeRequestsReachEveryClaudeHosting(t *testing.T) {
 // returns the body that the hosting gets, with a note of the anthropic-beta values that it gets.
 func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string) {
 	t.Helper()
+	hosting, notes, _, _ := claudeMessagesProviderCall(t, record, deploymentID)
+	return hosting, notes
+}
+
+// claudeMessagesProviderCall is claudeCodeHostingBody with the context of the provider call and the
+// request's state, which check the reply.
+func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string, *schemas.BifrostContext, *State) {
+	t.Helper()
 	var notes []string
 	betas, err := catalog.MessagesBetas([]string{record.AnthropicBeta})
 	if err != nil {
@@ -173,7 +181,7 @@ func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID 
 	if err := decoder.Decode(&hosting); err != nil {
 		t.Fatal(err)
 	}
-	return hosting, notes
+	return hosting, notes, ctx, state
 }
 
 // jsonDifferences lists where got differs from want, each at its path: a key that got leaves out

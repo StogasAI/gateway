@@ -491,7 +491,7 @@ func (OpenAIAdapter) ValidateRawResponsesToolType(state *State, tool map[string]
 	}
 	if rawType == "mcp" {
 		if !responsesMCPSupported(state) {
-			return invalidRequest("Remote MCP tools are supported only for OpenAI deployments")
+			return invalidRequest("Remote MCP tools are not supported for this deployment")
 		}
 		return nil
 	}

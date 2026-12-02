@@ -128,6 +128,9 @@ type State struct {
 	// responsesHostedShellCalls holds the call IDs of the reply's hosted shell calls, whose
 	// output OpenAI writes.
 	responsesHostedShellCalls map[string]bool
+	// mcpDeferredCalls holds the server of each MCP call that Claude deferred from the previous
+	// reply and runs in this request, by call ID (claudeDeferredMCPCalls).
+	mcpDeferredCalls map[string]string
 
 	// chatFinishReason and chatRefusal describe the validated Chat choice, and
 	// chatOutput keeps streamed content for the structured output check up to

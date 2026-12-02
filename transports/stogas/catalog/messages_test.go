@@ -47,6 +47,8 @@ func messagesFields(t *testing.T, body string) map[string]json.RawMessage {
 // so that Claude Code can tell which capability to leave out.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	const message = `"messages":[{"role":"user","content":"hi"}]`
+	const mcpServer = `{"type":"url","url":"https://mcp.example.com","name":"wiki"}`
+	const mcpToolset = `{"type":"mcp_toolset","mcp_server_name":"wiki"}`
 	for _, test := range []struct {
 		name, body, want string
 	}{
@@ -67,8 +69,33 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			"messages.0.content.0.signature: Field required"},
 		{"Priority Tier", `{"model":"m","max_tokens":1,` + message + `,"service_tier":"priority"}`,
 			"service_tier: Input should be 'auto' or 'standard_only'"},
-		{"MCP connectors", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"url","url":"https://example.com","name":"x"}]}`,
-			"Anthropic MCP connectors are not supported"},
+		{"an MCP server without its toolset", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `]}`,
+			"mcp_servers.0: No mcp_toolset in tools uses this server"},
+		{"a toolset without its server", `{"model":"m","max_tokens":1,` + message + `,"tools":[` + mcpToolset + `]}`,
+			"tools.0.mcp_server_name: No server in mcp_servers has this name"},
+		{"two servers of one name", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `,` + mcpServer + `],"tools":[` + mcpToolset + `]}`,
+			"mcp_servers.1.name: Another MCP server has this name"},
+		{"two toolsets of one server", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[` + mcpToolset + `,` + mcpToolset + `]}`,
+			"tools.1.mcp_server_name: Another mcp_toolset uses this server"},
+		{"a server without a URL", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"url","name":"wiki"}],"tools":[` + mcpToolset + `]}`,
+			"mcp_servers.0.url: Field required"},
+		{"a server of another type", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"stdio","url":"https://mcp.example.com","name":"wiki"}],"tools":[` + mcpToolset + `]}`,
+			"mcp_servers.0: Input tag 'stdio' found using 'type' does not match any of the expected tags: "},
+		{"a toolset setting of its own", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"ask":{"enabled":true,"priority":1}}}]}`,
+			"tools.0.configs.ask.priority: Extra inputs are not permitted"},
+		// A tool search that loads an MCP server's tools is unreviewed.
+		{"deferred loading of every tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"defer_loading":true}}]}`,
+			"tools.0.default_config.defer_loading: Deferred loading of MCP tools is not supported"},
+		{"deferred loading of one tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"ask":{"defer_loading":true}}}]}`,
+			"tools.0.configs.ask.defer_loading: Deferred loading of MCP tools is not supported"},
+		// Claude writes an MCP call and its result in its own message, and Anthropic refuses them in
+		// the client's (capture anthropic/mcp-connector).
+		{"an MCP result from the client",
+			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"text","text":"x"}]}]}]}`,
+			"messages.0.content.0: Input tag 'mcp_tool_result' found using 'type' does not match any of the expected tags: "},
+		{"an MCP result with an image",
+			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`,
+			"messages.0.content.0.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
 	} {
 		_, _, err := messagesToResponses([]byte(test.body), messagesFields(t, test.body))
 		var refusal APIError
@@ -153,6 +180,50 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 		reasoning := schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), MaxTokens: schemas.Ptr(31999)}
 		if err := normalizeMessagesReasoning(&reasoning, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
 			t.Errorf("%s: %+v, err = %v, want %+v", test.name, reasoning, err, test.want)
+		}
+	}
+}
+
+// An mcp_toolset and its server become one remote MCP tool of the Responses form, which Claude runs
+// without asking. A toolset that turns off the tools that it does not name lists the ones that it
+// turns on in allowed_tools, which policies read, and keeps its own settings, from which core
+// writes it back as sent.
+func TestMessagesMCPToolsetsBecomeRemoteMCPTools(t *testing.T) {
+	for _, test := range []struct{ name, toolset, want string }{
+		{"every tool", `{"type":"mcp_toolset","mcp_server_name":"wiki"}`,
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","authorization":"server-token","require_approval":"never"}`},
+		{"the tools that it turns on",
+			`{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"enabled":false},"configs":{"search":{"enabled":true},"delete":{"enabled":false},"ask":{"enabled":true}},"cache_control":{"type":"ephemeral"}}`,
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","authorization":"server-token","require_approval":"never","allowed_tools":["ask","search"],` +
+				`"default_config":{"enabled":false},"tool_configs":{"search":{"enabled":true},"delete":{"enabled":false},"ask":{"enabled":true}},"cache_control":{"type":"ephemeral"}}`},
+		{"every tool but one", `{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"delete":{"enabled":false}}}`,
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","authorization":"server-token","require_approval":"never","tool_configs":{"delete":{"enabled":false}}}`},
+		{"no tool", `{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"enabled":false}}`,
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","authorization":"server-token","require_approval":"never","allowed_tools":[],"default_config":{"enabled":false}}`},
+	} {
+		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],` +
+			`"mcp_servers":[{"type":"url","url":"https://mcp.example.com/mcp","name":"wiki","authorization_token":"server-token"}],` +
+			`"tools":[{"name":"lookup","input_schema":{"type":"object"}},` + test.toolset + `]}`
+		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		if _, ok := responses["mcp_servers"]; ok {
+			t.Fatalf("%s: the Responses form keeps mcp_servers", test.name)
+		}
+		var tools []json.RawMessage
+		if err := json.Unmarshal(responses["tools"], &tools); err != nil || len(tools) != 2 {
+			t.Fatalf("%s: tools = %s", test.name, responses["tools"])
+		}
+		var got, want any
+		if err := json.Unmarshal(tools[1], &got); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(test.want), &want); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: tool = %s\nwant %s", test.name, tools[1], test.want)
 		}
 	}
 }

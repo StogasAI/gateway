@@ -54,3 +54,4 @@ routes:
         retentionDays: null
         zeroDataRetention: false
         sharedWith: [unknown]
+    - tool: mcp

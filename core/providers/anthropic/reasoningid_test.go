@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -418,6 +419,14 @@ func blockLabels(blocks []AnthropicContentBlock) []string {
 			out = append(out, "text:"+*b.Text)
 		case AnthropicContentBlockTypeToolUse:
 			out = append(out, "tool:"+*b.ID)
+		default:
+			label := string(b.Type)
+			for _, id := range []*string{b.ID, b.ToolUseID} {
+				if id != nil {
+					label += ":" + *id
+				}
+			}
+			out = append(out, label)
 		}
 	}
 	return out
@@ -567,6 +576,36 @@ func TestClaudeAssistantTurnKeepsOrderThroughAnthropicFormatEgress(t *testing.T)
 						t.Errorf("%s | model=%s provider=%s stream=%v:\n got  %v\n want %v", shape.name, model, prov, stream, got, want)
 					}
 				}
+			}
+		}
+	}
+}
+
+// Claude thinks between the calls of its server tools as between calls of client tools, and binds
+// each thinking block to everything before it, so a replayed turn keeps the thinking between two
+// server tool calls in its place.
+func TestClaudeThinkingBetweenServerToolCallsKeepsItsPlace(t *testing.T) {
+	for name, call := range map[string]string{
+		"web search": `{"type":"server_tool_use","id":"srvtoolu_%[1]d","name":"web_search","input":{"query":"q"}},` +
+			`{"type":"web_search_tool_result","tool_use_id":"srvtoolu_%[1]d","content":[{"type":"web_search_result","url":"https://example.com/%[1]d","title":"t","encrypted_content":"e"}]}`,
+		"web fetch": `{"type":"server_tool_use","id":"srvtoolu_%[1]d","name":"web_fetch","input":{"url":"https://example.com/%[1]d"}},` +
+			`{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_%[1]d","content":{"type":"web_fetch_result","url":"https://example.com/%[1]d","content":{"type":"document","source":{"type":"text","media_type":"text/plain","data":"d"}}}}`,
+		"code execution": `{"type":"server_tool_use","id":"srvtoolu_%[1]d","name":"bash_code_execution","input":{"command":"ls"}},` +
+			`{"type":"bash_code_execution_tool_result","tool_use_id":"srvtoolu_%[1]d","content":{"type":"bash_code_execution_result","stdout":"","stderr":"","return_code":0,"content":[]}}`,
+		"tool search": `{"type":"server_tool_use","id":"srvtoolu_%[1]d","name":"tool_search_tool_regex","input":{"query":"weather"}},` +
+			`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_%[1]d","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"get_weather"}]}}`,
+		"mcp": `{"type":"mcp_tool_use","id":"mcptoolu_%[1]d","name":"read","server_name":"wiki","input":{}},` +
+			`{"type":"mcp_tool_result","tool_use_id":"mcptoolu_%[1]d","is_error":false,"content":[{"type":"text","text":"ok"}]}`,
+	} {
+		var blocks []AnthropicContentBlock
+		turn := "[" + fmt.Sprintf(call, 0) + `,{"type":"thinking","thinking":"t","signature":"sig-1"},` + fmt.Sprintf(call, 1) + `,{"type":"text","text":"done"}]`
+		if err := json.Unmarshal([]byte(turn), &blocks); err != nil {
+			t.Fatal(err)
+		}
+		want := blockLabels(blocks)
+		for _, stream := range []bool{false, true} {
+			if got := assistantTurnAfterEgress(t, "claude-opus-5-5", stream, schemas.Anthropic, blocks); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, stream=%v:\n got  %v\n want %v", name, stream, got, want)
 			}
 		}
 	}

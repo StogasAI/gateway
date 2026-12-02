@@ -58,6 +58,10 @@ type messagesContent struct {
 	text, single bool
 }
 
+// messagesMap is an object whose keys the client names, such as the tools of an MCP server, each
+// holding the same shape.
+type messagesMap struct{ value any }
+
 var (
 	messagesCacheControl = messagesObject{"type": messagesString, "ttl": messagesString}
 	messagesText         = messagesObject{"type": messagesString, "text": messagesString, "cache_control": messagesCacheControl}
@@ -76,7 +80,10 @@ var (
 		}}}
 	messagesSystemContent = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type",
 		shapes: map[string]messagesObject{"text": messagesText}}}
-	messagesBlocks = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
+	// Claude names who made each tool call, which the client sends back with its message. The route
+	// takes no tool that code execution calls, so Claude makes every call itself.
+	messagesCaller      = messagesUnion{tag: "type", shapes: map[string]messagesObject{"direct": {"type": messagesString}}}
+	messagesBlockShapes = map[string]messagesObject{
 		"text": {"type": messagesString, "text": messagesString, "cache_control": messagesCacheControl,
 			"citations": messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
 				"web_search_result_location": {"type": messagesString, "url": messagesString, "title": messagesString,
@@ -87,7 +94,7 @@ var (
 		"thinking":          {"type": messagesString, "thinking": messagesString, "signature": messagesString},
 		"redacted_thinking": {"type": messagesString, "data": messagesString},
 		"tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "input": messagesAny,
-			"cache_control": messagesCacheControl},
+			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"tool_result": {"type": messagesString, "tool_use_id": messagesString, "is_error": messagesBool,
 			"cache_control": messagesCacheControl,
 			"content": messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
@@ -97,21 +104,37 @@ var (
 				"tool_reference": {"type": messagesString, "tool_name": messagesString},
 			}}}},
 		"server_tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "input": messagesAny,
-			"cache_control": messagesCacheControl},
+			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"web_search_tool_result": {"type": messagesString, "tool_use_id": messagesString, "cache_control": messagesCacheControl,
+			"caller": messagesCaller,
 			"content": messagesContent{single: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
 				"web_search_result": {"type": messagesString, "url": messagesString, "title": messagesString,
 					"encrypted_content": messagesString, "page_age": messagesString},
 				"web_search_tool_result_error": {"type": messagesString, "error_code": messagesString},
 			}}}},
 		"web_fetch_tool_result": {"type": messagesString, "tool_use_id": messagesString, "cache_control": messagesCacheControl,
+			"caller": messagesCaller,
 			"content": messagesUnion{tag: "type", shapes: map[string]messagesObject{
 				"web_fetch_result": {"type": messagesString, "url": messagesString, "retrieved_at": messagesString,
 					"content": messagesDocument},
 				"web_fetch_tool_result_error": {"type": messagesString, "error_code": messagesString},
 			}}},
-	}}}
-	messagesTools = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: map[string]messagesObject{
+	}
+	messagesBlocks = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: messagesBlockShapes}}
+	// Claude writes the calls of its MCP connector and their results in its own messages, and
+	// Anthropic refuses them in a user message (capture anthropic/mcp-connector). A result holds
+	// text alone.
+	messagesAssistantBlocks = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type",
+		shapes: joinMessagesShapes(messagesBlockShapes, map[string]messagesObject{
+			"mcp_tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "server_name": messagesString,
+				"input": messagesAny},
+			"mcp_tool_result": {"type": messagesString, "tool_use_id": messagesString, "is_error": messagesBool,
+				"content": messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
+					"text": {"type": messagesString, "text": messagesString},
+				}}}},
+		})}}
+	messagesMCPToolConfig = messagesObject{"enabled": messagesBool, "defer_loading": messagesBool}
+	messagesTools         = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: map[string]messagesObject{
 		"custom": {"type": messagesString, "name": messagesString, "description": messagesString, "input_schema": messagesAny,
 			"cache_control": messagesCacheControl, "defer_loading": messagesBool, "strict": messagesBool,
 			"eager_input_streaming": messagesBool},
@@ -124,6 +147,8 @@ var (
 			"cache_control": messagesCacheControl},
 		AnthropicBashToolType:       {"type": messagesString, "name": messagesString, "cache_control": messagesCacheControl},
 		AnthropicTextEditorToolType: {"type": messagesString, "name": messagesString, "max_characters": messagesInteger, "cache_control": messagesCacheControl},
+		"mcp_toolset": {"type": messagesString, "mcp_server_name": messagesString, "cache_control": messagesCacheControl,
+			"default_config": messagesMCPToolConfig, "configs": messagesMap{messagesMCPToolConfig}},
 	}}}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries,
 	// those that the Responses checks refuse with their own message (container, fallbacks and
@@ -132,7 +157,7 @@ var (
 		"model": messagesString,
 		"messages": messagesList{messagesUnion{tag: "role", shapes: map[string]messagesObject{
 			"user":      {"role": messagesString, "content": messagesBlocks},
-			"assistant": {"role": messagesString, "content": messagesBlocks},
+			"assistant": {"role": messagesString, "content": messagesAssistantBlocks},
 			"system": {"role": messagesString, "content": messagesSystemContent,
 				"output_config": messagesObject{"effort": messagesString}},
 		}}},
@@ -156,11 +181,13 @@ var (
 		"container":          messagesAny,
 		"fallbacks":          messagesAny,
 		"inference_geo":      messagesAny,
-		"mcp_servers":        messagesAny,
-		"policy":             messagesAny,
-		"encryption_keys":    messagesAny,
-		"provider":           messagesAny,
-		"session_id":         messagesAny,
+		"mcp_servers": messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
+			"url": {"type": messagesString, "url": messagesString, "name": messagesString, "authorization_token": messagesString},
+		}}},
+		"policy":          messagesAny,
+		"encryption_keys": messagesAny,
+		"provider":        messagesAny,
+		"session_id":      messagesAny,
 	}
 )
 
@@ -200,6 +227,7 @@ var messagesBetas = map[string]bool{
 	"thinking-display-updates-2026-08-18":       false,
 	"mid-conversation-output-config-2026-07-01": false,
 	"mid-conversation-tool-changes-2026-07-01":  false,
+	"mcp-client-2025-11-20":                     false,
 	// Thinking between tool calls on Claude older than 4.6, and the count of thinking tokens in
 	// usage. Neither changes a price.
 	"interleaved-thinking-2025-05-14": true,
@@ -228,6 +256,15 @@ func MessagesBetas(headers []string) ([]string, error) {
 		}
 	}
 	return carried, nil
+}
+
+// joinMessagesShapes returns the shapes of each map in one map.
+func joinMessagesShapes(shapes ...map[string]messagesObject) map[string]messagesObject {
+	joined := map[string]messagesObject{}
+	for _, each := range shapes {
+		maps.Copy(joined, each)
+	}
+	return joined
 }
 
 func messagesError(path, message string) error {
@@ -274,6 +311,19 @@ func checkMessagesValue(raw json.RawMessage, path string, shape any) error {
 			return messagesError(path, "Input should be a valid dictionary")
 		}
 		return checkMessagesObject(object, path, shape)
+	case messagesMap:
+		object, err := rawjson.Object(raw)
+		if err != nil {
+			return messagesError(path, "Input should be a valid dictionary")
+		}
+		for _, key := range slices.Sorted(maps.Keys(object)) {
+			if raw := object[key]; !rawJSONNull(raw) {
+				if err := checkMessagesValue(raw, messagesPath(path, key), shape.value); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	case messagesList:
 		items, err := rawjson.Array(raw)
 		if err != nil {
@@ -377,9 +427,6 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			return nil, nil, messagesError(name, "Field required")
 		}
 	}
-	if rawJSONValueSet(fields["mcp_servers"]) {
-		return nil, nil, messagesError("", "Anthropic MCP connectors are not supported")
-	}
 	// Both run standard: Stogas serves no Priority Tier capacity.
 	switch tier := fields["service_tier"]; {
 	case rawJSONValueSet(tier) && rawStringValue(tier) != "auto" && rawStringValue(tier) != "standard_only":
@@ -392,6 +439,10 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	var request anthropicprovider.AnthropicMessageRequest
 	if err := sonic.Unmarshal(body, &request); err != nil {
 		return nil, nil, ErrInvalidJSON
+	}
+	servers, err := messagesMCPServers(&request)
+	if err != nil {
+		return nil, nil, err
 	}
 	for m, message := range request.Messages {
 		for b, block := range message.Content.ContentBlocks {
@@ -463,11 +514,54 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 		return nil, nil, err
 	}
 	if raw := fields["tools"]; rawJSONValueSet(raw) {
-		if responses["tools"], err = messagesResponsesTools(raw); err != nil {
+		if responses["tools"], err = messagesResponsesTools(raw, servers); err != nil {
 			return nil, nil, err
 		}
 	}
 	return responses, ctx.GetUserValues(), nil
+}
+
+// messagesMCPServers checks the request's MCP servers against its mcp_toolset tools, as Anthropic
+// does, and returns the servers by name: each server has a URL and a name of its own, and exactly
+// one toolset names it. Core writes each server in the place of its toolset, so it would keep
+// neither a toolset without its server nor a server without a toolset.
+func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map[string]anthropicprovider.AnthropicMCPServerV2, error) {
+	servers := make(map[string]anthropicprovider.AnthropicMCPServerV2, len(request.MCPServers))
+	for index, server := range request.MCPServers {
+		path := "mcp_servers." + strconv.Itoa(index)
+		switch _, repeated := servers[server.Name]; {
+		case server.URL == "":
+			return nil, messagesError(path+".url", "Field required")
+		case server.Name == "":
+			return nil, messagesError(path+".name", "Field required")
+		case repeated:
+			return nil, messagesError(path+".name", "Another MCP server has this name")
+		}
+		servers[server.Name] = server
+	}
+	used := make(map[string]bool, len(servers))
+	for index, tool := range request.Tools {
+		if tool.MCPToolset == nil {
+			continue
+		}
+		path := "tools." + strconv.Itoa(index) + ".mcp_server_name"
+		switch name := tool.MCPToolset.MCPServerName; {
+		case name == "":
+			return nil, messagesError(path, "Field required")
+		case servers[name].Name == "":
+			return nil, messagesError(path, "No server in mcp_servers has this name")
+		case used[name]:
+			return nil, messagesError(path, "Another mcp_toolset uses this server")
+		default:
+			used[name] = true
+		}
+	}
+	for index, server := range request.MCPServers {
+		if !used[server.Name] {
+			return nil, messagesError("mcp_servers."+strconv.Itoa(index), "No mcp_toolset in tools uses this server")
+		}
+	}
+	return servers, nil
 }
 
 // messagesReasoningItems gives each thinking and redacted_thinking block its own reasoning item, the
@@ -504,8 +598,9 @@ func messagesReasoningItems(converted []schemas.ResponsesMessage) []schemas.Resp
 // messagesResponsesTools writes each tool as a Responses request names it for Claude: a client tool
 // as a function, and web search and web fetch with their domains in filters. Anthropic's bash and
 // text editor tools keep their own form. A client tool leaves out eager_input_streaming, which the
-// gateway sets on every client tool of a Claude request (streamToolInput).
-func messagesResponsesTools(raw json.RawMessage) (json.RawMessage, error) {
+// gateway sets on every client tool of a Claude request (streamToolInput). An mcp_toolset and its
+// server become one remote MCP tool (messagesMCPTool).
+func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicprovider.AnthropicMCPServerV2) (json.RawMessage, error) {
 	items, err := rawjson.Array(raw)
 	if err != nil {
 		return nil, err
@@ -543,8 +638,74 @@ func messagesResponsesTools(raw json.RawMessage) (json.RawMessage, error) {
 					return nil, err
 				}
 			}
+		case "mcp_toolset":
+			if out, err = messagesMCPTool(out, servers[rawStringValue(out["mcp_server_name"])], "tools."+strconv.Itoa(index)); err != nil {
+				return nil, err
+			}
 		}
 		tools[index] = out
 	}
 	return sonic.Marshal(tools)
+}
+
+// messagesMCPTool writes an mcp_toolset and its server as the remote MCP tool of a Responses request,
+// which Claude runs without asking the client (require_approval never). The toolset's own settings
+// keep their form, in default_config and tool_configs, from which core writes the toolset back as
+// the client sent it. A toolset that turns off the tools that it does not name lists the ones that
+// it turns on in allowed_tools, which policies read. Any other toolset can call every tool of the
+// server.
+func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovider.AnthropicMCPServerV2, path string) (map[string]json.RawMessage, error) {
+	tool := map[string]json.RawMessage{"type": json.RawMessage(`"mcp"`), "require_approval": json.RawMessage(`"never"`)}
+	fields := map[string]any{"server_label": server.Name, "server_url": server.URL}
+	if server.AuthorizationToken != nil {
+		fields["authorization"] = *server.AuthorizationToken
+	}
+	type config struct {
+		Enabled      *bool `json:"enabled"`
+		DeferLoading *bool `json:"defer_loading"`
+	}
+	var defaults config
+	var configs map[string]*config
+	if raw := toolset["default_config"]; len(raw) > 0 {
+		if err := sonic.Unmarshal(raw, &defaults); err != nil {
+			return nil, err
+		}
+	}
+	if raw := toolset["configs"]; len(raw) > 0 {
+		if err := sonic.Unmarshal(raw, &configs); err != nil {
+			return nil, err
+		}
+	}
+	// A tool search that loads an MCP server's tools is unreviewed, as on OpenAI.
+	deferred := map[string]*config{path + ".default_config": &defaults}
+	for name, config := range configs {
+		deferred[path+".configs."+name] = config
+	}
+	for _, at := range slices.Sorted(maps.Keys(deferred)) {
+		if config := deferred[at]; config != nil && config.DeferLoading != nil && *config.DeferLoading {
+			return nil, messagesError(at+".defer_loading", "Deferred loading of MCP tools is not supported")
+		}
+	}
+	if defaults.Enabled != nil && !*defaults.Enabled {
+		names := []string{}
+		for _, name := range slices.Sorted(maps.Keys(configs)) {
+			if config := configs[name]; config != nil && config.Enabled != nil && *config.Enabled {
+				names = append(names, name)
+			}
+		}
+		fields["allowed_tools"] = names
+	}
+	for name, value := range fields {
+		encoded, err := sonic.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		tool[name] = encoded
+	}
+	for from, to := range map[string]string{"default_config": "default_config", "configs": "tool_configs", "cache_control": "cache_control"} {
+		if value, ok := toolset[from]; ok {
+			tool[to] = value
+		}
+	}
+	return tool, nil
 }

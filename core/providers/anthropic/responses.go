@@ -1293,6 +1293,81 @@ func (state *AnthropicResponsesStreamState) closeDeferredWebSearch(sequenceNumbe
 	return done
 }
 
+// finishMCPCall ends the mcp_call that an mcp_tool_result answers, with the result that the
+// block's start carries whole, as OpenAI ends a call: mcp_call.completed or mcp_call.failed, then
+// output_item.done with the result. A call that Anthropic deferred from the previous message has
+// no item in this one, so its result opens one (newAnthropicMCPResultOnlyCall). The result
+// block's stop emits nothing.
+func (state *AnthropicResponsesStreamState) finishMCPCall(chunk *AnthropicStreamEvent, outputIndex int, sequenceNumber int) []*schemas.BifrostResponsesStreamResponse {
+	block := *chunk.ContentBlock
+	state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeMCPToolResult
+	var responses []*schemas.BifrostResponsesStreamResponse
+	item := state.OutputItems[outputIndex]
+	if state.MCPCallOutputIndices[outputIndex] && item != nil && item.ID != nil && *item.ID == *block.ToolUseID && item.ResponsesToolMessage != nil {
+		setAnthropicMCPResult(item, block, true)
+	} else {
+		late := newAnthropicMCPResultOnlyCall(block, true)
+		item = &late
+		state.ItemIDs[outputIndex] = *block.ToolUseID
+		responses = append(responses, &schemas.BifrostResponsesStreamResponse{
+			Type:           schemas.ResponsesStreamResponseTypeOutputItemAdded,
+			SequenceNumber: sequenceNumber,
+			OutputIndex:    schemas.Ptr(outputIndex),
+			ContentIndex:   chunk.Index,
+			Item:           cloneResponsesToolItem(item),
+		})
+	}
+	delete(state.MCPCallOutputIndices, outputIndex)
+	state.OutputItems[outputIndex] = item
+	ended := schemas.ResponsesStreamResponseTypeMCPCallCompleted
+	if item.Status != nil && *item.Status == "failed" {
+		ended = schemas.ResponsesStreamResponseTypeMCPCallFailed
+	}
+	responses = append(responses, &schemas.BifrostResponsesStreamResponse{
+		Type:           ended,
+		SequenceNumber: sequenceNumber + len(responses),
+		OutputIndex:    schemas.Ptr(outputIndex),
+		ItemID:         item.ID,
+	})
+	return append(responses, &schemas.BifrostResponsesStreamResponse{
+		Type:           schemas.ResponsesStreamResponseTypeOutputItemDone,
+		SequenceNumber: sequenceNumber + len(responses),
+		OutputIndex:    schemas.Ptr(outputIndex),
+		ContentIndex:   chunk.Index,
+		Item:           cloneResponsesToolItem(item),
+	})
+}
+
+// closeDeferredMCPCalls emits output_item.done for each mcp_call that is still open when the
+// message ends: Anthropic deferred it beside a client tool's call, and its result opens the next
+// assistant message. The item stays in_progress, and the client sends it back as it came.
+func (state *AnthropicResponsesStreamState) closeDeferredMCPCalls(sequenceNumber int) []*schemas.BifrostResponsesStreamResponse {
+	var done []*schemas.BifrostResponsesStreamResponse
+	for _, index := range slices.Sorted(maps.Keys(state.MCPCallOutputIndices)) {
+		delete(state.MCPCallOutputIndices, index)
+		if item := state.OutputItems[index]; item != nil {
+			done = append(done, &schemas.BifrostResponsesStreamResponse{
+				Type:           schemas.ResponsesStreamResponseTypeOutputItemDone,
+				SequenceNumber: sequenceNumber + len(done),
+				OutputIndex:    schemas.Ptr(index),
+				Item:           cloneResponsesToolItem(item),
+			})
+		}
+	}
+	return done
+}
+
+// cloneResponsesToolItem copies an item and its tool message, which the stream hands to its
+// consumer while the state keeps the original for response.completed.
+func cloneResponsesToolItem(item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
+	cloned := *item
+	if item.ResponsesToolMessage != nil {
+		tool := *item.ResponsesToolMessage
+		cloned.ResponsesToolMessage = &tool
+	}
+	return &cloned
+}
+
 // storeWebSearchOutputItem keeps a closed web_search_call for the response.completed output
 // built at message_stop, as the advisor and web_fetch paths do for their items. The item is
 // cloned because the emitted one is handed to the consumer.
@@ -1527,7 +1602,8 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				AnthropicContentBlockTypeToolSearchToolResult,
 				AnthropicContentBlockTypeCodeExecutionToolResult,
 				AnthropicContentBlockTypeBashCodeExecutionToolResult,
-				AnthropicContentBlockTypeTextEditorCodeExecutionToolResult:
+				AnthropicContentBlockTypeTextEditorCodeExecutionToolResult,
+				AnthropicContentBlockTypeMCPToolResult:
 				if chunk.ContentBlock.ToolUseID != nil {
 					for index, id := range state.ItemIDs {
 						if id == *chunk.ContentBlock.ToolUseID {
@@ -1539,6 +1615,10 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 			}
 
 			outputIndex := state.getOrCreateOutputIndex(chunk.Index)
+
+			if chunk.ContentBlock.Type == AnthropicContentBlockTypeMCPToolResult && chunk.ContentBlock.ToolUseID != nil {
+				return state.finishMCPCall(chunk, outputIndex, sequenceNumber), nil, false
+			}
 
 			if chunk.ContentBlock.Type == AnthropicContentBlockTypeToolUse &&
 				chunk.ContentBlock.Name != nil &&
@@ -2174,8 +2254,9 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					state.ItemIDs[outputIndex] = itemID
 				}
 				item := &schemas.ResponsesMessage{
-					ID:   chunk.ContentBlock.ID,
-					Type: schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
+					ID:     chunk.ContentBlock.ID,
+					Type:   schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
+					Status: schemas.Ptr("in_progress"),
 					ResponsesToolMessage: &schemas.ResponsesToolMessage{
 						Name:      chunk.ContentBlock.Name,
 						Arguments: schemas.Ptr(""), // Arguments will be filled by deltas
@@ -2190,6 +2271,9 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				// Initialize argument buffer for this MCP call and mark as MCP
 				state.ToolArgumentBuffers[outputIndex] = ""
 				state.MCPCallOutputIndices[outputIndex] = true
+				// Keep the call for its arguments and its result (finishMCPCall), and for
+				// response.completed.
+				state.OutputItems[outputIndex] = cloneResponsesToolItem(item)
 
 				// Mark MCP tool use blocks to prevent synthetic content_part.added events
 				if chunk.Index != nil {
@@ -3003,6 +3087,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 						blockType == AnthropicContentBlockTypeAdvisorToolResult ||
 						blockType == AnthropicContentBlockTypeToolSearchToolResult ||
 						blockType == AnthropicContentBlockTypeServerToolUse ||
+						blockType == AnthropicContentBlockTypeMCPToolResult ||
 						blockType == AnthropicContentBlockTypeCodeExecutionToolResult ||
 						blockType == AnthropicContentBlockTypeBashCodeExecutionToolResult ||
 						blockType == AnthropicContentBlockTypeTextEditorCodeExecutionToolResult {
@@ -3300,15 +3385,19 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				storedItem.Status = schemas.Ptr("completed")
 				delete(state.ToolArgumentBuffers, outputIndex)
 			} else if hasArgs {
-				// Update the stored output item with the final arguments
+				mcpCall := state.MCPCallOutputIndices[outputIndex]
+				// Update the stored output item with the final arguments. An MCP call stays
+				// in_progress until its result (finishMCPCall).
 				if storedItem, exists := state.OutputItems[outputIndex]; exists && storedItem.ResponsesToolMessage != nil {
 					storedItem.ResponsesToolMessage.Arguments = &accumulatedArgs
-					storedItem.Status = schemas.Ptr("completed")
+					if !mcpCall {
+						storedItem.Status = schemas.Ptr("completed")
+					}
 				}
 
 				// Emit appropriate arguments.done based on whether this is an MCP call
 				var doneType schemas.ResponsesStreamResponseType
-				if state.MCPCallOutputIndices[outputIndex] {
+				if mcpCall {
 					doneType = schemas.ResponsesStreamResponseTypeMCPCallArgumentsDone
 				} else {
 					doneType = schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone
@@ -3325,9 +3414,11 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					response.ItemID = &itemID
 				}
 				responses = append(responses, response)
-				// Clear the buffer and MCP tracking
 				delete(state.ToolArgumentBuffers, outputIndex)
-				delete(state.MCPCallOutputIndices, outputIndex)
+				// The call's result, or the end of the message for a deferred call, ends it.
+				if mcpCall {
+					return responses, nil, false
+				}
 			}
 
 			// Emit output_item.done for all content blocks (text, tool, etc.)
@@ -3397,6 +3488,10 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 		if done := state.closeDeferredWebSearch(sequenceNumber); done != nil {
 			rest, bErr, end := chunk.ToBifrostResponsesStream(ctx, sequenceNumber+1, state)
 			return append([]*schemas.BifrostResponsesStreamResponse{done}, rest...), bErr, end
+		}
+		if done := state.closeDeferredMCPCalls(sequenceNumber); len(done) > 0 {
+			rest, bErr, end := chunk.ToBifrostResponsesStream(ctx, sequenceNumber+len(done), state)
+			return append(done, rest...), bErr, end
 		}
 		// The delta object is REQUIRED on this event, and a well-formed upstream
 		// always sends it -- but reading it unconditionally made a malformed one
@@ -3501,6 +3596,10 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 		if done := state.closeDeferredWebSearch(sequenceNumber); done != nil {
 			rest, bErr, end := chunk.ToBifrostResponsesStream(ctx, sequenceNumber+1, state)
 			return append([]*schemas.BifrostResponsesStreamResponse{done}, rest...), bErr, end
+		}
+		if done := state.closeDeferredMCPCalls(sequenceNumber); len(done) > 0 {
+			rest, bErr, end := chunk.ToBifrostResponsesStream(ctx, sequenceNumber+len(done), state)
+			return append(done, rest...), bErr, end
 		}
 		// Message stop - emit the matching terminal OpenAI-style response event.
 		response := &schemas.BifrostResponsesResponse{
@@ -5057,52 +5156,42 @@ func (req *AnthropicMessageRequest) ToBifrostResponsesRequest(ctx *schemas.Bifro
 	convertedMessages := convertAnthropicMessagesToBifrostMessages(ctx, req.Messages, req.System, false, provider == schemas.Bedrock, schemas.IsAnthropicModel(model))
 	bifrostMessages = append(bifrostMessages, convertedMessages...)
 
-	// Convert tools if present
-	if req.Tools != nil {
-		var bifrostTools []schemas.ResponsesTool
-		for _, tool := range req.Tools {
-			bifrostTool := convertAnthropicToolToBifrost(&tool)
-			if bifrostTool != nil {
-				applyAnthropicToolFlagsToResponsesTool(&tool, bifrostTool)
-				bifrostTools = append(bifrostTools, *bifrostTool)
+	// Convert tools if present. Each MCP server takes the place of its mcp_toolset, whose
+	// configs and top-level Anthropic tool flags (DeferLoading, AllowedCallers, InputExamples,
+	// EagerInputStreaming) merge into it, because Claude's check of a conversation's earlier
+	// content compares the tools in order. A server without a toolset follows the tools.
+	servers := make(map[string]*AnthropicMCPServerV2, len(req.MCPServers))
+	for i := range req.MCPServers {
+		servers[req.MCPServers[i].Name] = &req.MCPServers[i]
+	}
+	placed := make(map[string]bool, len(req.MCPServers))
+	var bifrostTools []schemas.ResponsesTool
+	for _, tool := range req.Tools {
+		if tool.MCPToolset != nil {
+			server, ok := servers[tool.MCPToolset.MCPServerName]
+			if !ok || placed[server.Name] {
+				continue
 			}
+			placed[server.Name] = true
+			bifrostMCPTool := convertAnthropicMCPServerV2ToBifrostTool(server)
+			applyMCPToolsetConfigToBifrostTool(bifrostMCPTool, tool.MCPToolset)
+			applyAnthropicToolFlagsToResponsesTool(&tool, bifrostMCPTool)
+			bifrostTools = append(bifrostTools, *bifrostMCPTool)
+			continue
 		}
-		if len(bifrostTools) > 0 {
-			bifrostReq.Params.Tools = bifrostTools
+		bifrostTool := convertAnthropicToolToBifrost(&tool)
+		if bifrostTool != nil {
+			applyAnthropicToolFlagsToResponsesTool(&tool, bifrostTool)
+			bifrostTools = append(bifrostTools, *bifrostTool)
 		}
 	}
-
-	if req.MCPServers != nil {
-		// Build a map of mcp_toolset entries from tools[] keyed by mcp_server_name.
-		// Stores the full *AnthropicTool (not just *AnthropicMCPToolsetTool) so
-		// top-level Anthropic tool flags (DeferLoading, AllowedCallers,
-		// InputExamples, EagerInputStreaming) survive the mcp_servers merge path —
-		// without this, mcp_toolset tools bypass applyAnthropicToolFlagsToResponsesTool
-		// because convertAnthropicToolToBifrost skips them.
-		toolsetByServer := make(map[string]*AnthropicTool)
-		if req.Tools != nil {
-			for i := range req.Tools {
-				if req.Tools[i].MCPToolset != nil {
-					toolsetByServer[req.Tools[i].MCPToolset.MCPServerName] = &req.Tools[i]
-				}
-			}
+	for i := range req.MCPServers {
+		if !placed[req.MCPServers[i].Name] {
+			bifrostTools = append(bifrostTools, *convertAnthropicMCPServerV2ToBifrostTool(&req.MCPServers[i]))
 		}
-
-		var bifrostMCPTools []schemas.ResponsesTool
-		for _, mcpServer := range req.MCPServers {
-			bifrostMCPTool := convertAnthropicMCPServerV2ToBifrostTool(&mcpServer)
-			if bifrostMCPTool != nil {
-				// Merge mcp_toolset configs (allowed tools) + Anthropic tool flags if present
-				if toolWithFlags, ok := toolsetByServer[mcpServer.Name]; ok {
-					applyMCPToolsetConfigToBifrostTool(bifrostMCPTool, toolWithFlags.MCPToolset)
-					applyAnthropicToolFlagsToResponsesTool(toolWithFlags, bifrostMCPTool)
-				}
-				bifrostMCPTools = append(bifrostMCPTools, *bifrostMCPTool)
-			}
-		}
-		if len(bifrostMCPTools) > 0 {
-			bifrostReq.Params.Tools = append(bifrostReq.Params.Tools, bifrostMCPTools...)
-		}
+	}
+	if len(bifrostTools) > 0 {
+		bifrostReq.Params.Tools = bifrostTools
 	}
 
 	// Convert tool choice if present
@@ -6704,11 +6793,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 				}
 			}
 
-			// Prepend any pending reasoning blocks to ensure they come BEFORE tool_use blocks
+			// Pending reasoning goes before this call and after the calls already pending, as in
+			// the function_call case: Claude signs interleaved thinking where it stands.
 			if len(pendingReasoningContentBlocks) > 0 {
-				copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-				copy(copied, pendingReasoningContentBlocks)
-				pendingToolCalls = append(copied, pendingToolCalls...)
+				pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 				pendingReasoningContentBlocks = nil
 			}
 
@@ -6729,46 +6817,30 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 			}
 
 		case schemas.ResponsesMessageTypeMCPCall:
-			// Check if this is a tool use (from assistant) or tool result (from user)
-			if msg.ResponsesToolMessage != nil {
-				if msg.ResponsesToolMessage.Name != nil {
-					// Flush any pending tool results before processing MCP calls
-					flushPendingToolResults()
-
-					// This is a tool use call (assistant calling a tool)
-					if currentAssistantMessage == nil {
-						currentAssistantMessage = &AnthropicMessage{
-							Role: AnthropicMessageRoleAssistant,
-						}
+			// A call of Anthropic's MCP connector sits in the assistant message with its result, or
+			// alone: a deferred call before its result, and that result in the next message.
+			flushPendingToolResults()
+			mcpBlocks := convertBifrostMCPCallToAnthropicBlocks(&msg)
+			if len(mcpBlocks) > 0 {
+				if currentAssistantMessage == nil {
+					currentAssistantMessage = &AnthropicMessage{
+						Role: AnthropicMessageRoleAssistant,
 					}
+				}
 
-					// Prepend any pending reasoning blocks to ensure they come BEFORE tool_use blocks
-					if len(pendingReasoningContentBlocks) > 0 {
-						copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-						copy(copied, pendingReasoningContentBlocks)
-						pendingToolCalls = append(copied, pendingToolCalls...)
-						pendingReasoningContentBlocks = nil
-					}
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
+				if len(pendingReasoningContentBlocks) > 0 {
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
+					pendingReasoningContentBlocks = nil
+				}
 
-					mcpToolUseBlock := convertBifrostMCPCallToAnthropicToolUse(&msg)
-					if mcpToolUseBlock != nil {
-						pendingToolCalls = append(pendingToolCalls, *mcpToolUseBlock)
-
-						// Track the tool call ID for matching with tool results
-						if currentToolCallIDs == nil {
-							currentToolCallIDs = make(map[string]bool)
-						}
-						if mcpToolUseBlock.ID != nil {
-							currentToolCallIDs[*mcpToolUseBlock.ID] = true
-						}
+				pendingToolCalls = append(pendingToolCalls, mcpBlocks...)
+				if mcpBlocks[0].Type == AnthropicContentBlockTypeMCPToolUse && mcpBlocks[0].ID != nil {
+					if currentToolCallIDs == nil {
+						currentToolCallIDs = make(map[string]bool)
 					}
-				} else if msg.ResponsesToolMessage.CallID != nil {
-					// This is a tool result (user providing result of tool execution)
-					// Accumulate with other tool results
-					mcpToolResultBlock := convertBifrostMCPCallOutputToAnthropicToolResultBlock(&msg)
-					if mcpToolResultBlock != nil {
-						pendingToolResultBlocks = append(pendingToolResultBlocks, *mcpToolResultBlock)
-					}
+					currentToolCallIDs[*mcpBlocks[0].ID] = true
 				}
 			}
 
@@ -6784,11 +6856,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 				}
 			}
 
-			// Prepend any pending reasoning blocks to ensure they come BEFORE tool_use blocks
+			// Pending reasoning goes before this call and after the calls already pending, as in
+			// the function_call case: Claude signs interleaved thinking where it stands.
 			if len(pendingReasoningContentBlocks) > 0 {
-				copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-				copy(copied, pendingReasoningContentBlocks)
-				pendingToolCalls = append(copied, pendingToolCalls...)
+				pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 				pendingReasoningContentBlocks = nil
 			}
 
@@ -6820,11 +6891,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 					}
 				}
 
-				// Prepend any pending reasoning blocks to ensure they come BEFORE tool blocks
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
 				if len(pendingReasoningContentBlocks) > 0 {
-					copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-					copy(copied, pendingReasoningContentBlocks)
-					pendingToolCalls = append(copied, pendingToolCalls...)
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
 
@@ -6851,10 +6921,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						Role: AnthropicMessageRoleAssistant,
 					}
 				}
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
 				if len(pendingReasoningContentBlocks) > 0 {
-					copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-					copy(copied, pendingReasoningContentBlocks)
-					pendingToolCalls = append(copied, pendingToolCalls...)
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
 				pendingToolCalls = append(pendingToolCalls, advisorBlocks...)
@@ -6878,10 +6948,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						Role: AnthropicMessageRoleAssistant,
 					}
 				}
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
 				if len(pendingReasoningContentBlocks) > 0 {
-					copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-					copy(copied, pendingReasoningContentBlocks)
-					pendingToolCalls = append(copied, pendingToolCalls...)
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
 				pendingToolCalls = append(pendingToolCalls, toolSearchBlocks...)
@@ -6904,10 +6974,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						Role: AnthropicMessageRoleAssistant,
 					}
 				}
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
 				if len(pendingReasoningContentBlocks) > 0 {
-					copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-					copy(copied, pendingReasoningContentBlocks)
-					pendingToolCalls = append(copied, pendingToolCalls...)
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
 				pendingToolCalls = append(pendingToolCalls, codeExecBlocks...)
@@ -6928,10 +6998,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						Role: AnthropicMessageRoleAssistant,
 					}
 				}
+				// Pending reasoning goes before this call and after the calls already pending, as in
+				// the function_call case: Claude signs interleaved thinking where it stands.
 				if len(pendingReasoningContentBlocks) > 0 {
-					copied := make([]AnthropicContentBlock, len(pendingReasoningContentBlocks))
-					copy(copied, pendingReasoningContentBlocks)
-					pendingToolCalls = append(copied, pendingToolCalls...)
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
 				pendingToolCalls = append(pendingToolCalls, webFetchBlocks...)
@@ -8699,11 +8769,14 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			}
 
 		case AnthropicContentBlockTypeMCPToolUse:
-			// Convert MCP tool use to MCP call (assistant's tool call)
+			// A call of Anthropic's MCP connector. The mcp_tool_result after it in the same
+			// message finishes it. A call deferred beside a client tool's call has none and stays
+			// in_progress: its result opens the next assistant message.
 			if block.ID != nil && block.Name != nil {
 				bifrostMsg := schemas.ResponsesMessage{
-					Type: schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
-					ID:   block.ID,
+					Type:   schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
+					ID:     block.ID,
+					Status: schemas.Ptr("in_progress"),
 					ResponsesToolMessage: &schemas.ResponsesToolMessage{
 						Name: block.Name,
 					},
@@ -8717,47 +8790,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 				bifrostMessages = append(bifrostMessages, bifrostMsg)
 			}
 		case AnthropicContentBlockTypeMCPToolResult:
-			// Convert MCP tool result to MCP call (user's tool result)
-			if block.ToolUseID != nil {
-				bifrostMsg := schemas.ResponsesMessage{
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID: block.ToolUseID,
-					},
-				}
-				if isOutputMessage {
-					bifrostMsg.ID = schemas.Ptr("msg_" + schemas.GetRandomString(50))
-				}
-				// Initialize the nested struct before any writes
-				bifrostMsg.ResponsesToolMessage.Output = &schemas.ResponsesToolMessageOutputStruct{}
-
-				if block.Content != nil {
-					if block.Content.ContentStr != nil {
-						bifrostMsg.ResponsesToolMessage.Output.ResponsesToolCallOutputStr = block.Content.ContentStr
-					} else if block.Content.ContentBlocks != nil {
-						var toolMsgContentBlocks []schemas.ResponsesMessageContentBlock
-						for _, contentBlock := range block.Content.ContentBlocks {
-							if contentBlock.Type == AnthropicContentBlockTypeText {
-								if contentBlock.Text != nil {
-									var blockType schemas.ResponsesMessageContentBlockType
-									if isOutputMessage {
-										blockType = schemas.ResponsesOutputMessageContentTypeText
-									} else {
-										blockType = schemas.ResponsesInputMessageContentBlockTypeText
-									}
-									toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
-										Type:         blockType,
-										Text:         contentBlock.Text,
-										CacheControl: contentBlock.CacheControl,
-									})
-								}
-							}
-						}
-						bifrostMsg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks = toolMsgContentBlocks
-					}
-				}
-				bifrostMessages = append(bifrostMessages, bifrostMsg)
+			if block.ToolUseID != nil && !attachAnthropicMCPResult(bifrostMessages, block, isOutputMessage) {
+				bifrostMessages = append(bifrostMessages, newAnthropicMCPResultOnlyCall(block, isOutputMessage))
 			}
 		default:
 			// Handle other block types if needed
@@ -9142,39 +9176,137 @@ func convertBifrostComputerCallOutputToAnthropicToolResultBlock(msg *schemas.Res
 	return nil
 }
 
-// convertBifrostMCPCallOutputToAnthropicToolResultBlock converts a Bifrost MCP call output to a single tool result block
-// This is used to accumulate multiple tool results into a single user message
-func convertBifrostMCPCallOutputToAnthropicToolResultBlock(msg *schemas.ResponsesMessage) *AnthropicContentBlock {
-	if msg.ResponsesToolMessage != nil && msg.ResponsesToolMessage.CallID != nil {
-		toolResultBlock := AnthropicContentBlock{
-			Type:      AnthropicContentBlockTypeMCPToolResult,
-			ToolUseID: providerUtils.SanitizeAnthropicToolUseIDPtr(msg.ResponsesToolMessage.CallID),
+// attachAnthropicMCPResult finishes the mcp_call that an mcp_tool_result answers in the same
+// message, and reports whether messages hold that call.
+func attachAnthropicMCPResult(messages []schemas.ResponsesMessage, block AnthropicContentBlock, isOutputMessage bool) bool {
+	for i := len(messages) - 1; i >= 0; i-- {
+		msg := &messages[i]
+		if msg.Type != nil && *msg.Type == schemas.ResponsesMessageTypeMCPCall && msg.ID != nil && *msg.ID == *block.ToolUseID &&
+			msg.ResponsesToolMessage != nil && msg.ResponsesToolMessage.Name != nil {
+			setAnthropicMCPResult(msg, block, isOutputMessage)
+			return true
 		}
-
-		// Handle output
-		if msg.ResponsesToolMessage.Output != nil {
-			toolResultBlock.Content = convertToolOutputToAnthropicContent(msg.ResponsesToolMessage.Output)
-		}
-
-		// Set is_error if there's an error message or the status indicates an error
-		if toolError := msg.ResponsesToolMessage.Error; toolError.IsError() {
-			toolResultBlock.IsError = schemas.Ptr(true)
-			if toolResultBlock.Content == nil {
-				errText := toolError.Text()
-				if errText == "" {
-					errText = "tool call returned an error"
-				}
-				toolResultBlock.Content = &AnthropicContent{
-					ContentStr: &errText,
-				}
-			}
-		} else if msg.Status != nil && *msg.Status == "incomplete" {
-			toolResultBlock.IsError = schemas.Ptr(true)
-		}
-
-		return &toolResultBlock
 	}
-	return nil
+	return false
+}
+
+// newAnthropicMCPResultOnlyCall is the mcp_call of a result whose call was in an earlier
+// assistant message: Anthropic runs a call that it deferred beside a client tool's call in the
+// next request, and the result opens that reply. It has the call's ID and names no tool.
+func newAnthropicMCPResultOnlyCall(block AnthropicContentBlock, isOutputMessage bool) schemas.ResponsesMessage {
+	msg := schemas.ResponsesMessage{
+		ID:                   schemas.Ptr(*block.ToolUseID),
+		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeMCPCall),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{},
+	}
+	setAnthropicMCPResult(&msg, block, isOutputMessage)
+	return msg
+}
+
+// setAnthropicMCPResult records an mcp_tool_result on its mcp_call as OpenAI shapes a finished
+// call. A failed call's error is an mcp_tool_execution_error that keeps the content as Anthropic
+// wrote it. A successful call's output is the text of a result of one text block, "" for no
+// content, and the blocks themselves otherwise. anthropicMCPResultBlock then writes the result
+// back as Anthropic wrote it, as Claude's check of a conversation's earlier content requires.
+func setAnthropicMCPResult(msg *schemas.ResponsesMessage, block AnthropicContentBlock, isOutputMessage bool) {
+	if block.IsError != nil && *block.IsError {
+		content := json.RawMessage("[]")
+		if block.Content != nil {
+			if encoded, err := providerUtils.MarshalSorted(block.Content); err == nil {
+				content = encoded
+			}
+		}
+		msg.Status = schemas.Ptr("failed")
+		msg.ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{
+			ResponsesToolMessageErrorStruct: &schemas.ResponsesToolMessageErrorStruct{Type: "mcp_tool_execution_error", Content: content},
+		}
+		return
+	}
+	msg.Status = schemas.Ptr("completed")
+	output := &schemas.ResponsesToolMessageOutputStruct{}
+	switch content := block.Content; {
+	case content == nil || content.ContentStr == nil && len(content.ContentBlocks) == 0:
+		output.ResponsesToolCallOutputStr = schemas.Ptr("")
+	case content.ContentStr != nil:
+		output.ResponsesToolCallOutputStr = schemas.Ptr(*content.ContentStr)
+	case len(content.ContentBlocks) == 1 && content.ContentBlocks[0].Type == AnthropicContentBlockTypeText &&
+		content.ContentBlocks[0].Text != nil && *content.ContentBlocks[0].Text != "" &&
+		content.ContentBlocks[0].CacheControl == nil && content.ContentBlocks[0].Citations == nil:
+		output.ResponsesToolCallOutputStr = schemas.Ptr(*content.ContentBlocks[0].Text)
+	default:
+		textType := schemas.ResponsesInputMessageContentBlockTypeText
+		if isOutputMessage {
+			textType = schemas.ResponsesOutputMessageContentTypeText
+		}
+		output.ResponsesFunctionToolCallOutputBlocks = make([]schemas.ResponsesMessageContentBlock, 0, len(content.ContentBlocks))
+		for _, part := range content.ContentBlocks {
+			// A block other than text keeps its type, which the gateway's reply checks refuse.
+			partType := textType
+			if part.Type != AnthropicContentBlockTypeText {
+				partType = schemas.ResponsesMessageContentBlockType(part.Type)
+			}
+			output.ResponsesFunctionToolCallOutputBlocks = append(output.ResponsesFunctionToolCallOutputBlocks,
+				schemas.ResponsesMessageContentBlock{Type: partType, Text: part.Text, CacheControl: part.CacheControl})
+		}
+	}
+	msg.ResponsesToolMessage.Output = output
+}
+
+// convertBifrostMCPCallToAnthropicBlocks writes an mcp_call as the blocks that Anthropic wrote
+// for it: the mcp_tool_use, and the mcp_tool_result once the call has run. A call that names no
+// tool is the result of a call in an earlier message (newAnthropicMCPResultOnlyCall).
+func convertBifrostMCPCallToAnthropicBlocks(msg *schemas.ResponsesMessage) []AnthropicContentBlock {
+	if msg.ResponsesToolMessage == nil {
+		return nil
+	}
+	var blocks []AnthropicContentBlock
+	if use := convertBifrostMCPCallToAnthropicToolUse(msg); use != nil {
+		blocks = append(blocks, *use)
+	}
+	if result := anthropicMCPResultBlock(msg); result != nil {
+		blocks = append(blocks, *result)
+	}
+	return blocks
+}
+
+// anthropicMCPResultBlock is the mcp_tool_result of a finished mcp_call as Anthropic wrote it
+// (setAnthropicMCPResult), or nil for a call that has not run.
+func anthropicMCPResultBlock(msg *schemas.ResponsesMessage) *AnthropicContentBlock {
+	tool := msg.ResponsesToolMessage
+	if msg.ID == nil || tool.Output == nil && !tool.Error.IsError() {
+		return nil
+	}
+	block := &AnthropicContentBlock{
+		Type:      AnthropicContentBlockTypeMCPToolResult,
+		ToolUseID: providerUtils.SanitizeAnthropicToolUseIDPtr(msg.ID),
+		IsError:   schemas.Ptr(tool.Error.IsError()),
+		Content:   &AnthropicContent{ContentBlocks: []AnthropicContentBlock{}},
+	}
+	text := func(value string) []AnthropicContentBlock {
+		if value == "" {
+			return []AnthropicContentBlock{}
+		}
+		return []AnthropicContentBlock{{Type: AnthropicContentBlockTypeText, Text: schemas.Ptr(value)}}
+	}
+	switch {
+	case tool.Error.IsError():
+		if failure := tool.Error.ResponsesToolMessageErrorStruct; failure != nil && len(failure.Content) > 0 {
+			var content AnthropicContent
+			if sonic.Unmarshal(failure.Content, &content) == nil {
+				block.Content = &content
+				break
+			}
+		}
+		block.Content.ContentBlocks = text(tool.Error.Text())
+	case tool.Output.ResponsesToolCallOutputStr != nil:
+		block.Content.ContentBlocks = text(*tool.Output.ResponsesToolCallOutputStr)
+	default:
+		for _, part := range tool.Output.ResponsesFunctionToolCallOutputBlocks {
+			block.Content.ContentBlocks = append(block.Content.ContentBlocks,
+				AnthropicContentBlock{Type: AnthropicContentBlockTypeText, Text: part.Text, CacheControl: part.CacheControl})
+		}
+	}
+	return block
 }
 
 // convertBifrostItemReferenceToAnthropicMessage converts a Bifrost item reference to Anthropic message
@@ -9296,25 +9428,6 @@ func convertBifrostMCPCallToAnthropicToolUse(msg *schemas.ResponsesMessage) *Ant
 		return &toolUseBlock
 	}
 	return nil
-}
-
-// convertBifrostMCPCallOutputToAnthropicMessage converts a Bifrost MCP call output to Anthropic message
-func convertBifrostMCPCallOutputToAnthropicMessage(msg *schemas.ResponsesMessage) *AnthropicMessage {
-	toolResultBlock := AnthropicContentBlock{
-		Type: AnthropicContentBlockTypeMCPToolResult,
-		ID:   providerUtils.SanitizeAnthropicToolUseIDPtr(msg.ResponsesToolMessage.CallID),
-	}
-
-	if msg.ResponsesToolMessage.Output != nil {
-		toolResultBlock.Content = convertToolOutputToAnthropicContent(msg.ResponsesToolMessage.Output)
-	}
-
-	return &AnthropicMessage{
-		Role: AnthropicMessageRoleUser,
-		Content: AnthropicContent{
-			ContentBlocks: []AnthropicContentBlock{toolResultBlock},
-		},
-	}
 }
 
 // convertBifrostMCPApprovalToAnthropicToolUse converts a Bifrost MCP approval request to Anthropic tool use
@@ -11483,6 +11596,7 @@ func (block AnthropicContentBlock) toBifrostResponsesDocumentBlock() schemas.Res
 
 // Helper functions for MCP tool/server conversion
 // convertAnthropicMCPServerV2ToBifrostTool converts a new-format MCP server to a Bifrost ResponsesTool.
+// Anthropic runs each call without asking the client, which require_approval never says.
 func convertAnthropicMCPServerV2ToBifrostTool(mcpServer *AnthropicMCPServerV2) *schemas.ResponsesTool {
 	if mcpServer == nil {
 		return nil
@@ -11491,7 +11605,8 @@ func convertAnthropicMCPServerV2ToBifrostTool(mcpServer *AnthropicMCPServerV2) *
 	bifrostTool := &schemas.ResponsesTool{
 		Type: schemas.ResponsesToolTypeMCP,
 		ResponsesToolMCP: &schemas.ResponsesToolMCP{
-			ServerLabel: mcpServer.Name,
+			ServerLabel:     mcpServer.Name,
+			RequireApproval: &schemas.ResponsesToolMCPAllowedToolsApprovalSetting{Setting: schemas.Ptr("never")},
 		},
 	}
 

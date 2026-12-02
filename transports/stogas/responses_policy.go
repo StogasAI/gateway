@@ -463,7 +463,7 @@ func validateRawResponsesToolShape(state *State, tool map[string]json.RawMessage
 	case schemas.ResponsesToolTypeFileSearch:
 		return toolType, "", validateResponsesFileSearchTool(tool, path)
 	case schemas.ResponsesToolTypeMCP:
-		server, err := validateResponsesMCPTool(tool, path)
+		server, err := validateResponsesMCPTool(state, tool, path)
 		return toolType, server.label, err
 	case schemas.ResponsesToolTypeShell:
 		return toolType, "", validateResponsesShellTool(tool, path)
@@ -1792,9 +1792,9 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			turn.output()
 		case "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response":
 			if !responsesMCPSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+				return invalidRequest(itemType + " input items are supported only on deployments that run remote MCP tools")
 			}
-			if err := validateResponsesMCPInput(item, path, itemType); err != nil {
+			if err := validateResponsesMCPInput(item, path, itemType, stateUsesClaudeWire(state)); err != nil {
 				return err
 			}
 			if itemType == "mcp_approval_response" {
@@ -1877,6 +1877,13 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 	if responsesMCPSupported(state) {
 		if err := validateResponsesMCPApprovals(raw, state.Resolution.RawTools(), validation.heldCalls); err != nil {
 			return err
+		}
+		if stateUsesClaudeWire(state) {
+			calls, err := claudeDeferredMCPCalls(raw, state.Resolution.RawTools())
+			if err != nil {
+				return err
+			}
+			state.mcpDeferredCalls = calls
 		}
 	}
 	if state != nil {
