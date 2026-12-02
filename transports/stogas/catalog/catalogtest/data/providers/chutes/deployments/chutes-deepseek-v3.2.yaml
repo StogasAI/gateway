@@ -1,6 +1,6 @@
 deployments:
   modelId: deepseek-v3.2
-  routeIds: [chutes-chat-completions]
+  routeIds: [chutes-chat-completions-tee]
   # Stogas serves this deployment only with your own Chutes key.
   stogasManaged: false
   upstream:
@@ -10,7 +10,6 @@ deployments:
   weightPrecision: fp8
   overrides:
     contextWindowTokens: 131072
-    maxOutputTokens: 65536
   pricing:
     input_tokens:
       per_mill_tokens: '1'

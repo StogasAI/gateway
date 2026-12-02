@@ -254,10 +254,7 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		// Gemini runs code in a sandbox that lasts for the request, so a container that the request
-		// makes without files, a network policy or anything else at the provider keeps nothing.
-		if selection.deployment.keepsProviderState(selection.provider, route) ||
-			selection.deployment.runsGemini() && len(state.Fields) == 1 && state.Fields[0] == "container" && state.Reads == "" && state.Network == "" {
+		if selection.deployment.keepsProviderState(selection.provider, route) || len(state.on(selection.deployment).Fields) == 0 {
 			kept = append(kept, selection)
 			continue
 		}
@@ -267,6 +264,16 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 		return nil, nil, refusal
 	}
 	return kept, removed, nil
+}
+
+// on is the state that the request keeps or reads at the deployment. Gemini runs code in a sandbox
+// that lasts for the request, so a container that the request makes without files, a network
+// policy or anything else at the provider keeps nothing there.
+func (s ProviderState) on(d Deployment) ProviderState {
+	if d.runsGemini() && len(s.Fields) == 1 && s.Fields[0] == "container" && s.Reads == "" && s.Network == "" {
+		return ProviderState{}
+	}
+	return s
 }
 
 // ProviderStateUnsupported is the code of a request whose provider state no pair can take.

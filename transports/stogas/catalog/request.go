@@ -1129,6 +1129,13 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err := rejectUnknownTopLevelFields(rawData, route); err != nil {
 		return nil, err
 	}
+	// Tools declared in input items are tools before the defaults that only a request without
+	// tools may drop, such as tool_choice none.
+	if route == RouteResponses {
+		if err := hoistAdditionalTools(rawData); err != nil {
+			return nil, err
+		}
+	}
 	dropNoOpCompatibilityFields(rawData, route)
 	if err := dropClientMetadata(rawData); err != nil {
 		return nil, err
@@ -1137,9 +1144,6 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		return nil, err
 	}
 	if route == RouteResponses {
-		if err := hoistAdditionalTools(rawData); err != nil {
-			return nil, err
-		}
 		if err := foldGenerateSummary(rawData); err != nil {
 			return nil, err
 		}
@@ -1284,7 +1288,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		}
 		resolution.chat = &request
 		resolution.hostedTools = variants.hostedTools
-		resolution.providerState = variants.providerState
+		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
@@ -1377,7 +1381,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses = &request
 		resolution.hostedTools = variants.hostedTools
-		resolution.providerState = variants.providerState
+		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}

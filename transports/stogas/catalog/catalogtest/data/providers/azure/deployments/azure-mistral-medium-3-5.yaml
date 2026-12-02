@@ -16,12 +16,10 @@ deployments:
   notes: Azure returns the reasoning of Mistral Medium 3.5 inside the message content in Mistral's own format, so Stogas serves the model without reasoning.
   overrides:
     maxInputTokens: 128000
-    maxOutputTokens: 128000
     # At effort high, Azure returns the model's reasoning as a thinking part of the content array,
     # which Chat Completions does not have, and it refuses efforts other than none and high (probed
     # 2026-11-19, capture azure/other-model-formats-sampling).
     reasoning: unsupported
-    reasoningEfforts: []
     # Mistral Medium 3.5 calls tools, although Microsoft lists no tool calling, and answers in text
     # under tool_choice required (probed 2026-11-19, capture azure/other-model-formats-tool-choice).
     capabilities:

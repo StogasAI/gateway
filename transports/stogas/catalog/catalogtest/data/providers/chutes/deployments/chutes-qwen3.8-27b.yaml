@@ -1,6 +1,6 @@
 deployments:
   modelId: qwen3.8-27b
-  routeIds: [chutes-chat-completions]
+  routeIds: [chutes-chat-completions-tee]
   upstream:
     model: Qwen/Qwen3.8-27B-TEE
     chuteId: 9ecb73cc-909b-5334-9cd8-74985945cff5
@@ -8,7 +8,6 @@ deployments:
   weightPrecision: fp8
   overrides:
     contextWindowTokens: 262144
-    maxOutputTokens: 65536
   pricing:
     input_tokens:
       per_mill_tokens: '0.039'

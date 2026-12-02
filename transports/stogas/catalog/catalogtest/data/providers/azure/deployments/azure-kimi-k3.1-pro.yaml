@@ -12,7 +12,6 @@ deployments:
   # https://ai.azure.com/catalog/models/Kimi-K3.1-Pro
   retirementDate: 2127-11-04
   overrides:
-    maxOutputTokens: 262144
     # Moonshot AI's API always reasons, but the model's own encoding has a mode without reasoning,
     # which Azure uses at reasoning_effort none: the model then answered without reasoning tokens
     # (probed 2026-11-19, capture azure/other-model-formats-efforts). Reviewed 2026-11-19:

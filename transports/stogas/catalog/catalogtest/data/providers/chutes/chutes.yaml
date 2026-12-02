@@ -9,4 +9,3 @@ providers:
     retentionDays: 0
     trainingUse: false
     zeroDataRetention: true
-    tee: true

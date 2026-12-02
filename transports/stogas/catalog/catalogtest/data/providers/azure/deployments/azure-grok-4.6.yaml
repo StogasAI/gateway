@@ -19,7 +19,6 @@ deployments:
   notes: Grok on Azure applies max_tokens and max_completion_tokens to the answer alone and reasons past them, up to the deployment's output limit, so a request can produce more tokens than its limit.
   overrides:
     contextWindowTokens: 200000
-    maxOutputTokens: 128000
     capabilities:
       explicitPromptCaching: false
   pricing:

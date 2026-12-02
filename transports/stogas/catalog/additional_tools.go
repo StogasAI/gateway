@@ -47,7 +47,7 @@ func hoistAdditionalTools(rawData map[string]json.RawMessage) error {
 		return nil
 	}
 	var top []json.RawMessage
-	if rawTools, ok := rawData["tools"]; ok {
+	if rawTools, ok := rawData["tools"]; ok && !rawJSONNull(rawTools) {
 		if top, err = rawjson.Array(rawTools); err != nil {
 			return invalidInputItem("tools", "tools must be an array")
 		}

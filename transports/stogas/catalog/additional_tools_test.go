@@ -112,3 +112,27 @@ func TestHoistAdditionalToolsRejectsMalformedItems(t *testing.T) {
 		})
 	}
 }
+
+// tool_choice none and parallel_tool_calls false are no-ops only without tools, and a tool that an
+// input item declares is one: the request keeps them, so the model calls nothing it was denied.
+func TestAdditionalToolsKeepToolChoice(t *testing.T) {
+	loadTestCatalog(t)
+	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses",
+		AvailableCredentials: map[string][]int{"openai": {0}}, Body: []byte(`{"model":"gpt-5.5",
+		"input":[{"type":"additional_tools","tools":[{"type":"function","name":"delete_db","parameters":{"type":"object"}}]},
+			{"role":"user","content":"Summarize only."}],"tool_choice":"none","parallel_tool_calls":false,"tools":null}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := resolved.responses
+	if params.ToolChoice == nil || params.ToolChoice.ResponsesToolChoiceStr == nil ||
+		*params.ToolChoice.ResponsesToolChoiceStr != "none" {
+		t.Fatalf("tool_choice = %+v, want none", params.ToolChoice)
+	}
+	if params.ParallelToolCalls == nil || *params.ParallelToolCalls {
+		t.Fatalf("parallel_tool_calls = %v, want false", params.ParallelToolCalls)
+	}
+	if len(params.Tools) != 1 {
+		t.Fatalf("tools = %+v, want delete_db", params.Tools)
+	}
+}

@@ -10602,6 +10602,7 @@ func convertAnthropicToolToBifrost(tool *AnthropicTool) *schemas.ResponsesTool {
 					bifrostTool.ResponsesToolWebSearch.UserLocation = &schemas.ResponsesToolWebSearchUserLocation{
 						Type:     tool.AnthropicToolWebSearch.UserLocation.Type,
 						City:     tool.AnthropicToolWebSearch.UserLocation.City,
+						Region:   tool.AnthropicToolWebSearch.UserLocation.Region,
 						Country:  tool.AnthropicToolWebSearch.UserLocation.Country,
 						Timezone: tool.AnthropicToolWebSearch.UserLocation.Timezone,
 					}
@@ -11136,6 +11137,7 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 				anthropicTool.AnthropicToolWebSearch.UserLocation = &AnthropicToolWebSearchUserLocation{
 					Type:     tool.ResponsesToolWebSearch.UserLocation.Type,
 					City:     tool.ResponsesToolWebSearch.UserLocation.City,
+					Region:   tool.ResponsesToolWebSearch.UserLocation.Region,
 					Country:  tool.ResponsesToolWebSearch.UserLocation.Country,
 					Timezone: tool.ResponsesToolWebSearch.UserLocation.Timezone,
 				}

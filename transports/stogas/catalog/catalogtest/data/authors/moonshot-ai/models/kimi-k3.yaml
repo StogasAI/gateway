@@ -3,7 +3,7 @@ models:
   name: Kimi K3
   groupIds: [kimi-k3]
   contextWindowTokens: 1048576
-  maxOutputTokens: 1048576
+  maxOutputTokens: 65535
   inputModalities: [text, image, video]
   outputModalities: [text]
   reasoning: required

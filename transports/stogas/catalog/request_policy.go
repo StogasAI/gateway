@@ -220,7 +220,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			Route: route, Messages: input.messages, messagesContext: input.messagesContext, AnthropicBeta: input.AnthropicBeta,
 			policyModel: model, Provider: selection.provider, Deployment: selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
-			hostedTools: variants.hostedTools, policyFacts: variants.facts, providerState: variants.providerState,
+			hostedTools: variants.hostedTools, policyFacts: variants.facts, providerState: variants.providerState.on(selection.deployment),
 		}
 		indexes := []int{0}
 		if input.AvailableCredentials != nil {
@@ -282,7 +282,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 				fileIDManaged = true
 				continue
 			}
-			if len(variants.providerState.Fields) > 0 && !byok {
+			if len(variants.providerState.on(selection.deployment).Fields) > 0 && !byok {
 				stateManaged = true
 				continue
 			}

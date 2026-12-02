@@ -3,7 +3,7 @@ models:
   name: Qwen3.6 27B
   groupIds: [qwen3.6]
   contextWindowTokens: 1010000
-  maxOutputTokens: 1010000
+  maxOutputTokens: 65536
   inputModalities: [text, image, video]
   outputModalities: [text]
   reasoning: optional

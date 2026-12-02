@@ -82,7 +82,7 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snap := loadTestCatalog(t)
-			if snap.graph.Deployments[order[0]].Routes["chutes-chat-completions"].Sampling.LogitBias ||
+			if snap.graph.Deployments[order[0]].Routes["chutes-chat-completions-tee"].Sampling.LogitBias ||
 				!snap.graph.Deployments[order[1]].Routes["azure-chat-completions"].Sampling.LogitBias {
 				t.Fatal("the test catalog no longer states logit_bias for the Azure deployment alone")
 			}

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -134,5 +135,44 @@ func TestRoutingRefusesProviderStateWhereNoDeploymentKeepsIt(t *testing.T) {
 				t.Fatalf("want %q: %+v", tc.want, public)
 			}
 		})
+	}
+}
+
+// Gemini runs code in a sandbox that lasts for the request, so code execution that brings nothing
+// of the account keeps and reads nothing there: Stogas's credentials serve it and a policy that
+// refuses stored content allows it.
+func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
+	var whole map[string]any
+	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
+		t.Fatal(err)
+	}
+	deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)["google-cloud-gemini-3.8-flash"].(map[string]any)
+	route := deployment["routes"].(map[string]any)["google-cloud-agent-platform-generate-content"].(map[string]any)
+	route["hostedTools"] = map[string]any{"code_interpreter": map[string]any{"dataHandling": map[string]any{}}}
+	changed, err := json.Marshal(whole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := snapshotFromCatalogBytes(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stogas serves the deployment with its own account too, so its credentials reach it.
+	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
+	active.Store(snap)
+	t.Cleanup(func() { loadTestCatalog(t) })
+	for _, text := range []string{`{}`, `{"routing":{"filter":"!request.store"}}`} {
+		resolved, err := ResolveRequest(RequestInput{
+			Body:   []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
+			Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, text),
+			AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): {0}},
+			CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialManaged },
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if state := resolved.ProviderState(); len(state.Fields) > 0 || state.Keeps {
+			t.Fatalf("%s: provider state %+v", text, state)
+		}
 	}
 }

@@ -3,7 +3,7 @@ models:
   name: DeepSeek V3.2
   groupIds: [deepseek-v3]
   contextWindowTokens: 163840
-  maxOutputTokens: 163840
+  maxOutputTokens: 65536
   inputModalities: [text]
   outputModalities: [text]
   reasoning: optional

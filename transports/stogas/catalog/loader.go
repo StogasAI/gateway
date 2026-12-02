@@ -84,13 +84,13 @@ var compiledRouteContracts = map[string]struct {
 		api:        "messages",
 		accepted:   []string{"chat_completions", "responses", "messages"},
 	},
-	"chutes-chat-completions": {
+	"chutes-chat-completions-tee": {
 		providerID: "chutes",
 		api:        "chat_completions",
 		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
-	"chutes-standard-chat-completions": {
+	"chutes-chat-completions": {
 		providerID: "chutes",
 		api:        "chat_completions",
 		accepted:   []string{"chat_completions", "responses"},

@@ -217,7 +217,7 @@ func TestSnapshotValidationRejectsContradictoryZeroDataRetention(t *testing.T) {
 				t.Fatal(err)
 			}
 			deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)
-			route := deployment["routes"].(map[string]any)["chutes-chat-completions"].(map[string]any)
+			route := deployment["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
 			test.apply(route["dataHandling"].(map[string]any))
 			data, err := json.Marshal(whole)
 			if err != nil {
@@ -236,7 +236,7 @@ func TestSnapshotLoadsUnknownTrainingUseAsUnknown(t *testing.T) {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions"].(map[string]any)
+	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
 	handling := route["dataHandling"].(map[string]any)
 	handling["zeroDataRetention"] = false
 	handling["trainingUse"] = nil
@@ -248,7 +248,7 @@ func TestSnapshotLoadsUnknownTrainingUseAsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployment, ok := snap.deploymentFromCompiledAt("chutes-qwen3.6-27b", snap.graph.Routes["chutes-chat-completions"], time.Now())
+	deployment, ok := snap.deploymentFromCompiledAt("chutes-qwen3.6-27b", snap.graph.Routes["chutes-chat-completions-tee"], time.Now())
 	if !ok || deployment.DataHandling.TrainingUse != nil {
 		t.Fatalf("unknown training use loaded as %#v", deployment.DataHandling.TrainingUse)
 	}
@@ -259,7 +259,7 @@ func TestSnapshotValidationRejectsEndToEndEncryptionWithoutTEE(t *testing.T) {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions"].(map[string]any)
+	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
 	route["dataHandling"].(map[string]any)["tee"] = false
 	data, err := json.Marshal(whole)
 	if err != nil {
@@ -294,11 +294,11 @@ func TestChutesSelectorMatchesItsRoute(t *testing.T) {
 	eight, nine, one := 8, 9, 1
 	encrypted := func(hosting string, gpus *int) *compiledDeployment {
 		return &compiledDeployment{Hosting: hosting, Upstream: compiledUpstream{ChuteID: "chute", GPUCount: gpus},
-			Routes: map[string]compiledDeploymentRoute{"chutes-chat-completions": {DataHandling: DataHandling{EndToEndEncrypted: true, TEE: true}}}}
+			Routes: map[string]compiledDeploymentRoute{"chutes-chat-completions-tee": {DataHandling: DataHandling{EndToEndEncrypted: true, TEE: true}}}}
 	}
 	standard := func(hosting string, gpus *int) *compiledDeployment {
 		return &compiledDeployment{Hosting: hosting, Upstream: compiledUpstream{ChuteID: "chute", GPUCount: gpus},
-			Routes: map[string]compiledDeploymentRoute{"chutes-standard-chat-completions": {}}}
+			Routes: map[string]compiledDeploymentRoute{"chutes-chat-completions": {}}}
 	}
 	for _, test := range []struct {
 		name       string
@@ -660,9 +660,9 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	chutes.ModelID = "gpt-5.6-sol"
 	chutes.Upstream.Model = "gpt-5.6-sol"
 	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes
-	chutesRoute := snap.graph.Routes["chutes-chat-completions"]
+	chutesRoute := snap.graph.Routes["chutes-chat-completions-tee"]
 	chutesRoute.DeploymentIDs = append(chutesRoute.DeploymentIDs, "chutes-gpt-5.6-sol")
-	snap.graph.Routes["chutes-chat-completions"] = chutesRoute
+	snap.graph.Routes["chutes-chat-completions-tee"] = chutesRoute
 
 	// OpenAI cannot serve two output tokens here. The copied Chutes price is
 	// lower than every Azure price, so it leads unless Azure is ranked first.
@@ -1912,7 +1912,7 @@ func TestSnapshotValidationRejectsVerifiedTEEWithoutTEEProcessing(t *testing.T) 
 	graph := whole["graph"].(map[string]any)
 	deployments := graph["deployments"].(map[string]any)
 	deployment := deployments["chutes-qwen3.6-27b"].(map[string]any)
-	dataHandling := deployment["routes"].(map[string]any)["chutes-chat-completions"].(map[string]any)["dataHandling"].(map[string]any)
+	dataHandling := deployment["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)["dataHandling"].(map[string]any)
 	dataHandling["tee"] = false
 	dataHandling["teeVerified"] = true
 	broken, err := json.Marshal(whole)
@@ -1974,7 +1974,7 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 			t.Fatal(err)
 		}
-		change(whole["graph"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions"].(map[string]any))
+		change(whole["graph"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any))
 		changed, err := json.Marshal(whole)
 		if err != nil {
 			t.Fatal(err)
@@ -1986,7 +1986,7 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := listed.graph.Routes["chutes-chat-completions"]
+	route := listed.graph.Routes["chutes-chat-completions-tee"]
 	if !routeBridges(route, RouteResponses) || routeSupportsInterface(route, RouteResponses) ||
 		!routeSupportsInterface(route, RouteChat) || routeBridges(route, RouteChat) {
 		t.Fatalf("a Chat Completions route that accepts Responses does not translate it: %+v", route.AcceptedInterfaces)
@@ -1998,7 +1998,7 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("catalog whose route lists fewer interfaces was refused: %v", err)
 	}
-	if route := unlisted.graph.Routes["chutes-chat-completions"]; routeServes(route, RouteResponses) {
+	if route := unlisted.graph.Routes["chutes-chat-completions-tee"]; routeServes(route, RouteResponses) {
 		t.Fatal("a route serves an interface that its catalog does not list")
 	}
 

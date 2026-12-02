@@ -3,7 +3,7 @@ models:
   name: Gemma 4 31B
   groupIds: [gemma-4]
   contextWindowTokens: 262144
-  maxOutputTokens: 262144
+  maxOutputTokens: 65536
   inputModalities: [text, image, video]
   outputModalities: [text]
   reasoning: optional

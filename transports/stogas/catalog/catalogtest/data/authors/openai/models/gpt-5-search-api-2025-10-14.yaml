@@ -9,7 +9,6 @@ models:
   outputModalities: [text]
   capabilities:
     functionCalling: false
-    parallelFunctionCalling: false
     explicitPromptCaching: false
   reasoning: unsupported
   openWeights: false

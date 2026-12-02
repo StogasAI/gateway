@@ -6,7 +6,7 @@ routes:
   batch: true
   inputModalities: [text, image]
   capabilities:
-    streaming: true
+    streaming: false
     functionCalling: true
     parallelFunctionCalling: true
     implicitPromptCaching: true
@@ -16,7 +16,7 @@ routes:
     toolChoice: true
     toolChoiceNone: true
     toolResultImages: true
-    toolResultDocuments: true
+    toolResultDocuments: false
   sampling:
     temperature: true
     topP: true

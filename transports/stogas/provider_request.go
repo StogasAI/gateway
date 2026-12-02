@@ -110,9 +110,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			body, bifrostErr = keepDefaultStrict(body, resolution.RawTools())
 		}
 		settings = billing.ResponsesRequestSettings(responses.Params)
-		for _, tool := range resolution.HostedTools() {
-			settings.HostedTools = append(settings.HostedTools, string(tool))
-		}
 	default:
 		return catalog.ErrUnsupportedRequest
 	}
@@ -139,6 +136,10 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return catalog.ErrUnsupportedRequest
 	}
 	prepared = true
+	// A Responses request that its provider takes on Chat Completions runs its hosted tools there.
+	for _, tool := range resolution.HostedTools() {
+		settings.HostedTools = append(settings.HostedTools, string(tool))
+	}
 	settings.ProviderState = resolution.ProviderState().Fields
 	state.RequestSettings = settings
 	return nil

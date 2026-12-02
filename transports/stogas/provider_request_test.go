@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -1154,4 +1156,83 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 			t.Fatalf("aliases = %v", request.NamespaceToolAliases)
 		}
 	})
+}
+
+// A Responses request that its provider takes on Chat Completions records the hosted tools that it
+// lets the model call, as every other request does.
+func TestBridgedRequestRecordsHostedTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+		Body: []byte(`{"model":"google-cloud-gemini-3.1-flash-lite","input":"secret prompt","tools":[{"type":"web_search"}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	if err := state.Adapter.ValidateRequest(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Adapter.SanitizeRequest(state); err != nil {
+		t.Fatal(err)
+	}
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.WireRequestType())
+	request, err := resolved.ToBifrost(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request.ChatRequest == nil {
+		t.Fatal("the request did not reach Gemini on Chat Completions")
+	}
+	if err := PrepareProviderRequest(ctx, state, request); err != nil {
+		t.Fatal(err)
+	}
+	if got := state.RequestSettings.HostedTools; !slices.Equal(got, []string{"web_search"}) {
+		t.Fatalf("hosted tools = %v", got)
+	}
+}
+
+// Anthropic's web search takes a region in its user location, which a Responses request and a
+// Messages request both carry to Claude.
+func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
+	for _, tc := range []struct{ path, body string }{
+		{"responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search",
+			"user_location":{"type":"approximate","city":"San Francisco","region":"California","country":"US","timezone":"America/Los_Angeles"}}]}`},
+		{"messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search_20250305","name":"web_search",
+			"user_location":{"type":"approximate","city":"San Francisco","region":"California","country":"US","timezone":"America/Los_Angeles"}}]}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.path, Body: []byte(tc.body)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.SanitizeRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.WireRequestType())
+			request, err := resolved.ToBifrost(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := PrepareProviderRequest(ctx, state, request); err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				Tools []struct {
+					UserLocation map[string]string `json:"user_location"`
+				} `json:"tools"`
+			}
+			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			if err := json.Unmarshal(body, &wire); err != nil {
+				t.Fatal(err)
+			}
+			if len(wire.Tools) != 1 || wire.Tools[0].UserLocation["region"] != "California" || wire.Tools[0].UserLocation["city"] != "San Francisco" {
+				t.Fatalf("tools on the wire: %s", body)
+			}
+		})
+	}
 }

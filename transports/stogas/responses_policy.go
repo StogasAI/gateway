@@ -900,7 +900,7 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 		if err := validateResponsesDomainFilters(tool["filters"], path+".filters"); err != nil {
 			return err
 		}
-		if err := validateResponsesUserLocation(tool["user_location"], path+".user_location", false); err != nil {
+		if err := validateResponsesUserLocation(tool["user_location"], path+".user_location"); err != nil {
 			return err
 		}
 		return validateResponsesToolCacheControl(tool["cache_control"], path+".cache_control")
@@ -919,7 +919,7 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 	if err := validateResponsesSearchContextSize(tool["search_context_size"], path+".search_context_size"); err != nil {
 		return err
 	}
-	if err := validateResponsesUserLocation(tool["user_location"], path+".user_location", true); err != nil {
+	if err := validateResponsesUserLocation(tool["user_location"], path+".user_location"); err != nil {
 		return err
 	}
 	if toolType == schemas.ResponsesToolTypeWebSearch {
@@ -1074,7 +1074,7 @@ func validateResponsesSearchContextSize(raw json.RawMessage, path string) error 
 	return nil
 }
 
-func validateResponsesUserLocation(raw json.RawMessage, path string, allowRegion bool) error {
+func validateResponsesUserLocation(raw json.RawMessage, path string) error {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -1082,11 +1082,7 @@ func validateResponsesUserLocation(raw json.RawMessage, path string, allowRegion
 	if !ok || location == nil {
 		return invalidRequest(path + " must be an object")
 	}
-	allowed := []string{"type", "city", "country", "timezone"}
-	if allowRegion {
-		allowed = append(allowed, "region")
-	}
-	if err := rejectUnsupportedResponsesToolKeys(location, path, allowed...); err != nil {
+	if err := rejectUnsupportedResponsesToolKeys(location, path, "type", "city", "region", "country", "timezone"); err != nil {
 		return err
 	}
 	if rawString(location["type"]) != "approximate" {

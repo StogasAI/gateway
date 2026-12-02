@@ -651,7 +651,7 @@ func TestEveryChutesDeploymentPricesCompleteUsageExactly(t *testing.T) {
 
 			// Chutes prices cached input at a tenth of input on its TEE chutes. A Standard chute
 			// takes its operator's rates, which follow no such rule.
-			if _, encrypted := deployment.Routes["chutes-chat-completions"]; encrypted {
+			if _, encrypted := deployment.Routes["chutes-chat-completions-tee"]; encrypted {
 				_, inputRate, _ := billing.PricingRate(pricing, billing.MeterInputTokens, billing.TokenRateForPrompt(state.Signals.PromptTokens()))
 				_, cachedRate, _ := billing.PricingRate(pricing, billing.MeterCachedInputTokens, billing.TokenRateForPrompt(state.Signals.PromptTokens()))
 				if new(money.USD).MulRatioCeil(cachedRate, big.NewInt(10), 1).Cmp(inputRate) != 0 {
@@ -718,7 +718,7 @@ func currentChutesDeployments(t *testing.T) []chutesCatalogDeployment {
 			t.Fatalf("decode deployment %s: %v", id, err)
 		}
 		// A Chutes deployment serves on exactly one route: end to end encrypted or Standard.
-		for _, routeID := range []string{"chutes-chat-completions", "chutes-standard-chat-completions"} {
+		for _, routeID := range []string{"chutes-chat-completions-tee", "chutes-chat-completions"} {
 			if _, ok := deployment.Routes[routeID]; ok {
 				deployment.ID = id
 				result = append(result, deployment)
