@@ -96,11 +96,10 @@ func calculateBaseUpstreamCost(state *State, extraMeters []catalog.MeterEstimate
 			*cache.quantity = 0
 		}
 	}
-	if reasoningTokens < 0 {
+	// A reasoning count above its completion total contradicts it, so the total bills at the
+	// output rate, as signal normalization already decides.
+	if reasoningTokens < 0 || reasoningTokens > completionTokens {
 		reasoningTokens = 0
-	}
-	if reasoningTokens > completionTokens {
-		reasoningTokens = completionTokens
 	}
 	outputTokens := completionTokens - reasoningTokens
 	inputTokens := 0

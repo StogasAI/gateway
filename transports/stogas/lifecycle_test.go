@@ -511,6 +511,30 @@ func TestCalculateUpstreamCostKeepsUsablePromptWhenCacheBreakdownIsImpossible(t 
 	}
 }
 
+func TestCalculateUpstreamCostBillsContradictoryReasoningAsOutput(t *testing.T) {
+	state := &State{
+		Pair: Pair{
+			Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
+				billing.MeterOutputTokens:    {billing.RatePerMillionTokens: "1000000"},
+				billing.MeterReasoningTokens: {billing.RatePerMillionTokens: "4000000"},
+			}}},
+		},
+		Signals: &StandardSignals{Completion: 100, Reasoning: 150},
+	}
+	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
+		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
+	}
+	if state.UpstreamCostUSD != "100" {
+		t.Fatalf("final cost = %s, want 100 for the completion total at the output rate; meters=%#v", state.UpstreamCostUSD, state.FinalMeters)
+	}
+	if meter := findMeterEstimate(state.FinalMeters, billing.MeterOutputTokens); meterQuantity(meter) != "100" {
+		t.Fatalf("output meter = %#v, want quantity 100", meter)
+	}
+	if meter := findMeterEstimate(state.FinalMeters, billing.MeterReasoningTokens); meter != nil {
+		t.Fatalf("a reasoning count above the completion total must not bill, got %#v", meter)
+	}
+}
+
 func TestCalculateUpstreamCostKeepsUnpricedCacheDetailsAsOrdinaryInput(t *testing.T) {
 	tests := []struct {
 		name    string
