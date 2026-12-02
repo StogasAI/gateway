@@ -316,12 +316,12 @@ func TestResponseDeadlineGivesEachCallAnIdleWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wait := newResponseDeadline(time.Now(), time.Minute)
 		defer wait.stop()
-		if !wait.startOutput(10*time.Second) || wait.remaining() != 10*time.Second {
+		if !startCall(wait, 10*time.Second) || wait.remaining() != 10*time.Second {
 			t.Fatalf("first call window = %s", wait.remaining())
 		}
 		time.Sleep(8 * time.Second)
 		// A fallback's policy can set another idle window, which output renews.
-		if !wait.startOutput(20*time.Second) || wait.remaining() != 20*time.Second {
+		if !startCall(wait, 20*time.Second) || wait.remaining() != 20*time.Second {
 			t.Fatalf("fallback window = %s", wait.remaining())
 		}
 		time.Sleep(15 * time.Second)
@@ -336,7 +336,7 @@ func TestResponseDeadlineGivesEachCallAnIdleWindow(t *testing.T) {
 		wait = newResponseDeadline(time.Now(), time.Minute)
 		for range 6 {
 			time.Sleep(9 * time.Second)
-			if !wait.startOutput(10 * time.Second) {
+			if !startCall(wait, 10*time.Second) {
 				t.Fatal("a call within the total deadline did not start")
 			}
 		}
@@ -345,13 +345,60 @@ func TestResponseDeadlineGivesEachCallAnIdleWindow(t *testing.T) {
 		}
 		time.Sleep(6 * time.Second)
 		synctest.Wait()
-		if !wait.timedOut() || wait.startOutput(10*time.Second) {
+		if !wait.timedOut() || startCall(wait, 10*time.Second) {
 			t.Fatal("a call started after the total deadline")
 		}
 		wait = newResponseDeadline(time.Now(), time.Minute)
 		wait.stop()
-		if wait.startOutput(10*time.Second) || wait.timedOut() || wait.remaining() != 0 {
+		if startCall(wait, 10*time.Second) || wait.timedOut() || wait.remaining() != 0 {
 			t.Fatal("a caller that left became a timeout or kept a window")
+		}
+	})
+}
+
+// startCall gives a call that nothing follows its output idle window.
+func startCall(wait *responseDeadline, idle time.Duration) bool {
+	started, _ := wait.startOutput(idle, false)
+	return started
+}
+
+// A call that a retry or a fallback can follow limits itself: the caller waits
+// within the total deadline until the call's first output starts its idle
+// window. A window that reaches the total deadline limits nothing.
+func TestResponseDeadlineLetsAFollowedCallLimitItself(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wait := newResponseDeadline(time.Now(), time.Minute)
+		defer wait.stop()
+		if started, limited := wait.startOutput(10*time.Second, true); !started || !limited || wait.remaining() != time.Minute {
+			t.Fatalf("followed call: started %v, limited %v, remaining %s", started, limited, wait.remaining())
+		}
+		time.Sleep(15 * time.Second)
+		synctest.Wait()
+		if wait.timedOut() {
+			t.Fatal("a limited call's silence timed the caller out")
+		}
+		wait.observe(time.Now())
+		if wait.remaining() != 10*time.Second {
+			t.Fatalf("window after the first output = %s", wait.remaining())
+		}
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if !wait.timedOut() {
+			t.Fatal("silence after the first output did not time the caller out")
+		}
+
+		wait = newResponseDeadline(time.Now(), time.Minute)
+		defer wait.stop()
+		wait.startOutput(10*time.Second, true)
+		time.Sleep(15 * time.Second)
+		wait.endOutput()
+		if started, limited := wait.startOutput(10*time.Second, false); !started || limited || wait.remaining() != 10*time.Second {
+			t.Fatalf("the call after a stopped one: started %v, limited %v, remaining %s", started, limited, wait.remaining())
+		}
+		wait.endOutput()
+		time.Sleep(40 * time.Second)
+		if started, limited := wait.startOutput(10*time.Second, true); !started || limited || wait.remaining() != 5*time.Second {
+			t.Fatalf("a window past the total deadline: started %v, limited %v, remaining %s", started, limited, wait.remaining())
 		}
 	})
 }
@@ -704,18 +751,18 @@ func TestFailedCallEndsItsOutputWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wait := newResponseDeadline(time.Now(), time.Minute)
 		defer wait.stop()
-		wait.startOutput(10 * time.Second)
+		startCall(wait, 10*time.Second)
 		time.Sleep(9900 * time.Millisecond)
 		wait.endOutput()
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if wait.timedOut() || wait.remaining() != 48100*time.Millisecond || !wait.startOutput(10*time.Second) {
+		if wait.timedOut() || wait.remaining() != 48100*time.Millisecond || !startCall(wait, 10*time.Second) {
 			t.Fatalf("between calls: timed out %v, remaining %s", wait.timedOut(), wait.remaining())
 		}
 		// A window that ran out timed the caller out.
 		time.Sleep(10 * time.Second)
 		wait.endOutput()
-		if !wait.timedOut() || wait.startOutput(10*time.Second) {
+		if !wait.timedOut() || startCall(wait, 10*time.Second) {
 			t.Fatal("an expired window ended without a timeout")
 		}
 	})

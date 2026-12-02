@@ -20,6 +20,10 @@ type responseDeadline struct {
 	stopped  bool
 	expired  bool
 	calling  bool // a provider call started and has not returned
+	// The provider call in flight stops itself when its idle window ends
+	// without output, and the caller waits within the total deadline until it
+	// returns or its first output arrives.
+	limited bool
 }
 
 func newResponseDeadline(startedAt time.Time, total time.Duration) *responseDeadline {
@@ -34,30 +38,33 @@ func newResponseDeadline(startedAt time.Time, total time.Duration) *responseDead
 
 // startOutput gives a provider call the output idle window of its pair's
 // policy. Each retry and fallback call gets a new window within the total
-// deadline.
-func (wait *responseDeadline) startOutput(idle time.Duration) bool {
+// deadline. A call that a retry or fallback can follow, and whose window ends
+// before the total deadline, is limited: it stops itself when its window ends
+// without output, so that the next call can still answer the caller.
+func (wait *responseDeadline) startOutput(idle time.Duration, followed bool) (started, limited bool) {
 	if wait == nil {
-		return true
+		return true, false
 	}
 	wait.mu.Lock()
 	defer wait.mu.Unlock()
 	// A caller that left before the deadline did not time out.
 	if wait.stopped {
-		return false
+		return false, false
 	}
 	now := time.Now()
 	if !now.Before(wait.deadline) {
 		wait.expire()
-		return false
+		return false, false
 	}
 	wait.idle, wait.calling = idle, true
 	next := now.Add(idle)
-	if next.After(wait.total) {
+	wait.limited = followed && next.Before(wait.total)
+	if wait.limited || next.After(wait.total) {
 		next = wait.total
 	}
 	wait.deadline = next
 	wait.timer.Reset(next.Sub(now))
-	return true
+	return true, wait.limited
 }
 
 // endOutput ends a provider call's output window when the call returns. Until
@@ -69,7 +76,7 @@ func (wait *responseDeadline) endOutput() {
 	}
 	wait.mu.Lock()
 	defer wait.mu.Unlock()
-	wait.calling = false
+	wait.calling, wait.limited = false, false
 	if wait.stopped {
 		return
 	}
@@ -145,7 +152,12 @@ func (wait *responseDeadline) observe(at time.Time) {
 		if next.After(wait.total) {
 			next = wait.total
 		}
-		if next.After(wait.deadline) {
+		if wait.limited {
+			// A limited call's first output starts its idle window.
+			wait.limited = false
+			wait.deadline = next
+			wait.timer.Reset(time.Until(next))
+		} else if next.After(wait.deadline) {
 			wait.deadline = next
 		}
 	}

@@ -41,7 +41,7 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 				}
 				request, cancelRequest := schemas.NewBifrostContextWithTimeout(t.Context(), time.Hour)
 				ctx.responseWait = newResponseDeadline(time.Now(), total)
-				ctx.responseWait.startOutput(5 * time.Minute)
+				startCall(ctx.responseWait, 5*time.Minute)
 				cancel := func() { ctx.responseWait.stop(); cancelRequest() }
 				defer cancel()
 				state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
@@ -136,7 +136,7 @@ func TestRequestTimeoutIncludesPreparationAndRejectsExpiredAdmission(t *testing.
 		}
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
-		if !ctx.responseWait.timedOut() || request.Err() != nil || ctx.responseWait.startOutput(time.Minute) {
+		if !ctx.responseWait.timedOut() || request.Err() != nil || startCall(ctx.responseWait, time.Minute) {
 			t.Fatal("expired preparation permitted dispatch or canceled the provider lifetime")
 		}
 		request, state, cancel, err = newRequestContext(newTestRequest(t), startedAt, resolution, apiCredential{}, "")
@@ -152,7 +152,7 @@ func TestOutputTimeoutPreservesUsageOnProviderStartupFailure(t *testing.T) {
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
 		ctx.responseWait = newResponseDeadline(time.Now(), time.Hour)
-		ctx.responseWait.startOutput(time.Second)
+		startCall(ctx.responseWait, time.Second)
 		time.Sleep(time.Second)
 		synctest.Wait()
 		if request.Err() != nil {

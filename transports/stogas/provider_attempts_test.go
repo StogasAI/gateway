@@ -527,6 +527,24 @@ func TestProviderAttemptInputsKeepEarlierErrorsAndProjectTheFinalFailure(t *test
 	}
 }
 
+func TestStoppedProviderAttemptKeepsTheGatewaysOutcome(t *testing.T) {
+	cancelledStatus, timeoutStatus := 499, 504
+	cancelled := &schemas.BifrostError{StatusCode: &cancelledStatus, Error: &schemas.ErrorField{Message: "request cancelled"}}
+	stopped := &schemas.BifrostError{StatusCode: &timeoutStatus, Error: &schemas.ErrorField{Message: "no output"}}
+	state := &State{}
+	call := state.beginProviderAttempt(time.Now().Add(-time.Second))
+	state.FailLatestProviderAttempt(stopped)
+	stoppedAt := time.Now()
+	// Core finishes the cancelled call's record after the stop, while the retry starts.
+	state.beginProviderAttempt(stoppedAt.Add(time.Second))
+	state.finishProviderAttempt(call, stoppedAt.Add(2*time.Second), nil, cancelled)
+
+	attempts := state.providerAttemptInputs()
+	if attempts[0].Error != stopped || attempts[0].CompletedAt.After(stoppedAt) {
+		t.Fatalf("the stopped call lost the gateway's outcome: %#v", attempts[0])
+	}
+}
+
 func TestChutesSafeRetriesRetainEachInvocationInFinalEvent(t *testing.T) {
 	base := time.Now().Add(-time.Second)
 	tracer := newProviderAttemptTracer(schemas.DefaultTracer())

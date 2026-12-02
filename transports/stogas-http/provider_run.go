@@ -77,7 +77,8 @@ type providerPair struct {
 	stogas.Pair
 	ctx     *schemas.BifrostContext
 	request *schemas.BifrostRequest
-	number  int // its place among the run's pairs
+	number  int  // its place among the run's pairs
+	ownKey  bool // it calls with the customer's own credential
 }
 
 type providerCall[T any] func(*schemas.BifrostContext, *schemas.BifrostRequest) (T, *schemas.BifrostError)
@@ -102,7 +103,10 @@ func (c *unsentCall) Error() string { return bifrostErrorMessage(c.failure) }
 // previous pair's; after a failure it stays there for the next bind or the end
 // of the run.
 func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
-	next := &providerPair{ctx: schemas.NewBifrostContext(r.request, schemas.NoDeadline), number: r.pairs}
+	next := &providerPair{
+		ctx: schemas.NewBifrostContext(r.request, schemas.NoDeadline), number: r.pairs,
+		ownKey: r.keyConfig.UsesBYOK(string(resolution.Provider), resolution.CredentialIndex),
+	}
 	// A bridged request calls its provider with Chat Completions.
 	next.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
 	r.pairs++
@@ -484,31 +488,43 @@ func (r *providerRun) waitError() error {
 func (r *providerRun) waiting() bool { return r.waitError() == nil }
 
 // pause waits out a retry's backoff, then reports whether the call may start
-// and, if so, gives it an output idle window of idle.
-func (r *providerRun) pause(wait, idle time.Duration) bool {
+// and, if so, gives it an output idle window of idle, which limits the call
+// itself when followed allows (responseDeadline.startOutput).
+func (r *providerRun) pause(wait, idle time.Duration, followed bool) (started, limited bool) {
 	if wait > 0 {
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-r.request.Done():
-			return false
+			return false, false
 		case <-r.client.request.Context().Done():
-			return false
+			return false, false
 		case <-r.client.responseWait.done():
-			return false
+			return false, false
 		}
 	}
-	return r.request.Err() == nil && r.waiting() && r.client.responseWait.startOutput(idle)
+	if r.request.Err() != nil || !r.waiting() {
+		return false, false
+	}
+	return r.client.responseWait.startOutput(idle, followed)
 }
 
 // startProviderCall calls the bound pair after wait, and not before its
 // authorization lets the request start. A call that the caller stopped waiting
 // for does not start and returns a result without called.
+//
+// A call with the customer's own credential that a retry or a fallback can
+// follow stops when it sends no output within its output idle window, and
+// fails with output_timeout, which the next call follows. A call with our
+// credential runs on, because its provider bills us for the work that a
+// stopped call did and reports no usage that we could bill.
 func startProviderCall[T any](r *providerRun, wait time.Duration, call providerCall[T]) <-chan providerResult[T] {
-	if !r.plan.HasNextPair() {
+	fallback := r.plan.HasNextPair()
+	if !fallback {
 		r.releasePlan()
 	}
+	followed := r.pair.ownKey && (fallback || r.retries < r.pair.Resolution.Retries())
 	var limited time.Duration
 	if authorization := r.pair.Authorization; authorization != nil {
 		limited = time.Until(authorization.StartAt)
@@ -521,8 +537,8 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		// state is in effect.
 		stogas.SetChutesCall(attempt, resolution, 1+resolution.Retries()-r.retries, r.waiting)
 	}
-	request, state, idle := r.pair.request, r.state, r.pair.Resolution.RequestTimeouts().OutputIdle()
-	server, resolution, provider := r.server, r.pair.Resolution, r.pair.Resolution.Provider
+	request, state, idle, attempts := r.pair.request, r.state, r.pair.Resolution.RequestTimeouts().OutputIdle(), r.attempts
+	server, resolution, provider, deadline := r.server, r.pair.Resolution, r.pair.Resolution.Provider, r.client.responseWait
 	ready := make(chan providerResult[T], 1)
 	go func() {
 		result := providerResult[T]{ctx: attempt}
@@ -537,7 +553,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 			ready <- result
 		}()
 		paused := time.Now()
-		resumed := r.pause(wait, idle)
+		resumed, outputLimited := r.pause(wait, idle, followed)
 		if limited > 0 {
 			// The log shows only the part of the pause that the rate caused, up to
 			// when the caller stopped waiting.
@@ -550,15 +566,73 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		if server != nil {
 			defer server.providerCalls.begin(provider, time.Now())()
 		}
+		_, streamed := any(result.response).(chan *schemas.BifrostStreamChunk)
+		var stopped func(*schemas.BifrostError) bool
+		if outputLimited {
+			stopped = limitOutput(attempt, idle, streamed)
+		}
 		result.response, result.failure = call(attempt, request)
-		if _, streamed := any(result.response).(chan *schemas.BifrostStreamChunk); streamed && result.failure == nil {
+		// A failure that reports usage ran, whatever stopped it.
+		atLimit := stopped != nil && stopped(result.failure) && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
+		switch {
+		case atLimit:
+			var none T
+			result.response, result.failure = none, outputTimeoutFailure(result.failure)
+			if state.ProviderAttemptCount() > attempts {
+				state.FailLatestProviderAttempt(result.failure)
+			}
+		case stopped != nil && result.failure == nil:
+			// The call's first output starts its idle window.
+			deadline.observe(time.Now())
+		}
+		if streamed && result.failure == nil {
 			stogas.RecordStreamUpstream(attempt, state, resolution)
 		}
-		if server != nil {
+		// The customer's limit tells nothing about whether this gateway reaches the provider.
+		if server != nil && !atLimit {
 			server.providers.observe(provider, result.failure)
 		}
 	}()
 	return ready
+}
+
+// limitOutput stops a call that sends no output within idle and returns a
+// test of whether the call that returned was stopped. Core stops a stream and
+// holds its startup events until its first output; a buffered call has no
+// output before its response, so a timer cancels it. A buffered call whose
+// timer fired counts as stopped even when its response came in at that
+// moment, because its context is cancelled.
+func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed bool) func(*schemas.BifrostError) bool {
+	if streamed {
+		attempt.SetValue(schemas.BifrostContextKeyStreamFirstTokenTimeout, idle)
+		attempt.SetValue(schemas.BifrostContextKeyStreamCallerFallback, true)
+		return func(failure *schemas.BifrostError) bool {
+			return bifrostErrorCode(failure) == schemas.FirstTokenTimeoutErrorCode
+		}
+	}
+	timer := time.AfterFunc(idle, attempt.Cancel)
+	return func(*schemas.BifrostError) bool { return !timer.Stop() }
+}
+
+// outputTimeoutFailure is a call that the gateway stopped because it sent no
+// output within its output idle window. It reports no usage, and a retry or a
+// fallback follows it as it follows a provider's timeout.
+func outputTimeoutFailure(failure *schemas.BifrostError) *schemas.BifrostError {
+	status, errorType, code := http.StatusGatewayTimeout, schemas.RequestTimedOut, "output_timeout"
+	stopped := &schemas.BifrostError{
+		IsBifrostError: true,
+		StatusCode:     &status,
+		Type:           &errorType,
+		Error: &schemas.ErrorField{
+			Type:    &errorType,
+			Code:    &code,
+			Message: "The provider sent no output within the output idle limit.",
+		},
+	}
+	if failure != nil {
+		stopped.ExtraFields = failure.ExtraFields
+	}
+	return stopped
 }
 
 // runProvider calls the bound pair, and the pairs after it, until a call

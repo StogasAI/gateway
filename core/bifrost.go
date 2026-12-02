@@ -6418,10 +6418,12 @@ func (bifrost *Bifrost) handleStreamRequest(ctx *schemas.BifrostContext, req *sc
 	bifrost.logger.Debug("primary provider %s with model %s and %d fallbacks", provider, model, len(fallbacks))
 
 	// TTFT deadline: every attempt but the last gets it, so a slow provider hands
-	// over to the next fallback while the last one always runs to an answer.
+	// over to the next fallback while the last one always runs to an answer. The
+	// last one gets it too when the caller runs a fallback of its own.
 	firstTokenTimeout, _ := ctx.Value(schemas.BifrostContextKeyStreamFirstTokenTimeout).(time.Duration)
+	callerFallback, _ := ctx.Value(schemas.BifrostContextKeyStreamCallerFallback).(bool)
 	attemptFirstTokenTimeout := func(hasLaterFallback bool) time.Duration {
-		if !hasLaterFallback || firstTokenTimeout <= 0 {
+		if !hasLaterFallback && !callerFallback || firstTokenTimeout <= 0 {
 			return 0
 		}
 		return firstTokenTimeout

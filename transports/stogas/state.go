@@ -217,6 +217,8 @@ type providerAttemptObservation struct {
 	Response         *schemas.BifrostResponse
 	Error            *schemas.BifrostError
 	Upstream         billing.UpstreamRecord
+	// stopped says that the gateway stopped the call and recorded its outcome.
+	stopped bool
 }
 
 // HeldTokens is what a hold reserves under token limits. Input includes cache reads and writes,
@@ -408,8 +410,10 @@ func (s *State) finishProviderAttempt(index int, completedAt time.Time, response
 	if attempt.CompletedAt.IsZero() {
 		attempt.CompletedAt = maxProviderAttemptTime(completedAt, attempt.StartedAt)
 	}
-	attempt.Response = response
-	attempt.Error = bifrostErr
+	if !attempt.stopped {
+		attempt.Response = response
+		attempt.Error = bifrostErr
+	}
 }
 
 func (s *State) setProviderAttemptUpstream(index int, record billing.UpstreamRecord) {
@@ -440,6 +444,22 @@ func (s *State) setLatestProviderAttemptUpstream(record billing.UpstreamRecord) 
 	}
 	if upstream.Instance.ID == "" {
 		upstream.Instance = record.Instance
+	}
+}
+
+// FailLatestProviderAttempt records failure as the outcome of the latest provider call, which the
+// gateway stopped. Core can finish the call's own record after the stop, as a cancellation or as a
+// response that came in at that moment and that the request does not use, and that record keeps
+// this outcome and the time of the stop.
+func (s *State) FailLatestProviderAttempt(failure *schemas.BifrostError) {
+	s.providerAttemptsMu.Lock()
+	defer s.providerAttemptsMu.Unlock()
+	if count := len(s.providerAttempts); count > 0 {
+		attempt := &s.providerAttempts[count-1]
+		if attempt.CompletedAt.IsZero() {
+			attempt.CompletedAt = maxProviderAttemptTime(time.Now(), attempt.StartedAt)
+		}
+		attempt.Response, attempt.Error, attempt.stopped = nil, failure, true
 	}
 }
 

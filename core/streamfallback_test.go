@@ -1675,6 +1675,41 @@ func TestStreamTTFTNeverCutsOffLastAttempt(t *testing.T) {
 	})
 }
 
+// A caller that runs a fallback of its own after the request gets the deadline
+// on the last attempt too, and the attempt's startup events wait for its first
+// token, so a timely attempt still serves the stream.
+func TestStreamTTFTCutsOffLastAttemptForCallerFallback(t *testing.T) {
+	callerFallback := func(timeout time.Duration) *schemas.BifrostContext {
+		ctx := ttftContext(timeout)
+		ctx.SetValue(schemas.BifrostContextKeyStreamCallerFallback, true)
+		return ctx
+	}
+	t.Run("slow attempt", func(t *testing.T) {
+		primary, fallback := newTTFTUpstream(), newTTFTUpstream()
+		client := newTTFTTestClient(t, primary.slowOpenAIHandler(10*time.Second), fallback.slowAnthropicHandler(0))
+		_, bifrostErr := client.ChatCompletionStreamRequest(callerFallback(300*time.Millisecond), ttftChatRequest())
+		if !isFirstTokenTimeoutError(bifrostErr) {
+			t.Fatalf("expected the last attempt's TTFT timeout, got %+v", bifrostErr)
+		}
+		select {
+		case <-primary.hangups:
+		case <-time.After(3 * time.Second):
+			t.Fatal("the cut-off attempt's connection is still open")
+		}
+	})
+	t.Run("timely attempt", func(t *testing.T) {
+		primary, fallback := newTTFTUpstream(), newTTFTUpstream()
+		client := newTTFTTestClient(t, primary.slowOpenAIHandler(50*time.Millisecond), fallback.slowAnthropicHandler(0))
+		stream, bifrostErr := client.ChatCompletionStreamRequest(callerFallback(2*time.Second), ttftChatRequest())
+		if bifrostErr != nil {
+			t.Fatalf("a timely attempt failed: %s", bifrostErr.Error.Message)
+		}
+		if content, errs := drainChatStream(stream); content != "hello" || len(errs) > 0 {
+			t.Fatalf("content = %q errs = %v, want %q", content, errs, "hello")
+		}
+	})
+}
+
 // A primary whose first token beats the deadline serves the stream, and a
 // request without a deadline keeps today's behaviour for a slow primary.
 func TestStreamTTFTLeavesTimelyOrUnconfiguredPrimaryAlone(t *testing.T) {
