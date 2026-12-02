@@ -121,9 +121,9 @@ func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
 
 func TestNetworkListsRefuseMalformedLists(t *testing.T) {
 	for kind, lines := range map[string][]string{
-		"countries": {"198.51.100.0,198.51.100.255,us"},
-		"asns":      {"198.51.100.0,198.51.100.255,AS64496"},
-		"tor":       {"198.51.100.7", "exit"},
+		"countries":  {"198.51.100.0,198.51.100.255,us"},
+		"asns":       {"198.51.100.0,198.51.100.255,AS64496"},
+		"tor":        {"198.51.100.7", "exit"},
 		"vpn":        {"0"},
 		"hosting":    {"AS64496"},
 		"sanctioned": {"198.51.100.0,198.51.100.255", "203.0.113.0,203.0.113.255,CU"},
