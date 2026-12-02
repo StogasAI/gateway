@@ -287,6 +287,24 @@ func TestResponsesDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 	}
 }
 
+// A reasoning model of OpenAI's returns its reasoning only as encrypted content, so the gateway asks
+// for that content beside what the client asks for, once.
+func TestResponsesAskForEncryptedReasoningBesideTheClientsInclude(t *testing.T) {
+	for _, test := range []struct{ include, want string }{
+		{``, `["reasoning.encrypted_content"]`},
+		{`,"include":[]`, `["reasoning.encrypted_content"]`},
+		{`,"include":["message.output_text.logprobs"]`, `["message.output_text.logprobs","reasoning.encrypted_content"]`},
+		{`,"include":["reasoning.encrypted_content","web_search_call.action.sources"]`, `["reasoning.encrypted_content","web_search_call.action.sources"]`},
+	} {
+		for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+			body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":"hi"`+test.include+`}`)
+			if got := string(body["include"]); got != test.want {
+				t.Errorf("%s with %q: include = %s, want %s", model, test.include, got, test.want)
+			}
+		}
+	}
+}
+
 // One Chat Completions history with Claude's, OpenAI's and plain reasoning: each deployment gets
 // only the reasoning that it takes back, and an assistant message that held only reasoning that a
 // deployment cannot read goes, since providers refuse an empty one.
