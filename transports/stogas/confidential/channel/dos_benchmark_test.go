@@ -125,7 +125,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.e2eeHello = append([]byte(ClientSetupHeader), byte(attest.Production))
+	probe.e2eeHello = append([]byte(xWingSetupHeader), byte(attest.Production))
 	probe.e2eeHello = append(probe.e2eeHello, make([]byte, 32)...)
 	probe.e2eeHello = append(probe.e2eeHello, private.PublicKey().Bytes()...)
 	return probe

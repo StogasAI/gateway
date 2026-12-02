@@ -957,9 +957,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -1381,6 +1381,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "frodo-kem"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b0e5e1969f9d7cbfb3a2ce3c7e76a42f1b145a14f686160bc6210a494450591"
+dependencies = [
+ "aes",
+ "rand_core 0.10.1",
+ "serdect",
+ "sha3 0.11.0",
+ "subtle",
+ "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -3929,7 +3944,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stogas"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3967,11 +3982,11 @@ dependencies = [
 
 [[package]]
 name = "stogas-alloc-probe"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 
 [[package]]
 name = "stogas-cli"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "anstyle-query",
  "anyhow",
@@ -3989,6 +4004,7 @@ dependencies = [
  "rpassword",
  "serde",
  "serde_json",
+ "serde_json_canonicalizer",
  "sha2 0.11.1",
  "stogas",
  "stogas-core",
@@ -4002,7 +4018,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-core"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4010,6 +4026,7 @@ dependencies = [
  "const-oid 0.10.3",
  "der 0.8.3",
  "ed25519-dalek",
+ "frodo-kem",
  "getrandom 0.4.3",
  "ghash",
  "hex",
@@ -4044,7 +4061,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-ffi"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -4058,7 +4075,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-python"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "pyo3",
  "serde",
@@ -4069,7 +4086,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-sev-snp"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "const-oid 0.10.3",
  "der 0.8.3",
@@ -4085,7 +4102,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-sev-snp-wasm"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "hex",
  "js-sys",
@@ -4098,7 +4115,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-sigstore"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "base64 0.22.1",
  "cms 0.3.0-rc.2",
@@ -4128,7 +4145,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-sigstore-conformance"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -4140,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-sigstore-wasm"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "js-sys",
  "serde",
@@ -4152,7 +4169,7 @@ dependencies = [
 
 [[package]]
 name = "stogas-wasm"
-version = "0.1.0-alpha.13"
+version = "0.1.0-alpha.18"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",

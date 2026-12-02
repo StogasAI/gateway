@@ -98,11 +98,17 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			return
 		}
 		input := io.MultiReader(bytes.NewReader(prefix[:]), outerBody)
-		if string(prefix[:]) == channel.ClientSetupHeader {
+		if helloBytes, setup := channel.ClientSetupBytes(prefix); setup {
+			// The SDK never falls back to another key exchange, so this refusal is final.
+			if helloBytes == 0 {
+				closeUnreadRequest(ctx)
+				ctx.writer.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			if !s.admitIP(ctx, true) {
 				return
 			}
-			s.openSession(ctx, input, setupDeadline)
+			s.openSession(ctx, input, helloBytes, setupDeadline)
 			return
 		}
 		if err := control.SetReadDeadline(readDeadline); err != nil {
@@ -157,7 +163,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 	}
 }
 
-func (s *Server) openSession(ctx *requestContext, input io.Reader, deadline time.Time) {
+func (s *Server) openSession(ctx *requestContext, input io.Reader, helloBytes int, deadline time.Time) {
 	if len(ctx.request.Header.Values(sessionNodeHeader)) != 0 {
 		closeUnreadRequest(ctx)
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
@@ -174,9 +180,10 @@ func (s *Server) openSession(ctx *requestContext, input io.Reader, deadline time
 		return
 	}
 	defer control.SetReadDeadline(time.Time{})
-	var hello [channel.ClientSetupBytes + 1]byte
-	n, err := io.ReadFull(input, hello[:])
-	if n != channel.ClientSetupBytes || !errors.Is(err, io.ErrUnexpectedEOF) {
+	// The session adapter's retained reservation covers the hello of every key exchange.
+	hello := make([]byte, helloBytes+1)
+	n, err := io.ReadFull(input, hello)
+	if n != helloBytes || !errors.Is(err, io.ErrUnexpectedEOF) {
 		closeUnreadRequest(ctx)
 		writeSessionReadError(ctx, err)
 		return

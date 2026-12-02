@@ -909,6 +909,45 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 	})
 }
 
+// The setup header names the key exchange, which decides how many bytes the gateway reads.
+// 21,520 more bytes are the FrodoKEM-1344 public key, and its reply carries a 21,696-byte
+// ciphertext.
+func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
+	f := newSessionHTTPFixture(t, func(*requestContext) { t.Fatal("setup reached inference") }, true)
+	_, hello := sessionTestHello(t)
+	frodo := append(slices.Clone(hello), make([]byte, 21520)...)
+	frodo[4] = 2
+	short := slices.Clone(hello)
+	short[4] = 2
+	unknown := slices.Clone(hello)
+	unknown[4] = 3
+	for _, test := range []struct {
+		name   string
+		hello  []byte
+		status int
+	}{
+		{"X-Wing with FrodoKEM-1344", frodo, 200},
+		{"one byte short", frodo[:len(frodo)-1], 400},
+		{"one byte long", append(slices.Clone(frodo), 0), 400},
+		{"an X-Wing hello under the FrodoKEM header", short, 400},
+		{"a FrodoKEM hello under the X-Wing header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
+		{"a key exchange that this release does not have", unknown, 400},
+	} {
+		response := f.post(t, test.hello, false)
+		wire, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != test.status {
+			t.Fatalf("%s: status %d", test.name, response.StatusCode)
+		}
+		if test.status == 200 && (string(wire[:6]) != "STGS\x02\x02" || len(wire) <= 21696) {
+			t.Fatalf("%s: a reply of %d bytes", test.name, len(wire))
+		}
+	}
+}
+
 func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		blocked := make(chan struct{})

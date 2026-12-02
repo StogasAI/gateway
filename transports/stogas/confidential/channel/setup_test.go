@@ -125,7 +125,7 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 			t.Fatal("reused identity or oversized setup")
 		}
 		lastID = session.ID()
-		if !bytes.Equal(response[:6], []byte(setupResponseHeader)) || binary.BigEndian.Uint32(response[38:42]) != 60 {
+		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 {
 			t.Fatal("wrong setup metadata")
 		}
 		recipient, transcript := setupRecipient(t, seed, hello, response, setup.boot.Document)
@@ -186,9 +186,9 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 	_, hello := setupVector(t)
 	reporter := &setupReporter{}
 	setup := newSetup(t, reporter)
-	for _, index := range []int{0, 4, 5, 6, ClientSetupBytes - 32} {
+	for _, index := range []int{0, 4, 5, 6, xWingClientSetupBytes - 32} {
 		changed := slices.Clone(hello)
-		if index == ClientSetupBytes-32 {
+		if index == xWingClientSetupBytes-32 {
 			clear(changed[index:])
 		} else {
 			changed[index] ^= 1
@@ -209,6 +209,51 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 	}
 	if reporter.calls.Load() != 0 {
 		t.Fatal("invalid hello reached report hardware")
+	}
+}
+
+// The linked SDK core owns the second key exchange, whose client the SDK's own tests run. Here
+// the gateway admits its sizes and returns the larger reply; every 21,520 bytes are a FrodoKEM
+// public key.
+func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
+	_, hello := setupVector(t)
+	setup := newSetup(t, &setupReporter{})
+	frodo := append(slices.Clone(hello), make([]byte, frodoKEMPublicKeyBytes)...)
+	frodo[4] = 2
+	for _, test := range []struct {
+		hello  []byte
+		header string
+		extra  int
+	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", frodoKEMCiphertextBytes}} {
+		size, ok := ClientSetupBytes([6]byte(test.hello))
+		if !ok || size != len(test.hello) {
+			t.Fatalf("setup header %x names %d bytes", test.hello[:6], size)
+		}
+		session, response, err := setup.Accept(context.Background(), test.hello)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session.Close()
+		evidence := int(binary.BigEndian.Uint32(response[serverSetupPrefixBytes+test.extra+32:]))
+		if string(response[:6]) != test.header || len(response) != serverSetupPrefixBytes+test.extra+32+4+evidence {
+			t.Fatalf("setup header %x got a reply of %d bytes", test.hello[:6], len(response))
+		}
+	}
+	for _, prefix := range []string{"STGS\x01\x03", "STGS\x02\x02", "STGT\x01\x01"} {
+		if _, ok := ClientSetupBytes([6]byte([]byte(prefix))); ok {
+			t.Fatalf("%q opened a session setup", prefix)
+		}
+	}
+	for _, prefix := range []string{"STGS\x03\x01", "STGS\x00\x01"} {
+		if size, ok := ClientSetupBytes([6]byte([]byte(prefix))); !ok || size != 0 {
+			t.Fatalf("%q names a key exchange", prefix)
+		}
+	}
+	// A hello of one key exchange under the other's header fails before any quote.
+	for _, mixed := range [][]byte{append([]byte("STGS\x02\x01"), hello[6:]...), append([]byte("STGS\x01\x01"), frodo[6:]...)} {
+		if session, _, err := setup.Accept(context.Background(), mixed); err == nil || session != nil {
+			t.Fatal("accepted a hello under another key exchange's header")
+		}
 	}
 }
 

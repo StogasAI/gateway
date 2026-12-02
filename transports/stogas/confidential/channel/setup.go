@@ -13,14 +13,34 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 )
 
+// A setup message starts with "STGS", its key exchange and its kind. The key exchange selects
+// the complete cryptographic profile, which the linked SDK core owns: 1 is X-Wing, and 2 is
+// X-Wing with FrodoKEM-1344, whose public key ends the hello and whose ciphertext ends the
+// response prefix. This package admits their sizes.
 const (
-	// ClientSetupHeader pins setup dispatch and its complete cryptographic profile.
-	ClientSetupHeader      = "STGS\x01\x01"
-	setupResponseHeader    = "STGS\x01\x02"
-	ClientSetupBytes       = len(ClientSetupHeader) + 1 + 32 + 1216
-	serverSetupPrefixBytes = len(setupResponseHeader) + 32 + 4 + 1120 + verifier.ChannelPublicKeyBytes
-	MaxServerSetupBytes    = serverSetupPrefixBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
+	xWingSetupHeader        = "STGS\x01\x01"
+	clientSetupMessage      = 1
+	xWingClientSetupBytes   = len(xWingSetupHeader) + 1 + 32 + 1216
+	frodoKEMPublicKeyBytes  = 21520
+	frodoKEMCiphertextBytes = 21696
+	serverSetupPrefixBytes  = len(xWingSetupHeader) + 32 + 4 + 1120 + verifier.ChannelPublicKeyBytes
+	MaxServerSetupBytes     = serverSetupPrefixBytes + frodoKEMCiphertextBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
+
+// ClientSetupBytes reports whether a request's first six bytes open a session setup, and the
+// size of its hello: zero for a key exchange that this release does not have.
+func ClientSetupBytes(prefix [6]byte) (int, bool) {
+	if string(prefix[:4]) != xWingSetupHeader[:4] || prefix[5] != clientSetupMessage {
+		return 0, false
+	}
+	switch prefix[4] {
+	case 1:
+		return xWingClientSetupBytes, true
+	case 2:
+		return xWingClientSetupBytes + frodoKEMPublicKeyBytes, true
+	}
+	return 0, true
+}
 
 // ServerSetup retains verified immutable boot evidence, not session secrets.
 // Aggregate setup memory and deadline admission surround Accept at the listener.

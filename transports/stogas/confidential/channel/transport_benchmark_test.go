@@ -148,7 +148,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail := func(err error) { failures.Add(1); http.Error(w, err.Error(), 500) }
 		if r.URL.Path == "/setup" {
-			hello, err := io.ReadAll(io.LimitReader(r.Body, int64(ClientSetupBytes+1)))
+			hello, err := io.ReadAll(io.LimitReader(r.Body, int64(xWingClientSetupBytes+1)))
 			if err != nil {
 				fail(err)
 				return
