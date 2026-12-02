@@ -236,6 +236,47 @@ func TestDataHandlingCountsContainersAndServersThatContentReaches(t *testing.T) 
 	}
 }
 
+// The model call's own data handling leaves the hosted tools out, so a policy can require zero
+// data retention of the model and accept a tool by name. A reply that the provider keeps still
+// counts, and so does every tool that the policy does not name.
+func TestInferenceDataHandlingLeavesOutHostedTools(t *testing.T) {
+	loadTestCatalog(t)
+	const (
+		server    = `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp","require_approval":"always"}`
+		container = `{"type":"code_interpreter","container":{"type":"auto"}}`
+	)
+	acceptsServers := `{"routing":{"filter":"deployment.inferenceDataHandling.zeroDataRetention && request.hostedTools.all(tool, tool == 'mcp')"}}`
+	for _, test := range []struct {
+		name, policy, body string
+		passes             bool
+	}{
+		{name: "a server that the policy accepts", policy: acceptsServers, body: `"tools":[` + server + `]`, passes: true},
+		{name: "a server where the whole request must keep nothing", policy: `{"routing":{"filter":"deployment.dataHandling.zeroDataRetention"}}`,
+			body: `"tools":[` + server + `]`},
+		{name: "a container that the policy does not name", policy: acceptsServers, body: `"tools":[` + server + `,` + container + `]`},
+		{name: "a stored reply", policy: acceptsServers, body: `"tools":[` + server + `],"store":true`},
+		{name: "no tools", policy: acceptsServers, body: `"store":false`, passes: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resolved, err := ResolveRequest(RequestInput{
+				Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi",` + test.body + `}`),
+				Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
+				AvailableCredentials: map[string][]int{"openai": {0}},
+				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+					return []HeldOption{{ID: "zero-data-retention"}}
+				},
+			})
+			if passes := err == nil; passes != test.passes {
+				t.Fatalf("passes %t, want %t: %v", passes, test.passes, err)
+			}
+			if err == nil && len(resolved.tools.reached) > 0 && reflect.DeepEqual(resolved.InferenceDataHandling(), resolved.EffectiveDataHandling()) {
+				t.Fatalf("the model call's data handling %+v holds the tools %v", resolved.InferenceDataHandling(), resolved.tools.reached)
+			}
+		})
+	}
+}
+
 // A whole reply shows which reached tools ran, so the log states the facts of what the request
 // did: a container that no code ran in and that got no files keeps nothing, and a server that no
 // call reached gets nothing.

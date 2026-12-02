@@ -1061,6 +1061,13 @@ var exactFieldTypes = map[string]string{
 }
 
 func init() {
+	// deployment.inferenceDataHandling holds the model call's own data handling, in the fields of
+	// the joined view.
+	for path, fieldType := range maps.Clone(exactFieldTypes) {
+		if field, ok := strings.CutPrefix(path, "deployment.dataHandling."); ok {
+			exactFieldTypes["deployment.inferenceDataHandling."+field] = fieldType
+		}
+	}
 	for _, capability := range []string{
 		"explicitPromptCaching", "functionCalling", "implicitPromptCaching",
 		"parallelFunctionCalling", "streaming", "structuredOutputs", "systemMessages",

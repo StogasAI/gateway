@@ -24,29 +24,31 @@ type routingSelection struct {
 }
 
 type policyDeploymentData struct {
-	ApprovalRequired    bool                `json:"approvalRequired"`
-	Capabilities        Capabilities        `json:"capabilities"`
-	Companies           []string            `json:"companies"`
-	ContextWindowTokens int                 `json:"contextWindowTokens"`
-	MaxInputTokens      int                 `json:"maxInputTokens"`
-	DataHandling        policyDataHandling  `json:"dataHandling"`
-	DocumentFormats     DocumentFormats     `json:"documentFormats"`
-	Hosting             string              `json:"hosting"`
-	InputLimits         InputLimits         `json:"inputLimits"`
-	InputModalities     []string            `json:"inputModalities"`
-	MaxOutputTokens     int                 `json:"maxOutputTokens"`
-	ModelID             string              `json:"modelId"`
-	OutputModalities    []string            `json:"outputModalities"`
-	Pricing             Pricing             `json:"pricing"`
-	PromptCacheMinimum  *int                `json:"promptCacheMinimumTokens"`
-	Reasoning           string              `json:"reasoning"`
-	ReasoningDefault    *string             `json:"reasoningDefault"`
-	ReasoningEfforts    []string            `json:"reasoningEfforts"`
-	ReasoningMaxTokens  *ReasoningMaxTokens `json:"reasoningMaxTokens"`
-	RetirementDate      *string             `json:"retirementDate"`
-	Sampling            Sampling            `json:"sampling"`
-	Upstream            compiledUpstream    `json:"upstream"`
-	WeightPrecision     string              `json:"weightPrecision"`
+	ApprovalRequired    bool               `json:"approvalRequired"`
+	Capabilities        Capabilities       `json:"capabilities"`
+	Companies           []string           `json:"companies"`
+	ContextWindowTokens int                `json:"contextWindowTokens"`
+	MaxInputTokens      int                `json:"maxInputTokens"`
+	DataHandling        policyDataHandling `json:"dataHandling"`
+	// InferenceDataHandling is the model call's own data handling, without the hosted tools.
+	InferenceDataHandling policyDataHandling  `json:"inferenceDataHandling"`
+	DocumentFormats       DocumentFormats     `json:"documentFormats"`
+	Hosting               string              `json:"hosting"`
+	InputLimits           InputLimits         `json:"inputLimits"`
+	InputModalities       []string            `json:"inputModalities"`
+	MaxOutputTokens       int                 `json:"maxOutputTokens"`
+	ModelID               string              `json:"modelId"`
+	OutputModalities      []string            `json:"outputModalities"`
+	Pricing               Pricing             `json:"pricing"`
+	PromptCacheMinimum    *int                `json:"promptCacheMinimumTokens"`
+	Reasoning             string              `json:"reasoning"`
+	ReasoningDefault      *string             `json:"reasoningDefault"`
+	ReasoningEfforts      []string            `json:"reasoningEfforts"`
+	ReasoningMaxTokens    *ReasoningMaxTokens `json:"reasoningMaxTokens"`
+	RetirementDate        *string             `json:"retirementDate"`
+	Sampling              Sampling            `json:"sampling"`
+	Upstream              compiledUpstream    `json:"upstream"`
+	WeightPrecision       string              `json:"weightPrecision"`
 }
 
 // policyDataHandling is a deployment's data handling as policies read it, with each location's
@@ -525,8 +527,9 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 	// The record of the route that the candidate serves holds its limits and sampling.
 	served := compiledDeployment.Routes[ids.route]
 	// A hosted tool that the request lets the model call can send its content further, so the
-	// policy reads the deployment's data handling joined with the tools'.
-	dataHandling := candidate.EffectiveDataHandling()
+	// policy reads the deployment's data handling joined with the tools', and the model call's own
+	// beside it, which lets a policy accept a tool by name.
+	dataHandling, inference := candidate.EffectiveDataHandling(), candidate.InferenceDataHandling()
 	hostedTools := make([]string, len(candidate.tools.enabled))
 	for i, tool := range candidate.tools.enabled {
 		hostedTools[i] = string(tool)
@@ -550,6 +553,11 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 					DataHandling:     dataHandling,
 					ProcessingWithin: deployment.Locations.Containing(dataHandling.ProcessingLocation),
 					StorageWithin:    deployment.Locations.Containing(dataHandling.StorageLocation),
+				},
+				InferenceDataHandling: policyDataHandling{
+					DataHandling:     inference,
+					ProcessingWithin: deployment.Locations.Containing(inference.ProcessingLocation),
+					StorageWithin:    deployment.Locations.Containing(inference.StorageLocation),
 				},
 				DocumentFormats:    served.DocumentFormats,
 				Hosting:            deployment.Hosting,

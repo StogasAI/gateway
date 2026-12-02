@@ -360,6 +360,13 @@ func (r *ResolvedRequest) EffectiveDataHandling() DataHandling {
 	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.tools.reached, r.keeps(), r.providerState.Network != "" && r.tools.codeRuns)
 }
 
+// InferenceDataHandling is the data handling of the model call alone: the deployment's with the
+// facts that the credential's account options set and a reply or conversation that the provider
+// keeps, without any hosted tool, the container that one runs or the network that it reaches.
+func (r *ResolvedRequest) InferenceDataHandling() DataHandling {
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, nil, r.providerState.Keeps, false)
+}
+
 // keeps reports whether the provider keeps the request's content after the call: it stores the
 // reply, adds the turn to a conversation, or runs a container that the request's content reaches,
 // which keeps the files that its tool mounts and its code writes until it expires.

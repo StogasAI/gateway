@@ -178,6 +178,15 @@ var fieldDomains = map[string]fieldDomain{
 	"request.model":                     selection,
 }
 
+// The model call's own data handling takes the values of the joined view.
+func init() {
+	for path, domain := range maps.Clone(fieldDomains) {
+		if field, ok := strings.CutPrefix(path, "deployment.dataHandling."); ok {
+			fieldDomains["deployment.inferenceDataHandling."+field] = domain
+		}
+	}
+}
+
 // SelectionKinds are the kinds of terms in a request's model field, in the order in which
 // request.model writes them.
 var SelectionKinds = [...]string{"author", "provider", "route", "model", "group", "deployment"}
