@@ -294,7 +294,7 @@ func (p *providerSkips) record() {
 
 func listsOrigin(config *policy.Config, deployment Deployment) *policy.Origin {
 	ids := candidatePolicyIDs(&ResolvedRequest{Deployment: deployment})
-	if origin, ok := config.ListsOrigin(ids.author, ids.model, ids.deployment, ids.route, ids.provider); ok {
+	if origin, ok := config.ListsOrigin(policyNames(deployment), ids.author, ids.model, ids.deployment, ids.route, ids.provider); ok {
 		return &origin
 	}
 	return nil

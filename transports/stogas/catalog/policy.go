@@ -90,6 +90,7 @@ type policyRequestData struct {
 type resolvedPolicyValues struct {
 	now     time.Time
 	budget  *policy.CELBudget
+	names   *policy.Names
 	pricing Pricing
 	root    map[string]policyNode
 	fields  map[string]cachedPolicyValue
@@ -188,7 +189,15 @@ func policyAllowsSelection(config *policy.Config, selection routingSelection) bo
 		return true
 	}
 	ids := candidatePolicyIDs(&ResolvedRequest{Deployment: selection.deployment})
-	return config.Routing.Admits(ids.author, ids.model, ids.deployment, ids.route, ids.provider)
+	return config.Routing.Admits(policyNames(selection.deployment), ids.author, ids.model, ids.deployment, ids.route, ids.provider)
+}
+
+// policyNames returns the names that policies give the records of the deployment's catalog.
+func policyNames(deployment Deployment) *policy.Names {
+	if deployment.snapshot == nil || deployment.snapshot.index == nil {
+		return nil
+	}
+	return deployment.snapshot.index.policyNames
 }
 
 // WorkLimitError is the refusal of a request whose policy used up its
@@ -529,7 +538,7 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 			declaredOptions = append(declaredOptions, option.ID)
 		}
 	}
-	return &resolvedPolicyValues{now: candidate.policyTime, budget: candidate.policyBudget, pricing: deployment.Pricing, root: map[string]policyNode{
+	return &resolvedPolicyValues{now: candidate.policyTime, budget: candidate.policyBudget, names: policyNames(deployment), pricing: deployment.Pricing, root: map[string]policyNode{
 		"author": {id: ids.author, fields: author},
 		"deployment": {
 			id: ids.deployment,
@@ -599,6 +608,7 @@ func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestD
 
 func (v *resolvedPolicyValues) PolicyTime() time.Time              { return v.now }
 func (v *resolvedPolicyValues) PolicyCELBudget() *policy.CELBudget { return v.budget }
+func (v *resolvedPolicyValues) PolicyNames() *policy.Names         { return v.names }
 
 func (v *resolvedPolicyValues) PolicyValue(path string) (policy.Value, bool) {
 	if v == nil {

@@ -1041,13 +1041,14 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 }
 
 // ListsOrigin locates the first policy whose routing lists exclude a
-// candidate.
-func (c *Config) ListsOrigin(authorID, modelID, deploymentID, routeID, providerID string) (Origin, bool) {
+// candidate with these catalog IDs, reading each listed name as names reads
+// it.
+func (c *Config) ListsOrigin(names *Names, authorID, modelID, deploymentID, routeID, providerID string) (Origin, bool) {
 	ids := [len(routingLists)]string{authorID, modelID, deploymentID, routeID, providerID}
 	for i, entry := range c.sources {
 		allowed := c.allowedSettings(entry.Value)
 		for kind, list := range routingLists {
-			if allowed&list.permission != 0 && !(*list.lists(&entry.Value.Config.Routing)).admits(ids[kind]) {
+			if allowed&list.permission != 0 && !(*list.lists(&entry.Value.Config.Routing)).admitsNamed(list.noun, names, ids[kind]) {
 				return c.origin(i), true
 			}
 		}
@@ -1365,7 +1366,13 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.RequestPermission = 0
 	}
 	for kind, list := range routingLists {
-		*list.lists(&out.Routing) = combineLists(catalogLists[kind])
+		combined := combineLists(catalogLists[kind])
+		// Each policy's names resolve on their own, so two policies can name
+		// one record by different names.
+		if len(catalogLists[kind]) > 1 {
+			combined.parts = catalogLists[kind]
+		}
+		*list.lists(&out.Routing) = combined
 	}
 	if networks != nil || countries != nil || transportLists != nil {
 		if out.Access == nil {

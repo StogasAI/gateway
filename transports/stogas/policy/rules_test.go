@@ -507,10 +507,10 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 		{"policy deny", located(active.DenyOrigin(monday)), "1 true"},
 		{"rule deny", located(active.DenyOrigin(tuesday)), "2chat true"},
 		{"inactive rule deny", located(base.DenyOrigin(tuesday)), "0 false"},
-		{"policy allow list", located(active.ListsOrigin("openai", "gpt", "chutes-gpt", "chutes", "chutes")), "0 true"},
-		{"policy deny list", located(active.ListsOrigin("openai", "gpt", "openai-c", "openai", "openai")), "1 true"},
-		{"rule lists", located(active.ListsOrigin("openai", "gpt", "openai-b", "openai", "openai")), "2chat true"},
-		{"admitted", located(active.ListsOrigin("openai", "gpt", "openai-a", "openai", "openai")), "0 false"},
+		{"policy allow list", located(active.ListsOrigin(nil, "openai", "gpt", "chutes-gpt", "chutes", "chutes")), "0 true"},
+		{"policy deny list", located(active.ListsOrigin(nil, "openai", "gpt", "openai-c", "openai", "openai")), "1 true"},
+		{"rule lists", located(active.ListsOrigin(nil, "openai", "gpt", "openai-b", "openai", "openai")), "2chat true"},
+		{"admitted", located(active.ListsOrigin(nil, "openai", "gpt", "openai-a", "openai", "openai")), "0 false"},
 		{"smallest fallbacks", located(active.FallbacksOrigin()), "1 true"},
 	} {
 		if test.got != test.want {

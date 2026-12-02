@@ -28,6 +28,12 @@ type Lists struct {
 	// sorted marks lists that validation or composition put in order, so a
 	// lookup searches them instead of reading every value.
 	sorted bool
+	// resolved holds a list of catalog IDs with its names read by a
+	// catalog's Names. Validation sets it on a policy's own catalog lists.
+	resolved *namedLists
+	// parts holds the policies' own lists that combined into these, which a
+	// catalog's names read one by one.
+	parts []*Lists
 }
 
 // Networks limits requests by where they come from. Both lists take

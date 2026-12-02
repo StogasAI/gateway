@@ -37,6 +37,9 @@ type Sort struct {
 	expression  *CELExpression
 	// ranks maps each listed ID to its position.
 	ranks map[string]int
+	// named holds the ranks of a policy's list with each name read by a
+	// catalog's Names. Compilation sets it.
+	named *namedRanks
 }
 
 // sortLists names each list a criterion can hold and the candidate field it
@@ -185,6 +188,7 @@ func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query,
 			for rank, id := range ids {
 				criterion.ranks[id] = rank
 			}
+			criterion.named = &namedRanks{}
 			continue
 		}
 		expression, err := compiler.compile(criterion.By, false)
@@ -357,7 +361,7 @@ func (q *Query) Sort(candidates []Values) ([]int, []bool, error) {
 			if criterion.ranks != nil {
 				_, field, _ := criterion.list()
 				id, present := candidate.PolicyValue(field)
-				if rank, listed := criterion.ranks[id.String]; present && listed {
+				if rank, listed := criterion.namedRanks(policyNames(candidate))[id.String]; present && listed {
 					keys[i][j] = item{number: float64(rank), present: true}
 				}
 				continue

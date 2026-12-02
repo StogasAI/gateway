@@ -231,10 +231,11 @@ func ValidFieldValue(path, value string) bool {
 	return !ok || domain.valid(value)
 }
 
-// checkFieldLiterals rejects a string constant that the field it is compared with can never hold.
-// items maps comprehension variables, as in deployment.inputModalities.exists(m, m == 'image'), to
-// the list field that they iterate.
-func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]string) error {
+// checkFieldLiterals rejects a string constant that the field it is compared with can never hold,
+// and adds each constant that names a catalog record to named, by its expression's ID. items maps
+// comprehension variables, as in deployment.inputModalities.exists(m, m == 'image'), to the list
+// field that they iterate.
+func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]string, named map[int64]string) error {
 	switch expression.Kind() {
 	case ast.CallKind:
 		call := expression.AsCall()
@@ -244,7 +245,7 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 			if len(args) == 2 {
 				for _, pair := range [2][2]ast.Expr{{args[0], args[1]}, {args[1], args[0]}} {
 					if path, ok := fieldPath(checked, pair[0], items); ok {
-						if err := checkLiterals(path, pair[1]); err != nil {
+						if err := checkLiterals(path, pair[1], named); err != nil {
 							return err
 						}
 					}
@@ -253,33 +254,33 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 		case operators.In:
 			if len(args) == 2 {
 				if path, ok := fieldPath(checked, args[1], items); ok {
-					if err := checkLiterals(path, args[0]); err != nil {
+					if err := checkLiterals(path, args[0], named); err != nil {
 						return err
 					}
 				}
 				if path, ok := fieldPath(checked, args[0], items); ok {
-					if err := checkLiterals(path, args[1]); err != nil {
+					if err := checkLiterals(path, args[1], named); err != nil {
 						return err
 					}
 				}
 			}
 		}
 		if call.IsMemberFunction() {
-			if err := checkFieldLiterals(checked, call.Target(), items); err != nil {
+			if err := checkFieldLiterals(checked, call.Target(), items, named); err != nil {
 				return err
 			}
 		}
 		for _, arg := range args {
-			if err := checkFieldLiterals(checked, arg, items); err != nil {
+			if err := checkFieldLiterals(checked, arg, items, named); err != nil {
 				return err
 			}
 		}
 	case ast.ComprehensionKind:
 		comprehension := expression.AsComprehension()
-		if err := checkFieldLiterals(checked, comprehension.IterRange(), items); err != nil {
+		if err := checkFieldLiterals(checked, comprehension.IterRange(), items, named); err != nil {
 			return err
 		}
-		if err := checkFieldLiterals(checked, comprehension.AccuInit(), items); err != nil {
+		if err := checkFieldLiterals(checked, comprehension.AccuInit(), items, named); err != nil {
 			return err
 		}
 		scope := make(map[string]string, len(items)+1)
@@ -292,15 +293,15 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 			scope[comprehension.IterVar()] = path
 		}
 		for _, inner := range []ast.Expr{comprehension.LoopCondition(), comprehension.LoopStep(), comprehension.Result()} {
-			if err := checkFieldLiterals(checked, inner, scope); err != nil {
+			if err := checkFieldLiterals(checked, inner, scope, named); err != nil {
 				return err
 			}
 		}
 	case ast.SelectKind:
-		return checkFieldLiterals(checked, expression.AsSelect().Operand(), items)
+		return checkFieldLiterals(checked, expression.AsSelect().Operand(), items, named)
 	case ast.ListKind:
 		for _, element := range expression.AsList().Elements() {
-			if err := checkFieldLiterals(checked, element, items); err != nil {
+			if err := checkFieldLiterals(checked, element, items, named); err != nil {
 				return err
 			}
 		}
@@ -327,7 +328,7 @@ func fieldPath(checked *ast.AST, expression ast.Expr, items map[string]string) (
 }
 
 // checkLiterals checks a string constant, or each string constant of a list literal.
-func checkLiterals(path string, expression ast.Expr) error {
+func checkLiterals(path string, expression ast.Expr, named map[int64]string) error {
 	domain, ok := fieldDomains[path]
 	if !ok {
 		return nil
@@ -340,7 +341,11 @@ func checkLiterals(path string, expression ast.Expr) error {
 		if value.Kind() != ast.LiteralKind {
 			continue
 		}
-		if text, ok := value.AsLiteral().(types.String); ok && !domain.valid(string(text)) {
+		text, ok := value.AsLiteral().(types.String)
+		if kind, record := namedFields[path]; ok && record {
+			named[value.ID()] = kind
+		}
+		if ok && !domain.valid(string(text)) {
 			if domain.meant != nil {
 				if meant, ok := domain.meant(string(text)); ok && domain.valid(meant) {
 					return configError("%s cannot be '%s'; use '%s'", path, text, meant)

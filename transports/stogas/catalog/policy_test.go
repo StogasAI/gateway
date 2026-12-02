@@ -391,6 +391,25 @@ func TestRoutingQueryFiltersAndDeterministicallySortsCandidates(t *testing.T) {
 	}
 }
 
+// A policy names a record by any name that the model field takes for it: its ID, an alias or
+// another spelling, in lists, sort lists and expressions alike. Without a policy's names, OpenAI
+// sorts after Azure by deployment ID, and before it in descending order.
+func TestPoliciesNameRecordsAsTheModelFieldDoes(t *testing.T) {
+	loadTestCatalog(t)
+	for raw, want := range map[string]schemas.ModelProvider{
+		`{"routing":{"sort":[{"providers":["open-ai"]},{"by":"deployment.id"}]}}`:                                                                      schemas.OpenAI,
+		`{"routing":{"providers":{"allow":["open-ai"]}}}`:                                                                                              schemas.OpenAI,
+		`{"routing":{"providers":{"deny":["open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                                            schemas.Azure,
+		`{"routing":{"models":{"allow":["gpt-5-6-sol"]},"filter":"provider.id == 'open-ai'"}}`:                                                         schemas.OpenAI,
+		`{"routing":{"filter":"request.model == 'model:gpt-5-6-sol' && provider.id != 'open-ai'","sort":[{"by":"deployment.id","direction":"desc"}]}}`: schemas.Azure,
+	} {
+		resolved, err := resolvePolicyChat(t, composedPolicy(t, raw), "")
+		if err != nil || resolved.Provider != want {
+			t.Errorf("%s: resolved=%v error=%v, want %s", raw, resolved, err, want)
+		}
+	}
+}
+
 func TestRoutingPolicyCanSelectACompatibleDeploymentVariant(t *testing.T) {
 	loadTestCatalog(t)
 	config := policyConfig(1)

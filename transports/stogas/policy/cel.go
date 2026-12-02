@@ -106,6 +106,9 @@ type CELExpression struct {
 	random bool
 	// work is the policy that evaluations charge.
 	work *policyWork
+	// named is set on an expression that compares a catalog ID with a constant, which each
+	// catalog's names read again.
+	named *namedProgram
 }
 
 var celEnvironment = sync.OnceValues(newCELEnvironment)
@@ -251,10 +254,11 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if validationErr != nil {
 		return nil, validationErr
 	}
-	if err := checkFieldLiterals(checked.NativeRep(), root, nil); err != nil {
+	constants := map[int64]string{}
+	if err := checkFieldLiterals(checked.NativeRep(), root, nil, constants); err != nil {
 		return nil, err
 	}
-	program, err := environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.CostLimit(MaxCELCost))
+	program, err := celProgram(environment, checked)
 	if err != nil {
 		return nil, configError("invalid CEL program: %v", err)
 	}
@@ -265,8 +269,16 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
 	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, random: randomCall(root), work: c.work()}
+	if len(constants) > 0 {
+		// It may hold a second program, for the names of the catalog in use.
+		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes
+	}
 	c.expressions[source] = expression
 	return expression, nil
+}
+
+func celProgram(environment *cel.Env, checked *cel.Ast) (cel.Program, error) {
+	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.CostLimit(MaxCELCost))
 }
 
 func randomCall(expression ast.Expr) bool {
@@ -303,7 +315,11 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 			return nil, 0, &WorkLimitError{}
 		}
 	}
-	result, details, err := e.program.Eval(celPolicyActivation{values: values, now: now})
+	program := e.program
+	if e.named != nil {
+		program = e.named.program(program, policyNames(values))
+	}
+	result, details, err := program.Eval(celPolicyActivation{values: values, now: now})
 	var cost uint64
 	if details != nil && details.ActualCost() != nil {
 		cost = *details.ActualCost()

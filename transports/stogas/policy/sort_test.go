@@ -118,7 +118,7 @@ func TestRoutingListsValidateAndCombineByKind(t *testing.T) {
 		model, provider string
 		admitted        bool
 	}{{"gpt-c", "azure", true}, {"gpt-c", "openai", false}, {"gpt-b", "azure", false}, {"gpt-a", "azure", false}} {
-		if config.Routing.Admits("author", test.model, "deployment", "route", test.provider) != test.admitted {
+		if config.Routing.Admits(nil, "author", test.model, "deployment", "route", test.provider) != test.admitted {
 			t.Errorf("%s on %s admitted=%v", test.model, test.provider, !test.admitted)
 		}
 	}

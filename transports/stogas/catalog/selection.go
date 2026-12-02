@@ -94,6 +94,8 @@ type selectorIndex struct {
 	unsupported map[string]bool
 	// paths holds every deployment through each of its routes, current or retired.
 	paths []servedPath
+	// policyNames reads the names that policies give records as the model field reads its terms.
+	policyNames *policy.Names
 }
 
 func newSelectorIndex(graph compiledGraph) *selectorIndex {
@@ -131,7 +133,30 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 	for deploymentID := range graph.Deployments {
 		index.names[normalizedID(deploymentID)] = catalogSelector{kind: "deployment", id: deploymentID}
 	}
+	index.policyNames = policy.NewNames(index.recordID)
 	return index
+}
+
+// recordID returns the ID of the record of kind that a name stands for, as a term of that kind in
+// the model field finds it.
+func (index *selectorIndex) recordID(kind, name string) (string, bool) {
+	key := normalizedID(name)
+	var id string
+	switch kind {
+	case "author":
+		id = index.authors[key]
+	case "provider":
+		id = index.providers[key]
+	case "route":
+		id = index.routes[key]
+	case "group":
+		id = index.groups[key]
+	case "model", "deployment":
+		if target := index.names[key]; target.kind == kind {
+			id = target.id
+		}
+	}
+	return id, id != ""
 }
 
 func normalizedRetired[Value any](retired map[string]Value) map[string]Value {

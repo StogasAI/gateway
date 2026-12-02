@@ -48,7 +48,7 @@ func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if child.Routing.Admits("a", "m", "d", "r", "openai") || child.Routing.Admits("a", "m", "d", "r", "anthropic") {
+	if child.Routing.Admits(nil, "a", "m", "d", "r", "openai") || child.Routing.Admits(nil, "a", "m", "d", "r", "anthropic") {
 		t.Fatal("empty intersection must deny every provider")
 	}
 	if len(child.Routing.Query.Filters) != 2 {
@@ -66,7 +66,7 @@ func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
 		t.Fatal("request changed cached parent")
 	}
 	next, err := applyRequestJSON(parent, []byte(`{"routing":{"models":{"allow":["gpt"]}}}`))
-	if err != nil || !next.Routing.Admits("a", "gpt", "d", "r", "openai") {
+	if err != nil || !next.Routing.Admits(nil, "a", "gpt", "d", "r", "openai") {
 		t.Fatalf("request restriction leaked: %v", err)
 	}
 }

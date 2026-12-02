@@ -305,17 +305,27 @@ func (r *Routing) HasLists() bool {
 	return r.Authors != nil || r.Models != nil || r.Deployments != nil || r.Routes != nil || r.Providers != nil
 }
 
-// Admits reports whether the lists accept a candidate with these catalog IDs.
-// An ID that the catalog in effect does not list matches nothing.
-func (r *Routing) Admits(authorID, modelID, deploymentID, routeID, providerID string) bool {
-	return r.Authors.admits(authorID) && r.Models.admits(modelID) && r.Deployments.admits(deploymentID) &&
-		r.Routes.admits(routeID) && r.Providers.admits(providerID)
+// Admits reports whether the lists accept a candidate with these catalog IDs,
+// reading each listed name as names reads it. An ID that the catalog in effect
+// does not list matches nothing.
+func (r *Routing) Admits(names *Names, authorID, modelID, deploymentID, routeID, providerID string) bool {
+	ids := [len(routingLists)]string{authorID, modelID, deploymentID, routeID, providerID}
+	for kind, list := range routingLists {
+		if !(*list.lists(r)).admitsNamed(list.noun, names, ids[kind]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *Routing) validateLists() error {
 	for _, list := range routingLists {
-		if err := (*list.lists(r)).validate("routing."+list.kind, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
+		lists := *list.lists(r)
+		if err := lists.validate("routing."+list.kind, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
 			return err
+		}
+		if lists != nil {
+			lists.resolved = &namedLists{}
 		}
 	}
 	return nil
