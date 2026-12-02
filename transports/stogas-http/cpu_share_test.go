@@ -132,7 +132,8 @@ func TestCPUShareServesOneOrganizationInOrder(t *testing.T) {
 				t.Fatalf("order %v", order)
 			}
 		}
-		if got := share.diagnostics(); len(order) != 20 || got.Refused != 0 {
+		// Each request starts when the one before it ends 10 ms later, so the waits are 0 to 190 ms.
+		if got := share.diagnostics(); len(order) != 20 || got.Refused != 0 || got.WaitMicros != 1_900_000 {
 			t.Fatalf("admitted %d, diagnostics %+v", len(order), got)
 		}
 	})
@@ -171,7 +172,8 @@ func TestCPUShareBoundsTheWaitAndTheQueue(t *testing.T) {
 				t.Fatalf("a wait past its limit: %v", err)
 			}
 		}
-		if got := share.diagnostics(); got.Waiting != 0 || got.Refused != shareOrgQueue+1 || got.Working != 1 {
+		if got := share.diagnostics(); got.Waiting != 0 || got.Refused != shareOrgQueue+1 || got.Working != 1 ||
+			got.QueueFull != 1 || got.TimedOut != shareOrgQueue || got.LastRefusedAt == nil || got.WaitMicros != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
 		held.leave()
@@ -212,8 +214,10 @@ func TestCPUShareLimitFollowsTheDelay(t *testing.T) {
 			}
 		}
 		share.observe(0)
-		if got := share.diagnostics(); got.Limit != 0 || got.Engaged != 1 {
-			t.Fatalf("diagnostics %+v", got)
+		// The step ran from the second delayed sample to the last calm one.
+		engaged := uint64((100 + shareCalmSamples - 1) * int(shareSampleEvery/time.Millisecond))
+		if got := share.diagnostics(); got.Limit != 0 || got.Engaged != 1 || got.EngagedMillis != engaged {
+			t.Fatalf("diagnostics %+v, want %d engaged ms", got, engaged)
 		}
 		share.mu.Lock()
 		before := share.orgs["a"].decayed(time.Now())

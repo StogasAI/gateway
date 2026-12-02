@@ -44,8 +44,19 @@ type cpuShare struct {
 type cpuShareCounts struct {
 	Waited  uint64 `json:"waited"`
 	Refused uint64 `json:"refused"`
-	// Engaged counts the times that the scheduler's delay started the step.
-	Engaged uint64 `json:"engaged"`
+	// QueueFull and TimedOut count the refusals of a full organization queue and of a wait that
+	// reached shareMaxWait. The other refusals came at once, for a wait that could not end in time.
+	QueueFull uint64 `json:"queueFull"`
+	TimedOut  uint64 `json:"timedOut"`
+	// WaitMicros adds up the waits of the requests that waited and were admitted.
+	WaitMicros uint64 `json:"waitMicros"`
+	// Engaged counts the times that the scheduler's delay started the step, and EngagedMillis
+	// how long the step ran.
+	Engaged       uint64 `json:"engaged"`
+	EngagedMillis uint64 `json:"engagedMillis"`
+	// LastRefusedAt is the latest refusal. Refusals that keep coming mean the guest is short of
+	// CPU for longer than one organization's burst, which the monitor warns on.
+	LastRefusedAt *time.Time `json:"lastRefusedAt,omitempty"`
 }
 
 type orgShare struct {
@@ -63,6 +74,7 @@ type orgShare struct {
 type shareWaiter struct {
 	ready    chan struct{}
 	admitted bool
+	since    time.Time
 }
 
 const (
@@ -125,13 +137,16 @@ func (c *cpuShare) enter(org string, gone <-chan struct{}) (*shareTicket, error)
 	// organization took every place is refused now rather than when its wait
 	// ends, so it holds no body while it waits. Once the requests ahead of it
 	// fill the places, each place frees after about one of their preparations.
-	if len(o.queue) >= shareOrgQueue ||
+	if full := len(o.queue) >= shareOrgQueue; full ||
 		float64(len(o.queue)-c.limit)*o.mean >= shareMaxWait.Seconds()*float64(c.limit) {
-		c.stats.Refused++
+		if full {
+			c.stats.QueueFull++
+		}
+		c.refused()
 		c.mu.Unlock()
 		return nil, errCPUShare
 	}
-	waiter := &shareWaiter{ready: make(chan struct{})}
+	waiter := &shareWaiter{ready: make(chan struct{}), since: time.Now()}
 	o.queue = append(o.queue, waiter)
 	c.waiting++
 	c.stats.Waited++
@@ -161,9 +176,16 @@ func (c *cpuShare) enter(org string, gone <-chan struct{}) (*shareTicket, error)
 	}
 	c.waiting--
 	if err == errCPUShare {
-		c.stats.Refused++
+		c.stats.TimedOut++
+		c.refused()
 	}
 	return nil, err
+}
+
+func (c *cpuShare) refused() {
+	now := time.Now()
+	c.stats.Refused++
+	c.stats.LastRefusedAt = &now
 }
 
 // errRequestLeft ends the wait of a request whose caller left.
@@ -245,6 +267,7 @@ func (c *cpuShare) release() {
 		waiter := next.queue[0]
 		next.queue = next.queue[1:]
 		waiter.admitted = true
+		c.stats.WaitMicros += uint64(max(0, now.Sub(waiter.since).Microseconds()))
 		next.working++
 		c.working++
 		c.waiting--
@@ -282,6 +305,9 @@ func (c *cpuShare) observe(delay time.Duration) {
 				c.limit = 0
 			}
 		}
+	}
+	if c.limit > 0 {
+		c.stats.EngagedMillis += uint64(shareSampleEvery / time.Millisecond)
 	}
 	c.release()
 	now := time.Now()
