@@ -275,7 +275,6 @@ type Routing struct {
 	Providers             *Lists `json:"providers,omitempty"`
 	Fallbacks             int    `json:"fallbacks"`
 	CredentialFallbacks   int    `json:"credentialFallbacks"`
-	FallbackOn            *Lists `json:"fallbackOn,omitempty"`
 	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
 	Query                 *Query `json:"query"`
 	Retries               int    `json:"retries"`
@@ -313,21 +312,7 @@ func (r *Routing) Admits(authorID, modelID, deploymentID, routeID, providerID st
 		r.Routes.admits(routeID) && r.Providers.admits(providerID)
 }
 
-// FallbackStatuses are the statuses of a failed provider call that
-// routing.fallbackOn lists, as request records name them. A call that the
-// provider ran never has a fallback, so its statuses are not among them.
-var FallbackStatuses = []string{
-	"authentication_error", "connection_error", "content_filter", "context_length_exceeded", "invalid_image", "invalid_request",
-	"model_retired", "model_unavailable", "over_budget", "permission_error", "provider_error", "provider_overloaded",
-	"provider_unavailable", "rate_limited", "request_too_large", "timeout",
-}
-
 func (r *Routing) validateLists() error {
-	if err := r.FallbackOn.validate("routing.fallbackOn", "status", "a status of a failed provider call", func(status string) bool {
-		return slices.Contains(FallbackStatuses, status)
-	}); err != nil {
-		return err
-	}
 	for _, list := range routingLists {
 		if err := (*list.lists(r)).validate("routing."+list.kind, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
 			return err

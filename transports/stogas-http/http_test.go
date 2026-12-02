@@ -122,7 +122,7 @@ func servedEvent(requestID string) *billing.RequestEvent {
 	}
 	return &billing.RequestEvent{
 		RequestID: requestID, CreatedAt: "2026-08-24T12:34:56.789Z", CatalogVersion: new(uint64(7)),
-		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: "sha256:" + strings.Repeat("a", 64), Provider: "openai", Status: "success"}},
+		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), Provider: "openai", Status: "success"}},
 		Usage:            billing.RequestUsage{BilledCostUSD: "0", UpstreamCostUSD: "0", Meters: billing.EventMeters{}},
 	}
 }

@@ -965,35 +965,37 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 			}
 		}
 	}
+}
 
-	// routing.fallbackOn belongs to the pair whose call failed: a rule on the
-	// customer's own credentials keeps a refused key from passing to managed
-	// access, and the managed pair still falls back after any failure.
-	const ownKey = `{"routing":{"fallbacks":1,"fallbackOn":{"deny":["content_filter"]}},"rules":{"own_key":{"when":"credential.kind != 'managed'","routing":{"fallbackOn":{"deny":["authentication_error"]}}}}}`
-	for _, test := range []struct {
-		order []int
-		want  [2]map[string]bool
-	}{
-		{[]int{1, 0}, [2]map[string]bool{
-			{"authentication_error": false, "content_filter": false, "rate_limited": true},
-			{"authentication_error": true, "content_filter": false, "rate_limited": true},
-		}},
-	} {
-		request := input(ownKey, test.order...)
-		request.Body, request.Method, request.Path = []byte(`{"model":"chutes-kimi-k3","messages":[{"role":"user","content":"hi"}]}`), "POST", "/v1/chat/completions"
-		resolved, err := ResolveRequest(request)
-		for pair, statuses := range test.want {
-			if pair > 0 {
-				resolved, err = resolved.NextPair(nil)
+// A balanced list's draw orders the credentials of each deployment, once for the deployments
+// that cache prompts and once for the rest, and the list order stays where nothing draws.
+func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
+	loadTestCatalog(t)
+	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []bool
+	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int {
+			if provider != schemas.OpenAI || !slices.Equal(indexes, []int{0, 1, 2}) {
+				t.Fatalf("drew %s %v", provider, indexes)
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			for status, want := range statuses {
-				if resolved.FallsBackOn(status) != want {
-					t.Errorf("pair %d: a fallback after %s = %v", pair, status, !want)
-				}
-			}
-		}
+			asked = append(asked, cachesPrompts)
+			return []int{2, 0, 1}
+		}}, RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
+	if simulation.Err != nil {
+		t.Fatal(simulation.Err)
+	}
+	var got []int
+	for _, pair := range simulation.Pairs {
+		got = append(got, pair.Credential)
+	}
+	if !slices.Equal(got, []int{2, 0, 1}) || !slices.Equal(asked, []bool{true}) {
+		t.Fatalf("credentials %v, draws for caching %v", got, asked)
 	}
 }

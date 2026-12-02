@@ -176,7 +176,7 @@ func TestReceiptRejectsWrongIdentityAndInvalidOrCancelledWork(t *testing.T) {
 func TestReceiptLeavesRoomForMetadataAndStillBoundsTheCompleteResponseBag(t *testing.T) {
 	service, boot, public := receiptService(t)
 	input := Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Metadata: testMetadata()}
-	input.Metadata.ProviderAttempts[0].ProviderModel = strings.Repeat("x", 7*1024)
+	input.Metadata.ProviderAttempts[0].ProviderModel = billing.NullableString(strings.Repeat("x", 7*1024))
 	output, err := service.Build(t.Context(), input)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestReceiptLeavesRoomForMetadataAndStillBoundsTheCompleteResponseBag(t *tes
 	if len(output.JSON) <= 8*1024 || !prooftest.VerifyReceipt(public, output.Object, boot, []byte(`{}`), input.ResponseBody) {
 		t.Fatal("post-quantum signature crowded out previously supported metadata")
 	}
-	input.Metadata.ProviderAttempts[0].ProviderModel = strings.Repeat("x", proof.MaxObjectBytes)
+	input.Metadata.ProviderAttempts[0].ProviderModel = billing.NullableString(strings.Repeat("x", proof.MaxObjectBytes))
 	if _, err := service.Build(t.Context(), input); err == nil {
 		t.Fatal("oversized metadata accepted")
 	}
@@ -206,11 +206,11 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
-			CatalogChainHash: "sha256:" + strings.Repeat("f", 64), ResolvedCatalogChainHash: "sha256:" + strings.Repeat("e", 64),
-			Provider: quotes(64), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: strings.Repeat("e", 48),
-			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: quotes(128), ProviderResponseID: quotes(256),
-			ProviderModel: quotes(128), ProviderInstanceID: quotes(64), ProviderEncryptionKey: strings.Repeat("f", 64),
-			FinishReason: quotes(128),
+			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("e", 64)),
+			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
+			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
+			ProviderModel: billing.NullableString(quotes(128)), ProviderInstanceID: billing.NullableString(quotes(64)), ProviderEncryptionKey: billing.NullableString(strings.Repeat("f", 64)),
+			FinishReason: billing.NullableString(quotes(128)),
 		})
 	}
 	// A meter's rate and amount stay under the settlement ceiling of 10^12 dollars.

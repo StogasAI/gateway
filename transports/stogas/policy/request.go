@@ -15,7 +15,10 @@ var ErrRequestPolicyDenied = errors.New("request policy is not permitted by this
 // policy. An encrypted request policy is decrypted only after a candidate's
 // saved policy permits every section it sets, and then once for all of them.
 type Request struct {
-	sections  Permission
+	sections Permission
+	// digest names the document as the request sent it, the hash that a saved policy with the
+	// same content has.
+	digest    string
 	source    *Source
 	open      func() (*Source, error)
 	permitted atomic.Bool
@@ -32,7 +35,7 @@ func CompileRequest(raw []byte, organizationID string, key customerkey.Keys) (*R
 	if document.usedSections&^requestPermissions != 0 {
 		return nil, configError("request policies cannot set limits or delegation")
 	}
-	request := &Request{sections: document.usedSections}
+	request := &Request{sections: document.usedSections, digest: document.Digest()}
 	if document.Encrypted() {
 		request.open = sync.OnceValues(func() (*Source, error) { return document.Open(organizationID, key) })
 		return request, nil
@@ -42,6 +45,14 @@ func CompileRequest(raw []byte, organizationID string, key customerkey.Keys) (*R
 		return nil, err
 	}
 	return request, nil
+}
+
+// Digest is the SHA-512 that request records give the request's own policy.
+func (r *Request) Digest() string {
+	if r == nil {
+		return ""
+	}
+	return r.digest
 }
 
 // opened returns the request's source, decrypting it on first use. Callers

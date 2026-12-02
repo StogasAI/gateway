@@ -602,7 +602,8 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 				if run.reportsLocal() != test.gateway {
 					t.Fatalf("gateway error = %v", run.reportsLocal())
 				}
-				(&Server{}).writeErrorResponse(ctx, run.response())
+				answer := run.response()
+				(&Server{}).writeErrorResponse(ctx, run.failure())
 				response := testResponse(ctx)
 				body := map[string]map[string]any{}
 				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
@@ -617,6 +618,17 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 				}
 				if got := response.Header().Get("X-Should-Retry"); got != test.shouldRetry {
 					t.Fatalf("X-Should-Retry = %q, want %q", got, test.shouldRetry)
+				}
+				// The caller gets the same status and waits, and fallbacks_exhausted
+				// with every pair's failure once more than one pair failed at a provider.
+				detail, _ := answer.payload["error"].(map[string]any)
+				exhausted := len(run.failures) > 1 && !run.reported().local
+				if answer.status != test.status || (answer.retryAfter == "") != (run.failure().retryAfter == "") || answer.final != run.failure().final ||
+					exhausted != (detail["code"] == "fallbacks_exhausted") {
+					t.Fatalf("caller's answer = %d %v", answer.status, detail)
+				}
+				if failures, _ := detail["failures"].([]map[string]any); exhausted && len(failures) != len(run.failures) {
+					t.Fatalf("failures = %v, want %d", failures, len(run.failures))
 				}
 			})
 		})

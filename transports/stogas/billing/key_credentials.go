@@ -2,10 +2,14 @@ package billing
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,8 +107,10 @@ type credentialPolicyRecord struct {
 }
 
 type CredentialSelection struct {
-	Mode       string            `json:"mode"`
-	ID         string            `json:"byokId"`
+	Mode string `json:"mode"`
+	ID   string `json:"byokId"`
+	// Weight is set on every entry of a balanced list and on none of an ordered one.
+	Weight     *int              `json:"weight"`
 	Credential *CachedCredential `json:"credential,omitempty"`
 }
 
@@ -400,6 +406,52 @@ func knownCredentials(credentials map[string][]CredentialSelection) map[string][
 // operator raises the limit, and the managed choice, as the database allows.
 const maxCredentialSelections = 10_001
 
+// MaxCredentialWeight is the largest weight of a credential in a balanced list.
+const MaxCredentialWeight = 1000
+
+// DrawCredentials orders the indexes of a provider's credentials for one request. An ordered list
+// keeps its order. A balanced list ranks its credentials by weighted rendezvous hashing: each
+// scores ln(u)/weight, where u comes from SHA-256 of the seed and the credential's ID, and the
+// highest score is first, so a credential is first in a share of requests that its weight sets.
+// Requests with one seed rank one list alike on every gateway, and a credential added or removed
+// moves only the requests that it takes or held. Credentials of weight 0 follow the others in list
+// order.
+func (s *KeyConfigSnapshot) DrawCredentials(provider string, indexes []int, seed uint64) []int {
+	if s == nil || len(indexes) < 2 {
+		return indexes
+	}
+	selections := s.Credentials[provider]
+	if len(selections) == 0 || selections[0].Weight == nil {
+		return indexes
+	}
+	type scored struct {
+		index int
+		score float64
+	}
+	ranked := make([]scored, 0, len(indexes))
+	var input [8 + 36]byte
+	binary.BigEndian.PutUint64(input[:8], seed)
+	for _, index := range indexes {
+		if index < 0 || index >= len(selections) {
+			continue
+		}
+		weight := *selections[index].Weight
+		if weight == 0 {
+			ranked = append(ranked, scored{index, math.Inf(-1)})
+			continue
+		}
+		sum := sha256.Sum256(append(input[:8], selections[index].ID...))
+		u := (float64(binary.BigEndian.Uint64(sum[:8])>>11) + 0.5) / (1 << 53)
+		ranked = append(ranked, scored{index, math.Log(u) / float64(weight)})
+	}
+	slices.SortStableFunc(ranked, func(a, b scored) int { return cmp.Compare(b.score, a.score) })
+	order := make([]int, len(ranked))
+	for i, entry := range ranked {
+		order[i] = entry.index
+	}
+	return order
+}
+
 func validateCredentials(claims *APIKeyClaims, credentials map[string][]CredentialSelection) error {
 	if claims == nil || len(credentials) > len(credentialProviders) {
 		return errors.New("invalid credential snapshot")
@@ -418,6 +470,10 @@ func validateCredentials(claims *APIKeyClaims, credentials map[string][]Credenti
 				return errors.New("duplicate credential selection")
 			}
 			seen[selection.ID] = true
+			if (selection.Weight == nil) != (selections[0].Weight == nil) ||
+				selection.Weight != nil && (*selection.Weight < 0 || *selection.Weight > MaxCredentialWeight) {
+				return errors.New("invalid credential weight")
+			}
 			switch selection.Mode {
 			case "managed":
 				if selection.ID != "" || selection.Credential != nil || provider != "chutes" {

@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,6 +71,7 @@ type simulationCredential struct {
 	Mode            string `json:"mode"`
 	ID              string `json:"id,omitempty"`
 	EncryptionKeyID string `json:"encryptionKeyId,omitempty"`
+	Weight          *int   `json:"weight"`
 }
 
 type simulationError struct {
@@ -268,7 +270,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	for provider, selections := range config.Credentials {
 		list := make([]simulationCredential, len(selections))
 		for i, selection := range selections {
-			list[i] = simulationCredential{Mode: selection.Mode, ID: selection.ID}
+			list[i] = simulationCredential{Mode: selection.Mode, ID: selection.ID, Weight: selection.Weight}
 			if selection.Mode == "encrypted" && selection.Credential != nil {
 				list[i].EncryptionKeyID = selection.Credential.EncryptionKeyID
 			}
@@ -295,7 +297,21 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	simulation := catalog.SimulateRouting(catalog.RequestInput{
 		Policy:               config.Config,
 		AvailableCredentials: available,
-		DeploymentEligible:   stogas.CredentialDeploymentFilter(config, now),
+		// A balanced list draws for each request, so the simulation shows its credentials by weight,
+		// the one that most often comes first at the top.
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ bool) []int {
+			selections := config.Credentials[string(provider)]
+			weight := func(index int) int {
+				if index < len(selections) && selections[index].Weight != nil {
+					return *selections[index].Weight
+				}
+				return 0
+			}
+			ordered := slices.Clone(indexes)
+			slices.SortStableFunc(ordered, func(a, b int) int { return cmp.Compare(weight(b), weight(a)) })
+			return ordered
+		},
+		DeploymentEligible: stogas.CredentialDeploymentFilter(config, now),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return config.CredentialKind(string(provider), index)
 		},

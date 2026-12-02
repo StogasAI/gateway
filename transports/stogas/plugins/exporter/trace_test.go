@@ -467,7 +467,7 @@ func TestTraceExportNamesWhyAReplyEnded(t *testing.T) {
 		} {
 			event := traceEvent()
 			event.Interface, _ = billing.RequestShape(string(schemas.ResponsesRequest))
-			event.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: tc.status, FinishReason: tc.reason}}
+			event.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: tc.status, FinishReason: billing.NullableString(tc.reason)}}
 			event.Performance.ToolCalls = tc.calls
 			if tc.stopped {
 				event.ClientStopMS = pointer(uint32(300))

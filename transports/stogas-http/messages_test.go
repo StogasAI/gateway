@@ -146,7 +146,7 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 	// The record of the call that Claude served, which the receipt signs.
 	state.FinalEvent = &billing.RequestEvent{
 		RequestID: messagesRequestID, CreatedAt: "2026-08-24T12:34:56.789Z", CatalogVersion: new(uint64(7)),
-		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: "sha256:" + strings.Repeat("a", 64), Provider: "anthropic", Status: "success"}},
+		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), Provider: "anthropic", Status: "success"}},
 		Usage:            billing.RequestUsage{BilledCostUSD: "0", UpstreamCostUSD: "0", Meters: billing.EventMeters{}},
 	}
 	stream := make(chan *schemas.BifrostStreamChunk)

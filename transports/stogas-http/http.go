@@ -328,8 +328,10 @@ func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 	last, outcome := run.end()
 	if last == nil {
 		var response *errorResponse
+		var recorded errorResponse
 		if !cancelledLocally(run.local) {
-			local := run.response()
+			recorded = run.failure()
+			local := run.exhausted(recorded)
 			response = &local
 			captureExportResponse(run.state, local)
 		}
@@ -339,7 +341,7 @@ func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 			// The rejection is recorded before the response, and its export
 			// leaves with the request record that holds the rejection.
 			if respond && response != nil {
-				s.recordAdmissionRejection(ctx, response.status, response.code(), response.limit, stogas.HoldRejectedExport(run.state))
+				s.recordAdmissionRejection(ctx, recorded.status, recorded.code(), recorded.limit, stogas.HoldRejectedExport(run.state))
 			} else {
 				run.state.Export.Discard()
 			}
@@ -370,11 +372,11 @@ func (r *providerRun) report(memory *requestMemoryLease, outcome *schemas.Bifros
 	if failure != last {
 		return providerErrorResponse(r.state, failure, outcome)
 	}
-	response := r.response()
+	response := r.failure()
 	if r.reportsLocal() {
 		retainResponseFailure(r.state, gatewayFailure(response))
 	}
-	return response
+	return r.exhausted(response)
 }
 
 // finalizeAfterResponse settles the request once its response is complete.

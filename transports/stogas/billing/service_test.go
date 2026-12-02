@@ -560,13 +560,13 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	for range 12 {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
-			CatalogChainHash: "sha256:" + strings.Repeat("f", 64), ResolvedCatalogChainHash: "sha256:" + strings.Repeat("e", 64),
-			Provider: quotes(maxProviderNameBytes), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: strings.Repeat("e", maxErrorCodeBytes),
+			CatalogChainHash: NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: NullableString("sha256:" + strings.Repeat("e", 64)),
+			Provider: NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", maxErrorCodeBytes)),
 			StartMS: count, LatencyMS: count,
-			OutputObserved: true, ProviderRequestID: quotes(maxProviderRequestIDBytes), ProviderResponseID: quotes(maxProviderResponseIDBytes),
-			ProviderModel: quotes(maxProviderModelBytes), ProviderInstanceID: quotes(maxProviderInstanceIDBytes), FinishReason: quotes(maxProviderReasonBytes),
-			ProviderEncryptionKey: strings.Repeat("f", 64),
-			ProviderMeasurement:   strings.Repeat("f", 64),
+			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
+			ProviderModel: NullableString(quotes(maxProviderModelBytes)), ProviderInstanceID: NullableString(quotes(maxProviderInstanceIDBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
+			ProviderEncryptionKey: NullableString(strings.Repeat("f", 64)),
+			ProviderMeasurement:   NullableString(strings.Repeat("f", 64)),
 			Byok:                  new(uuid.NewString()),
 		})
 	}

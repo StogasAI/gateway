@@ -261,9 +261,6 @@ func (v *Inspector) Finish() (*Inspection, error) {
 			routing[list.kind] = lists.inOrder()
 		}
 	}
-	if compiled.Routing.FallbackOn != nil {
-		routing["fallbackOn"] = compiled.Routing.FallbackOn.inOrder()
-	}
 	if compiled.Routing.Query != nil {
 		if len(compiled.Routing.Query.Filters) > 0 {
 			routing["filter"] = queryFilterSource(compiled.Routing.Query)
@@ -592,9 +589,6 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	add("routing.credentialFallbacks", permissionCredentialFallbacks, false, func(c *Config) bool {
 		return c.Routing.CredentialFallbacks == compiled.Routing.CredentialFallbacks
 	})
-	if compiled.Routing.FallbackOn != nil {
-		add("routing.fallbackOn", permissionFallbackOn, true, func(c *Config) bool { return c.Routing.FallbackOn != nil })
-	}
 	add("routing.fallbacks", permissionFallbacks, false, func(c *Config) bool { return c.Routing.Fallbacks == compiled.Routing.Fallbacks })
 	if query := compiled.Routing.Query; query != nil && len(query.Filters) > 0 {
 		add("routing.filter", permissionFilter, true, func(c *Config) bool { return c.Routing.Query != nil && len(c.Routing.Query.Filters) > 0 })

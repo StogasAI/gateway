@@ -139,7 +139,19 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	trace := input.trace
 	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections}
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
-	ranks := make(map[credentialCandidate]int)
+	// ranks orders each deployment's credentials, which a balanced list draws once for the
+	// deployments that cache prompts and once for the rest.
+	type rankKey struct {
+		provider   schemas.ModelProvider
+		deployment string
+		index      int
+	}
+	ranks := make(map[rankKey]int)
+	type drawKey struct {
+		provider      schemas.ModelProvider
+		cachesPrompts bool
+	}
+	draws := make(map[drawKey][]int)
 	var firstErr error
 	// attachmentPairs are the pairs that cannot read an attachment of the request.
 	var attachmentPairs []attachmentPair
@@ -214,6 +226,16 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		if input.AvailableCredentials != nil {
 			indexes = input.AvailableCredentials[string(selection.provider)]
 		}
+		if input.OrderCredentials != nil {
+			capabilities := selection.deployment.Capabilities
+			key := drawKey{selection.provider, capabilities.ImplicitPromptCaching || capabilities.ExplicitPromptCaching}
+			drawn, found := draws[key]
+			if !found {
+				drawn = input.OrderCredentials(key.provider, indexes, key.cachesPrompts)
+				draws[key] = drawn
+			}
+			indexes = drawn
+		}
 		// The credentials of a deployment that share a policy, a kind and account options share one
 		// candidate. The kind and options are facts that policies read, so each pair of them has its
 		// own values.
@@ -229,7 +251,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		// order, and later ones cannot fit within the request's pairs once they are full.
 		retained := make(map[credentialFacts]int)
 		for rank, index := range indexes {
-			ranks[credentialCandidate{selection.provider, index}] = rank
+			ranks[rankKey{selection.provider, selection.deployment.ID, index}] = rank
 			kind := CredentialStored
 			if input.CredentialKind != nil {
 				kind = input.CredentialKind(selection.provider, index)
@@ -486,9 +508,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			}
 		}
 		added := pairs[start:]
-		sort.SliceStable(added, func(i, j int) bool {
-			return ranks[credentialCandidate{added[i].candidate.Provider, added[i].index}] < ranks[credentialCandidate{added[j].candidate.Provider, added[j].index}]
-		})
+		rank := func(pair turnPair) int {
+			return ranks[rankKey{pair.candidate.Provider, pair.candidate.Deployment.ID, pair.index}]
+		}
+		sort.SliceStable(added, func(i, j int) bool { return rank(added[i]) < rank(added[j]) })
 		key := deploymentKey{group[0].Provider, group[0].Deployment.ID}
 		for i := range added {
 			added[i].turn = seen[key] / run

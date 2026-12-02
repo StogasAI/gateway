@@ -2,7 +2,11 @@ package stogashttp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"time"
 
@@ -27,6 +31,29 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 		return nil, billing.ErrRequestKeys
 	}
 	return ids, nil
+}
+
+// credentialOrder draws the order of a balanced list's credentials. Providers keep a prompt cache
+// for each account, so where a deployment caches prompts, requests that share a prompt cache key,
+// else a session, draw alike and reach the account that holds their prefix. Other requests draw at
+// random.
+func credentialOrder(keyConfig *billing.KeyConfigSnapshot, fields map[string]json.RawMessage, header http.Header) func(schemas.ModelProvider, []int, bool) []int {
+	random, sticky := rand.Uint64(), uint64(0)
+	var affinity string
+	if json.Unmarshal(fields["prompt_cache_key"], &affinity) != nil || affinity == "" {
+		affinity, _ = stogas.RequestSessionID(fields, header)
+	}
+	if affinity != "" {
+		sum := sha256.Sum256([]byte(affinity))
+		sticky = binary.BigEndian.Uint64(sum[:8])
+	}
+	return func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int {
+		seed := random
+		if cachesPrompts && affinity != "" {
+			seed = sticky
+		}
+		return keyConfig.DrawCredentials(string(provider), indexes, seed)
+	}
 }
 
 // startRun resolves the request's pairs and binds the first one that
@@ -132,6 +159,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Transport:            transport,
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
+		OrderCredentials:     credentialOrder(keyConfig, fields, ctx.request.Header),
 		DeploymentEligible:   stogas.CredentialDeploymentFilter(keyConfig, startedAt),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return keyConfig.CredentialKind(string(provider), index)
@@ -145,7 +173,9 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			return nil
 		},
 		CompileRequestPolicy: func(raw []byte) (*policy.Request, error) {
-			return policy.CompileRequest(raw, keyConfig.Claims.OrganizationID, credential.EncryptionKeys)
+			compiled, err := policy.CompileRequest(raw, keyConfig.Claims.OrganizationID, credential.EncryptionKeys)
+			ctx.requestPolicySHA512 = compiled.Digest()
+			return compiled, err
 		},
 		CheckRoots: func(pairs []catalog.PlannedPair, plan bool) error {
 			ids, err := neededRoots(keyConfig, pairs)

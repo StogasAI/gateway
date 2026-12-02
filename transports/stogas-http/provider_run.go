@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"context"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"time"
@@ -65,8 +66,9 @@ type providerRun struct {
 	local                         error // the latest failure before a provider call
 	// When no pair serves the request, the caller gets the failure that settled
 	// kept from the earlier pairs, or current, the latest failure of the last
-	// pair that failed.
+	// pair that failed. failures holds each failed pair's latest failure.
 	settled, current *runFailure
+	failures         []*runFailure
 }
 
 // providerPair keeps a pair's state and its context, which holds the prepared
@@ -135,9 +137,9 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	if err != nil {
 		return billingFailure{err}
 	}
-	state.PolicyVersions = selected.Logged
+	state.PolicyVersions = selected.Logged.WithRequest(r.client.requestPolicySHA512)
 	if r.held == nil {
-		r.client.policyVersions = selected.Logged
+		r.client.policyVersions = state.PolicyVersions
 	}
 	stogas.BindAccount(r.keyConfig, resolution)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
@@ -307,7 +309,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 	}
 	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
 		func() time.Duration { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(),
-		r.plan.HasNextPair() && r.pair.Resolution.FallsBackOn(billing.NormalizeUpstreamStatus(failure)))
+		r.plan.HasNextPair())
 	switch step {
 	case stepRetry:
 		r.retries++
@@ -330,8 +332,7 @@ const (
 // nextStep decides what follows a failed provider call. The bound pair runs
 // again while its retries last and its wait fits both the longest retry wait
 // and the time the caller still waits; otherwise any failure but a final one
-// passes to the next pair, while one remains and the bound pair's
-// routing.fallbackOn admits the failure.
+// passes to the next pair while one remains.
 func nextStep(action failureAction, used, retries int, wait func() time.Duration, remaining time.Duration, fallback bool) (runStep, time.Duration) {
 	if action == retryPair && used < retries {
 		if wait := wait(); wait <= retryMaxWait && wait < remaining {
@@ -360,7 +361,7 @@ const (
 // request, its content filter and its limits are its own, and a refusal that
 // this gateway does not know must not end a request that another pair serves.
 // Failures of our own end the request, and so does a call that the provider
-// ran. routing.fallbackOn narrows the failures that a fallback follows.
+// ran.
 //
 // A lost connection, a timeout, a 408 or a 5xx does not show whether the
 // provider ran the request. Another call follows it as it follows a 429,
@@ -668,7 +669,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 		return r.last, r.lastCtx
 	}
 	if r.state.ProcessingError == nil && !cancelledLocally(r.local) {
-		response := r.response()
+		response := r.failure()
 		r.state.ProcessingError, r.state.RefusedLimit = gatewayFailure(response), response.limit
 	}
 	return nil, nil
@@ -797,6 +798,11 @@ func (r *providerRun) note(f *runFailure) {
 	if r.current != nil && (f.pair < 0 || f.pair != r.current.pair) {
 		r.settled = r.reported()
 	}
+	if r.current != nil && f.pair >= 0 && f.pair == r.current.pair {
+		r.failures[len(r.failures)-1] = f
+	} else {
+		r.failures = append(r.failures, f)
+	}
 	r.current = f
 }
 
@@ -815,10 +821,13 @@ func (r *providerRun) reported() *runFailure {
 	return r.current
 }
 
-// response is what the caller gets when no pair served the request: the run's
-// reported failure, or why the run stopped when the caller left or ran out of
-// time before any call reached a provider.
-func (r *providerRun) response() errorResponse {
+// response is what the caller gets when no pair served the request.
+func (r *providerRun) response() errorResponse { return r.exhausted(r.failure()) }
+
+// failure is the failure that the request records when no pair served it: the
+// run's reported failure, or why the run stopped when the caller left or ran
+// out of time before any call reached a provider.
+func (r *providerRun) failure() errorResponse {
 	reported := r.reported()
 	switch {
 	case reported != nil && (r.last != nil || !endsWait(r.local)):
@@ -835,4 +844,43 @@ func (r *providerRun) response() errorResponse {
 func (r *providerRun) reportsLocal() bool {
 	reported := r.reported()
 	return r.last != nil && reported != nil && reported.local && !endsWait(r.local)
+}
+
+// exhausted answers a request whose every pair failed, after more than one
+// pair, with fallbacks_exhausted and each pair's failure in the order of the
+// calls. It keeps the status, wait and retry headers of the reported failure,
+// so a client's retry rules still read the failure that its retry can pass.
+// One provider's code alone would read as that provider's answer to the whole
+// request, as LiteLLM's and Portkey's last error does. A reported failure of
+// the gateway's own, such as the balance or its capacity, answers as itself,
+// since it refuses the request and not one pair.
+func (r *providerRun) exhausted(response errorResponse) errorResponse {
+	if reported := r.reported(); len(r.failures) < 2 || reported == nil || reported.local {
+		return response
+	}
+	// Each entry is the error that its pair alone would have answered, with
+	// that answer's status.
+	failures := make([]map[string]any, len(r.failures))
+	for index, failure := range r.failures {
+		entry := map[string]any{}
+		if detail, ok := failure.response.payload["error"].(map[string]any); ok {
+			maps.Copy(entry, detail)
+		}
+		entry["status"] = failure.response.status
+		failures[index] = entry
+	}
+	errorType := "upstream_error"
+	if detail, ok := response.payload["error"].(map[string]any); ok {
+		if value, ok := detail["type"].(string); ok && value != "" {
+			errorType = value
+		}
+	}
+	response.payload = map[string]any{"error": map[string]any{
+		"message":  "Each deployment that the gateway tried for this request failed. failures lists their errors in the order of the calls.",
+		"type":     errorType,
+		"code":     "fallbacks_exhausted",
+		"param":    nil,
+		"failures": failures,
+	}}
+	return response
 }

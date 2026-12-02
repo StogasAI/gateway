@@ -180,6 +180,11 @@ type RequestInput struct {
 	// AvailableCredentials lists eligible assignment indexes in preference order.
 	// Nil leaves provider eligibility to the caller; an empty map denies all.
 	AvailableCredentials map[string][]int
+	// OrderCredentials orders the available indexes of a provider for one deployment, which a
+	// balanced list draws for each request. cachesPrompts says whether the deployment caches
+	// prompts, where requests that share a prompt cache key or session keep to one account. Nil
+	// keeps the preference order.
+	OrderCredentials func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int
 	// DeploymentEligible applies cached credential target metadata without secrets. It gets the
 	// route on which the gateway calls the provider, since a provider's replies can report more
 	// on one route than another.
@@ -308,7 +313,6 @@ type ResolvedRequest struct {
 	policy            *policy.Config
 	activePolicyRules []policy.RuleMatch
 	retries           int
-	fallbackOn        *policy.Lists
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
@@ -369,7 +373,6 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
 		r.policyTimeouts = config.Timeouts
 		r.retries = config.Routing.Retries
-		r.fallbackOn = config.Routing.FallbackOn
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
 	}
@@ -591,12 +594,6 @@ func (r *ResolvedRequest) Retries() int {
 		return 0
 	}
 	return r.retries
-}
-
-// FallsBackOn reports whether the pair's policies let a fallback follow a
-// failed call with this status.
-func (r *ResolvedRequest) FallsBackOn(status string) bool {
-	return r == nil || r.fallbackOn.Admits(status)
 }
 
 // NextPair resolves the next deployment and credential pair. failure is the

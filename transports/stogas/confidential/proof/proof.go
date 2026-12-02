@@ -34,22 +34,22 @@ type Metadata struct {
 // ProviderAttempt is the record's provider attempt without the credential that made the call and
 // that credential's account options.
 type ProviderAttempt struct {
-	CatalogChainHash         string `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash string `json:"resolved_catalog_chain_hash,omitempty"`
-	Provider                 string `json:"provider"`
-	Status                   string `json:"status"`
-	StatusCode               *int   `json:"status_code"`
-	ErrorCode                string `json:"error_code,omitempty"`
-	StartMS                  uint32 `json:"start_ms"`
-	LatencyMS                uint32 `json:"latency_ms"`
-	OutputObserved           bool   `json:"output_observed"`
-	ProviderRequestID        string `json:"provider_request_id"`
-	ProviderResponseID       string `json:"provider_response_id"`
-	ProviderModel            string `json:"provider_model"`
-	ProviderInstanceID       string `json:"provider_instance_id,omitempty"`
-	ProviderEncryptionKey    string `json:"provider_encryption_key_sha256,omitempty"`
-	ProviderMeasurement      string `json:"provider_measurement_sha256,omitempty"`
-	FinishReason             string `json:"finish_reason"`
+	CatalogChainHash         billing.NullableString `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash billing.NullableString `json:"resolved_catalog_chain_hash"`
+	Provider                 billing.NullableString `json:"provider"`
+	Status                   string                 `json:"status"`
+	StatusCode               *int                   `json:"status_code"`
+	ErrorCode                billing.NullableString `json:"error_code"`
+	StartMS                  uint32                 `json:"start_ms"`
+	LatencyMS                uint32                 `json:"latency_ms"`
+	OutputObserved           bool                   `json:"output_observed"`
+	ProviderRequestID        billing.NullableString `json:"provider_request_id"`
+	ProviderResponseID       billing.NullableString `json:"provider_response_id"`
+	ProviderModel            billing.NullableString `json:"provider_model"`
+	ProviderInstanceID       billing.NullableString `json:"provider_instance_id"`
+	ProviderEncryptionKey    billing.NullableString `json:"provider_encryption_key_sha256"`
+	ProviderMeasurement      billing.NullableString `json:"provider_measurement_sha256"`
+	FinishReason             billing.NullableString `json:"finish_reason"`
 }
 
 // Performance holds the record's times without its tool calls, which the response itself shows.
@@ -136,7 +136,7 @@ func ValidMetadata(metadata Metadata) bool {
 		return false
 	}
 	for _, attempt := range metadata.ProviderAttempts {
-		digest, ok := strings.CutPrefix(attempt.CatalogChainHash, "sha256:")
+		digest, ok := strings.CutPrefix(string(attempt.CatalogChainHash), "sha256:")
 		if !ok || !isLowerHex(digest, 32) {
 			return false
 		}

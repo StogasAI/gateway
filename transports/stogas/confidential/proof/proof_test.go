@@ -59,11 +59,11 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 		AppTitle: "app", AppURL: "https://app.example", AgentID: "agent", Transport: "attested_tls", CatalogVersion: &version,
 		PolicyVersions: &versions, NodeID: "node", GatewayVersion: "v1.2.3",
 		ProviderAttempts: []billing.ProviderAttempt{{
-			CatalogChainHash: "sha256:" + strings.Repeat("a", 64), ResolvedCatalogChainHash: "sha256:" + strings.Repeat("d", 64),
+			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("d", 64)),
 			Provider: "chutes", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
 			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model", ProviderInstanceID: "instance",
-			ProviderEncryptionKey: strings.Repeat("f", 64),
-			ProviderMeasurement:   strings.Repeat("9", 64),
+			ProviderEncryptionKey: billing.NullableString(strings.Repeat("f", 64)),
+			ProviderMeasurement:   billing.NullableString(strings.Repeat("9", 64)),
 			FinishReason:          "stop", Byok: &credential, AccountOptions: []billing.HeldOption{{}},
 		}},
 		Performance: billing.RequestPerformance{TotalMS: 20, RateLimitWaitMS: 1, FirstOutputMS: &count, TTFTMS: &count,
@@ -134,7 +134,7 @@ func testMetadata() Metadata {
 		CreatedAt:      "2026-08-24T12:34:56.789Z",
 		CatalogVersion: new(uint64(7)),
 		ProviderAttempts: []ProviderAttempt{{
-			CatalogChainHash: "sha256:" + strings.Repeat("a", 64), Provider: "openai", Status: "success", StartMS: 1, LatencyMS: 15,
+			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), Provider: "openai", Status: "success", StartMS: 1, LatencyMS: 15,
 		}},
 		Usage: billing.RequestUsage{
 			Meters: map[string]Meter{

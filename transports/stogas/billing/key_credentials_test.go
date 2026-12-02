@@ -343,3 +343,72 @@ func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func balancedSnapshot(weights ...int) *KeyConfigSnapshot {
+	selections := make([]CredentialSelection, len(weights))
+	for i := range weights {
+		selections[i] = CredentialSelection{Mode: "stored", ID: fmt.Sprintf("01900000-0000-7000-8000-%012d", i+1), Weight: &weights[i]}
+	}
+	return &KeyConfigSnapshot{Credentials: map[string][]CredentialSelection{"openai": selections}}
+}
+
+// A balanced list puts each credential first in the share of requests that its weight sets, and a
+// credential of weight 0 never first.
+func TestABalancedListDrawsTheFirstCredentialByWeight(t *testing.T) {
+	snapshot := balancedSnapshot(1, 2, 0, 1)
+	const draws = 40_000
+	first := make([]int, 4)
+	for seed := range uint64(draws) {
+		order := snapshot.DrawCredentials("openai", []int{0, 1, 2, 3}, seed)
+		if len(order) != 4 || order[3] != 2 {
+			t.Fatalf("seed %d: order %v, want the credential of weight 0 last", seed, order)
+		}
+		first[order[0]]++
+	}
+	for index, want := range []float64{0.25, 0.5, 0, 0.25} {
+		if got := float64(first[index]) / draws; got < want-0.015 || got > want+0.015 {
+			t.Errorf("credential %d first in %.3f of requests, want %.2f", index, got, want)
+		}
+	}
+}
+
+// Requests with one seed rank a list alike, and a credential added to it takes requests only for
+// itself: every other request keeps the credential that it started with.
+func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
+	before, after := balancedSnapshot(1, 1, 1), balancedSnapshot(1, 1, 1, 1)
+	moved := 0
+	for seed := range uint64(10_000) {
+		was := before.DrawCredentials("openai", []int{0, 1, 2}, seed)
+		if again := before.DrawCredentials("openai", []int{0, 1, 2}, seed); !slices.Equal(was, again) {
+			t.Fatalf("seed %d drew %v and then %v", seed, was, again)
+		}
+		now := after.DrawCredentials("openai", []int{0, 1, 2, 3}, seed)
+		if now[0] != was[0] {
+			if now[0] != 3 {
+				t.Fatalf("seed %d moved from credential %d to %d", seed, was[0], now[0])
+			}
+			moved++
+		}
+	}
+	if moved < 2_200 || moved > 2_800 {
+		t.Fatalf("the added credential took %d of 10,000 requests, want about a quarter", moved)
+	}
+	// Gateways of different releases serve one key during a rollout, so the scheme stays fixed.
+	if got := after.DrawCredentials("openai", []int{0, 1, 2, 3}, 1); !slices.Equal(got, []int{3, 1, 2, 0}) {
+		t.Fatalf("seed 1 drew %v", got)
+	}
+}
+
+// An ordered list keeps its order, and a balanced one draws only among the indexes it is given.
+func TestOnlyABalancedListDrawsItsOrder(t *testing.T) {
+	ordered := &KeyConfigSnapshot{Credentials: map[string][]CredentialSelection{"openai": {{Mode: "stored", ID: "a"}, {Mode: "stored", ID: "b"}}}}
+	if got := ordered.DrawCredentials("openai", []int{1, 0}, 7); !slices.Equal(got, []int{1, 0}) {
+		t.Fatalf("ordered list drew %v", got)
+	}
+	balanced := balancedSnapshot(1, 1, 1)
+	for seed := range uint64(100) {
+		if got := balanced.DrawCredentials("openai", []int{0, 2}, seed); len(got) != 2 || slices.Contains(got, 1) {
+			t.Fatalf("seed %d drew %v from indexes 0 and 2", seed, got)
+		}
+	}
+}

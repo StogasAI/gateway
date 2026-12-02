@@ -571,7 +571,7 @@ func TestChutesSafeRetriesRetainEachInvocationInFinalEvent(t *testing.T) {
 	}{{"rate_limited", 429, 30, busy}, {"model_unavailable", 404, 20, gone}, {"success", 200, 30, ""}} {
 		got := event.ProviderAttempts[i]
 		if got.Provider != "chutes" || got.Status != want.status || got.StatusCode == nil || *got.StatusCode != want.code || got.LatencyMS != want.ms ||
-			got.ProviderInstanceID != want.instance {
+			string(got.ProviderInstanceID) != want.instance {
 			t.Fatalf("attempt %d = %#v, want %#v", i, got, want)
 		}
 		if i < 2 && got.ProviderResponseID != "" {

@@ -42,12 +42,39 @@ type PolicyVersions []PolicyVersion
 
 // LoggedPolicyVersion names the exact source a request applied. Holds keep the
 // plain version, because Postgres compares that list with the one it rebuilds.
+// The policy that a request sent is the last entry, with the request scope and
+// its hash alone: nothing stores it, so it has no ID and no revision.
 type LoggedPolicyVersion struct {
 	PolicyVersion
 	SHA512 string `json:"sha512"`
 }
 
+func (v LoggedPolicyVersion) MarshalJSON() ([]byte, error) {
+	if v.Scope == policy.RequestScope {
+		return json.Marshal(struct {
+			Scope    policy.Scope `json:"scope"`
+			ID       *string      `json:"id"`
+			Revision *int         `json:"revision"`
+			SHA512   string       `json:"sha512"`
+		}{Scope: v.Scope, SHA512: v.SHA512})
+	}
+	type saved LoggedPolicyVersion
+	return json.Marshal(saved(v))
+}
+
 type LoggedPolicyVersions []LoggedPolicyVersion
+
+// WithRequest returns the list with the request's own policy after the saved
+// ones, and the list itself for a request that sent none.
+func (v *LoggedPolicyVersions) WithRequest(sha512 string) *LoggedPolicyVersions {
+	if v == nil || sha512 == "" {
+		return v
+	}
+	logged := make(LoggedPolicyVersions, len(*v), len(*v)+1)
+	copy(logged, *v)
+	logged = append(logged, LoggedPolicyVersion{PolicyVersion: PolicyVersion{Scope: policy.RequestScope}, SHA512: sha512})
+	return &logged
+}
 
 // SHA512 names the list in RFC 8785 form. A receipt signs this one hash rather
 // than up to 36 entries, and anyone can recompute it from the request log.

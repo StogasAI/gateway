@@ -21,26 +21,46 @@ import (
 // in the provider's published list that the instance's attestation matched, which a reader can
 // compute from that list; the provider's name and version for it are labels that nothing checks.
 type ProviderAttempt struct {
-	CatalogChainHash         string  `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash string  `json:"resolved_catalog_chain_hash,omitempty"`
-	Provider                 string  `json:"provider"`
-	Status                   string  `json:"status"`
-	StatusCode               *int    `json:"status_code"`
-	ErrorCode                string  `json:"error_code,omitempty"`
-	StartMS                  uint32  `json:"start_ms"`
-	LatencyMS                uint32  `json:"latency_ms"`
-	OutputObserved           bool    `json:"output_observed"`
-	ProviderRequestID        string  `json:"provider_request_id"`
-	ProviderResponseID       string  `json:"provider_response_id"`
-	ProviderModel            string  `json:"provider_model"`
-	ProviderInstanceID       string  `json:"provider_instance_id,omitempty"`
-	ProviderEncryptionKey    string  `json:"provider_encryption_key_sha256,omitempty"`
-	ProviderMeasurement      string  `json:"provider_measurement_sha256,omitempty"`
-	FinishReason             string  `json:"finish_reason"`
-	Byok                     *string `json:"byok"`
+	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
+	Provider                 NullableString `json:"provider"`
+	Status                   string         `json:"status"`
+	StatusCode               *int           `json:"status_code"`
+	ErrorCode                NullableString `json:"error_code"`
+	StartMS                  uint32         `json:"start_ms"`
+	LatencyMS                uint32         `json:"latency_ms"`
+	OutputObserved           bool           `json:"output_observed"`
+	ProviderRequestID        NullableString `json:"provider_request_id"`
+	ProviderResponseID       NullableString `json:"provider_response_id"`
+	ProviderModel            NullableString `json:"provider_model"`
+	ProviderInstanceID       NullableString `json:"provider_instance_id"`
+	ProviderEncryptionKey    NullableString `json:"provider_encryption_key_sha256"`
+	ProviderMeasurement      NullableString `json:"provider_measurement_sha256"`
+	FinishReason             NullableString `json:"finish_reason"`
+	Byok                     *string        `json:"byok"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
-	// of the call.
-	AccountOptions []HeldOption `json:"account_options,omitempty"`
+	// of the call, and an empty list when none did.
+	AccountOptions []HeldOption `json:"account_options"`
+}
+
+// NullableString is a value of a provider call that the gateway may not know. The record writes
+// null for it, so every call has the same keys and no reader must tell an absent key, an empty
+// string and null apart.
+type NullableString string
+
+func (s NullableString) MarshalJSON() ([]byte, error) {
+	if s == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(string(s))
+}
+
+func (s *NullableString) UnmarshalJSON(raw []byte) error {
+	if string(raw) == "null" {
+		*s = ""
+		return nil
+	}
+	return json.Unmarshal(raw, (*string)(s))
 }
 
 // RequestPerformance records the request's own times on the request clock.

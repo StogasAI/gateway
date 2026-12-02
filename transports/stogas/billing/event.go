@@ -261,24 +261,24 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 		startMS := max(min(uint32Duration(observed.StartedAt.Sub(startedAt)), totalTimeMS), previousStartMS)
 		previousStartMS = startMS
 		attempts[index] = ProviderAttempt{
-			Provider:                 boundedTelemetryValue(observed.Provider, maxProviderNameBytes),
-			CatalogChainHash:         observed.CatalogChainHash,
-			ResolvedCatalogChainHash: changedCatalogResolution(observed.ResolvedCatalogChainHash, observed.CatalogChainHash),
+			Provider:                 NullableString(boundedTelemetryValue(observed.Provider, maxProviderNameBytes)),
+			CatalogChainHash:         NullableString(observed.CatalogChainHash),
+			ResolvedCatalogChainHash: NullableString(changedCatalogResolution(observed.ResolvedCatalogChainHash, observed.CatalogChainHash)),
 			Status:                   providerAttemptStatus(observed.Error, observed.Response, observed.Refusal),
 			StatusCode:               providerStatusCode(observed.Error),
-			ErrorCode:                providerErrorCode(observed.Error),
+			ErrorCode:                NullableString(providerErrorCode(observed.Error)),
 			StartMS:                  startMS,
 			LatencyMS:                min(uint32Duration(observed.CompletedAt.Sub(observed.StartedAt)), totalTimeMS-startMS),
 			OutputObserved:           observed.OutputObserved,
-			ProviderRequestID:        boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes),
-			ProviderResponseID:       providerResponseID(observed.Response),
-			ProviderModel:            boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes),
-			ProviderInstanceID:       boundedTelemetryValue(observed.Upstream.Instance.ID, maxProviderInstanceIDBytes),
-			ProviderEncryptionKey:    observed.Upstream.Instance.EncryptionKeySHA256,
-			ProviderMeasurement:      observed.Upstream.Instance.MeasurementSHA256,
-			FinishReason:             finishReason(observed.Response),
+			ProviderRequestID:        NullableString(boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes)),
+			ProviderResponseID:       NullableString(providerResponseID(observed.Response)),
+			ProviderModel:            NullableString(boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes)),
+			ProviderInstanceID:       NullableString(boundedTelemetryValue(observed.Upstream.Instance.ID, maxProviderInstanceIDBytes)),
+			ProviderEncryptionKey:    NullableString(observed.Upstream.Instance.EncryptionKeySHA256),
+			ProviderMeasurement:      NullableString(observed.Upstream.Instance.MeasurementSHA256),
+			FinishReason:             NullableString(finishReason(observed.Response)),
 			Byok:                     loggedCredentialID(observed.Byok),
-			AccountOptions:           observed.AccountOptions,
+			AccountOptions:           append([]HeldOption{}, observed.AccountOptions...),
 		}
 	}
 	return attempts

@@ -282,7 +282,6 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.sort":                  {"request", "one ordering: broadest required, else closest default"},
 		"routing.fallbacks":             {"request", "minimum"},
 		"routing.credentialFallbacks":   {"request", "minimum"},
-		"routing.fallbackOn":            {"candidate", "allowed statuses intersect and denied statuses join"},
 		"timeouts.totalSeconds":         {"request", "minimum"},
 		"delegation":                    {"saved", "permissions intersect"},
 	}
