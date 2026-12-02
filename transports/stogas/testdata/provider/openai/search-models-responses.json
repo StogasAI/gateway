@@ -1,0 +1,78 @@
+{
+	"shows": "OpenAI's Responses API refuses its search models, which search the web on every request through Chat Completions alone.",
+	"recorded": "2026-12-02",
+	"exchanges": [
+		{
+			"name": "gpt-5-search-api-2025-10-14",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5-search-api-2025-10-14",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Reply with OK."
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "model_not_found",
+						"message": "The requested model 'gpt-5-search-api-2025-10-14' is not supported with the Responses API.",
+						"param": "model",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-4o-search-preview-2025-03-11",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-4o-search-preview-2025-03-11",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Reply with OK."
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "model_not_found",
+						"message": "The requested model 'gpt-4o-search-preview-2025-03-11' is not supported with the Responses API.",
+						"param": "model",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-4o-mini-search-preview-2025-03-11",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-4o-mini-search-preview-2025-03-11",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Reply with OK."
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "model_not_found",
+						"message": "The requested model 'gpt-4o-mini-search-preview-2025-03-11' is not supported with the Responses API.",
+						"param": "model",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		}
+	]
+}
