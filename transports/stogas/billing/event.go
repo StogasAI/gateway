@@ -542,9 +542,6 @@ func messageRefusal(bifrostErr *schemas.BifrostError) string {
 		// OpenAI's restricted key that lacks a permission, as a 401, sometimes without missing_scope.
 		strings.HasPrefix(message, "you have insufficient permissions for this operation"):
 		return "permission_error"
-	// AWS quarantines an access key found in public, and its denial names the policy.
-	case strings.Contains(message, "awscompromisedkeyquarantine"):
-		return "authentication_error"
 	case strings.HasPrefix(message, "prompt is too long: "),
 		strings.HasPrefix(message, "input is too long for requested model"),
 		strings.Contains(message, "this model's maximum context length is "),
