@@ -63,9 +63,9 @@ type rootSummaries struct {
 }
 
 // summary is what the gateway reads of a model, route or deployment in the root: the part that
-// holds it, the date that it retires, a model's aliases, which still name it once it retires,
-// and what links it to the others: a model's author and groups, a route's provider, and a
-// deployment's model and routes. The rest repeat the record.
+// holds it, the date that it retires, a model's aliases and the record's former IDs, which still
+// name it once it retires, and what links it to the others: a model's author and groups, a
+// route's provider, and a deployment's model and routes. The rest repeat the record.
 type summary struct {
 	AcceptedInterfaces shown `json:"acceptedInterfaces"`
 	Interface          shown `json:"interface"`
@@ -75,6 +75,7 @@ type summary struct {
 
 	Aliases        []string `json:"aliases"`
 	AuthorID       string   `json:"authorId"`
+	FormerIDs      []string `json:"formerIds"`
 	GroupIDs       []string `json:"groupIds"`
 	ModelID        string   `json:"modelId"`
 	Part           int      `json:"part"`
@@ -84,14 +85,15 @@ type summary struct {
 	Serving
 }
 
-// groupSummary is what the gateway reads of a group: the groups that contain it, and the date on
-// which it retires with its models. A model is in each group that it names and in every group
-// that contains one of them.
+// groupSummary is what the gateway reads of a group: the groups that contain it, the IDs that it
+// had, and the date on which it retires with its models. A model is in each group that it names
+// and in every group that contains one of them.
 type groupSummary struct {
 	AuthorID shown `json:"authorId"`
 	Name     shown `json:"name"`
 	Notes    shown `json:"notes"`
 
+	FormerIDs      []string `json:"formerIds"`
 	ParentIDs      []string `json:"parentIds"`
 	RetirementDate *string  `json:"retirementDate"`
 	Serving
@@ -159,6 +161,8 @@ type compiledCatalog struct {
 	// Unsupported holds each selector that names only what Stogas does not serve.
 	Unsupported map[string]bool `json:"unsupported"`
 	Paths       []servedPath    `json:"-"`
+	// GroupFormerIDs holds the former IDs of each group that has any, which keep naming it.
+	GroupFormerIDs map[string][]string `json:"-"`
 }
 
 // servedPath is a deployment through one of its routes, current or retired, as the root

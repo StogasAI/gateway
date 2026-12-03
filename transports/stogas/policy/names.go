@@ -11,9 +11,10 @@ import (
 )
 
 // Names reads a name that a policy gives a catalog record as a request's model field reads it: as
-// the record's ID, an alias that the catalog lists for it, or another spelling of either. The
-// catalog that a request uses builds them, so a policy that names a record by an alias, or by an
-// ID that a later catalog keeps as an alias, matches the record that the name stands for now.
+// the record's ID, an alias or former ID that the catalog lists for it, or another spelling of
+// one. The catalog that a request uses builds them, so a policy that names a record by an alias,
+// or by an ID that a later catalog keeps as a former ID, matches the record that the name stands
+// for now.
 // Policies compile without them, and the lists and expressions that name records resolve again
 // for each catalog that a request uses.
 type Names struct {
@@ -21,7 +22,8 @@ type Names struct {
 }
 
 // NewNames returns the names that id reads. id returns the ID of the record that a name stands
-// for among the records of a kind: author, model, group, deployment, route or provider.
+// for among the records of a kind: author, model, group, deployment, route, provider or
+// accountOption, whose IDs providers share.
 func NewNames(id func(kind, name string) (string, bool)) *Names { return &Names{id} }
 
 // ID returns the ID of the record of kind that name stands for, or name itself when it names
@@ -69,6 +71,9 @@ var namedFields = map[string]string{
 	"provider.id":        "provider",
 	"route.providerId":   "provider",
 	"request.model":      selectionKind,
+	// A credential holds account options by their current IDs, which policies can name by former ones.
+	"credential.accountOptions":         "accountOption",
+	"credential.declaredAccountOptions": "accountOption",
 }
 
 // namedLists holds a catalog list with its names read by the Names of the catalog that a request

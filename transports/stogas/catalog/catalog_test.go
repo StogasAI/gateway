@@ -1686,6 +1686,127 @@ func TestSnapshotValidationRefusesSelectorsThatCollideWhenNormalized(t *testing.
 	}
 }
 
+// A published name never stops naming its record: a record or an account option that takes a new
+// ID lists the old one as a former ID, which requests, policies and credentials keep using.
+func TestFormerIDsKeepNamingTheirRecords(t *testing.T) {
+	release := testCatalogRelease(t)
+	rename := func(kind, id string, formerIDs ...any) {
+		release.summary(kind, id)["formerIds"] = formerIDs
+		release.record(kind, id)["formerIds"] = formerIDs
+	}
+	rename("models", "gpt-5.6-sol", "gpt-5.6-sun")
+	rename("deployments", "openai-gpt-5.6-sol", "openai-gpt-5.6-sun")
+	rename("routes", "openai-responses", "openai-replies")
+	release.summary("authors", "openai")["formerIds"] = []any{"openai-lab"}
+	release.summary("providers", "openai")["formerIds"] = []any{"open-ai"}
+	release.summary("groups", "claude-mythos")["formerIds"] = []any{"mythos"}
+	// Providers share option IDs, so each one that has the option renames it.
+	for _, provider := range release.root["summaries"].(map[string]any)["providers"].(map[string]any) {
+		for _, option := range provider.(map[string]any)["accountOptions"].([]any) {
+			if option := option.(map[string]any); option["id"] == "claude-mythos-access" {
+				option["formerIds"] = []any{"mythos-access"}
+			}
+		}
+	}
+	root, parts := release.files(t)
+	snap, err := snapshotFromFiles(root, parts, Identity{}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := active.Swap(snap)
+	t.Cleanup(func() { active.Store(prior) })
+	for _, test := range []struct{ kind, name, id string }{
+		{"model", "gpt-5.6-sun", "gpt-5.6-sol"},
+		{"deployment", "OpenAI_gpt-5.6-sun", "openai-gpt-5.6-sol"},
+		{"route", "openai.replies", "openai-responses"},
+		{"author", "openai-lab", "openai"},
+		{"provider", "open-ai", "openai"},
+		{"group", "mythos", "claude-mythos"},
+		{"accountOption", "mythos-access", "claude-mythos-access"},
+	} {
+		if id, ok := snap.index.recordID(test.kind, test.name); !ok || id != test.id {
+			t.Fatalf("%s %s names %q, want %s", test.kind, test.name, id, test.id)
+		}
+	}
+
+	resolve := func(model, filter string, held ...string) (*ResolvedRequest, error) {
+		t.Helper()
+		config := policyConfig(3)
+		if filter != "" {
+			source, err := policy.CompileSource([]byte(`{"routing":{"filter":` + strconv.Quote(filter) +
+				`,"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"deployment.id"}]}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if config, err = policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return ResolveRequest(RequestInput{
+			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
+			Body:                 []byte(`{"model":` + strconv.Quote(model) + `,"input":"hello"}`),
+			Method:               "POST",
+			Path:                 "/v1/responses",
+			Policy:               config,
+			CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+				options := make([]HeldOption, len(held))
+				for index, id := range held {
+					options[index] = HeldOption{ID: id, Declared: true}
+				}
+				return options
+			},
+		})
+	}
+	for _, model := range []string{"gpt-5.6-sun", "openai-gpt-5.6-sun", "open-ai/gpt-5.6-sun", "route:openai-replies gpt-5.6-sol"} {
+		if resolved, err := resolve(model, ""); err != nil || resolved.Deployment.ID != "openai-gpt-5.6-sol" {
+			t.Fatalf("%s: got %#v, %v", model, resolved, err)
+		}
+	}
+	// A deny filter that names the former ID still denies.
+	if resolved, err := resolve("gpt-5.6-sol", "deployment.id != 'openai-gpt-5.6-moon'"); err != nil || resolved.Deployment.ID != "openai-gpt-5.6-sol" {
+		t.Fatalf("a filter that denies another ID: got %#v, %v", resolved, err)
+	}
+	if resolved, err := resolve("gpt-5.6-sol", "deployment.id != 'openai-gpt-5.6-sun'"); err == nil {
+		t.Fatalf("a filter that denies a former ID let %s serve", resolved.Deployment.ID)
+	}
+	// A credential that holds an option by its former ID holds the option, which the request
+	// applies by its current ID and a policy can name by either.
+	for _, filter := range []string{"", "'mythos-access' in credential.accountOptions", "'claude-mythos-access' in credential.accountOptions"} {
+		resolved, err := resolve("group:mythos", filter, "mythos-access")
+		if err != nil || resolved.Deployment.ID != "anthropic-claude-mythos-5-1" {
+			t.Fatalf("%q: got %#v, %v", filter, resolved, err)
+		}
+		if applied := resolved.AccountOptions(); len(applied) != 1 || applied[0].ID != "claude-mythos-access" {
+			t.Fatalf("%q: applied options %v", filter, applied)
+		}
+	}
+}
+
+// Policies and credentials name an option once for every provider that has it, so each option name
+// stands for one option ID, and the providers that share an option share its former IDs.
+func TestSnapshotValidationRefusesOptionNamesThatProvidersReadApart(t *testing.T) {
+	for _, test := range []struct {
+		formerIDs map[string]string
+		want      string
+	}{
+		{map[string]string{"anthropic": "zero-data-retention", "azure": "zero-data-retention"}, "account option name zero-data-retention stands for both"},
+		{map[string]string{"azure": "mythos-access"}, "other former IDs of account option claude-mythos-access"},
+	} {
+		release := testCatalogRelease(t)
+		for providerID, formerID := range test.formerIDs {
+			for _, option := range release.summary("providers", providerID)["accountOptions"].([]any) {
+				if option := option.(map[string]any); option["id"] == "claude-mythos-access" {
+					option["formerIds"] = []any{formerID}
+				}
+			}
+		}
+		root, parts := release.files(t)
+		if _, err := snapshotFromFiles(root, parts, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Fatalf("%v: got %v, want %q", test.formerIDs, err, test.want)
+		}
+	}
+}
+
 func TestSnapshotValidationAllowsDistinctSignedAzureModelSelectors(t *testing.T) {
 	var whole map[string]any
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {

@@ -80,12 +80,15 @@ type catalogSelector struct {
 // selectorIndex finds catalog IDs by their normalized form. Dated states share their base's
 // index, since they keep every ID and alias.
 type selectorIndex struct {
-	// names holds the models, by ID and alias, and the deployments.
+	// names holds the models, by ID, alias and former ID, and the deployments, by ID and former
+	// ID. Each other map holds the records of a kind by every name of each.
 	names     map[string]catalogSelector
 	groups    map[string]string
 	authors   map[string]string
 	providers map[string]string
 	routes    map[string]string
+	// accountOptions holds the providers' account options, which share IDs across providers.
+	accountOptions map[string]string
 	// retired holds the day that each selector that had retired when the release loaded
 	// retired; a group's is under groupSelector and a route's under routeSelector.
 	retired map[string]string
@@ -98,40 +101,54 @@ type selectorIndex struct {
 	policyNames *policy.Names
 }
 
-func newSelectorIndex(graph compiledGraph) *selectorIndex {
+func newSelectorIndex(graph compiledGraph, groupFormerIDs map[string][]string) *selectorIndex {
 	index := &selectorIndex{
-		names:     make(map[string]catalogSelector),
-		groups:    make(map[string]string),
-		authors:   make(map[string]string),
-		providers: make(map[string]string),
-		routes:    make(map[string]string),
+		names:          make(map[string]catalogSelector),
+		groups:         make(map[string]string),
+		authors:        make(map[string]string),
+		providers:      make(map[string]string),
+		routes:         make(map[string]string),
+		accountOptions: make(map[string]string),
 	}
 	for authorID, author := range graph.Authors {
-		index.authors[normalizedID(authorID)] = authorID
-		for _, alias := range author.Aliases {
-			index.authors[normalizedID(alias)] = authorID
+		for _, name := range slices.Concat([]string{authorID}, author.Aliases, author.FormerIDs) {
+			index.authors[normalizedID(name)] = authorID
 		}
 	}
 	for providerID, provider := range graph.Providers {
-		index.providers[normalizedID(providerID)] = providerID
-		for _, alias := range provider.Aliases {
-			index.providers[normalizedID(alias)] = providerID
+		for _, name := range slices.Concat([]string{providerID}, provider.Aliases, provider.FormerIDs) {
+			index.providers[normalizedID(name)] = providerID
+		}
+		for _, option := range provider.AccountOptions {
+			for _, name := range append([]string{option.ID}, option.FormerIDs...) {
+				index.accountOptions[normalizedID(name)] = option.ID
+			}
 		}
 	}
-	for routeID := range graph.Routes {
-		index.routes[normalizedID(routeID)] = routeID
+	for routeID, route := range graph.Routes {
+		for _, name := range append([]string{routeID}, route.FormerIDs...) {
+			index.routes[normalizedID(name)] = routeID
+		}
 	}
 	for modelID, model := range graph.Models {
-		index.names[normalizedID(modelID)] = catalogSelector{kind: "model", id: modelID}
-		for _, alias := range model.Aliases {
-			index.names[normalizedID(alias)] = catalogSelector{kind: "model", id: modelID}
+		for _, name := range slices.Concat([]string{modelID}, model.Aliases, model.FormerIDs) {
+			index.names[normalizedID(name)] = catalogSelector{kind: "model", id: modelID}
 		}
 		for _, groupID := range model.GroupIDs {
 			index.groups[normalizedID(groupID)] = groupID
 		}
 	}
-	for deploymentID := range graph.Deployments {
-		index.names[normalizedID(deploymentID)] = catalogSelector{kind: "deployment", id: deploymentID}
+	for groupID, formerIDs := range groupFormerIDs {
+		if _, live := index.groups[normalizedID(groupID)]; live {
+			for _, formerID := range formerIDs {
+				index.groups[normalizedID(formerID)] = groupID
+			}
+		}
+	}
+	for deploymentID, deployment := range graph.Deployments {
+		for _, name := range append([]string{deploymentID}, deployment.FormerIDs...) {
+			index.names[normalizedID(name)] = catalogSelector{kind: "deployment", id: deploymentID}
+		}
 	}
 	index.policyNames = policy.NewNames(index.recordID)
 	return index
@@ -151,6 +168,8 @@ func (index *selectorIndex) recordID(kind, name string) (string, bool) {
 		id = index.routes[key]
 	case "group":
 		id = index.groups[key]
+	case "accountOption":
+		id = index.accountOptions[key]
 	case "model", "deployment":
 		if target := index.names[key]; target.kind == kind {
 			id = target.id

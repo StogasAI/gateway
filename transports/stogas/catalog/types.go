@@ -256,6 +256,8 @@ type compiledAuthor struct {
 	StogasByok     shown    `json:"stogasByok"`
 	StogasManaged  shown    `json:"stogasManaged"`
 	Aliases        []string `json:"aliases"`
+	// FormerIDs are IDs that the record had in published catalogs, which keep naming it.
+	FormerIDs []string `json:"formerIds"`
 	// CompanyID names the author's company, whose headquarters HeadquarteredCountry repeats.
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
@@ -266,6 +268,7 @@ type compiledAuthor struct {
 // facts that combine the route with the model and deployment.
 type compiledDeployment struct {
 	ContextWindowTokens int      `json:"contextWindowTokens"`
+	FormerIDs           []string `json:"formerIds"`
 	Hosting             string   `json:"hosting"`
 	MaxInputTokens      int      `json:"maxInputTokens"`
 	MaxOutputTokens     int      `json:"maxOutputTokens"`
@@ -403,6 +406,7 @@ type compiledModel struct {
 
 	Aliases         []string `json:"aliases"`
 	AuthorID        string   `json:"authorId"`
+	FormerIDs       []string `json:"formerIds"`
 	GroupIDs        []string `json:"groupIds"`
 	MaxOutputTokens int      `json:"maxOutputTokens"`
 	// MinimumRetentionDays is the retention that the model's developer requires wherever the
@@ -428,6 +432,7 @@ type compiledProvider struct {
 	StogasByok     shown           `json:"stogasByok"`
 	StogasManaged  shown           `json:"stogasManaged"`
 	Aliases        []string        `json:"aliases"`
+	FormerIDs      []string        `json:"formerIds"`
 	// CompanyID names the provider's company, whose headquarters HeadquarteredCountry repeats.
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
@@ -459,6 +464,7 @@ type compiledRoute struct {
 	// whose requests the gateway takes on it.
 	Interface          string   `json:"interface"`
 	AcceptedInterfaces []string `json:"acceptedInterfaces"`
+	FormerIDs          []string `json:"formerIds"`
 	ProviderID         string   `json:"providerId"`
 	// The day that the provider names for shutting the route down, or for its own end.
 	RetirementDate *string `json:"retirementDate"`
