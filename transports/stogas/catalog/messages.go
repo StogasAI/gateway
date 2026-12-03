@@ -186,6 +186,7 @@ var (
 		}}},
 		"policy":          messagesAny,
 		"encryption_keys": messagesAny,
+		"labels":          messagesAny,
 		"provider":        messagesAny,
 		"session_id":      messagesAny,
 	}
@@ -199,7 +200,7 @@ const (
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
 	"model", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
-	"container", "fallbacks", "inference_geo", "policy", "encryption_keys", "provider", "session_id",
+	"container", "fallbacks", "inference_geo", "policy", "encryption_keys", "labels", "provider", "session_id",
 }
 
 // rawJSONValueSet reports a value that names something: present and not null.

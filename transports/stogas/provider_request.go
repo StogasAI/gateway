@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -132,6 +133,10 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		settings.PromptCaching = lifetime
 	}
 
+	body, err := addGoogleCloudLabels(ctx, resolution, body, state.Labels, customerAccount)
+	if err != nil {
+		return invalidRequest("Invalid request for selected provider")
+	}
 	if !providerutils.SetPreparedRequestBody(ctx, request.RequestType, resolution.CoreProvider(), resolution.Model, body) {
 		return catalog.ErrUnsupportedRequest
 	}
@@ -282,6 +287,38 @@ func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvi
 	default:
 		return nil, nil
 	}
+}
+
+// googleCloudLabelsHeader carries the labels of a request to a partner model, such as Claude, on
+// Google Cloud: base64 of a JSON object.
+const googleCloudLabelsHeader = "X-Vertex-AI-Labels"
+
+// addGoogleCloudLabels gives a customer's own Google Cloud account the request's labels, which its
+// billing reports show. Gemini takes them in its body and Claude in a header. Google answers 400
+// to labels for a model that does not take them, and a managed account never receives them,
+// because a client must not store data on our account.
+func addGoogleCloudLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, labels map[string]string, customerAccount bool) ([]byte, error) {
+	if !customerAccount || len(labels) == 0 || resolution.Provider != catalog.ProviderGoogleCloud || resolution.Deployment.Hosting != hostingGoogle {
+		return body, nil
+	}
+	switch {
+	case resolution.CoreProvider() == catalog.CoreProviderGoogleCloudGenerateContent:
+		return providerutils.SetJSONField(body, "labels", labels)
+	case catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
+		encoded, err := json.Marshal(labels)
+		if err != nil {
+			return nil, err
+		}
+		headers := map[string][]string{}
+		if existing, ok := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok {
+			for name, values := range existing {
+				headers[name] = slices.Clone(values)
+			}
+		}
+		headers[googleCloudLabelsHeader] = []string{base64.StdEncoding.EncodeToString(encoded)}
+		ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
+	}
+	return body, nil
 }
 
 // otherModelFormat reports a deployment that takes OpenAI's format for a model of another author,

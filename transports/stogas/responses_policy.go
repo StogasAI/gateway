@@ -111,6 +111,9 @@ func validateCommonResponsesPolicy(state *State) error {
 		return err
 	}
 	state.Metadata = metadata
+	if state.Labels, err = parseLabels(raw["labels"]); err != nil {
+		return err
+	}
 	if err := validateResponsesTextConfig(state, raw["text"]); err != nil {
 		return err
 	}

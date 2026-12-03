@@ -498,8 +498,9 @@ func chatWireFields(converted *schemas.BifrostChatRequest, stream *bool, reasoni
 // they are to their Chat Completions names: the gateway's own fields, and the model and service
 // tier that the client asked for, which the typed request holds for the provider.
 var chatSharedFields = map[string]string{
-	"cache_control": "cache_control", "model": "model", "provider": "provider", "service_tier": "service_tier",
-	"session_id": "session_id", "stop_sequences": "stop", "task_budget": "task_budget", "top_k": "top_k",
+	"cache_control": "cache_control", "labels": "labels", "model": "model", "provider": "provider",
+	"service_tier": "service_tier", "session_id": "session_id", "stop_sequences": "stop", "task_budget": "task_budget",
+	"top_k": "top_k",
 }
 
 // responsesWireFields are the fields of a Responses request in the form in which a Responses client
@@ -523,7 +524,7 @@ func responsesWireFields(converted *schemas.BifrostResponsesRequest, stream *boo
 	if stream != nil {
 		fields["stream"] = json.RawMessage(strconv.FormatBool(*stream))
 	}
-	for _, name := range []string{"model", "provider", "service_tier", "session_id"} {
+	for _, name := range []string{"labels", "model", "provider", "service_tier", "session_id"} {
 		if value, ok := raw[name]; ok {
 			fields[name] = value
 		}

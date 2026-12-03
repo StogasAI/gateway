@@ -63,6 +63,9 @@ type State struct {
 	// reads with the body's metadata.
 	MetadataHeader          []string
 	Metadata                map[string]string
+	// Labels are Google Cloud's request labels, which only a customer's own Google Cloud account
+	// receives.
+	Labels                  map[string]string
 	App                     App
 	Agent                   Agent
 	Transport               string

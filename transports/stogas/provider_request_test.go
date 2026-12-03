@@ -3,6 +3,7 @@ package stogas
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -326,6 +327,90 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 					t.Fatalf("store = %#v, want false only on OpenAI wire: %s", wire.Store, body)
 				}
 			})
+		}
+	}
+}
+
+// TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude sends a request's labels where Google
+// takes them for the customer's own account: Gemini's body and the X-Vertex-AI-Labels header of
+// Claude on Agent Platform. Google refuses labels for its other models, and a managed credential
+// never sends them.
+func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
+	catalogtest.UseFallback(t)
+	_, customer := customerOpenAICredential(t)
+	managed, err := (&billing.Service{}).PrepareCredential(&billing.KeyConfigSnapshot{
+		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
+		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}},
+		Credentials:    map[string][]billing.CredentialSelection{"chutes": {{Mode: "managed"}}},
+	}, "chutes", 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const labels = `{"team":"research","cost-center":"cc-1234"}`
+	header := base64.StdEncoding.EncodeToString([]byte(`{"cost-center":"cc-1234","team":"research"}`))
+	for _, tc := range []struct {
+		deployment   string
+		body, header bool
+	}{
+		{deployment: "google-cloud-gemini-3.8-flash", body: true},
+		{deployment: "google-cloud-claude-fable-5-1", header: true},
+		{deployment: "google-cloud-claude-fable-5-1-anthropic-hosted"},
+		{deployment: "google-cloud-muse-spark-1.3"},
+		{deployment: "aws-claude-fable-5-1"},
+	} {
+		for path, input := range map[string]string{
+			"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}],`,
+			"/v1/responses":        `"input":"hi",`,
+		} {
+			for _, own := range []bool{true, false} {
+				name := fmt.Sprintf("%s %s customer=%v", path, tc.deployment, own)
+				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path,
+					Body: []byte(`{` + input + `"labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"` + tc.deployment + `"}`)})
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				state := testPair(resolution)
+				state.PreparedCredential = managed
+				if own {
+					state.PreparedCredential = customer
+				}
+				if err := state.Adapter.ValidateRequest(state); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+				// A bridged request calls its provider with Chat Completions.
+				ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
+				request, err := state.Resolution.ToBifrost(ctx)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if err := PrepareProviderRequest(ctx, state, request); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				var wire []byte
+				if request.ChatRequest != nil {
+					wire = preparedProviderBody(t, ctx, request.ChatRequest)
+				} else {
+					wire = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				}
+				sent := providerutils.GetJSONField(wire, "labels")
+				if want := own && tc.body; sent.Exists() != want || want && !sameJSON(t, []byte(sent.Raw), []byte(labels)) {
+					t.Errorf("%s: body labels %s, want them %v: %s", name, sent.Raw, want, wire)
+				}
+				headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
+				if got, want := headers[googleCloudLabelsHeader], own && tc.header; (len(got) > 0) != want || want && got[0] != header {
+					t.Errorf("%s: %s %v, want it %v", name, googleCloudLabelsHeader, got, want)
+				}
+			}
+		}
+	}
+	for body, refusal := range map[string]string{
+		`"labels":["team"],`:     "labels must be an object",
+		`"labels":{"team":1},`:   "labels values must be strings",
+		`"labels":{"team":{}},`: "labels values must be strings",
+	} {
+		if _, err := resolveGoogleState(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],`+body+`"max_completion_tokens":16}`); err == nil || !strings.Contains(err.Error(), refusal) {
+			t.Errorf("%s: %v, want %q", body, err, refusal)
 		}
 	}
 }

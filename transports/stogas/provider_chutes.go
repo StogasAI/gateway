@@ -12,6 +12,7 @@ import (
 // service_tier to the deployment's Standard tier, and Chutes receives no tier.
 var chutesAllowedChatFields = map[string]bool{
 	"frequency_penalty":     true,
+	"labels":                true,
 	"max_completion_tokens": true,
 	"max_tokens":            true,
 	"messages":              true,

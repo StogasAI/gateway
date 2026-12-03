@@ -85,6 +85,9 @@ func validateCommonChatCompletionPolicy(state *State) error {
 		return err
 	}
 	state.Metadata = metadata
+	if state.Labels, err = parseLabels(raw["labels"]); err != nil {
+		return err
+	}
 	if err := validateModalities(raw["modalities"]); err != nil {
 		return err
 	}
@@ -429,6 +432,33 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 		parsed[key] = text
 	}
 	return parsed, nil
+}
+
+// parseLabels reads Google Cloud's request labels. Google decides which keys and values it takes
+// and refuses the others itself, so the gateway checks only that they are strings.
+func parseLabels(raw json.RawMessage) (map[string]string, error) {
+	if !rawJSONValueSet(raw) {
+		return nil, nil
+	}
+	values, ok := rawObject(raw)
+	if !ok {
+		return nil, invalidRequest("labels must be an object")
+	}
+	labels := make(map[string]string, len(values))
+	for key, value := range values {
+		if !rawJSONValueSet(value) {
+			continue
+		}
+		text, ok := rawStringValue(value)
+		if !ok {
+			return nil, invalidRequest("labels values must be strings")
+		}
+		labels[key] = text
+	}
+	if len(labels) == 0 {
+		return nil, nil
+	}
+	return labels, nil
 }
 
 func metadataText(text string) bool {
