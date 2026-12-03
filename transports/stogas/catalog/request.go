@@ -846,6 +846,9 @@ func (r *ResolvedRequest) SetWireModel(model string) error {
 // ReportedModel is the model that the provider must report serving: the catalog's upstream
 // model, also once the wire names a customer's deployment. Agent Platform reports Meta's models
 // under their publisher, as meta/muse-spark-1.3 (capture google-cloud/responses-reasoning).
+// Bedrock's Messages API reports Claude by the model behind the inference profile, as
+// anthropic.claude-haiku-4-5-20251001-v1:0 for us.anthropic.claude-haiku-4-5-20251001-v1:0
+// (capture aws/automatic-prompt-caching), while its Chat Completions API repeats the profile.
 func (r *ResolvedRequest) ReportedModel() string {
 	if r == nil {
 		return ""
@@ -855,6 +858,9 @@ func (r *ResolvedRequest) ReportedModel() string {
 	}
 	if r.RunsMetaModel() {
 		return "meta/" + r.Model
+	}
+	if r.Deployment.Hosting == CompanyAmazon && UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+		return strings.TrimPrefix(r.Model, r.Deployment.Upstream.InferenceGeo+".")
 	}
 	return r.Model
 }

@@ -1,11 +1,17 @@
 package stogas
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
+	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -601,4 +607,187 @@ func findMeter(meters []billing.MeterEstimate, meterKey string, quantity string)
 		}
 	}
 	return nil
+}
+
+// TestClaudeBillsEachCacheLifetimeAsReported replays Claude's recorded prompt cache on Anthropic's
+// API, where one request writes a one-hour and a five-minute entry and the same request again
+// reads both, whole and in a stream (capture anthropic/prompt-cache-lifetimes), and on Bedrock,
+// which writes and reads one five-minute entry and names the model behind the inference profile
+// (capture aws/automatic-prompt-caching). Each
+// lifetime's writes, the reads and the rest of the input and output bill as the reply reports
+// them, and the cost is what the hosting's published prices make of that report, written here
+// apart from the catalog. A stream runs through core's Anthropic provider, which takes the output
+// count from the last message_delta.
+func TestClaudeBillsEachCacheLifetimeAsReported(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for _, hosting := range []struct {
+		capture, deployment string
+		// Published dollars per million tokens of input, five-minute and one-hour writes, cache
+		// reads and output.
+		input, write5m, write1h, read, output string
+	}{
+		{"anthropic/prompt-cache-lifetimes", "anthropic-claude-haiku-5-5", "0.1", "0.125", "0.2", "0.01", "0.5"},
+		// Bedrock's US inference profile costs 10% more.
+		{"aws/automatic-prompt-caching", "aws-claude-haiku-4-5-us", "1.1", "1.375", "2.2", "0.11", "5.5"},
+	} {
+		for name, recorded := range providerCapture(t, hosting.capture) {
+			t.Run(hosting.capture+"/"+name, func(t *testing.T) {
+				_, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, hosting.deployment)
+				if err := state.Adapter.EstimateHold(state); err != nil {
+					t.Fatal(err)
+				}
+				if len(recorded.Response.Events) == 0 {
+					if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
+						t.Fatalf("recorded reply refused: %v", err)
+					}
+				} else {
+					for _, chunk := range claudeStreamChunks(t, ctx, recorded) {
+						if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+							t.Fatalf("recorded stream refused: %v", err)
+						}
+					}
+				}
+				if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+					t.Fatal(err)
+				}
+				var usage struct {
+					InputTokens              int `json:"input_tokens"`
+					CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+					CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+					CacheCreation            struct {
+						Ephemeral5m int `json:"ephemeral_5m_input_tokens"`
+						Ephemeral1h int `json:"ephemeral_1h_input_tokens"`
+					} `json:"cache_creation"`
+					OutputTokens        int `json:"output_tokens"`
+					OutputTokensDetails struct {
+						ThinkingTokens int `json:"thinking_tokens"`
+					} `json:"output_tokens_details"`
+				}
+				// A stream reports the input in message_start and the output in its last message_delta.
+				report := []json.RawMessage{recorded.Response.Body}
+				if len(recorded.Response.Events) > 0 {
+					report = nil
+					for _, event := range recorded.Response.Events {
+						var typed struct {
+							Type    string          `json:"type"`
+							Message json.RawMessage `json:"message"`
+						}
+						if err := json.Unmarshal(event, &typed); err != nil {
+							t.Fatal(err)
+						}
+						switch typed.Type {
+						case "message_start":
+							report = append(report, typed.Message)
+						case "message_delta":
+							report = append(report, event)
+						}
+					}
+				}
+				for _, part := range report {
+					var holder struct {
+						Usage json.RawMessage `json:"usage"`
+					}
+					if err := json.Unmarshal(part, &holder); err != nil || len(holder.Usage) == 0 {
+						t.Fatalf("no usage in %s", part)
+					}
+					if err := json.Unmarshal(holder.Usage, &usage); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if usage.CacheCreation.Ephemeral5m+usage.CacheCreation.Ephemeral1h != usage.CacheCreationInputTokens {
+					t.Fatalf("the reply's writes do not add up: %+v", usage)
+				}
+				visible := usage.OutputTokens - usage.OutputTokensDetails.ThinkingTokens
+				want := big.NewRat(0, 1)
+				for _, row := range []struct {
+					meter    string
+					quantity int
+					price    string
+				}{
+					{billing.MeterInputTokens, usage.InputTokens, hosting.input},
+					{billing.MeterCacheWrite5mInputTokens, usage.CacheCreation.Ephemeral5m, hosting.write5m},
+					{billing.MeterCacheWrite1hInputTokens, usage.CacheCreation.Ephemeral1h, hosting.write1h},
+					{billing.MeterCachedInputTokens, usage.CacheReadInputTokens, hosting.read},
+					{billing.MeterOutputTokens, visible, hosting.output},
+					{billing.MeterReasoningTokens, usage.OutputTokensDetails.ThinkingTokens, hosting.output},
+				} {
+					billed := meterQuantity(findMeterEstimate(state.FinalMeters, row.meter))
+					if row.quantity != 0 || (billed != "" && billed != "0") {
+						if billed != strconv.Itoa(row.quantity) {
+							t.Errorf("%s billed %q, the reply reported %d: %#v", row.meter, billed, row.quantity, state.FinalMeters)
+						}
+					}
+					price, ok := new(big.Rat).SetString(row.price)
+					if !ok {
+						t.Fatalf("price %q", row.price)
+					}
+					want.Add(want, price.Mul(price, big.NewRat(int64(row.quantity), 1_000_000)))
+				}
+				if got := mustMoney(state.UpstreamCostUSD); got.Cmp(mustMoney(want.FloatString(12))) != 0 {
+					t.Errorf("cost %s, published prices make %s of %+v", state.UpstreamCostUSD, want.FloatString(12), usage)
+				}
+				if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+					t.Errorf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+				}
+			})
+		}
+	}
+}
+
+// claudeStreamChunks serves a recorded Claude stream to core's Anthropic provider and returns the
+// chunks that the gateway gets from it.
+func claudeStreamChunks(t *testing.T, ctx *schemas.BifrostContext, recorded providerExchange) []*schemas.BifrostStreamChunk {
+	t.Helper()
+	var body bytes.Buffer
+	for _, event := range recorded.Response.Events {
+		var typed struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(event, &typed); err != nil {
+			t.Fatal(err)
+		}
+		// An event of the capture spans several lines, and an SSE data line ends at the first.
+		body.WriteString("event: " + typed.Type + "\ndata: ")
+		if err := json.Compact(&body, event); err != nil {
+			t.Fatal(err)
+		}
+		body.WriteString("\n\n")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write(body.Bytes())
+	}))
+	t.Cleanup(server.Close)
+	key := schemas.Key{
+		ID: "test", Name: "test", Value: *schemas.NewSecretVar("test-key"),
+		Models: schemas.WhiteList{"*"}, Weight: 1, Enabled: schemas.Ptr(true),
+	}
+	client, err := bifrost.Init(t.Context(), schemas.BifrostConfig{
+		Account: &account{
+			keys:            map[schemas.ModelProvider]schemas.Key{schemas.Anthropic: key},
+			providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{schemas.Anthropic: newProviderConfig(server.URL, true, false)},
+		},
+		InitialPoolSize: 1,
+		Logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Shutdown)
+	stream, bifrostErr := client.ResponsesStreamRequest(ctx, &schemas.BifrostResponsesRequest{
+		Provider: schemas.Anthropic, Model: "claude-haiku-5-5",
+		Input:  []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Reply with OK.")}}},
+		Params: &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(5)},
+	})
+	if bifrostErr != nil {
+		t.Fatalf("stream: %v", bifrostErr.Error)
+	}
+	var chunks []*schemas.BifrostStreamChunk
+	for chunk := range stream {
+		if chunk.BifrostError != nil {
+			t.Fatalf("stream: %v", chunk.BifrostError.Error)
+		}
+		chunks = append(chunks, chunk)
+	}
+	return chunks
 }
