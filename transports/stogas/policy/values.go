@@ -156,7 +156,7 @@ var fieldDomains = map[string]fieldDomain{
 	"deployment.upstream.chuteId": patternDomain(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
 		"a lowercase UUID"),
 	"deployment.upstream.deploymentType": oneOf("global_standard", "data_zone_standard_us", "data_zone_standard_eu",
-		"data_zone_standard_apac", "instant"),
+		"data_zone_standard_apac", "regional_standard_au", "instant"),
 	"deployment.upstream.inferenceGeo": oneOf("global", "us", "eu", "jp", "au", "in", "ca", "us-east5", "europe-west1",
 		"asia-southeast1"),
 	"deployment.upstream.modelFormat":   oneOf("OpenAI", "OpenAI-OSS", "Anthropic", "DeepSeek", "Fireworks", "Mistral AI", "MoonshotAI", "xAI"),

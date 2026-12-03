@@ -70,6 +70,9 @@ var (
 		"switzerland": "CH", "taiwan": "TW", "uae": "AE", "united arab emirates": "AE",
 		"united kingdom": "GB", "united states": "US", "usa": "US",
 	}
+	// azureRegionalTypes names the regional Standard deployment type of each Azure geography that
+	// the catalog lists one in, by the location that the geography maps to.
+	azureRegionalTypes       = map[string]string{"AU": "regional_standard_au"}
 	azureProjectNamePattern  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}$`)
 	azureEndpointLabel       = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`)
 	azureInstantVersion      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -460,6 +463,12 @@ func (c *azureDiscoveryContext) placement(skuName string, hosting string) (deplo
 	switch sku := strings.ToLower(trimJS(skuName)); {
 	case sku == "globalstandard":
 		deploymentType, processing = "global_standard", "world"
+	case sku == "standard":
+		// A Standard deployment processes requests in the Azure geography of its account.
+		processing = c.storageLocation()
+		if deploymentType = azureRegionalTypes[processing]; deploymentType == "" {
+			return "", "", "", false
+		}
 	case sku != "datazonestandard":
 		return "", "", "", false
 	default:
