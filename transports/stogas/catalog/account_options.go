@@ -22,6 +22,10 @@ type AccountOption struct {
 	// RetirementDate is the day after which no deployment that the option reaches serves. Readers
 	// stop offering the option then; the gateway needs no date, since those deployments retire.
 	RetirementDate shown `json:"retirementDate"`
+	// StogasByok is false when Stogas serves none of the deployments that the option reaches with
+	// a customer's credential. Readers stop offering the option; the gateway routes to none of
+	// those deployments.
+	StogasByok shown `json:"stogasByok"`
 	// Group names a setting with several values: a credential holds one option of a group at most.
 	Group *string `json:"group"`
 	// Routes are the provider's routes whose requests the option covers.

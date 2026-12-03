@@ -347,33 +347,50 @@ func TestGoogleChatBillsTheCacheAsGoogleReports(t *testing.T) {
 	}
 }
 
-// googleGrok names the catalog deployment of each Grok model on Agent Platform.
-var googleGrok = map[string]string{
-	"xai/grok-4.20-reasoning":     "google-cloud-grok-4.20-reasoning",
-	"xai/grok-4.20-non-reasoning": "google-cloud-grok-4.20-non-reasoning",
+// googleGrok names the capture and the catalog deployment of each Grok model on Agent Platform,
+// and the efforts that its deployment takes.
+var googleGrok = []struct {
+	capture, model, deployment string
+	efforts                    []string
+}{
+	{"google-cloud/chat-completions-grok", "xai/grok-4.20-reasoning", "google-cloud-grok-4.20-reasoning", nil},
+	{"google-cloud/chat-completions-grok", "xai/grok-4.20-non-reasoning", "google-cloud-grok-4.20-non-reasoning", nil},
+	{"google-cloud/chat-completions-grok-4", "xai/grok-4.6", "google-cloud-grok-4.6", []string{"low", "medium", "high"}},
+	{"google-cloud/chat-completions-grok-4", "xai/grok-4.7", "google-cloud-grok-4.7", []string{"low", "medium", "high"}},
 }
 
-// TestGoogleGrokSendsNoEffortAndHoldsWhatItGenerates replays the recorded requests to the Grok
-// models on Agent Platform (capture google-cloud/chat-completions-grok). SpaceXSI documents no
-// effort for them, so a request at any effort goes out as the one that Google took without one.
-// Grok 4.20 Reasoning reasons past max_tokens, so its hold is the deployment's output limit, and
-// billing counts the reasoning that Google reports apart from completion_tokens. The hold of the
-// model without reasoning is the client's limit.
-func TestGoogleGrokSendsNoEffortAndHoldsWhatItGenerates(t *testing.T) {
+// TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates replays the recorded
+// requests to the Grok models on Agent Platform (captures google-cloud/chat-completions-grok and
+// google-cloud/chat-completions-grok-4). SpaceXSI documents no effort for Grok 4.20, so a request
+// at any effort goes out as the one that Google took without one, and Grok 4.6 and 4.7 take low,
+// medium and high as Google took them. A model that reasons does so past max_tokens, so its hold
+// is the deployment's output limit, and billing counts the reasoning that Google reports apart
+// from completion_tokens. The hold of the model without reasoning is the client's limit.
+func TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates(t *testing.T) {
 	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/chat-completions-grok")
 	question := `"messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}]`
-	for model, deployment := range googleGrok {
-		unset := exchange(t, recorded, model+" effort unset")
-		for _, effort := range []string{"unset", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
+	for _, grok := range googleGrok {
+		model, deployment := grok.model, grok.deployment
+		recorded := providerCapture(t, grok.capture)
+		efforts := grok.efforts
+		if efforts == nil {
+			efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+		}
+		for _, effort := range append([]string{"unset"}, efforts...) {
 			t.Run(model+" effort "+effort, func(t *testing.T) {
 				client := `{"model":"` + deployment + `",` + question + `,"max_tokens":2000`
 				if effort != "unset" {
 					client += `,"reasoning_effort":"` + effort + `"`
 				}
 				client += `}`
-				if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, unset.Request.Body) {
-					t.Fatalf("sent %s, want the request that Google took without an effort, %s", sent, unset.Request.Body)
+				// A deployment without efforts sends none, whatever the client asks.
+				took := effort
+				if grok.efforts == nil {
+					took = "unset"
+				}
+				want := exchange(t, recorded, model+" effort "+took).Request.Body
+				if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, want) {
+					t.Fatalf("sent %s, want the request that Google took, %s", sent, want)
 				}
 			})
 		}
