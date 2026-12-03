@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"math/big"
 	"net/http"
 	"path"
 	"reflect"
@@ -57,6 +58,14 @@ func googleBody(t *testing.T, path, body string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sent, _ := sentToGoogle(t, state)
+	return sent
+}
+
+// sentToGoogle prepares a resolved request and returns the body and the headers beside the
+// credential that Agent Platform receives.
+func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
+	t.Helper()
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
 	SetState(ctx, state)
@@ -67,7 +76,8 @@ func googleBody(t *testing.T, path, body string) []byte {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	return preparedProviderBody(t, ctx, request.ChatRequest)
+	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
+	return preparedProviderBody(t, ctx, request.ChatRequest), headers
 }
 
 // geminiChatReply converts a recorded generateContent reply as core does.
@@ -869,6 +879,133 @@ func TestGeminiBillsWhatGoogleReports(t *testing.T) {
 			}
 			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
 				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+			}
+		})
+	}
+}
+
+// TestGeminiSendsTheTierThatGoogleRan replays generateContent requests that Agent Platform ran at
+// Standard, Flex and Priority PayGo (capture google-cloud/service-tiers). The gateway sends each
+// deployment's tier in the header that the recorded request carries, settles a reply at the
+// deployment of the tier that the reply reports, which for Priority can be Standard, and charges
+// what Vertex AI's SKUs for that tier make of the reply's usage, written here apart from the
+// catalog. Google refuses Flex outside the global endpoint, where the catalog has no Flex
+// deployment.
+func TestGeminiSendsTheTierThatGoogleRan(t *testing.T) {
+	catalogtest.UseFallback(t)
+	suffixes := map[string]string{"standard": "", "flex": "-flex", "priority": "-fast"}
+	ran := map[string]string{"ON_DEMAND": "standard", "ON_DEMAND_FLEX": "flex", "ON_DEMAND_PRIORITY": "priority"}
+	// Dollars per million text tokens of input, cached input and output in Vertex AI's SKUs on
+	// December 3, 2026 (https://cloudbilling.googleapis.com/v1/services/C7E2-9256-1C43/skus), at the
+	// global endpoint and in the us and eu multi-regions, which share the Regional SKUs.
+	published := map[string][3]string{
+		"gemini-3.1-flash-lite standard global":   {"0.25", "0.025", "1.5"},
+		"gemini-3.1-flash-lite standard regional": {"0.275", "0.027", "1.65"},
+		"gemini-3.1-flash-lite flex global":       {"0.125", "0.012", "0.75"},
+		"gemini-3.1-flash-lite priority global":   {"0.45", "0.045", "2.7"},
+		"gemini-3.1-flash-lite priority regional": {"0.495", "0.049", "2.97"},
+		"gemini-3.5-flash standard global":        {"1.5", "0.15", "9"},
+		"gemini-3.5-flash standard regional":      {"1.65", "0.165", "9.9"},
+		"gemini-3.5-flash flex global":            {"0.75", "0.075", "4.5"},
+		"gemini-3.5-flash priority global":        {"2.7", "0.27", "16.2"},
+		"gemini-3.5-flash priority regional":      {"2.97", "0.297", "17.82"},
+		"gemini-3.5-flash-lite standard global":   {"0.3", "0.03", "2.5"},
+		"gemini-3.5-flash-lite standard regional": {"0.33", "0.033", "2.75"},
+		"gemini-3.5-flash-lite flex global":       {"0.15", "0.015", "1.25"},
+		"gemini-3.5-flash-lite priority global":   {"0.54", "0.054", "4.5"},
+		"gemini-3.5-flash-lite priority regional": {"0.594", "0.059", "4.95"},
+		"gemini-3.8-flash standard global":        {"1.5", "0.15", "7.5"},
+		"gemini-3.8-flash standard regional":      {"1.65", "0.165", "8.25"},
+		"gemini-3.8-flash flex global":            {"0.75", "0.075", "3.75"},
+		"gemini-3.8-flash priority global":        {"2.7", "0.27", "13.5"},
+		"gemini-3.8-flash priority regional":      {"2.97", "0.297", "14.85"},
+	}
+	for name, recorded := range providerCapture(t, "google-cloud/service-tiers") {
+		t.Run(name, func(t *testing.T) {
+			// A name gives the model, the tier and a location other than the global endpoint.
+			fields := strings.Fields(name)
+			model, tier, location, place := fields[0], fields[1], "global", ""
+			if len(fields) == 3 {
+				location, place = fields[2], "-"+fields[2]
+			}
+			client := func(tier string) string {
+				return `{"model":"google-cloud-` + model + suffixes[tier] + place + `","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`
+			}
+			state, err := resolveGoogleState(t, geminiChatPath, client(tier))
+			if recorded.Response.Status != http.StatusOK {
+				if err == nil {
+					t.Fatalf("Agent Platform answered %d, and the catalog serves the request", recorded.Response.Status)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			body, headers := sentToGoogle(t, state)
+			if !sameJSON(t, body, recorded.Request.Body) {
+				t.Errorf("sent %s, the recording sent %s", body, recorded.Request.Body)
+			}
+			sent := map[string]string{}
+			for header, values := range headers {
+				sent[header] = strings.Join(values, ", ")
+			}
+			if !maps.Equal(sent, recorded.Request.Headers) {
+				t.Errorf("sent the headers %v, the recording sent %v", sent, recorded.Request.Headers)
+			}
+			var reply struct {
+				UsageMetadata struct {
+					PromptTokenCount        int    `json:"promptTokenCount"`
+					CandidatesTokenCount    int    `json:"candidatesTokenCount"`
+					ThoughtsTokenCount      int    `json:"thoughtsTokenCount"`
+					CachedContentTokenCount int    `json:"cachedContentTokenCount"`
+					TrafficType             string `json:"trafficType"`
+				} `json:"usageMetadata"`
+			}
+			if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil {
+				t.Fatal(err)
+			}
+			usage := reply.UsageMetadata
+			executed, ok := ran[usage.TrafficType]
+			if !ok {
+				t.Fatalf("the reply ran at %q", usage.TrafficType)
+			}
+			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)}, nil); err != nil {
+				t.Fatalf("recorded reply refused: %v", err)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			if settled, want := ExecutionDeployment(state).ID, "google-cloud-"+model+suffixes[executed]+place; settled != want {
+				t.Fatalf("settled at %s, the reply ran at %s", settled, usage.TrafficType)
+			}
+			region := "global"
+			if location != "global" {
+				region = "regional"
+			}
+			prices, ok := published[model+" "+executed+" "+region]
+			if !ok {
+				t.Fatalf("no published price for %s at %s %s", model, executed, region)
+			}
+			want := big.NewRat(0, 1)
+			for index, quantity := range []int{
+				usage.PromptTokenCount - usage.CachedContentTokenCount,
+				usage.CachedContentTokenCount,
+				usage.CandidatesTokenCount + usage.ThoughtsTokenCount,
+			} {
+				price, ok := new(big.Rat).SetString(prices[index])
+				if !ok {
+					t.Fatalf("price %q", prices[index])
+				}
+				want.Add(want, price.Mul(price, big.NewRat(int64(quantity), 1_000_000)))
+			}
+			if cost := mustMoney(state.UpstreamCostUSD); cost.Cmp(mustMoney(want.FloatString(12))) != 0 {
+				t.Errorf("cost %s, published prices make %s of %+v", state.UpstreamCostUSD, want.FloatString(12), usage)
+			}
+			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+				t.Errorf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
 			}
 		})
 	}

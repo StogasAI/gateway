@@ -20,13 +20,15 @@ import (
 )
 
 // providerExchange is one request that a provider received and the reply that it gave, recorded
-// from the provider itself. A stream's reply holds the data of its events in order.
+// from the provider itself. A request names only the headers that select what the provider runs,
+// beside the credential and content type. A stream's reply holds the data of its events in order.
 type providerExchange struct {
 	Name     string `json:"name"`
 	Provider string `json:"provider"`
 	Request  struct {
-		Path string          `json:"path"`
-		Body json.RawMessage `json:"body"`
+		Path    string            `json:"path"`
+		Body    json.RawMessage   `json:"body"`
+		Headers map[string]string `json:"headers"`
 	} `json:"request"`
 	Response struct {
 		Status int               `json:"status"`

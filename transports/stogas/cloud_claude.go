@@ -456,16 +456,11 @@ func applyCloudRequest(ctx *schemas.BifrostContext, state *State, signIns cloudS
 		return schemas.Key{}, err
 	}
 	// Keep the beta headers that body preparation added for this hosting.
-	headers := make(map[string][]string, len(request.headers)+1)
-	if existing, ok := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok {
-		for name, values := range existing {
-			headers[name] = slices.Clone(values)
+	editExtraHeaders(ctx, func(headers map[string][]string) {
+		for name, value := range request.headers {
+			headers[name] = []string{value}
 		}
-	}
-	for name, value := range request.headers {
-		headers[name] = []string{value}
-	}
-	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
+	})
 	ctx.SetValue(schemas.BifrostContextKeyURLPath, request.url)
 	ctx.SetValue(schemas.BifrostContextKeyRequestSigner, request.signer)
 	// The signer carries the credential; core sends no x-api-key for an empty key.

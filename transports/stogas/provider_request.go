@@ -139,6 +139,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if err != nil {
 		return invalidRequest("Invalid request for selected provider")
 	}
+	if name, value := catalog.GeminiTierHeader(resolution.Deployment); name != "" {
+		editExtraHeaders(ctx, func(headers map[string][]string) { headers[name] = []string{value} })
+	}
 	if !providerutils.SetPreparedRequestBody(ctx, request.RequestType, resolution.CoreProvider(), resolution.Model, body) {
 		return catalog.ErrUnsupportedRequest
 	}
@@ -168,18 +171,13 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	if len(carried) == 0 {
 		return
 	}
-	headers := map[string][]string{}
-	if existing, ok := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok {
-		for name, values := range existing {
-			headers[name] = slices.Clone(values)
+	editExtraHeaders(ctx, func(headers map[string][]string) {
+		for _, value := range carried {
+			if !slices.Contains(headers[anthropicprovider.AnthropicBetaHeader], value) {
+				headers[anthropicprovider.AnthropicBetaHeader] = append(headers[anthropicprovider.AnthropicBetaHeader], value)
+			}
 		}
-	}
-	for _, value := range carried {
-		if !slices.Contains(headers[anthropicprovider.AnthropicBetaHeader], value) {
-			headers[anthropicprovider.AnthropicBetaHeader] = append(headers[anthropicprovider.AnthropicBetaHeader], value)
-		}
-	}
-	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
+	})
 }
 
 func resolvedOutputLimit(resolution *catalog.ResolvedRequest) int {
@@ -311,16 +309,24 @@ func addGoogleCloudLabels(ctx *schemas.BifrostContext, resolution *catalog.Resol
 		if err != nil {
 			return nil, err
 		}
-		headers := map[string][]string{}
-		if existing, ok := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok {
-			for name, values := range existing {
-				headers[name] = slices.Clone(values)
-			}
-		}
-		headers[googleCloudLabelsHeader] = []string{base64.StdEncoding.EncodeToString(encoded)}
-		ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
+		editExtraHeaders(ctx, func(headers map[string][]string) {
+			headers[googleCloudLabelsHeader] = []string{base64.StdEncoding.EncodeToString(encoded)}
+		})
 	}
 	return body, nil
+}
+
+// editExtraHeaders changes the headers that core adds to the provider request, on a copy of those
+// that the context holds.
+func editExtraHeaders(ctx *schemas.BifrostContext, edit func(headers map[string][]string)) {
+	headers := map[string][]string{}
+	if existing, ok := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok {
+		for name, values := range existing {
+			headers[name] = slices.Clone(values)
+		}
+	}
+	edit(headers)
+	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
 }
 
 // otherModelFormat reports a deployment that takes OpenAI's format for a model of another author,

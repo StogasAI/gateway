@@ -2342,7 +2342,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							case source.Hosting == hostingGoogle && cloudClaude:
 								wantVersion = "vertex-2023-10-16"
 							}
-							if source.Upstream.ServiceTier == "fast" {
+							// Gemini takes its tier in a header (TestGeminiSendsTheTierThatGoogleRan).
+							if source.Upstream.ServiceTier == "fast" && cloudClaude {
 								wantSpeed = "fast"
 							}
 							if wire.ServiceTier != "" || wire.Speed != wantSpeed || wire.InferenceGeo != wantInferenceGeo || wire.AnthropicVersion != wantVersion {

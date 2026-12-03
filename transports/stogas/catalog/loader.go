@@ -1249,8 +1249,10 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 			return fmt.Errorf("deployment %s route %s has an invalid list of companies that requests are shared with", deploymentID, routeID)
 		}
 	}
-	if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, hosting)[selector.ServiceTier]; !offered {
-		return fmt.Errorf("deployment %s has a service tier that its provider does not offer", deploymentID)
+	for routeID := range deployment.Routes {
+		if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, hosting, routeID)[selector.ServiceTier]; !offered {
+			return fmt.Errorf("deployment %s has a service tier that route %s does not offer", deploymentID, routeID)
+		}
 	}
 	switch providerID {
 	case "openai":
