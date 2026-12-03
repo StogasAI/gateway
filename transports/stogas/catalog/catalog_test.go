@@ -2004,6 +2004,9 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 		{"an author whose headquarters differ from its company's", func(whole, _ map[string]any) {
 			whole["companies"].(map[string]any)["openai"].(map[string]any)["headquarteredCountry"] = "CA"
 		}, `names company "openai", which the catalog does not list with its headquarters`},
+		{"an author without a company that states a country", func(_, graph map[string]any) {
+			graph["authors"].(map[string]any)["openai"].(map[string]any)["companyId"] = "unknown"
+		}, `author openai names company "unknown", which the catalog does not list with its headquarters`},
 		{"a company headquartered in a place that is no country", func(whole, _ map[string]any) {
 			whole["companies"].(map[string]any)["openai"].(map[string]any)["headquarteredCountry"] = "world"
 		}, `company openai is invalid or headquartered in "world", which is not a country of the catalog`},

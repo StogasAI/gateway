@@ -313,13 +313,15 @@ func TestChutesRejectsUnaccountedAndNonTextFeatures(t *testing.T) {
 	}
 }
 
+type chutesReasoningWireCase struct {
+	model        string
+	requested    string
+	wantEffort   string
+	wantThinking bool
+}
+
 func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
-	tests := []struct {
-		model        string
-		requested    string
-		wantEffort   string
-		wantThinking bool
-	}{
+	assertChutesReasoningWire(t, []chutesReasoningWireCase{
 		{model: "qwen3.6-27b", requested: "none", wantThinking: false},
 		{model: "qwen3.6-27b", requested: "low", wantThinking: true},
 		{model: "qwen3.6-27b", requested: "high", wantThinking: true},
@@ -337,7 +339,51 @@ func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
 		{model: "kimi-k3", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "gemma-4-31b", requested: "none", wantThinking: false},
 		{model: "gemma-4-31b", requested: "high", wantThinking: true},
+	})
+}
+
+// The chutes that Chutes added on its TEE route in November 2026 take the controls that recorded
+// requests showed (capture chutes/tee-reasoning-controls).
+func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
+	catalogtest.UseFallback(t)
+	assertChutesReasoningWire(t, []chutesReasoningWireCase{
+		{model: "gemma-4-31b-it-heretic", requested: "none", wantThinking: false},
+		{model: "gemma-4-31b-it-heretic", requested: "high", wantThinking: true},
+		{model: "qwen3.8-27b-uncensored", requested: "none", wantThinking: false},
+		{model: "qwen3.8-27b-uncensored", requested: "high", wantEffort: "xhigh", wantThinking: true},
+		{model: "deployment:chutes-deepseek-v4.1-flash-1017", requested: "none", wantEffort: "none", wantThinking: false},
+		{model: "deployment:chutes-deepseek-v4.1-flash-1017", requested: "low", wantEffort: "low", wantThinking: true},
+		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "medium", wantEffort: "high", wantThinking: true},
+		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "max", wantEffort: "max", wantThinking: true},
+		{model: "glm-5.3-flash-uncensored", requested: "none", wantEffort: "low", wantThinking: true},
+		{model: "glm-5.3-flash-uncensored", requested: "xhigh", wantEffort: "max", wantThinking: true},
+	})
+	// Ergo always reasons and takes no control, so none reaches it.
+	for _, field := range []string{`"reasoning":{"effort":"none"}`, `"reasoning":{"effort":"high"}`, `"reasoning":{"enabled":false}`} {
+		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("ergo", field))
+		if encoded, _ := json.Marshal(body); strings.Contains(string(encoded), "reasoning") || strings.Contains(string(encoded), "chat_template_kwargs") {
+			t.Errorf("ergo with %s: a reasoning control reached Chutes: %s", field, encoded)
+		}
 	}
+	// Inkling 2 Mini always reasons and takes an effort without the template switch, so a request
+	// to stop reasoning gets its lowest effort.
+	for field, want := range map[string]string{
+		`"reasoning":{"effort":"none"}`:   "minimal",
+		`"reasoning":{"enabled":false}`:   "minimal",
+		`"reasoning":{"effort":"xhigh"}`:  "xhigh",
+		`"reasoning":{"enabled":true}`:    "medium",
+		`"reasoning":{"max_tokens":1024}`: "",
+	} {
+		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("inkling-2-mini-uncensored", field))
+		encoded, _ := json.Marshal(body)
+		if got := rawString(body["reasoning_effort"]); (want != "" && got != want) || got == "" || strings.Contains(string(encoded), "chat_template_kwargs") || strings.Contains(string(encoded), `"reasoning":`) {
+			t.Errorf("inkling-2-mini-uncensored with %s: reasoning_effort = %q, want %q without a template switch: %s", field, got, want, encoded)
+		}
+	}
+}
+
+func assertChutesReasoningWire(t *testing.T, tests []chutesReasoningWireCase) {
+	t.Helper()
 	for _, test := range tests {
 		t.Run(test.model+"/"+test.requested, func(t *testing.T) {
 			state := resolveChutesState(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":%q}}`, test.model, test.requested))

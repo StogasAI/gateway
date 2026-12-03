@@ -2386,8 +2386,12 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 								t.Fatalf("catalog advertises an unreviewed Chutes reasoning effort")
 							}
 							wantEffort = control.Effort
-							if control.Thinking == nil ||
-								wire.ChatTemplateKwargs.Thinking != *control.Thinking ||
+							// A deployment that takes a bare effort gets no template switch.
+							if control.Thinking == nil {
+								if strings.Contains(string(wireBytes), `"chat_template_kwargs"`) {
+									t.Fatalf("wire carries a Chutes thinking switch\n%s", wireBytes)
+								}
+							} else if wire.ChatTemplateKwargs.Thinking != *control.Thinking ||
 								wire.ChatTemplateKwargs.EnableThinking != *control.Thinking {
 								t.Fatalf("wire Chutes thinking controls are invalid\n%s", wireBytes)
 							}

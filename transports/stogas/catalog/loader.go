@@ -1413,7 +1413,7 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 // validateCompanies checks that a graph names only the catalog's companies: each author and
 // provider names one and repeats its headquarters, and each deployment's hosting, and each
 // company that its requests, an account option's or a hosted tool's content are shared with, is
-// one of them or unknown.
+// one of them or unknown. An author whose company no source names has unknown for both.
 func validateCompanies(graph compiledGraph, companies map[string]company) error {
 	owned := func(owner, companyID, country string) error {
 		if listed, ok := companies[companyID]; !ok || listed.HeadquarteredCountry != country {
@@ -1422,6 +1422,9 @@ func validateCompanies(graph compiledGraph, companies map[string]company) error 
 		return nil
 	}
 	for id, author := range graph.Authors {
+		if author.CompanyID == HostingUnknown && author.HeadquarteredCountry == HostingUnknown {
+			continue
+		}
 		if err := owned("author "+id, author.CompanyID, author.HeadquarteredCountry); err != nil {
 			return err
 		}

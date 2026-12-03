@@ -99,6 +99,7 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`deployment.dataHandling.processingLocation == "none"`:           "cannot be 'none'; use a location that the catalog lists",
 		`author.headquarteredCountry == "EU"`:                            "cannot be 'EU'; use an uppercase ISO country code",
 		`provider.headquarteredCountry != "cn"`:                          "headquarteredCountry cannot be 'cn'; use 'CN'",
+		`provider.headquarteredCountry == "unknown"`:                     "cannot be 'unknown'; use an uppercase ISO country code",
 		`deployment.dataHandling.storageWithin.exists(p, p == "Europe")`: "storageWithin cannot be 'Europe'; use 'europe'",
 	} {
 		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), message) {
@@ -110,6 +111,8 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`deployment.dataHandling.storageLocation == "none"`,
 		`"north-america" in deployment.dataHandling.storageWithin`,
 		`author.headquarteredCountry == "US"`,
+		// An author whose company no source names.
+		`author.headquarteredCountry == "unknown"`,
 		// A headquarters can be a country that the catalog does not list as a place.
 		`provider.headquarteredCountry != "KP"`,
 	} {

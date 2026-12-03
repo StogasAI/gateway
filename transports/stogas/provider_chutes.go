@@ -83,7 +83,7 @@ type chutesReasoningControl struct {
 
 func chutesReasoningWireControl(deploymentID string, requested string) (chutesReasoningControl, bool) {
 	switch deploymentID {
-	case "chutes-qwen3.8-27b":
+	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored":
 		if requested == "none" {
 			thinking := false
 			return chutesReasoningControl{Thinking: &thinking}, true
@@ -93,7 +93,7 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		}
 		thinking := true
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
-	case "chutes-kimi-k3":
+	case "chutes-kimi-k3", "chutes-glm-5.3-flash-uncensored":
 		if requested != "low" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
 		}
@@ -105,14 +105,26 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		}
 		thinking := requested != "none"
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
-	case "chutes-deepseek-v4-pro-0813-unknown-hosted", "chutes-deepseek-v4.1-flash-1017-unknown-hosted":
+	case "chutes-deepseek-v4-pro-0813-unknown-hosted",
+		"chutes-deepseek-v4.1-flash-1017-unknown-hosted",
+		"chutes-deepseek-v4.1-flash-1017",
+		"chutes-deepseek-v4.1-flash-1017-uncensored":
 		// Chutes passes both to DeepSeek's chat template, which reasons less at low than at high and
-		// not at all with the switch off (capture chutes/deepseek-reasoning-efforts).
+		// not at all with the switch off (captures chutes/deepseek-reasoning-efforts and
+		// chutes/tee-reasoning-controls).
 		if requested != "none" && requested != "low" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
 		}
 		thinking := requested != "none"
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
+	case "chutes-inkling-2-mini-uncensored":
+		// Inkling always reasons, less at a lower effort, and follows the effort most closely
+		// without the template switch (capture chutes/tee-reasoning-controls).
+		switch requested {
+		case "minimal", "low", "medium", "high", "xhigh", "max":
+			return chutesReasoningControl{Effort: requested}, true
+		}
+		return chutesReasoningControl{}, false
 	default:
 		return chutesReasoningControl{}, false
 	}
@@ -120,13 +132,14 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 
 func chutesReasoningEnabledWireControl(deploymentID string, enabled bool) (chutesReasoningControl, bool) {
 	switch deploymentID {
-	case "chutes-qwen3.8-27b":
+	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored":
 		if enabled {
 			return chutesReasoningControl{}, false
 		}
 		return chutesReasoningControl{Thinking: &enabled}, true
 	case "chutes-deepseek-v3.2",
 		"chutes-gemma-4-31b",
+		"chutes-gemma-4-31b-it-heretic",
 		"chutes-glm-5.1",
 		"chutes-kimi-k2.6",
 		"chutes-qwen3.5-27b",

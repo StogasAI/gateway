@@ -258,7 +258,8 @@ type compiledAuthor struct {
 	Aliases        []string `json:"aliases"`
 	// FormerIDs are IDs that the record had in published catalogs, which keep naming it.
 	FormerIDs []string `json:"formerIds"`
-	// CompanyID names the author's company, whose headquarters HeadquarteredCountry repeats.
+	// CompanyID names the author's company, whose headquarters HeadquarteredCountry repeats. Both
+	// are unknown for an author whose company no source names.
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 	Name                 string `json:"name"`
