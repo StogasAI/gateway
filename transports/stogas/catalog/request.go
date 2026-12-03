@@ -1495,6 +1495,10 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 				return nil, nil, ErrInvalidJSON
 			}
 			requested = &count
+			if largest := largestOutputLimit(selections); count > largest && largest > 0 {
+				return nil, nil, APIError{StatusCode: http.StatusBadRequest, Code: ErrParameterTooLarge.Code, Type: ErrorTypeInvalidRequest,
+					Message: field + " can be at most " + strconv.Itoa(largest) + " for this model", Param: field}
+			}
 			break
 		}
 	}
@@ -1801,6 +1805,17 @@ func requestPricingContextForRaw(route Route, rawData map[string]json.RawMessage
 	}
 	pricing.RawTools, pricing.ToolTypes = tools, append(toolTypes, pricing.ToolTypes...)
 	return pricing
+}
+
+// largestOutputLimit is the most output that any of the selections writes. A request that asks
+// for more fails with that number, and one that asks for less goes only to the selections that
+// write as much, since a deployment that wrote less would cut the reply that the client sized.
+func largestOutputLimit(selections []routingSelection) int {
+	largest := 0
+	for _, selection := range selections {
+		largest = max(largest, selection.deployment.MaxOutputTokens)
+	}
+	return largest
 }
 
 func effectiveOutputTokenLimit(requested *int, max int) (int, error) {

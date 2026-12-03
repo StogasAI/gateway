@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -646,6 +647,36 @@ func TestRequestCompatibilityPrecedesProviderPreference(t *testing.T) {
 		Body:   []byte(`{"model":"gpt-5.5","input":"hello","service_tier":"flex","provider":{"only":["azure"]}}`),
 	}); !errors.Is(err, ErrProviderSelection) {
 		t.Fatalf("strict provider rule error = %v, want provider selection error", err)
+	}
+}
+
+// A request goes only to the deployments that write as much output as it asks for, and one that
+// asks for more than any of them writes fails with the most that one does.
+func TestOutputLimitSelectsTheDeploymentsThatWriteIt(t *testing.T) {
+	snap := loadTestCatalog(t)
+	largest := snap.graph.Deployments["openai-gpt-5.6-sol"].MaxOutputTokens
+	for id, deployment := range snap.graph.Deployments {
+		if deployment.ModelID == "gpt-5.6-sol" && !strings.HasPrefix(id, "openai-") {
+			smaller := *deployment
+			smaller.MaxOutputTokens = largest / 2
+			snap.graph.Deployments[id] = &smaller
+		}
+	}
+	resolve := func(limit int) (*ResolvedRequest, error) {
+		return ResolveRequest(RequestInput{
+			Method: "POST",
+			Path:   "/v1/chat/completions",
+			Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":` + strconv.Itoa(limit) + `}`),
+		})
+	}
+	if resolution, err := resolve(largest/2 + 1); err != nil || resolution.Provider != schemas.OpenAI {
+		t.Fatalf("resolution=%v err=%v, want an OpenAI deployment", resolution, err)
+	}
+	_, err := resolve(largest + 1)
+	var apiErr APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != "max_completion_tokens" ||
+		apiErr.Message != "max_completion_tokens can be at most "+strconv.Itoa(largest)+" for this model" {
+		t.Fatalf("error = %#v, want one that names the largest limit, %d", err, largest)
 	}
 }
 
