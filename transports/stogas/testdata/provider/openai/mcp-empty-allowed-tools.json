@@ -1,0 +1,234 @@
+{
+	"shows": "OpenAI reads an empty allowed_tools list as a missing one: it lists every tool of the server.",
+	"recorded": "2026-12-03",
+	"exchanges": [
+		{
+			"name": "empty allowed_tools",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tool_choice": "none",
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": []
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02515215095eaa16016b10c6aaa77c87d280e6515b0413eb37",
+					"object": "response",
+					"created_at": 1796261547,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1796261548,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "mcpl_02515215095eaa16016b10c6ab233887d2a8363f19354a8be7",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									},
+									"name": "ask_wiki_question"
+								},
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_contents"
+								},
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "msg_02515215095eaa16016b10c6acbaa087d2a01ed91c3cf2aba3",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "none",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [],
+							"headers": null,
+							"require_approval": "always",
+							"server_description": null,
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 10,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

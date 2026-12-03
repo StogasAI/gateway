@@ -652,8 +652,9 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 // which Claude runs without asking the client (require_approval never). The toolset's own settings
 // keep their form, in default_config and tool_configs, from which core writes the toolset back as
 // the client sent it. A toolset that turns off the tools that it does not name lists the ones that
-// it turns on in allowed_tools, which policies read. Any other toolset can call every tool of the
-// server.
+// it turns on in allowed_tools, which policies read. When it turns none on, policies read the empty
+// list as every tool, as OpenAI reads one, which is more than Claude can call. Any other toolset can
+// call every tool of the server.
 func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovider.AnthropicMCPServerV2, path string) (map[string]json.RawMessage, error) {
 	tool := map[string]json.RawMessage{"type": json.RawMessage(`"mcp"`), "require_approval": json.RawMessage(`"never"`)}
 	fields := map[string]any{"server_label": server.Name, "server_url": server.URL}

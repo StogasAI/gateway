@@ -59,7 +59,9 @@ type requestFacts struct {
 	// mcpServers name the remote MCP servers that the request lists: a URL's host and path
 	// (mcpServerName), connector: and a connector ID, or tunnel: and a tunnel ID. mcpTools lists
 	// server#name for each tool that the request allows on one of them, or server#* when it doesn't
-	// name the server's tools; no server's name holds a #. mcpUnattended lists the servers that can run a call without the client's approval.
+	// name the server's tools, as an empty allowed_tools doesn't (capture
+	// openai/mcp-empty-allowed-tools); no server's name holds a #. mcpUnattended lists the servers
+	// that can run a call without the client's approval.
 	mcpServers, mcpTools, mcpUnattended []string
 	// systemMessages reports whether the request sends a system or developer message, or
 	// instructions. Only policies that read it scan the messages.

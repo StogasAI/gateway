@@ -497,8 +497,8 @@ func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
 }
 
 // OpenAI's own replies pass the gateway's checks, and each call counts toward max_tool_calls as
-// OpenAI counts it (captures openai/mcp-approval-replay, openai/mcp-listing and
-// openai/mcp-max-tool-calls).
+// OpenAI counts it (captures openai/mcp-approval-replay, openai/mcp-listing,
+// openai/mcp-empty-allowed-tools and openai/mcp-max-tool-calls).
 func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 	for _, item := range []struct {
 		capture, name string
@@ -509,6 +509,8 @@ func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 		{"openai/mcp-approval-replay", "approved call", 1},
 		{"openai/mcp-listing", "tool_choice none", 0},
 		{"openai/mcp-listing", "replayed listing", 0},
+		// An empty allowed_tools lists every tool of the server.
+		{"openai/mcp-empty-allowed-tools", "empty allowed_tools", 0},
 		{"openai/mcp-max-tool-calls", "three calls under a cap of one", 1},
 	} {
 		t.Run(item.name, func(t *testing.T) {
