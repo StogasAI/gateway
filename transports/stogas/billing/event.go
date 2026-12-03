@@ -738,7 +738,7 @@ func PricedMeter(quantity, rateKey, rateUSD, usd string) EventMeter {
 func IsInformationalMeter(key string) bool {
 	switch key {
 	case MeterInputTextBytes, MeterInputFileCount, MeterInputFileURLCount, MeterInputInlineFileBytes, MeterOutputTextBytes, MeterReasoningTextBytes,
-		MeterClientStopOutputTextBytes, MeterClientStopReasoningTextBytes, MeterEstimatedInputTokens, MeterTotalInputTokens, MeterTotalOutputTokens, MeterTotalTokens, MeterTotalCacheWriteTokens, MeterHostedToolCalls, MeterClientToolCalls,
+		MeterClientStopOutputTextBytes, MeterClientStopReasoningTextBytes, MeterEstimatedInputTokens, MeterHeldOutputTokens, MeterTotalInputTokens, MeterTotalOutputTokens, MeterTotalTokens, MeterTotalCacheWriteTokens, MeterHostedToolCalls, MeterClientToolCalls,
 		MeterCheckedClientToolCalls, MeterInvalidClientToolCalls, MeterCheckedStructuredOutputs, MeterInvalidStructuredOutputs:
 		return true
 	default:

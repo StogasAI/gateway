@@ -571,6 +571,9 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 	if estimate, known := state.Resolution.EstimatedInputTokens(); known {
 		addCount(billing.MeterEstimatedInputTokens, estimate)
 	}
+	if held := state.Hold.ReservedTokens.Output; held > 0 {
+		addCount(billing.MeterHeldOutputTokens, int(held))
+	}
 	if textBytes, known := state.Resolution.InputTextBytes(); known {
 		addCount(billing.MeterInputTextBytes, textBytes)
 		files := state.Resolution.InputFiles()

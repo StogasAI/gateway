@@ -39,6 +39,37 @@ func TestEstimatedInputMeterIsIndependentOfReportedAndChargedUsage(t *testing.T)
 	}
 }
 
+func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
+	for _, test := range []struct{ body, want string }{
+		// The request's own limit bounds what OpenAI writes, reasoning included.
+		{`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":16}`, "16"},
+		// Grok reasons past the request's limit, so its hold covers the deployment's maximum.
+		{`{"model":"provider:azure grok-4.7","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":16}`, ""},
+	} {
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(test.body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hold, err := baseHoldEstimate(&State{Pair: Pair{Resolution: resolution}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := &State{Pair: Pair{Resolution: resolution, Hold: hold}}
+		want := test.want
+		if want == "" {
+			want = strconv.Itoa(resolution.Deployment.MaxOutputTokens)
+		}
+		meter := metersForState(state)[billing.MeterHeldOutputTokens]
+		if meter.Quantity != want || meter.RateKey != nil || meter.USD != nil {
+			t.Fatalf("%s: held output meter = %#v, want %s without a price", resolution.Deployment.ID, meter, want)
+		}
+	}
+	// A request that never held records nothing.
+	if _, recorded := metersForState(&State{})[billing.MeterHeldOutputTokens]; recorded {
+		t.Fatal("a request without a hold recorded held output")
+	}
+}
+
 func TestMetersKeepActualUsageAboveHold(t *testing.T) {
 	state := &State{
 		Pair: Pair{

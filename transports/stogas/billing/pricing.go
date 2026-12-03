@@ -20,12 +20,15 @@ const (
 	MeterClientStopOutputTextBytes    = "client_stop_output_text_bytes"
 	MeterClientStopReasoningTextBytes = "client_stop_reasoning_text_bytes"
 	MeterEstimatedInputTokens         = "estimated_input_tokens"
-	MeterTotalInputTokens             = "total_input_tokens"
-	MeterTotalOutputTokens            = "total_output_tokens"
-	MeterTotalTokens                  = "total_tokens"
-	MeterTotalCacheWriteTokens        = "total_cache_write_tokens"
-	MeterHostedToolCalls              = "hosted_tool_calls"
-	MeterClientToolCalls              = "client_tool_calls"
+	// The most output tokens that the request's hold covers. A provider that writes more ignores
+	// the limit that the hold assumed it applies.
+	MeterHeldOutputTokens      = "held_output_tokens"
+	MeterTotalInputTokens      = "total_input_tokens"
+	MeterTotalOutputTokens     = "total_output_tokens"
+	MeterTotalTokens           = "total_tokens"
+	MeterTotalCacheWriteTokens = "total_cache_write_tokens"
+	MeterHostedToolCalls       = "hosted_tool_calls"
+	MeterClientToolCalls       = "client_tool_calls"
 
 	// Checks of returned client tool calls and JSON outputs against the request.
 	MeterCheckedClientToolCalls   = "checked_client_tool_calls"
