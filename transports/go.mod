@@ -34,7 +34,7 @@ replace github.com/maximhq/bifrost/core => ../core
 
 // Upstream Bifrost core builds against its mcp-go fork, and a replace in core/go.mod does not
 // reach this module.
-replace github.com/mark3labs/mcp-go => github.com/maximhq/mcp-go v0.0.0-20261102181017-b7da3bc145a1
+replace github.com/mark3labs/mcp-go => github.com/maximhq/mcp-go v0.0.0-20261201222051-03f9d89f8289
 
 require (
 	cel.dev/expr v0.25.2 // indirect

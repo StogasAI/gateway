@@ -40,6 +40,7 @@ var reservedKeys = map[BifrostContextKey]struct{}{
 	BifrostContextKeyRequestSigner:           {},
 	BifrostContextKeyDeferTraceCompletion:    {},
 	BifrostContextKeyAttemptTrail:            {},
+	BifrostContextKeyThinkingDropBlockRetry:  {},
 	BifrostContextKeyStreamGated:             {},
 	BifrostContextKeyStreamAttemptAbort:      {},
 	BifrostContextKeyStreamCommitWatch:       {},
