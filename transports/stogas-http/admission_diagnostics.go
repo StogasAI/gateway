@@ -88,7 +88,7 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 	}
 	dashboard := ctx.tokenCredential
 	s.runtime.Billing().RecordRefusal(claims, dashboard, code)
-	if claims == nil {
+	if claims == nil || ctx.dryRun {
 		return
 	}
 	requestType := ctx.requestType

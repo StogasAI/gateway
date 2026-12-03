@@ -65,11 +65,15 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		return nil
 	}
 	ctx.credential = nil
+	var err error
+	if ctx.dryRun, err = dryRunRequested(ctx.request.Header); err != nil {
+		s.writeCatalogError(ctx, err)
+		return nil
+	}
 	// Claude Code sends the request again without a beta value that a refusal names, so the
 	// values get their refusal before the body does.
 	var betas []string
 	if isMessagesRequest(ctx.request) {
-		var err error
 		if betas, err = catalog.MessagesBetas(ctx.request.Header.Values("anthropic-beta")); err != nil {
 			s.writeCatalogError(ctx, err)
 			return nil
@@ -267,6 +271,10 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
 			"error": map[string]any{"message": err.Error(), "type": "invalid_request_error"},
 		})
+		return nil
+	}
+	if ctx.dryRun {
+		s.dryRun(ctx, run, first)
 		return nil
 	}
 	// The receipt commits to the received request, which the run releases

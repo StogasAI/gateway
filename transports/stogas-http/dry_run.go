@@ -1,0 +1,136 @@
+package stogashttp
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/bytedance/sonic"
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
+	"github.com/maximhq/bifrost/core/schemas"
+	stogas "github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
+
+// dryRunHeader asks for the provider bodies of a request instead of its reply, as a structured
+// field boolean (RFC 9651): ?1 for a dry run and ?0 for a request.
+const dryRunHeader = "Stogas-Dry-Run"
+
+var errDryRunHeader = catalog.APIError{
+	Code: "invalid_request", StatusCode: http.StatusBadRequest, Type: "invalid_request_error",
+	Message: "Send Stogas-Dry-Run once, as ?1 for a dry run or ?0 for a request",
+}
+
+// dryRunRequested reads the Stogas-Dry-Run header.
+func dryRunRequested(header http.Header) (bool, error) {
+	values := header.Values(dryRunHeader)
+	switch {
+	case len(values) == 0:
+		return false, nil
+	case len(values) > 1:
+		return false, errDryRunHeader
+	case values[0] == "?1":
+		return true, nil
+	case values[0] == "?0":
+		return false, nil
+	}
+	return false, errDryRunHeader
+}
+
+// dryRunCall is one pair of a dry run: the body and headers that its provider call would send, or
+// the error that would leave the pair out. Byok names the customer's credential, as an attempt in
+// the request log does, and is null for Stogas's own.
+type dryRunCall struct {
+	Deployment string              `json:"deployment"`
+	Provider   string              `json:"provider"`
+	Byok       *string             `json:"byok"`
+	Body       json.RawMessage     `json:"body,omitempty"`
+	Headers    map[string][]string `json:"headers,omitempty"`
+	Error      any                 `json:"error,omitempty"`
+}
+
+// dryRun answers with the body of each provider call that the request would make, in the order
+// that the run would try its pairs if each call failed. Each pair runs the steps of a call up to
+// its body, so policies, routing, redaction and the provider's conversion all apply. It places no
+// hold, applies no credential and calls no provider, so nothing is billed and no request is logged.
+//
+// A call's headers are those that the request itself adds, such as anthropic-beta values: the
+// gateway adds a credential's sign-in, account and address only after a hold, which a dry run never
+// reaches, so neither do they.
+func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.ResolvedRequest) {
+	defer run.cancel()
+	defer run.releasePlan()
+	writer := boundedResponse(ctx)
+	ctx.writer.Header().Set("Content-Type", "application/json")
+	ctx.writer.Header().Set("Cache-Control", "no-store")
+	ctx.writer.WriteHeader(http.StatusOK)
+	_, _ = writer.Write([]byte(`{"object":"dry_run","calls":[`))
+	resolution, separator := first, ""
+	for resolution != nil {
+		err := run.accountPolicyMemory()
+		var call dryRunCall
+		if err == nil {
+			call, err = s.dryRunCall(run, resolution)
+		}
+		run.finishPreprocessing()
+		if call.Deployment == "" {
+			call = dryRunCall{Deployment: resolution.Deployment.ID, Provider: string(resolution.Provider)}
+		}
+		if err != nil {
+			call.Body, call.Headers, call.Error = nil, nil, localErrorResponse(err).payload["error"]
+		}
+		data, encodeErr := sonic.Marshal(call)
+		if encodeErr != nil {
+			break
+		}
+		_, _ = writer.Write([]byte(separator))
+		_, _ = writer.Write(data)
+		clear(data)
+		separator = ","
+		if err != nil && stopsRequest(err) {
+			break
+		}
+		run.finishPreprocessing = s.beginWork(run.share, run.bodyBytes)
+		if resolution, err = run.plan.NextPair(err); err != nil {
+			resolution = nil
+		}
+	}
+	run.finishPreprocessing()
+	_, _ = writer.Write([]byte(`]}`))
+}
+
+// dryRunCall prepares one pair's provider body as bind does.
+func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedRequest) (dryRunCall, error) {
+	call := dryRunCall{Deployment: resolution.Deployment.ID, Provider: string(resolution.Provider)}
+	if id := run.keyConfig.CustomerCredentialID(string(resolution.Provider), resolution.CredentialIndex); id != "" {
+		call.Byok = &id
+	}
+	pair := &providerPair{ctx: schemas.NewBifrostContext(run.request, schemas.NoDeadline)}
+	defer pair.ctx.Cancel()
+	pair.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
+	run.state.Pair = stogas.NewPair(resolution, stogas.AdapterFor(resolution.Provider))
+	run.state.PreparedCredential, run.prepared = run.prepared, nil
+	defer func() {
+		run.state.PreparedCredential.Clear()
+		run.state.PreparedCredential = nil
+	}()
+	request, err := run.prepareBody(pair, resolution)
+	if err != nil {
+		return call, err
+	}
+	var body []byte
+	var ok bool
+	switch {
+	case request.ChatRequest != nil:
+		body, ok = providerutils.CheckAndGetPreparedRequestBody(pair.ctx, request.ChatRequest)
+	case request.ResponsesRequest != nil:
+		body, ok = providerutils.CheckAndGetPreparedRequestBody(pair.ctx, request.ResponsesRequest)
+	}
+	if !ok {
+		return call, catalog.ErrUnsupportedRequest
+	}
+	call.Body = body
+	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
+		call.Headers = headers
+	}
+	return call, nil
+}

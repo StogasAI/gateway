@@ -405,8 +405,8 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 		}
 	}
 	for body, refusal := range map[string]string{
-		`"labels":["team"],`:     "labels must be an object",
-		`"labels":{"team":1},`:   "labels values must be strings",
+		`"labels":["team"],`:    "labels must be an object",
+		`"labels":{"team":1},`:  "labels values must be strings",
 		`"labels":{"team":{}},`: "labels values must be strings",
 	} {
 		if _, err := resolveGoogleState(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],`+body+`"max_completion_tokens":16}`); err == nil || !strings.Contains(err.Error(), refusal) {

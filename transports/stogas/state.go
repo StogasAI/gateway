@@ -61,8 +61,8 @@ type State struct {
 	EncryptionKeyIDs []string
 	// MetadataHeader holds the values of the request's metadata header, which body validation
 	// reads with the body's metadata.
-	MetadataHeader          []string
-	Metadata                map[string]string
+	MetadataHeader []string
+	Metadata       map[string]string
 	// Labels are Google Cloud's request labels, which only a customer's own Google Cloud account
 	// receives.
 	Labels                  map[string]string

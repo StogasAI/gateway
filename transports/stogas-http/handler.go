@@ -30,8 +30,10 @@ type requestContext struct {
 	requestType         string
 	// encryptionKeyIDs are the roots the request needs, or, when it lacks one,
 	// those it lacks.
-	encryptionKeyIDs      []string
-	admissionCounted      bool
+	encryptionKeyIDs []string
+	admissionCounted bool
+	// dryRun answers with the provider bodies instead of calling a provider, and records no request.
+	dryRun                bool
 	startedAt             time.Time
 	deliveryDeadline      time.Time
 	responseWait          *responseDeadline

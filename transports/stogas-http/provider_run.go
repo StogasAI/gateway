@@ -137,29 +137,8 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 		state.Export = r.server.exports.Start(resolution.ExportConfig, state.RequestID, state.SessionID, exporter.Trace{Model: resolution.Deployment.ModelID, TraceID: state.TraceID, ParentSpanID: state.ParentSpanID})
 	}
 	resolution.ExportConfig = nil
-	selected, err := r.keyConfig.PolicyForCredential(string(resolution.Provider), resolution.CredentialIndex, r.credential.EncryptionKeys, r.startedAt)
+	request, err := r.prepareBody(pair, resolution)
 	if err != nil {
-		return billingFailure{err}
-	}
-	state.PolicyVersions = selected.Logged.WithRequest(r.client.requestPolicySHA512)
-	if r.held == nil {
-		r.client.policyVersions = state.PolicyVersions
-	}
-	stogas.BindAccount(r.keyConfig, resolution)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
-		return err
-	}
-	if err := state.Adapter.SanitizeRequest(state); err != nil {
-		return err
-	}
-	if err := state.Adapter.EstimateHold(state); err != nil {
-		return err
-	}
-	request, err := resolution.ToBifrost(pair.ctx)
-	if err != nil {
-		return err
-	}
-	if err := stogas.PrepareProviderRequest(pair.ctx, state, request); err != nil {
 		return err
 	}
 	// Database and provider waits are not preprocessing.
@@ -199,6 +178,39 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	resolution.ReleaseInput()
 	pair.request = request
 	return nil
+}
+
+// prepareBody runs the pair's local steps up to its provider body: its credential's policy, its
+// provider account, the request's checks, the hold's estimate and the body. They reach no database
+// and no provider, and read no secret but the credential that planning prepared.
+func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.ResolvedRequest) (*schemas.BifrostRequest, error) {
+	state := r.state
+	selected, err := r.keyConfig.PolicyForCredential(string(resolution.Provider), resolution.CredentialIndex, r.credential.EncryptionKeys, r.startedAt)
+	if err != nil {
+		return nil, billingFailure{err}
+	}
+	state.PolicyVersions = selected.Logged.WithRequest(r.client.requestPolicySHA512)
+	if r.held == nil {
+		r.client.policyVersions = state.PolicyVersions
+	}
+	stogas.BindAccount(r.keyConfig, resolution)
+	if err := state.Adapter.ValidateRequest(state); err != nil {
+		return nil, err
+	}
+	if err := state.Adapter.SanitizeRequest(state); err != nil {
+		return nil, err
+	}
+	if err := state.Adapter.EstimateHold(state); err != nil {
+		return nil, err
+	}
+	request, err := resolution.ToBifrost(pair.ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := stogas.PrepareProviderRequest(pair.ctx, state, request); err != nil {
+		return nil, err
+	}
+	return request, nil
 }
 
 // bindFrom binds the first pair, or the next one that prepares.

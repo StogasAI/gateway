@@ -22,7 +22,9 @@ import (
 // for dispatch. It has no client or transport dependency and cannot perform
 // network I/O. A later operation that can change the wire body must invalidate
 // the prepared descriptor so Bifrost performs its normal conversion. The request
-// log records the settings of the last body prepared.
+// log records the settings of the last body prepared. Nothing here may depend on
+// a credential's secret, because a dry run returns the body and headers that it
+// prepares; applyUpstreamCredentials adds those that do after the hold.
 func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *schemas.BifrostRequest) error {
 	if ctx == nil || request == nil {
 		return catalog.ErrUnsupportedRequest
