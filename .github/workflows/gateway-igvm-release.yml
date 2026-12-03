@@ -239,5 +239,15 @@ jobs:
               done
             gh release upload "$tag" "${ASSETS[@]}" --clobber
           else
-            gh release create "$tag" "${ASSETS[@]}" --draft --verify-tag --title "Gateway $tag"
+            measurement=$(jq -er '.sev_snp.launch_measurement' "dist/gateway/$tag/release-manifest.json")
+            # shellcheck disable=SC2016 # Markdown code spans need literal backticks.
+            notes=$(printf 'To verify or rebuild this release, see [Reproducible builds](https://stogas.ai/docs/reproducible-builds).\n\nSEV-SNP launch measurement: `%s`' "$measurement")
+            # GitHub adds a link to the commits since the newest public release. By itself it
+            # would compare with the tag before this one, which may never have become a release.
+            changes=(--generate-notes)
+            previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+            if [ -n "$previous" ]; then changes+=(--notes-start-tag "$previous"); fi
+            # The notes end with a newline, so that a blank line comes before GitHub's link.
+            gh release create "$tag" "${ASSETS[@]}" --draft --verify-tag --title "Gateway $tag" \
+              --notes "$notes"$'\n' "${changes[@]}"
           fi
