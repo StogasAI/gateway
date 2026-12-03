@@ -31,8 +31,8 @@ type Metadata struct {
 	GatewayVersion       string               `json:"gateway_version"`
 }
 
-// ProviderAttempt is the record's provider attempt without the credential that made the call and
-// that credential's account options.
+// ProviderAttempt is the record's provider attempt without the credential that made the call, the
+// facts of that credential's account and the call's data handling.
 type ProviderAttempt struct {
 	CatalogChainHash         billing.NullableString `json:"catalog_chain_hash"`
 	ResolvedCatalogChainHash billing.NullableString `json:"resolved_catalog_chain_hash"`

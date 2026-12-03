@@ -428,7 +428,8 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			return nil, nil, messagesError(name, "Field required")
 		}
 	}
-	// Both run standard: Stogas serves no Priority Tier capacity.
+	// auto runs a Standard request on a Priority Tier commitment of the account first, and
+	// standard_only keeps it off one (StandardOnly).
 	switch tier := fields["service_tier"]; {
 	case rawJSONValueSet(tier) && rawStringValue(tier) != "auto" && rawStringValue(tier) != "standard_only":
 		return nil, nil, messagesError("service_tier", "Input should be 'auto' or 'standard_only'")

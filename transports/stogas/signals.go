@@ -588,6 +588,9 @@ func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTie
 	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
 		state.ActualTier = reported
 	}
+	if catalog.ReservedCapacity(state.Resolution.Provider, state.Resolution.Deployment, serviceTier) {
+		state.ReservedCapacity = true
+	}
 }
 
 func validateActualResponseModel(state *State, model string) error {

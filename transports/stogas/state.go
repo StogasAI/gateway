@@ -65,31 +65,34 @@ type State struct {
 	Metadata       map[string]string
 	// Labels are Google Cloud's request labels, which only a customer's own Google Cloud account
 	// receives.
-	Labels                  map[string]string
-	App                     App
-	Agent                   Agent
-	Transport               string
-	ReportRefusals          []billing.ReportRefusal
-	Response                *schemas.BifrostResponse
-	BifrostError            *schemas.BifrostError
-	ProcessingError         *schemas.BifrostError
-	RefusedLimit            billing.RefusedLimit // the policy limit behind ProcessingError, if one refused the request
-	FinalEvent              *billing.RequestEvent
-	UpstreamCostUSD         string
-	FinalMeters             []catalog.MeterEstimate
-	ProviderCompletedAt     time.Time
-	RateLimitWait           time.Duration
-	TTFTMS                  *uint32
-	FirstOutputAt           time.Time
-	LastOutputAt            time.Time
-	ProviderOutputObserved  bool
-	providerOutputEmitted   bool
-	ClientStoppedAt         time.Time
-	clientStateMu           sync.RWMutex
-	runningUsage            atomic.Bool
-	GatewayVersion          string
-	NodeID                  string
-	ActualTier              string
+	Labels                 map[string]string
+	App                    App
+	Agent                  Agent
+	Transport              string
+	ReportRefusals         []billing.ReportRefusal
+	Response               *schemas.BifrostResponse
+	BifrostError           *schemas.BifrostError
+	ProcessingError        *schemas.BifrostError
+	RefusedLimit           billing.RefusedLimit // the policy limit behind ProcessingError, if one refused the request
+	FinalEvent             *billing.RequestEvent
+	UpstreamCostUSD        string
+	FinalMeters            []catalog.MeterEstimate
+	ProviderCompletedAt    time.Time
+	RateLimitWait          time.Duration
+	TTFTMS                 *uint32
+	FirstOutputAt          time.Time
+	LastOutputAt           time.Time
+	ProviderOutputObserved bool
+	providerOutputEmitted  bool
+	ClientStoppedAt        time.Time
+	clientStateMu          sync.RWMutex
+	runningUsage           atomic.Bool
+	GatewayVersion         string
+	NodeID                 string
+	ActualTier             string
+	// ReservedCapacity is set when the reply says that the account's reserved capacity ran the
+	// call (catalog.ReservedCapacity).
+	ReservedCapacity        bool
 	ActualModel             string
 	providerStreamBytes     int
 	chatStreamObserved      bool
@@ -531,6 +534,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 		finalAttempt.DataHandling = loggedDataHandling(&handling)
 	}
 	finalAttempt.Refusal = s.responseRefusal()
+	finalAttempt.ReservedCapacity = s.ReservedCapacity
 	// A streamed call ends without the hook that reads its reply, so its model comes from the
 	// final response. Azure names other models only in the header read as the stream started.
 	if finalAttempt.Upstream.Model == "" && s.Resolution != nil && replyNamesModel(s.Resolution) {

@@ -31,12 +31,14 @@ var serviceTierNames = map[schemas.BifrostServiceTier]string{
 }
 
 // providerServiceTiers maps each tier a provider offers to the service_tier value sent for it.
-// Azure documents only the Priority name for Fast. Claude takes Fast as the speed field, and core
-// sends default as standard_only, which keeps Claude off Priority Tier capacity.
+// Azure documents only the Priority name for Fast. Claude takes Fast as the speed field. Core
+// sends auto as auto, which lets Anthropic run a Standard request on a Priority Tier commitment of
+// the account, as its API does by default, and default as standard_only, which keeps Fast off it,
+// as Anthropic names no Fast request that a commitment covers.
 var providerServiceTiers = map[schemas.ModelProvider]map[string]schemas.BifrostServiceTier{
 	schemas.OpenAI:    {TierStandard: "default", TierFlex: "flex", TierFast: "fast", TierUltrafast: "ultrafast"},
 	schemas.Azure:     {TierStandard: "default", TierFlex: "flex", TierFast: "priority"},
-	schemas.Anthropic: {TierStandard: "default", TierFast: "default"},
+	schemas.Anthropic: {TierStandard: "auto", TierFast: "default"},
 }
 
 // standardOnly serves providers, and Azure models other than OpenAI's and Claude, that take no
@@ -107,6 +109,22 @@ func ReportedTier(provider schemas.ModelProvider, deployment Deployment, service
 		return ""
 	}
 	return serviceTierNames[*serviceTier]
+}
+
+// ReservedCapacity reports whether a reply says that capacity which the account reserved ahead ran
+// the call: a project's Provisioned Throughput for Gemini, which core reports as provisioned, or a
+// Priority Tier commitment on Anthropic, which Claude reports as priority in usage.service_tier.
+// OpenAI's Reserved Tier serves Standard and Fast requests too, and its replies do not say so.
+func ReservedCapacity(provider schemas.ModelProvider, deployment Deployment, serviceTier *schemas.BifrostServiceTier) bool {
+	switch {
+	case serviceTier == nil:
+		return false
+	case deployment.runsGemini():
+		return *serviceTier == schemas.BifrostServiceTierProvisioned
+	case provider == schemas.Anthropic:
+		return *serviceTier == schemas.BifrostServiceTierPriority
+	}
+	return false
 }
 
 func upstreamServiceTier(provider schemas.ModelProvider, deployment Deployment) *schemas.BifrostServiceTier {

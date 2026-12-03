@@ -2,7 +2,7 @@
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 messages.2.content.0.is_error: left out false
 model: added "claude-opus-4-5-20251101"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == tool-opus-4-5 on aws-claude-opus-4-5-anthropic-hosted
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -13,7 +13,7 @@ tools.*.eager_input_streaming: added true (12 times)
 anthropic-beta interleaved-thinking-2025-05-14,claude-code-20250219,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 messages.2.content.0.is_error: left out false
 model: added "claude-haiku-4-5-20251001"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == tool-haiku-4-5 on google-cloud-claude-haiku-4-5-anthropic-hosted
 anthropic-beta interleaved-thinking-2025-05-14,claude-code-20250219,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -25,20 +25,20 @@ anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-tok
 inference_geo: added "global"
 messages.2.content.0.is_error: left out false
 model: added "claude-opus-4-6"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == tool-sonnet-4-6 on anthropic-claude-sonnet-4-6
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 inference_geo: added "global"
 messages.2.content.0.is_error: left out false
 model: added "claude-sonnet-4-6"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == web-search-query on anthropic-claude-opus-5-5
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13
 inference_geo: added "global"
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 == web-search-query on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14
 model: added "claude-opus-5-5"
@@ -49,7 +49,7 @@ model: added "claude-opus-5-5"
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 inference_geo: added "global"
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (13 times)
 == web-search on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -63,7 +63,7 @@ tools.*.eager_input_streaming: added true (13 times)
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 inference_geo: added "global"
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == agent on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -95,7 +95,7 @@ tools.*.eager_input_streaming: added true (12 times)
 anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,tool-search-tool-2025-10-19,context-management-2025-06-27
 inference_geo: added "global"
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == read-files on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -110,7 +110,7 @@ anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-tok
 inference_geo: added "global"
 messages.3.content.0.is_error: left out false
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (12 times)
 == one-hour-cache on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27
@@ -127,7 +127,7 @@ anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14
 inference_geo: added "global"
 messages.3.content.0.is_error: left out false
 model: added "claude-opus-5-5"
-service_tier: added "standard_only"
+service_tier: added "auto"
 tools.*.eager_input_streaming: added true (21 times)
 == no-experimental-betas on azure-claude-opus-5-5
 anthropic-beta interleaved-thinking-2025-05-14

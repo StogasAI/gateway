@@ -1304,6 +1304,8 @@ func TestClientMetadataMustBeAStringMap(t *testing.T) {
 	}
 }
 
+// A Standard request runs on a Priority Tier commitment of the account first, as Anthropic's own
+// default does, unless a Messages request sends standard_only. Fast never does.
 func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1315,36 +1317,42 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 			name: "chat omitted",
 			path: "/v1/chat/completions",
 			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}]}`,
-			want: "standard_only",
-		},
-		{
-			name: "chat auto",
-			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"service_tier":"auto"}`,
-			want: "standard_only",
+			want: "auto",
 		},
 		{
 			name: "chat default",
 			path: "/v1/chat/completions",
 			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"service_tier":"default"}`,
-			want: "standard_only",
-		},
-		{
-			name: "chat standard",
-			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"service_tier":"standard"}`,
-			want: "standard_only",
+			want: "auto",
 		},
 		{
 			name: "responses omitted",
 			path: "/v1/responses",
 			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":16}`,
+			want: "auto",
+		},
+		{
+			name: "responses fast",
+			path: "/v1/responses",
+			body: `{"model":"anthropic-claude-opus-5-5-fast","input":"hi","max_output_tokens":16}`,
 			want: "standard_only",
 		},
 		{
-			name: "responses default",
-			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","service_tier":"default","max_output_tokens":16}`,
+			name: "messages omitted",
+			path: "/v1/messages",
+			body: `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`,
+			want: "auto",
+		},
+		{
+			name: "messages standard_only",
+			path: "/v1/messages",
+			body: `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"service_tier":"standard_only"}`,
+			want: "standard_only",
+		},
+		{
+			name: "messages fast",
+			path: "/v1/messages",
+			body: `{"model":"anthropic-claude-opus-5-5-fast","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"speed":"fast","service_tier":"auto"}`,
 			want: "standard_only",
 		},
 	}
@@ -1381,7 +1389,7 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 				if anthropicReq.ServiceTier == nil || *anthropicReq.ServiceTier != item.want {
 					t.Fatalf("expected Anthropic chat service_tier %q, got %#v", item.want, anthropicReq.ServiceTier)
 				}
-			case "/v1/responses":
+			default:
 				body, bifrostErr := anthropicprovider.BuildAnthropicResponsesRequestBody(bifrostCtx, bifrostReq.ResponsesRequest, anthropicprovider.AnthropicRequestBuildConfig{
 					Provider:    schemas.Anthropic,
 					IsStreaming: bifrostReq.RequestType == schemas.ResponsesStreamRequest,
@@ -2317,15 +2325,11 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 								t.Fatalf("wire Azure axes = tier:%q geo:%q speed:%q, want tier:%q", wire.ServiceTier, wire.InferenceGeo, wire.Speed, wantTier)
 							}
 						case schemas.Anthropic:
+							wantTier := map[string]string{"standard": "auto", "fast": "standard_only"}[source.Upstream.ServiceTier]
 							wantInferenceGeo := source.Upstream.InferenceGeo
-							if wire.ServiceTier != "standard_only" ||
-								wire.InferenceGeo != wantInferenceGeo {
-								t.Fatalf(
-									"wire Anthropic axes = tier:%q geo:%q, want tier:standard_only geo:%q",
-									wire.ServiceTier,
-									wire.InferenceGeo,
-									wantInferenceGeo,
-								)
+							if wire.ServiceTier != wantTier || wire.InferenceGeo != wantInferenceGeo {
+								t.Fatalf("wire Anthropic axes = tier:%q geo:%q, want tier:%q geo:%q",
+									wire.ServiceTier, wire.InferenceGeo, wantTier, wantInferenceGeo)
 							}
 							wantSpeed := ""
 							if source.Upstream.ServiceTier == "fast" {

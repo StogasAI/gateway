@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -618,6 +619,42 @@ func findMeter(meters []billing.MeterEstimate, meterKey string, quantity string)
 // them, and the cost is what the hosting's published prices make of that report, written here
 // apart from the catalog. A stream runs through core's Anthropic provider, which takes the output
 // count from the last message_delta.
+// Anthropic reports a request that a Priority Tier commitment of the account ran as priority in
+// usage.service_tier: the request settles at its Standard deployment, and the call's record says
+// that reserved capacity ran it. Our account has no commitment, so the test names Anthropic's
+// documented value in a recorded reply.
+func TestClaudeMarksPriorityTier(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "anthropic/service-tiers")["auto"]
+	var reply map[string]any
+	if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil {
+		t.Fatal(err)
+	}
+	reply["usage"].(map[string]any)["service_tier"] = "priority"
+	body, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded.Response.Body = body
+	_, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: recorded.Name, Body: recorded.Request.Body}, "anthropic-claude-haiku-5-5")
+	if err := state.Adapter.EstimateHold(state); err != nil {
+		t.Fatal(err)
+	}
+	state.beginProviderAttempt(time.Now())
+	if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
+		t.Fatalf("reply refused: %v", err)
+	}
+	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+		t.Fatal(err)
+	}
+	if settled := ExecutionDeployment(state).ID; settled != "anthropic-claude-haiku-5-5" {
+		t.Fatalf("settled at %s", settled)
+	}
+	if attempts := state.providerAttemptInputs(); len(attempts) != 1 || !attempts[0].ReservedCapacity {
+		t.Fatalf("the call record does not say that reserved capacity ran it: %+v", attempts)
+	}
+}
+
 func TestClaudeBillsEachCacheLifetimeAsReported(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, hosting := range []struct {

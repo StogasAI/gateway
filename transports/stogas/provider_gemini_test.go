@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bytedance/sonic"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
@@ -1008,6 +1009,45 @@ func TestGeminiSendsTheTierThatGoogleRan(t *testing.T) {
 				t.Errorf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
 			}
 		})
+	}
+}
+
+// Google reports a call that a project's Provisioned Throughput ran as PROVISIONED_THROUGHPUT, which
+// names no tier: the request settles at its own deployment, and the call's record says that
+// reserved capacity ran it. The recording ran at Standard, so the test names Google's documented
+// value in its reply.
+func TestGeminiMarksProvisionedThroughput(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/service-tiers")["gemini-3.5-flash-lite standard"]
+	var reply map[string]any
+	if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil {
+		t.Fatal(err)
+	}
+	reply["usageMetadata"].(map[string]any)["trafficType"] = "PROVISIONED_THROUGHPUT"
+	body, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded.Response.Body = body
+	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-cloud-gemini-3.5-flash-lite","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Adapter.EstimateHold(state); err != nil {
+		t.Fatal(err)
+	}
+	state.beginProviderAttempt(time.Now())
+	if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)}, nil); err != nil {
+		t.Fatalf("reply refused: %v", err)
+	}
+	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+		t.Fatal(err)
+	}
+	if settled := ExecutionDeployment(state).ID; settled != "google-cloud-gemini-3.5-flash-lite" {
+		t.Fatalf("settled at %s", settled)
+	}
+	if attempts := state.providerAttemptInputs(); len(attempts) != 1 || !attempts[0].ReservedCapacity {
+		t.Fatalf("the call record does not say that reserved capacity ran it: %+v", attempts)
 	}
 }
 

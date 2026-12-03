@@ -75,10 +75,13 @@ type ProviderAttemptInput struct {
 	OutputObserved bool
 	// Refusal is set when the reply carries refusal content, which its finish reason need not
 	// show.
-	Refusal  bool
-	Response *schemas.BifrostResponse
-	Error    *schemas.BifrostError
-	Upstream UpstreamRecord
+	Refusal bool
+	// ReservedCapacity is set when the reply says that the account's reserved capacity ran the
+	// call (catalog.ReservedCapacity).
+	ReservedCapacity bool
+	Response         *schemas.BifrostResponse
+	Error            *schemas.BifrostError
+	Upstream         UpstreamRecord
 }
 
 // UpstreamRecord is what a provider said about one call, as far as it says it: the request ID
@@ -289,6 +292,7 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			ProviderEncryptionKey:    NullableString(observed.Upstream.Instance.EncryptionKeySHA256),
 			ProviderMeasurement:      NullableString(observed.Upstream.Instance.MeasurementSHA256),
 			FinishReason:             NullableString(finishReason(observed.Response)),
+			ReservedCapacity:         observed.ReservedCapacity,
 			Byok:                     loggedCredentialID(observed.Byok),
 			AccountOptions:           append([]HeldOption{}, observed.AccountOptions...),
 			DataHandling:             observed.DataHandling,

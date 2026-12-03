@@ -157,6 +157,8 @@ type RequestInput struct {
 	// (messagesToResponses).
 	messages        bool
 	messagesContext map[any]any
+	// standardOnly marks a Messages request that sends service_tier standard_only (StandardOnly).
+	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
@@ -267,7 +269,10 @@ type ResolvedRequest struct {
 	messagesContext map[any]any
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
 	// that take them.
-	AnthropicBeta   []string
+	AnthropicBeta []string
+	// StandardOnly marks a Messages request that sends service_tier standard_only, which keeps
+	// Claude off a Priority Tier commitment of the account that a Standard request runs on first.
+	StandardOnly    bool
 	RequestType     schemas.RequestType
 	Provider        schemas.ModelProvider
 	CredentialIndex int
@@ -436,6 +441,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
 	r.policyBodyBytes = len(input.Body)
 	r.Messages, r.messagesContext, r.AnthropicBeta = input.messages, input.messagesContext, input.AnthropicBeta
+	r.StandardOnly = input.standardOnly
 	r.ResponseHealing = input.responseHealing
 }
 
@@ -509,6 +515,7 @@ func resolveMessagesRequests(input RequestInput) (*ResolvedRequest, error) {
 		return nil, err
 	}
 	input.Fields, input.messages, input.messagesContext = responses, true, values
+	input.standardOnly = rawStringValue(fields["service_tier"]) == "standard_only"
 	return resolveResponsesRequests(input, RouteResponses)
 }
 
@@ -579,6 +586,11 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 			withoutKey := *params
 			withoutKey.PromptCacheKey = nil
 			body.Params = &withoutKey
+		}
+		if params := body.Params; r.StandardOnly && params != nil && params.ServiceTier != nil && *params.ServiceTier == schemas.BifrostServiceTierAuto {
+			standard := *params
+			standard.ServiceTier = new(schemas.BifrostServiceTierDefault)
+			body.Params = &standard
 		}
 		converted = true
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ResponsesRequest: body}, nil

@@ -20,6 +20,8 @@ import (
 // encrypted the call to. ProviderMeasurement is the SHA-256 of the registers of the measurement
 // in the provider's published list that the instance's attestation matched, which a reader can
 // compute from that list; the provider's name and version for it are labels that nothing checks.
+// ReservedCapacity is true when the provider reported that capacity which the credential's account
+// reserved ran the call, which the account paid for ahead.
 type ProviderAttempt struct {
 	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
 	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
@@ -38,6 +40,7 @@ type ProviderAttempt struct {
 	ProviderMeasurement      NullableString `json:"provider_measurement_sha256"`
 	FinishReason             NullableString `json:"finish_reason"`
 	Byok                     *string        `json:"byok"`
+	ReservedCapacity         bool           `json:"reserved_capacity"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
 	// of the call, and an empty list when none did.
 	AccountOptions []HeldOption `json:"account_options"`
