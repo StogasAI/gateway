@@ -138,7 +138,7 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	}
 	// The model is the deployment ID without its provider and its offering or geography.
 	model := strings.TrimPrefix(deploymentID, provider+"-")
-	for _, suffix := range []string{"-anthropic-hosted", "-us", "-eu", "-jp", "-au", "-in", "-ca"} {
+	for _, suffix := range []string{"-anthropic-hosted", "-us-east5", "-us", "-eu", "-jp", "-au", "-in", "-ca"} {
 		model = strings.TrimSuffix(model, suffix)
 	}
 	body := `{` + extra + `"model":"provider:` + provider + ` ` + model + `"}`
@@ -422,6 +422,12 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 			name: "Vertex us", provider: catalog.ProviderGoogleCloud, secret: googleSecret(t, ""),
 			deployment: "google-cloud-claude-fable-5-1-us",
 			url:        "https://aiplatform.us.rep.googleapis.com/v1/projects/stogas-test/locations/us/publishers/anthropic/models/claude-fable-5-1:rawPredict",
+			headers:    map[string]string{}, auth: map[string]string{"Authorization": "Bearer ya29.test"},
+		},
+		{
+			name: "Vertex single region", provider: catalog.ProviderGoogleCloud, secret: googleSecret(t, ""),
+			deployment: "google-cloud-claude-haiku-4-5-us-east5",
+			url:        "https://us-east5-aiplatform.googleapis.com/v1/projects/stogas-test/locations/us-east5/publishers/anthropic/models/claude-haiku-4-5:rawPredict",
 			headers:    map[string]string{}, auth: map[string]string{"Authorization": "Bearer ya29.test"},
 		},
 		{

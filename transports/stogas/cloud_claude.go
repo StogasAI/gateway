@@ -55,12 +55,18 @@ var (
 	googleProviderPattern = regexp.MustCompile(`^projects/[0-9]{1,20}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`)
 )
 
-// vertexHosts are Agent Platform's (Vertex AI's) endpoints by location: the
-// global endpoint and the us and eu multi-regions.
-var vertexHosts = map[string]string{
-	"global": "aiplatform.googleapis.com",
-	"us":     "aiplatform.us.rep.googleapis.com",
-	"eu":     "aiplatform.eu.rep.googleapis.com",
+// vertexHost is Agent Platform's (Vertex AI's) endpoint for a location: the global endpoint, the us
+// or eu multi-region, or a single region, which serves only some older Claude models.
+func vertexHost(location string) (string, bool) {
+	switch {
+	case location == "global":
+		return "aiplatform.googleapis.com", true
+	case location == "us" || location == "eu":
+		return "aiplatform." + location + ".rep.googleapis.com", true
+	case catalog.GoogleRegion(location):
+		return location + "-aiplatform.googleapis.com", true
+	}
+	return "", false
 }
 
 // awsByokCredential signs in with an IAM role that trusts the organization's
@@ -319,7 +325,7 @@ func newCloudRequest(ctx context.Context, provider schemas.ModelProvider, organi
 		request := cloudRequest{headers: map[string]string{}}
 		switch deployment.Hosting {
 		case hostingGoogle:
-			host, ok := vertexHosts[upstream.InferenceGeo]
+			host, ok := vertexHost(upstream.InferenceGeo)
 			if !ok {
 				return cloudRequest{}, billing.ErrByokTarget
 			}

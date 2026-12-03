@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"iter"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -1351,11 +1352,21 @@ var BedrockSourceRegions = map[string]map[string]bool{
 	"ca": {"ca-central-1": true},
 }
 
+// googleRegionPattern matches the name of a single Google Cloud region, such as us-east5.
+var googleRegionPattern = regexp.MustCompile(`^[a-z]+-[a-z]+[1-9][0-9]?$`)
+
+// GoogleRegion reports whether a location names a single Google Cloud region rather than the
+// global endpoint or a multi-region.
+func GoogleRegion(location string) bool {
+	return googleRegionPattern.MatchString(location)
+}
+
 // validateCloudSelector checks a deployment on AWS or Google Cloud. inferenceGeo is the geography
-// of Bedrock's inference profile, Google's endpoint location or Anthropic's inference geography,
-// which is global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock
-// model that runs only in the Region of each request names no profile and lists those Regions,
-// each a source Region of its geography.
+// of Bedrock's inference profile, Google's endpoint location, which Google's own deployments name
+// as global, a multi-region or a single region, or Anthropic's inference geography, which is
+// global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock model that
+// runs only in the Region of each request names no profile and lists those Regions, each a source
+// Region of its geography.
 func validateCloudSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting != company && hosting != CompanyAnthropic {
@@ -1365,7 +1376,7 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 	claude := schemas.IsAnthropicModel(deployment.ModelID)
 	geo := selector.InferenceGeo == "global" || selector.InferenceGeo == "us" ||
 		selector.InferenceGeo == "" && hosting == CompanyAnthropic ||
-		selector.InferenceGeo == "eu" && providerID == string(ProviderGoogleCloud) && hosting == company ||
+		(selector.InferenceGeo == "eu" || GoogleRegion(selector.InferenceGeo)) && providerID == string(ProviderGoogleCloud) && hosting == company ||
 		bedrock && BedrockSourceRegions[selector.InferenceGeo] != nil
 	if !geo || selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" ||
 		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
