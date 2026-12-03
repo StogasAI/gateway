@@ -87,13 +87,14 @@ func sameOptionNames(left, right compiledProvider) bool {
 	})
 }
 
-// missingOptions names, as the provider does, the options that the deployment requires and that
-// applied lacks. A credential serves the deployment only when none is missing.
+// missingOptions names, as the provider does, the options that the deployment requires when
+// applied holds none of them. Each opens the deployment, as each of a provider's programs that
+// covers a model does, so a credential serves the deployment when it holds one.
 func (d Deployment) missingOptions(applied []HeldOption) (ids, names []string) {
+	if slices.ContainsFunc(applied, func(held HeldOption) bool { return slices.Contains(d.RequiredAccountOptions, held.ID) }) {
+		return nil, nil
+	}
 	for _, id := range d.RequiredAccountOptions {
-		if slices.ContainsFunc(applied, func(held HeldOption) bool { return held.ID == id }) {
-			continue
-		}
 		name := id
 		if i := slices.IndexFunc(d.AccountOptions, func(option AccountOption) bool { return option.ID == id }); i >= 0 {
 			name = d.AccountOptions[i].Name
@@ -116,8 +117,9 @@ func optionsKey(applied []HeldOption) string {
 	return key.String()
 }
 
-// set writes the facts that the option sets over the deployment's.
-func (o AccountOption) set(handling *DataHandling) {
+// set writes the facts that the option sets over those of a deployment that hosting runs. The
+// hosting receives every request already, so an option that shares content with it adds nothing.
+func (o AccountOption) set(handling *DataHandling, hosting string) {
 	effect := o.DataHandling
 	if effect.StorageLocation != "" {
 		handling.StorageLocation = effect.StorageLocation
@@ -133,8 +135,8 @@ func (o AccountOption) set(handling *DataHandling) {
 	if effect.ZeroDataRetention != nil {
 		handling.ZeroDataRetention = *effect.ZeroDataRetention
 	}
-	if len(effect.SharedWith) > 0 {
-		handling.SharedWith = slices.Compact(slices.Sorted(slices.Values(slices.Concat(handling.SharedWith, effect.SharedWith))))
+	if shared := slices.DeleteFunc(slices.Clone(effect.SharedWith), func(company string) bool { return company == hosting }); len(shared) > 0 {
+		handling.SharedWith = slices.Compact(slices.Sorted(slices.Values(slices.Concat(handling.SharedWith, shared))))
 	}
 }
 
@@ -165,11 +167,11 @@ func (p compiledProvider) optionsNamed(ids []string) []AccountOption {
 	return options
 }
 
-// validateReachingOptions checks the account options that a deployment's route record lists: each
-// is an option of the provider, once, in the provider's order, each option that the deployment
-// requires is among them, and with any one of them the record keeps the facts that every record
-// must. The catalog's build decides which options reach a record.
-func validateReachingOptions(owner string, required []string, record compiledDeploymentRoute, provider compiledProvider) error {
+// validateReachingOptions checks the account options that the route record of a deployment that
+// hosting runs lists: each is an option of the provider, once, in the provider's order, each
+// option that the deployment requires is among them, and with any one of them the record keeps the
+// facts that every record must. The catalog's build decides which options reach a record.
+func validateReachingOptions(owner string, required []string, record compiledDeploymentRoute, provider compiledProvider, hosting string) error {
 	options := provider.optionsNamed(record.AccountOptions)
 	if !slices.EqualFunc(options, record.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
 		return fmt.Errorf("%s lists account options that are not its provider's, in its provider's order", owner)
@@ -183,7 +185,7 @@ func validateReachingOptions(owner string, required []string, record compiledDep
 	}
 	for _, option := range options {
 		handling := record.DataHandling
-		option.set(&handling)
+		option.set(&handling, hosting)
 		if err := validateDeploymentDataHandling(owner+" with account option "+option.ID, handling); err != nil {
 			return err
 		}

@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: claude-mythos-5-1
     inferenceGeo: us
-  requiredAccountOptions: [claude-mythos-access]
+  requiredAccountOptions: [claude-mythos-access, life-sciences-verification-program]
   overrides:
     dataHandling:
       storageLocation: unknown

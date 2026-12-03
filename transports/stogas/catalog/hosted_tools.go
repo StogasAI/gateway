@@ -117,7 +117,7 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 	var applied []AccountOption
 	for _, option := range d.AccountOptions {
 		if slices.ContainsFunc(options, func(held HeldOption) bool { return held.ID == option.ID }) {
-			option.set(&handling)
+			option.set(&handling, d.Hosting)
 			applied = append(applied, option)
 		}
 	}

@@ -10,6 +10,10 @@ providers:
     - id: claude-mythos-access
       name: Claude Mythos access
       routes: [anthropic-messages]
+    # Anthropic's programs each open Mythos to the accounts that they verify.
+    - id: life-sciences-verification-program
+      name: Life Sciences Verification Program
+      routes: [anthropic-messages]
     - id: claude-opus-5-fast-access
       name: Claude Opus 5 Fast access
       routes: [anthropic-messages]

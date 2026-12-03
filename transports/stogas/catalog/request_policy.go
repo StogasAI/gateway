@@ -187,7 +187,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	// and the simulator names each cause.
 	targetRemoved, targetPassed := false, false
 	// A deployment that its provider serves only to approved accounts leaves the credentials whose
-	// accounts do not hold the options that it requires. missingOptions names those options for
+	// accounts hold none of the options that it requires. missingOptions names those options for
 	// a request that no credential is left for.
 	var missingOptions []string
 	var routedOut []routingOrigin
@@ -277,8 +277,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 				options = selection.deployment.AppliedOptions(input.CredentialOptions(selection.provider, index, selection.deployment))
 			}
 			if ids, names := selection.deployment.missingOptions(options); len(ids) > 0 && input.CredentialOptions != nil {
-				if missing := strings.Join(names, " and "); !slices.Contains(missingOptions, missing) {
-					missingOptions = append(missingOptions, missing)
+				for _, name := range names {
+					if !slices.Contains(missingOptions, name) {
+						missingOptions = append(missingOptions, name)
+					}
 				}
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedAccountOption, Options: ids})
 				continue

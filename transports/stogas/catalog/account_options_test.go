@@ -75,6 +75,34 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"google", "anthropic"}) || got.RetentionDays != nil {
 		t.Fatalf("the option changed the facts of an account without it: %+v", got)
 	}
+	// The company that runs the model receives every request already, so sharing with it adds
+	// nothing, as for Mythos that Anthropic runs for Google Cloud.
+	hosted := Deployment{Hosting: "anthropic", DataHandling: DataHandling{StorageLocation: "US", SharedWith: []string{}, Certifications: []string{}},
+		AccountOptions: []AccountOption{program}}
+	if got := hosted.EffectiveDataHandling([]HeldOption{{ID: program.ID}}, nil, false, false); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
+		t.Fatalf("an option that shares content with the hosting: %+v", got)
+	}
+}
+
+// Each option that a deployment requires opens it, as each of Anthropic's verification programs
+// opens Claude Mythos, so a credential that holds none is refused with all of their names.
+func TestADeploymentOpensToEachOptionThatItRequires(t *testing.T) {
+	deployment := Deployment{RequiredAccountOptions: []string{"cyber-verification-program", "life-sciences-verification-program"},
+		AccountOptions: []AccountOption{{ID: "cyber-verification-program", Name: "Cyber Verification Program"},
+			{ID: "life-sciences-verification-program", Name: "Life Sciences Verification Program"}}}
+	for _, held := range [][]HeldOption{
+		{{ID: "cyber-verification-program"}},
+		{{ID: "life-sciences-verification-program", Declared: true}},
+		{{ID: "cyber-verification-program"}, {ID: "life-sciences-verification-program"}},
+	} {
+		if ids, names := deployment.missingOptions(held); len(ids) != 0 || len(names) != 0 {
+			t.Fatalf("a credential with %v misses %v", held, ids)
+		}
+	}
+	ids, names := deployment.missingOptions([]HeldOption{{ID: "zero-data-retention"}})
+	if !slices.Equal(ids, deployment.RequiredAccountOptions) || !slices.Equal(names, []string{"Cyber Verification Program", "Life Sciences Verification Program"}) {
+		t.Fatalf("a credential without either misses %v named %v", ids, names)
+	}
 }
 
 // A sort that reads a fact which an account option sets ranks the credentials of one deployment,
@@ -166,7 +194,7 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 		{name: "zero data retention with unknown training use", record: unknownTraining},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateReachingOptions("record", test.required, test.record, provider)
+			err := validateReachingOptions("record", test.required, test.record, provider, "anthropic")
 			if (err == nil) != test.valid {
 				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
 			}

@@ -149,7 +149,7 @@ type Deployment struct {
 	Locations *location.Places
 	// RequiredAccountOptions are the account options that the provider serves the deployment
 	// only to accounts with. A customer's credential pairs with the deployment only when it
-	// holds them all.
+	// holds one of them.
 	RequiredAccountOptions []string
 	WeightPrecision        string
 	Serving
@@ -285,8 +285,8 @@ type compiledDeployment struct {
 	ReasoningDefault         *string             `json:"reasoningDefault"`
 	ReasoningMaxTokens       *ReasoningMaxTokens `json:"reasoningMaxTokens"`
 	RetirementDate           *string             `json:"retirementDate"`
-	// RequiredAccountOptions are the IDs of the provider's account options that an account must
-	// hold before the provider serves it the deployment.
+	// RequiredAccountOptions are the IDs of the provider's account options of which an account
+	// must hold one before the provider serves it the deployment.
 	RequiredAccountOptions []string                           `json:"requiredAccountOptions"`
 	Routes                 map[string]compiledDeploymentRoute `json:"routes"`
 	Serving

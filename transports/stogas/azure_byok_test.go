@@ -160,6 +160,9 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 		{name: "another provider with the option", model: "anthropic-claude-mythos-5",
 			credentials: map[string][]billing.CredentialSelection{"anthropic": credential(billing.HeldOption{ID: "claude-mythos-access", Declared: true})},
 			deployment:  "anthropic-claude-mythos-5"},
+		{name: "another provider with one of two options", model: "anthropic-claude-mythos-5-1",
+			credentials: map[string][]billing.CredentialSelection{"anthropic": credential(billing.HeldOption{ID: "life-sciences-verification-program", Declared: true})},
+			deployment:  "anthropic-claude-mythos-5-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			snapshot := &billing.KeyConfigSnapshot{Credentials: test.credentials}
@@ -177,8 +180,9 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 				if err == nil || catalog.PublicError(err).Code != test.code {
 					t.Fatalf("error %v, want %s", err, test.code)
 				}
-				if message := catalog.PublicError(err).Message; !strings.Contains(message, "holds Claude Mythos access.") {
-					t.Fatalf("the refusal does not name the option: %s", message)
+				// Either program opens Mythos 5.1, so the refusal names each option once.
+				if message := catalog.PublicError(err).Message; !strings.Contains(message, "holds Claude Mythos access or Life Sciences Verification Program.") {
+					t.Fatalf("the refusal does not name the options: %s", message)
 				}
 				return
 			}
