@@ -80,6 +80,31 @@ func TestRepairJSONStaysBounded(t *testing.T) {
 	}
 }
 
+// A model's text can be steered by its prompt, so no text may make the repair fail: it returns
+// JSON within its growth bound or leaves the text as it is.
+func FuzzRepairJSON(f *testing.F) {
+	for _, seed := range []string{
+		`{"a": 1,`, "```json\n{\"a\": [1 2\n```", `{'a': True, b: None}`, `Note: {"a": "\u00e9`, `[[[[`, `{"a" 1}`, ``, `"\`,
+		`{"a": "x\q", "b": [1, {"c": -2.5e3,}]`, "{\"a\": \"\x01\n\"",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		document, ok := repairJSON(text)
+		if !ok {
+			return
+		}
+		if !json.Valid([]byte(document)) {
+			t.Fatalf("repair of %q is not JSON: %q", text, document)
+		}
+		// The bound is twice the text, which the last escape and quote and one closing
+		// bracket for each level may pass.
+		if len(document) > 2*len(text)+maxCheckedValueDepth+8 {
+			t.Fatalf("repair of %d bytes grew to %d", len(text), len(document))
+		}
+	})
+}
+
 func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 	const fenced = "```json\n{\"city\": \"Paris\",}\n```"
 	const format = `"response_format":{"type":"json_object"}`
