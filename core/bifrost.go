@@ -209,6 +209,7 @@ type ProviderQueue struct {
 	done       chan struct{}        // closed by signalClosing() to signal shutdown; never written to otherwise
 	closing    uint32               // atomic: 0 = open, 1 = closing
 	signalOnce sync.Once
+	workers    providerWorkers // started on demand, see providerworkers.go
 }
 
 func isLargePayloadPassthrough(ctx *schemas.BifrostContext) bool {
@@ -228,10 +229,12 @@ func isLargePayloadPassthrough(ctx *schemas.BifrostContext) bool {
 }
 
 // signalClosing signals the closing of the provider queue.
-// This is lock-free: uses atomic store and sync.Once to safely signal shutdown.
+// It sets the closing flag under the workers' lock, so no worker starts after it.
 func (pq *ProviderQueue) signalClosing() {
 	pq.signalOnce.Do(func() {
+		pq.workers.mu.Lock()
 		atomic.StoreUint32(&pq.closing, 1)
+		pq.workers.mu.Unlock()
 		close(pq.done)
 	})
 }
@@ -4471,10 +4474,10 @@ func (bifrost *Bifrost) UpdateProvider(providerKey schemas.ModelProvider) error 
 		providerConfig.ConcurrencyAndBufferSize.Concurrency,
 		providerKey,
 		providerConfig.ConcurrencyAndBufferSize.BufferSize)
-	for range providerConfig.ConcurrencyAndBufferSize.Concurrency {
+	newPq.serveOnDemand(providerConfig.ConcurrencyAndBufferSize.Concurrency, func() {
 		newWaitGroup.Add(1)
 		go bifrost.requestWorker(provider, providerConfig, newPq, newWaitGroup)
-	}
+	})
 
 	// Step 5: Transfer buffered requests from the old queue to the new queue BEFORE
 	// signalling workers to stop. Old workers are still running and may consume some
@@ -4488,6 +4491,7 @@ func (bifrost *Bifrost) UpdateProvider(providerKey schemas.ModelProvider) error 
 			select {
 			case newPq.queue <- msg:
 				transferredCount++
+				newPq.wake()
 			default:
 				// newPq is full — cancel this message and all remaining in oldPq.
 				cancelMsg := func(r *ChannelMessage) {
@@ -5342,6 +5346,13 @@ func (bifrost *Bifrost) createBaseProvider(providerKey schemas.ModelProvider, co
 // It initializes the request queue and starts worker goroutines for processing requests.
 // Note: This function assumes the caller has already acquired the appropriate mutex for the provider.
 func (bifrost *Bifrost) prepareProvider(providerKey schemas.ModelProvider, config *schemas.ProviderConfig) error {
+	// The provider's constructor fills in a zero queue size, and an unbuffered
+	// queue would block every producer before it could wake a worker.
+	provider, err := bifrost.createBaseProvider(providerKey, config)
+	if err != nil {
+		return fmt.Errorf("failed to create provider for the given key: %v", err)
+	}
+
 	// Create ProviderQueue with lifecycle management
 	pq := &ProviderQueue{
 		queue:      make(chan *ChannelMessage, config.ConcurrencyAndBufferSize.BufferSize),
@@ -5353,11 +5364,6 @@ func (bifrost *Bifrost) prepareProvider(providerKey schemas.ModelProvider, confi
 
 	// Start specified number of workers
 	bifrost.waitGroups.Store(providerKey, &sync.WaitGroup{})
-
-	provider, err := bifrost.createBaseProvider(providerKey, config)
-	if err != nil {
-		return fmt.Errorf("failed to create provider for the given key: %v", err)
-	}
 
 	waitGroupValue, _ := bifrost.waitGroups.Load(providerKey)
 	currentWaitGroup := waitGroupValue.(*sync.WaitGroup)
@@ -5379,10 +5385,10 @@ func (bifrost *Bifrost) prepareProvider(providerKey schemas.ModelProvider, confi
 
 	schemas.RegisterKnownProvider(providerKey)
 
-	for range config.ConcurrencyAndBufferSize.Concurrency {
+	pq.serveOnDemand(config.ConcurrencyAndBufferSize.Concurrency, func() {
 		currentWaitGroup.Add(1)
 		go bifrost.requestWorker(provider, config, pq, currentWaitGroup)
-	}
+	})
 
 	return nil
 }
@@ -6694,6 +6700,7 @@ func (bifrost *Bifrost) tryRequest(ctx *schemas.BifrostContext, req *schemas.Bif
 			return bifrost.rejectUnqueuedRequest(ctx, pipeline, preCount, msg, req.RequestType, provider, model, newBifrostCtxDoneError(ctx, "while waiting for queue space"))
 		}
 	}
+	pq.wake()
 
 	var result *schemas.BifrostResponse
 	var resp *schemas.BifrostResponse
@@ -7089,6 +7096,7 @@ func (bifrost *Bifrost) tryStreamRequest(ctx *schemas.BifrostContext, req *schem
 			return bifrost.rejectUnqueuedStreamRequest(ctx, pipeline, preCount, msg, req.RequestType, provider, model, newBifrostCtxDoneError(ctx, "while waiting for queue space"))
 		}
 	}
+	pq.wake()
 
 	onStream := func(stream chan *schemas.BifrostStreamChunk) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
 		bifrost.releaseChannelMessage(msg)
@@ -8380,6 +8388,12 @@ func (bifrost *Bifrost) requestWorker(provider schemas.Provider, config *schemas
 					return
 				}
 			}
+		default:
+			if req = pq.retire(); req == nil {
+				return
+			}
+			bifrost.endQueueWaitSpan(req)
+			schemas.RecordQueueWait(req.Context, time.Since(req.enqueuedAt))
 		}
 
 		// "worker-setup" overhead phase: the dequeue field re-read, per-attempt

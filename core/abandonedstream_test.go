@@ -134,6 +134,15 @@ func (c *terminalHookCounter) PostLLMHook(_ *schemas.BifrostContext, resp *schem
 	return resp, bifrostErr, nil
 }
 
+// serveOneAtATime lets pq start the real requestWorker for upstream, one at a
+// time, as messages are queued and woken.
+func serveOneAtATime(client *Bifrost, upstream schemas.Provider, cfg *schemas.ProviderConfig, pq *ProviderQueue, wg *sync.WaitGroup) {
+	pq.serveOnDemand(1, func() {
+		wg.Add(1)
+		go client.requestWorker(upstream, cfg, pq, wg)
+	})
+}
+
 // runAbandonedRequests drives the real requestWorker with an upstream that finishes
 // after the caller has gone. Each iteration: enqueue, wait for the upstream call to
 // start, cancel and abandon the handoff exactly as tryRequest does on ctx.Done, then
@@ -177,8 +186,7 @@ func runAbandonedRequests(t *testing.T, n int, fail bool, tracerOverride ...sche
 	}
 	pq := &ProviderQueue{queue: make(chan *ChannelMessage, n), done: make(chan struct{})}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(upstream, cfg, pq, &wg)
+	serveOneAtATime(client, upstream, cfg, pq, &wg)
 
 	for i := 0; i < n; i++ {
 		ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -203,6 +211,7 @@ func runAbandonedRequests(t *testing.T, n int, fail bool, tracerOverride ...sche
 		})
 		msg.Context = ctx
 		pq.queue <- msg
+		pq.wake()
 
 		select {
 		case <-upstream.started: // the upstream call is in flight
@@ -281,8 +290,7 @@ func TestRequestWorkerDeliversWhenCallerClaimsLate(t *testing.T) {
 	}
 	pq := &ProviderQueue{queue: make(chan *ChannelMessage, 1), done: make(chan struct{})}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(upstream, cfg, pq, &wg)
+	serveOneAtATime(client, upstream, cfg, pq, &wg)
 
 	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
 	defer cancel()
@@ -294,6 +302,7 @@ func TestRequestWorkerDeliversWhenCallerClaimsLate(t *testing.T) {
 	})
 	msg.Context = ctx
 	pq.queue <- msg
+	pq.wake()
 	<-upstream.started
 	upstream.release <- struct{}{}
 
@@ -364,8 +373,7 @@ func runClaimedDeliveriesWithDeadCaller(t *testing.T, n int, fail bool) {
 	}
 	pq := &ProviderQueue{queue: make(chan *ChannelMessage, n), done: make(chan struct{})}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(upstream, cfg, pq, &wg)
+	serveOneAtATime(client, upstream, cfg, pq, &wg)
 
 	for i := 0; i < n; i++ {
 		ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -383,6 +391,7 @@ func runClaimedDeliveriesWithDeadCaller(t *testing.T, n int, fail bool) {
 		})
 		msg.Context = ctx
 		pq.queue <- msg
+		pq.wake()
 
 		select {
 		case <-upstream.started: // the upstream call is in flight; the worker cannot have claimed yet
@@ -502,8 +511,7 @@ func TestRequestWorkerBillsAbandonedKeySelectionError(t *testing.T) {
 	}
 	pq := &ProviderQueue{queue: make(chan *ChannelMessage, n), done: make(chan struct{})}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(upstream, cfg, pq, &wg)
+	serveOneAtATime(client, upstream, cfg, pq, &wg)
 
 	for i := 0; i < n; i++ {
 		ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -520,6 +528,7 @@ func TestRequestWorkerBillsAbandonedKeySelectionError(t *testing.T) {
 			t.Fatalf("iteration %d: message claimed before it was even enqueued", i)
 		}
 		pq.queue <- msg
+		pq.wake()
 	}
 	// Wait for every message to be billed BEFORE signalling shutdown. The worker's
 	// dequeue select picks uniformly between a ready queue and a closed done channel,
@@ -727,8 +736,7 @@ func TestStreamCancelledBeforeFirstByteRunsPostHooks(t *testing.T) {
 			client.requestQueues.Store(schemas.OpenAI, pq)
 			t.Cleanup(func() { client.requestQueues.Store(schemas.OpenAI, realPq) })
 			var wg sync.WaitGroup
-			wg.Add(1)
-			go client.requestWorker(upstream, cfg, pq, &wg)
+			serveOneAtATime(client, upstream, cfg, pq, &wg)
 
 			for i := range n {
 				ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -816,8 +824,7 @@ func TestClaimedStreamErrorAlreadyEndedRunsPostHooksOnce(t *testing.T) {
 	client.requestQueues.Store(schemas.OpenAI, pq)
 	t.Cleanup(func() { client.requestQueues.Store(schemas.OpenAI, realPq) })
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(&billedStartupErrorStreamProvider{Provider: openai.NewOpenAIProvider(cfg, NewNoOpLogger())}, cfg, pq, &wg)
+	serveOneAtATime(client, &billedStartupErrorStreamProvider{Provider: openai.NewOpenAIProvider(cfg, NewNoOpLogger())}, cfg, pq, &wg)
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	stream, bifrostErr := client.ChatCompletionStreamRequest(ctx, &schemas.BifrostChatRequest{Provider: schemas.OpenAI, Model: "gpt-4o-mini",
@@ -860,8 +867,7 @@ func BenchmarkRequestWorkerStreamAttempt(b *testing.B) {
 	upstream := &instantStreamProvider{Provider: openai.NewOpenAIProvider(cfg, NewNoOpLogger())}
 	pq := &ProviderQueue{queue: make(chan *ChannelMessage, 1), done: make(chan struct{})}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go client.requestWorker(upstream, cfg, pq, &wg)
+	serveOneAtATime(client, upstream, cfg, pq, &wg)
 	request := &schemas.BifrostChatRequest{Provider: schemas.OpenAI, Model: "gpt-4o-mini",
 		Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: new("hi")}}}}
 	tracer := client.getTracer()
@@ -872,6 +878,7 @@ func BenchmarkRequestWorkerStreamAttempt(b *testing.B) {
 		msg := client.getChannelMessage(schemas.BifrostRequest{RequestType: schemas.ChatCompletionStreamRequest, ChatRequest: request})
 		msg.Context = ctx
 		pq.queue <- msg
+		pq.wake()
 		select {
 		case stream := <-msg.ResponseStream:
 			for range stream {

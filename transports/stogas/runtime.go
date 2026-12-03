@@ -386,8 +386,8 @@ func chutesE2EEAPIBaseURL(chutesBaseURL string) (string, error) {
 // ProviderWorkers is how many calls core runs at once for each provider. A
 // unary call holds its worker until the provider answers and a stream until
 // its response starts; further calls wait in core's queue. One worker per
-// provider connection keeps them from waiting while connections are free, and
-// an idle worker costs an 8-KiB stack.
+// provider connection keeps them from waiting while connections are free.
+// Core starts workers as calls arrive, so an idle provider holds none.
 const ProviderWorkers = schemas.DefaultMaxConnsPerHost
 
 func newProviderConfig(baseURL string, allowPrivateNetwork, requirePostQuantumTLS bool) schemas.ProviderConfig {
