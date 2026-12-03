@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -797,4 +799,100 @@ func rawJSON(t *testing.T, body string) map[string]json.RawMessage {
 		t.Fatalf("invalid test JSON: %v", err)
 	}
 	return raw
+}
+
+// TestOpenAIBillsEachServiceTierAtItsPublishedPrices replays replies that OpenAI ran at the tier
+// that service_tier named (capture openai/service-tiers). Each settles at the deployment of the
+// tier that the reply reports, which for Fast and Ultrafast can be Standard, and costs what
+// OpenAI's published prices for that tier make of the reply's usage, written here apart from the
+// catalog.
+func TestOpenAIBillsEachServiceTierAtItsPublishedPrices(t *testing.T) {
+	catalogtest.UseFallback(t)
+	// Dollars per million tokens of input, cached input, 30-minute and 12-hour cache writes and
+	// output, from https://developers.openai.com/api/docs/pricing on December 3, 2026.
+	published := map[string]map[string][5]string{
+		"gpt-6-luna": {
+			"default": {"0.1", "0.01", "0.125", "0.25", "0.5"},
+			"flex":    {"0.05", "0.005", "0.0625", "0.125", "0.25"},
+			"fast":    {"0.2", "0.02", "0.25", "0.5", "1"},
+		},
+		"gpt-6.1-sol": {
+			"default":   {"2", "0.1", "2.5", "5", "10"},
+			"ultrafast": {"12", "0.6", "15", "30", "60"},
+		},
+	}
+	suffixes := map[string]string{"default": "", "flex": "-flex", "fast": "-fast", "ultrafast": "-ultrafast"}
+	exchanges := providerCapture(t, "openai/service-tiers")
+	if len(exchanges) != 4 {
+		t.Fatalf("the capture holds %d exchanges, want 4", len(exchanges))
+	}
+	for name, recorded := range exchanges {
+		t.Run(name, func(t *testing.T) {
+			model, tier, _ := strings.Cut(name, " ")
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+				Method: "POST",
+				Path:   "/v1/responses",
+				Body:   []byte(`{"model":"openai-` + model + suffixes[tier] + `","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"}}`),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: recorded.responsesReply(t)}, nil); err != nil {
+				t.Fatalf("recorded reply refused: %v", err)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			var reply struct {
+				ServiceTier string `json:"service_tier"`
+				Usage       struct {
+					InputTokens int `json:"input_tokens"`
+					Details     struct {
+						Cached    int `json:"cached_tokens"`
+						Lifetimes struct {
+							ThirtyMinutes int `json:"ttl_30m_tokens"`
+							TwelveHours   int `json:"ttl_12h_tokens"`
+						} `json:"cache_write_tokens_details"`
+					} `json:"input_tokens_details"`
+					OutputTokens int `json:"output_tokens"`
+				} `json:"usage"`
+			}
+			if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil {
+				t.Fatal(err)
+			}
+			if executed := ExecutionDeployment(state).ID; executed != "openai-"+model+suffixes[reply.ServiceTier] {
+				t.Fatalf("settled at %s, the reply ran at %s", executed, reply.ServiceTier)
+			}
+			prices, ok := published[model][reply.ServiceTier]
+			if !ok {
+				t.Fatalf("no published price for %s at %s", model, reply.ServiceTier)
+			}
+			usage := reply.Usage
+			written := usage.Details.Lifetimes.ThirtyMinutes + usage.Details.Lifetimes.TwelveHours
+			want := big.NewRat(0, 1)
+			for index, quantity := range []int{
+				usage.InputTokens - usage.Details.Cached - written,
+				usage.Details.Cached,
+				usage.Details.Lifetimes.ThirtyMinutes,
+				usage.Details.Lifetimes.TwelveHours,
+				usage.OutputTokens,
+			} {
+				price, ok := new(big.Rat).SetString(prices[index])
+				if !ok {
+					t.Fatalf("price %q", prices[index])
+				}
+				want.Add(want, price.Mul(price, big.NewRat(int64(quantity), 1_000_000)))
+			}
+			if got := mustMoney(state.UpstreamCostUSD); got.Cmp(mustMoney(want.FloatString(12))) != 0 {
+				t.Errorf("cost %s, published prices make %s of %+v", state.UpstreamCostUSD, want.FloatString(12), usage)
+			}
+			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+				t.Errorf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+			}
+		})
+	}
 }
