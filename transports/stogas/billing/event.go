@@ -26,6 +26,7 @@ const (
 
 type EventInput struct {
 	PolicyVersions        *LoggedPolicyVersions
+	ReportRefusals        []ReportRefusal
 	UpstreamCostUSD       string
 	Authorization         *Authorization
 	ClientStoppedAt       time.Time
@@ -167,6 +168,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	return RequestEvent{
 		SchemaVersion:    RequestLogSchemaVersion,
 		PolicyVersions:   input.PolicyVersions,
+		ReportRefusals:   reportRefusals(input.ReportRefusals),
 		RequestID:        authorization.RequestID,
 		CreatedAt:        createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
 		LastRequestAt:    createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
@@ -222,6 +224,13 @@ func requestMetadata(metadata map[string]string) map[string]string {
 
 // encryptionKeyIDs keeps a log's roots a list, which JSON writes as [] when
 // the request needs none.
+func reportRefusals(refusals []ReportRefusal) []ReportRefusal {
+	if refusals == nil {
+		return []ReportRefusal{}
+	}
+	return refusals
+}
+
 func encryptionKeyIDs(ids []string) []string {
 	if ids == nil {
 		return []string{}

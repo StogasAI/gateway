@@ -721,7 +721,7 @@ func requirements(sources []ScopedSource) []requirement {
 			required = append(required, requirement{source: i, kinds: entry.Value.settings})
 		}
 		for _, rule := range entry.Value.Rules {
-			if rule.Default || rule.Value.settings == 0 {
+			if rule.Default || rule.Report || rule.Value.settings == 0 {
 				continue
 			}
 			r := requirement{source: i, rule: rule.Name, kinds: rule.Value.settings}
@@ -926,7 +926,7 @@ func combinedNotes(entries []InspectionSource, sources []ScopedSource, required 
 		edited[i] = true
 		own |= sources[i].Value.settings
 		for _, rule := range sources[i].Value.Rules {
-			if !rule.Default {
+			if !rule.Default && !rule.Report {
 				own |= rule.Value.settings
 			}
 		}

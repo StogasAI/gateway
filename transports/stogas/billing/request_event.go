@@ -127,6 +127,7 @@ type RequestEvent struct {
 	ClientStopMS     *uint32               `json:"client_stop_ms"`
 	CatalogVersion   *uint64               `json:"catalog_version"`
 	PolicyVersions   *LoggedPolicyVersions `json:"policy_versions"`
+	ReportRefusals   []ReportRefusal       `json:"report_refusals"`
 	ProviderAttempts []ProviderAttempt     `json:"provider_attempts"`
 	NodeID           string                `json:"node_id"`
 	Performance      RequestPerformance    `json:"performance"`

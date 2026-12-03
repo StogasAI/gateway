@@ -242,6 +242,96 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
 }
 
+// maxReportRefusals bounds the report rules that one request's log names.
+const maxReportRefusals = 32
+
+// reportRefusals returns the report rules of a candidate's policies that would have removed it,
+// each with the code of the refusal that its settings give. They run the checks that the
+// candidate's own policies passed, in the same order, with a CEL budget of their own, so a report
+// rule never changes what the request's policies decide. A condition that is unknown or fails
+// removes the candidate, as a required rule's would.
+func reportRefusals(rules []policy.ReportRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) []billing.ReportRefusal {
+	reported := *values
+	reported.budget = budget
+	var refusals []billing.ReportRefusal
+	for _, rule := range rules {
+		code := ""
+		if rule.When != nil {
+			known, matched, _, err := rule.When.Evaluate(&reported, reported.now)
+			switch {
+			case err != nil:
+				code = evaluationCode(err)
+			case !known:
+				code = evaluationCode(policy.ErrUnknownCondition)
+			case !matched:
+				continue
+			}
+		}
+		if code == "" {
+			code = reportCheck(rule.Config, &reported, selection, input)
+		}
+		if code != "" {
+			refusals = append(refusals, billing.ReportRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: code})
+		}
+	}
+	return refusals
+}
+
+// reportCheck returns the code of the refusal that a report rule's settings would give a
+// candidate, or nothing when they admit it.
+func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection routingSelection, input RequestInput) string {
+	if !policyAllowsSelection(config, selection) {
+		return ErrModelUnavailable.Code
+	}
+	if config.Routing.Query != nil {
+		failed, _, err := config.Routing.Query.FirstFailure(values)
+		if err != nil {
+			return evaluationCode(err)
+		}
+		if failed >= 0 {
+			return ErrModelUnavailable.Code
+		}
+	}
+	if config.DeniedAt(input.now) {
+		return ErrScheduleDenied.Code
+	}
+	if refusal := config.ClientRefusal(input.Client); refusal != policy.Admitted {
+		return ClientDenied(input.Client, refusal).Code
+	}
+	if config.TransportDenied(input.Transport) {
+		return TransportDenied(input.Transport).Code
+	}
+	return ""
+}
+
+// evaluationCode is the code of the refusal that an expression failure gives a request.
+func evaluationCode(err error) string {
+	return PublicError(policyEvaluationError(err, nil, nil, nil)).Code
+}
+
+// reportedRefusals returns the report rules that would have refused the request: those that would
+// have removed every candidate that the request's own policies left. A rule that only some
+// candidates' policies hold, such as a credential's, leaves the others to serve. Each keeps the
+// refusal of the first candidate, and the first maxReportRefusals are kept.
+func reportedRefusals(candidates []*ResolvedRequest) []billing.ReportRefusal {
+	if len(candidates) == 0 {
+		return nil
+	}
+	var refused []billing.ReportRefusal
+	for _, refusal := range candidates[0].reportRefusals {
+		every := true
+		for _, candidate := range candidates[1:] {
+			every = every && slices.ContainsFunc(candidate.reportRefusals, func(other billing.ReportRefusal) bool {
+				return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
+			})
+		}
+		if every && len(refused) < maxReportRefusals {
+			refused = append(refused, refusal)
+		}
+	}
+	return refused
+}
+
 // routingOrigin names a policy, and the rule in it, whose routing lists or filters removed a pair.
 type routingOrigin struct {
 	scope policy.Scope

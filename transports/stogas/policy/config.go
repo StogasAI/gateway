@@ -70,6 +70,7 @@ var (
 type Config struct {
 	ActiveRules            []RuleMatch        `json:"-"`
 	ActiveEncryptedPlugins []EncryptedPlugins `json:"-"`
+	ReportRules            []ReportRule       `json:"-"`
 	sources                []ScopedSource
 	hasRules               bool
 	// copiedBytes is the size of the sources that composition copied without

@@ -84,6 +84,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	state.App = stogas.RequestApp(ctx.request.Header)
 	state.EncryptionKeyIDs = ctx.encryptionKeyIDs
 	state.Transport = ctx.transport()
+	state.ReportRefusals = resolution.ReportRefusals()
 	state.StartedAt = startedAt
 	state.RequestLifetime = billing.GatewayRequestLifetime
 	if ctx.memory != nil {

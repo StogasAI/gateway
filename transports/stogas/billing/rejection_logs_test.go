@@ -86,8 +86,8 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		if row.RequestID == missing.RequestID {
 			wantKeys = `"encryption_key_ids":["` + strings.Repeat("a", 64) + `"]`
 		}
-		if !strings.Contains(string(raw), wantTrace) || !strings.Contains(string(raw), wantKeys) {
-			t.Fatalf("rejection row %s lacks %s or %s", raw, wantTrace, wantKeys)
+		if !strings.Contains(string(raw), wantTrace) || !strings.Contains(string(raw), wantKeys) || !strings.Contains(string(raw), `"report_refusals":[]`) {
+			t.Fatalf("rejection row %s lacks %s, %s or report refusals", raw, wantTrace, wantKeys)
 		}
 		total += row.RequestCount
 		if row.RequestCount == 100-rejectionLogIndividualLimit {

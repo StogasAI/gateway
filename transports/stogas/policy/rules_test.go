@@ -743,6 +743,45 @@ func TestRuleShapeRejectsNestedAuthorityAndReplaceableBudgets(t *testing.T) {
 	}
 }
 
+// A report rule holds only settings that refuse a request by themselves, and its settings never
+// join the request's, whatever its condition.
+func TestReportRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
+	for _, body := range []string{
+		`{"access":{"transports":{"allow":["e2ee"]}}}`,
+		`{"when":"provider.id == 'azure'","access":{"countries":{"deny":["US"]},"schedule":{"deny":[{"days":["mon"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}}`,
+		`{"routing":{"filter":"provider.id == 'azure'","providers":{"deny":["openai"]},"models":{"allow":["gpt-5.6-sol"]}}}`,
+	} {
+		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + body[1:] + `}}`))
+		if err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, ID: "org", Value: source}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := config.Activate(testValues{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if active.Access != nil || active.Routing.Query != nil || active.Routing.HasLists() {
+			t.Fatalf("%s: a report rule changed the settings: %+v", body, active)
+		}
+		if len(active.ReportRules) != 1 || active.ReportRules[0].Name != "trial" || active.ReportRules[0].ID != "org" {
+			t.Fatalf("%s: report rules %+v", body, active.ReportRules)
+		}
+	}
+	for _, body := range []string{
+		`{"limits":{"total":{"tokens":1}}}`, `{"input":{"asciiOnly":true}}`, `{"timeouts":{"totalSeconds":30}}`,
+		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
+		`{"routing":{"missingEncryptionKeys":"skip"}}`, `{"access":{"transports":{"allow":["e2ee"]}},"routing":{"credentialFallbacks":0}}`,
+	} {
+		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + body[1:] + `}}`))
+		if err == nil || !strings.Contains(err.Error(), "mode report") {
+			t.Fatalf("%s: %v", body, err)
+		}
+	}
+}
+
 func quoted(value string) string { return `"` + strings.ReplaceAll(value, `"`, `\"`) + `"` }
 
 const (

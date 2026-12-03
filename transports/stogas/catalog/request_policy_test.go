@@ -276,6 +276,81 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 	}
 }
 
+// A report rule changes no request. The request names it only when, as a required rule, it would
+// have removed every candidate, with the code of that refusal.
+func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
+	loadTestCatalog(t)
+	compose := func(rule string) *policy.Config {
+		source, err := policy.CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + rule + `}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org", Value: source}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	closed := `"access":{"schedule":{"deny":[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}`
+	every, azure := `"when":"provider.id != 'blocked'",`, `"when":"provider.id == 'azure'",`
+	unlisted := policy.Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: policy.TorExitList}
+	for _, test := range []struct {
+		name, rule, code string
+		client           policy.Client
+		credentials      bool
+	}{
+		{name: "deny period on every candidate", rule: every + closed, code: "schedule_denied"},
+		{name: "deny period on one provider", rule: azure + closed},
+		{name: "networks", rule: `"access":{"networks":{"allow":["198.51.100.0/24"]}}`, code: "network_denied"},
+		{name: "countries", rule: `"access":{"countries":{"allow":["US"]}}`, code: "country_denied"},
+		{name: "a list that is not loaded", rule: `"access":{"networks":{"deny":["tor"]}}`, code: "gateway_unavailable", client: unlisted},
+		{name: "connection modes", rule: `"access":{"transports":{"allow":["e2ee"]}}`, code: "transport_denied"},
+		{name: "filter on every candidate", rule: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable"},
+		{name: "filter on one provider", rule: `"routing":{"filter":"provider.id == 'openai'"}`},
+		{name: "lists on every candidate", rule: `"routing":{"providers":{"deny":["azure","openai"]}}`, code: "model_unavailable"},
+		{name: "undecided condition", rule: `"when":"deployment.upstream.inferenceGeo == 'us'",` + closed, code: "invalid_request"},
+		{name: "condition that matches nothing", rule: `"when":"provider.id == 'blocked'",` + closed},
+		{name: "one credential's policy", rule: every + closed, credentials: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := RequestInput{
+				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
+				Transport: policy.TransportHTTPS, Client: test.client,
+				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
+					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+				},
+			}
+			want := "azure-gpt-5.6-sol"
+			if test.credentials {
+				input.Body = []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
+				input.Policy, input.AvailableCredentials = policyConfig(1), map[string][]int{"openai": {0, 1}}
+				input.CredentialPolicy = func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
+					if index == 0 {
+						return RequestPolicy{Config: compose(test.rule)}, nil
+					}
+					return RequestPolicy{Config: policyConfig(1)}, nil
+				}
+				want = "openai-gpt-5.6-sol"
+			}
+			resolved, err := ResolveRequest(input)
+			if err != nil || resolved.Deployment.ID != want || resolved.CredentialIndex != 0 {
+				t.Fatalf("result=%v error=%v", resolved, err)
+			}
+			var codes []string
+			for _, refusal := range resolved.ReportRefusals() {
+				if refusal.Scope != policy.OrganizationScope || refusal.ID != "org" || refusal.Rule != "trial" {
+					t.Fatalf("refusal %+v", refusal)
+				}
+				codes = append(codes, refusal.Code)
+			}
+			if test.code == "" && len(codes) > 0 || test.code != "" && !slices.Equal(codes, []string{test.code}) {
+				t.Fatalf("report codes %v, want %q", codes, test.code)
+			}
+		})
+	}
+}
+
 func TestFallbackUsesTheDefaultOrderWithinAProvider(t *testing.T) {
 	loadTestCatalog(t)
 	var attempts []string

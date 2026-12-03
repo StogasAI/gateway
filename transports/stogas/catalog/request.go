@@ -14,6 +14,7 @@ import (
 	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
@@ -317,6 +318,8 @@ type ResolvedRequest struct {
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
+	// reportRefusals are the report rules of the candidate's policies that would have removed it.
+	reportRefusals []billing.ReportRefusal
 }
 
 // CredentialManaged is the kind of Stogas's own credentials, and CredentialStored the kind of a
@@ -660,6 +663,15 @@ func (r *ResolvedRequest) NextPair(failure error) (*ResolvedRequest, error) {
 // the request's owner calls NextPair, so the answer holds until it does.
 func (r *ResolvedRequest) HasNextPair() bool {
 	return r != nil && r.plan != nil && r.plan.slots > 0 && len(r.plan.choices) > 0
+}
+
+// ReportRefusals returns the report rules that would have refused the request. It reads the plan,
+// so it answers only until ReleasePlan.
+func (r *ResolvedRequest) ReportRefusals() []billing.ReportRefusal {
+	if r == nil || r.plan == nil {
+		return nil
+	}
+	return r.plan.reports
 }
 
 // ReleasePlan drops the decoded input and routing state kept for later pairs.

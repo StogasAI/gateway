@@ -12,10 +12,13 @@ import (
 
 // Rules are unordered, named settings. Names identify conditional counters;
 // neither a rule's name nor its position gives its settings precedence.
+// A report rule changes no request: the request's log names it when its
+// settings would have refused the request.
 type Rule struct {
 	Name      string
 	When      *CELExpression
 	Default   bool
+	Report    bool
 	Value     *Source
 	Encrypted *SourceDocument
 	HasLimits bool
@@ -194,10 +197,10 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		rule := Rule{Name: name}
 		if value, ok := fields["mode"]; ok {
 			var mode string
-			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" {
-				return nil, configError("rule mode must be required or default")
+			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "report" {
+				return nil, configError("rule mode must be required, default or report")
 			}
-			rule.Default = mode == "default"
+			rule.Default, rule.Report = mode == "default", mode == "report"
 		}
 		if value, ok := fields["when"]; ok {
 			var condition string
@@ -220,6 +223,13 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		rule.HasLimits = fields["limits"] != nil
 		if rule.Default && rule.HasLimits {
 			return nil, configError("shared limits must be required")
+		}
+		// A report rule names what would have refused a request. Only access and the routing filter
+		// and lists refuse one by themselves: a limit refuses only with the counters that a hold keeps
+		// for required limits, the body that an input check reads differs from pair to pair, and the
+		// other settings change how a request runs instead of whether it runs.
+		if rule.Report && document.source.ownSections()&^reportSettings != 0 {
+			return nil, configError("rule %q with mode report can set only access, routing.filter, routing.authors, routing.models, routing.deployments, routing.routes and routing.providers", name)
 		}
 		var err error
 		rule.Value, err = document.source.compile(plugins, compiler)
@@ -275,8 +285,14 @@ func (c *Config) Activate(values Values) (*Config, error) {
 	active := append([]ScopedSource{}, c.sources...)
 	var matches []RuleMatch
 	var opaque []EncryptedPlugins
+	var reports []ReportRule
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
+			// Its condition waits for the caller, which evaluates it with a budget of its own.
+			if rule.Report {
+				reports = append(reports, ReportRule{Scope: entry.Scope, ID: entry.ID, Name: rule.Name, When: rule.When, Config: rule.Value.Config})
+				continue
+			}
 			if rule.When == nil {
 				if err := celBudget(values).charge(entry.Value.work, 1); err != nil {
 					return nil, err
@@ -316,10 +332,25 @@ func (c *Config) Activate(values Values) (*Config, error) {
 			}
 		}
 	}
-	out.ActiveRules, out.ActiveEncryptedPlugins = matches, opaque
+	out.ActiveRules, out.ActiveEncryptedPlugins, out.ReportRules = matches, opaque, reports
 	out.sources, out.activated = active, true
 	return out, nil
 }
+
+// ReportRule is a report rule of an activated candidate's policies: the policy that holds it, by
+// scope and ID, its name, its condition and its settings, which never join the request's.
+type ReportRule struct {
+	Scope  Scope
+	ID     string
+	Name   string
+	When   *CELExpression
+	Config *Config
+}
+
+// reportSettings are what a report rule can set: the settings that refuse a request by
+// themselves.
+const reportSettings = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports |
+	permissionFilter | routingListUnits
 
 // pluginPermissions are every plugin section, the permission to encrypt one
 // among them.

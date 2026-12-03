@@ -145,6 +145,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		MemberID: input.Claims.ResponsibleID, GrantID: input.Claims.GrantID,
 		Metadata: map[string]string{}, Transport: input.Transport,
 		EncryptionKeyIDs: encryptionKeyIDs(input.EncryptionKeyIDs),
+		ReportRefusals:   []ReportRefusal{},
 		GatewayError:     &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.Limit},
 		ProviderAttempts: []ProviderAttempt{},
 		Usage: RequestUsage{Meters: EventMeters{}, UpstreamCostUSD: ZeroChargeUSD, BilledCostUSD: ZeroChargeUSD,

@@ -14,6 +14,7 @@ import (
 	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
@@ -118,6 +119,8 @@ type requestPlan struct {
 	slots    int
 	firstErr error
 	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
+	// reports are the report rules that would have refused the request.
+	reports []billing.ReportRefusal
 }
 
 // capacityError marks a failed memory reservation, which every pair would repeat.
@@ -193,6 +196,9 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	// for later credentials that share its policy.
 	var skipped []PlannedPair
 	pending := make(map[*ResolvedRequest]*resolvedPolicyValues)
+	// Report rules spend a budget of their own, so they never change what the request's policies
+	// decide.
+	var reportBudget *policy.CELBudget
 	skips := func(selection routingSelection, index int, config *policy.Config) bool {
 		if input.CheckRoots == nil || config == nil || !config.Routing.SkipsMissingKeys() {
 			return false
@@ -415,6 +421,13 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			}
 			candidate := withCredential
 			candidate.CredentialIndex, candidate.policy = index, value.Config
+			// A simulation shows how a request routes, which report rules never change.
+			if value.Config != nil && len(value.Config.ReportRules) > 0 && trace == nil {
+				if reportBudget == nil {
+					reportBudget = policy.NewCELBudget()
+				}
+				candidate.reportRefusals = reportRefusals(value.Config.ReportRules, values, reportBudget, selection, input)
+			}
 			groups[group] = &candidate
 			if skips(selection, index, value.Config) {
 				pending[&candidate] = values
@@ -483,7 +496,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		return nil, err
 	}
 	// The fallback counts cannot differ between candidates, so any one carries them.
-	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks}
+	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportedRefusals(candidates.filtered)}
 	run := 1 + policy.DefaultCredentialFallbacks
 	if config := candidates.filtered[0].policy; config != nil {
 		plan.slots, run = 1+config.Routing.Fallbacks, 1+config.Routing.CredentialFallbacks
