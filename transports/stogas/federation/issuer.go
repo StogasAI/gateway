@@ -28,8 +28,9 @@ const (
 	AudienceAzure = "api://AzureADTokenExchange"
 
 	// A token is exchanged at once, so it lives only long enough for a slow sign-in.
-	tokenLife      = 5 * time.Minute
-	minimumKeyBits = 2048
+	tokenLife = 5 * time.Minute
+	// NIST retires 2048-bit RSA after 2030 and Germany's BSI requires 3000 bits.
+	minimumKeyBits = 3072
 )
 
 // ErrUnavailable means that this gateway holds no signing key.
@@ -45,7 +46,7 @@ type Issuer struct {
 	origin string
 }
 
-// NewIssuer reads the signing key, an RSA key of at least 2048 bits in PKCS #8
+// NewIssuer reads the signing key, an RSA key of at least 3072 bits in PKCS #8
 // DER and standard base64. origin is the dashboard's origin, where Control
 // serves each organization's discovery document.
 func NewIssuer(privateKey, origin string) (*Issuer, error) {
@@ -59,7 +60,7 @@ func NewIssuer(privateKey, origin string) (*Issuer, error) {
 	}
 	key, ok := parsed.(*rsa.PrivateKey)
 	if !ok || key.N.BitLen() < minimumKeyBits {
-		return nil, errors.New("the federation signing key must be an RSA key of at least 2048 bits")
+		return nil, errors.New("the federation signing key must be an RSA key of at least 3072 bits")
 	}
 	if origin == "" {
 		return nil, errors.New("the federation issuer needs an origin")

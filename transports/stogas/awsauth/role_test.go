@@ -22,7 +22,7 @@ const organization = "01990000-0000-7000-8000-000000000001"
 
 func testIssuer(t *testing.T) (*federation.Issuer, *rsa.PublicKey) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		t.Fatal(err)
 	}

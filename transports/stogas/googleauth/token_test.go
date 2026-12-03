@@ -125,7 +125,7 @@ func TestParsePrivateKeyAcceptsOnlyLargeRSAKeys(t *testing.T) {
 
 func testIssuer(t *testing.T) (*federation.Issuer, *rsa.PublicKey) {
 	t.Helper()
-	key, encoded := testKey(t, 2048)
+	key, encoded := testKey(t, 3072)
 	issuer, err := federation.NewIssuer(encoded, "https://app.stogas.ai")
 	if err != nil {
 		t.Fatal(err)

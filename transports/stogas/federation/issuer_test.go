@@ -16,7 +16,7 @@ const organization = "01990000-0000-7000-8000-000000000001"
 
 func testIssuer(t *testing.T) (*Issuer, *rsa.PublicKey) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,13 +79,13 @@ func TestTokenRefusesAnythingButAnOrganizationID(t *testing.T) {
 }
 
 func TestNewIssuerRefusesWeakOrForeignKeys(t *testing.T) {
-	weak, err := rsa.GenerateKey(rand.Reader, 1024)
+	weak, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
 	der, _ := x509.MarshalPKCS8PrivateKey(weak)
 	for name, key := range map[string]string{
-		"1024 bits":  base64.StdEncoding.EncodeToString(der),
+		"2048 bits":  base64.StdEncoding.EncodeToString(der),
 		"not base64": "-----BEGIN PRIVATE KEY-----",
 		"not a key":  base64.StdEncoding.EncodeToString([]byte("secret")),
 	} {
