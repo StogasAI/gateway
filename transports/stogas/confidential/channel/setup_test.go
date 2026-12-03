@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 )
@@ -70,9 +71,19 @@ func setupVector(t *testing.T) (setupFixture, []byte) {
 	return vector, hello
 }
 
+func testBatchSigner(t testing.TB) *verifier.NodeKeys {
+	t.Helper()
+	keys, err := verifier.GenerateNodeKeys(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(keys.Close)
+	return keys
+}
+
 func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 	t.Helper()
-	batcher, err := attest.NewBatcher(reporter, func() (func(), bool) { return func() {}, true })
+	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
 	}

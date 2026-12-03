@@ -146,7 +146,7 @@ func serveClientFixture(path string) error {
 	}
 	defer server.proofs.Close()
 	server.sessionNodeID = nodeID
-	batcher, err := attest.NewBatcher(new(sessionTestAttester), server.memory.confidentialReservation(quoteRetainedBytes))
+	batcher, err := attest.NewBatcher(new(sessionTestAttester), keys, server.memory.confidentialReservation(quoteRetainedBytes))
 	if err != nil {
 		return err
 	}

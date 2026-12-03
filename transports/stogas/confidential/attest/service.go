@@ -26,13 +26,15 @@ var (
 // A reservation is required even for canceled or unauthenticated setup work.
 type QuoteReservation func() (release func(), ok bool)
 
-// ChannelQuote owns a reservation until Close. Report bytes are private to this
-// result; callers cannot alter another connection's evidence through shared slices.
+// ChannelQuote owns a reservation until Close. Report and signature bytes are private to
+// this result; callers cannot alter another connection's evidence through shared slices.
 type ChannelQuote struct {
-	Report  []byte
-	Proof   []byte
-	once    sync.Once
-	release func()
+	Report []byte
+	// BootSignature is the boot key's signature over the report data.
+	BootSignature []byte
+	Proof         []byte
+	once          sync.Once
+	release       func()
 }
 
 func (q *ChannelQuote) Close() {
@@ -67,6 +69,7 @@ type quoteOutcome struct {
 // admitted through the supplied memory reservation, not an unbounded channel.
 type Batcher struct {
 	attester Attester
+	signer   BatchSigner
 	reserve  QuoteReservation
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -90,12 +93,18 @@ type QuoteDiagnostics struct {
 	ReportNanos    uint64 `json:"reportNanos"`
 }
 
-func NewBatcher(attester Attester, reserve QuoteReservation) (*Batcher, error) {
-	if attester == nil || reserve == nil {
-		return nil, errors.New("attestation requires a backend and memory admission")
+// BatchSigner signs a batch's report data with the boot key. AMD signs reports with ECDSA
+// alone, so clients also require this signature from the key in the logged boot.
+type BatchSigner interface {
+	SignQuoteBatch(reportData [64]byte) ([]byte, error)
+}
+
+func NewBatcher(attester Attester, signer BatchSigner, reserve QuoteReservation) (*Batcher, error) {
+	if attester == nil || signer == nil || reserve == nil {
+		return nil, errors.New("attestation requires a backend, a boot key and memory admission")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &Batcher{attester: attester, reserve: reserve, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	b := &Batcher{attester: attester, signer: signer, reserve: reserve, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go b.run()
 	return b, nil
 }
@@ -272,6 +281,10 @@ func (b *Batcher) generate(jobs []*quoteJob) {
 			report, err = batchReport(envelope, reportData)
 		}
 	}
+	var signature []byte
+	if err == nil {
+		signature, err = b.signer.SignQuoteBatch(reportData)
+	}
 	for i, job := range active {
 		if job.ctx.Err() != nil || b.ctx.Err() != nil {
 			b.deliver(job, nil, context.Canceled)
@@ -282,7 +295,7 @@ func (b *Batcher) generate(jobs []*quoteJob) {
 			continue
 		}
 		job.owners.Add(1)
-		b.deliver(job, &ChannelQuote{Report: append([]byte(nil), report...), Proof: proofs[i], release: job.releaseOwner}, nil)
+		b.deliver(job, &ChannelQuote{Report: append([]byte(nil), report...), BootSignature: append([]byte(nil), signature...), Proof: proofs[i], release: job.releaseOwner}, nil)
 	}
 }
 

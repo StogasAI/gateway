@@ -207,7 +207,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 	if err != nil {
 		return nil, err
 	}
-	batcher, err := attest.NewBatcher(reporter, resources.Quote)
+	batcher, err := attest.NewBatcher(reporter, keys, resources.Quote)
 	if err != nil {
 		return nil, err
 	}

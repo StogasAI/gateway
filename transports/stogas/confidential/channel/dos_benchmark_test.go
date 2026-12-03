@@ -84,7 +84,7 @@ type dosSetup struct {
 func newDoSSetup(t testing.TB) *dosSetup {
 	t.Helper()
 	reporter := &setupReporter{}
-	batcher, err := attest.NewBatcher(reporter, func() (func(), bool) { return func() {}, true })
+	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
 	}

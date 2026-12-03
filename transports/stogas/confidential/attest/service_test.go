@@ -1,6 +1,7 @@
 package attest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -82,11 +83,77 @@ func testLeaf(i int) Leaf {
 
 func newTestBatcher(t *testing.T, backend Attester, reservations *testReservations) *Batcher {
 	t.Helper()
-	b, err := NewBatcher(backend, reservations.acquire)
+	b, err := NewBatcher(backend, testKeys(t), reservations.acquire)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func testKeys(t testing.TB) *verifier.NodeKeys {
+	t.Helper()
+	keys, err := verifier.GenerateNodeKeys(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(keys.Close)
+	return keys
+}
+
+// A forged AMD signature alone must not make a session: the key in the logged boot signs
+// every batch's report data, and the independent reference verifier accepts only that key.
+func TestBatchCarriesTheBootKeySignature(t *testing.T) {
+	keys := testKeys(t)
+	data, err := keys.ReportData(byte(Production), [32]byte{1}, [32]byte{2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootReport, err := batchReport(testReport(data), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := keys.BootDocument(byte(Production), [32]byte{1}, [32]byte{2}, bootReport, [32]byte{3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var boot struct {
+		ReportData struct {
+			SigningPublicKey string `json:"signing_public_key"`
+		} `json:"report_data"`
+	}
+	if err := json.Unmarshal(document, &boot); err != nil {
+		t.Fatal(err)
+	}
+	public, err := base64.RawURLEncoding.DecodeString(boot.ReportData.SigningPublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewBatcher(quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), keys, (&testReservations{limit: 1}).acquire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close(context.Background())
+	quote, err := b.Quote(context.Background(), testLeaf(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer quote.Close()
+	reportData := [64]byte(quote.Report[0x50:0x90])
+	if err := ref.VerifyBatchSignature(public, reportData, quote.BootSignature); err != nil {
+		t.Fatal(err)
+	}
+	reportData[0] ^= 1
+	if ref.VerifyBatchSignature(public, reportData, quote.BootSignature) == nil {
+		t.Fatal("the signature covers other report data")
+	}
+	evidence, err := quote.Evidence(testBoot(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ref.ParseSessionEvidence(evidence)
+	if err != nil || !bytes.Equal(parsed.BootSignature, quote.BootSignature) {
+		t.Fatal("session evidence lost the boot signature", err)
+	}
 }
 
 // The independent reference decoder checks that each waiter received its own leaf's proof.
@@ -321,10 +388,13 @@ func TestBatcherRejectsInvalidWorkBeforeAdmission(t *testing.T) {
 	if err := b.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewBatcher(nil, resources.acquire); err == nil {
+	if _, err := NewBatcher(nil, testKeys(t), resources.acquire); err == nil {
 		t.Fatal("accepted absent backend")
 	}
-	if _, err := NewBatcher(quoteFunc(nil), nil); err == nil {
+	if _, err := NewBatcher(quoteFunc(nil), nil, resources.acquire); err == nil {
+		t.Fatal("accepted absent boot key")
+	}
+	if _, err := NewBatcher(quoteFunc(nil), testKeys(t), nil); err == nil {
 		t.Fatal("accepted absent admission")
 	}
 }
@@ -332,7 +402,7 @@ func TestBatcherRejectsInvalidWorkBeforeAdmission(t *testing.T) {
 func TestBatchWorkspaceStaysChargedWhenAnEarlyResultCloses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		resources := &testReservations{limit: 2}
-		b := &Batcher{ctx: context.Background(), attester: quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), stats: QuoteDiagnostics{Active: 2}}
+		b := &Batcher{ctx: context.Background(), attester: quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), signer: testKeys(t), stats: QuoteDiagnostics{Active: 2}}
 		jobs := make([]*quoteJob, 2)
 		for i := range jobs {
 			release, ok := resources.acquire()

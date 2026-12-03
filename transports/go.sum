@@ -18,10 +18,10 @@ github.com/AzureAD/microsoft-authentication-extensions-for-go/cache v0.1.1 h1:WJ
 github.com/AzureAD/microsoft-authentication-extensions-for-go/cache v0.1.1/go.mod h1:tCcJZ0uHAmvjsVYzEFivsRTN00oz5BEsRgQHu5JZ9WE=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 h1:0O6j18nQDoIff6/mtosT5LNU2WehEwp+LqfX6699oqY=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1/go.mod h1:xdYAf5bjkOpsd3auA8riiJW4vneBubt9caavL7626jQ=
-github.com/StogasAI/stogas/go v0.0.0-20261202004208-0087c577f549 h1://y4FYsDEN0UYqhr2ZjVWCD/1z3fd3yLAFKtfcLgzp0=
-github.com/StogasAI/stogas/go v0.0.0-20261202004208-0087c577f549/go.mod h1:6ZEMQJCjL0NY9bcYghoevAOF9MdFlzvu8mZL5WRTwhc=
-github.com/StogasAI/stogas/go/reference v0.0.0-20261202004208-0087c577f549 h1:1MpYxmteizRqYfp0U0d9/TQGD7NLwxwRtpUbQO2NEoU=
-github.com/StogasAI/stogas/go/reference v0.0.0-20261202004208-0087c577f549/go.mod h1:1jCeiQS4+JxbnWCOPm4o0FcJXafhlPSAvjshSSMSJOE=
+github.com/StogasAI/stogas/go v0.0.0-20261203202712-f1d2d520dcc8 h1:ut88OxEgawDFWosq1tgB1LGWRhL/1dmZWw+XuPTKc3g=
+github.com/StogasAI/stogas/go v0.0.0-20261203202712-f1d2d520dcc8/go.mod h1:6ZEMQJCjL0NY9bcYghoevAOF9MdFlzvu8mZL5WRTwhc=
+github.com/StogasAI/stogas/go/reference v0.0.0-20261203202712-f1d2d520dcc8 h1:OiaSJ3+301w+/u04cqVq77LKJDI1ecpKP4w8wvN7bYI=
+github.com/StogasAI/stogas/go/reference v0.0.0-20261203202712-f1d2d520dcc8/go.mod h1:1jCeiQS4+JxbnWCOPm4o0FcJXafhlPSAvjshSSMSJOE=
 github.com/andybalholm/brotli v1.2.8 h1:H9F6r7RNwzSRsx/lytpIYkbjNFMt2yNBwsJ2+0gpx78=
 github.com/andybalholm/brotli v1.2.8/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
 github.com/antlr4-go/antlr/v4 v4.13.1 h1:SqQKkuVZ+zWkMMNkjy5FZe5mr5WURWnlpmOuzYWrPrQ=

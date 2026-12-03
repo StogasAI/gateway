@@ -18,12 +18,12 @@ func (boot BootEvidence) CheckSize() error {
 	if err != nil {
 		return err
 	}
-	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), proofs[0], boot.Document, boot.Inclusion, false)
+	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), make([]byte, verifier.SignatureBytes), proofs[0], boot.Document, boot.Inclusion, false)
 	return err
 }
 
-// Evidence encodes this quote's report, proof and boot for one channel. Certificate
+// Evidence encodes this quote's report, boot signature, proof and boot for one channel. Certificate
 // selects the native TLS extension value; encrypted setup carries the bare payload.
 func (q *ChannelQuote) Evidence(boot BootEvidence, certificate bool) ([]byte, error) {
-	return verifier.SessionEvidence(q.Report, q.Proof, boot.Document, boot.Inclusion, certificate)
+	return verifier.SessionEvidence(q.Report, q.BootSignature, q.Proof, boot.Document, boot.Inclusion, certificate)
 }

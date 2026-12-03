@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"io"
 	"net/http"
@@ -29,6 +30,16 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 )
+
+func testBatchSigner(t testing.TB) *verifier.NodeKeys {
+	t.Helper()
+	keys, err := verifier.GenerateNodeKeys(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(keys.Close)
+	return keys
+}
 
 type sessionTestAttester struct {
 	calls atomic.Int64
@@ -73,7 +84,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	if err := memory.protectRequestMemory(128 * 1024 * 1024); err != nil {
 		t.Fatal(err)
 	}
-	batcher, err := attest.NewBatcher(f.reporter, memory.confidentialReservation(quoteRetainedBytes))
+	batcher, err := attest.NewBatcher(f.reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -858,7 +869,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 	synctest.Test(t, func(t *testing.T) {
 		memory := &requestMemoryAdmission{budget: minimumRequestWeightBytes + 2*encryptedSessionRetainedBytes + quoteRetainedBytes}
 		reporter := new(sessionTestAttester)
-		batcher, err := attest.NewBatcher(reporter, memory.confidentialReservation(quoteRetainedBytes))
+		batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -953,7 +964,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 		blocked := make(chan struct{})
 		reporter := &sessionTestAttester{block: blocked}
 		var quoteBytes atomic.Int64
-		batcher, err := attest.NewBatcher(reporter, func() (func(), bool) { quoteBytes.Add(1); return func() { quoteBytes.Add(-1) }, true })
+		batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { quoteBytes.Add(1); return func() { quoteBytes.Add(-1) }, true })
 		if err != nil {
 			t.Fatal(err)
 		}
