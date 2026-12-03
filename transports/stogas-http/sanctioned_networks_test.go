@@ -19,7 +19,7 @@ func TestSanctionedNetworksMergeRangesAndFindBoundaries(t *testing.T) {
 		"255.255.255.255,255.255.255.255,CU",
 		"::,::,IR",
 	))
-	n, err := startNetworkLists(t.Context(), lists, nil)
+	n, err := startNetworkLists(t.Context(), lists, lists, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestSanctionedNetworksMergeRangesAndFindBoundaries(t *testing.T) {
 func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 	lists := testLists(t)
 	lists.store("sanctioned", "dbip-city-lite-2026-11 CU", gzipLines(t, "198.51.100.0,198.51.100.15,CU"))
-	n, err := startNetworkLists(t.Context(), lists, nil)
+	n, err := startNetworkLists(t.Context(), lists, lists, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

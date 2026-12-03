@@ -312,3 +312,29 @@ func TestCatalogFailureNamesItsReadinessReason(t *testing.T) {
 		t.Fatalf("pending catalog reported as %q", reason)
 	}
 }
+
+// A local gateway downloads a network list from its tests' origin, under the
+// list's own path, and fails without an origin instead of reaching a deployed one.
+func TestNetworkListDownloadsUseTheirPathAndLocalOrigin(t *testing.T) {
+	payload := []byte("gzip text")
+	sum := sha256.Sum256(payload)
+	digest := hex.EncodeToString(sum[:])
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/network-lists/blobs/sha256/"+digest+".gz" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(payload)
+	}))
+	defer origin.Close()
+	got, err := NewArtifacts("local", origin.URL).NetworkList(t.Context(), digest, int64(len(payload)), 100)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("download: %q %v", got, err)
+	}
+	if _, err := NewArtifacts("local", "").NetworkList(t.Context(), digest, int64(len(payload)), 100); err == nil {
+		t.Fatal("downloaded without an origin")
+	}
+	if origins := NewArtifacts("staging", origin.URL).origins; len(origins) != 2 || origins[0] != "https://evidence-staging.stogas.ai" {
+		t.Fatalf("staging origins %v", origins)
+	}
+}

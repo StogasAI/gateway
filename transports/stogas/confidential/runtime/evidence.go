@@ -14,7 +14,6 @@ import (
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/clock"
-	"github.com/maximhq/bifrost/transports/stogas/http2health"
 )
 
 const (
@@ -84,6 +83,7 @@ type currentEvidence struct {
 	summary         evidenceSummary
 	client          *http.Client
 	origins         []evidenceOrigin
+	artifacts       *Artifacts
 	installed       [sha256.Size]byte
 	refusedCatalogs []catalog.Identity
 	now             func() time.Time
@@ -92,27 +92,23 @@ type currentEvidence struct {
 }
 
 func newCurrentEvidence(environment string) (*currentEvidence, error) {
-	var origins []evidenceOrigin
-	switch environment {
-	case "production", "prod":
-		environment = "prod"
-		origins = []evidenceOrigin{{url: "https://evidence.stogas.ai"}, {url: "https://evidence2.stogas.ai"}}
-	case "staging":
-		origins = []evidenceOrigin{{url: "https://evidence-staging.stogas.ai"}, {url: "https://evidence2-staging.stogas.ai"}}
-	default:
+	urls := evidenceOrigins(environment)
+	if urls == nil {
 		return nil, errors.New("confidential evidence requires a deployment environment")
+	}
+	if environment == "production" {
+		environment = "prod"
 	}
 	core, err := verifier.NewEvidence(verifier.EvidenceOptions{Environment: environment})
 	if err != nil {
 		return nil, err
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxResponseHeaderBytes = 16 * 1024
-	transport.HTTP2 = http2health.Config()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return errors.New("evidence redirects are not permitted")
-	}}
-	return &currentEvidence{verifier: core, client: client, origins: origins, now: time.Now, synchronized: clock.Tolerant(clock.Synchronized, time.Now)}, nil
+	origins := make([]evidenceOrigin, len(urls))
+	for i, url := range urls {
+		origins[i].url = url
+	}
+	artifacts := NewArtifacts(environment, "")
+	return &currentEvidence{verifier: core, client: artifacts.client, origins: origins, artifacts: artifacts, now: time.Now, synchronized: clock.Tolerant(clock.Synchronized, time.Now)}, nil
 }
 
 func (e *currentEvidence) close() {
@@ -120,7 +116,7 @@ func (e *currentEvidence) close() {
 		_ = e.snapshot.Close()
 	}
 	_ = e.verifier.Close()
-	e.client.CloseIdleConnections()
+	e.artifacts.close()
 }
 
 // refresh reads the origins in order and stops at the first one whose copy the

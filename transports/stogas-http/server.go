@@ -135,7 +135,7 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		// The boot's key signs every request log row in minute batches.
 		runtime.Billing().SetLogSigner(secure.Proofs)
 	}
-	lists, err := startNetworkLists(ctx, runtime.Billing(), logger)
+	lists, err := startNetworkLists(ctx, runtime.Billing(), confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin), logger)
 	if err != nil {
 		runtime.Close()
 		if secure != nil {

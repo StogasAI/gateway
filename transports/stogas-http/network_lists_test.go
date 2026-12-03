@@ -4,8 +4,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"maps"
 	"net/netip"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -29,25 +31,46 @@ func gzipLines(t *testing.T, lines ...string) []byte {
 	return out.Bytes()
 }
 
+// storedLists stands for the database, which names each list's version, and
+// the evidence origins, which deliver its bytes by digest.
 type storedLists struct {
 	mu      sync.Mutex
 	sources map[string]string
 	data    map[string][]byte
 	err     error
-	reads   int
+	// undelivered makes every origin fail.
+	undelivered bool
+	downloads   int
 }
 
-func (s *storedLists) NetworkListSources(context.Context) (map[string]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return maps.Clone(s.sources), s.err
+func digestOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
-func (s *storedLists) NetworkList(_ context.Context, kind string) (string, []byte, error) {
+func (s *storedLists) NetworkLists(context.Context) (map[string]billing.NetworkListVersion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reads++
-	return s.sources[kind], s.data[kind], nil
+	versions := map[string]billing.NetworkListVersion{}
+	for kind, source := range s.sources {
+		versions[kind] = billing.NetworkListVersion{Source: source, SHA256: digestOf(s.data[kind]), SizeBytes: int64(len(s.data[kind]))}
+	}
+	return versions, s.err
+}
+
+func (s *storedLists) NetworkList(_ context.Context, digest string, size, limit int64) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.downloads++
+	if s.undelivered {
+		return nil, errors.New("no origin delivered the list")
+	}
+	for _, data := range s.data {
+		if digestOf(data) == digest && int64(len(data)) == size && size <= limit {
+			return data, nil
+		}
+	}
+	return nil, errors.New("artifact delivery failed with HTTP 404")
 }
 
 func (s *storedLists) store(kind, source string, data []byte) {
@@ -81,7 +104,8 @@ func testLists(t *testing.T) *storedLists {
 }
 
 func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
-	n, err := startNetworkLists(t.Context(), testLists(t), nil)
+	lists := testLists(t)
+	n, err := startNetworkLists(t.Context(), lists, lists, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +184,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		}
 		lists := testLists(t)
 		lists.store("tor", "sha256-bad", gzipLines(t, "exit"))
-		n, err := startNetworkLists(t.Context(), lists, nil)
+		n, err := startNetworkLists(t.Context(), lists, lists, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +196,13 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		if !n.diagnostics().CheckedAt.IsZero() {
 			t.Fatal("a failed check counted as a success")
 		}
-		reads := lists.reads
+		// Its bytes cannot change, so the version that does not parse is not
+		// downloaded again.
+		downloads := lists.downloads
+		checkAgain()
+		if lists.downloads != downloads || n.client(address).Missing != policy.TorExitList {
+			t.Fatalf("downloads %d after %d", lists.downloads, downloads)
+		}
 
 		lists.store("tor", "sha256-2", gzipLines(t, "198.51.100.7"))
 		lists.store("countries", "dbip-country-lite-2026-12", gzipLines(t, "198.51.100.0,198.51.100.255,CA"))
@@ -180,9 +210,9 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		if got := n.client(address); got.Missing != 0 || !got.TorExit || got.Country != "CA" {
 			t.Fatalf("changed lists did not load: %+v", got)
 		}
-		// Only the changed lists were read again.
-		if lists.reads-reads != 2 || n.diagnostics().CheckedAt.IsZero() {
-			t.Fatalf("reads %d after %d, status %+v", lists.reads, reads, n.diagnostics())
+		// Only the changed lists were downloaded again.
+		if lists.downloads-downloads != 2 || n.diagnostics().CheckedAt.IsZero() {
+			t.Fatalf("downloads %d after %d, status %+v", lists.downloads, downloads, n.diagnostics())
 		}
 
 		lists.store("countries", "dbip-country-lite-2027-01", gzipLines(t, "bad"))
@@ -198,15 +228,33 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 			t.Fatalf("status %+v", status)
 		}
 
+		// Origins that deliver nothing leave the loaded lists in place, and the
+		// list loads once they deliver it.
+		lists.store("countries", "dbip-country-lite-2027-02", gzipLines(t, "198.51.100.0,198.51.100.255,MX"))
+		lists.mu.Lock()
+		lists.undelivered = true
+		lists.mu.Unlock()
+		checkAgain()
+		if got := n.client(address); got.Country != "CA" {
+			t.Fatalf("an undelivered list replaced the loaded one: %+v", got)
+		}
+		lists.mu.Lock()
+		lists.undelivered = false
+		lists.mu.Unlock()
+		checkAgain()
+		if got := n.client(address); got.Country != "MX" {
+			t.Fatalf("the delivered list did not load: %+v", got)
+		}
+
 		// A failed database read stops only the start.
 		lists.mu.Lock()
 		lists.err = errors.New("database down")
 		lists.mu.Unlock()
 		checkAgain()
-		if got := n.client(address); got.Country != "CA" {
+		if got := n.client(address); got.Country != "MX" {
 			t.Fatalf("a failed check dropped the lists: %+v", got)
 		}
-		if _, err := startNetworkLists(t.Context(), lists, nil); err == nil {
+		if _, err := startNetworkLists(t.Context(), lists, lists, nil); err == nil {
 			t.Fatal("started without the database")
 		}
 	})
@@ -231,7 +279,7 @@ func TestNetworkListsCheckHourlyAndRetryAMissingListSooner(t *testing.T) {
 		lists.mu.Lock()
 		delete(lists.sources, "sanctioned")
 		lists.mu.Unlock()
-		n, err := startNetworkLists(t.Context(), lists, nil)
+		n, err := startNetworkLists(t.Context(), lists, lists, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -46,6 +46,9 @@ type Config struct {
 	DatabaseURL                 string
 	DiagnosticsClientSPKISHA256 string
 	DrainClientSPKISHA256       string
+	// EvidenceOrigin serves a local gateway the files that a deployed gateway downloads from its
+	// environment's evidence origins, such as the network lists.
+	EvidenceOrigin string
 	// FederationSigningKey signs the identity tokens of provider credentials that hold no secret.
 	// A gateway without one answers such a credential as unavailable.
 	FederationSigningKey    string
@@ -95,6 +98,7 @@ func LoadFromEnv() (Config, error) {
 		Confidential:                loadConfidentialConfigFromEnv(),
 		DatabaseSchema:              strings.TrimSpace(os.Getenv("DATABASE_SCHEMA")),
 		DatabaseURL:                 strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		EvidenceOrigin:              strings.TrimSuffix(strings.TrimSpace(os.Getenv("STOGAS_EVIDENCE_ORIGIN")), "/"),
 		FederationSigningKey:        strings.TrimSpace(os.Getenv("FEDERATION_SIGNING_KEY")),
 		NVIDIAAttestationServiceKey: strings.TrimSpace(os.Getenv("NVIDIA_ATTESTATION_SERVICE_KEY")),
 		Host:                        defaultHost,
@@ -182,8 +186,10 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 	if environment != "staging" && environment != "production" {
 		return nil
 	}
-	if strings.TrimSpace(os.Getenv("STOGAS_FLEET_API_URL")) != "" {
-		return fmt.Errorf("STOGAS_FLEET_API_URL is only supported for local testing")
+	for _, name := range []string{"STOGAS_EVIDENCE_ORIGIN", "STOGAS_FLEET_API_URL"} {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			return fmt.Errorf("%s is only supported for local testing", name)
+		}
 	}
 	for _, name := range []string{
 		"ANTHROPIC_API_KEY",

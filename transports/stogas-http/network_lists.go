@@ -21,24 +21,27 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // Control replaces the Tor exit list about every hour and the other lists
-// monthly or when it deploys, and a check reads one short row a list, so a
-// gateway checks once an hour. Its first check comes at a random point of the
-// first hour and each later wait varies by a tenth, so a fleet that starts
-// together reads a new list at different times instead of all at once.
+// monthly or when it deploys. A check reads one short row a list from the
+// database and downloads only the lists whose version changed, so a gateway
+// checks once an hour. Its first check comes at a random point of the first
+// hour and each later wait varies by a tenth, so a fleet that starts together
+// downloads a new list at different times instead of all at once.
 const networkListsCheckInterval = time.Hour
 
 // A check that leaves a list unloaded or out of date is tried again after a
 // minute, and after twice as long each further time, up to the check
 // interval. This loads the lists soon after Control stores them in a new or
-// reset database, without reading a list that fails to parse every minute.
+// reset database, without downloading a list every minute while an origin
+// fails.
 const networkListsRetryInterval = time.Minute
 
 // The largest list, DB-IP's AS numbers, is about 30 MiB of text. A list four
-// times larger is not one that Control stored.
+// times larger, as text or as gzip, is not one that Control stored.
 const maxNetworkListBytes = 128 << 20
 
 // networkListKinds are the lists that access policies read, by the kind that
@@ -57,10 +60,14 @@ func knownNetworkList(kind string) bool {
 	return known || kind == sanctionedListKind
 }
 
-// networkListSource reads the lists and the sources that name their versions.
-type networkListSource interface {
-	NetworkListSources(context.Context) (map[string]string, error)
-	NetworkList(context.Context, string) (string, []byte, error)
+// networkListVersions names the current version of each list.
+type networkListVersions interface {
+	NetworkLists(context.Context) (map[string]billing.NetworkListVersion, error)
+}
+
+// networkListFiles downloads a version of a list by its SHA-256.
+type networkListFiles interface {
+	NetworkList(ctx context.Context, digest string, size, limit int64) ([]byte, error)
 }
 
 // networkLists holds the lists that admission and access policies read. A
@@ -69,13 +76,19 @@ type networkListSource interface {
 type networkLists struct {
 	tables atomic.Pointer[networkTables]
 	status atomic.Pointer[networkListsStatus]
-	stop   context.CancelFunc
-	done   chan struct{}
+	// refused names the version of each list that downloaded intact and did
+	// not parse. Its bytes never change, so it is not downloaded again. Only
+	// the start and then the refresh goroutine use it, one after the other.
+	refused map[string]string
+	stop    context.CancelFunc
+	done    chan struct{}
 }
 
 // networkTables is one immutable set of loaded lists. A nil table is a list
 // that has not loaded.
 type networkTables struct {
+	// digests and sources name the loaded version of each list.
+	digests map[string]string
 	sources map[string]string
 	// countries gives each address the index of its code in countryCodes,
 	// where 0 is no country.
@@ -99,17 +112,18 @@ type networkListsStatus struct {
 
 // startNetworkLists loads the lists before the gateway accepts requests. Only
 // a failed database read stops the start: a list that Control has not stored,
-// or one that does not parse, fails only the requests that need it.
-func startNetworkLists(ctx context.Context, source networkListSource, logger schemas.Logger) (*networkLists, error) {
-	n := &networkLists{done: make(chan struct{})}
-	n.tables.Store(&networkTables{sources: map[string]string{}})
+// that no origin delivers or that does not parse fails only the requests that
+// need it.
+func startNetworkLists(ctx context.Context, versions networkListVersions, files networkListFiles, logger schemas.Logger) (*networkLists, error) {
+	n := &networkLists{refused: map[string]string{}, done: make(chan struct{})}
+	n.tables.Store(&networkTables{digests: map[string]string{}, sources: map[string]string{}})
 	n.status.Store(&networkListsStatus{Sources: map[string]string{}})
-	sources, err := source.NetworkListSources(ctx)
+	current, err := versions.NetworkLists(ctx)
 	if err != nil {
 		return nil, err
 	}
 	failures, wait := 0, rand.N(networkListsCheckInterval)
-	if err := n.install(ctx, source, sources); err != nil {
+	if err := n.install(ctx, files, current); err != nil {
 		failures, wait = 1, nextNetworkListsCheck(1)
 		if logger != nil {
 			logger.Warn("network lists: %s", err)
@@ -126,7 +140,7 @@ func startNetworkLists(ctx context.Context, source networkListSource, logger sch
 			case <-refresh.Done():
 				return
 			case <-timer.C:
-				if err := n.load(refresh, source); err == nil {
+				if err := n.load(refresh, versions, files); err == nil {
 					failures = 0
 				} else if refresh.Err() == nil {
 					failures++
@@ -151,43 +165,50 @@ func nextNetworkListsCheck(failures int) time.Duration {
 	return wait - wait/10 + rand.N(wait/5)
 }
 
-func (n *networkLists) load(ctx context.Context, source networkListSource) error {
-	sources, err := source.NetworkListSources(ctx)
+func (n *networkLists) load(ctx context.Context, versions networkListVersions, files networkListFiles) error {
+	current, err := versions.NetworkLists(ctx)
 	if err != nil {
 		return err
 	}
-	return n.install(ctx, source, sources)
+	return n.install(ctx, files, current)
 }
 
-// install reads each list whose source changed. A kind that Control no longer
-// stores keeps its loaded version, and one that Control has never stored
-// fails the check.
-func (n *networkLists) install(ctx context.Context, source networkListSource, sources map[string]string) error {
+// install downloads and reads each list whose version changed. A kind that
+// Control no longer stores keeps its loaded version, and one that Control has
+// never stored fails the check.
+func (n *networkLists) install(ctx context.Context, files networkListFiles, versions map[string]billing.NetworkListVersion) error {
 	current := n.tables.Load()
 	next := *current
-	next.sources = maps.Clone(current.sources)
+	next.digests, next.sources = maps.Clone(current.digests), maps.Clone(current.sources)
 	var failures []error
 	for _, kind := range slices.Sorted(maps.Keys(networkListKinds)) {
-		if _, stored := sources[kind]; !stored && !next.loaded(kind) {
+		if _, stored := versions[kind]; !stored && !next.loaded(kind) {
 			failures = append(failures, fmt.Errorf("%s: Control has not stored the list", kind))
 		}
 	}
-	if _, stored := sources[sanctionedListKind]; !stored && next.sanctioned == nil {
+	if _, stored := versions[sanctionedListKind]; !stored && next.sanctioned == nil {
 		failures = append(failures, fmt.Errorf("%s: Control has not stored the list", sanctionedListKind))
 	}
-	for _, kind := range slices.Sorted(maps.Keys(sources)) {
-		if !knownNetworkList(kind) || current.sources[kind] == sources[kind] {
+	for _, kind := range slices.Sorted(maps.Keys(versions)) {
+		version := versions[kind]
+		if !knownNetworkList(kind) || current.digests[kind] == version.SHA256 {
 			continue
 		}
-		loaded, data, err := source.NetworkList(ctx, kind)
-		if err == nil {
-			err = next.read(kind, data)
+		if n.refused[kind] == version.SHA256 {
+			failures = append(failures, fmt.Errorf("%s: version %s does not parse", kind, version.Source))
+			continue
 		}
+		data, err := files.NetworkList(ctx, version.SHA256, version.SizeBytes, maxNetworkListBytes)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
 			continue
 		}
-		next.sources[kind] = loaded
+		if err := next.read(kind, data); err != nil {
+			n.refused[kind] = version.SHA256
+			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
+			continue
+		}
+		next.digests[kind], next.sources[kind] = version.SHA256, version.Source
 	}
 	n.tables.Store(&next)
 	status := &networkListsStatus{Sources: next.sources, CheckedAt: n.status.Load().CheckedAt}

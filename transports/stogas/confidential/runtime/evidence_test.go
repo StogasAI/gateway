@@ -83,7 +83,8 @@ func fixtureEvidence(t *testing.T, fixture bootEvidenceFixture, origins ...strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &currentEvidence{verifier: core, client: &http.Client{}, now: func() time.Time { return time.UnixMilli(fixture.Now) }, synchronized: func() bool { return true }}
+	client := &http.Client{}
+	e := &currentEvidence{verifier: core, client: client, artifacts: &Artifacts{client: client, origins: origins}, now: func() time.Time { return time.UnixMilli(fixture.Now) }, synchronized: func() bool { return true }}
 	for _, origin := range origins {
 		e.origins = append(e.origins, evidenceOrigin{url: origin})
 	}

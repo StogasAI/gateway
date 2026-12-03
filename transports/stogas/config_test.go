@@ -114,13 +114,18 @@ func TestLoadFromEnvRejectsUnsupportedConfidentialKnobs(t *testing.T) {
 	}
 }
 
-func TestLoadFromEnvRejectsStagingFleetAPIOverride(t *testing.T) {
-	t.Setenv("STOGAS_ENVIRONMENT", "staging")
-	t.Setenv("STOGAS_FLEET_API_URL", "https://attacker.example/api/fleet")
+// A deployed gateway reaches only its environment's Control and evidence origins.
+func TestLoadFromEnvRejectsStagingHostOverrides(t *testing.T) {
+	for _, name := range []string{"STOGAS_EVIDENCE_ORIGIN", "STOGAS_FLEET_API_URL"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("STOGAS_ENVIRONMENT", "staging")
+			t.Setenv(name, "https://attacker.example")
 
-	_, err := LoadFromEnv()
-	if err == nil || !strings.Contains(err.Error(), "STOGAS_FLEET_API_URL is only supported for local testing") {
-		t.Fatalf("expected staging fleet API override rejection, got %v", err)
+			_, err := LoadFromEnv()
+			if err == nil || !strings.Contains(err.Error(), name+" is only supported for local testing") {
+				t.Fatalf("expected staging %s rejection, got %v", name, err)
+			}
+		})
 	}
 }
 

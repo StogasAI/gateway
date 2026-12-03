@@ -2,30 +2,16 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"io"
-	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"golang.org/x/sync/errgroup"
 )
 
-// artifactBytesPerSecond is the slowest delivery that a catalog download waits for beyond the
-// evidence timeouts, so a large catalog has time to arrive and a stalled origin still fails over.
-const artifactBytesPerSecond = 4 << 20
-
 // partDownloads is how many parts of a catalog download at once.
 const partDownloads = 8
-
-// transferTime is how long size bytes take at the slowest delivery a download waits for.
-func transferTime(size int64) time.Duration {
-	return time.Duration(size) * time.Second / artifactBytesPerSecond
-}
 
 // Catalog failure classes double as readiness reasons. They are fixed text because
 // the fleet monitor discards reasons it does not recognize.
@@ -165,54 +151,11 @@ func (e *currentEvidence) parts(parent context.Context, files []catalog.PartFile
 	return parts, nil
 }
 
+// artifact downloads a catalog file that evidence names as sha256:<digest>.
 func (e *currentEvidence) artifact(ctx context.Context, digest string, size, limit int64) ([]byte, error) {
-	if size < 1 || size > limit {
-		return nil, errors.New("invalid approved artifact size")
-	}
 	hexDigest, ok := strings.CutPrefix(digest, "sha256:")
-	decoded, err := hex.DecodeString(hexDigest)
-	if !ok || err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != hexDigest {
+	if !ok {
 		return nil, errors.New("invalid approved artifact digest")
 	}
-	var failures []error
-	for _, origin := range e.origins {
-		bytes, err := e.fetchArtifact(ctx, origin.url+"/catalog/blobs/sha256/"+hexDigest+".json", size)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		sum := sha256.Sum256(bytes)
-		if int64(len(bytes)) != size || hex.EncodeToString(sum[:]) != hexDigest {
-			failures = append(failures, errors.New("catalog artifact digest differs"))
-			continue
-		}
-		return bytes, nil
-	}
-	return nil, errors.Join(failures...)
-}
-
-func (e *currentEvidence) fetchArtifact(parent context.Context, url string, limit int64) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(parent, evidenceAttemptTimeout+transferTime(limit))
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("Accept", "application/json")
-	response, err := e.client.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, errors.New("catalog artifact delivery failed")
-	}
-	bytes, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(bytes)) > limit {
-		return nil, errors.New("catalog artifact exceeds decoded size limit")
-	}
-	return bytes, nil
+	return e.artifacts.CatalogFile(ctx, hexDigest, size, limit)
 }
