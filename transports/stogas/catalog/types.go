@@ -418,7 +418,10 @@ type compiledModel struct {
 	Reasoning            string              `json:"reasoning"`
 	ReasoningEfforts     []string            `json:"reasoningEfforts"`
 	ReasoningMaxTokens   *ReasoningMaxTokens `json:"reasoningMaxTokens"`
-	ReleaseDate          string              `json:"releaseDate"`
+	// RefusalsRemoved says that the model's publisher removed the refusals of the model that it
+	// comes from. Policies read it, because a team can require or forbid such a model.
+	RefusalsRemoved bool   `json:"refusalsRemoved"`
+	ReleaseDate     string `json:"releaseDate"`
 }
 
 type compiledProvider struct {

@@ -101,11 +101,12 @@ type groupSummary struct {
 
 // locationNode is what the gateway reads of a location: the places that directly contain it.
 // The countries that a region lists only explain what it covers, since the parents already say
-// what holds each place.
+// what holds each place, and a cloud region's ID already starts with its provider.
 type locationNode struct {
 	Countries shown `json:"countries"`
 	Kind      shown `json:"kind"`
 	Name      shown `json:"name"`
+	Provider  shown `json:"provider"`
 
 	ParentIDs []string `json:"parentIds"`
 }

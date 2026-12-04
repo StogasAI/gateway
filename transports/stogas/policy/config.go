@@ -1017,6 +1017,7 @@ var exactFieldTypes = map[string]string{
 	"deployment.promptCacheMinimumTokens":         "integer",
 	"deployment.reasoningDefault":                 "string",
 	"model.openWeights":                           "boolean",
+	"model.refusalsRemoved":                       "boolean",
 	"deployment.inputLimits.requestBytes":         "integer",
 	"deployment.inputLimits.images.bytes":         "integer",
 	"deployment.inputLimits.images.count":         "integer",

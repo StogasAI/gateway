@@ -107,6 +107,7 @@
 	"model.reasoningEfforts": "string_list",
 	"model.reasoningMaxTokens.maximum": "integer",
 	"model.reasoningMaxTokens.minimum": "integer",
+	"model.refusalsRemoved": "boolean",
 	"model.releaseDate": "string",
 	"provider.companyId": "string",
 	"provider.headquarteredCountry": "string",

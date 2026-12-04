@@ -546,6 +546,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		{path: "request.interface", fieldType: "string", value: "chat_completions"},
 		{path: "deployment.capabilities.streaming", fieldType: "boolean", value: "true"},
 		{path: "model.openWeights", fieldType: "boolean", value: "false"},
+		{path: "model.refusalsRemoved", fieldType: "boolean", value: "false"},
 		{path: "deployment.sampling.temperature", fieldType: "boolean", value: "true"},
 		{path: "deployment.sampling.topK", fieldType: "boolean", value: "false"},
 		{path: "deployment.reasoningDefault", fieldType: "string", value: "medium"},
