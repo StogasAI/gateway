@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -566,13 +567,54 @@ func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
 				}
 			}
 			for state := range 4 {
-				got := served.EffectiveDataHandling(served.AppliedOptions(held), callable, state&1 != 0, state&2 != 0)
+				stores, network := state&1 != 0, state&2 != 0
+				applied := served.AppliedOptions(held)
+				got := served.EffectiveDataHandling(applied, callable, stores, network)
 				if err := validateDeploymentDataHandling(served.ID, got); err != nil {
-					t.Fatalf("options %v, tools %v, stores %t, network %t: %v: %+v", held, callable, state&1 != 0, state&2 != 0, err, got)
+					t.Fatalf("options %v, tools %v, stores %t, network %t: %v: %+v", held, callable, stores, network, err, got)
+				}
+				// The tools join in any order to the same facts, and a request with one tool fewer
+				// never reads worse, so no combination of tools can hide what one of them does.
+				if len(callable) > 1 {
+					reversed := slices.Clone(callable)
+					slices.Reverse(reversed)
+					if other := served.EffectiveDataHandling(applied, reversed, stores, network); !reflect.DeepEqual(got, other) {
+						t.Fatalf("%s, options %v: tools %v give %+v, and in the other order %+v", served.ID, held, callable, got, other)
+					}
+				}
+				for index := range callable {
+					fewer := slices.Delete(slices.Clone(callable), index, index+1)
+					if without := served.EffectiveDataHandling(applied, fewer, stores, network); !neverBetter(served.Locations, got, without) {
+						t.Fatalf("%s, options %v, stores %t, network %t: %v reads better with %s: %+v, without it %+v",
+							served.ID, held, stores, network, callable, callable[index], got, without)
+					}
 				}
 				checked++
 			}
 		}
 	}
 	return checked
+}
+
+// neverBetter reports whether no fact of worse reads better than the same fact of other: each place
+// holds the other's, the retention is as long or unknown, training use is as likely, no guarantee
+// holds that the other lacks, every company of the other is listed and no certification is added.
+func neverBetter(places *location.Places, worse, other DataHandling) bool {
+	training := func(value *bool) int {
+		switch {
+		case isFalse(value):
+			return 0
+		case value == nil:
+			return 1
+		}
+		return 2
+	}
+	guarantee := func(worse, other bool) bool { return !worse || other }
+	return places.Join(worse.ProcessingLocation, other.ProcessingLocation) == worse.ProcessingLocation &&
+		places.Join(worse.StorageLocation, other.StorageLocation) == worse.StorageLocation &&
+		(worse.RetentionDays == nil || other.RetentionDays != nil && *worse.RetentionDays >= *other.RetentionDays) &&
+		training(worse.TrainingUse) >= training(other.TrainingUse) &&
+		guarantee(worse.ZeroDataRetention, other.ZeroDataRetention) && guarantee(worse.EndToEndEncrypted, other.EndToEndEncrypted) &&
+		guarantee(worse.TEE, other.TEE) && guarantee(worse.TEEVerified, other.TEEVerified) &&
+		allIn(other.SharedWith, worse.SharedWith) && allIn(worse.Certifications, other.Certifications)
 }

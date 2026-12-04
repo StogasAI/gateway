@@ -127,6 +127,10 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 			handling.StorageLocation = "unknown"
 		}
 	}
+	// The repairs run before the tools join as well as after: what the options leave unknown, such
+	// as how long a provider keeps the content that it trains on, must stay unknown when a tool
+	// states a value of its own.
+	d.repair(&handling)
 	for _, tool := range tools {
 		if offer, ok := d.HostedTools[tool]; ok {
 			d.join(&handling, offer.DataHandling)
@@ -135,12 +139,17 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 	if network {
 		d.join(&handling, unknownDestination)
 	}
-	// The joined facts keep what a deployment's own must (validateDeploymentDataHandling). A
-	// provider keeps the content that it trains on, and keeps it somewhere: training use ends a
-	// retention of no days that another option set, and a retention ends a storage of none, for
-	// the deployment's own place or an unknown one. A tool that keeps or trains on content ends zero
-	// data retention whether or not its record says so, and one that leaves the TEE ends what rests
-	// on it.
+	d.repair(&handling)
+	grant(&handling, applied)
+	return handling
+}
+
+// repair makes the facts keep what a deployment's own must (validateDeploymentDataHandling). A
+// provider keeps the content that it trains on, and keeps it somewhere: training use ends a
+// retention of no days that another option set, and a retention ends a storage of none, for the
+// deployment's own place or an unknown one. A tool that keeps or trains on content ends zero data
+// retention whether or not its record says so, and one that leaves the TEE ends what rests on it.
+func (d Deployment) repair(handling *DataHandling) {
 	if isTrue(handling.TrainingUse) && handling.RetentionDays != nil && *handling.RetentionDays == 0 {
 		handling.RetentionDays = nil
 	}
@@ -153,8 +162,6 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 		handling.RetentionDays != nil && *handling.RetentionDays == 0 && isFalse(handling.TrainingUse)
 	handling.TEEVerified = handling.TEEVerified && handling.TEE
 	handling.EndToEndEncrypted = handling.EndToEndEncrypted && handling.TEE
-	grant(&handling, applied)
-	return handling
 }
 
 // join makes handling hold for what a tool's processing does too.
@@ -175,8 +182,9 @@ func (d Deployment) join(handling *DataHandling, effect HostedToolDataHandling) 
 			handling.RetentionDays = &days
 		}
 	}
-	// Training use only worsens: false, then unknown, then true.
-	if effect.TrainingUse.Set && !isTrue(handling.TrainingUse) {
+	// Training use only worsens: false, then unknown, then true. A tool that states false changes
+	// nothing, so an unknown that an earlier tool or the deployment left stays unknown.
+	if effect.TrainingUse.Set && !isTrue(handling.TrainingUse) && !isFalse(effect.TrainingUse.Value) {
 		handling.TrainingUse = effect.TrainingUse.Value
 	}
 	handling.ZeroDataRetention = handling.ZeroDataRetention && !isFalse(effect.ZeroDataRetention)
