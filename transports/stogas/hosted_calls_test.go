@@ -111,7 +111,7 @@ func TestHostedCallInputChecks(t *testing.T) {
 		{"action not an object", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":"search"}`, "input[1].action must be an object"},
 		{"action without type", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"query":"q"}}`, "input[1].action.type is required"},
 		{"unknown source key", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"type":"search","sources":[{"type":"url","url":"https://a.example","snippet":"s"}]}}`, "input[1].action.sources[0].snippet is not supported"},
-		{"caller in code execution", `{"type":"web_search_call","id":"srvtoolu_01","status":"completed","tool_caller":{"type":"code_execution_20260120"}}`, "input[1].tool_caller.type must be direct"},
+		{"caller in code execution", `{"type":"web_search_call","id":"srvtoolu_01","status":"completed","tool_caller":{"type":"code_execution_20260120"}}`, "input[1].tool_caller must be direct, or code_execution_20260120 with the tool_id of its call"},
 		{"fetch document text", `{"type":"web_fetch_call","id":"srvtoolu_01","status":"completed","web_fetch_document":{"type":"document","text":"t"}}`, "input[1].web_fetch_document.text is not supported"},
 		{"fetch result on a search", `{"type":"web_search_call","id":"ws_a1","status":"completed","web_fetch_result_type":"web_fetch_result"}`, "input[1].web_fetch_result_type is not supported"},
 	} {

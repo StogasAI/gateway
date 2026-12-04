@@ -1861,12 +1861,12 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"anthropic web fetch negative content cap", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":-1}]}`, "max_content_tokens is outside the supported range"},
 		{"anthropic hosted tool wrong name", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"lookup"}]}`, "name must be web_search"},
 		{"anthropic advanced function flag", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup","defer_loading":true}]}`, "tools[0].defer_loading is not supported for model claude-sonnet-4-6"},
-		{"anthropic unsupported fetch flag", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["direct"]}]}`, "allowed_callers is not supported"},
+		{"anthropic unknown fetch caller", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20250825"]}]}`, "tools[0].allowed_callers can list direct and code_execution_20260120"},
 		{"anthropic overlapping domain filters", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","filters":{"allowed_domains":["example.com"],"blocked_domains":["EXAMPLE.COM"]}}]}`, "duplicates a domain"},
 		{"anthropic max tool calls conflicts with max uses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":3}]}`, "max_tool_calls conflicts with tools[].max_uses"},
 		{"anthropic web fetch max tool calls conflicts with max uses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_uses":3}]}`, "max_tool_calls conflicts with tools[].max_uses"},
 		{"anthropic multiple hosted tools", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","max_uses":2},{"type":"web_fetch_20250910","name":"web_fetch","max_uses":2}]}`, "one hosted tool per request"},
-		{"anthropic code execution", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch, and priced hosted web search tools are supported"},
+		{"anthropic code execution", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "Claude runs code execution only for a web_search or web_fetch tool that lets code call it"},
 		{"anthropic computer use", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"computer_20251124","name":"computer"}],"max_tool_calls":1}`, "computer tools are not supported"},
 		{"openai web fetch", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_fetch_20250910"}],"max_tool_calls":1}`, "No deployment for this request runs web_fetch."},
 		{"openai code execution version", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_execution_20250825"}],"max_tool_calls":1}`, "code_execution_20250825 is Claude's tool; use code_interpreter"},
@@ -4829,7 +4829,7 @@ func TestAnthropicResponsesWebFetchIsCappedAndTokenPriced(t *testing.T) {
 	}
 	tool := wireBody.Tools[0]
 	allowedDomains, _ := tool["allowed_domains"].([]any)
-	if tool["type"] != "web_fetch_20260309" ||
+	if tool["type"] != "web_fetch_20250910" ||
 		tool["name"] != "web_fetch" ||
 		tool["max_uses"] != float64(4) ||
 		tool["max_content_tokens"] != float64(1000) ||

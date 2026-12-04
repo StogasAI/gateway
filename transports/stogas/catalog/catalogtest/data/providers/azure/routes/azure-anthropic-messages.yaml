@@ -49,3 +49,9 @@ routes:
         zeroDataRetention: false
         sharedWith: [unknown]
     - tool: mcp
+    - tool: code_interpreter
+      dataHandling:
+        processingLocation: unknown
+        storageLocation: unknown
+        retentionDays: 30
+        zeroDataRetention: false

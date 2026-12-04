@@ -873,7 +873,11 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 		if toolType == schemas.ResponsesToolTypeWebSearchPreview {
 			return invalidRequest("web_search_preview tools are not supported for Anthropic-format deployments")
 		}
-		if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "name", "max_uses", "filters", "user_location", "cache_control", "external_web_access"); err != nil {
+		if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "name", "max_uses", "filters", "user_location", "cache_control",
+			"external_web_access", "allowed_callers", "response_inclusion"); err != nil {
+			return err
+		}
+		if err := validateClaudeWebToolVersion(tool, path, catalog.HostedToolWebSearch); err != nil {
 			return err
 		}
 		// Claude searches only the live web. Codex asks for cached pages by default, which keep
@@ -929,11 +933,60 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 	return nil
 }
 
+// validateClaudeWebToolVersion checks what a Claude web search or web fetch tool takes at its
+// version: who may call it, and the settings that later versions added. The model calls the tool
+// itself (direct), and from the versions of February 2026 the code that Claude writes may call it
+// too, which is their default. Anthropic documents that code execution as free only at those
+// versions, and no reply measures a container's hours, so the basic version takes no code caller.
+// Web fetch reads past its cache from March 2026 (use_cache), and both tools leave the results
+// that code read out of the reply from 18 March 2026 (response_inclusion).
+func validateClaudeWebToolVersion(tool map[string]json.RawMessage, path string, hosted catalog.HostedTool) error {
+	versions := catalog.ClaudeWebToolVersions[hosted]
+	date := catalog.ClaudeWebToolDate(rawString(tool["type"]))
+	if raw := tool["allowed_callers"]; rawJSONValueSet(raw) {
+		var callers []string
+		if err := sonic.Unmarshal(raw, &callers); err != nil || len(callers) == 0 {
+			return invalidRequest(path + ".allowed_callers must list callers")
+		}
+		for _, caller := range callers {
+			if caller != "direct" && caller != catalog.ClaudeCodeCaller {
+				return invalidRequest(path + ".allowed_callers can list direct and " + catalog.ClaudeCodeCaller)
+			}
+		}
+	}
+	// Anthropic runs code execution for the basic version too when the tool names a code caller,
+	// and charges for the container's time there, which the gateway does not price.
+	if catalog.WebToolLetsCodeCall(tool) && date < catalog.ClaudeWebToolDate(versions[1]) {
+		return invalidRequest(path + ".allowed_callers lets code call the tool, which needs " + versions[1] + " or later")
+	}
+	if raw := tool["use_cache"]; rawJSONValueSet(raw) {
+		if date < "20260309" {
+			return invalidRequest(path + ".use_cache needs web_fetch_20260309 or later")
+		}
+		if value := strings.TrimSpace(string(raw)); value != "true" && value != "false" {
+			return invalidRequest(path + ".use_cache must be a boolean")
+		}
+	}
+	if raw := tool["response_inclusion"]; rawJSONValueSet(raw) {
+		if date < "20260318" {
+			return invalidRequest(path + ".response_inclusion needs " + versions[len(versions)-1])
+		}
+		if value := rawString(raw); value != "full" && value != "excluded" {
+			return invalidRequest(path + ".response_inclusion must be full or excluded")
+		}
+	}
+	return nil
+}
+
 func validateResponsesWebFetchTool(state *State, tool map[string]json.RawMessage, path string) error {
 	if !responsesUsesAnthropicWire(state) {
 		return nil
 	}
-	if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "name", "max_uses", "max_content_tokens", "filters", "cache_control"); err != nil {
+	if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "name", "max_uses", "max_content_tokens", "filters", "cache_control",
+		"allowed_callers", "use_cache", "response_inclusion"); err != nil {
+		return err
+	}
+	if err := validateClaudeWebToolVersion(tool, path, catalog.HostedToolWebFetch); err != nil {
 		return err
 	}
 	if err := validateHostedToolName(tool["name"], path+".name", "web_fetch"); err != nil {
@@ -1794,7 +1847,11 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			}
 			turn.call()
 		case "code_interpreter_call":
-			if err := checkInputShape(item, path, codeInterpreterCallShape); err != nil {
+			shape := codeInterpreterCallShape
+			if rawJSONValueSet(item["code_execution_tool_name"]) {
+				shape = claudeCodeExecutionCallShape
+			}
+			if err := checkInputShape(item, path, shape); err != nil {
 				return err
 			}
 			turn.call()
@@ -2333,6 +2390,16 @@ func hostedShellCallInput(item map[string]json.RawMessage) bool {
 // dropCodeImageOutputs), which OpenAI ignores in input.
 var codeInterpreterCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "code": inputText,
 	"container_id": inputText, "outputs": inputObjects{"type": inputText, "logs": inputText, "url": inputText}}
+
+// claudeCodeExecutionCallShape is a call of Claude's code execution that a reply returned, which a
+// web search or web fetch let Claude's code call: the code, its container, and what the run
+// returned, which is its output, an output that Anthropic encrypted, or an error code.
+var claudeCodeExecutionCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
+	"code": inputText, "container_id": inputText, "outputs": inputObjects{"type": inputText, "logs": inputText},
+	"code_execution_tool_name": inputText, "code_execution_input": inputText, "code_execution_result_type": inputText,
+	"code_execution_stdout": inputText, "code_execution_stderr": inputText, "code_execution_return_code": inputInteger,
+	"code_execution_encrypted_stdout": inputText, "code_execution_error_code": inputText,
+	"code_execution_files": inputObjects{"file_id": inputText}, "code_execution_container_expires_at": inputText}
 
 // validateResponsesLocalToolCallInput checks a replayed shell_call or apply_patch_call. Each key
 // holds the type that OpenAI returns it with; OpenAI decides the rest, such as which statuses and

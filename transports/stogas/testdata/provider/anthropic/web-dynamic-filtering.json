@@ -1,0 +1,1537 @@
+{
+	"shows": "A web fetch tool that code execution may call (dynamic filtering) and one that only the model calls, in each tool version: the blocks, the container and the usage of each reply, the stream events, and what Anthropic takes back in the next request.",
+	"recorded": "2026-12-04",
+	"exchanges": [
+		{
+			"name": "filtered",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfizi6MmQiTivUbRexf5",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS0gUKEAgUGAI4AUIIdGhpbmtpbmcSDFmIg0CZnmPwU2EVeBoMdypTmLGCPoS5OkqKIjCvnqLU7BUBPKd+S/f/rE3loTEfzTG1srC7m6WhtjcXGJ8opvEVlOS3J7nYXcoQZWoq7wTCRccjgrPEFmVDm/fFMFffz2E7fFgYnP4KwwCuB5EzhDrlka4za3L+D+3SvpJmfsOVXFDalqZT0otrQYzJiQufOxi4o9zpa3ZL1267VcozorEQzWbtaRODYn63C2dwY/1QFc77gEGqV2O3hBbdwqHZW0mfJlHFVTiD7oBXekbj3T7U6smzmTvMXPll7zZsxlgRdZ/O7oLqYNHJWApaF0zDBWog5ZGIANNQZ4twK5O5rkWFnzPNuw4GYLaecQaVDf15Lw++WRQ3xyDazY0DzpuhAzk1RsF15Ohm7itKTjWvAqJYbqpLyr/ves00ASw6GS9yasrcdkjCz+IiiSOG28p7obnnIsaoLlufjTXbrolTEXXecuhPa3pabou9UuQi5KmhToG7T4ra7SgZtXbu8dyaOF/dKF6MDNpVoXV/Crb9xzXbHYGfyH2Bv2Ug3j6i8diMf0g0USOuFhvtoF+SHrHqYxf8UW1IdI/ELz/HmN2wktw4zJB9+ghqrKXuzm45hednZBOf4MKtryE38ADJcJZphkA+GR7D8C3fHLFus2X4dWcEgCSA2JGRY60nTpraUKcwdiX4y3LcLaBxEM+sc8awiPOzOFK8QodFmsS5s7hDOUPA2U+NACpuIQhaK3yp3Chmrw0lNTsY0+8AyFLyrJDp3rTyUVq3g/Gy6avOPheM3wtcN9Awl1SHWhAv3l9FfGBI535kfBczJewT/exbgMZgPwEyk2Kr4wwl64yinhzvw8LTeIbpvYxVcDaB5eaRb/LCQDW0PUvn1TtoZB/ExQ5q0XGRNd1sSe2p0I/jmNEpW22z10wvmj5lRML0eBoP9hgB"
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+							"name": "code_execution",
+							"input": {
+								"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"CONTENT_START:\", entry[\"content\"][:300])"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-04T00:15:56+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+							}
+						},
+						{
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						},
+						{
+							"type": "text",
+							"text": "The page title is **\"Example Domain.\"**"
+						}
+					],
+					"container": {
+						"id": "container_012MKBtgTSbSEgsrNQfaupTC",
+						"expires_at": "2026-12-04T01:17:41.021335Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10423,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 220,
+						"output_tokens_details": {
+							"thinking_tokens": 47
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "filtered streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011ChfizxvLK7UQiCtJ7hSJN",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 5053,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 2,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQSwgUKEAgUGAI4AUIIdGhpbmtpbmcSDMKz1IfKkRckv/uVeRoMAQN0y2HKPmJcthRnIjBWcx9R5mHRt2f1ibppLgQiL3Yq6JU7jCU/M5F7U5KB3qxIymkoHt5kX/h461IhnSYq3wT2TqYDZ8E1hqPrkFMN2rDAuu0RypDO0KrnY0RoMgpmOZp6N/YTBXpe00PurWNDGAV9JEhewvOVm51iEaPB0ZnWP4+KZHHwUKvqBs04OBNydEE4aoIPry9OlKCsyTYWx3bynfzd7KEJmkvUXOiFO2Urd/OnhdL+eh5SqwYZ9gLYW6N8NKe6RGBVn5iesMfxDibCzEvNdLyzkjxpNrSKUbA0xx7ZGfROKMIPuoyiiCHtq/0+6AD6tQCNOgkFV55E3xUQI0STLsWMi543Xsl9J8YFm2c21kv5y1bAu26bSqzgImAz+D+sdD/NkLSOJIgvQmuCFb/pfkHAHtnVvGTj2kzqksyHOT4N2kVHdHfbGj6RIFOX2k3Ij+e5kXdfObg7cZ/ShlQ4psgQp80vz5P0ReiLr2ebqzkqrlbKEe4EOHGFgp8Gr8E7GaN+nBBkqMFJF8QtLAPZhL1Nwkc8Ars3Vh/8q3lUnLHs5Vbt96q/zduvFLrCQOoAPm+2vwi/NdRUNkHlOAuMhlElxTJzDEuZxur4HM2hoBcBZexV2J6VcbA95aKplHrm7po8lDdL+i3p94Woy6T3lvNCZLZ7wcxw4z5zdcg2p/3N9eU+cdvXxgVlxxTtgy3I+3CPiWHph3imXIV0QN3Lz9evC3Zibi4qZEGO8YtG2c6HGMnwYCkOPvpTLYafDdg2Qu16wSskyTUEcHbae4f8VB6P/4Sp+wQrqn8Z4ojn8Zt+LFRDqNQPMGVelS60sRRwrTpydNToIT3W4AV57RrEMpcb9kzhKnvaxGjjmgIiu8TnVkYTLbyYUwCsGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_019aM7FCShYvGiYKvPWUTFNw",
+							"name": "code_execution",
+							"input": {}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"code\": \"import"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " json\\nresult = await web_f"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "etch({\\\"url\\\": \\\"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://example.com\\\"})\\nent"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ry = json.loads(result"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ")[0]\\nif"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " entry.get(\\\"error_code"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\\"):\\n    print(\\\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ERROR:\\\", entry[\\\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "error_code\\\"])\\nelse:"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\n    print(\\\"TITLE"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ":\\\", entry.get(\\\"title"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\\"))\\n    print(\\\"CON"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "TENT_"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "START:\\\", entry[\\\"content\\\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "][:300])"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01T1jPg3A2JdAfncvDe8MDsn",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_019aM7FCShYvGiYKvPWUTFNw"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01T1jPg3A2JdAfncvDe8MDsn",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-04T00:15:56+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_019aM7FCShYvGiYKvPWUTFNw"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "content_block_start",
+						"index": 4,
+						"content_block": {
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_019aM7FCShYvGiYKvPWUTFNw",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 4
+					},
+					{
+						"type": "content_block_start",
+						"index": 5,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "The title of https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "://example.com is \""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "Example Domain.\""
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 5
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": {
+								"id": "container_01B7RXE6Ld3Be2bSakSdoFNG",
+								"expires_at": "2026-12-04T01:17:44.256270Z"
+							}
+						},
+						"usage": {
+							"input_tokens": 10416,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 216,
+							"output_tokens_details": {
+								"thinking_tokens": 40
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 1
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "filtered sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS0gUKEAgUGAI4AUIIdGhpbmtpbmcSDFmIg0CZnmPwU2EVeBoMdypTmLGCPoS5OkqKIjCvnqLU7BUBPKd+S/f/rE3loTEfzTG1srC7m6WhtjcXGJ8opvEVlOS3J7nYXcoQZWoq7wTCRccjgrPEFmVDm/fFMFffz2E7fFgYnP4KwwCuB5EzhDrlka4za3L+D+3SvpJmfsOVXFDalqZT0otrQYzJiQufOxi4o9zpa3ZL1267VcozorEQzWbtaRODYn63C2dwY/1QFc77gEGqV2O3hBbdwqHZW0mfJlHFVTiD7oBXekbj3T7U6smzmTvMXPll7zZsxlgRdZ/O7oLqYNHJWApaF0zDBWog5ZGIANNQZ4twK5O5rkWFnzPNuw4GYLaecQaVDf15Lw++WRQ3xyDazY0DzpuhAzk1RsF15Ohm7itKTjWvAqJYbqpLyr/ves00ASw6GS9yasrcdkjCz+IiiSOG28p7obnnIsaoLlufjTXbrolTEXXecuhPa3pabou9UuQi5KmhToG7T4ra7SgZtXbu8dyaOF/dKF6MDNpVoXV/Crb9xzXbHYGfyH2Bv2Ug3j6i8diMf0g0USOuFhvtoF+SHrHqYxf8UW1IdI/ELz/HmN2wktw4zJB9+ghqrKXuzm45hednZBOf4MKtryE38ADJcJZphkA+GR7D8C3fHLFus2X4dWcEgCSA2JGRY60nTpraUKcwdiX4y3LcLaBxEM+sc8awiPOzOFK8QodFmsS5s7hDOUPA2U+NACpuIQhaK3yp3Chmrw0lNTsY0+8AyFLyrJDp3rTyUVq3g/Gy6avOPheM3wtcN9Awl1SHWhAv3l9FfGBI535kfBczJewT/exbgMZgPwEyk2Kr4wwl64yinhzvw8LTeIbpvYxVcDaB5eaRb/LCQDW0PUvn1TtoZB/ExQ5q0XGRNd1sSe2p0I/jmNEpW22z10wvmj5lRML0eBoP9hgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"CONTENT_START:\", entry[\"content\"][:300])"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-04T00:15:56+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [],
+										"abort_reason": null
+									}
+								},
+								{
+									"type": "text",
+									"text": "The page title is **\"Example Domain.\"**"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Name the domain of that page in one word."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1Cm2PLAEeZaZffepL",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrQYKEAgUGAI4AUIIdGhpbmtpbmcSDKebAN3OhXeMlG3xwxoM78Zpf276QMfgUqkkIjBw2bTORuybbzse2Ry6F6yzwpcjMdENNX0jw767AoS3a/2GdImp9mFBCI6NNH6SK9gqygXRABrCJ8KL3bZolIjeIatUxuU1nIpHs1TvJXK1wcU3cpzGAHEmJ+okJc+jXa2cZ7rOky9xrkfaHvZqqub3ynffNHGqdyhJ7RmFWr47fr4XVNCJDD0/G413tYpaMsPWYZK/0qWqsCo81IitsORdXDg/0Z23Yted+X5+Z60ysLg2nrcsXXIOVH+mAQx6fjswBQD9RAtCG8zv7CdnesWwr+9Ig/z2TeITnDB/SqejxQOKlLXuvtlhGheXO97piY8LkN7nyIV9YbhqlIB0aEyBf56xItDxM/JT4yjR26eOMb9RS4NPp4eQun2MeN0vmCmU/rsoWqL/TN+3YHx2BL5PsdAt2ecrB3a0480MLEUliP73fuHgKbOjUTMjtLb9omtyjqJxyIVuvEoj6cpbah02aZ1A4u7rjgj3p6hKEnw/JCv+nYSZI+n5elPL/WVz8k6VKO0PvsywyDIhftKTZ2U8/ogqJbbBeDyeWoIUVm+IAzVRwZC7ekfbp7twGLNlXhmqDKoft3p/Lr0RMmFecq9ETvucwE0oL9f+BB5pdxMhFEAKoTjMZPlt/LgnNhhoUqNHF+iW9a7YUEM1Db3gwhTk9kj6LJX5KF9aN8vx0iP1Vesbw/rDJHD+pp1Zc1NGaeggMMT6g6EQ5vg2Z7MOhf5OfJ/3mwsYfNDabbfYo8lOk4rGbfp26omQTbo1SqNS0LKfx2HG+lk2LHR+R0I4MlqqBXTjXmtWi7crPKoVbhWals9l01XrdqW9C5E56IQy5r1y/7Pii/PEUdHyASl7Z7so20Th4nPvpVTV0Fn/gNLsj1i/knG6kc9hKiHgMxUg380bixqqF0LgPlclIca3UVPaVX44H9xE1iBxjjIGNpMK6U6iG8kvWuJZQwp8ZYHY0YyY3IFDUruXdsi+h+bSy7EUxCPxrVqcLgzaYFObFXAfD0RxL3PzpYzUwKZPQuoYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "**example.com**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5401,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 56,
+						"output_tokens_details": {
+							"thinking_tokens": 49
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "filtered sent back with its container",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS0gUKEAgUGAI4AUIIdGhpbmtpbmcSDFmIg0CZnmPwU2EVeBoMdypTmLGCPoS5OkqKIjCvnqLU7BUBPKd+S/f/rE3loTEfzTG1srC7m6WhtjcXGJ8opvEVlOS3J7nYXcoQZWoq7wTCRccjgrPEFmVDm/fFMFffz2E7fFgYnP4KwwCuB5EzhDrlka4za3L+D+3SvpJmfsOVXFDalqZT0otrQYzJiQufOxi4o9zpa3ZL1267VcozorEQzWbtaRODYn63C2dwY/1QFc77gEGqV2O3hBbdwqHZW0mfJlHFVTiD7oBXekbj3T7U6smzmTvMXPll7zZsxlgRdZ/O7oLqYNHJWApaF0zDBWog5ZGIANNQZ4twK5O5rkWFnzPNuw4GYLaecQaVDf15Lw++WRQ3xyDazY0DzpuhAzk1RsF15Ohm7itKTjWvAqJYbqpLyr/ves00ASw6GS9yasrcdkjCz+IiiSOG28p7obnnIsaoLlufjTXbrolTEXXecuhPa3pabou9UuQi5KmhToG7T4ra7SgZtXbu8dyaOF/dKF6MDNpVoXV/Crb9xzXbHYGfyH2Bv2Ug3j6i8diMf0g0USOuFhvtoF+SHrHqYxf8UW1IdI/ELz/HmN2wktw4zJB9+ghqrKXuzm45hednZBOf4MKtryE38ADJcJZphkA+GR7D8C3fHLFus2X4dWcEgCSA2JGRY60nTpraUKcwdiX4y3LcLaBxEM+sc8awiPOzOFK8QodFmsS5s7hDOUPA2U+NACpuIQhaK3yp3Chmrw0lNTsY0+8AyFLyrJDp3rTyUVq3g/Gy6avOPheM3wtcN9Awl1SHWhAv3l9FfGBI535kfBczJewT/exbgMZgPwEyk2Kr4wwl64yinhzvw8LTeIbpvYxVcDaB5eaRb/LCQDW0PUvn1TtoZB/ExQ5q0XGRNd1sSe2p0I/jmNEpW22z10wvmj5lRML0eBoP9hgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"CONTENT_START:\", entry[\"content\"][:300])"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-04T00:15:56+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [],
+										"abort_reason": null
+									}
+								},
+								{
+									"type": "text",
+									"text": "The page title is **\"Example Domain.\"**"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Name the domain of that page in one word."
+						}
+					],
+					"container": "container_012MKBtgTSbSEgsrNQfaupTC"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1FXUZnXF7A3Rm1PaF",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSsAYKEAgUGAI4AUIIdGhpbmtpbmcSDC5tK5snS8zx/kWyWRoMidiKVnmXCww2wGreIjA10Z/n/9gkjaiB4WmgKvAIw2w8fiIs84WFkA0GkvG6zNkypgt7dRT1Tu79CxmmInYqzQVuVI97NDlHgu67PQKQIC3GMEkLEfCzQPqOefOnQr/P9LQY0NIRUXrIg7rdy0ksGQ6I2+PVYUcN5y54GIMaRnd2o1qhUU0ukmIdAq7Hvxle75KkrAdfWnHZomG9PXjuMdjW54Cj3FXVZkyAqy1T3ALeInVcbyjA4i7vC9kr//PKnSP/44xBtFdyldYP8HC2f+Ls89Ju86Th5/plFWvBSRzfWAA0p3RwrHbNGJ6/N01mfj0AL9Cl74lYYlOMwf9aDKwQjlDruBquLbZRntnsUvAKs9uzX7VkgOkRFx/YJ+jnlgepSK2/zJwYgpOTFdLzuhH7oSS4pbOfwpJqkYfIn+xFyDaATfSVGPr5d9iDGDicMu7O8SeHGgptWHkIB183jA9cpxPY6+O+EHFSSXiyWtscYtHvRv57hPyQC6mceyGmEwHmIngFOFeLVM/tsr0YXFAOqN3QNXiLK/Armya5pHB+ejhA3pqXjYJ09okMl+z82lHRgtw8oGs+K5lwPTCXSvMxTqeeln3ae9lgB1TxPSHrCKnj2Vh1DUCyHKJE+/SYcj+AZAVCbB4ywJELJma+pSoYOWa7mwZwDYd0Ch+cKY87yGcYQNkgz/zMewWNpLxoHd1vTJwcydZs/fhqmHojkUAKjKtMxolWSpEg0KdcJxG3T0fAaLZjJ4GgbksqJEmJQEJyM45lUd8VRdq5QSFyXUhTta05Y2KBWJ41QhPmKzMQYBFuiNdz/o/Y4pQVWX68GP30q631bffj39zhQvrMJpy449uo2ODeXlpV/tTg44xnnm8qvePfc/8uyeliMKTNpEd5QM/UrEKdFCD/B75jm8WDNuE7KxqawwGdIjY0VxdkaXJzdDUHI6pEHQYA9fLa2WEXpbQYH6wPjB84v9TNLgs6G/jQylH18iiTiH2iU/X8vPYnG/ZU9SFp9UVgMtyT3i0xdRnQMWsMBMKRwJQYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "**example.com**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5401,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 56,
+						"output_tokens_details": {
+							"thinking_tokens": 49
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "filtered sent back to a direct tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000,
+							"allowed_callers": [
+								"direct"
+							]
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS0gUKEAgUGAI4AUIIdGhpbmtpbmcSDFmIg0CZnmPwU2EVeBoMdypTmLGCPoS5OkqKIjCvnqLU7BUBPKd+S/f/rE3loTEfzTG1srC7m6WhtjcXGJ8opvEVlOS3J7nYXcoQZWoq7wTCRccjgrPEFmVDm/fFMFffz2E7fFgYnP4KwwCuB5EzhDrlka4za3L+D+3SvpJmfsOVXFDalqZT0otrQYzJiQufOxi4o9zpa3ZL1267VcozorEQzWbtaRODYn63C2dwY/1QFc77gEGqV2O3hBbdwqHZW0mfJlHFVTiD7oBXekbj3T7U6smzmTvMXPll7zZsxlgRdZ/O7oLqYNHJWApaF0zDBWog5ZGIANNQZ4twK5O5rkWFnzPNuw4GYLaecQaVDf15Lw++WRQ3xyDazY0DzpuhAzk1RsF15Ohm7itKTjWvAqJYbqpLyr/ves00ASw6GS9yasrcdkjCz+IiiSOG28p7obnnIsaoLlufjTXbrolTEXXecuhPa3pabou9UuQi5KmhToG7T4ra7SgZtXbu8dyaOF/dKF6MDNpVoXV/Crb9xzXbHYGfyH2Bv2Ug3j6i8diMf0g0USOuFhvtoF+SHrHqYxf8UW1IdI/ELz/HmN2wktw4zJB9+ghqrKXuzm45hednZBOf4MKtryE38ADJcJZphkA+GR7D8C3fHLFus2X4dWcEgCSA2JGRY60nTpraUKcwdiX4y3LcLaBxEM+sc8awiPOzOFK8QodFmsS5s7hDOUPA2U+NACpuIQhaK3yp3Chmrw0lNTsY0+8AyFLyrJDp3rTyUVq3g/Gy6avOPheM3wtcN9Awl1SHWhAv3l9FfGBI535kfBczJewT/exbgMZgPwEyk2Kr4wwl64yinhzvw8LTeIbpvYxVcDaB5eaRb/LCQDW0PUvn1TtoZB/ExQ5q0XGRNd1sSe2p0I/jmNEpW22z10wvmj5lRML0eBoP9hgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"CONTENT_START:\", entry[\"content\"][:300])"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-04T00:15:56+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [],
+										"abort_reason": null
+									}
+								},
+								{
+									"type": "text",
+									"text": "The page title is **\"Example Domain.\"**"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Name the domain of that page in one word."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1JAUZHxR94ghL9Dhj",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS+QYKEAgUGAI4AUIIdGhpbmtpbmcSDBDuN8cWH590ImwrsRoMV9U8Wb//1z1mqsm6IjDUEluZKkt1QJBBLz4xfPJJUWzTT1XYgp4zVyNM48mjsRIoxeg5eDKISGRFEJtEYF8qlgY0pIVS+YgAkfGgPFJ1X0NzXwtIXv9sn6E89T4hQ3PIbHL5QWaxScW729m6OSTYk825b4VbXjGYgVMlWI5zNm7577Dx8lgnuXKegm7N40IYlLSOb7kn2GCNtUugnU6nBXmIfurO0zrsX6RvZVCr9CklfXRYioyECdbCg1seXovP1e7crJUL7WvHc7wyb4SOmCOcej8lQys1g2xH6+NQkGl0P6nQ1HIAwnld9aviPM7aosgfMSdM8dz7K0Ot57Oh4sZQU3etxWtnUlblHxgxFEiBuvPlulYn657gWxzmH22ZrObWQNYWUXbcD4RtCOkVr87NKUb3s2NN7PTEcFs5XYNPNRMeYCoYdetU4rkFietNxugrbwB/qr6uAmeEV3lHsphc7x7H6KoSamIbq4cFzx+Dn0NQ6Ot1Q6f15Vq9+XV6Grqe7SwOuNpCmluWnphh+mQ2YRWWpoVQ3qhhQQMSMyUNm8DAXg4WLwdqO/lkDcJj4M1j9YjdmGz06sTU3eBxvP9TBPOtFmnidHxQPdh7+zSRN1AqhUMkTXxzjCV90yCqKjXNp9pDCe8Q6CsKXkQ777LQ+6LfuIK+MhoDR5gLS9jCJrDgEqotyMA1iheXt25SItn0mII68z67ey/XTmUu/3INW9612ddMQqvH4ML16cynOfUUiopwkC/SHUm1LlRwiemsqhywbgoibGJfqxaEkDBR0R0i0WOx2WI4GWZjcsjoc5Fz8GoEEWa2zpqhW4AfvSb6E5XhYjCFLr4HguCwsQKa+MDN8X8hiJ4VFhBRQDZP8QPSY1tdZQ+58yiPemuUd9aXYIi2iwDyETvTjNeOFqTXZgxbFQ6RuHfvpExF8SYktsXNcW8UCcMss78M0WXaBscwKnpVjG/82DtUWJ35eHIhtFzVr4T6bgrXpa1EBJXIJEri/NEeweSCKLYD0CP76TLCsEt/+GPZjUXyv0HTmBdB//KWHFleltUVK11DT7lIFlcKCNDpEB3kDLcjtjisneI3BIgqVA3BwM56VXymi37+TK2kKefGGcJgZEQD96DjXLCeLtQRGAE="
+						},
+						{
+							"type": "text",
+							"text": "**example.com**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1609,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 81,
+						"output_tokens_details": {
+							"thinking_tokens": 74
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "filtered sent back to the basic version",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS0gUKEAgUGAI4AUIIdGhpbmtpbmcSDFmIg0CZnmPwU2EVeBoMdypTmLGCPoS5OkqKIjCvnqLU7BUBPKd+S/f/rE3loTEfzTG1srC7m6WhtjcXGJ8opvEVlOS3J7nYXcoQZWoq7wTCRccjgrPEFmVDm/fFMFffz2E7fFgYnP4KwwCuB5EzhDrlka4za3L+D+3SvpJmfsOVXFDalqZT0otrQYzJiQufOxi4o9zpa3ZL1267VcozorEQzWbtaRODYn63C2dwY/1QFc77gEGqV2O3hBbdwqHZW0mfJlHFVTiD7oBXekbj3T7U6smzmTvMXPll7zZsxlgRdZ/O7oLqYNHJWApaF0zDBWog5ZGIANNQZ4twK5O5rkWFnzPNuw4GYLaecQaVDf15Lw++WRQ3xyDazY0DzpuhAzk1RsF15Ohm7itKTjWvAqJYbqpLyr/ves00ASw6GS9yasrcdkjCz+IiiSOG28p7obnnIsaoLlufjTXbrolTEXXecuhPa3pabou9UuQi5KmhToG7T4ra7SgZtXbu8dyaOF/dKF6MDNpVoXV/Crb9xzXbHYGfyH2Bv2Ug3j6i8diMf0g0USOuFhvtoF+SHrHqYxf8UW1IdI/ELz/HmN2wktw4zJB9+ghqrKXuzm45hednZBOf4MKtryE38ADJcJZphkA+GR7D8C3fHLFus2X4dWcEgCSA2JGRY60nTpraUKcwdiX4y3LcLaBxEM+sc8awiPOzOFK8QodFmsS5s7hDOUPA2U+NACpuIQhaK3yp3Chmrw0lNTsY0+8AyFLyrJDp3rTyUVq3g/Gy6avOPheM3wtcN9Awl1SHWhAv3l9FfGBI535kfBczJewT/exbgMZgPwEyk2Kr4wwl64yinhzvw8LTeIbpvYxVcDaB5eaRb/LCQDW0PUvn1TtoZB/ExQ5q0XGRNd1sSe2p0I/jmNEpW22z10wvmj5lRML0eBoP9hgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"CONTENT_START:\", entry[\"content\"][:300])"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_015dZ25PAhdfLJDxofdBLexE",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-04T00:15:56+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01LW8JU38FpJT7iTzAuyuJJ5",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "TITLE: Example Domain\nCONTENT_START: ---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [],
+										"abort_reason": null
+									}
+								},
+								{
+									"type": "text",
+									"text": "The page title is **\"Example Domain.\"**"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Name the domain of that page in one word."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1NCJgMg5k3z9EfeN7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS4gYKEAgUGAI4AUIIdGhpbmtpbmcSDI9Ue3fIZTCiEH/vyhoM7TUi1Y+3p3/2WCz8IjDUbEkGin+sFcMIE9KE+X0jrK4H1XMNe1soJADdWiA63H4GZc82sccyoYrMuQenPOUq/wWl70OeShohlmqQ9k3J9osdZMsk+bUy0S9f6pvZA98cDSBE287xLm6/FYwID2KLnrQkyFGeiW78vpfyHIak1QN4XkB0M7fgJY/8vIFEz41f2fT354FTRQn0uRWGGmVRojmMsZgLe6bR+xG1d+gn/TWyFlP5Z63XATCXiv44gy5AuHZWiPz2BpRDAETWntZ9NB+275PmSkxlX1MqSyg7he7MtalcifUJru0WbPOcJVLzNqZnxGJ4IiInZsVr5w8c/Jl5q4bmzaLA0HYpRnmYFdPldlURs7QAGQ8XWSDsAqDNGDVU2rmnehLKW5VAnzskyB5NsFLGKiROltDCIW/evn2DAyazjDmVADbCnlHWm06NpUKOYMlSU5QWTUCc1ZDhtPZ2L3La3ReJrzEop5trxJm1m/GQjH3hibDw3/dO26YTpjDRwBGuNwKG+L23jT3VJVqTWfmsMxVasX68s2Ke9+fYCnBjTeKgutIBUzLUh/GvhsgcrLXDHsr1gdLdGwZXMMI9yGk3V2VH2Qw2KRl+psFZIDHxdV/s7OqrGyg6cfP5haazqic45Byp/0KYD1a6ANa30EGEdmajJQlLTYUMU34fb4V03L8AUgLk4w8WRo04WzUDxgbP0KF6mXlu09X9/mGdXsWW05n67Up1y+vTZ/ZkP6WnI2CGNPHoeWytCHtcusQ5bFjVnT6NvH6j1I6wpKYwkJlImO4pjH1aPOmmfn4ZXIqq57jFVN7TNBVJO32a0ln5cQGTD28kffsm51QbAncPrcdwUIHNNRrpg1stMoPcpF+0OmKi1qMHPIvYAl4KEfcVSADLDNEYNUdMWtua2Mor9ov7I0+18Mm1UXTAExu5GpDu57bce/GocIs40PYCQf/M5CEKVluLM4WX7si+DpCQOeq0I+9TF1BS7rnMtkl7gPnfEqNMpwSQAifiVuQjPyQapzr8FVlUwoVezT7i3I2n3RUgGAOWmLG7lVkcKwm2CLXvHVHqMjGYuOqWAsDfRw3Hddm9rf51dDGtD1KNrhgB"
+						},
+						{
+							"type": "text",
+							"text": "**example.com**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1427,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 70,
+						"output_tokens_details": {
+							"thinking_tokens": 63
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "direct",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000,
+							"allowed_callers": [
+								"direct"
+							]
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1RcgsDrYb2mBZCXp1",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01QZR56Y7f8AzRrrum739Vkx",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01QZR56Y7f8AzRrrum739Vkx",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-04T00:15:56+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSwQgKEAgUGAI4AUIIdGhpbmtpbmcSDAJVUgbqHacMbdJC8xoMQJK08Znnl0lZ+icBIjBKurDX1QNypUDfEsRu7Gj2tUX6zE1Dtj1YxaKl8ZyENtEbt9K76ZxramklU05StLAq3gfuxeOo/ixJKdR21ue2MvusAgkZObqOxpqMELXkxhdrKOQ6oTtz8akc/du+MV1zpNvJTbN46TV54UC+luWvnII6XvFFV466b9btp4Xhr7uRoohlVkaMsluZL//wJ3iVU0IHJ/cwJkcnmhRJD+Hsca67ifCMEK4xvGpBMy7/DJv4vSvWSIGFIYiFCHu5AC53Ibedl1FeOHHetc4RB/+/0G56GKcTPd1k4aQbBlfaxVqjb706rDDWXd7E7n8NeIxKn4QRIaG9mt5nYFYHuttYp9hVtHngWuXb5DI8BJ0SLlMRyKjw8csEYinPUr4ck5J9Ee0IcouQovxDwaQR52GrQLq0s+5oslGtbFE6rJNvPOKsVnxQDDg5WPeFMAhE95eV4VphSKfPw7gngs1dAdHreSHhV869fnaojfp+C8EO09MsnxVqx/cu4x5dZfd2ShOGp2Q9cEus+GCxiXcq+2tHrhGtyyxbLEAvSPs1GIACtAU714Gu8BwelkZUJwy5MR46kJZaDmzp4K9XYqJB78uEwWtGYOvkC2VcLQuLP9OvTGcEHkaBx4eTHBq7dFnKVhXh1VGkxDkOH3HMLDScqzwffjBNC2pfe/ShKi82ox0AYlh90G3bRmDFopV8bjV4X9+VrBZafvjy6tXTAA4WC5w0oFczcKMSn6TeRLkpikzvCmP+oO8dAQo8qfXed867WdSBd2bUQ3aJOcQY5++oOH5+1gj6HYZnD2M/WFXP0pKp/N/ewn2Lcq8OQnGho17nMBhflNQcrzmMaUNSUTN9rb8u99kaSlyoQ920PtUL2SoYke1SBc+VA/Mvo5Foc8QOpJrqb4P617y8TPeOBFjubxWgd2Ipw0m0CWYN0T5RvrXz0KImECcY8hJeOgSGPlOCKhYn1e36Edun9c7cGx5L7CyeGKdAuaubwUspRH0kIsRCnDPuAt/0aKU7El3LpHRm/G1TIa9sXj6wJCGkf0K8VYEo9+HG54H5Ri3rXpIF42lIjTrs3BjjUt+65CUMRZLqXDchFBkI14cviEBKcCcCPCAl3+eeoQHDcpkIeaVzizMwltMB4Tlqk1QTkTpXMwvzGiYZ3Ylc3MEVuyv3oVor/6zN8Sii/dzXU+6J4DTtRgLLJWwWSm9oj0M/gDxw9dmyVHFfw6hKXm2zAoOIiuVfV1X8heNkuzNVmnLpNl+uhMP4yCOOKTbcFKa37hIm2E3QYU1ssUuwhRw1NiMdZ4Nk+CT5a5Xlw7eA869KbHD6xvBOMVdlneTnLLvnSG7S6PO/1ppdNbBer2EFGfdEu5Nhrn4Cqpn45QZQCE8/Nr7OOsS79tQYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "The title of the page is **\"Example Domain.\"**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2739,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 219,
+						"output_tokens_details": {
+							"thinking_tokens": 149
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "direct without the cache",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260309",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000,
+							"allowed_callers": [
+								"direct"
+							],
+							"use_cache": false
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1YZQFELqn3t4UbTAM",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_011pH7NVJ6cdYt49rL5jbt2q",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_011pH7NVJ6cdYt49rL5jbt2q",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-04T00:17:49+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSvggKEAgUGAI4AUIIdGhpbmtpbmcSDE4g5SX/6S+EANFzLhoMbtYrOOR52pfxhAa3IjCXTGDHA+0urgHwFs4qSFc2gEFhZ+5owJQ5cbxJGIFlwBhVaBOA7HLzvCkmW42FvSsq2weg6dCr31shJRuIvLQ0m3VMJtphBDvSS7SO9T3Q1RZKBOOoX+V8WW+LKevnrFJHFA3mXfpNOyNuHgpegYT2CLWhahix9+7H28ZX8cvjNCutd4NNmkNFvOTxAgwXCBM5kUDDMGLBdZGKnfTYImSlXo9Wax3lNdTz+t9JQr/yIFTBogDilSu375Ji8XnKXiyRtrOIvb3oMlUyVtleg5tMWsPSsw6q7GkcMSQq8N5lQA0XfqWsqJkixvcROhQbIUT1f8wZBtOvAAxZar9b2by2mhsAcwT2zgFWw9K40bg49bomW0EZ8f0mk4PrWMcZ7L+MifsIvRR+8vL09MaO7iUmZll5nmaW88Uf08tCfMWNzGcIwCLHENbDLd2nYP87xzTIt3hxQik97kWfjRj+iX+iyMBkklL29eRwzoNxzKqHoQCYXSEZq6UP0cUGVbooDY9vssorqPyAMsHPa3b0pvmakVMwdPGWxZaYbVoXByvlioUvkmwY51oh2c++67KlVvLJBXof8SnwLAXO1iuQQIjy5Sa6yt0QsgRoGLNrJiE/vDynKHGaEynTg3oF1y0BNuk+kzplu26SajF5jpTP6TAhj4ZrZXDNdIiCjo9+RXr0aO6FEFW15ZXpGMHfmieIHI0BxdaVQSbZw3EokgwqNAbiK8I90k4sdu4trgRIIwPXPdPiBL6Hb/Sm9Q32YyD86pMa7m9rEw6vcphZvEPx0Q6gap06S2yGi/rVL1fke8OzoKfwuqF9TCtci9u4B4CfRqmSIgwvNFpUaD6QPRWxn5YoYp7FmhKTmAtDtv2waW15YcLILhARlD3n39mpHdYZ4TJcEnx8wiWLmxdisWHOZRFqhgDAXSC8Rhv8wDrgDNGv6t9E8yOAzuagkB7Q/ECZ38LS453DChmE0ATQTR+kyFHjDRIl0enDvVwyQ76PEJvqY67/Sq8qXEqu7cUVBdX9lQbayU+tQtgteYTGtNE41957Y7c37Kkj7oShfdHrrkSjbYmjbTdNu/00m8UlWw5Fd11PxNPwCxC19qSK330fRyF04Ie1JU8cJErVPVzfJbonSJjgeIqFBXod3dfdwC3qThCuvft/qb2mdVq2uxjgE+6NNFLI8bS7au5iOV0kEgOtAFvax0nArih0qTc9c3hJuq/Jq8z3Ji+bKAFGiTN2sCLPGHyU62huyx4ZCCdBWSEO0f3zEqRL3wMglwF0JtnfL0bTT5Zl9E16tXfFO0vtVMV4+A2GjJlVRvM2qOjEGWtJy+hhjfUiAQinotnlcOe00Z3W7IoidY4hOn190Qc2RCajFAni7wyrlpFn97tw25AYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "The page title is **\"Example Domain.\"**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2739,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 213,
+						"output_tokens_details": {
+							"thinking_tokens": 145
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "results left out",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000,
+							"response_inclusion": "excluded"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1fxtSXbTgvb4SR3Zm",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrQUKEAgUGAI4AUIIdGhpbmtpbmcSDLYLQzSZ24uJg4+zQRoMx7hLs1kMJXQQlr/zIjAnmA43s5UyPmNwJYRUhEMDROVfQLwNZ9dCdTgLEyM6T2nwUpm+U3zIWntrQr7/FowqygTQCAAI6iIW/rx28sOxOlouPONblmk77ZjHR3vx+0vLZ5wfuE7etI1xWO644uCcyeYtfZY4YlWIdDzdvMbiBR5xmS1eFrCtxE+LkMR7ErnYSmvM0aPWaJkMXZaGxJZxCQlQJr1LTWbi/gsIIKfK1S0Vt4LDXeZH+1YNJ4XAR18OZ+rtPFK7rqOUfUCogf1hrY0BJf23UgTgj+YNSojd7u0mjyvBTNM3dwKytv7JIn/9nuPc19264Zkgkh/3HU2sY0O72lY26LWfCKYWbu9899KsftkD1Q/tN+JJoYGZXc3NJnFPsOXn1MXGKbKFygvgYVcN2b6Mu+3BVOMdU9VV1j3Vv4ZdchD0VqrZSVO7pAZwo4+PnocL4TIArb/ugfspuzls1Au2j5nopBzCwAE7YSss/m9K8PYSSKonbSUKkJkqgZ4w5zvdSkx+gTeNGrs5nH1AtzGi0VHb+sXnZKlbNMB5G7IQBibhzluVkdMj6h08vvoiw3KbDw7cM58GC4W5yQwqzJOpQUWpWR7hnwB+h8/5l4Fjo8Xef9NcaJmDx0gh2mSNyHCxPbs3iaZowYk4wVg6vbLydQQ7LRzrbuM9aLRUMDkmxPTbuP9o/fw/wPzMb6Nu/CDM0BGc7rJMiQFNTHtyv86s5UeYj1sHVts4gd/9kLEm83keF+jCI77MImEyon9jQEM//yifm12tCITPNKfq5evbzr1TK/gg6j7TtF/IG2h0H6L7m7T+kyQ/EzLpPsI9sTiqEKETf6rGKDcNhf0rOFfbOEqOuPXGGAE="
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01RCUJNPkduoLEX8DwBD9yAq",
+							"name": "code_execution",
+							"input": {
+								"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"ERROR:\", entry[\"error_code\"])\nelse:\n    print(\"TITLE:\", entry.get(\"title\"))\n    print(\"URL:\", entry.get(\"url\"))"
+							}
+						},
+						{
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01RCUJNPkduoLEX8DwBD9yAq",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "TITLE: Example Domain\nURL: https://example.com\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						},
+						{
+							"type": "text",
+							"text": "The page title is **\"Example Domain.\"**"
+						}
+					],
+					"container": {
+						"id": "container_01N7ZSR5DpPzc7cvjjHfZ3wc",
+						"expires_at": "2026-12-04T01:17:53.911245Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10327,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 201,
+						"output_tokens_details": {
+							"thinking_tokens": 34
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "basic version with a code caller",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000,
+							"allowed_callers": [
+								"code_execution_20260120"
+							]
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfj1vFcr4pYJNES7NpqT",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSpgYKEAgUGAI4AUIIdGhpbmtpbmcSDLiEWojDk0uV09xwVhoMsQwkMwSsBJBcfld8IjBkQvg2vt/TNjaCpxj2mtWjakq6vtMfIDMtpB/nLdV9tCXsVERU91dbDUbu8Ltjv1YqwwWGFD5Xgw6CPXzgSGkxaNOryKfUvi9CcsPGEcykqKDBDmpnTACwQBLCyCYPysxA0w75YWzSMpn31Rl7NtRUxQjM6dkoWFbNAHvJEPAiWHT9KAoDarjk9wcZo5YGmku9riSPzt+rbA2SGMItU50z/EHAiJBYwYHu82Mklm4W+eY4kx3N3WGAt6/CRA+f+zzT3kjGYaSKg15JvtQlODvDLWR+eYj+TOkLxQ7oBpNvqd81Tt8JVmXwOkZOpVH7858HEOevbDe0i1GtmVRdyBVda+KMfcfz62rQ+VZ8XI3b1Xg9pXCxCvPCJuDVE9h+oNexJR+dTGJe1LcMz3bnZt9BXEbsJs63dC6EVwc5nO2X3IOKMXCvXb8t+IV/YpyBSQy3HcQa8HHwbLWCgX3UJy+xnrq3Z1iwt/yAp1UJyBhbcmTIVhuhHMoKTwrp1ddC1cS3FDWhcOrxPOqtBJHlGZ/2HiPE73ffugNSO3K+T9dDtB8YJH+g5dwiYPKSf8z4jXCpEhBeBYFRNSxtO9kdQ0bZEAJuN9nHzBkuGfXzeOO21vRxUxkV3vKkTIjmTVyK0BlSWIY0FKNmclF2cwdT4qrEg/bHqVFAqqqOOjwyHhLgb+NAIbrhHhV5EHd2f/MsmRErw+rn4OK8cpNjv/uAHalLAP68G0OEEHsl3I6STM1n2puAHoHM6hv6vQMptrTotnRlVrIfwie5NBASnBFnfxKshiBSAz0BjgYW/N4rUZc/UBibmME9T+mXRWz2ksKtH4PLgU0UTr0GsVmaNBgIYQPol6t66H1ps/LC1sk+9Vg7zQKaL4BwpyzQDdnWo6zSZl9zg+32YG4JvzYPiWUm+X77nS9f5/GNPXLrDOtPM4BAo0nMHw/bLOO2y/mI2UNHqP+kMSCuw34leGNTPxqB7WaNfYLJXo3I7ML+WKqVLZun4cRGT5BvKhgB"
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01LbxxwyM9PGmULPnQhSsqSw",
+							"name": "code_execution",
+							"input": {
+								"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nif isinstance(result, list):\n    print(result[0].get(\"title\"))\nelse:\n    print(result)"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01TZb7QPR6TDxDBFXXXxKeKX",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_01LbxxwyM9PGmULPnQhSsqSw"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01TZb7QPR6TDxDBFXXXxKeKX",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-04T00:17:49+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_01LbxxwyM9PGmULPnQhSsqSw"
+							}
+						},
+						{
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01LbxxwyM9PGmULPnQhSsqSw",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "{\"type\": \"web_fetch_result\", \"url\": \"https://example.com\", \"retrieved_at\": \"2026-12-04T00:17:49+00:00\", \"content\": {\"type\": \"document\", \"source\": {\"type\": \"text\", \"media_type\": \"text/plain\", \"data\": \"---\\nmeta-viewport: width=device-width,initial-scale=1\\ntitle: Example Domain\\n---\\n\\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\"}, \"title\": \"Example Domain\"}}\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						},
+						{
+							"type": "text",
+							"text": "The page title is **\"Example Domain.\"**"
+						}
+					],
+					"container": {
+						"id": "container_01ENY8TD4LeVHQpuYPhXy2uX",
+						"expires_at": "2026-12-04T01:17:57.251834Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 9532,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 195,
+						"output_tokens_details": {
+							"thinking_tokens": 76
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "model without programmatic calls",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1500,
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the tool and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-4-5-20251001' does not support programmatic tool calling. The following tools have `allowed_callers` that require it: web_fetch. Explicitly set `allowed_callers=[\"direct\"]` on these tools, or use a model that supports programmatic tool calling."
+					},
+					"request_id": "req_011Chfj2A2bUZhGL3FqHG4aH"
+				}
+			}
+		}
+	]
+}

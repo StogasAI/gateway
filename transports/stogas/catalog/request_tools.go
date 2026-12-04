@@ -125,6 +125,16 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				}
 				result.hosted.codeRuns = result.hosted.codeRuns || container && types[kind]
 				result.hosted.filled = result.hosted.filled || filled
+				// A Claude web tool that code may call runs Anthropic's code execution wherever the
+				// tool itself runs. Its container is Anthropic's own, which reaches no network and
+				// gets no files from the request, so only the tool's offer states what it keeps.
+				if WebToolLetsCodeCall(entry.Tool) {
+					result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolCodeInterpreter)
+					if types[kind] || first {
+						result.hosted.enabled = addHostedTool(result.hosted.enabled, HostedToolCodeInterpreter)
+						result.hosted.reached = addHostedTool(result.hosted.reached, HostedToolCodeInterpreter)
+					}
+				}
 			}
 			switch {
 			case kind == schemas.ResponsesToolTypeMCP:

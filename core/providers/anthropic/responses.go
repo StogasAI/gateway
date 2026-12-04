@@ -6556,11 +6556,28 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 		}
 	}
 
+	// A code execution call's result waits here while the calls that its code made are
+	// written: Anthropic returns each of them, with a caller that names the code execution
+	// call, between that call and its result.
+	var heldCodeResult *AnthropicContentBlock
+	heldCodeCallID := ""
+	flushHeldCodeResult := func() {
+		if heldCodeResult != nil {
+			pendingToolCalls = append(pendingToolCalls, *heldCodeResult)
+			heldCodeResult = nil
+		}
+	}
+
 	for i, msg := range bifrostMessages {
 		// Handle nil Type as regular message
 		msgType := schemas.ResponsesMessageTypeMessage
 		if msg.Type != nil {
 			msgType = *msg.Type
+		}
+
+		if heldCodeResult != nil && (msg.ResponsesToolMessage == nil || msg.ResponsesToolMessage.Caller == nil ||
+			msg.ResponsesToolMessage.Caller.ToolID == nil || *msg.ResponsesToolMessage.Caller.ToolID != heldCodeCallID) {
+			flushHeldCodeResult()
 		}
 
 		// Skip trailing assistant messages.
@@ -7002,6 +7019,10 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
 					pendingReasoningContentBlocks = nil
 				}
+				if len(codeExecBlocks) == 2 && codeExecBlocks[0].ID != nil {
+					heldCodeResult, heldCodeCallID = &codeExecBlocks[1], *codeExecBlocks[0].ID
+					codeExecBlocks = codeExecBlocks[:1]
+				}
 				pendingToolCalls = append(pendingToolCalls, codeExecBlocks...)
 				if codeExecBlocks[0].ID != nil {
 					if currentToolCallIDs == nil {
@@ -7093,6 +7114,8 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 			continue
 		}
 	}
+
+	flushHeldCodeResult()
 
 	// Flush any remaining pending tool results
 	flushPendingToolResults()
@@ -10620,6 +10643,7 @@ func convertAnthropicToolToBifrost(tool *AnthropicTool) *schemas.ResponsesTool {
 				if tool.AnthropicToolWebSearch.MaxUses != nil {
 					bifrostTool.ResponsesToolWebSearch.MaxUses = tool.AnthropicToolWebSearch.MaxUses
 				}
+				bifrostTool.ResponsesToolWebSearch.ResponseInclusion = tool.AnthropicToolWebSearch.ResponseInclusion
 				if tool.AnthropicToolWebSearch.UserLocation != nil {
 					bifrostTool.ResponsesToolWebSearch.UserLocation = &schemas.ResponsesToolWebSearchUserLocation{
 						Type:     tool.AnthropicToolWebSearch.UserLocation.Type,
@@ -11151,6 +11175,7 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 			if tool.ResponsesToolWebSearch.MaxUses != nil {
 				anthropicTool.AnthropicToolWebSearch.MaxUses = tool.ResponsesToolWebSearch.MaxUses
 			}
+			anthropicTool.AnthropicToolWebSearch.ResponseInclusion = tool.ResponsesToolWebSearch.ResponseInclusion
 			if tool.ResponsesToolWebSearch.Filters != nil {
 				anthropicTool.AnthropicToolWebSearch.AllowedDomains = tool.ResponsesToolWebSearch.Filters.AllowedDomains
 				anthropicTool.AnthropicToolWebSearch.BlockedDomains = tool.ResponsesToolWebSearch.Filters.BlockedDomains

@@ -325,10 +325,14 @@ func TestOpenAIContainerToolShapes(t *testing.T) {
 	} {
 		customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+tool+`]}`)
 	}
-	// Only OpenAI's own Responses API runs either tool.
-	for _, tool := range []string{`{"type":"code_interpreter","container":{"type":"auto"}}`, `{"type":"shell","environment":{"type":"container_auto"}}`} {
+	// Only OpenAI's own Responses API runs either tool. Claude runs code execution for a web tool
+	// alone, so the request names no code interpreter there.
+	for tool, want := range map[string]string{
+		`{"type":"code_interpreter","container":{"type":"auto"}}`:  "tools[0] needs one of OpenAI's models",
+		`{"type":"shell","environment":{"type":"container_auto"}}`: "No deployment for this request runs",
+	} {
 		err := customerRequestError(t, []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[`+tool+`]}`))
-		if err == nil || !strings.Contains(err.Error(), "No deployment for this request runs") {
+		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Claude with %s got %v", tool, err)
 		}
 	}

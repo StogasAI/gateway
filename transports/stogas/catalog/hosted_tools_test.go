@@ -381,11 +381,11 @@ func TestSnapshotValidationRejectsHostedToolsThatTheRouteCannotRun(t *testing.T)
 				tools(route)["file_search"] = map[string]any{"dataHandling": map[string]any{},
 					"pricing": map[string]any{"openai_responses_file_search_calls": map[string]any{"per_1k_calls": "2.5"}}}
 			}, "offers file search on Claude's wire, which has none"},
-		{"code interpreter on Claude's wire", "anthropic-claude-fable-5-1", "anthropic-messages",
+		{"a hosted shell on Claude's wire", "anthropic-claude-fable-5-1", "anthropic-messages",
 			func(route map[string]any) {
-				tools(route)["code_interpreter"] = map[string]any{"dataHandling": map[string]any{}}
+				tools(route)["shell"] = map[string]any{"dataHandling": map[string]any{}}
 			},
-			"offers code_interpreter on Claude's wire, which the gateway does not run"},
+			"offers a hosted shell on Claude's wire, which has none"},
 		{"a price on code interpreter", "openai-gpt-5.5-2026-04-23", "openai-responses",
 			func(route map[string]any) {
 				tools(route)["code_interpreter"] = map[string]any{"dataHandling": map[string]any{},

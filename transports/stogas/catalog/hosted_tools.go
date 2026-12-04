@@ -281,11 +281,9 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 			}
 			meters = []string{meterOpenAIResponsesFileSearchCalls}
 		case HostedToolCodeInterpreter, HostedToolShell:
-			// Claude's code execution has another wire, prices and limits, which nothing serves yet.
-			if wire == toolWireClaude {
-				return fmt.Errorf("%s offers %s on Claude's wire, which the gateway does not run", owner, tool)
-			}
-			if wire == toolWireGemini && tool == HostedToolShell {
+			// On Claude's wire code interpreter is Anthropic's code execution, which the gateway runs
+			// only where a web search or web fetch lets code call it (WebToolLetsCodeCall).
+			if wire != toolWireOpenAI && tool == HostedToolShell {
 				return fmt.Errorf("%s offers a hosted shell on %s, which has none", owner, wire)
 			}
 		case HostedToolImageGeneration:
@@ -469,6 +467,55 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 	return "", false
 }
 
+// ClaudeWebToolVersions lists the versions of Claude's web search and web fetch that the gateway
+// sends, oldest first. The first is the basic version, which the unversioned name gets. A request
+// never runs another version than the one it names, so a version outside the list is refused.
+// Reviewed 2026-12-04:
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#tool-versions and
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool
+var ClaudeWebToolVersions = map[HostedTool][]string{
+	HostedToolWebSearch: {"web_search_20250305", "web_search_20260209", "web_search_20260318"},
+	HostedToolWebFetch:  {"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318"},
+}
+
+// ClaudeCodeCaller is the caller that a Claude web tool names to let code execution call it.
+const ClaudeCodeCaller = "code_execution_20260120"
+
+// claudeCodeCallerDate is the first version date of Claude's web tools that lets code call the
+// tool unless the tool says otherwise.
+const claudeCodeCallerDate = "20260209"
+
+// ClaudeWebToolDate is the version date in the type of a Claude web search or web fetch tool, such
+// as 20260209, or "" for an unversioned name and any other type. OpenAI writes its dates with
+// underscores, so its types have none.
+func ClaudeWebToolDate(rawType string) string {
+	for _, prefix := range []string{"web_search_", "web_fetch_"} {
+		if date, ok := strings.CutPrefix(rawType, prefix); ok && len(date) == 8 && strings.Trim(date, "0123456789") == "" {
+			return date
+		}
+	}
+	return ""
+}
+
+// WebToolLetsCodeCall reports whether a web search or web fetch tool lets code that Claude writes
+// call it, which Anthropic names dynamic filtering: the tool lists a caller other than direct, or
+// it lists none and its version is of February 2026 or later, whose default is code execution.
+// Anthropic then adds code execution to the request, whose container keeps what it processed, so
+// the request also runs HostedToolCodeInterpreter.
+func WebToolLetsCodeCall(tool map[string]json.RawMessage) bool {
+	rawType := rawStringValue(tool["type"])
+	switch CanonicalResponsesToolType(rawType) {
+	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch:
+	default:
+		return false
+	}
+	if raw := tool["allowed_callers"]; rawJSONValueSet(raw) {
+		callers, _ := rawjson.Array(raw)
+		return slices.ContainsFunc(callers, func(caller json.RawMessage) bool { return rawStringValue(caller) != "direct" })
+	}
+	return ClaudeWebToolDate(rawType) >= claudeCodeCallerDate
+}
+
 // hostedCallTool reads an input item as a step of a hosted tool, if it is one: a call of a search,
 // a web fetch or code interpreter, or a call of a hosted shell or its output. shells holds the
 // call IDs of the input's hosted shell calls (hostedShellCalls).
@@ -516,8 +563,9 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 // readsHostedCall reports whether the deployment takes back an earlier step of a hosted tool. Only
 // a route that runs the tool takes its steps, and only in the form that its provider reads: OpenAI
 // takes web searches with their IDs (openAIWebSearchCallID), file searches with their results, and
-// every call of code interpreter and of a hosted shell, with the shell's outputs; Claude takes web
-// searches with the encrypted content of every result and web fetches with what they got. Codex
+// every call of its own code interpreter and of a hosted shell, with the shell's outputs; Claude
+// takes web searches with the encrypted content of every result, web fetches with what they got,
+// and the calls of its own code execution. Codex
 // keeps only a search's query, so Claude does not read a search that Codex sends back. A file
 // search without its results names a stored reply's search, whose results OpenAI would read where
 // no input check can, and which it refuses when the reply was not stored (capture
@@ -528,8 +576,20 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 	if _, runs := r.Deployment.HostedTools[tool]; !runs || call == nil {
 		return false
 	}
+	// Claude's code execution names its own tool, and OpenAI's code interpreter names none.
+	claudeCode := call.ResponsesCodeExecutionCall != nil && call.ResponsesCodeExecutionCall.ToolName != ""
 	switch {
 	case UsesClaudeWire(r.Provider, r.Deployment.ModelID):
+		if tool == HostedToolCodeInterpreter {
+			return claudeCode
+		}
+		// A call that code execution made names that call, which only a deployment that runs
+		// code execution takes back.
+		if call.Caller != nil && call.Caller.Type != "direct" {
+			if _, runs := r.Deployment.HostedTools[HostedToolCodeInterpreter]; !runs {
+				return false
+			}
+		}
 		if tool == HostedToolWebFetch {
 			return call.ResponsesWebFetchCall != nil && call.ResponsesWebFetchCall.ResultType != ""
 		}
@@ -540,7 +600,9 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 			return call.ResponsesFileSearchToolCall != nil && call.ResponsesFileSearchToolCall.Results != nil
 		case HostedToolWebSearch:
 			return item.ID != nil && openAIWebSearchCallID(*item.ID)
-		case HostedToolCodeInterpreter, HostedToolShell:
+		case HostedToolCodeInterpreter:
+			return !claudeCode
+		case HostedToolShell:
 			return true
 		}
 	}

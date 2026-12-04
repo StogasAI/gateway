@@ -78,11 +78,20 @@ var (
 			"url":    {"type": messagesString, "url": messagesString},
 			"file":   {"type": messagesString, "file_id": messagesString},
 		}}}
+	messagesCodeExecutionFiles = messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
+		"code_execution_output": {"type": messagesString, "file_id": messagesString},
+	}}}
 	messagesSystemContent = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type",
 		shapes: map[string]messagesObject{"text": messagesText}}}
 	// Claude names who made each tool call, which the client sends back with its message. The route
 	// takes no tool that code execution calls, so Claude makes every call itself.
-	messagesCaller      = messagesUnion{tag: "type", shapes: map[string]messagesObject{"direct": {"type": messagesString}}}
+	messagesCaller = messagesUnion{tag: "type", shapes: map[string]messagesObject{"direct": {"type": messagesString}}}
+	// Code execution can call a web search or web fetch that lets it (WebToolLetsCodeCall), and
+	// the call names the code execution call that made it.
+	messagesHostedCaller = messagesUnion{tag: "type", shapes: map[string]messagesObject{
+		"direct":         {"type": messagesString},
+		ClaudeCodeCaller: {"type": messagesString, "tool_id": messagesString},
+	}}
 	messagesBlockShapes = map[string]messagesObject{
 		"text": {"type": messagesString, "text": messagesString, "cache_control": messagesCacheControl,
 			"citations": messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
@@ -104,20 +113,31 @@ var (
 				"tool_reference": {"type": messagesString, "tool_name": messagesString},
 			}}}},
 		"server_tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "input": messagesAny,
-			"cache_control": messagesCacheControl, "caller": messagesCaller},
+			"cache_control": messagesCacheControl, "caller": messagesHostedCaller},
 		"web_search_tool_result": {"type": messagesString, "tool_use_id": messagesString, "cache_control": messagesCacheControl,
-			"caller": messagesCaller,
+			"caller": messagesHostedCaller,
 			"content": messagesContent{single: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
 				"web_search_result": {"type": messagesString, "url": messagesString, "title": messagesString,
 					"encrypted_content": messagesString, "page_age": messagesString},
 				"web_search_tool_result_error": {"type": messagesString, "error_code": messagesString},
 			}}}},
 		"web_fetch_tool_result": {"type": messagesString, "tool_use_id": messagesString, "cache_control": messagesCacheControl,
-			"caller": messagesCaller,
+			"caller": messagesHostedCaller,
 			"content": messagesUnion{tag: "type", shapes: map[string]messagesObject{
 				"web_fetch_result": {"type": messagesString, "url": messagesString, "retrieved_at": messagesString,
 					"content": messagesDocument},
 				"web_fetch_tool_result_error": {"type": messagesString, "error_code": messagesString},
+			}}},
+		// The result of the code execution that called a web tool (capture
+		// anthropic/web-dynamic-filtering). Anthropic encrypts the output of code that read search
+		// results.
+		"code_execution_tool_result": {"type": messagesString, "tool_use_id": messagesString, "cache_control": messagesCacheControl,
+			"content": messagesUnion{tag: "type", shapes: map[string]messagesObject{
+				"code_execution_result": {"type": messagesString, "stdout": messagesString, "stderr": messagesString,
+					"return_code": messagesInteger, "abort_reason": messagesString, "content": messagesCodeExecutionFiles},
+				"encrypted_code_execution_result": {"type": messagesString, "encrypted_stdout": messagesString, "stderr": messagesString,
+					"return_code": messagesInteger, "content": messagesCodeExecutionFiles},
+				"code_execution_tool_result_error": {"type": messagesString, "error_code": messagesString},
 			}}},
 	}
 	messagesBlocks = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: messagesBlockShapes}}
@@ -134,22 +154,26 @@ var (
 				}}}},
 		})}}
 	messagesMCPToolConfig = messagesObject{"enabled": messagesBool, "defer_loading": messagesBool}
-	messagesTools         = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: map[string]messagesObject{
+	// The Responses checks decide which version takes allowed_callers, use_cache and
+	// response_inclusion (validateClaudeWebToolVersion).
+	messagesWebSearchTool = messagesObject{"type": messagesString, "name": messagesString, "max_uses": messagesInteger,
+		"allowed_domains": messagesStrings, "blocked_domains": messagesStrings, "cache_control": messagesCacheControl,
+		"allowed_callers": messagesStrings, "response_inclusion": messagesString,
+		"user_location": messagesObject{"type": messagesString, "city": messagesString, "region": messagesString,
+			"country": messagesString, "timezone": messagesString}}
+	messagesWebFetchTool = messagesObject{"type": messagesString, "name": messagesString, "max_uses": messagesInteger,
+		"allowed_domains": messagesStrings, "blocked_domains": messagesStrings, "max_content_tokens": messagesInteger,
+		"cache_control": messagesCacheControl, "allowed_callers": messagesStrings, "use_cache": messagesBool,
+		"response_inclusion": messagesString}
+	messagesTools = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: joinMessagesShapes(map[string]messagesObject{
 		"custom": {"type": messagesString, "name": messagesString, "description": messagesString, "input_schema": messagesAny,
 			"cache_control": messagesCacheControl, "defer_loading": messagesBool, "strict": messagesBool,
 			"eager_input_streaming": messagesBool},
-		anthropicWebSearchTool: {"type": messagesString, "name": messagesString, "max_uses": messagesInteger,
-			"allowed_domains": messagesStrings, "blocked_domains": messagesStrings, "cache_control": messagesCacheControl,
-			"user_location": messagesObject{"type": messagesString, "city": messagesString, "region": messagesString,
-				"country": messagesString, "timezone": messagesString}},
-		anthropicWebFetchTool: {"type": messagesString, "name": messagesString, "max_uses": messagesInteger,
-			"allowed_domains": messagesStrings, "blocked_domains": messagesStrings, "max_content_tokens": messagesInteger,
-			"cache_control": messagesCacheControl},
 		AnthropicBashToolType:       {"type": messagesString, "name": messagesString, "cache_control": messagesCacheControl},
 		AnthropicTextEditorToolType: {"type": messagesString, "name": messagesString, "max_characters": messagesInteger, "cache_control": messagesCacheControl},
 		"mcp_toolset": {"type": messagesString, "mcp_server_name": messagesString, "cache_control": messagesCacheControl,
 			"default_config": messagesMCPToolConfig, "configs": messagesMap{messagesMCPToolConfig}},
-	}}}
+	}, messagesVersions(HostedToolWebSearch, messagesWebSearchTool), messagesVersions(HostedToolWebFetch, messagesWebFetchTool))}}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries,
 	// those that the Responses checks refuse with their own message (container, fallbacks and
 	// inference_geo), and Stogas's own, which work as on the other routes.
@@ -192,10 +216,14 @@ var (
 	}
 )
 
-const (
-	anthropicWebSearchTool = "web_search_20250305"
-	anthropicWebFetchTool  = "web_fetch_20250910"
-)
+// messagesVersions gives each version of a Claude web tool the tool's shape.
+func messagesVersions(tool HostedTool, shape messagesObject) map[string]messagesObject {
+	shapes := make(map[string]messagesObject, len(ClaudeWebToolVersions[tool]))
+	for _, version := range ClaudeWebToolVersions[tool] {
+		shapes[version] = shape
+	}
+	return shapes
+}
 
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
@@ -627,7 +655,10 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				delete(out, "input_schema")
 			}
 			delete(out, "eager_input_streaming")
-		case anthropicWebSearchTool, anthropicWebFetchTool:
+		default:
+			if ClaudeWebToolDate(rawStringValue(out["type"])) == "" {
+				break
+			}
 			filters := map[string]json.RawMessage{}
 			for _, key := range []string{"allowed_domains", "blocked_domains"} {
 				if value, ok := out[key]; ok {

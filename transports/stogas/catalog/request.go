@@ -1082,6 +1082,47 @@ func (r *ResolvedRequest) SetResponsesToolMaxUses(maxUses int, toolTypes ...sche
 	}
 }
 
+// keepClaudeWebToolVersions gives each parsed web search and web fetch tool the Claude version
+// that its type names, such as web_fetch_20260209. Core reads every dated type as the unversioned
+// tool and would pick a version of its own for it.
+func (r *ResolvedRequest) keepClaudeWebToolVersions() {
+	versions := map[schemas.ResponsesToolType][]*string{}
+	for _, tool := range r.pricing.RawTools {
+		rawType := rawjson.NormalizedStringField(tool, "type")
+		kind := CanonicalResponsesToolType(rawType)
+		if kind != schemas.ResponsesToolTypeWebSearch && kind != schemas.ResponsesToolTypeWebFetch {
+			continue
+		}
+		var version *string
+		if ClaudeWebToolDate(rawType) != "" {
+			version = &rawType
+		}
+		versions[kind] = append(versions[kind], version)
+	}
+	for i := range r.responses.ResponsesParameters.Tools {
+		tool := &r.responses.ResponsesParameters.Tools[i]
+		listed := versions[tool.Type]
+		if len(listed) == 0 {
+			continue
+		}
+		version := listed[0]
+		versions[tool.Type] = listed[1:]
+		switch {
+		case version == nil:
+		case tool.Type == schemas.ResponsesToolTypeWebSearch:
+			if tool.ResponsesToolWebSearch == nil {
+				tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
+			}
+			tool.ResponsesToolWebSearch.Version = version
+		case tool.Type == schemas.ResponsesToolTypeWebFetch:
+			if tool.ResponsesToolWebFetch == nil {
+				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
+			}
+			tool.ResponsesToolWebFetch.Version = version
+		}
+	}
+}
+
 func rawResponsesServerToolFamily(rawType string) schemas.ResponsesToolType {
 	rawType = strings.TrimSpace(rawType)
 	switch {
@@ -1473,6 +1514,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Reasoning = deploymentReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment)
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses = &request
+		resolution.keepClaudeWebToolVersions()
 		resolution.tools = variants.tools
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)

@@ -11,6 +11,8 @@ deployments:
     dataHandling:
       storageLocation: none
       retentionDays: 0
+    hostedTools:
+      code_interpreter: false
   pricing:
     input_tokens:
       per_mill_tokens: '1'

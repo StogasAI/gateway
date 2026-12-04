@@ -1819,10 +1819,11 @@ type AnthropicToolWebSearchUserLocation struct {
 }
 
 type AnthropicToolWebSearch struct {
-	MaxUses        *int                                `json:"max_uses,omitempty"`
-	AllowedDomains []string                            `json:"allowed_domains,omitempty"`
-	BlockedDomains []string                            `json:"blocked_domains,omitempty"`
-	UserLocation   *AnthropicToolWebSearchUserLocation `json:"user_location,omitempty"`
+	MaxUses           *int                                `json:"max_uses,omitempty"`
+	AllowedDomains    []string                            `json:"allowed_domains,omitempty"`
+	BlockedDomains    []string                            `json:"blocked_domains,omitempty"`
+	UserLocation      *AnthropicToolWebSearchUserLocation `json:"user_location,omitempty"`
+	ResponseInclusion *string                             `json:"response_inclusion,omitempty"` // web_search_20260318+ only — "full" | "excluded"
 }
 
 type AnthropicToolWebFetch struct {
@@ -1922,6 +1923,19 @@ func (t AnthropicTool) MarshalJSON() ([]byte, error) {
 			return nil, err
 		}
 	}
+	// response_inclusion (web_search/web_fetch) shares its tag the same way.
+	var inclusion *string
+	switch {
+	case t.AnthropicToolWebSearch != nil:
+		inclusion = t.AnthropicToolWebSearch.ResponseInclusion
+	case t.AnthropicToolWebFetch != nil:
+		inclusion = t.AnthropicToolWebFetch.ResponseInclusion
+	}
+	if inclusion != nil {
+		if data, err = sjson.SetBytes(data, "response_inclusion", *inclusion); err != nil {
+			return nil, err
+		}
+	}
 	return data, nil
 }
 
@@ -1964,14 +1978,29 @@ func (t *AnthropicTool) UnmarshalJSON(data []byte) error {
 	// The embedded variant structs share these JSON tags, so the decoder drops
 	// them. Re-read and route them into the active variant by tool type.
 	var shared struct {
-		MaxUses        *int     `json:"max_uses"`
-		AllowedDomains []string `json:"allowed_domains"`
-		BlockedDomains []string `json:"blocked_domains"`
+		MaxUses           *int     `json:"max_uses"`
+		AllowedDomains    []string `json:"allowed_domains"`
+		BlockedDomains    []string `json:"blocked_domains"`
+		ResponseInclusion *string  `json:"response_inclusion"`
 	}
 	if err := sonic.Unmarshal(data, &shared); err != nil {
 		return err
 	}
 	t.applySharedServerToolFields(shared.MaxUses, shared.AllowedDomains, shared.BlockedDomains)
+	if shared.ResponseInclusion != nil && t.Type != nil {
+		switch typeStr := string(*t.Type); {
+		case strings.HasPrefix(typeStr, "web_search"):
+			if t.AnthropicToolWebSearch == nil {
+				t.AnthropicToolWebSearch = &AnthropicToolWebSearch{}
+			}
+			t.AnthropicToolWebSearch.ResponseInclusion = shared.ResponseInclusion
+		case strings.HasPrefix(typeStr, "web_fetch"):
+			if t.AnthropicToolWebFetch == nil {
+				t.AnthropicToolWebFetch = &AnthropicToolWebFetch{}
+			}
+			t.AnthropicToolWebFetch.ResponseInclusion = shared.ResponseInclusion
+		}
+	}
 	return nil
 }
 

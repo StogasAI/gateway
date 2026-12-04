@@ -52,7 +52,7 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 	if terminal && state != nil && state.responsesStreamSeen && len(response.Output) != len(state.responsesItems) {
 		return ErrProviderResponseMalformed
 	}
-	if response.Background != nil && *response.Background || response.Prompt != nil || response.Container != nil ||
+	if response.Background != nil && *response.Background || response.Prompt != nil || !validProviderCodeContainer(state, response.Container) ||
 		response.Error != nil || !providerResponsesStateEchoed(state, response) {
 		return ErrProviderResponseMalformed
 	}
@@ -940,6 +940,14 @@ func providerResponsesCompletedItemFingerprint(item *schemas.ResponsesMessage) (
 		reasoning.EncryptedContent = schemas.Ptr("present")
 		copyItem.ResponsesReasoning = &reasoning
 	}
+	if tool := item.ResponsesToolMessage; tool != nil && tool.ResponsesCodeExecutionCall != nil && tool.ResponsesCodeInterpreterToolCall != nil {
+		// Claude names the container of a code execution at the end of the stream, after the call
+		// finished without one. Bind the call's other members.
+		call, run, copyTool := *tool.ResponsesCodeInterpreterToolCall, *tool.ResponsesCodeExecutionCall, *tool
+		call.ContainerID, run.ContainerExpiresAt = "", nil
+		copyTool.ResponsesCodeInterpreterToolCall, copyTool.ResponsesCodeExecutionCall = &call, &run
+		copyItem.ResponsesToolMessage = &copyTool
+	}
 	encoded, err := json.Marshal(&copyItem)
 	if err != nil || len(encoded) == 0 || len(encoded) > maxProviderResponseBodySize {
 		return "", ErrProviderResponseMalformed
@@ -1253,7 +1261,8 @@ func validateProviderResponsesItem(state *State, item *schemas.ResponsesMessage)
 		}
 	case schemas.ResponsesMessageTypeCodeInterpreterCall:
 		if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil ||
-			!providerResponsesToolTypeAllowed(state, schemas.ResponsesToolTypeCodeInterpreter) || item.ResponsesToolMessage == nil ||
+			!providerResponsesToolTypeAllowed(state, schemas.ResponsesToolTypeCodeInterpreter) && !claudeCodeExecutionAllowed(state) ||
+			item.ResponsesToolMessage == nil ||
 			validateProviderResponsesToolMessage(state, item.ResponsesToolMessage, *item.Type) != nil {
 			return providerResponsesItem{}, ErrProviderResponseMalformed
 		}
@@ -1436,7 +1445,8 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 		tool.ResponsesComputerToolCallOutput != nil || tool.ServerLabel != nil ||
 		tool.ResponsesImageGenerationCall != nil && !image || tool.ResponsesMCPListTools != nil ||
 		tool.ResponsesMCPApprovalResponse != nil || tool.ResponsesAdvisorCall != nil ||
-		tool.ResponsesToolSearchCall != nil || tool.ResponsesCodeExecutionCall != nil ||
+		tool.ResponsesToolSearchCall != nil ||
+		tool.ResponsesCodeExecutionCall != nil && (itemType != schemas.ResponsesMessageTypeCodeInterpreterCall || !claudeCodeExecutionAllowed(state)) ||
 		tool.ResponsesCodeInterpreterToolCall != nil && itemType != schemas.ResponsesMessageTypeCodeInterpreterCall {
 		return ErrProviderResponseMalformed
 	}
@@ -1494,9 +1504,19 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesMessageTypeCodeInterpreterCall:
-		if tool.CallID != nil || tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.Action != nil ||
-			tool.Caller != nil || tool.ResponsesCustomToolCall != nil || tool.ResponsesWebFetchCall != nil ||
-			!validProviderCodeInterpreterCall(tool.ResponsesCodeInterpreterToolCall) {
+		if tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.Action != nil ||
+			tool.Caller != nil || tool.ResponsesCustomToolCall != nil || tool.ResponsesWebFetchCall != nil {
+			return ErrProviderResponseMalformed
+		}
+		// Claude's code execution, which calls a web tool, names its call and returns what the code
+		// wrote. OpenAI's code interpreter names only its container.
+		if claudeCodeExecutionAllowed(state) {
+			if !validClaudeCodeExecutionCall(tool) {
+				return ErrProviderResponseMalformed
+			}
+			break
+		}
+		if tool.CallID != nil || !validProviderCodeInterpreterCall(tool.ResponsesCodeInterpreterToolCall) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesMessageTypeImageGenerationCall:
@@ -1557,12 +1577,12 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 	case schemas.ResponsesMessageTypeWebSearchCall:
 		if tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.ResponsesCustomToolCall != nil ||
 			tool.ResponsesWebFetchCall != nil || !validProviderWebSearchAction(state, tool.Action) ||
-			!validProviderToolCaller(tool.Caller) {
+			!validProviderToolCaller(state, tool.Caller) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesMessageTypeWebFetchCall:
 		if tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.ResponsesCustomToolCall != nil ||
-			!validProviderWebFetchAction(state, tool.Action) || !validProviderToolCaller(tool.Caller) ||
+			!validProviderWebFetchAction(state, tool.Action) || !validProviderToolCaller(state, tool.Caller) ||
 			!validProviderWebFetchResult(state, tool.ResponsesWebFetchCall) {
 			return ErrProviderResponseMalformed
 		}
@@ -1775,11 +1795,11 @@ func validProviderWebFetchResult(state *State, result *schemas.ResponsesWebFetch
 // file search with its queries and, when include asked for them, its results.
 var (
 	webSearchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
-		"tool_caller": inputShape{"type": inputText}, "action": inputShape{"type": inputText, "query": inputText,
+		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "query": inputText,
 			"queries": inputTexts, "url": inputText, "pattern": inputText, "sources": inputObjects{"type": inputText,
 				"url": inputText, "title": inputText, "encrypted_content": inputText, "page_age": inputText}}}
 	webFetchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
-		"tool_caller": inputShape{"type": inputText}, "action": inputShape{"type": inputText, "url": inputText},
+		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "url": inputText},
 		"web_fetch_result_type": inputText, "web_fetch_result_url": inputText, "web_fetch_retrieved_at": inputText,
 		"web_fetch_error_code": inputText, "web_fetch_document": inputShape{"type": inputText, "title": inputText,
 			"source": inputShape{"type": inputText, "media_type": inputText, "data": inputText}}}
@@ -1822,9 +1842,15 @@ func validateResponsesHostedCallInput(item map[string]json.RawMessage, path, ite
 			return err
 		}
 	}
-	// A reply returns only the calls that the model made itself.
-	if caller, ok := rawObject(item["tool_caller"]); ok && rawString(caller["type"]) != "direct" {
-		return invalidRequest(path + ".tool_caller.type must be direct")
+	// A reply returns the calls that the model made itself and, from Claude, those that its code
+	// execution made, which name that call.
+	if caller, ok := rawObject(item["tool_caller"]); ok {
+		switch kind := rawString(caller["type"]); {
+		case kind == "direct" && !rawJSONValueSet(caller["tool_id"]):
+		case kind == catalog.ClaudeCodeCaller && rawString(caller["tool_id"]) != "":
+		default:
+			return invalidRequest(path + ".tool_caller must be direct, or " + catalog.ClaudeCodeCaller + " with the tool_id of its call")
+		}
 	}
 	return nil
 }
@@ -1955,8 +1981,65 @@ func validProviderRFC3339(value string) bool {
 
 // Anthropic reports tools that the model called itself as "direct". Requests
 // cannot enable code execution, so no other caller is valid.
-func validProviderToolCaller(caller *schemas.ResponsesToolCaller) bool {
-	return caller == nil || caller.Type == "direct" && caller.ToolID == nil
+// validProviderToolCaller checks who made a web search or web fetch call: the model itself, or the
+// code execution call that it names, where the request's tool lets code call it.
+func validProviderToolCaller(state *State, caller *schemas.ResponsesToolCaller) bool {
+	if caller == nil || caller.Type == "direct" && caller.ToolID == nil {
+		return true
+	}
+	return claudeCodeExecutionAllowed(state) && caller.Type == catalog.ClaudeCodeCaller &&
+		caller.ToolID != nil && validProviderResponseID(*caller.ToolID)
+}
+
+// claudeCodeExecutionAllowed reports whether the request lets Claude's code call a web tool, so
+// that the reply can hold the code execution that Anthropic runs for it.
+func claudeCodeExecutionAllowed(state *State) bool {
+	return state != nil && state.Resolution != nil && responsesUsesAnthropicWire(state) && state.providerTools().codeCalls
+}
+
+// validProviderCodeContainer checks the container that a reply names: only a reply whose code
+// execution ran has one, which Anthropic keeps until it expires.
+func validProviderCodeContainer(state *State, container *schemas.ResponsesResponseContainer) bool {
+	return container == nil || claudeCodeExecutionAllowed(state) && validProviderResponseID(container.ID) &&
+		validOptionalProviderText(container.ExpiresAt, maxProviderResponseIDBytes, false)
+}
+
+// validClaudeCodeExecutionCall checks a call of Claude's code execution: the code that Claude
+// wrote, and what the run returned once it ended, which is its output, an output that Anthropic
+// encrypted, or an error code. A streamed call starts without its code and its container.
+func validClaudeCodeExecutionCall(tool *schemas.ResponsesToolMessage) bool {
+	call, run := tool.ResponsesCodeInterpreterToolCall, tool.ResponsesCodeExecutionCall
+	if tool.CallID == nil || !validProviderResponseID(*tool.CallID) || call == nil || run == nil ||
+		!validOptionalProviderText(call.Code, maxProviderResponseBodySize, true) ||
+		call.ContainerID != "" && !validProviderResponseID(call.ContainerID) || len(call.Outputs) > maxProviderResponseItems ||
+		len(run.Files) > maxProviderResponseItems {
+		return false
+	}
+	for _, output := range call.Outputs {
+		if output.ResponsesCodeInterpreterOutputLogs == nil || !validProviderText(output.Logs, maxProviderResponseBodySize, true) {
+			return false
+		}
+	}
+	for _, file := range run.Files {
+		if !validProviderResponseID(file.FileID) {
+			return false
+		}
+	}
+	// The run's own tools, which read and write files in the container, return other fields. The
+	// code execution that calls a web tool has none of them.
+	if run.FileType != nil || run.FileContent != nil || run.StartLine != nil || run.NumLines != nil || run.TotalLines != nil ||
+		run.IsFileUpdate != nil || run.OldStart != nil || run.OldLines != nil || run.NewStart != nil || run.NewLines != nil ||
+		run.Lines != nil || run.ErrorMessage != nil || run.Caller != nil {
+		return false
+	}
+	return validProviderText(run.ToolName, maxProviderResponseIDBytes, false) &&
+		validOptionalProviderText(run.Input, maxProviderResponseBodySize, true) &&
+		(run.ResultType == "" || validProviderText(run.ResultType, maxProviderResponseIDBytes, false)) &&
+		validOptionalProviderText(run.Stdout, maxProviderResponseBodySize, true) &&
+		validOptionalProviderText(run.Stderr, maxProviderResponseBodySize, true) &&
+		validOptionalProviderText(run.EncryptedStdout, maxProviderResponseBodySize, true) &&
+		validOptionalProviderText(run.ErrorCode, maxProviderResponseIDBytes, false) &&
+		validOptionalProviderText(run.ContainerExpiresAt, maxProviderResponseIDBytes, false)
 }
 
 func validateAndRecordProviderResponsesToolCall(state *State, item *schemas.ResponsesMessage, observed *providerResponsesItem, requireCallID bool) error {
@@ -1990,6 +2073,16 @@ func validateAndRecordProviderResponsesToolCall(state *State, item *schemas.Resp
 		state.responsesToolCalls++
 		if tool, ok := calledHostedTool(item); ok {
 			state.recordHostedCall(tool)
+			// Claude's code calls the web tools without a block in the reply where the tool
+			// leaves the results out (response_inclusion), so a run counts each web tool that
+			// the request lets code reach as called.
+			if tool == catalog.HostedToolCodeInterpreter && claudeCodeExecutionAllowed(state) {
+				for _, reached := range state.Resolution.ReachedHostedTools() {
+					if reached == catalog.HostedToolWebSearch || reached == catalog.HostedToolWebFetch {
+						state.recordHostedCall(reached)
+					}
+				}
+			}
 		}
 		switch *item.Type {
 		case schemas.ResponsesMessageTypeShellCall:
@@ -2652,6 +2745,8 @@ type providerToolSet struct {
 	// hostedShell and localShell report whether tool_choice leaves a shell callable that runs in
 	// a container OpenAI hosts, or in the client's own environment.
 	hostedShell, localShell bool
+	// codeCalls reports whether an enabled web tool lets Claude's code call it.
+	codeCalls bool
 }
 
 // providerToolName names a declared tool. A tool in a namespace other than functions goes by its
@@ -2718,6 +2813,7 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 			case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch:
 				if tools.types[name.kind] {
 					tools.web = append(tools.web, readProviderWebTool(name.kind, tool["filters"]))
+					tools.codeCalls = tools.codeCalls || catalog.WebToolLetsCodeCall(tool)
 				}
 				continue
 			case schemas.ResponsesToolTypeMCP:

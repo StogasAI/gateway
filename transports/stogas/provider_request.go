@@ -488,34 +488,33 @@ func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 
 // prepareAnthropicResponsesBody has core return Claude's thinking as OpenAI's
 // reasoning items, each block whole in an item's encrypted content, which the
-// client sends back because the gateway stores no reply. It sends web search and
-// web fetch at their basic versions. Core picks newer versions for recent Claude
-// models; those filter results with code execution, which keeps container data for
-// up to 30 days, and Azure-hosted Claude rejects them.
+// client sends back because the gateway stores no reply. It sends a web search
+// or web fetch that names no version at the basic one. Core would pick a newer
+// version for recent Claude models, which lets code call the tool, and its
+// container keeps data for up to 30 days.
 func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, config anthropicprovider.AnthropicRequestBuildConfig) ([]byte, *schemas.BifrostError) {
 	anthropicprovider.SetOpenAIReasoning(ctx)
-	body, bifrostErr := anthropicprovider.BuildAnthropicResponsesRequestBody(ctx, request, config)
-	if bifrostErr != nil {
-		return nil, bifrostErr
+	if request.Params != nil {
+		for i := range request.Params.Tools {
+			switch tool := &request.Params.Tools[i]; tool.Type {
+			case schemas.ResponsesToolTypeWebSearch:
+				if tool.ResponsesToolWebSearch == nil {
+					tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
+				}
+				if tool.ResponsesToolWebSearch.Version == nil {
+					tool.ResponsesToolWebSearch.Version = &catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch][0]
+				}
+			case schemas.ResponsesToolTypeWebFetch:
+				if tool.ResponsesToolWebFetch == nil {
+					tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
+				}
+				if tool.ResponsesToolWebFetch.Version == nil {
+					tool.ResponsesToolWebFetch.Version = &catalog.ClaudeWebToolVersions[catalog.HostedToolWebFetch][0]
+				}
+			}
+		}
 	}
-	for index, tool := range providerutils.GetJSONField(body, "tools").Array() {
-		toolType := tool.Get("type").String()
-		basic := toolType
-		switch {
-		case strings.HasPrefix(toolType, "web_search_"):
-			basic = string(anthropicprovider.AnthropicToolTypeWebSearch20250305)
-		case strings.HasPrefix(toolType, "web_fetch_"):
-			basic = string(anthropicprovider.AnthropicToolTypeWebFetch20250910)
-		}
-		if basic == toolType {
-			continue
-		}
-		var err error
-		if body, err = providerutils.SetJSONField(body, "tools."+strconv.Itoa(index)+".type", basic); err != nil {
-			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-		}
-	}
-	return body, nil
+	return anthropicprovider.BuildAnthropicResponsesRequestBody(ctx, request, config)
 }
 
 // setCloudClaudeBase names Anthropic as the provider behind AWS and Google Cloud while core

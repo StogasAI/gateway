@@ -4318,8 +4318,9 @@ type ResponsesToolWebSearch struct {
 	UserLocation       *ResponsesToolWebSearchUserLocation `json:"user_location,omitempty"`        // The approximate location of the user
 
 	// Anthropic only
-	MaxUses *int    `json:"max_uses,omitempty"`           // Maximum number of uses for the search
-	Version *string `json:"web_search_version,omitempty"` // Preserve an explicit Anthropic tool version
+	MaxUses           *int    `json:"max_uses,omitempty"`           // Maximum number of uses for the search
+	Version           *string `json:"web_search_version,omitempty"` // Preserve an explicit Anthropic tool version
+	ResponseInclusion *string `json:"response_inclusion,omitempty"` // "full" | "excluded" (web_search_20260318+)
 }
 
 // ResponsesToolWebSearchFilters represents filters for web search
