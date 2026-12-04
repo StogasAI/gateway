@@ -124,6 +124,11 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 		run.state.PreparedCredential.Clear()
 		run.state.PreparedCredential = nil
 	}()
+	// The answer carries what preparation writes, and preparation reads no secret, so the secret is
+	// gone before it starts and no step can copy it into the answer.
+	if prepared := run.state.PreparedCredential; prepared != nil {
+		prepared.Secret = ""
+	}
 	request, err := run.prepareBody(pair, resolution)
 	if err != nil {
 		return call, err
