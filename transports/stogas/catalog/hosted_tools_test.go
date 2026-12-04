@@ -589,6 +589,17 @@ func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
 							served.ID, held, stores, network, callable, callable[index], got, without)
 					}
 				}
+				// Kept content and a container's network never read better than their absence either,
+				// so the record of a reply, which leaves out each that the reply did not cause
+				// (CalledDataHandling), never reads worse than what policies read before the call.
+				if without := served.EffectiveDataHandling(applied, callable, false, network); stores && !neverBetter(served.Locations, got, without) {
+					t.Fatalf("%s, options %v, tools %v, network %t: kept content reads better: %+v, without it %+v",
+						served.ID, held, callable, network, got, without)
+				}
+				if without := served.EffectiveDataHandling(applied, callable, stores, false); network && !neverBetter(served.Locations, got, without) {
+					t.Fatalf("%s, options %v, tools %v, stores %t: network access reads better: %+v, without it %+v",
+						served.ID, held, callable, stores, got, without)
+				}
 				checked++
 			}
 		}

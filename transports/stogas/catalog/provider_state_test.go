@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -278,52 +279,94 @@ func TestInferenceDataHandlingLeavesOutHostedTools(t *testing.T) {
 }
 
 // A whole reply shows which reached tools ran, so the log states the facts of what the request
-// did: a container that no code ran in and that got no files keeps nothing, and a server that no
-// call reached gets nothing.
+// did. Whatever calls the reply makes, they never read worse than the worst case that policies
+// read before the call, and a reply that makes every call that it may make reads exactly that.
+// A reply without calls reads as the model call alone, except for what runs whatever the model
+// does: a call that the input leaves to run first, files or skills in a container, and a stored
+// reply.
 func TestCalledDataHandlingCountsOnlyWhatTheReplyCalled(t *testing.T) {
 	loadTestCatalog(t)
-	resolve := func(tools string) *ResolvedRequest {
-		t.Helper()
-		resolved, err := ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + tools + `]}`),
-			Method: "POST", Path: "/v1/responses", Policy: policyConfig(1), AvailableCredentials: map[string][]int{"openai": {0}},
-			CredentialKind: func(schemas.ModelProvider, int) string { return CredentialStored },
-			CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
-				return []HeldOption{{ID: "zero-data-retention"}}
-			},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resolved
-	}
-	none := func(HostedTool) bool { return false }
-	called := func(tool HostedTool) func(HostedTool) bool {
-		return func(other HostedTool) bool { return other == tool }
-	}
-	plain := resolve(`{"type":"function","name":"lookup","parameters":{}}`).EffectiveDataHandling()
-	if !plain.ZeroDataRetention {
-		t.Fatalf("zero data retention without tools: %+v", plain)
-	}
+	const (
+		search    = `{"type":"web_search"}`
+		server    = `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`
+		empty     = `{"type":"code_interpreter","container":{"type":"auto"}}`
+		networked = `{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"]}}}`
+		mounted   = `{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`
+		skilled   = `{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"inline","name":"s","description":"d","source":{"type":"base64","media_type":"application/zip","data":"UEs="}}]}}`
+		approval  = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
+		paused    = `{"type":"web_fetch_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"fetch","url":"https://a.example"}}`
+	)
+	mcp, code, fetch := HostedToolMCP, HostedToolCodeInterpreter, HostedToolWebFetch
 	for _, test := range []struct {
-		name, tools string
-		called      func(HostedTool) bool
-		zero        bool
+		name, model, body string
+		// callable lists the tools whose calls the reply may show: those that tool_choice lets the
+		// model call, and those whose calls the input leaves to run first.
+		callable []HostedTool
+		// bare reports whether a reply without calls reads as the model call alone.
+		bare bool
 	}{
-		{name: "a container that ran no code", tools: `{"type":"code_interpreter","container":{"type":"auto"}}`, called: none, zero: true},
-		{name: "a container that ran code", tools: `{"type":"code_interpreter","container":{"type":"auto"}}`, called: called(HostedToolCodeInterpreter)},
-		{name: "a container that got files", tools: `{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, called: none},
-		{name: "a server that no call reached", tools: `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`, called: none, zero: true},
-		{name: "a server that a call reached", tools: `{"type":"mcp","server_label":"a","server_url":"https://a.example/mcp"}`, called: called(HostedToolMCP)},
+		{name: "a search the model may call", body: `"tools":[` + search + `]`, callable: []HostedTool{HostedToolWebSearch}, bare: true},
+		{name: "a server the model may call", body: `"tools":[` + server + `]`, callable: []HostedTool{mcp}, bare: true},
+		{name: "a server under tool_choice none", body: `"tools":[` + server + `],"tool_choice":"none"`, bare: true},
+		{name: "an approved call under tool_choice none", body: `"tools":[` + server + `],"tool_choice":"none","input":[` + approval + `]`,
+			callable: []HostedTool{mcp}},
+		{name: "a container that the model may use", body: `"tools":[` + empty + `]`, callable: []HostedTool{code}, bare: true},
+		{name: "a container whose code reaches the network", body: `"tools":[` + networked + `]`, callable: []HostedTool{code}, bare: true},
+		{name: "a container that gets files", body: `"tools":[` + mounted + `]`, callable: []HostedTool{code}},
+		{name: "files under tool_choice none", body: `"tools":[` + mounted + `],"tool_choice":"none"`},
+		{name: "a skill under tool_choice none", body: `"tools":[` + skilled + `],"tool_choice":"none"`},
+		{name: "a server and a container", body: `"tools":[` + server + `,` + networked + `]`, callable: []HostedTool{mcp, code}, bare: true},
+		{name: "allowed tools that leave the container out", body: `"tools":[` + networked + `,` + server + `],` +
+			`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"a"}]}`, callable: []HostedTool{mcp}, bare: true},
+		{name: "a stored reply", body: `"tools":[` + server + `],"store":true`, callable: []HostedTool{mcp}, bare: true},
+		// Claude's code calls a web tool of February 2026 or later, so the reply may run code
+		// execution, the tool, or both.
+		{name: "a Claude web tool that code may call", model: "anthropic-claude-haiku-5-5", body: `"tools":[{"type":"web_fetch_20260209"}]`,
+			callable: []HostedTool{fetch, code}, bare: true},
+		{name: "a Claude web tool for direct calls only", model: "anthropic-claude-haiku-5-5",
+			body: `"tools":[{"type":"web_fetch_20260209","allowed_callers":["direct"]}]`, callable: []HostedTool{fetch}, bare: true},
+		{name: "a paused Claude fetch under tool_choice none", model: "anthropic-claude-haiku-5-5",
+			body:     `"tools":[{"type":"web_fetch_20250910"}],"tool_choice":"none","input":[{"role":"user","content":"hi"},` + paused + `]`,
+			callable: []HostedTool{fetch}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolved := resolve(test.tools)
-			if before := resolved.EffectiveDataHandling(); before.ZeroDataRetention {
-				t.Fatalf("policies read zero data retention for a tool that may keep content: %+v", before)
+			model, provider := cmp.Or(test.model, "openai-gpt-5.6-sol"), "openai"
+			if test.model != "" {
+				provider = "anthropic"
 			}
-			got := resolved.CalledDataHandling(test.called)
-			if got.ZeroDataRetention != test.zero || test.zero && !reflect.DeepEqual(got, plain) {
-				t.Fatalf("called data handling %+v, want zero data retention %t", got, test.zero)
+			body := `{"model":"` + model + `","max_output_tokens":64,` + test.body + `}`
+			if !strings.Contains(test.body, `"input"`) {
+				body = `{"model":"` + model + `","max_output_tokens":64,"input":"hi",` + test.body + `}`
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: policyConfig(1),
+				AvailableCredentials: map[string][]int{provider: {0}},
+				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
+					return []HeldOption{{ID: "zero-data-retention"}}
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := resolved.EffectiveDataHandling()
+			for subset := range 1 << len(test.callable) {
+				called := map[HostedTool]bool{}
+				for index, tool := range test.callable {
+					if subset&(1<<index) != 0 {
+						called[tool] = true
+					}
+				}
+				got := resolved.CalledDataHandling(func(tool HostedTool) bool { return called[tool] })
+				if !neverBetter(resolved.Deployment.Locations, before, got) {
+					t.Fatalf("calls %v read %+v, worse than %+v that policies read", called, got, before)
+				}
+				if subset == 1<<len(test.callable)-1 && !reflect.DeepEqual(got, before) {
+					t.Fatalf("every call that the reply may make reads %+v, policies read %+v", got, before)
+				}
+				if bare := reflect.DeepEqual(got, resolved.InferenceDataHandling()); subset == 0 && bare != test.bare {
+					t.Fatalf("a reply without calls reads %+v, the model call alone %+v", got, resolved.InferenceDataHandling())
+				}
 			}
 		})
 	}

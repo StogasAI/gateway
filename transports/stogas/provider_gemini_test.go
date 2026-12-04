@@ -1198,8 +1198,17 @@ func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
 				t.Fatalf("searches held %v and reached %v, sent %v", held, reaches, sent)
 			}
 			own := state.Resolution.Deployment.EffectiveDataHandling(nil, nil, false, false)
-			if joined := state.Resolution.EffectiveDataHandling(); (len(test.sent) == 0) != reflect.DeepEqual(joined, own) {
+			joined := state.Resolution.EffectiveDataHandling()
+			if (len(test.sent) == 0) != reflect.DeepEqual(joined, own) {
 				t.Fatalf("data handling %+v with tools %v; the deployment's own is %+v", joined, sent, own)
+			}
+			// Gemini's built-in tools leave no item in its reply, so even a whole reply records each
+			// tool that the request's content can reach.
+			state.RequestType = string(state.Resolution.RequestType)
+			state.beginProviderAttempt(time.Time{})
+			state.Response = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{}}
+			if attempts := state.providerAttemptInputs(); string(attempts[0].DataHandling) != string(loggedDataHandling(&joined)) {
+				t.Fatalf("a whole reply records %s, want %s", attempts[0].DataHandling, loggedDataHandling(&joined))
 			}
 		})
 	}
