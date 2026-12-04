@@ -145,8 +145,8 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Body: []byte(body), Method: "POST", Path: path,
 		AvailableCredentials: map[string][]int{provider: {0}},
-		DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ catalog.Route, deployment catalog.Deployment) bool {
-			return deployment.ID == deploymentID
+		CredentialTarget: func(_ schemas.ModelProvider, _ int, _ catalog.Route, deployment catalog.Deployment) (string, bool) {
+			return "", deployment.ID == deploymentID
 		},
 	})
 	if err != nil {
@@ -707,7 +707,14 @@ func TestCloudCredentialEligibilityUsesThePublicTarget(t *testing.T) {
 		},
 		"google-cloud": {{Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"google"}}}}},
 	}}
-	eligible := CredentialDeploymentFilter(snapshot, now)
+	target := CredentialTarget(snapshot, now)
+	eligible := func(provider schemas.ModelProvider, index int, route catalog.Route, deployment catalog.Deployment) bool {
+		storage, serves := target(provider, index, route, deployment)
+		if storage != "" {
+			t.Fatalf("a cloud target narrowed storage to %s", storage)
+		}
+		return serves
+	}
 	if !eligible(catalog.ProviderAWS, 0, catalog.RouteChat, cloudDeployment(t, "aws-claude-fable-5-1")) ||
 		eligible(catalog.ProviderAWS, 0, catalog.RouteChat, cloudDeployment(t, "aws-claude-fable-5-1-us")) ||
 		eligible(catalog.ProviderAWS, 0, catalog.RouteChat, cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")) ||

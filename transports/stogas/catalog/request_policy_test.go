@@ -65,8 +65,8 @@ func TestCredentialEligibilityPrecedesPoliciesAndTheirOrder(t *testing.T) {
 				resolved, err := ResolveRequest(RequestInput{
 					Body: []byte(`{` + model + content + test.extra + `}`), Method: "POST", Path: path,
 					Policy: config, AvailableCredentials: test.providers,
-					DeploymentEligible: func(provider schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
-						return test.azureTarget == "" || provider != schemas.Azure || deployment.ID == test.azureTarget
+					CredentialTarget: func(provider schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+						return "", test.azureTarget == "" || provider != schemas.Azure || deployment.ID == test.azureTarget
 					},
 					CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 						if len(test.providers[string(provider)]) == 0 {
@@ -253,11 +253,11 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
 				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519, Client: test.client,
 				Policy: compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
-				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
+				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
 					if test.serves != "" {
-						return deployment.ID == test.serves
+						return "", deployment.ID == test.serves
 					}
-					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
 			}
 			if test.credentials {
@@ -324,8 +324,8 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
 				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519, Client: test.client,
 				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
-				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
-					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
 			}
 			want := "azure-gpt-5.6-sol"
@@ -420,8 +420,8 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Method: "POST", Path: "/v1/chat/completions",
 				Transport: policy.TransportHTTPS, Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
-				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
-					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
 			})
 			if test.refused != "" {
@@ -482,8 +482,8 @@ func TestOnlyTheSelectedCredentialTransformsInput(t *testing.T) {
 				body, _ := json.Marshal(raw)
 				loads := 0
 				resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: policyConfig(2),
-					DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
-						return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+					CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+						return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 					},
 					CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 						if loads != 0 {
@@ -849,8 +849,8 @@ func TestCredentialOrderCannotChooseBetweenDeployments(t *testing.T) {
 		AvailableCredentials: map[string][]int{"azure": {1, 0}},
 		// Credential 1 runs only the US Data Zone, so it cannot move that
 		// deployment ahead of the cheaper Global one that credential 0 runs.
-		DeploymentEligible: func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) bool {
-			return deployment.ID == []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-us"}[index]
+		CredentialTarget: func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {
+			return "", deployment.ID == []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-us"}[index]
 		},
 		CheckCandidate: func(_ schemas.ModelProvider, index int, deployment Deployment) error {
 			attempts = append(attempts, fmt.Sprint(deployment.ID, "/", index))

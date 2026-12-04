@@ -311,7 +311,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 			slices.SortStableFunc(ordered, func(a, b int) int { return cmp.Compare(weight(b), weight(a)) })
 			return ordered
 		},
-		DeploymentEligible: stogas.CredentialDeploymentFilter(config, now),
+		CredentialTarget: stogas.CredentialTarget(config, now),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return config.CredentialKind(string(provider), index)
 		},

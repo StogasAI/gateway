@@ -167,7 +167,9 @@ func billingUpstreamTarget(resolution *catalog.ResolvedRequest) *gatewaybilling.
 		ModelVersion:        upstream.ModelVersion,
 		ProcessingLocations: places.Inside(dataHandling.ProcessingLocation, false),
 	}
-	// A catalog no-storage guarantee makes the account's placement inapplicable.
+	// A catalog no-storage guarantee makes the account's placement inapplicable. Otherwise the
+	// live binding must keep data within the place that routing read from the cached one, which
+	// the policy accepted (catalog.ResolvedRequest.Deployment).
 	if dataHandling.StorageLocation != "none" {
 		target.StorageLocations = places.Inside(dataHandling.StorageLocation, true)
 	}

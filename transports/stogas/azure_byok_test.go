@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func azureTestCredential(t *testing.T) string {
@@ -97,11 +99,11 @@ func TestAzureCredentialEligibilityUsesOnlyLiveCompatibleBindings(t *testing.T) 
 			}
 			binding.ModelDeprecationAt = expires
 			snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"azure": {{Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}}}}
-			eligible := CredentialDeploymentFilter(snapshot, now)
-			if got := eligible(schemas.Azure, 0, catalog.RouteChat, azureTestResolution().Deployment); got != (test.want == nil) {
+			target := CredentialTarget(snapshot, now)
+			if _, got := target(schemas.Azure, 0, catalog.RouteChat, azureTestResolution().Deployment); got != (test.want == nil) {
 				t.Fatalf("eligible=%v want=%v", got, test.want == nil)
 			}
-			if !eligible(schemas.OpenAI, 0, catalog.RouteChat, catalog.Deployment{}) {
+			if storage, serves := target(schemas.OpenAI, 0, catalog.RouteChat, catalog.Deployment{}); !serves || storage != "" {
 				t.Fatal("Azure target metadata affected another provider")
 			}
 		})
@@ -119,15 +121,15 @@ func TestAzureCredentialEligibilityRetainsMultipleTargetsAndRequestVariants(t *t
 	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
 		"azure": {{Credential: &billing.CachedCredential{Bindings: bindings}}},
 	}}
-	eligible := CredentialDeploymentFilter(snapshot, now)
+	target := CredentialTarget(snapshot, now)
 	deployment := azureTestResolution().Deployment
 	deployment.Upstream.ServiceTier = catalog.TierFast
 	deployment.Upstream.ReasoningMode = "pro"
-	if !eligible(schemas.Azure, 0, catalog.RouteChat, deployment) {
+	if _, serves := target(schemas.Azure, 0, catalog.RouteChat, deployment); !serves {
 		t.Fatal("an expired target hid a live target supporting the same request variants")
 	}
 	deployment.DataHandling.ProcessingLocation = "eu"
-	if eligible(schemas.Azure, 0, catalog.RouteChat, deployment) {
+	if _, serves := target(schemas.Azure, 0, catalog.RouteChat, deployment); serves {
 		t.Fatal("matching model identity bypassed the requested processing boundary")
 	}
 }
@@ -173,7 +175,7 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/messages",
 				AvailableCredentials: available,
-				DeploymentEligible:   CredentialDeploymentFilter(snapshot, time.Now()),
+				CredentialTarget:     CredentialTarget(snapshot, time.Now()),
 				CredentialOptions:    CredentialAccountOptions(snapshot),
 			})
 			if test.code != "" {
@@ -214,7 +216,7 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(body), Method: "POST", Path: "/v1/responses",
 			AvailableCredentials: map[string][]int{"azure": {0}},
-			DeploymentEligible:   CredentialDeploymentFilter(snapshot, time.Now()),
+			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -258,6 +260,49 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 	}
 }
 
+// A resource keeps data at rest in its Azure geography, so a pair stores where its credential's
+// resource is: a policy that keeps storage in Europe reaches a Global Standard deployment in a
+// German resource and not one in a US resource. The record states the resource's place, and the
+// hold takes only a live deployment that keeps data there.
+func TestAzureResourceGeographyNarrowsStorage(t *testing.T) {
+	document, _ := json.Marshal(map[string]any{"routing": map[string]string{"filter": `"europe" in deployment.dataHandling.storageWithin`}})
+	source, err := policy.CompileSource(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, place := range []string{"DE", "US"} {
+		binding := azureTestBinding()
+		binding.StorageLocation = place
+		snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
+			"azure": {{Mode: "stored", Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}},
+		}}
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+			Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"azure": {0}},
+			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
+		})
+		if place == "US" {
+			if err == nil {
+				t.Fatalf("a US resource passed a policy that keeps storage in Europe: %s", resolution.Deployment.ID)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resolution.EffectiveDataHandling().StorageLocation; resolution.Deployment.ID != "azure-gpt-5.6-sol" || got != "DE" {
+			t.Fatalf("deployment %s stores in %s", resolution.Deployment.ID, got)
+		}
+		if held := billingUpstreamTarget(resolution).StorageLocations; !slices.Contains(held, "DE") || slices.Contains(held, "US") {
+			t.Fatalf("the hold takes deployments that store in %v", held)
+		}
+	}
+}
+
 func TestAzureOnlyCredentialSelectsItsConfiguredDeploymentWithoutSecretAccess(t *testing.T) {
 	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
 		"azure": {{Mode: "stored", Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: azureTestBinding()}}}}},
@@ -270,7 +315,7 @@ func TestAzureOnlyCredentialSelectsItsConfiguredDeploymentWithoutSecretAccess(t 
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(body), Method: "POST", Path: path,
 			AvailableCredentials: map[string][]int{"azure": {0}},
-			DeploymentEligible:   CredentialDeploymentFilter(snapshot, time.Now()),
+			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
 		})
 		if err != nil || resolved == nil || resolved.Deployment.ID != "azure-gpt-5.6-sol" {
 			t.Fatalf("result=%v error=%v", resolved, err)
@@ -298,7 +343,7 @@ func TestAzureTargetsServeUntilTheirRetirementDateHasEndedEverywhere(t *testing.
 		{ends.Add(-time.Second), true},
 		{ends, false},
 	} {
-		if got := CredentialDeploymentFilter(snapshot, test.at)(schemas.Azure, 0, catalog.RouteChat, deployment); got != test.want {
+		if _, got := CredentialTarget(snapshot, test.at)(schemas.Azure, 0, catalog.RouteChat, deployment); got != test.want {
 			t.Errorf("at %s: serves = %v, want %v", test.at, got, test.want)
 		}
 	}

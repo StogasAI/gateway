@@ -95,7 +95,10 @@ func (v *requestVariants) ruledOutError(input RequestInput, route Route) error {
 			indexes = input.AvailableCredentials[string(out.selection.provider)]
 		}
 		for _, index := range indexes {
-			if input.DeploymentEligible == nil || input.DeploymentEligible(out.selection.provider, index, out.selection.deployment.WireRoute(route), out.selection.deployment) {
+			if input.CredentialTarget == nil {
+				return out.err
+			}
+			if _, serves := input.CredentialTarget(out.selection.provider, index, out.selection.deployment.WireRoute(route), out.selection.deployment); serves {
 				return out.err
 			}
 		}
@@ -243,10 +246,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			}
 			indexes = drawn
 		}
-		// The credentials of a deployment that share a policy, a kind and account options share one
-		// candidate. The kind and options are facts that policies read, so each pair of them has its
-		// own values.
-		type credentialFacts struct{ kind, options string }
+		// The credentials of a deployment that share a policy, a kind, account options and the place
+		// where their target keeps data share one candidate. These are facts that policies read, so
+		// each set of them has its own values.
+		type credentialFacts struct{ kind, options, storage string }
 		type pairGroup struct {
 			config *policy.Config
 			facts  credentialFacts
@@ -268,10 +271,14 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialKind})
 				continue
 			}
-			if input.DeploymentEligible != nil && !input.DeploymentEligible(selection.provider, index, selection.deployment.WireRoute(route), selection.deployment) {
-				targetRemoved = true
-				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialTarget})
-				continue
+			storage := ""
+			if input.CredentialTarget != nil {
+				var serves bool
+				if storage, serves = input.CredentialTarget(selection.provider, index, selection.deployment.WireRoute(route), selection.deployment); !serves {
+					targetRemoved = true
+					trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialTarget})
+					continue
+				}
 			}
 			var options []HeldOption
 			if input.CredentialOptions != nil {
@@ -309,7 +316,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			original := value.Config
 			withCredential := template
 			withCredential.credentialKind, withCredential.accountOptions = kind, options
-			group := pairGroup{original, credentialFacts{kind, optionsKey(options)}}
+			if storage != "" {
+				withCredential.Deployment.DataHandling.StorageLocation = storage
+			}
+			group := pairGroup{original, credentialFacts{kind, optionsKey(options), storage}}
 			if _, found := groups[group]; !found && retained[group.facts] == maxPairs {
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedPairLimit})
 				continue

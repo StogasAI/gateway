@@ -202,10 +202,13 @@ type RequestInput struct {
 	// prompts, where requests that share a prompt cache key or session keep to one account. Nil
 	// keeps the preference order.
 	OrderCredentials func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int
-	// DeploymentEligible applies cached credential target metadata without secrets. It gets the
-	// route on which the gateway calls the provider, since a provider's replies can report more
-	// on one route than another.
-	DeploymentEligible func(schemas.ModelProvider, int, Route, Deployment) bool
+	// CredentialTarget reads a credential's cached target metadata without secrets: whether its
+	// target serves the deployment, and the place where the target keeps data at rest when it
+	// states one, as an Azure resource keeps it in its geography, or "". That place narrows the
+	// deployment's storage for the pair. It gets the route on which the gateway calls the provider,
+	// since a provider's replies can report more on one route than another. Nil serves every
+	// deployment from the deployment's own places.
+	CredentialTarget func(schemas.ModelProvider, int, Route, Deployment) (storage string, serves bool)
 	// CredentialKind gives a credential's kind, which policies read as credential.kind:
 	// CredentialManaged for Stogas's own, or stored or encrypted for a customer's own. Routing
 	// pairs each credential only with the deployments that Stogas serves with its kind, and only a
@@ -291,8 +294,10 @@ type ResolvedRequest struct {
 	Provider        schemas.ModelProvider
 	CredentialIndex int
 	Model           string
-	Deployment      Deployment
-	ExportConfig    *exportconfig.Config
+	// Deployment is the catalog's deployment with its storage in the place where the pair's
+	// credential target keeps data at rest (RequestInput.CredentialTarget).
+	Deployment   Deployment
+	ExportConfig *exportconfig.Config
 
 	// The catalog model that Model named before SetWireModel bound a customer's deployment.
 	reportedModel string

@@ -284,13 +284,13 @@ func TestPoliciesReadHostedToolDataHandling(t *testing.T) {
 func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testing.T) {
 	loadTestCatalog(t)
 	aws := map[string][]int{"aws": {0}}
-	bedrock := func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
-		return !strings.HasSuffix(deployment.ID, "-anthropic-hosted")
+	bedrock := func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+		return "", !strings.HasSuffix(deployment.ID, "-anthropic-hosted")
 	}
-	nothing := func(schemas.ModelProvider, int, Route, Deployment) bool { return false }
+	nothing := func(schemas.ModelProvider, int, Route, Deployment) (string, bool) { return "", false }
 	for _, test := range []struct {
 		name     string
-		eligible func(schemas.ModelProvider, int, Route, Deployment) bool
+		eligible func(schemas.ModelProvider, int, Route, Deployment) (string, bool)
 		want     string
 	}{
 		{"a credential that reaches only Bedrock", bedrock,
@@ -298,7 +298,7 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := SimulateRouting(RequestInput{AvailableCredentials: aws, DeploymentEligible: test.eligible},
+			simulation := SimulateRouting(RequestInput{AvailableCredentials: aws, CredentialTarget: test.eligible},
 				RouteResponses, "claude-fable-5-1", "", "", []string{"web_fetch"}, nil)
 			if simulation.Err == nil || PublicError(simulation.Err).Message != test.want {
 				t.Fatalf("error %v, want %q", simulation.Err, test.want)
@@ -313,8 +313,8 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		{routingSelection{provider: ProviderAWS, deployment: Deployment{ID: "reached"}}, limit},
 	}}
 	input := RequestInput{AvailableCredentials: map[string][]int{"aws": {0, 1}},
-		DeploymentEligible: func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) bool {
-			return deployment.ID == "reached" && index == 1
+		CredentialTarget: func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {
+			return "", deployment.ID == "reached" && index == 1
 		}}
 	if err := variants.ruledOutError(input, RouteResponses); !reflect.DeepEqual(err, error(limit)) {
 		t.Fatalf("error %v", err)

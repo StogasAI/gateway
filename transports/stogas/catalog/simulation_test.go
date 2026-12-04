@@ -216,8 +216,8 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				}
 			}
 			if test.eligible != nil {
-				input.DeploymentEligible = func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) bool {
-					return test.eligible(index, deployment.ID)
+				input.CredentialTarget = func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {
+					return "", test.eligible(index, deployment.ID)
 				}
 			}
 			simulation := SimulateRouting(input, route, test.model, test.tier, test.mode, nil, nil)

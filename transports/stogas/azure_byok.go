@@ -34,10 +34,12 @@ type azureByokCredential struct {
 	TenantID     string `json:"tenantId"`
 }
 
-// CredentialDeploymentFilter narrows catalog candidates using cached public
-// target metadata. It never decrypts secrets or contacts the provider. The hold
-// still checks the selected credential and chooses its live binding atomically.
-func CredentialDeploymentFilter(snapshot *billing.KeyConfigSnapshot, now time.Time) func(schemas.ModelProvider, int, catalog.Route, catalog.Deployment) bool {
+// CredentialTarget reads each credential's cached public target metadata, without decrypting its
+// secret or contacting the provider: whether its target serves a deployment and, for an Azure
+// credential, the place where the resource of its deployment keeps data at rest, its Azure
+// geography, which narrows the deployment's storage. The hold still checks the selected credential
+// and chooses its live binding atomically, within that place (billingUpstreamTarget).
+func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(schemas.ModelProvider, int, catalog.Route, catalog.Deployment) (string, bool) {
 	selections := snapshot.Credentials["azure"]
 	lookups := make([]func(billing.UpstreamTarget) []*billing.AzureCredentialBinding, len(selections))
 	for index, selection := range selections {
@@ -55,25 +57,25 @@ func CredentialDeploymentFilter(snapshot *billing.KeyConfigSnapshot, now time.Ti
 			cloudTargets[provider] = append(cloudTargets[provider], target)
 		}
 	}
-	return func(provider schemas.ModelProvider, index int, _ catalog.Route, deployment catalog.Deployment) bool {
+	return func(provider schemas.ModelProvider, index int, _ catalog.Route, deployment catalog.Deployment) (string, bool) {
 		if targets, cloud := cloudTargets[provider]; cloud || provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud {
-			return index >= 0 && index < len(targets) && cloudTargetServes(provider, targets[index], deployment)
+			return "", index >= 0 && index < len(targets) && cloudTargetServes(provider, targets[index], deployment)
 		}
 		if provider != schemas.Azure {
-			return true
+			return "", true
 		}
 		if index < 0 || index >= len(lookups) || lookups[index] == nil {
-			return false
+			return "", false
 		}
 		for _, item := range lookups[index](credentialTarget(deployment)) {
 			if azureRetired(item.ModelDeprecationAt, now) {
 				continue
 			}
-			if validAzureBinding(servingBinding(item.AzureBinding, deployment), deployment) {
-				return true
+			if binding := servingBinding(item.AzureBinding, deployment); validAzureBinding(binding, deployment) {
+				return binding.StorageLocation, true
 			}
 		}
-		return false
+		return "", false
 	}
 }
 
@@ -83,7 +85,7 @@ func CredentialDeploymentFilter(snapshot *billing.KeyConfigSnapshot, now time.Ti
 // deployment itself, and Azure lets it create one of a model that needs approval only once the
 // account has that approval, so a deployment in the account shows that it holds one of the
 // options. Azure does not say which, so the credential counts all of them.
-// Routing asks only about the deployments that the account holds (CredentialDeploymentFilter).
+// Routing asks only about the deployments that the account holds (CredentialTarget).
 func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) []billing.HeldOption {
 	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) []billing.HeldOption {
 		held := snapshot.AccountOptions(string(provider), index)

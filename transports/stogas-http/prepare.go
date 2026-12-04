@@ -171,7 +171,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderCredentials:     credentialOrder(keyConfig, fields, ctx.request.Header),
-		DeploymentEligible:   stogas.CredentialDeploymentFilter(keyConfig, startedAt),
+		CredentialTarget:     stogas.CredentialTarget(keyConfig, startedAt),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return keyConfig.CredentialKind(string(provider), index)
 		},
