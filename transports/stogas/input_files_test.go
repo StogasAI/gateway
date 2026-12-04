@@ -493,6 +493,17 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := taken.Messages[0].Content[0].Source
+	// Anthropic's own API takes and refuses the same sources as Bedrock.
+	for _, capture := range []string{"aws/claude-document-sources", "anthropic/claude-document-sources"} {
+		for name, status := range map[string]int{
+			"text/plain in base64": 400, "text/csv as text": 400, "Word file in base64": 400,
+			"CSV as text/plain": 200, "PDF in base64": 200,
+		} {
+			if got := exchange(t, providerCapture(t, capture), name).Response.Status; got != status {
+				t.Fatalf("%s %s: status %d, want %d", capture, name, got, status)
+			}
+		}
+	}
 	claudeText := `"source":{"type":"` + source.Type + `","media_type":"` + source.MediaType + `","data":"hello"}`
 	for _, tc := range []struct {
 		name, model, route, policy, file string

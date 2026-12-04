@@ -1,0 +1,880 @@
+{
+	"shows": "Anthropic's API takes defer_loading on a function tool without a beta header: deferring adds instructions once, and a deferred tool's definition counts no tokens until a search loads it. A function tool of the client can be the search: its tool_result answers with tool_reference blocks, and Claude then calls the tool that a block names, whole and streamed. A reference to a tool that the request does not declare gets 400, and so does a request whose tools are all deferred.",
+	"recorded": "2026-12-04",
+	"exchanges": [
+		{
+			"name": "count with the search alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 398
+				}
+			}
+		},
+		{
+			"name": "count with one deferred tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 491
+				}
+			}
+		},
+		{
+			"name": "count with two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_forecast",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 491
+				}
+			}
+		},
+		{
+			"name": "count with two loaded tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_forecast",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 543
+				}
+			}
+		},
+		{
+			"name": "the search call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "find_tools"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqD7gxytcDWTui7Pjjz",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+							"name": "find_tools",
+							"input": {
+								"query": "weather in Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 617,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 37,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a reference to the deferred tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"name": "find_tools",
+									"input": {
+										"query": "weather in Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"content": [
+										{
+											"type": "tool_reference",
+											"tool_name": "get_weather"
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqD9cK45Ajhcb72djDU",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01G1Z9pXTpgXFsYQPyPS4dTn",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 632,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 50,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a reference to the deferred tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"stream": true,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"name": "find_tools",
+									"input": {
+										"query": "weather in Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"content": [
+										{
+											"type": "tool_reference",
+											"tool_name": "get_weather"
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011ChfqDCEZUAEr3Ei2rrjmB",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 632,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01F9rJFYCMZaBzCUiLonmBxL",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 632,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 50,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a reference to an undeclared tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"name": "find_tools",
+									"input": {
+										"query": "weather in Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"content": [
+										{
+											"type": "tool_reference",
+											"tool_name": "get_stock"
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool reference 'get_stock' not found in available tools"
+					},
+					"request_id": "req_011ChfqDEsovky1JTUGJCdbq"
+				}
+			}
+		},
+		{
+			"name": "a reference to an undeclared tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"tools": [
+						{
+							"name": "find_tools",
+							"description": "Finds tools by a query. Call it before you say that you lack a tool.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"query": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"query"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"stream": true,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"name": "find_tools",
+									"input": {
+										"query": "weather in Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UjVpkQb2LdFQjb75Qk4gWc",
+									"content": [
+										{
+											"type": "tool_reference",
+											"tool_name": "get_stock"
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool reference 'get_stock' not found in available tools"
+					},
+					"request_id": "req_011ChfqDFML86B7UAEPZTTZ2"
+				}
+			}
+		},
+		{
+			"name": "every tool deferred",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Gets the weather of a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "At least one tool must have defer_loading=false. All tools cannot be deferred."
+					},
+					"request_id": "req_011ChfqDFo8Yr2NWBeaJ5mQL"
+				}
+			}
+		}
+	]
+}

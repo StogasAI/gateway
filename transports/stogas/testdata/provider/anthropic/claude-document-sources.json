@@ -1,0 +1,261 @@
+{
+	"shows": "Anthropic's API takes a base64 document only as application/pdf and a text document only as text/plain, as Bedrock does: it refuses text/plain in base64, text/csv as text and a Word file, and reads a CSV file sent as text/plain and a PDF.",
+	"recorded": "2026-12-04",
+	"exchanges": [
+		{
+			"name": "text/plain in base64",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "base64",
+										"media_type": "text/plain",
+										"data": "bmFtZSx2YWx1ZQpzZWNyZXQsSEFSQk9SCg=="
+									}
+								},
+								{
+									"type": "text",
+									"text": "What is the secret word in the file? Reply with only the word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.document.source.base64.media_type: Input should be 'application/pdf'"
+					},
+					"request_id": "req_011Chfq9SA7JiQ8fzA4ibLTR"
+				}
+			}
+		},
+		{
+			"name": "text/csv as text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/csv",
+										"data": "name,value\nsecret,HARBOR\n"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What is the secret word in the file? Reply with only the word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.document.source.text.media_type: Input should be 'text/plain'"
+					},
+					"request_id": "req_011Chfq9Sd8gDmrkKp7wtV27"
+				}
+			}
+		},
+		{
+			"name": "CSV as text/plain",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "name,value\nsecret,HARBOR\n"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What is the secret word in the file? Reply with only the word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfq9THpVdn9bB7zXAQzo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "HARBOR"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 79,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 7,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "PDF in base64",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "base64",
+										"media_type": "application/pdf",
+										"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1NiA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgc2VjcmV0IHdvcmQgaXMgSEFSQk9SLikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzNDcgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MTcKJSVFT0YK"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What is the secret word in the file? Reply with only the word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfq9UtpFuYkrMefrYGrP",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "HARBOR"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1149,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 7,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "Word file in base64",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "base64",
+										"media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+										"data": "UEsDBA=="
+									}
+								},
+								{
+									"type": "text",
+									"text": "What is the secret word in the file? Reply with only the word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.document.source.base64.media_type: Input should be 'application/pdf'"
+					},
+					"request_id": "req_011Chfq9WaWCpiGmk8bYwhnk"
+				}
+			}
+		}
+	]
+}

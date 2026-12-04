@@ -122,12 +122,20 @@ const (
 	claudeCutToolCallResponses = `{"model":"anthropic-claude-sonnet-4-6","input":"write it","tools":[{"type":"function","name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}],"max_output_tokens":40,"stream":true}`
 )
 
-// Claude's cut call reaches the client the same way on both interfaces. The stream is Bedrock's
-// (capture aws/eager-input-streaming), which reports the output limit without closing the call's
-// block. The stop reason decides the outcome: the same unfinished arguments in a reply that
-// Claude ended by itself fail it, because a finished call holds a JSON object.
+// Claude's cut call reaches the client the same way on both interfaces. The streams are Bedrock's
+// and Anthropic's own (captures aws/eager-input-streaming and anthropic/eager-input-streaming),
+// which both report the output limit without closing the call's block. The stop reason decides
+// the outcome: the same unfinished arguments in a reply that Claude ended by itself fail it,
+// because a finished call holds a JSON object.
 func TestClaudeReplyCutInsideAToolCall(t *testing.T) {
-	recorded := exchange(t, providerCapture(t, "aws/eager-input-streaming"), "stream cut inside the call")
+	for _, capture := range []string{"aws/eager-input-streaming", "anthropic/eager-input-streaming"} {
+		t.Run(capture, func(t *testing.T) {
+			claudeReplyCutInsideAToolCall(t, exchange(t, providerCapture(t, capture), "stream cut inside the call"))
+		})
+	}
+}
+
+func claudeReplyCutInsideAToolCall(t *testing.T, recorded providerExchange) {
 	for _, test := range []struct {
 		name, stopReason, finishReason string
 		passes                         bool

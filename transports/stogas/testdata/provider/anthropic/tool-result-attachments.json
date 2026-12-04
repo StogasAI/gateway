@@ -1,0 +1,117 @@
+{
+	"shows": "Anthropic's API takes a PDF and an image inside a tool result, and Claude reads both, as on Amazon Bedrock.",
+	"recorded": "2026-12-04",
+	"exchanges": [
+		{
+			"name": "Claude on the Claude API",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"name": "get_evidence",
+							"description": "Returns a file and an image.",
+							"input_schema": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_evidence, then reply with the secret word in its file and the color of its image, as two words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_evidence",
+									"name": "get_evidence",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_evidence",
+									"content": [
+										{
+											"type": "text",
+											"text": "The file and the image follow."
+										},
+										{
+											"type": "document",
+											"source": {
+												"type": "base64",
+												"media_type": "application/pdf",
+												"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1NiA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgc2VjcmV0IHdvcmQgaXMgSEFSQk9SLikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzNDcgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MTcKJSVFT0YK"
+											}
+										},
+										{
+											"type": "image",
+											"source": {
+												"type": "base64",
+												"media_type": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAgElEQVR4nO3RwQkAMAwDMe+/dDtEH6Jw4AES3c729fwFPaAJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJK6AJKzCv+LILqdzw4i4ZAl4AAAAASUVORK5CYII="
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chfqcc9sN6EzbD96CZuGC",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS0AUKEAgUGAI4AUIIdGhpbmtpbmcSDC4NQxM/CrQtP63S9BoMEUug8B2gOKzzQmW8IjD7ua+9ZKbZxp6xUPCAev/SgkeQCzrK6LClGi6papGVb7paRYIBzIPURL0BG3YCjm0q7QRhPQa2012DWo/Xsu9vrOKMPN5VTk3VlYUaodbay7lZZx652NZlFmqxRl/cVHoL/cC2T+FzIZp0prfN3ap9fQVlxvJi+OoGlF+cIQTzxtllRSLCS1iEkTdX5DOMu0gUqRzwzL1INXd5iANfF/5Uq1+7TDaQ8gwTun0v4QGjL/wJBzQ0q8xF9D2XRz6oo6Bh39p6C/dYQNUYfMOzC1LwLLt7x4wh/BYv6Xw9b48CQtAcvPGXU6duFdGJh/hSAbWBcCprcgSlwJt6QBsGEluuiKZx746z+rLUX2DtcL2AC4IsDKY9MElIHlkCTNVzh3ew5SqfMytSTrF/0j886jlM9tzRyj6chEmzLChPLBQ5FQnHvKZJ02UBg8eiDyjViUUc0+ImUgg3cifo7TE5gRYiCUQAwlO2+U6v13b9RIiyc7z3I5cBhUgTOSnvpJPo4XrxkLaMNfwOrR/y7Y6Ss0jvc0SaAW09p+kNxM6/w2Ep0lnGgMYXvNk+KYOQ7u6nP8r0K18/0auqf1piArIT33NpZ8+r8Igzocnw0n5bX9pwuwl6Tdy9BpRcofG8XDOjOoyoAZ7TB+bWmDNXzTulzXXnJD1IEAqBdZ46+7tMKWZgt9G+vKSGuNndgPXdtAF31y5mo7A0HHVSwEk6CymzxvuPcy2jzn/MWwyqiwELOI2BiX1M8r9mX/GE4a2pFw2JkddwmXthw85oIVZ55PPA7o2ZjnWhhxX/C/vRfuxLHfVc7U6gDZDzX6nXOYjVcWNZHfjcE95b/cBw+kdPTNiMJ1qA5Ej8e1LfYqpGtc8+BqoiJ3bxWN0GPRuZ6n7JEFSdNykYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "HARBOR RED"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1589,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 55,
+						"output_tokens_details": {
+							"thinking_tokens": 46
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

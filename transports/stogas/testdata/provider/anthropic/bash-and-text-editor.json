@@ -1,0 +1,3644 @@
+{
+	"shows": "Anthropic's API takes bash_20250124 and text_editor_20250728 on every Claude model that it serves and refuses the older text editor versions. Token counting shows what each tool adds beside the instructions that any tool adds once: 325 tokens for bash and 974 for the text editor from Claude Opus 4.7 on, and 244 and 745 before. Each tool takes only Anthropic's name and shares it with no other tool, takes strict, input_examples, defer_loading and cache_control, and refuses a description and eager_input_streaming. A forced call returns an ordinary tool_use block, whole and streamed, and its result reads back with the tool, without any tool and with a function tool of the same name.",
+	"recorded": "2026-12-04",
+	"exchanges": [
+		{
+			"name": "claude-fable-5-2 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5-2' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9fv5qVXXL82YibeMQ"
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5-2' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9g7VzKDprb6aRsbuC"
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5-1' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9hCyTpuJZNHEyzb53"
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5-1' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9hQ9Fufi9gyvLGCBs"
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 9
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 624
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1273
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1598
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9iVcjdvxSZyZLf2Z7"
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-fable-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9igmc8qGiLDPUbDKx"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-5-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9jvSZxse2Fo5Zp42t"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-5-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9k86xbR53jybzmpEi"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 9
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 620
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1269
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1594
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9mLmwrtGMDHKaf3tt"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9mYREZBLyvMapvYKJ"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 9
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 624
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1273
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1598
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-8' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9nn6KJvXt8rrHhsC9"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-8' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9nwmAxbEpruzbV75b"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 14
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1014
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1663
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1988
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-7' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9pHswX8Tup6cLT3tJ"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-7' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9pTYYuuKVZj11skYZ"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-5-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9qVJviSgKzerHgmpk"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-5-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9qgxW8wsLAb6scZ8F"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 9
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 688
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1337
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1662
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9rcGcKpfBjQYpY7wp"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9rngxHH9nDD7mBkCd"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-5-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9sqvzjGBepZMtPXBd"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-5-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9t3b8JSwzwasfmi84"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 8
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 749
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1250
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1494
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-6' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9u28NieXvV3hCtZp1"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-6' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9uD39XJiMeqdveB5P"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 8
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 748
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1249
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1493
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-5-20251101' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9vfMFy4z1pFmVu41v"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-5-20251101' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9vpGq5CvvHWtwMhMK"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 8
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 749
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1250
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1494
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-4-6' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9wjqmijxT4KZRorJU"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-4-6' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9wyjk33tcy8Ekww41"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 8
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 748
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1249
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with both",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1493
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with text_editor_20250124",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-4-5-20251001' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9xsKHCZ7ugHxB5RC7"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with text_editor_20250429",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-4-5-20251001' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011Chfq9y2VJdWAfdiaJLJKs"
+				}
+			}
+		},
+		{
+			"name": "both again",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "a breakpoint on the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool",
+							"cache_control": {
+								"type": "ephemeral"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "a view limit",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool",
+							"max_characters": 10000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1618
+				}
+			}
+		},
+		{
+			"name": "another name for bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "shell"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.bash_20250124.name: Input should be 'bash'"
+					},
+					"request_id": "req_011Chfq9ysqauqXgxJLEMXL1"
+				}
+			}
+		},
+		{
+			"name": "another name for the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.text_editor_20250728.name: Input should be 'str_replace_based_edit_tool'"
+					},
+					"request_id": "req_011Chfq9z6ijfqQVMvhTFqmU"
+				}
+			}
+		},
+		{
+			"name": "a function named bash beside bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"name": "bash",
+							"description": "Runs a shell command.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"command": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: Tool names must be unique."
+					},
+					"request_id": "req_011Chfq9zFttqeDkEmsZfJJG"
+				}
+			}
+		},
+		{
+			"name": "bash twice",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: Tool names must be unique."
+					},
+					"request_id": "req_011Chfq9zmQQ7xwdkSPMjXdC"
+				}
+			}
+		},
+		{
+			"name": "a description on bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash",
+							"description": "Runs commands."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.bash_20250124.description: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Chfq9zuLipWNpV82yv7N5"
+				}
+			}
+		},
+		{
+			"name": "eager_input_streaming on bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash",
+							"eager_input_streaming": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.bash_20250124.eager_input_streaming: Extra inputs are not permitted"
+					},
+					"request_id": "req_011ChfqA1CwyF7HM5KS8Cofr"
+				}
+			}
+		},
+		{
+			"name": "strict on bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash",
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 632
+				}
+			}
+		},
+		{
+			"name": "strict on the text editor",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool",
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1281
+				}
+			}
+		},
+		{
+			"name": "input_examples on bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash",
+							"input_examples": [
+								{
+									"command": "ls"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 706
+				}
+			}
+		},
+		{
+			"name": "defer_loading on bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash",
+							"defer_loading": true
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1364
+				}
+			}
+		},
+		{
+			"name": "a function named bash alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "bash",
+							"description": "Runs a shell command.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"command": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 357
+				}
+			}
+		},
+		{
+			"name": "a forced bash call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "bash"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqA3T8kfcnZxGPXoGQj",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+							"name": "bash",
+							"input": {
+								"command": "ls"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 755,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 33,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a forced bash call, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "bash"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011ChfqA5ip2qV61GniyJA2G",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 755,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01LZmGpHQ9vJCLbLm4P2msjJ",
+							"name": "bash",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"l"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 755,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 33,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a forced text editor call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /repo/main.go."
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "str_replace_based_edit_tool"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqA7x1MaiyP241BVmRL",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_0188woUFszCFbcREAXAP6vmb",
+							"name": "str_replace_based_edit_tool",
+							"input": {
+								"command": "view",
+								"path": "/repo/main.go"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1413,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 59,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a forced text editor call, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /repo/main.go."
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "str_replace_based_edit_tool"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011ChfqABjxyiY8TBRN6g8zG",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1413,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01UZQKNJPpahx92jbvhTjmoq",
+							"name": "str_replace_based_edit_tool",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"v"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "iew\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ", \"path"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"/re"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "po/main"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ".go\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1413,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 59,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the result with bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 60,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"name": "bash",
+									"input": {
+										"command": "ls"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"content": "notes.txt\nmain.go"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqAFecZkE6gNx1mJQfR",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "The current directory contains two files: `notes.txt` and `main.go`."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 692,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 25,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the result without a tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 60,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"name": "bash",
+									"input": {
+										"command": "ls"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"content": "notes.txt\nmain.go"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqAJ4xWK2wZ9tKsZztJ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "The current directory contains two files: `notes.txt` and `main.go`."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 81,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 25,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the result with a function named bash",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 60,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"name": "bash",
+									"input": {
+										"command": "ls"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Si4CFFV66VsgLd5kvupNJy",
+									"content": "notes.txt\nmain.go"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "bash",
+							"description": "Runs a shell command.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"command": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChfqAKqdVDFnMCVg7oD2S",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "The current directory contains two files:\n\n- `notes.txt`\n- `main.go`"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 427,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 27,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

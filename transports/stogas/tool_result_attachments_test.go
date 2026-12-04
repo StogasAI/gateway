@@ -44,7 +44,8 @@ func toolResultRequest(t *testing.T, route, model string) (body string, pdf, ima
 }
 
 // A tool result's image and file reach each provider in the parts that it took in the recorded
-// exchange: Responses parts at OpenAI, and an image and a document inside Claude's tool result.
+// exchange: Responses parts at OpenAI, and an image and a document inside Claude's tool result, which
+// the Claude API and Bedrock both took.
 func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 	recorded := providerCapture(t, "openai/tool-result-attachments")
 	t.Run("Responses at OpenAI", func(t *testing.T) {
@@ -119,21 +120,26 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 			if err := json.Unmarshal(fields["messages"], &sent.Messages); err != nil {
 				t.Fatal(err)
 			}
-			if err := json.Unmarshal(exchange(t, recorded, "Claude on Amazon Bedrock").Request.Body, &took); err != nil {
-				t.Fatal(err)
-			}
-			result, wanted := last(sent.Messages)[0], last(took.Messages)[0]
-			if result.Type != "tool_result" || len(result.Content) != len(wanted.Content) {
-				t.Fatalf("Claude gets %+v, want a tool result with %d parts", result, len(wanted.Content))
-			}
-			for i, part := range result.Content {
-				want := wanted.Content[i]
-				if part.Type != want.Type || part.Source.Type != want.Source.Type || part.Source.MediaType != want.Source.MediaType || part.Source.Data != want.Source.Data {
-					t.Fatalf("part %d is a %s of %s, want the %s of %s that Claude took", i, part.Type, part.Source.MediaType, want.Type, want.Source.MediaType)
+			for _, taken := range []providerExchange{
+				exchange(t, recorded, "Claude on Amazon Bedrock"),
+				exchange(t, providerCapture(t, "anthropic/tool-result-attachments"), "Claude on the Claude API"),
+			} {
+				if err := json.Unmarshal(taken.Request.Body, &took); err != nil {
+					t.Fatal(err)
 				}
-			}
-			if !strings.HasSuffix(pdf, wanted.Content[1].Source.Data) || !strings.HasSuffix(image, wanted.Content[2].Source.Data) {
-				t.Fatal("the recorded exchanges hold different files")
+				result, wanted := last(sent.Messages)[0], last(took.Messages)[0]
+				if result.Type != "tool_result" || len(result.Content) != len(wanted.Content) {
+					t.Fatalf("Claude gets %+v, want a tool result with %d parts", result, len(wanted.Content))
+				}
+				for i, part := range result.Content {
+					want := wanted.Content[i]
+					if part.Type != want.Type || part.Source.Type != want.Source.Type || part.Source.MediaType != want.Source.MediaType || part.Source.Data != want.Source.Data {
+						t.Fatalf("part %d is a %s of %s, want the %s of %s that Claude took", i, part.Type, part.Source.MediaType, want.Type, want.Source.MediaType)
+					}
+				}
+				if !strings.HasSuffix(pdf, wanted.Content[1].Source.Data) || !strings.HasSuffix(image, wanted.Content[2].Source.Data) {
+					t.Fatal("the recorded exchanges hold different files")
+				}
 			}
 		})
 	}
