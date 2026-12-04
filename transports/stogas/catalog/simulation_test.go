@@ -43,14 +43,16 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 	unsorted := compose(`{}`)
 	expired := APIError{StatusCode: 403, Type: ErrorTypeInvalidRequest, Code: "credential_expired", Message: "credential expired"}
 	for _, test := range []struct {
-		name               string
-		route              Route
-		model, tier, mode  string
-		credentials        map[string][]int
-		base               *policy.Config
-		credential         func(index int) (RequestPolicy, error)
-		eligible           func(index int, deployment string) bool
-		pairs, tried       int
+		name              string
+		route             Route
+		model, tier, mode string
+		credentials       map[string][]int
+		base              *policy.Config
+		credential        func(index int) (RequestPolicy, error)
+		eligible          func(index int, deployment string) bool
+		pairs, tried      int
+		// first is the pair that a request tries first, when the case is about it.
+		first              string
 		removed, ambiguous []string
 		code               string
 		// client sends the request that the simulation is compared with.
@@ -78,12 +80,16 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			removed: []string{"no_credential azure"}, pairs: 1, tried: 1},
 		{name: "exact deployment without a credential", model: "azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, code: "model_unavailable"},
+		// Fast ranks the deployments at Fast first, and a route without Fast serves at Standard.
 		{name: "service tier", model: "gpt-5.6-luna", tier: "fast", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			removed: []string{"service_tier azure"}, pairs: 1, tried: 1},
+			pairs: 5, tried: 3, first: "openai-gpt-5.6-luna-fast#0"},
+		// Flex reaches only deployments at Flex.
+		{name: "Flex", model: "gpt-5.6-luna", tier: "flex", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+			pairs: 2, tried: 2, first: "azure-gpt-5.6-luna-flex#0"},
 		{name: "reasoning mode", route: RouteResponses, model: "gpt-5.5-2026-04-23", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			removed: []string{"reasoning_mode azure", "reasoning_mode openai"}, code: "reasoning_mode_unavailable"},
 		{name: "service tier in a reasoning mode", route: RouteResponses, model: "gpt-5.6-luna", tier: "fast", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			removed: []string{"service_tier azure"}, pairs: 1, tried: 1},
+			pairs: 5, tried: 3, first: "openai-gpt-5.6-luna-pro-fast#0"},
 		{name: "reasoning mode in every data zone", route: RouteResponses, model: "gpt-6-astra", mode: "pro", credentials: map[string][]int{"azure": {0}},
 			removed: []string{"no_credential openai"}, pairs: 4, tried: 3},
 		{name: "any model in a reasoning mode", route: RouteResponses, mode: "pro", credentials: map[string][]int{"openai": {0}}, base: unsorted,
@@ -241,7 +247,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 					t.Errorf("ambiguity error %q, want %q", message, named)
 				}
 			}
-			if len(simulation.Pairs) != test.pairs || simulation.Tried != test.tried {
+			if len(simulation.Pairs) != test.pairs || simulation.Tried != test.tried || test.first != "" && describePairs(simulation.Pairs)[0] != test.first {
 				t.Errorf("pairs %v, tried %d", describePairs(simulation.Pairs), simulation.Tried)
 			}
 			// A request tries the simulated pairs in order, or fails as simulated.

@@ -310,7 +310,6 @@ func TestChutesRejectsUnaccountedAndNonTextFeatures(t *testing.T) {
 		`"logprobs":true`,
 		`"modalities":["text","audio"]`,
 		`"n":2`,
-		`"service_tier":"priority"`,
 		`"top_logprobs":1`,
 		`"web_search_options":{}`,
 	}
@@ -591,8 +590,9 @@ func TestChutesFieldPolicyIsClosedOverTheSharedChatSurface(t *testing.T) {
 	}
 }
 
+// Chutes serves only the Standard tier, which Fast and Ultrafast fall back to.
 func TestChutesServesStandardServiceTierWithoutSendingIt(t *testing.T) {
-	for _, tier := range []string{"auto", "default", "standard"} {
+	for _, tier := range []string{"auto", "default", "standard", "priority", "fast", "ultrafast"} {
 		field := fmt.Sprintf(`"service_tier":%q`, tier)
 		for path, body := range map[string]string{
 			"/v1/chat/completions": chutesBodyForModel("chutes-glm-5.2", field),
@@ -606,7 +606,7 @@ func TestChutesServesStandardServiceTierWithoutSendingIt(t *testing.T) {
 			})
 		}
 	}
-	// Chutes serves only the Standard tier, so routing refuses another tier.
+	// Chutes has no Flex, and a Flex request runs only at Flex, so routing refuses it.
 	var refusal catalog.APIError
 	if err := validateResolvedChat(t, chutesBodyForModel("chutes-glm-5.2", `"service_tier":"flex"`)); !errors.As(err, &refusal) || refusal.Code != "service_tier_unavailable" {
 		t.Fatalf("Flex on Chutes = %v, want service_tier_unavailable", err)

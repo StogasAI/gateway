@@ -180,7 +180,7 @@ func BenchmarkRoutingSingleBlend(b *testing.B) {
 				for _, candidate := range candidates {
 					candidate.policyBudget = budget
 				}
-				resolved, err := finalizeRoutingCandidates(append([]*ResolvedRequest{}, candidates...), config, ProviderRoutingPreference{})
+				resolved, err := finalizeRoutingCandidates(append([]*ResolvedRequest{}, candidates...), config, RoutingPreference{})
 				if err != nil || len(resolved) != len(candidates) {
 					b.Fatalf("routing result: %d candidates, %v", len(resolved), err)
 				}
@@ -251,7 +251,7 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 					for _, candidate := range candidates {
 						candidate.policyBudget = budget
 					}
-					resolved, err := finalizeRoutingCandidates(append([]*ResolvedRequest{}, candidates...), config, ProviderRoutingPreference{})
+					resolved, err := finalizeRoutingCandidates(append([]*ResolvedRequest{}, candidates...), config, RoutingPreference{})
 					if err != nil || len(resolved) != len(candidates) {
 						b.Fatalf("routing result: %d candidates, %v", len(resolved), err)
 					}
@@ -263,7 +263,7 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 
 // planFirstPair plans routing and takes the first pair without preparing a body.
 func planFirstPair(input RequestInput, model string, variants *requestVariants) error {
-	plan, err := planRequest(input, RouteChat, model, ProviderRoutingPreference{}, variants)
+	plan, err := planRequest(input, RouteChat, model, RoutingPreference{}, variants)
 	if err == nil {
 		plan.resolve = func(routingSelection, RequestPolicy) (*ResolvedRequest, error) { return &ResolvedRequest{}, nil }
 		_, err = plan.take(nil)
@@ -273,7 +273,7 @@ func planFirstPair(input RequestInput, model string, variants *requestVariants) 
 
 // Filters and orders candidates that share one activated configuration, as
 // planRequest does after credential policies are applied.
-func finalizeRoutingCandidates(resolved []*ResolvedRequest, config *policy.Config, preference ProviderRoutingPreference) ([][]*ResolvedRequest, error) {
+func finalizeRoutingCandidates(resolved []*ResolvedRequest, config *policy.Config, preference RoutingPreference) ([][]*ResolvedRequest, error) {
 	var result routingCandidates
 	for _, candidate := range resolved {
 		values, ok := newResolvedPolicyValues(candidate)

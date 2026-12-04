@@ -147,6 +147,16 @@ func ProviderOrder(ids []string) Sort {
 	return criterion
 }
 
+// DeploymentsFirst ranks the listed deployments, which run at the service tier
+// that a request prefers, before the rest and leaves them tied with each other.
+func DeploymentsFirst(ids []string) Sort {
+	criterion := Sort{Deployments: ids, ranks: make(map[string]int, len(ids))}
+	for _, id := range ids {
+		criterion.ranks[id] = 0
+	}
+	return criterion
+}
+
 // WithSort returns a query that sorts by q's criteria with criterion placed at
 // index at. It shares q's filters and leaves q unchanged.
 func (q *Query) WithSort(at int, criterion Sort) *Query {

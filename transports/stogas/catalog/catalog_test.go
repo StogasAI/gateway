@@ -795,7 +795,10 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		{fields: `"model":"provider:azure claude-fable-5-1","service_tier":"default"`, deployment: "azure-claude-fable-5-1-anthropic-hosted"},
 		// Azure sells Claude Fast as its own model, so the request names no tier.
 		{fields: `"model":"provider:azure claude-opus-5-5","service_tier":"fast"`, deployment: "azure-claude-opus-5-5-fast"},
-		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, err: ErrServiceTierUnavailable},
+		// A route without the requested Fast or Ultrafast runs the model at the next tier down.
+		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast"},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast"},
+		{fields: `"model":"openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default"},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: ErrServiceTierUnavailable},
 		{fields: `"model":"openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: ErrServiceTierUnavailable},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: ErrUnsupportedServiceTier},
@@ -846,7 +849,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, err: ErrReasoningModeUnavailable},
 		// The mode applies before the tier.
 		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: ErrReasoningModeUnavailable},
-		{fields: `"model":"provider:openai gpt-6-astra","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: ErrServiceTierUnavailable},
+		{fields: `"model":"provider:openai gpt-6-astra","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-pro-fast"},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: ErrUnsupportedReasoningMode},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: ErrInvalidJSON},
 		// A key that allows only some deployments names the field that its allowed nodes exclude.
@@ -979,13 +982,17 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 		}
 	}
 
+	// A named deployment without Priority runs at its own Standard tier, as Azure runs Priority
+	// at Standard above its ramp rate.
 	for _, model := range []string{"azure-gpt-5.6-luna", "azure-gpt-5.6-luna-pro"} {
-		if _, err := ResolveRequest(RequestInput{
+		resolution, err := ResolveRequest(RequestInput{
 			Method: "POST",
 			Path:   "/v1/responses",
 			Body:   []byte(`{"model":"` + model + `","input":"hello","service_tier":"priority"}`),
-		}); err == nil || !strings.Contains(err.Error(), "service_tier") {
-			t.Fatalf("%s Priority error = %v, want a service_tier error", model, err)
+		})
+		if err != nil || resolution.Deployment.ID != model || resolution.responses.ResponsesParameters.ServiceTier == nil ||
+			*resolution.responses.ResponsesParameters.ServiceTier != "default" {
+			t.Fatalf("%s Priority = %v, %v, want it at Standard", model, resolution, err)
 		}
 	}
 }

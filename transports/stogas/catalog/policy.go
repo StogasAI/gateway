@@ -140,7 +140,7 @@ func routingSelectionsForRequest(
 
 // Strict provider choices are eligibility filters. Ordering is applied after
 // every candidate's credential policy has been intersected.
-func filterProviderSelections(now time.Time, selections []routingSelection, preference ProviderRoutingPreference) ([]routingSelection, error) {
+func filterProviderSelections(now time.Time, selections []routingSelection, preference RoutingPreference) ([]routingSelection, error) {
 	snap := stateAt(now)
 	if snap == nil {
 		return nil, ErrCatalogUnavailable
@@ -416,13 +416,14 @@ func (r *routingCandidates) add(candidate *ResolvedRequest, values *resolvedPoli
 }
 
 // finish returns the candidates in routing order, grouped by deployment and
-// provider, and whether each group ties the one before it. Only policies order
-// candidates: the required sort criteria, then the request's provider order,
-// then the default criteria. Only the organization, folder, grant, key and
+// provider, and whether each group ties the one before it. Only policies and
+// the request order candidates: the required sort criteria, then the request's
+// provider order, then the deployments at the request's preferred tier, then
+// the default criteria. Only the organization, folder, grant, key and
 // request policies set criteria, never in a conditional rule, so every
 // candidate carries the same ones. Tied candidates keep their input order,
 // which keeps each deployment's credential order.
-func (r *routingCandidates) finish(preference ProviderRoutingPreference) ([][]*ResolvedRequest, []bool, error) {
+func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedRequest, []bool, error) {
 	filtered, values := r.filtered, r.values
 	if len(filtered) == 0 {
 		return nil, nil, ErrModelUnavailable
@@ -446,6 +447,18 @@ func (r *routingCandidates) finish(preference ProviderRoutingPreference) ([][]*R
 			ids[i] = string(provider)
 		}
 		query = query.WithSort(required, policy.ProviderOrder(ids))
+		required++
+	}
+	if preference.Tier != "" {
+		var ids []string
+		for _, candidate := range filtered {
+			if candidate.Deployment.Upstream.ServiceTier == preference.Tier {
+				ids = append(ids, candidate.Deployment.ID)
+			}
+		}
+		if len(ids) > 0 {
+			query = query.WithSort(required, policy.DeploymentsFirst(ids))
+		}
 	}
 	candidates := make([]policy.Values, len(filtered))
 	for i, candidate := range filtered {

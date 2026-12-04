@@ -386,7 +386,8 @@ func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
 
 // routingSelections returns the deployments that a selection reaches on an interface at a
 // variant. A named deployment keeps its own tier and reasoning mode unless the request sets one;
-// other selections use the Standard tier, or the request's. A deployment joins on one route
+// other selections use the Standard tier, or the request's, which each route serves at the first
+// of its servingTiers that it offers for the model. A deployment joins on one route
 // (servedElsewhere). throughResponses, which may be nil, reports a Chat Completions request that
 // deployments with both interfaces serve through Responses (chatThroughResponses).
 //
@@ -395,12 +396,16 @@ func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
 // interface, since every provider would show.
 func (s *snapshot) routingSelections(route Route, sel modelSelection, want variant, throughResponses func() bool, availableCredentials map[string][]int, trace *routingTrace, now time.Time) []routingSelection {
 	pinned := sel.deployment != ""
-	tier, mode := cmp.Or(want.tier, TierStandard), want.upstreamMode()
+	tiers, mode := servingTiers(cmp.Or(want.tier, TierStandard)), want.upstreamMode()
 	selections := make([]routingSelection, 0)
 	skipped := providerSkips{trace: trace}
 	// otherVariant holds the providers that serve the selection only at another variant, and
 	// whether they serve it in the requested mode.
 	otherVariant := map[schemas.ModelProvider]bool{}
+	// best holds, for each model of a route, the position in tiers of the tier that the route runs
+	// the model at.
+	best := map[string]int{}
+	var eligible []string
 	for _, routeNode := range s.graph.Routes {
 		if sel.route != "" && routeNode.ID != sel.route || sel.provider != "" && routeNode.ProviderID != sel.provider {
 			continue
@@ -412,16 +417,28 @@ func (s *snapshot) routingSelections(route Route, sel modelSelection, want varia
 		if trace == nil && (!supported || !credentialed) || trace != nil && !supported && !sel.names() {
 			continue
 		}
+		clear(best)
+		eligible = eligible[:0]
 		for _, id := range routeNode.DeploymentIDs {
 			compiled := s.graph.Deployments[id]
 			if !servesAt(compiled, routeNode, now) || !s.selects(sel, routeNode, id, compiled) ||
 				s.servedElsewhere(sel, route, bridging, id, compiled, throughResponses, now) {
 				continue
 			}
+			eligible = append(eligible, id)
+			if rank := slices.Index(tiers, compiled.Upstream.ServiceTier); rank >= 0 && compiled.Upstream.ReasoningMode == mode {
+				if current, ok := best[compiled.ModelID]; !ok || rank < current {
+					best[compiled.ModelID] = rank
+				}
+			}
+		}
+		for _, id := range eligible {
+			compiled := s.graph.Deployments[id]
 			inMode := compiled.Upstream.ReasoningMode == mode
-			atTier := compiled.Upstream.ServiceTier == tier
+			rank, ranked := best[compiled.ModelID]
+			atTier := ranked && tiers[rank] == compiled.Upstream.ServiceTier
 			if pinned {
-				inMode, atTier = want.mode == "" || inMode, want.tier == "" || compiled.Upstream.ServiceTier == want.tier
+				inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
 			}
 			if !inMode || !atTier {
 				if supported && credentialed {

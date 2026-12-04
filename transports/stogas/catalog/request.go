@@ -475,13 +475,13 @@ type requestPricingContext struct {
 	ToolTypes []string
 }
 
-type ProviderRoutingPreference struct {
+// RoutingPreference is what a request asks of routing: the providers of its provider field and
+// the service tier that it prefers.
+type RoutingPreference struct {
 	Only  []string
 	Order []string
-}
-
-func (p ProviderRoutingPreference) Empty() bool {
-	return len(p.Only) == 0 && len(p.Order) == 0
+	// Tier is a requested tier above Standard, which ranks the deployments that run at it first.
+	Tier string
 }
 
 type requestWithSettableExtraParams interface {
@@ -1316,6 +1316,9 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	if tiers := servingTiers(base.variant.tier); len(tiers) > 1 {
+		providerPreference.Tier = tiers[0]
+	}
 	// A bridged deployment serves a request only when the other interface carries it whole.
 	bridgeGap := sync.OnceValue(func() error { return rawConversionGap(rawData, route) })
 	var throughResponses func() bool
@@ -1687,43 +1690,42 @@ func resolveOpenAIRequest(
 	return resolved, nil
 }
 
-func requestProviderPreference(rawData map[string]json.RawMessage) (ProviderRoutingPreference, error) {
+func requestProviderPreference(rawData map[string]json.RawMessage) (RoutingPreference, error) {
 	raw, ok := rawData["provider"]
 	if !ok {
-		return ProviderRoutingPreference{}, nil
+		return RoutingPreference{}, nil
 	}
 	var provider string
 	if err := sonic.Unmarshal(raw, &provider); err == nil {
 		provider = strings.TrimSpace(provider)
 		if provider == "" {
-			return ProviderRoutingPreference{}, errProviderPreferenceShape
+			return RoutingPreference{}, errProviderPreferenceShape
 		}
-		return ProviderRoutingPreference{Only: []string{provider}}, nil
+		return RoutingPreference{Only: []string{provider}}, nil
 	}
 	var object map[string]json.RawMessage
 	if err := sonic.Unmarshal(raw, &object); err != nil || object == nil {
-		return ProviderRoutingPreference{}, errProviderPreferenceShape
+		return RoutingPreference{}, errProviderPreferenceShape
 	}
 	for key := range object {
 		switch key {
 		case "only", "order":
 		default:
-			return ProviderRoutingPreference{}, errProviderPreferenceShape
+			return RoutingPreference{}, errProviderPreferenceShape
 		}
 	}
 	only, err := providerStringList(object["only"])
 	if err != nil {
-		return ProviderRoutingPreference{}, err
+		return RoutingPreference{}, err
 	}
 	order, err := providerStringList(object["order"])
 	if err != nil {
-		return ProviderRoutingPreference{}, err
+		return RoutingPreference{}, err
 	}
-	preference := ProviderRoutingPreference{Only: only, Order: order}
-	if preference.Empty() {
-		return ProviderRoutingPreference{}, errProviderPreferenceShape
+	if len(only) == 0 && len(order) == 0 {
+		return RoutingPreference{}, errProviderPreferenceShape
 	}
-	return preference, nil
+	return RoutingPreference{Only: only, Order: order}, nil
 }
 
 func providerStringList(raw json.RawMessage) ([]string, error) {

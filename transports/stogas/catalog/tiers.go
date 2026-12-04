@@ -80,6 +80,22 @@ func GeminiTierHeader(deployment Deployment) (string, string) {
 	return "", ""
 }
 
+// servingTiers lists the tiers that a deployment can run a request at, best first, for the tier
+// that the request names. Fast and Ultrafast are preferences, as providers treat them: OpenAI and
+// Azure run a Fast request at Standard above its ramp rate. A route runs the request at the first
+// of these tiers that it offers for the model, and each later one costs less. Standard and Flex
+// are requirements: a request at Standard asks for neither Fast's price nor Flex's delays, and
+// one at Flex asks for no higher price.
+func servingTiers(tier string) []string {
+	switch tier {
+	case TierUltrafast:
+		return []string{TierUltrafast, TierFast, TierStandard}
+	case TierFast:
+		return []string{TierFast, TierStandard}
+	}
+	return []string{tier}
+}
+
 // requestedTier parses a client service_tier. An omitted value and auto leave the tier to the
 // model selector.
 func requestedTier(value *schemas.BifrostServiceTier) (string, error) {
