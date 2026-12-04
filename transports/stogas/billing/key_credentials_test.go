@@ -359,7 +359,7 @@ func TestABalancedListDrawsTheFirstCredentialByWeight(t *testing.T) {
 	const draws = 40_000
 	first := make([]int, 4)
 	for seed := range uint64(draws) {
-		order := snapshot.DrawCredentials("openai", []int{0, 1, 2, 3}, seed)
+		order := snapshot.DrawCredentials("openai", []int{0, 1, 2, 3}, func() uint64 { return seed })
 		if len(order) != 4 || order[3] != 2 {
 			t.Fatalf("seed %d: order %v, want the credential of weight 0 last", seed, order)
 		}
@@ -378,11 +378,11 @@ func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
 	before, after := balancedSnapshot(1, 1, 1), balancedSnapshot(1, 1, 1, 1)
 	moved := 0
 	for seed := range uint64(10_000) {
-		was := before.DrawCredentials("openai", []int{0, 1, 2}, seed)
-		if again := before.DrawCredentials("openai", []int{0, 1, 2}, seed); !slices.Equal(was, again) {
+		was := before.DrawCredentials("openai", []int{0, 1, 2}, func() uint64 { return seed })
+		if again := before.DrawCredentials("openai", []int{0, 1, 2}, func() uint64 { return seed }); !slices.Equal(was, again) {
 			t.Fatalf("seed %d drew %v and then %v", seed, was, again)
 		}
-		now := after.DrawCredentials("openai", []int{0, 1, 2, 3}, seed)
+		now := after.DrawCredentials("openai", []int{0, 1, 2, 3}, func() uint64 { return seed })
 		if now[0] != was[0] {
 			if now[0] != 3 {
 				t.Fatalf("seed %d moved from credential %d to %d", seed, was[0], now[0])
@@ -394,7 +394,7 @@ func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
 		t.Fatalf("the added credential took %d of 10,000 requests, want about a quarter", moved)
 	}
 	// Gateways of different releases serve one key during a rollout, so the scheme stays fixed.
-	if got := after.DrawCredentials("openai", []int{0, 1, 2, 3}, 1); !slices.Equal(got, []int{3, 1, 2, 0}) {
+	if got := after.DrawCredentials("openai", []int{0, 1, 2, 3}, func() uint64 { return 1 }); !slices.Equal(got, []int{3, 1, 2, 0}) {
 		t.Fatalf("seed 1 drew %v", got)
 	}
 }
@@ -402,12 +402,12 @@ func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
 // An ordered list keeps its order, and a balanced one draws only among the indexes it is given.
 func TestOnlyABalancedListDrawsItsOrder(t *testing.T) {
 	ordered := &KeyConfigSnapshot{Credentials: map[string][]CredentialSelection{"openai": {{Mode: "stored", ID: "a"}, {Mode: "stored", ID: "b"}}}}
-	if got := ordered.DrawCredentials("openai", []int{1, 0}, 7); !slices.Equal(got, []int{1, 0}) {
+	if got := ordered.DrawCredentials("openai", []int{1, 0}, func() uint64 { return 7 }); !slices.Equal(got, []int{1, 0}) {
 		t.Fatalf("ordered list drew %v", got)
 	}
 	balanced := balancedSnapshot(1, 1, 1)
 	for seed := range uint64(100) {
-		if got := balanced.DrawCredentials("openai", []int{0, 2}, seed); len(got) != 2 || slices.Contains(got, 1) {
+		if got := balanced.DrawCredentials("openai", []int{0, 2}, func() uint64 { return seed }); len(got) != 2 || slices.Contains(got, 1) {
 			t.Fatalf("seed %d drew %v from indexes 0 and 2", seed, got)
 		}
 	}

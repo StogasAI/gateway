@@ -251,10 +251,11 @@ func TestWeightedRandomSortSplitsFirstAttemptsByWeight(t *testing.T) {
 	config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: `random(provider.id == "openai" ? 3 : 1)`}})
 	const runs = 4000
 	first := map[string]int{}
-	for range runs {
+	for run := range runs {
 		var checked []string
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}},
+			OrderSeed:            func() uint64 { return uint64(run) },
 			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
 				checked = append(checked, deployment.ID)
 				return errors.New("credential unavailable")

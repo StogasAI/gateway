@@ -1,8 +1,11 @@
 package stogashttp
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"runtime"
 	"strings"
 	"sync"
@@ -157,5 +160,40 @@ func TestJSONDecodeDiagnosticsIncludeRejectedRequests(t *testing.T) {
 		if err != nil || strings.Contains(string(encoded), "private-") {
 			t.Fatalf("request data entered aggregate diagnostics: err=%v", err)
 		}
+	}
+}
+
+// One request always gets one order. Requests that share a prompt cache key, or else a session,
+// share it, and other requests differ by their body.
+func TestTheOrderSeedFollowsTheCacheKeyThenTheSessionThenTheBody(t *testing.T) {
+	seed := func(body string, header http.Header) uint64 {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(body), &fields); err != nil {
+			t.Fatal(err)
+		}
+		return orderSeed(fields, header, []byte(body))()
+	}
+	session := http.Header{"X-Session-Id": {"s1"}}
+	for _, test := range []struct {
+		name        string
+		left, right string
+		header      http.Header
+		same        bool
+	}{
+		{"one request", `{"input":"a"}`, `{"input":"a"}`, nil, true},
+		{"one prompt cache key", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"b","prompt_cache_key":"k"}`, session, true},
+		{"one session", `{"input":"a"}`, `{"input":"b"}`, session, true},
+		{"two bodies", `{"input":"a"}`, `{"input":"b"}`, nil, false},
+		{"two prompt cache keys", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"a","prompt_cache_key":"j"}`, session, false},
+	} {
+		if same := seed(test.left, test.header) == seed(test.right, test.header); same != test.same {
+			t.Errorf("%s: same seed %t, want %t", test.name, same, test.same)
+		}
+	}
+	// Gateways of two releases serve one conversation during a rollout, and releases before
+	// deterministic orders drew a cache's credentials from SHA-256 of the key or session alone.
+	key := sha256.Sum256([]byte("k"))
+	if got := seed(`{"input":"a","prompt_cache_key":"k"}`, nil); got != binary.BigEndian.Uint64(key[:8]) {
+		t.Fatalf("prompt cache key seed %d", got)
 	}
 }

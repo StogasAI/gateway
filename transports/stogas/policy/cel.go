@@ -365,7 +365,7 @@ func newCELEnvironment() (*cel.Env, error) {
 				return celDecimal{decimal.Decimal}
 			}))),
 		// random(weight) evaluates to its weight, and random() to 1. Query.Sort
-		// draws the random keys, so every program stays deterministic.
+		// ranks the deployments by the request's seed.
 		cel.Function("random",
 			cel.Overload("policy_random", []*cel.Type{}, cel.IntType,
 				cel.FunctionBinding(func(...ref.Val) ref.Val { return types.Int(1) })),

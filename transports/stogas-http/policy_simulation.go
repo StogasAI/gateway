@@ -299,7 +299,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		AvailableCredentials: available,
 		// A balanced list draws for each request, so the simulation shows its credentials by weight,
 		// the one that most often comes first at the top.
-		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ bool) []int {
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int) []int {
 			selections := config.Credentials[string(provider)]
 			weight := func(index int) int {
 				if index < len(selections) && selections[index].Weight != nil {

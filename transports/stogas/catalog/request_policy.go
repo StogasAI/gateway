@@ -145,21 +145,17 @@ func stopsPlan(err error) bool {
 func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	const maxPairs = 1 + policy.MaxFallbacks
 	trace := input.trace
-	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections}
+	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections, seed: input.OrderSeed}
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
-	// ranks orders each deployment's credentials, which a balanced list draws once for the
-	// deployments that cache prompts and once for the rest.
+	// ranks orders each deployment's credentials, which a balanced list ranks once for each
+	// provider.
 	type rankKey struct {
 		provider   schemas.ModelProvider
 		deployment string
 		index      int
 	}
 	ranks := make(map[rankKey]int)
-	type drawKey struct {
-		provider      schemas.ModelProvider
-		cachesPrompts bool
-	}
-	draws := make(map[drawKey][]int)
+	draws := make(map[schemas.ModelProvider][]int)
 	var firstErr error
 	// attachmentPairs are the pairs that cannot read an attachment of the request.
 	var attachmentPairs []attachmentPair
@@ -243,12 +239,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			indexes = input.AvailableCredentials[string(selection.provider)]
 		}
 		if input.OrderCredentials != nil {
-			capabilities := selection.deployment.Capabilities
-			key := drawKey{selection.provider, capabilities.ImplicitPromptCaching || capabilities.ExplicitPromptCaching}
-			drawn, found := draws[key]
+			drawn, found := draws[selection.provider]
 			if !found {
-				drawn = input.OrderCredentials(key.provider, indexes, key.cachesPrompts)
-				draws[key] = drawn
+				drawn = input.OrderCredentials(selection.provider, indexes)
+				draws[selection.provider] = drawn
 			}
 			indexes = drawn
 		}

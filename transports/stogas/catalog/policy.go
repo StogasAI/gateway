@@ -392,6 +392,8 @@ type routingCandidates struct {
 	now time.Time
 	// selections are the deployments that the request reaches, which a work limit refusal names.
 	selections []routingSelection
+	// seed is RequestInput.OrderSeed, which random() follows.
+	seed func() uint64
 }
 
 // policyFilterFailure returns the index of the first routing filter that
@@ -464,7 +466,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 	for i, candidate := range filtered {
 		candidates[i] = values[candidate]
 	}
-	indexes, ties, err := query.Sort(candidates)
+	indexes, ties, err := query.Sort(candidates, r.seed)
 	if err != nil {
 		return nil, nil, policyEvaluationError(err, filtered[0].policy, nil, r.selections)
 	}

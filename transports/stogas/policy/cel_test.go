@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -224,8 +225,8 @@ func TestRandomSortWeighsDeploymentsAndKeepsEachTogether(t *testing.T) {
 	}
 	const runs = 4000
 	first := 0
-	for range runs {
-		order, _, err := query.Sort(candidates)
+	for run := range runs {
+		order, _, err := query.Sort(candidates, func() uint64 { return uint64(run) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -244,5 +245,20 @@ func TestRandomSortWeighsDeploymentsAndKeepsEachTogether(t *testing.T) {
 	// Expect 3000 of 4000; the band is about six standard deviations.
 	if first < 2830 || first > 3170 {
 		t.Fatalf("weight 3 of 4 came first %d of %d times", first, runs)
+	}
+	// One seed always gives one order, and only a random() criterion reads it.
+	seven := func() uint64 { return 7 }
+	once, _, _ := query.Sort(candidates, seven)
+	again, _, _ := query.Sort(candidates, seven)
+	if !slices.Equal(once, again) {
+		t.Fatalf("seed 7 gave %v and then %v", once, again)
+	}
+	if _, _, err := (&Query{OrderBy: query.OrderBy[:1]}).Sort(candidates, func() uint64 { t.Fatal("a sort without random() read the seed"); return 0 }); err != nil {
+		t.Fatal(err)
+	}
+	// Without a seed, as in a simulation, deployments follow by weight and then by ID.
+	order, ties, err := query.Sort(candidates, nil)
+	if err != nil || !slices.Equal(order, []int{1, 4, 3, 0, 2}) || !slices.Equal(ties, []bool{false, true, false, false, true}) {
+		t.Fatalf("unseeded order %v ties %v: %v", order, ties, err)
 	}
 }

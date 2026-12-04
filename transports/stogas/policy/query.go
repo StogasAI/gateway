@@ -2,10 +2,12 @@ package policy
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/big"
-	"math/rand/v2"
 	"slices"
 	"sort"
 	"strings"
@@ -336,12 +338,17 @@ func (q *Query) FirstFailure(values Values) (index int, known bool, err error) {
 // values and unlisted IDs sort last in either direction, and tied candidates
 // keep their input order. Evaluation errors reject the whole ordering.
 //
-// random(weight) draws one key per deployment, Exp(1) / weight, and sorts it
-// ascending (Efraimidis and Spirakis). Each deployment then comes first with
-// probability weight / total weight, and the rest follow as weighted sampling
-// without replacement. A weight below 1 counts as missing. Each random()
-// criterion draws on its own.
-func (q *Query) Sort(candidates []Values) ([]int, []bool, error) {
+// random(weight) gives each deployment the key -ln(u) / weight, with u in (0, 1)
+// taken from SHA-256 of the request's seed, the criterion's position and the
+// deployment's ID, and sorts the keys ascending (Efraimidis and Spirakis, as
+// weighted rendezvous hashing). Over many seeds each deployment comes first in
+// the share that its weight sets, and the rest follow as weighted sampling
+// without replacement, while one seed always gives one order, and a deployment
+// that is added or removed moves only the seeds that it takes or held. A weight
+// below 1 counts as missing. seed runs only for a random() criterion. Without
+// one, as in a simulation, which has no request, random() orders deployments by
+// weight, the heaviest first, then by ID.
+func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, error) {
 	order := make([]int, len(candidates))
 	for i := range order {
 		order[i] = i
@@ -395,13 +402,17 @@ func (q *Query) Sort(candidates []Values) ([]int, []bool, error) {
 				if weight < 1 || !present {
 					continue
 				}
-				key := drawKey{j, id.String}
-				draw, drawn := draws[key]
-				if !drawn {
-					draw = rand.ExpFloat64()
-					draws[key] = draw
+				number := -float64(weight)
+				if seed != nil {
+					key := drawKey{j, id.String}
+					draw, drawn := draws[key]
+					if !drawn {
+						draw = rendezvousDraw(seed(), j, id.String)
+						draws[key] = draw
+					}
+					number = draw / float64(weight)
 				}
-				keys[i][j] = item{number: draw / float64(weight), present: true}
+				keys[i][j] = item{value: id, number: number, present: true}
 				continue
 			}
 			value := Value{Type: criterion.expression.kind}
@@ -435,8 +446,11 @@ func (q *Query) Sort(candidates []Values) ([]int, []bool, error) {
 				continue
 			}
 			var comparison int
-			if criterion.ranks != nil || criterion.expression.random {
+			if criterion.ranks != nil {
 				comparison = cmp.Compare(left[i].number, right[i].number)
+			} else if criterion.expression.random {
+				// Candidates of one deployment tie, and other deployments follow by ID.
+				comparison = cmp.Or(cmp.Compare(left[i].number, right[i].number), strings.Compare(left[i].value.String, right[i].value.String))
 			} else {
 				comparison = compareValues(left[i].value, right[i].value)
 			}
@@ -455,6 +469,16 @@ func (q *Query) Sort(candidates []Values) ([]int, []bool, error) {
 		ties[i] = compare(order[i-1], order[i]) == 0
 	}
 	return order, ties, nil
+}
+
+// rendezvousDraw is Exp(1) from SHA-256 of a request's seed, a random() criterion's position and
+// a deployment's ID: -ln(u), with u in (0, 1) from the hash's first 53 bits.
+func rendezvousDraw(seed uint64, criterion int, deployment string) float64 {
+	input := make([]byte, 16, 16+len(deployment))
+	binary.BigEndian.PutUint64(input[:8], seed)
+	binary.BigEndian.PutUint64(input[8:], uint64(criterion))
+	sum := sha256.Sum256(append(input, deployment...))
+	return -math.Log((float64(binary.BigEndian.Uint64(sum[:8])>>11) + 0.5) / (1 << 53))
 }
 
 func policyTime(values Values) time.Time {

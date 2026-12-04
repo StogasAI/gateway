@@ -1129,8 +1129,8 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 	}
 }
 
-// A balanced list's draw orders the credentials of each deployment, once for the deployments
-// that cache prompts and once for the rest, and the list order stays where nothing draws.
+// A balanced list's draw orders the credentials of each deployment, once for each provider, and
+// the list order stays where nothing draws.
 func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 	loadTestCatalog(t)
 	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2}}`))
@@ -1141,13 +1141,13 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var asked []bool
+	asked := 0
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
-		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int {
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int) []int {
 			if provider != schemas.OpenAI || !slices.Equal(indexes, []int{0, 1, 2}) {
 				t.Fatalf("drew %s %v", provider, indexes)
 			}
-			asked = append(asked, cachesPrompts)
+			asked++
 			return []int{2, 0, 1}
 		}}, RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
 	if simulation.Err != nil {
@@ -1157,8 +1157,8 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 	for _, pair := range simulation.Pairs {
 		got = append(got, pair.Credential)
 	}
-	if !slices.Equal(got, []int{2, 0, 1}) || !slices.Equal(asked, []bool{true}) {
-		t.Fatalf("credentials %v, draws for caching %v", got, asked)
+	if !slices.Equal(got, []int{2, 0, 1}) || asked != 1 {
+		t.Fatalf("credentials %v, %d draws", got, asked)
 	}
 }
 

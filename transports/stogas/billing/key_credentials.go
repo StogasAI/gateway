@@ -411,12 +411,12 @@ const MaxCredentialWeight = 1000
 
 // DrawCredentials orders the indexes of a provider's credentials for one request. An ordered list
 // keeps its order. A balanced list ranks its credentials by weighted rendezvous hashing: each
-// scores ln(u)/weight, where u comes from SHA-256 of the seed and the credential's ID, and the
-// highest score is first, so a credential is first in a share of requests that its weight sets.
-// Requests with one seed rank one list alike on every gateway, and a credential added or removed
-// moves only the requests that it takes or held. Credentials of weight 0 follow the others in list
-// order.
-func (s *KeyConfigSnapshot) DrawCredentials(provider string, indexes []int, seed uint64) []int {
+// scores ln(u)/weight, where u comes from SHA-256 of the request's seed and the credential's ID,
+// and the highest score is first, so a credential is first in a share of seeds that its weight
+// sets. One seed ranks one list alike on every gateway, and a credential added or removed moves
+// only the seeds that it takes or held. Credentials of weight 0 follow the others in list order.
+// seed runs only for a balanced list.
+func (s *KeyConfigSnapshot) DrawCredentials(provider string, indexes []int, seed func() uint64) []int {
 	if s == nil || len(indexes) < 2 {
 		return indexes
 	}
@@ -430,7 +430,7 @@ func (s *KeyConfigSnapshot) DrawCredentials(provider string, indexes []int, seed
 	}
 	ranked := make([]scored, 0, len(indexes))
 	var input [8 + 36]byte
-	binary.BigEndian.PutUint64(input[:8], seed)
+	binary.BigEndian.PutUint64(input[:8], seed())
 	for _, index := range indexes {
 		if index < 0 || index >= len(selections) {
 			continue

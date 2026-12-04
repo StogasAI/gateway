@@ -25,7 +25,7 @@ func TestSortListsRankByPositionAndReportTies(t *testing.T) {
 		sortCandidate("b", "m1", "d3"),
 		sortCandidate("c", "m1", "d4"),
 	}
-	order, ties, err := query.Sort(candidates)
+	order, ties, err := query.Sort(candidates, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,13 +33,13 @@ func TestSortListsRankByPositionAndReportTies(t *testing.T) {
 		t.Fatalf("order %v ties %v", order, ties)
 	}
 	// Without a sort every candidate ties the one before it.
-	order, ties, err = (*Query)(nil).Sort(candidates[:3])
+	order, ties, err = (*Query)(nil).Sort(candidates[:3], nil)
 	if err != nil || !slices.Equal(order, []int{0, 1, 2}) || !slices.Equal(ties, []bool{false, true, true}) {
 		t.Fatalf("unsorted order %v ties %v: %v", order, ties, err)
 	}
 	// random() orders every deployment; candidates of one deployment tie.
 	query = ruleSource(t, `{"routing":{"sort":[{"by":"random()"}]}}`).Config.Routing.Query
-	order, ties, err = query.Sort([]Values{sortCandidate("a", "m", "d0"), sortCandidate("a", "m", "d1"), sortCandidate("a", "m", "d0")})
+	order, ties, err = query.Sort([]Values{sortCandidate("a", "m", "d0"), sortCandidate("a", "m", "d1"), sortCandidate("a", "m", "d0")}, func() uint64 { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}

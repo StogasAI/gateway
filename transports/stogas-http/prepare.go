@@ -6,8 +6,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -33,27 +33,24 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 	return ids, nil
 }
 
-// credentialOrder draws the order of a balanced list's credentials. Providers keep a prompt cache
-// for each account, so where a deployment caches prompts, requests that share a prompt cache key,
-// else a session, draw alike and reach the account that holds their prefix. Other requests draw at
-// random.
-func credentialOrder(keyConfig *billing.KeyConfigSnapshot, fields map[string]json.RawMessage, header http.Header) func(schemas.ModelProvider, []int, bool) []int {
-	random, sticky := rand.Uint64(), uint64(0)
-	var affinity string
-	if json.Unmarshal(fields["prompt_cache_key"], &affinity) != nil || affinity == "" {
-		affinity, _ = stogas.RequestSessionID(fields, header)
-	}
-	if affinity != "" {
-		sum := sha256.Sum256([]byte(affinity))
-		sticky = binary.BigEndian.Uint64(sum[:8])
-	}
-	return func(provider schemas.ModelProvider, indexes []int, cachesPrompts bool) []int {
-		seed := random
-		if cachesPrompts && affinity != "" {
-			seed = sticky
+// orderSeed returns the value that a request's weighted orders follow: random() in a routing sort
+// and a balanced credential list. It is SHA-256 of the request's prompt cache key, else of its
+// session ID, else of its whole body, so the same request always gets the same order. Requests that
+// share a key or session keep to one deployment and account, where the provider keeps their prompt
+// cache, and requests that differ spread by weight. It hashes only when an order needs it, while
+// planning reads the body as the client sent it.
+func orderSeed(fields map[string]json.RawMessage, header http.Header, body []byte) func() uint64 {
+	return sync.OnceValue(func() uint64 {
+		affinity := body
+		var key string
+		if json.Unmarshal(fields["prompt_cache_key"], &key) == nil && key != "" {
+			affinity = []byte(key)
+		} else if session, _ := stogas.RequestSessionID(fields, header); session != "" {
+			affinity = []byte(session)
 		}
-		return keyConfig.DrawCredentials(string(provider), indexes, seed)
-	}
+		sum := sha256.Sum256(affinity)
+		return binary.BigEndian.Uint64(sum[:8])
+	})
 }
 
 // startRun resolves the request's pairs and binds the first one that
@@ -158,6 +155,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	// roots are the ones the request needs.
 	var roots []string
 	bodyCapacity := cap(ctx.body)
+	seed := orderSeed(fields, ctx.request.Header, ctx.body)
 	run.finishPreprocessing = s.beginWork(ticket, len(ctx.body))
 	first, err := catalog.ResolveRequest(catalog.RequestInput{
 		Body:                 ctx.body,
@@ -170,8 +168,11 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		KeyExchange:          keyExchange,
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
-		OrderCredentials:     credentialOrder(keyConfig, fields, ctx.request.Header),
-		CredentialTarget:     stogas.CredentialTarget(keyConfig, startedAt),
+		OrderSeed:            seed,
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int) []int {
+			return keyConfig.DrawCredentials(string(provider), indexes, seed)
+		},
+		CredentialTarget: stogas.CredentialTarget(keyConfig, startedAt),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return keyConfig.CredentialKind(string(provider), index)
 		},
