@@ -14,11 +14,8 @@ import (
 // states the facts of an account that changed nothing, and an option states what it changes. It
 // never changes the upstream, a price, a limit or a TEE fact, which are a deployment's.
 type AccountOption struct {
-	ID string `json:"id"`
-	// FormerIDs are IDs that the option had in published catalogs, which credentials and
-	// policies keep naming it by.
-	FormerIDs []string `json:"formerIds"`
-	Name      string   `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 	// RetirementDate is the day after which no deployment that the option reaches serves. Readers
 	// stop offering the option then; the gateway needs no date, since those deployments retire.
 	RetirementDate shown `json:"retirementDate"`
@@ -53,17 +50,14 @@ type HeldOption = billing.HeldOption
 
 const eligibleSuffix = "-eligible"
 
-// AppliedOptions returns, in the provider's order and by their current IDs, the options among
-// held that reach the deployment. A credential can hold an option by a former ID. An account holds
-// one option of a group at most, so a credential that states several of one group states no fact
+// AppliedOptions returns, in the provider's order, the options among held that reach the
+// deployment. An account holds one option of a group at most, so a credential that states several of one group states no fact
 // that an account can have, and none of them applies.
 func (d Deployment) AppliedOptions(held []HeldOption) []HeldOption {
 	var applied []HeldOption
 	var groups []*string
 	for _, option := range d.AccountOptions {
-		if i := slices.IndexFunc(held, func(h HeldOption) bool {
-			return h.ID == option.ID || slices.Contains(option.FormerIDs, h.ID)
-		}); i >= 0 {
+		if i := slices.IndexFunc(held, func(h HeldOption) bool { return h.ID == option.ID }); i >= 0 {
 			applied = append(applied, HeldOption{ID: option.ID, Declared: held[i].Declared})
 			groups = append(groups, option.Group)
 		}
@@ -84,10 +78,10 @@ func (d Deployment) AppliedOptions(held []HeldOption) []HeldOption {
 }
 
 // sameOptionNames says whether two states of a provider have the same account options in the same
-// order, with the same former IDs.
+// order.
 func sameOptionNames(left, right compiledProvider) bool {
 	return slices.EqualFunc(left.AccountOptions, right.AccountOptions, func(a, b AccountOption) bool {
-		return a.ID == b.ID && slices.Equal(a.FormerIDs, b.FormerIDs)
+		return a.ID == b.ID
 	})
 }
 
@@ -197,38 +191,16 @@ func validateReachingOptions(owner string, required []string, record compiledDep
 	return nil
 }
 
-// optionNames holds what validateAccountOptions has read of earlier providers' options: the former
-// IDs of each option ID, and the option ID that each name stands for.
-type optionNames struct {
-	formerIDs map[string][]string
-	ids       map[string]string
-}
-
 // validateAccountOptions checks what the gateway's own lookups need of a provider's options: each
-// ID and former ID is one that a policy can name, once for the provider. Providers share option
-// IDs, and a policy or a credential names an option once for all of them, so each name stands for
-// one option ID and options that share an ID share their former IDs. The catalog's build owns
-// every other rule of an option.
-func validateAccountOptions(providerID string, provider compiledProvider, names optionNames) error {
+// ID is one that a policy can name, once for the provider. The catalog's build owns every other
+// rule of an option.
+func validateAccountOptions(providerID string, provider compiledProvider) error {
 	seen := make(map[string]bool, len(provider.AccountOptions))
 	for _, option := range provider.AccountOptions {
-		if len(option.FormerIDs) > maxAliasesPerNode {
-			return fmt.Errorf("provider %s account option %s has too many former IDs", providerID, option.ID)
+		if !policy.ValidFieldValue("credential.accountOptions", option.ID) || seen[option.ID] {
+			return fmt.Errorf("provider %s account option %q has an invalid or repeated ID", providerID, option.ID)
 		}
-		if earlier, ok := names.formerIDs[option.ID]; ok && !slices.Equal(earlier, option.FormerIDs) {
-			return fmt.Errorf("provider %s lists other former IDs of account option %s than another provider does", providerID, option.ID)
-		}
-		names.formerIDs[option.ID] = option.FormerIDs
-		for _, name := range append([]string{option.ID}, option.FormerIDs...) {
-			if !policy.ValidFieldValue("credential.accountOptions", name) || seen[name] {
-				return fmt.Errorf("provider %s account option %q has an invalid or repeated ID", providerID, name)
-			}
-			seen[name] = true
-			if other, ok := names.ids[name]; ok && other != option.ID {
-				return fmt.Errorf("account option name %s stands for both %s and %s", name, other, option.ID)
-			}
-			names.ids[name] = option.ID
-		}
+		seen[option.ID] = true
 	}
 	return nil
 }

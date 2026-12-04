@@ -455,9 +455,7 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	for id, summary := range summaries.Deployments {
 		if retiredAt(summary.RetirementDate, at) {
 			delete(graph.Deployments, id)
-			for _, selector := range append([]string{id}, summary.FormerIDs...) {
-				retired[selector] = *summary.RetirementDate
-			}
+			retired[id] = *summary.RetirementDate
 		}
 	}
 	retiredRoutes := make(map[string]bool)
@@ -465,9 +463,7 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 		if retiredAt(summary.RetirementDate, at) {
 			delete(graph.Routes, id)
 			retiredRoutes[id] = true
-			for _, name := range append([]string{id}, summary.FormerIDs...) {
-				retired[routeSelector(name)] = *summary.RetirementDate
-			}
+			retired[routeSelector(id)] = *summary.RetirementDate
 		}
 	}
 	// The build dates a deployment by its last route, so one that another route serves goes on
@@ -479,7 +475,7 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	}
 	for id, summary := range summaries.Models {
 		if retiredAt(summary.RetirementDate, at) {
-			for _, selector := range slices.Concat([]string{id}, summary.Aliases, summary.FormerIDs) {
+			for _, selector := range append([]string{id}, summary.Aliases...) {
 				retired[selector] = *summary.RetirementDate
 			}
 		}
@@ -487,9 +483,7 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	// A group retires once its models have, including those of the groups it contains.
 	for id, group := range summaries.Groups {
 		if retiredAt(group.RetirementDate, at) {
-			for _, name := range append([]string{id}, group.FormerIDs...) {
-				retired[groupSelector(name)] = *group.RetirementDate
-			}
+			retired[groupSelector(id)] = *group.RetirementDate
 		}
 	}
 	// Each selector of a deployment, model, group or route that Stogas does not serve is kept,
@@ -501,43 +495,28 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 		}
 	}
 	for id, summary := range summaries.Deployments {
-		for _, selector := range append([]string{id}, summary.FormerIDs...) {
-			unserved(selector, summary.Serves())
-		}
+		unserved(id, summary.Serves())
 	}
 	for id, summary := range summaries.Routes {
-		for _, name := range append([]string{id}, summary.FormerIDs...) {
-			unserved(routeSelector(name), summary.Serves())
-		}
+		unserved(routeSelector(id), summary.Serves())
 	}
 	for id, summary := range summaries.Models {
-		for _, selector := range slices.Concat([]string{id}, summary.Aliases, summary.FormerIDs) {
+		for _, selector := range append([]string{id}, summary.Aliases...) {
 			unserved(selector, summary.Serves())
 		}
 	}
 	for id, group := range summaries.Groups {
-		for _, name := range append([]string{id}, group.FormerIDs...) {
-			unserved(groupSelector(name), group.Serves())
-		}
+		unserved(groupSelector(id), group.Serves())
 	}
 	paths, err := servedPaths(summaries)
 	if err != nil {
 		return compiledCatalog{}, err
 	}
-	// Groups are a namespace of their own, which their IDs and former IDs share.
-	groupFormerIDs := make(map[string][]string)
+	// Groups are a namespace of their own.
 	groupNames := make(selectorRegistry)
-	for id, group := range summaries.Groups {
-		if len(group.FormerIDs) > maxAliasesPerNode {
-			return compiledCatalog{}, fmt.Errorf("group %s has too many former IDs", id)
-		}
-		for _, name := range append([]string{id}, group.FormerIDs...) {
-			if err := groupNames.add(name, "group:"+id); err != nil {
-				return compiledCatalog{}, err
-			}
-		}
-		if len(group.FormerIDs) > 0 {
-			groupFormerIDs[id] = group.FormerIDs
+	for id := range summaries.Groups {
+		if err := groupNames.add(id, "group:"+id); err != nil {
+			return compiledCatalog{}, err
 		}
 	}
 	// A model serves only through a deployment.
@@ -567,7 +546,7 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	}
 	return compiledCatalog{
 		Locations: locations, Companies: root.Companies, Graph: graph, Schedule: schedule,
-		Retired: retired, Unsupported: unsupported, Paths: paths, GroupFormerIDs: groupFormerIDs,
+		Retired: retired, Unsupported: unsupported, Paths: paths,
 	}, nil
 }
 
@@ -731,7 +710,7 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 			return nil, fmt.Errorf("company %s is invalid or headquartered in %q, which is not a country of the catalog", id, country)
 		}
 	}
-	base, err := stateFromGraph(catalog.Graph, places, catalog.Companies, catalog.GroupFormerIDs)
+	base, err := stateFromGraph(catalog.Graph, places, catalog.Companies)
 	if err != nil {
 		return nil, err
 	}
@@ -766,9 +745,8 @@ func (base *snapshot) states() []*snapshot {
 	return states
 }
 
-// stateFromGraph validates the base catalog state and indexes it for requests. groupFormerIDs holds
-// the former IDs of each group that has any.
-func stateFromGraph(graph compiledGraph, places *location.Places, companies map[string]company, groupFormerIDs map[string][]string) (*snapshot, error) {
+// stateFromGraph validates the base catalog state and indexes it for requests.
+func stateFromGraph(graph compiledGraph, places *location.Places, companies map[string]company) (*snapshot, error) {
 	priceRoutes(graph.Deployments)
 	if err := validateCompiledGraph(graph); err != nil {
 		return nil, err
@@ -787,7 +765,7 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 		}
 	}
 	graph.Routes = indexedRoutes(graph)
-	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph, groupFormerIDs), places: places, companies: companies}
+	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph), places: places, companies: companies}
 	if err := validatePolicyVocabulary(state, graph); err != nil {
 		return nil, err
 	}
@@ -860,35 +838,32 @@ func indexedRoutes(graph compiledGraph) map[string]compiledRoute {
 // entry changes facts about nodes; it never adds one or changes an ID, alias or link.
 func scheduledGraph(base, entry compiledGraph) (compiledGraph, error) {
 	for id, author := range entry.Authors {
-		if current, ok := base.Authors[id]; !ok || !slices.Equal(author.Aliases, current.Aliases) ||
-			!slices.Equal(author.FormerIDs, current.FormerIDs) {
+		if current, ok := base.Authors[id]; !ok || !slices.Equal(author.Aliases, current.Aliases) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds author %s or changes its names", id)
 		}
 	}
 	for id, provider := range entry.Providers {
 		if current, ok := base.Providers[id]; !ok || !slices.Equal(provider.Aliases, current.Aliases) ||
-			!slices.Equal(provider.FormerIDs, current.FormerIDs) || !sameOptionNames(provider, current) {
+			!sameOptionNames(provider, current) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds provider %s or changes its names", id)
 		}
 	}
 	for id, model := range entry.Models {
 		current, ok := base.Models[id]
-		if !ok || !slices.Equal(model.Aliases, current.Aliases) || !slices.Equal(model.FormerIDs, current.FormerIDs) ||
+		if !ok || !slices.Equal(model.Aliases, current.Aliases) ||
 			model.AuthorID != current.AuthorID || !slices.Equal(model.GroupIDs, current.GroupIDs) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds model %s or changes its names or links", id)
 		}
 	}
 	for id, route := range entry.Routes {
-		if current, ok := base.Routes[id]; !ok || route.ProviderID != current.ProviderID ||
-			!slices.Equal(route.FormerIDs, current.FormerIDs) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds route %s or changes its provider or names", id)
+		if current, ok := base.Routes[id]; !ok || route.ProviderID != current.ProviderID {
+			return compiledGraph{}, fmt.Errorf("a dated state adds route %s or changes its provider", id)
 		}
 	}
 	for id, deployment := range entry.Deployments {
 		current, ok := base.Deployments[id]
-		if !ok || deployment.ModelID != current.ModelID || !sameKeys(deployment.Routes, current.Routes) ||
-			!slices.Equal(deployment.FormerIDs, current.FormerIDs) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds deployment %s or changes its names or links", id)
+		if !ok || deployment.ModelID != current.ModelID || !sameKeys(deployment.Routes, current.Routes) {
+			return compiledGraph{}, fmt.Errorf("a dated state adds deployment %s or changes its links", id)
 		}
 	}
 	return compiledGraph{
@@ -987,7 +962,7 @@ func (selectors selectorRegistry) add(selector, owner string) error {
 func validateCompiledAuthors(graph compiledGraph) error {
 	authorQualifiers := make(map[string]string)
 	for authorID, author := range graph.Authors {
-		if err := validateQualifierAliases(authorQualifiers, "author", authorID, author.Aliases, author.FormerIDs); err != nil {
+		if err := validateQualifierAliases(authorQualifiers, "author", authorID, author.Aliases); err != nil {
 			return err
 		}
 	}
@@ -996,12 +971,11 @@ func validateCompiledAuthors(graph compiledGraph) error {
 
 func validateCompiledProviders(graph compiledGraph) error {
 	providerQualifiers := make(map[string]string)
-	options := optionNames{formerIDs: make(map[string][]string), ids: make(map[string]string)}
 	for providerID, provider := range graph.Providers {
-		if err := validateQualifierAliases(providerQualifiers, "provider", providerID, provider.Aliases, provider.FormerIDs); err != nil {
+		if err := validateQualifierAliases(providerQualifiers, "provider", providerID, provider.Aliases); err != nil {
 			return err
 		}
-		if err := validateAccountOptions(providerID, provider, options); err != nil {
+		if err := validateAccountOptions(providerID, provider); err != nil {
 			return err
 		}
 	}
@@ -1013,8 +987,8 @@ func validateCompiledProviders(graph compiledGraph) error {
 func validateCompiledModels(graph compiledGraph, selectors selectorRegistry) error {
 	groups := make(selectorRegistry)
 	for modelID, model := range graph.Models {
-		if len(model.Aliases) > maxAliasesPerNode || len(model.FormerIDs) > maxAliasesPerNode {
-			return fmt.Errorf("model %s has too many aliases or former IDs", modelID)
+		if len(model.Aliases) > maxAliasesPerNode {
+			return fmt.Errorf("model %s has too many aliases", modelID)
 		}
 		if _, ok := graph.Authors[model.AuthorID]; !ok {
 			return fmt.Errorf("model %s references unknown author %s", modelID, model.AuthorID)
@@ -1025,7 +999,7 @@ func validateCompiledModels(graph compiledGraph, selectors selectorRegistry) err
 		if err := selectors.add(modelID, "model:"+modelID); err != nil {
 			return err
 		}
-		for _, alias := range append(slices.Clone(model.Aliases), model.FormerIDs...) {
+		for _, alias := range model.Aliases {
 			if err := selectors.add(alias, "model:"+modelID); err != nil {
 				return err
 			}
@@ -1050,7 +1024,7 @@ func validateCompiledModel(modelID string, model compiledModel) error {
 func validateCompiledRoutes(graph compiledGraph) error {
 	routeQualifiers := make(map[string]string)
 	for routeID, route := range graph.Routes {
-		if err := validateQualifierAliases(routeQualifiers, "route", routeID, nil, route.FormerIDs); err != nil {
+		if err := validateQualifierAliases(routeQualifiers, "route", routeID, nil); err != nil {
 			return err
 		}
 		if err := validateCompiledRoute(graph, routeID, route); err != nil {
@@ -1108,13 +1082,8 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 	if deployment.RetirementDate != nil && !validDate(*deployment.RetirementDate) {
 		return fmt.Errorf("deployment %s has an invalid retirementDate", deploymentID)
 	}
-	if len(deployment.FormerIDs) > maxAliasesPerNode {
-		return fmt.Errorf("deployment %s has too many former IDs", deploymentID)
-	}
-	for _, selector := range append([]string{deploymentID}, deployment.FormerIDs...) {
-		if err := selectors.add(selector, "deployment:"+deploymentID); err != nil {
-			return err
-		}
+	if err := selectors.add(deploymentID, "deployment:"+deploymentID); err != nil {
+		return err
 	}
 	providerID, err := validateDeploymentRoutes(graph, deploymentID, deployment)
 	if err != nil {
@@ -1729,12 +1698,11 @@ func validateQualifierAliases(
 	kind string,
 	id string,
 	aliases []string,
-	formerIDs []string,
 ) error {
-	if len(aliases) > maxAliasesPerNode || len(formerIDs) > maxAliasesPerNode {
-		return fmt.Errorf("%s %s has too many aliases or former IDs", kind, id)
+	if len(aliases) > maxAliasesPerNode {
+		return fmt.Errorf("%s %s has too many aliases", kind, id)
 	}
-	for _, qualifier := range slices.Concat([]string{id}, aliases, formerIDs) {
+	for _, qualifier := range append([]string{id}, aliases...) {
 		if qualifier == "" || strings.ContainsAny(qualifier, "/: \t\r\n") {
 			return fmt.Errorf("%s qualifier %q is not canonical", kind, qualifier)
 		}

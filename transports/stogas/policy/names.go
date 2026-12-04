@@ -11,10 +11,9 @@ import (
 )
 
 // Names reads a name that a policy gives a catalog record as a request's model field reads it: as
-// the record's ID, an alias or former ID that the catalog lists for it, or another spelling of
-// one. The catalog that a request uses builds them, so a policy that names a record by an alias,
-// or by an ID that a later catalog keeps as a former ID, matches the record that the name stands
-// for now.
+// the record's ID, an alias that the catalog lists for it, or another spelling of one. The catalog
+// that a request uses builds them, so a policy that names a record by an alias matches the record
+// that the alias stands for in that catalog.
 // Policies compile without them, and the lists and expressions that name records resolve again
 // for each catalog that a request uses.
 type Names struct {

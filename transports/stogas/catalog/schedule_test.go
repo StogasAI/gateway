@@ -129,8 +129,8 @@ func TestSnapshotValidationRejectsInvalidSchedules(t *testing.T) {
 	delete(unpriced["pricing"].(map[string]any), billing.MeterOutputTokens)
 	relinked := promotedDeployment(t, "openai-gpt-5.6-sol")
 	relinked["modelId"] = "gpt-5.6-terra"
-	renamed := promotedDeployment(t, "openai-gpt-5.6-sol")
-	renamed["formerIds"] = []any{"openai-gpt-5.6-sun"}
+	renamed := catalogNode(t, "models", "gpt-5.6-sol")
+	renamed["aliases"] = append(renamed["aliases"].([]any), "gpt-5.6-sun")
 	// The model's deployments all reason.
 	unreasoning := catalogNode(t, "models", "gpt-5.6-sol")
 	unreasoning["reasoning"] = "unsupported"
@@ -166,14 +166,14 @@ func TestSnapshotValidationRejectsInvalidSchedules(t *testing.T) {
 			schedule: []map[string]any{{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
 				"openai-gpt-5.6-sol": relinked,
 			}}}},
-			message: "changes its names or links",
+			message: "adds deployment openai-gpt-5.6-sol or changes its links",
 		},
 		{
 			name: "renamed node",
-			schedule: []map[string]any{{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
-				"openai-gpt-5.6-sol": renamed,
+			schedule: []map[string]any{{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"models": map[string]any{
+				"gpt-5.6-sol": renamed,
 			}}}},
-			message: "changes its names or links",
+			message: "adds model gpt-5.6-sol or changes its names or links",
 		},
 		{
 			name: "model that its unchanged deployments contradict",
