@@ -460,6 +460,24 @@ func TestNextStepCoversEveryCombination(t *testing.T) {
 	}
 }
 
+// A call with our credential never stops at its output idle limit, whatever could follow it: the
+// provider bills us for the work that a stopped call did and reports no usage that we could bill.
+// A call with the customer's own credential stops there exactly when a retry or a fallback remains.
+func TestOnlyACustomersOwnCallStopsWithoutOutput(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		for retries := 0; retries <= 2; retries++ {
+			for retried := 0; retried <= retries; retried++ {
+				if stopsWithoutOutput(false, fallback, retried, retries) {
+					t.Fatalf("our call stops: fallback=%v retried=%d/%d", fallback, retried, retries)
+				}
+				if got, want := stopsWithoutOutput(true, fallback, retried, retries), fallback || retried < retries; got != want {
+					t.Fatalf("own call: fallback=%v retried=%d/%d stops=%v, want %v", fallback, retried, retries, got, want)
+				}
+			}
+		}
+	}
+}
+
 // A run over a plan of up to three pairs, each with its own retries, never
 // calls a pair more than once plus its retries, never uses more pairs than the
 // plan holds, never retries past the caller's wait, and ends at a final failure.

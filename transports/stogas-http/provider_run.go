@@ -536,7 +536,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 	if !fallback {
 		r.releasePlan()
 	}
-	followed := r.pair.ownKey && (fallback || r.retries < r.pair.Resolution.Retries())
+	followed := stopsWithoutOutput(r.pair.ownKey, fallback, r.retries, r.pair.Resolution.Retries())
 	var limited time.Duration
 	if authorization := r.pair.Authorization; authorization != nil {
 		limited = time.Until(authorization.StartAt)
@@ -606,6 +606,13 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		}
 	}()
 	return ready
+}
+
+// stopsWithoutOutput reports whether a call stops when it sends no output within its output idle
+// window: only a call with the customer's own credential that a retry or a fallback can follow. A
+// call with our credential always runs on, whatever can follow it.
+func stopsWithoutOutput(ownKey, fallback bool, retried, retries int) bool {
+	return ownKey && (fallback || retried < retries)
 }
 
 // limitOutput stops a call that sends no output within idle and returns a
