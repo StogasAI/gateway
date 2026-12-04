@@ -182,11 +182,11 @@ type providerChatToolCall struct {
 }
 
 type providerResponsesItem struct {
-	id                string
-	callID            string
-	itemType          schemas.ResponsesMessageType
-	name              string
-	namespace         string
+	id        string
+	callID    string
+	itemType  schemas.ResponsesMessageType
+	name      string
+	namespace string
 	// mcpTool is the tool that an MCP call or approval request names, which the request log keeps.
 	mcpTool           string
 	compactionPayload string
