@@ -650,33 +650,79 @@ func TestRequestCompatibilityPrecedesProviderPreference(t *testing.T) {
 	}
 }
 
-// A request goes only to the deployments that write as much output as it asks for, and one that
-// asks for more than any of them writes fails with the most that one does.
-func TestOutputLimitSelectsTheDeploymentsThatWriteIt(t *testing.T) {
+// An output limit is the most that the client allows, so a deployment that writes less serves the
+// request in the order that the policy gives, as a request without a limit, and the next pair still
+// sends the client's limit. A limit above every candidate's maximum fails with the largest one.
+func TestOutputLimitAboveADeploymentsMaximumServesAsNoLimit(t *testing.T) {
 	snap := loadTestCatalog(t)
 	largest := snap.graph.Deployments["openai-gpt-5.6-sol"].MaxOutputTokens
+	smallest := largest / 2
 	for id, deployment := range snap.graph.Deployments {
 		if deployment.ModelID == "gpt-5.6-sol" && !strings.HasPrefix(id, "openai-") {
 			smaller := *deployment
-			smaller.MaxOutputTokens = largest / 2
+			smaller.MaxOutputTokens = smallest
 			snap.graph.Deployments[id] = &smaller
 		}
 	}
-	resolve := func(limit int) (*ResolvedRequest, error) {
-		return ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":` + strconv.Itoa(limit) + `}`),
+	// sent is the output limit that the provider gets, after the adapter's checks have left out
+	// what the deployment goes without.
+	sent := func(t *testing.T, resolution *ResolvedRequest) *int {
+		t.Helper()
+		resolution.KeepCarriedPreferences()
+		request, err := resolution.ToBifrost(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if request.ChatRequest != nil {
+			return request.ChatRequest.Params.MaxCompletionTokens
+		}
+		return request.ResponsesRequest.Params.MaxOutputTokens
+	}
+	for path, body := range map[string]string{
+		"/v1/chat/completions": `{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"max_tokens":%d}`,
+		"/v1/responses":        `{"model":"gpt-5.6-sol","input":"hello","max_output_tokens":%d}`,
+	} {
+		t.Run(path, func(t *testing.T) {
+			config := policyConfig(2)
+			config.Routing.Query = orderedQuery(t, "", "azure-gpt-5.6-sol", "openai-gpt-5.6-sol")
+			resolve := func(limit int) (*ResolvedRequest, error) {
+				return ResolveRequest(RequestInput{
+					Method: "POST", Path: path, Body: []byte(fmt.Sprintf(body, limit)), Policy: config,
+					AvailableCredentials: map[string][]int{"azure": {1}, "openai": {2}},
+				})
+			}
+			resolution, err := resolve(smallest + 1)
+			if err != nil || resolution.Deployment.ID != "azure-gpt-5.6-sol" {
+				t.Fatalf("resolution=%v err=%v, want the Azure deployment that the policy puts first", resolution, err)
+			}
+			next, err := resolution.NextPair(nil)
+			if err != nil || next.Deployment.ID != "openai-gpt-5.6-sol" {
+				t.Fatalf("next=%v err=%v, want OpenAI", next, err)
+			}
+			if resolution.HeldOutputTokens() != smallest {
+				t.Fatalf("held=%d, want the deployment maximum %d", resolution.HeldOutputTokens(), smallest)
+			}
+			if limit := sent(t, resolution); limit != nil || len(resolution.RawBody()["max_tokens"])+len(resolution.RawBody()["max_output_tokens"]) != 0 {
+				t.Fatalf("sent %v with body %v, want no limit", limit, resolution.RawBody())
+			}
+			if next.HeldOutputTokens() != smallest+1 {
+				t.Fatalf("next held=%d, want the client's limit %d", next.HeldOutputTokens(), smallest+1)
+			}
+			if limit := sent(t, next); limit == nil || *limit != smallest+1 {
+				t.Fatalf("next sent %v, want the client's limit %d", limit, smallest+1)
+			}
+
+			_, err = resolve(largest + 1)
+			field := "max_tokens"
+			if path == "/v1/responses" {
+				field = "max_output_tokens"
+			}
+			var apiErr APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != field ||
+				apiErr.Message != field+" can be at most "+strconv.Itoa(largest)+" for this model" {
+				t.Fatalf("error = %#v, want one that names the largest limit, %d", err, largest)
+			}
 		})
-	}
-	if resolution, err := resolve(largest/2 + 1); err != nil || resolution.Provider != schemas.OpenAI {
-		t.Fatalf("resolution=%v err=%v, want an OpenAI deployment", resolution, err)
-	}
-	_, err := resolve(largest + 1)
-	var apiErr APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != "max_completion_tokens" ||
-		apiErr.Message != "max_completion_tokens can be at most "+strconv.Itoa(largest)+" for this model" {
-		t.Fatalf("error = %#v, want one that names the largest limit, %d", err, largest)
 	}
 }
 
@@ -684,7 +730,11 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	snap := loadTestCatalog(t)
 
 	openAI := *snap.graph.Deployments["openai-gpt-5.6-sol"]
-	openAI.MaxOutputTokens = 1
+	openAI.Routes = maps.Clone(openAI.Routes)
+	for id, route := range openAI.Routes {
+		route.Capabilities.Streaming = false
+		openAI.Routes[id] = route
+	}
 	snap.graph.Deployments["openai-gpt-5.6-sol"] = &openAI
 
 	chutes := *snap.graph.Deployments["chutes-deepseek-v3.2"]
@@ -695,8 +745,8 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	chutesRoute.DeploymentIDs = append(chutesRoute.DeploymentIDs, "chutes-gpt-5.6-sol")
 	snap.graph.Routes["chutes-chat-completions-tee"] = chutesRoute
 
-	// OpenAI cannot serve two output tokens here. The copied Chutes price is
-	// lower than every Azure price, so it leads unless Azure is ranked first.
+	// OpenAI cannot stream here. The copied Chutes price is lower than every
+	// Azure price, so it leads unless Azure is ranked first.
 	for providerRule, want := range map[string]string{
 		``:                                 "chutes-gpt-5.6-sol",
 		`,"provider":{"order":["openai"]}`: "chutes-gpt-5.6-sol",
@@ -705,7 +755,7 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 		resolution, err := ResolveRequest(RequestInput{
 			Method: "POST",
 			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":2` + providerRule + `}`),
+			Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"stream":true` + providerRule + `}`),
 			Policy: policyConfig(3),
 		})
 		if err != nil || resolution.Deployment.ID != want {

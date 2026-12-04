@@ -1876,8 +1876,8 @@ func requestPricingContextForRaw(route Route, rawData map[string]json.RawMessage
 }
 
 // largestOutputLimit is the most output that any of the selections writes. A request that asks
-// for more fails with that number, and one that asks for less goes only to the selections that
-// write as much, since a deployment that wrote less would cut the reply that the client sized.
+// for more fails with that number, as every provider refuses a limit above the model's. A selection
+// that writes less still serves a request that asks for less (outputLimitCarried).
 func largestOutputLimit(selections []routingSelection) int {
 	largest := 0
 	for _, selection := range selections {
@@ -1886,6 +1886,8 @@ func largestOutputLimit(selections []routingSelection) int {
 	return largest
 }
 
+// effectiveOutputTokenLimit is the most that one deployment writes for the request: the client's
+// limit, or the deployment's maximum when the client set none or set more.
 func effectiveOutputTokenLimit(requested *int, max int) (int, error) {
 	if max <= 0 {
 		return 0, ErrCatalogUnavailable
@@ -1896,10 +1898,7 @@ func effectiveOutputTokenLimit(requested *int, max int) (int, error) {
 	if *requested < 0 {
 		return 0, ErrParameterTooLarge
 	}
-	if *requested > max {
-		return 0, ErrParameterTooLarge
-	}
-	return *requested, nil
+	return min(*requested, max), nil
 }
 
 func routeForInput(input RequestInput) (Route, bool, bool) {

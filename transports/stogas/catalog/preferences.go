@@ -87,6 +87,13 @@ var preferences = []struct {
 	{"truncation", (*ResolvedRequest).takesResponsesControls, func(r *ResolvedRequest) {
 		r.clearParameters(nil, func(p *schemas.ResponsesParameters) { p.Truncation = nil })
 	}},
+	// An output limit is the most that the client allows. A deployment that writes less serves the
+	// request as one without a limit, which each wire sends in the form that its provider takes. Its
+	// maximum would not do: where a deployment states its context window as its output limit, that
+	// leaves the prompt no room, which Google and Bedrock refuse.
+	{"max_tokens", outputLimitCarried, clearOutputLimit},
+	{"max_completion_tokens", outputLimitCarried, clearOutputLimit},
+	{"max_output_tokens", outputLimitCarried, clearOutputLimit},
 	// A deployment without reasoning serves every reasoning control without it, and routing has
 	// chosen the deployment of the request's reasoning mode.
 	{"reasoning", reasons, clearReasoning},
@@ -98,6 +105,25 @@ var preferences = []struct {
 
 // reasons reports whether the deployment's model reasons.
 func reasons(r *ResolvedRequest) bool { return r.Deployment.ReasoningSupported }
+
+// outputLimitCarried reports whether the deployment writes as much as the request's output limit.
+// The Chat Completions checks refuse two different limits, so any name decides.
+func outputLimitCarried(r *ResolvedRequest) bool {
+	for _, name := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		if limit, set := rawIntValue(r.pricing.RawBody[name]); set && limit > r.Deployment.MaxOutputTokens {
+			return false
+		}
+	}
+	return true
+}
+
+// clearOutputLimit clears the request's output limit under each of its names.
+func clearOutputLimit(r *ResolvedRequest) {
+	r.clearParameters(func(p *schemas.ChatParameters) { p.MaxCompletionTokens = nil }, func(p *schemas.ResponsesParameters) { p.MaxOutputTokens = nil })
+	if r.chat != nil {
+		r.chat.MaxTokens = nil
+	}
+}
 
 // clearReasoning clears the request's reasoning controls.
 func clearReasoning(r *ResolvedRequest) {
