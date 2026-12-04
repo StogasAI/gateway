@@ -336,6 +336,7 @@ type ResolvedRequest struct {
 	activePolicyRules []policy.RuleMatch
 	retries           int
 	policyTimeouts    *policy.Timeouts
+	padsReplies       bool
 	promptCaching     string
 	plan              *requestPlan
 	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed it.
@@ -439,6 +440,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 	if config != nil {
 		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
 		r.policyTimeouts = config.Timeouts
+		r.padsReplies = config.Output.Pads()
 		r.retries = config.Routing.Retries
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
@@ -710,6 +712,17 @@ func (r *ResolvedRequest) ReleasePlan() {
 	}
 	*r.plan = requestPlan{}
 	r.plan = nil
+}
+
+// PadsReplies reports whether the request's policies pad what the gateway sends.
+func (r *ResolvedRequest) PadsReplies() bool {
+	if r == nil {
+		return false
+	}
+	if r.policy != nil {
+		return r.policy.Output.Pads()
+	}
+	return r.padsReplies
 }
 
 func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {

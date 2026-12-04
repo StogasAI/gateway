@@ -18,8 +18,17 @@ func (boot BootEvidence) CheckSize() error {
 	if err != nil {
 		return err
 	}
-	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), make([]byte, verifier.SignatureBytes), proofs[0], boot.Document, boot.Inclusion, false)
+	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), longestSignature(), proofs[0], boot.Document, boot.Inclusion, false)
 	return err
+}
+
+// longestSignature has the shape and length of the longest boot signature: the ML-DSA-87 part,
+// then a DER ECDSA part of 104 bytes.
+func longestSignature() []byte {
+	signature := make([]byte, verifier.MaxSignatureBytes)
+	header := signature[len(signature)-104:]
+	header[0], header[1] = 0x30, 102
+	return signature
 }
 
 // Evidence encodes this quote's report, boot signature, proof and boot for one channel. Certificate

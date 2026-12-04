@@ -213,7 +213,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 	}
 	// Its connection used X25519 alone, which the list does not admit.
 	keyExchanges := func(when string) string {
-		return `{"hybrid":{"when":"` + when + `","access":{"keyExchanges":{"deny":["x25519"]}}}}`
+		return `{"hybrid":{"when":"` + when + `","access":{"keyExchanges":{"deny":["secp384r1"]}}}}`
 	}
 	// The catalog states an Azure deployment type and no OpenAI deployment type.
 	undecided := `{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}`
@@ -242,7 +242,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 			preferred := map[string]string{"azure": `"azure","openai"`, "openai": `"openai","azure"`}[test.order]
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1,
 				Policy: compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
 					if test.serves != "" {
@@ -299,7 +299,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		{name: "networks", rule: `"access":{"networks":{"allow":["198.51.100.0/24"]}}`, code: "network_denied"},
 		{name: "countries", rule: `"access":{"countries":{"allow":["US"]}}`, code: "country_denied"},
 		{name: "connection modes", rule: `"access":{"transports":{"allow":["e2ee"]}}`, code: "transport_denied"},
-		{name: "key exchanges", rule: `"access":{"keyExchanges":{"allow":["x25519mlkem768","x-wing"]}}`, code: "key_exchange_denied"},
+		{name: "key exchanges", rule: `"access":{"keyExchanges":{"allow":["x25519mlkem768","mlkem1024-p384"]}}`, code: "key_exchange_denied"},
 		{name: "filter on every candidate", rule: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable"},
 		{name: "filter on one provider", rule: `"routing":{"filter":"provider.id == 'openai'"}`},
 		{name: "lists on every candidate", rule: `"routing":{"providers":{"deny":["azure","openai"]}}`, code: "model_unavailable"},
@@ -310,7 +310,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1,
 				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"

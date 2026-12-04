@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/json"
@@ -964,8 +965,15 @@ func testProofService(t *testing.T) (*proofhttp.Service, []byte, [32]byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	public := append(key.PublicKey().Bytes(), ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)...)
-	return service, public, sha256.Sum256(document)
+	curve, err := ecdsa.ParseRawPrivateKey(elliptic.P384(), bytes.Repeat([]byte{42}, 48))
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := curve.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, append(key.PublicKey().Bytes(), point...), sha256.Sum256(document)
 }
 
 func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) {

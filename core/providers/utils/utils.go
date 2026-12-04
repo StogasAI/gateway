@@ -1468,6 +1468,11 @@ func ConfigureTLS(client *fasthttp.Client, networkConfig schemas.NetworkConfig, 
 	return client
 }
 
+// HybridOrP384KeyExchanges are the TLS groups for a server that may offer no post-quantum
+// hybrid: a hybrid where it has one, and otherwise P-384, never a 256-bit curve alone. A
+// client offers only its listed groups, so a connection has one of these or fails.
+var HybridOrP384KeyExchanges = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.CurveP384}
+
 // networkTLSConfig layers NetworkConfig's TLS settings (insecure_skip_verify, a
 // custom CA) onto base, which may already trust a proxy CA. base is returned
 // unchanged when neither setting is present, and never mutated otherwise.
@@ -1497,6 +1502,7 @@ func networkTLSConfig(base *tls.Config, networkConfig schemas.NetworkConfig, log
 	if networkConfig.RequireTLS13 {
 		tlsConfig.MinVersion = tls.VersionTLS13
 		tlsConfig.MaxVersion = tls.VersionTLS13
+		tlsConfig.CurvePreferences = HybridOrP384KeyExchanges
 	}
 
 	if caCertPEM != "" {

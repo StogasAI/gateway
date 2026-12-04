@@ -14,36 +14,39 @@ import (
 )
 
 // A setup message starts with "STGS", its key exchange and its kind. The key exchange selects
-// the complete cryptographic profile, which the linked SDK core owns: 1 is X-Wing, and 2 is
-// X-Wing with FrodoKEM-1344, whose public key ends the hello and whose ciphertext ends the
-// response prefix. This package admits their sizes.
+// the complete cryptographic profile, which the linked SDK core owns: 1 is MLKEM1024-P384, and
+// 2 adds FrodoKEM-1344, whose public key ends the hello and whose ciphertext ends the response
+// prefix. This package admits their sizes.
 const (
-	xWingSetupHeader        = "STGS\x01\x01"
-	clientSetupMessage      = 1
-	xWingClientSetupBytes   = len(xWingSetupHeader) + 1 + 32 + 1216
+	setupHeader        = "STGS\x01\x01"
+	clientSetupMessage = 1
+	// An MLKEM1024-P384 public key or encapsulation: 1,568 bytes of ML-KEM-1024, then an
+	// uncompressed P-384 point.
+	hybridKEMBytes          = 1568 + 97
+	clientSetupBytes        = len(setupHeader) + 1 + 32 + hybridKEMBytes
 	frodoKEMPublicKeyBytes  = 21520
 	frodoKEMCiphertextBytes = 21696
-	serverSetupPrefixBytes  = len(xWingSetupHeader) + 32 + 4 + 1120 + verifier.ChannelPublicKeyBytes
+	serverSetupPrefixBytes  = len(setupHeader) + 32 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
 	MaxServerSetupBytes     = serverSetupPrefixBytes + frodoKEMCiphertextBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
 
 // The key exchanges of a session's setup, by their number in its header.
 const (
-	KeyExchangeXWing             = 1
-	KeyExchangeXWingFrodoKEM1344 = 2
+	KeyExchangeMLKEM1024P384             = 1
+	KeyExchangeMLKEM1024P384FrodoKEM1344 = 2
 )
 
 // ClientSetupBytes reports whether a request's first six bytes open a session setup, and the
 // size of its hello: zero for a key exchange that this release does not have.
 func ClientSetupBytes(prefix [6]byte) (int, bool) {
-	if string(prefix[:4]) != xWingSetupHeader[:4] || prefix[5] != clientSetupMessage {
+	if string(prefix[:4]) != setupHeader[:4] || prefix[5] != clientSetupMessage {
 		return 0, false
 	}
 	switch prefix[4] {
-	case KeyExchangeXWing:
-		return xWingClientSetupBytes, true
-	case KeyExchangeXWingFrodoKEM1344:
-		return xWingClientSetupBytes + frodoKEMPublicKeyBytes, true
+	case KeyExchangeMLKEM1024P384:
+		return clientSetupBytes, true
+	case KeyExchangeMLKEM1024P384FrodoKEM1344:
+		return clientSetupBytes + frodoKEMPublicKeyBytes, true
 	}
 	return 0, true
 }

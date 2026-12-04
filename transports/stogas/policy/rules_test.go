@@ -626,7 +626,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	}
 	if want := []string{
 		"access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
-		"plugins.classification", "plugins.export", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
+		"output.padding", "plugins.classification", "plugins.export", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
 		"routing.deployments", "routing.fallbacks", "routing.filter",
 		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",

@@ -43,7 +43,8 @@ const (
 	permissionClassification
 	permissionCredentialFallbacks
 	permissionKeyExchanges
-	allPermissions     = permissionKeyExchanges | (permissionKeyExchanges - 1)
+	permissionPadding
+	allPermissions     = permissionPadding | (permissionPadding - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -60,6 +61,8 @@ var permissionSections = map[string]Permission{
 	"input":                         permissionASCIIOnly | permissionMediaTypes,
 	"input.asciiOnly":               permissionASCIIOnly,
 	"input.mediaTypes":              permissionMediaTypes,
+	"output":                        permissionPadding,
+	"output.padding":                permissionPadding,
 	"limits":                        permissionLimits,
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
@@ -108,7 +111,7 @@ func sectionPermission(setting string) Permission {
 // sectionGroups name several settings. Text extraction is a group of its
 // families, because each family combines on its own.
 var sectionGroups = map[string]bool{
-	"access": true, "input": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
+	"access": true, "input": true, "output": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
 }
 
 // eachSetting visits the settings of one top-level field with their values.

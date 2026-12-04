@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/http2health"
 )
 
@@ -98,10 +99,11 @@ type Cache struct {
 
 // NewClient returns the sign-in client a loader uses: bounded, without
 // redirects, and checking its HTTP/2 connections. requirePostQuantumTLS
-// accepts only TLS 1.3 with X25519MLKEM768.
+// accepts only TLS 1.3 with X25519MLKEM768. Without it the client takes a
+// hybrid or P-384, because Microsoft's sign-in offers no hybrid.
 func NewClient(requirePostQuantumTLS bool) (*http.Client, *http.Transport) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
 	if requirePostQuantumTLS {
 		transport.TLSClientConfig = &tls.Config{
 			MinVersion:       tls.VersionTLS13,

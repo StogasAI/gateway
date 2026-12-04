@@ -101,13 +101,13 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 
 func setupRecipient(t *testing.T, seed, hello, response, boot []byte) (*hpke.Recipient, [32]byte) {
 	t.Helper()
-	key, err := hpke.MLKEM768X25519().NewPrivateKey(seed)
+	key, err := hpke.MLKEM1024P384().NewPrivateKey(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	infoHash := sha256.Sum256(hello)
 	info := append([]byte(setupInfoDomain), infoHash[:]...)
-	recipient, err := hpke.NewRecipient(response[42:serverSetupPrefixBytes-referencePublicBytes], key, hpke.HKDFSHA256(), hpke.ExportOnly(), info)
+	recipient, err := hpke.NewRecipient(response[42:serverSetupPrefixBytes-referencePublicBytes], key, hpke.HKDFSHA384(), hpke.ExportOnly(), info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,9 +197,9 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 	_, hello := setupVector(t)
 	reporter := &setupReporter{}
 	setup := newSetup(t, reporter)
-	for _, index := range []int{0, 4, 5, 6, xWingClientSetupBytes - 32} {
+	for _, index := range []int{0, 4, 5, 6, clientSetupBytes - 32} {
 		changed := slices.Clone(hello)
-		if index == xWingClientSetupBytes-32 {
+		if index == clientSetupBytes-32 {
 			clear(changed[index:])
 		} else {
 			changed[index] ^= 1

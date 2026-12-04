@@ -58,7 +58,7 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 	if err != nil || len(report) != 0x4a0 {
 		return nil, nil, "", fmt.Errorf("invalid boot fixture report")
 	}
-	seeds := bytes.Repeat([]byte{42}, 64)
+	seeds := bytes.Repeat([]byte{42}, 80)
 	for i := range 32 {
 		seeds = append(seeds, byte(i))
 	}

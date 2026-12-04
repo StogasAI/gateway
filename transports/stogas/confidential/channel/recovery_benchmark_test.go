@@ -45,14 +45,14 @@ func benchmarkRoot(root [32]byte, secret []byte) (next, chain [32]byte) {
 // The exact two-DH/two-root-KDF receiving step from Signal's classical
 // DHRatchet, with alternating endpoints and checked chain agreement. This is
 // a CPU cost model, not a network protocol: skipped chains, headers, AEAD and
-// concurrency are deliberately excluded. One turn advertises a 32-byte key.
+// concurrency are deliberately excluded. One turn advertises a 97-byte key.
 func BenchmarkDoubleRatchetDHTurn(b *testing.B) {
 	type state struct {
 		key        *ecdh.PrivateKey
 		root, send [32]byte
 	}
 	key := func() *ecdh.PrivateKey {
-		value, err := ecdh.X25519().GenerateKey(rand.Reader)
+		value, err := ecdh.P384().GenerateKey(rand.Reader)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -103,17 +103,17 @@ func BenchmarkHybridRecoveryExchange(b *testing.B) {
 		if _, err := rand.Read(seed); err != nil {
 			b.Fatal(err)
 		}
-		private, err := hpke.MLKEM768X25519().NewPrivateKey(seed)
+		private, err := hpke.MLKEM1024P384().NewPrivateKey(seed)
 		clear(seed)
 		if err != nil {
 			b.Fatal(err)
 		}
 		public := private.PublicKey()
-		enc, sender, err := hpke.NewSender(public, hpke.HKDFSHA256(), hpke.ExportOnly(), []byte("benchmark recovery"))
+		enc, sender, err := hpke.NewSender(public, hpke.HKDFSHA384(), hpke.ExportOnly(), []byte("benchmark recovery"))
 		if err != nil {
 			b.Fatal(err)
 		}
-		receiver, err := hpke.NewRecipient(enc, private, hpke.HKDFSHA256(), hpke.ExportOnly(), []byte("benchmark recovery"))
+		receiver, err := hpke.NewRecipient(enc, private, hpke.HKDFSHA384(), hpke.ExportOnly(), []byte("benchmark recovery"))
 		if err != nil {
 			b.Fatal(err)
 		}

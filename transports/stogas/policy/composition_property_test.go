@@ -262,6 +262,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"access.keyExchanges":           {"candidate", "allowed key exchanges intersect and denied key exchanges join"},
 		"input.asciiOnly":               {"candidate", "any true requires ASCII"},
 		"input.mediaTypes":              {"candidate", "allowed types intersect and denied types join"},
+		"output.padding":                {"request", "any true pads replies"},
 		"limits":                        {"saved", "every limit applies"},
 		"plugins.redaction":             {"candidate", "union of presets and expressions"},
 		"plugins.encrypted":             {"candidate", "hides an export or redaction, which then combines as readable"},

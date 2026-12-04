@@ -158,6 +158,7 @@ type sourceBody struct {
 	Delegation *Delegation     `json:"delegation"`
 	Access     *Access         `json:"access"`
 	Input      *Input          `json:"input"`
+	Output     *Output         `json:"output"`
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
@@ -549,7 +550,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	if err := validateSourceMembers(canonical, reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts,
 		Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
@@ -1106,7 +1107,7 @@ var replaceableSettings = func() []replaceableSetting {
 	var settings []replaceableSetting
 	kinds := requestPermissions &^ permissionSort &^ permissionEncryptedPlugins
 	for name, kind := range permissionSections {
-		if kind&(kind-1) == 0 && kind&kinds == kind {
+		if !sectionGroups[name] && kind&(kind-1) == 0 && kind&kinds == kind {
 			settings = append(settings, replaceableSetting{name, kind})
 		}
 	}
@@ -1254,7 +1255,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks or timeouts.totalSeconds")
+			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or output.padding")
 		}
 		if source.orders() {
 			rank, ok := orderingRanks[scope]
@@ -1283,6 +1284,10 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			if allowed&permissionMediaTypes != 0 && in.MediaTypes != nil {
 				out.Input = out.Input.combine(&Input{MediaTypes: in.MediaTypes})
 			}
+		}
+		// Any policy turns padding on, and none turns it off.
+		if allowed&permissionPadding != 0 && config.Output.Pads() {
+			out.Output = &Output{Padding: true}
 		}
 		if config.Timeouts != nil {
 			if out.Timeouts == nil {

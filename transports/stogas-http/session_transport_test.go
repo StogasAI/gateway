@@ -129,17 +129,17 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 
 func sessionTestSetupKeys(t testing.TB, seed, hello, wire, boot []byte) ([]byte, []byte) {
 	t.Helper()
-	const prefixSize = 6 + 32 + 4 + 1120 + ref.PublicBytes
+	const prefixSize = 6 + 32 + 4 + 1568 + 97 + ref.PublicBytes
 	if len(wire) < prefixSize {
 		t.Fatal("short setup response")
 	}
-	key, err := hpke.MLKEM768X25519().NewPrivateKey(seed)
+	key, err := hpke.MLKEM1024P384().NewPrivateKey(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	helloHash := sha256.Sum256(hello)
 	info := append([]byte("stogas.e2ee.setup.v1\x00"), helloHash[:]...)
-	recipient, err := hpke.NewRecipient(wire[42:prefixSize-ref.PublicBytes], key, hpke.HKDFSHA256(), hpke.ExportOnly(), info)
+	recipient, err := hpke.NewRecipient(wire[42:prefixSize-ref.PublicBytes], key, hpke.HKDFSHA384(), hpke.ExportOnly(), info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -937,11 +937,11 @@ func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
 		hello  []byte
 		status int
 	}{
-		{"X-Wing with FrodoKEM-1344", frodo, 200},
+		{"MLKEM1024-P384 with FrodoKEM-1344", frodo, 200},
 		{"one byte short", frodo[:len(frodo)-1], 400},
 		{"one byte long", append(slices.Clone(frodo), 0), 400},
-		{"an X-Wing hello under the FrodoKEM header", short, 400},
-		{"a FrodoKEM hello under the X-Wing header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
+		{"an MLKEM1024-P384 hello under the FrodoKEM header", short, 400},
+		{"a FrodoKEM hello under the MLKEM1024-P384 header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
 		{"a key exchange that this release does not have", unknown, 400},
 	} {
 		response := f.post(t, test.hello, false)

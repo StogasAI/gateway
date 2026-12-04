@@ -16,6 +16,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
@@ -97,7 +98,7 @@ func newByokChecker(config Config) (*byokChecker, error) {
 	awsTLS := &tls.Config{MinVersion: tls.VersionTLS12}
 	if production {
 		modern = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
-		awsTLS = &tls.Config{MinVersion: tls.VersionTLS13}
+		awsTLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
 	}
 	return &byokChecker{
 		openAIBaseURL:    strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),

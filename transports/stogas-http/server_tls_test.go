@@ -334,11 +334,9 @@ func TestConfidentialTLSConfigAllowsModernTLS12AndPrefersHybridTLS13(t *testing.
 		}
 	}
 	want := []tls.CurveID{
+		tls.SecP384r1MLKEM1024,
 		tls.X25519MLKEM768,
 		tls.SecP256r1MLKEM768,
-		tls.SecP384r1MLKEM1024,
-		tls.X25519,
-		tls.CurveP256,
 		tls.CurveP384,
 	}
 	if len(config.CurvePreferences) != len(want) {
@@ -372,23 +370,25 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 				MinVersion:         tls.VersionTLS12,
 				MaxVersion:         tls.VersionTLS12,
 				CipherSuites:       []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
-				CurvePreferences:   []tls.CurveID{tls.X25519},
+				CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384},
 				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
 			},
 			wantVersion: tls.VersionTLS12,
-			wantCurve:   tls.X25519,
+			wantCurve:   tls.CurveP384,
 		},
 		{
 			name: "classical TLS 1.3",
 			client: &tls.Config{
-				MinVersion:         tls.VersionTLS13,
-				MaxVersion:         tls.VersionTLS13,
-				CurvePreferences:   []tls.CurveID{tls.X25519},
+				MinVersion: tls.VersionTLS13,
+				MaxVersion: tls.VersionTLS13,
+				// The client's first key share is for X25519, so the server asks for P-384.
+				CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384},
 				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
 			},
 			wantVersion: tls.VersionTLS13,
-			wantCurve:   tls.X25519,
+			wantCurve:   tls.CurveP384,
 		},
+
 		{
 			name: "prefer hybrid TLS 1.3",
 			client: &tls.Config{
@@ -414,11 +414,62 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 	}
 }
 
+// A connection without a hybrid group rests on its curve alone, so a client that offers only
+// 256-bit curves shares no group with the gateway.
+func TestConfidentialTLSConfigRefusesClassical256BitCurvesAlone(t *testing.T) {
+	server := &Server{
+		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
+		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
+	}
+	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+		serverConnection, clientConnection := tlsPair(t)
+		serverResult := make(chan error, 1)
+		go func() {
+			serverResult <- tls.Server(serverConnection, server.confidentialTLSConfig()).Handshake()
+			serverConnection.Close()
+		}()
+		client := tls.Client(clientConnection, &tls.Config{
+			MinVersion:         version,
+			MaxVersion:         version,
+			CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256},
+			InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+		})
+		if err := client.Handshake(); err == nil {
+			t.Fatalf("TLS %x with only X25519 and P-256 was accepted", version)
+		}
+		clientConnection.Close()
+		if err := <-serverResult; err == nil {
+			t.Fatalf("TLS %x server accepted only X25519 and P-256", version)
+		}
+	}
+}
+
+// tlsPair connects a client and a server over loopback TCP. An in-memory pipe has no buffer,
+// and after a HelloRetryRequest both sides write at once, which would block both.
+func tlsPair(t *testing.T) (server, client net.Conn) {
+	t.Helper()
+	listener := testListener(t)
+	defer listener.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		connection, _ := listener.Accept()
+		accepted <- connection
+	}()
+	client, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server = <-accepted
+	if server == nil {
+		t.Fatal("loopback connection was not accepted")
+	}
+	t.Cleanup(func() { server.Close(); client.Close() })
+	return server, client
+}
+
 func negotiateTLS(t *testing.T, serverConfig, clientConfig *tls.Config) tls.ConnectionState {
 	t.Helper()
-	serverConnection, clientConnection := net.Pipe()
-	defer serverConnection.Close()
-	defer clientConnection.Close()
+	serverConnection, clientConnection := tlsPair(t)
 	server := tls.Server(serverConnection, serverConfig)
 	client := tls.Client(clientConnection, clientConfig)
 	serverResult := make(chan error, 1)

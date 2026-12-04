@@ -2,13 +2,16 @@ package billing
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/sha512"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"strings"
 	"time"
 
@@ -25,16 +28,19 @@ const (
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
 	workloadTokenMaxLifetime  = 24 * time.Hour
-	// Composite ML-DSA-87 and Ed25519, built as draft-ietf-jose-pq-composite-sigs builds its pairs: both
-	// components sign one representative of the JWS input and both must verify.
-	inferenceTokenAlgorithm = "ML-DSA-87-Ed25519"
+	// Composite ML-DSA-87 and ECDSA P-384 (RFC 10073), as draft-ietf-jose-pq-composite-sigs carries
+	// it in a JWS: both components sign one representative of the JWS input and both must verify.
+	inferenceTokenAlgorithm = "ML-DSA-87-ES384"
 	compositePrefix         = "CompositeAlgorithmSignatures2025"
-	compositeLabel          = "COMPSIG-MLDSA87-Ed25519-SHA512"
+	compositeLabel          = "COMPSIG-MLDSA87-ECDSA-P384-SHA512"
+	// An uncompressed P-384 point, and the longest DER signature of that curve.
+	p384PointSize        = 97
+	p384MaxSignatureSize = 104
 )
 
 type inferenceTokenKey struct {
-	mldsa   *mldsa.PublicKey
-	ed25519 ed25519.PublicKey
+	mldsa *mldsa.PublicKey
+	ecdsa *ecdsa.PublicKey
 }
 
 // TokenCredential names a key through a token that Control signed instead of the key's secret.
@@ -93,24 +99,38 @@ type dashboardTokenClaims struct {
 	Subject   string `json:"sub"`
 }
 
-// The encoding is the ML-DSA-87 public key, then the Ed25519 public key.
+// The encoding is the ML-DSA-87 public key, then the uncompressed P-384 point.
 func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+ed25519.PublicKeySize {
+	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize {
 		return nil, errors.New("invalid inference-token public key")
 	}
 	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
 	if err != nil {
 		return nil, errors.New("invalid inference-token public key")
 	}
-	return &inferenceTokenKey{
-		mldsa:   mldsaKey,
-		ed25519: ed25519.PublicKey(decoded[mldsa.MLDSA87PublicKeySize:]),
-	}, nil
+	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), decoded[mldsa.MLDSA87PublicKeySize:])
+	if err != nil {
+		return nil, errors.New("invalid inference-token public key")
+	}
+	return &inferenceTokenKey{mldsa: mldsaKey, ecdsa: ecdsaKey}, nil
 }
 
+// The signature is the ML-DSA-87 signature, then the ECDSA signature as a DER Ecdsa-Sig-Value.
+// Only canonical DER with the lower s verifies, so a token has one signature encoding.
 func (k *inferenceTokenKey) verify(message []byte, signature []byte) bool {
-	if len(signature) != mldsa.MLDSA87SignatureSize+ed25519.SignatureSize {
+	if len(signature) <= mldsa.MLDSA87SignatureSize || len(signature) > mldsa.MLDSA87SignatureSize+p384MaxSignatureSize {
+		return false
+	}
+	der := signature[mldsa.MLDSA87SignatureSize:]
+	var parts struct{ R, S *big.Int }
+	if rest, err := asn1.Unmarshal(der, &parts); err != nil || len(rest) != 0 {
+		return false
+	}
+	if canonical, err := asn1.Marshal(parts); err != nil || !bytes.Equal(canonical, der) {
+		return false
+	}
+	if parts.S.Cmp(new(big.Int).Rsh(elliptic.P384().Params().N, 1)) > 0 {
 		return false
 	}
 	digest := sha512.Sum512(message)
@@ -120,12 +140,13 @@ func (k *inferenceTokenKey) verify(message []byte, signature []byte) bool {
 	representative = append(representative, compositeLabel...)
 	representative = append(representative, 0)
 	representative = append(representative, digest[:]...)
+	hashed := sha512.Sum384(representative)
 	return mldsa.Verify(
 		k.mldsa,
 		representative,
 		signature[:mldsa.MLDSA87SignatureSize],
 		&mldsa.Options{Context: compositeLabel},
-	) == nil && ed25519.Verify(k.ed25519, representative, signature[mldsa.MLDSA87SignatureSize:])
+	) == nil && ecdsa.Verify(k.ecdsa, hashed[:], parts.R, parts.S)
 }
 
 func parseDashboardCredential(

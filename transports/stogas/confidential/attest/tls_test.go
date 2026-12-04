@@ -181,7 +181,7 @@ func TestNativeALPNRejectsMalformedAmbiguousAndUnsupportedOffers(t *testing.T) {
 }
 
 func TestNativeTLSIsStrictAndOrdinaryTLSKeepsItsCertificate(t *testing.T) {
-	ordinaryKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ordinaryKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestPresentsEvidenceOnlyAfterNativeHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ordinaryKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ordinaryKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}

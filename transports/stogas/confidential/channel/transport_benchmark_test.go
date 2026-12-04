@@ -102,7 +102,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 	if path == "" {
 		t.Skip("opt-in loopback benchmark peer")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail := func(err error) { failures.Add(1); http.Error(w, err.Error(), 500) }
 		if r.URL.Path == "/setup" {
-			hello, err := io.ReadAll(io.LimitReader(r.Body, int64(xWingClientSetupBytes+1)))
+			hello, err := io.ReadAll(io.LimitReader(r.Body, int64(clientSetupBytes+1)))
 			if err != nil {
 				fail(err)
 				return

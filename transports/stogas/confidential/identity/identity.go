@@ -22,7 +22,7 @@ func Generate(reader io.Reader) (*Material, error) {
 	if reader == nil {
 		reader = rand.Reader
 	}
-	tlsKey, err := ecdsa.GenerateKey(elliptic.P256(), reader)
+	tlsKey, err := ecdsa.GenerateKey(elliptic.P384(), reader)
 	if err != nil {
 		return nil, fmt.Errorf("generate tls key: %w", err)
 	}

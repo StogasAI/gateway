@@ -95,6 +95,9 @@ func InspectSource(raw []byte) (*Inspection, error) {
 	if !source.Config.Input.applies() {
 		source.Config.Input = nil
 	}
+	if !source.Config.Output.Pads() {
+		source.Config.Output = nil
+	}
 	conditions := make(map[string]string)
 	for _, rule := range source.Rules {
 		if rule.HasLimits {
@@ -312,6 +315,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	effective := map[string]any{"delegation": delegation}
 	if compiled.Input != nil {
 		effective["input"] = compiled.Input
+	}
+	if compiled.Output != nil {
+		effective["output"] = compiled.Output
 	}
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
@@ -623,6 +629,9 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if compiled.Input != nil && compiled.Input.MediaTypes != nil {
 		add("input.mediaTypes", permissionMediaTypes, true, func(c *Config) bool { return c.Input != nil && c.Input.MediaTypes != nil })
 	}
+	if compiled.Output.Pads() {
+		add("output.padding", permissionPadding, true, func(c *Config) bool { return c.Output.Pads() })
+	}
 	// Classification, export and redaction name the policies whose settings for them combine. A
 	// required plugin replaces the defaults of that plugin alone.
 	for _, plugin := range []struct {
@@ -820,7 +829,7 @@ func ruleSettings(fields map[string]json.RawMessage) []string {
 	var settings []string
 	for name, raw := range fields {
 		switch name {
-		case "input", "access", "plugins", "routing", "timeouts":
+		case "input", "output", "access", "plugins", "routing", "timeouts":
 			eachSetting(name, raw, func(setting string, _ json.RawMessage) {
 				if setting = settingSection(setting); !slices.Contains(settings, setting) {
 					settings = append(settings, setting)

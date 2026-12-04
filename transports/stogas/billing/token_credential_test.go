@@ -2,11 +2,15 @@ package billing
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/sha512"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -93,14 +97,35 @@ func TestDashboardTokenRequiresBothSignatureComponents(t *testing.T) {
 	if _, err := verifyDashboardToken(token, privateKey.public, now); err != nil {
 		t.Fatalf("valid token was rejected: %v", err)
 	}
-	for _, index := range []int{0, mldsa.MLDSA87SignatureSize} {
-		changed := bytes.Clone(signature)
-		changed[index] ^= 1
+	refused := func(name string, changed []byte) {
+		t.Helper()
 		forged := token[:cut+1] + base64.RawURLEncoding.EncodeToString(changed)
 		if _, err := verifyDashboardToken(forged, privateKey.public, now); err == nil {
-			t.Fatalf("token with a changed signature byte %d was accepted", index)
+			t.Fatalf("token with %s was accepted", name)
 		}
 	}
+	// One changed byte in either component.
+	for _, index := range []int{0, len(signature) - 1} {
+		changed := bytes.Clone(signature)
+		changed[index] ^= 1
+		refused("a changed signature byte", changed)
+	}
+	// The other s value of the same ECDSA signature verifies under the curve, and so does a
+	// longer encoding of the same numbers. Neither is the token's one signature.
+	var parts struct{ R, S *big.Int }
+	der := signature[mldsa.MLDSA87SignatureSize:]
+	if _, err := asn1.Unmarshal(der, &parts); err != nil {
+		t.Fatal(err)
+	}
+	parts.S.Sub(elliptic.P384().Params().N, parts.S)
+	higher, err := asn1.Marshal(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("the higher s", append(bytes.Clone(signature[:mldsa.MLDSA87SignatureSize]), higher...))
+	long := append([]byte{0x30, 0x81, der[1]}, der[2:]...)
+	refused("a long length", append(bytes.Clone(signature[:mldsa.MLDSA87SignatureSize]), long...))
+	refused("no ECDSA part", signature[:mldsa.MLDSA87SignatureSize])
 }
 
 // A signature whose last character differs only in its unused low bits decodes to the same
@@ -269,9 +294,9 @@ func TestParseWorkloadCredential(t *testing.T) {
 }
 
 type inferenceTokenTestKey struct {
-	mldsa   *mldsa.PrivateKey
-	ed25519 ed25519.PrivateKey
-	public  *inferenceTokenKey
+	mldsa  *mldsa.PrivateKey
+	ecdsa  *ecdsa.PrivateKey
+	public *inferenceTokenKey
 }
 
 func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
@@ -280,17 +305,21 @@ func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ed25519Public, ed25519Key, err := ed25519.GenerateKey(nil)
+	ecdsaKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := ecdsaKey.PublicKey.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	public, err := parseInferenceTokenPublicKey(
-		base64.RawURLEncoding.EncodeToString(append(mldsaKey.PublicKey().Bytes(), ed25519Public...)),
+		base64.RawURLEncoding.EncodeToString(append(mldsaKey.PublicKey().Bytes(), point...)),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inferenceTokenTestKey{mldsa: mldsaKey, ed25519: ed25519Key, public: public}
+	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, public: public}
 }
 
 // signDashboardToken signs claims as Control signs every token it gives the gateway.
@@ -313,7 +342,20 @@ func signDashboardToken(t *testing.T, privateKey inferenceTokenTestKey, claims a
 	if err != nil {
 		t.Fatal(err)
 	}
-	signature = append(signature, ed25519.Sign(privateKey.ed25519, representative)...)
+	hashed := sha512.Sum384(representative)
+	r, s, err := ecdsa.Sign(rand.Reader, privateKey.ecdsa, hashed[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := elliptic.P384().Params().N
+	if s.Cmp(new(big.Int).Rsh(order, 1)) > 0 {
+		s.Sub(order, s)
+	}
+	der, err := asn1.Marshal(struct{ R, S *big.Int }{r, s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature = append(signature, der...)
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature)
 }
 

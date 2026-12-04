@@ -159,12 +159,12 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Control's sealing format, built independently with Go's X-Wing HPKE.
-			recipient, err := hpke.MLKEM768X25519().NewPublicKey(mustBase64(t, fixture.Boot.ReportData.HPKEPublicKey))
+			// Control's sealing format, built independently with Go's MLKEM1024-P384 HPKE.
+			recipient, err := hpke.MLKEM1024P384().NewPublicKey(mustBase64(t, fixture.Boot.ReportData.HPKEPublicKey))
 			if err != nil {
 				t.Fatal(err)
 			}
-			enc, sender, err := hpke.NewSender(recipient, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte("stogas.secret-release.v1"))
+			enc, sender, err := hpke.NewSender(recipient, hpke.HKDFSHA384(), hpke.AES256GCM(), []byte("stogas.secret-release.v1"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,13 +264,13 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Material, *verifier.NodeKeys) {
 	t.Helper()
 	scalar := big.NewInt(1)
-	x, y := elliptic.P256().ScalarBaseMult(scalar.Bytes())
-	tlsKey := &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, D: scalar}
+	x, y := elliptic.P384().ScalarBaseMult(scalar.Bytes())
+	tlsKey := &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: elliptic.P384(), X: x, Y: y}, D: scalar}
 	spki, err := x509.MarshalPKIXPublicKey(&tlsKey.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seeds := bytes.Repeat([]byte{42}, 64)
+	seeds := bytes.Repeat([]byte{42}, 80)
 	for i := range 32 {
 		seeds = append(seeds, byte(i))
 	}

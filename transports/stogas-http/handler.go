@@ -37,9 +37,11 @@ type requestContext struct {
 	encryptionKeyIDs []string
 	admissionCounted bool
 	// dryRun answers with the provider bodies instead of calling a provider, and records no request.
-	dryRun                bool
-	startedAt             time.Time
-	deliveryDeadline      time.Time
+	dryRun           bool
+	startedAt        time.Time
+	deliveryDeadline time.Time
+	// padsReplies says that the request's policies pad what the gateway sends (output.padding).
+	padsReplies           bool
 	responseWait          *responseDeadline
 	stopClientObservation func()
 	// providerRan reports that a provider ran the request or may still be
@@ -79,10 +81,10 @@ func (ctx *requestContext) transport() string {
 // connection without TLS, which only a local gateway accepts, has none.
 func (ctx *requestContext) keyExchange() string {
 	if ctx.encrypted {
-		if ctx.sessionKeyExchange == channel.KeyExchangeXWingFrodoKEM1344 {
-			return policy.KeyExchangeXWingFrodoKEM1344
+		if ctx.sessionKeyExchange == channel.KeyExchangeMLKEM1024P384FrodoKEM1344 {
+			return policy.KeyExchangeMLKEM1024P384FrodoKEM1344
 		}
-		return policy.KeyExchangeXWing
+		return policy.KeyExchangeMLKEM1024P384
 	}
 	if ctx.request.TLS == nil {
 		return ""
@@ -92,11 +94,9 @@ func (ctx *requestContext) keyExchange() string {
 
 // tlsKeyExchanges names the groups of ordinaryTLSConfig and of attested TLS.
 var tlsKeyExchanges = map[tls.CurveID]string{
+	tls.SecP384r1MLKEM1024: policy.KeyExchangeSecP384r1MLKEM1024,
 	tls.X25519MLKEM768:     policy.KeyExchangeX25519MLKEM768,
 	tls.SecP256r1MLKEM768:  policy.KeyExchangeSecP256r1MLKEM768,
-	tls.SecP384r1MLKEM1024: policy.KeyExchangeSecP384r1MLKEM1024,
-	tls.X25519:             policy.KeyExchangeX25519,
-	tls.CurveP256:          policy.KeyExchangeSecP256r1,
 	tls.CurveP384:          policy.KeyExchangeSecP384r1,
 }
 

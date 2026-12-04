@@ -9,6 +9,8 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -99,25 +101,46 @@ func TestConfigureTLSRequiresOnlyHybridPostQuantumKeyExchange(t *testing.T) {
 	}
 }
 
-func TestConfigureTLSCanRequireTLS13WithoutForcingHybridKeyExchange(t *testing.T) {
+// A provider without a required hybrid still gets a hybrid where it offers one, and otherwise
+// P-384: a server that has only 256-bit curves is refused, and one that prefers X25519 is moved
+// to P-384, as Bedrock's runtime is.
+func TestConfigureTLSRequiresTLS13WithHybridOrP384(t *testing.T) {
 	client := &fasthttp.Client{}
-	result := ConfigureTLS(
-		client,
-		schemas.NetworkConfig{RequireTLS13: true},
-		testLogger{},
-	)
-
-	if result != client || client.TLSConfig == nil {
-		t.Fatal("ConfigureTLS did not install the required TLS config")
+	ConfigureTLS(client, schemas.NetworkConfig{RequireTLS13: true}, testLogger{})
+	if client.TLSConfig == nil || client.TLSConfig.MinVersion != tls.VersionTLS13 || client.TLSConfig.MaxVersion != tls.VersionTLS13 {
+		t.Fatal("ConfigureTLS did not require TLS 1.3")
 	}
-	if client.TLSConfig.MinVersion != tls.VersionTLS13 || client.TLSConfig.MaxVersion != tls.VersionTLS13 {
-		t.Fatalf("TLS versions = %x..%x, want TLS 1.3 only", client.TLSConfig.MinVersion, client.TLSConfig.MaxVersion)
-	}
-	if len(client.TLSConfig.CurvePreferences) != 0 {
-		t.Fatalf("TLS 1.3 policy unexpectedly forced curves %v", client.TLSConfig.CurvePreferences)
-	}
-	if client.TLSConfig.VerifyConnection != nil {
-		t.Fatal("TLS 1.3 policy unexpectedly installed a hybrid-only verifier")
+	for name, tc := range map[string]struct {
+		offered []tls.CurveID
+		want    tls.CurveID
+	}{
+		"a hybrid":            {[]tls.CurveID{tls.X25519, tls.CurveP384, tls.X25519MLKEM768}, tls.X25519MLKEM768},
+		"P-384 without one":   {[]tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384}, tls.CurveP384},
+		"only 256-bit curves": {[]tls.CurveID{tls.X25519, tls.CurveP256}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.NotFoundHandler())
+			server.TLS = &tls.Config{CurvePreferences: tc.offered}
+			server.StartTLS()
+			defer server.Close()
+			config := client.TLSConfig.Clone()
+			config.RootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+			conn, err := tls.Dial("tcp", server.Listener.Addr().String(), config)
+			if tc.want == 0 {
+				if err == nil {
+					conn.Close()
+					t.Fatal("a server with only 256-bit curves was accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if got := conn.ConnectionState().CurveID; got != tc.want {
+				t.Fatalf("negotiated %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

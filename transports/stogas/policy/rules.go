@@ -166,7 +166,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 		for field, value := range fields {
 			switch field {
 			case "when", "mode", "exclude":
-			case "limits", "routing", "plugins", "input", "access", "timeouts":
+			case "limits", "routing", "plugins", "input", "output", "access", "timeouts":
 				settings[field] = value
 			default:
 				return nil, configError("unknown rule field %q", field)
@@ -237,9 +237,9 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 			return nil, err
 		}
 		// One ordering applies to every request and candidate; sort expressions
-		// can read request fields instead. One fallback count and one total
-		// wait apply to every candidate, so only a condition on the request may
-		// set them.
+		// can read request fields instead. One fallback count, one total wait
+		// and one reply apply to every candidate, so only a condition on the
+		// request may set them.
 		if rule.Value.settings&permissionSort != 0 && (!rule.Default || rule.When != nil) {
 			return nil, configError("rule %q can set routing.sort only with mode default and no when", name)
 		}
@@ -249,7 +249,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 			return nil, configError("rule %q cannot set routing.sort with exclude", name)
 		}
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.credentialFallbacks or timeouts.totalSeconds because its condition reads author, model, deployment, route, provider or credential fields", name)
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or output.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
@@ -356,9 +356,9 @@ const reportSettings = permissionSchedule | permissionNetworks | permissionCount
 // among them.
 const pluginPermissions = pluginUnits | permissionEncryptedPlugins
 
-// One order, both fallback counts and total wait apply to every candidate of a
-// request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionFallbacks | permissionCredentialFallbacks | permissionTotalTimeout
+// One order, both fallback counts, total wait and padding of the reply apply to every
+// candidate of a request. Each call's output idle wait and retries come from its own pair.
+const requestWidePermissions = permissionSort | permissionFallbacks | permissionCredentialFallbacks | permissionTotalTimeout | permissionPadding
 
 // settingsMask turns sections into the kinds of setting that combine. Each
 // plugin is its own kind, encrypted or not.

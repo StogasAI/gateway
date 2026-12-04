@@ -121,11 +121,11 @@ func newDoSSetup(t testing.TB) *dosSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, err := hpke.MLKEM768X25519().NewPrivateKey(bytes.Repeat([]byte{1}, 32))
+	private, err := hpke.MLKEM1024P384().NewPrivateKey(bytes.Repeat([]byte{1}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.e2eeHello = append([]byte(xWingSetupHeader), byte(attest.Production))
+	probe.e2eeHello = append([]byte(setupHeader), byte(attest.Production))
 	probe.e2eeHello = append(probe.e2eeHello, make([]byte, 32)...)
 	probe.e2eeHello = append(probe.e2eeHello, private.PublicKey().Bytes()...)
 	return probe
@@ -160,7 +160,7 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 				b.Fatal("ordinary TLS baseline expects the httptest RSA certificate")
 			}
 			if profile.ecdsa {
-				key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 				if err != nil {
 					b.Fatal(err)
 				}

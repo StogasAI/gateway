@@ -512,12 +512,15 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
 			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 		},
+		// A hybrid group protects a connection while either of its parts holds, so the hybrids
+		// of 256-bit curves stay for the clients that have no other. Without a hybrid, a
+		// connection rests on its curve alone, and only P-384 is accepted. Go takes a hybrid
+		// that the client sent a key share for before it asks for another, so this order
+		// decides only between groups that the client is equally ready for.
 		CurvePreferences: []tls.CurveID{
+			tls.SecP384r1MLKEM1024,
 			tls.X25519MLKEM768,
 			tls.SecP256r1MLKEM768,
-			tls.SecP384r1MLKEM1024,
-			tls.X25519,
-			tls.CurveP256,
 			tls.CurveP384,
 		},
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {

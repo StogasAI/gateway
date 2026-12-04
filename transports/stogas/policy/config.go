@@ -86,6 +86,7 @@ type Config struct {
 	pluginPolicies    []int
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
+	Output            *Output           `json:"output,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
 	CompilerVersion   int               `json:"compilerVersion"`
 	Plugins           *Plugins          `json:"plugins"`
@@ -240,6 +241,16 @@ func (m *MediaTypes) Refuses(class, value string) bool {
 	}
 	return true
 }
+
+// Output sets how the gateway sends its replies.
+type Output struct {
+	// Padding pads each reply, and each event of a stream, to a whole number of blocks, so the
+	// size of what the gateway sends does not show the length of a token or of an answer.
+	Padding bool `json:"padding,omitzero"`
+}
+
+// Pads reports whether replies are padded.
+func (o *Output) Pads() bool { return o != nil && o.Padding }
 
 type Timeouts struct {
 	TotalSeconds      *int `json:"totalSeconds,omitempty"`
