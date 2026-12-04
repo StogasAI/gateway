@@ -242,18 +242,18 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
 }
 
-// maxReportRefusals bounds the report rules that one request's log names.
-const maxReportRefusals = 32
+// maxReportOnlyRefusals bounds the report-only rules that one request's log names.
+const maxReportOnlyRefusals = 32
 
-// reportRefusals returns the report rules of a candidate's policies that would have removed it,
+// reportOnlyRefusals returns the report-only rules of a candidate's policies that would have removed it,
 // each with the code of the refusal that its settings give. They run the checks that the
 // candidate's own policies passed, in the same order, with a CEL budget of their own, so a report
 // rule never changes what the request's policies decide. A condition that is unknown or fails
 // removes the candidate, as a required rule's would.
-func reportRefusals(rules []policy.ReportRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) []billing.ReportRefusal {
+func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) []billing.ReportOnlyRefusal {
 	reported := *values
 	reported.budget = budget
-	var refusals []billing.ReportRefusal
+	var refusals []billing.ReportOnlyRefusal
 	for _, rule := range rules {
 		code := ""
 		if rule.When != nil {
@@ -271,13 +271,13 @@ func reportRefusals(rules []policy.ReportRule, values *resolvedPolicyValues, bud
 			code = reportCheck(rule.Config, &reported, selection, input)
 		}
 		if code != "" {
-			refusals = append(refusals, billing.ReportRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: code})
+			refusals = append(refusals, billing.ReportOnlyRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: code})
 		}
 	}
 	return refusals
 }
 
-// reportCheck returns the code of the refusal that a report rule's settings would give a
+// reportCheck returns the code of the refusal that a report-only rule's settings would give a
 // candidate, or nothing when they admit it.
 func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection routingSelection, input RequestInput) string {
 	if !policyAllowsSelection(config, selection) {
@@ -301,6 +301,9 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	if config.TransportDenied(input.Transport) {
 		return TransportDenied(input.Transport).Code
 	}
+	if config.KeyExchangeDenied(input.KeyExchange) {
+		return KeyExchangeDenied(input.KeyExchange).Code
+	}
 	return ""
 }
 
@@ -309,23 +312,23 @@ func evaluationCode(err error) string {
 	return PublicError(policyEvaluationError(err, nil, nil, nil)).Code
 }
 
-// reportedRefusals returns the report rules that would have refused the request: those that would
+// reportOnlyRefused returns the report-only rules that would have refused the request: those that would
 // have removed every candidate that the request's own policies left. A rule that only some
 // candidates' policies hold, such as a credential's, leaves the others to serve. Each keeps the
-// refusal of the first candidate, and the first maxReportRefusals are kept.
-func reportedRefusals(candidates []*ResolvedRequest) []billing.ReportRefusal {
+// refusal of the first candidate, and the first maxReportOnlyRefusals are kept.
+func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusal {
 	if len(candidates) == 0 {
 		return nil
 	}
-	var refused []billing.ReportRefusal
-	for _, refusal := range candidates[0].reportRefusals {
+	var refused []billing.ReportOnlyRefusal
+	for _, refusal := range candidates[0].reportOnlyRefusals {
 		every := true
 		for _, candidate := range candidates[1:] {
-			every = every && slices.ContainsFunc(candidate.reportRefusals, func(other billing.ReportRefusal) bool {
+			every = every && slices.ContainsFunc(candidate.reportOnlyRefusals, func(other billing.ReportOnlyRefusal) bool {
 				return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
 			})
 		}
-		if every && len(refused) < maxReportRefusals {
+		if every && len(refused) < maxReportOnlyRefusals {
 			refused = append(refused, refusal)
 		}
 	}

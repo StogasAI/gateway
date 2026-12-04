@@ -313,26 +313,49 @@ func TestCatalogFailureNamesItsReadinessReason(t *testing.T) {
 	}
 }
 
-// A local gateway downloads a network list from its tests' origin, under the
-// list's own path, and fails without an origin instead of reaching a deployed one.
+// A local gateway reads the network list index and downloads a list from its tests' origin, under
+// their own paths, and fails without an origin instead of reaching a deployed one.
 func TestNetworkListDownloadsUseTheirPathAndLocalOrigin(t *testing.T) {
 	payload := []byte("gzip text")
 	sum := sha256.Sum256(payload)
 	digest := hex.EncodeToString(sum[:])
+	index := []byte(`{"generation":7,"lists":{}}`)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/network-lists/blobs/sha256/"+digest+".gz" {
+		switch r.URL.Path {
+		case "/network-lists/latest.json":
+			_, _ = w.Write(index)
+		case "/network-lists/blobs/7-" + digest + ".gz":
+			_, _ = w.Write(payload)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		_, _ = w.Write(payload)
 	}))
 	defer origin.Close()
-	got, err := NewArtifacts("local", origin.URL).NetworkList(t.Context(), digest, int64(len(payload)), 100)
+	local := NewArtifacts("local", origin.URL)
+	if got, err := local.NetworkListIndex(t.Context(), 100); err != nil || !bytes.Equal(got, index) {
+		t.Fatalf("index: %q %v", got, err)
+	}
+	if _, err := local.NetworkListIndex(t.Context(), int64(len(index))-1); err == nil {
+		t.Fatal("read an index over its limit")
+	}
+	got, err := local.NetworkList(t.Context(), 7, digest, int64(len(payload)), 100)
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("download: %q %v", got, err)
 	}
-	if _, err := NewArtifacts("local", "").NetworkList(t.Context(), digest, int64(len(payload)), 100); err == nil {
-		t.Fatal("downloaded without an origin")
+	// Another generation named the same bytes under another file.
+	if _, err := local.NetworkList(t.Context(), 8, digest, int64(len(payload)), 100); err == nil {
+		t.Fatal("downloaded a version under another generation's name")
+	}
+	for name, read := range map[string]func(*Artifacts) error{
+		"list": func(a *Artifacts) error {
+			_, err := a.NetworkList(t.Context(), 7, digest, int64(len(payload)), 100)
+			return err
+		},
+		"index": func(a *Artifacts) error { _, err := a.NetworkListIndex(t.Context(), 100); return err },
+	} {
+		if read(NewArtifacts("local", "")) == nil {
+			t.Fatalf("downloaded the %s without an origin", name)
+		}
 	}
 	if origins := NewArtifacts("staging", origin.URL).origins; len(origins) != 2 || origins[0] != "https://evidence-staging.stogas.ai" {
 		t.Fatalf("staging origins %v", origins)

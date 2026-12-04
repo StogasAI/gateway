@@ -238,6 +238,27 @@ func (s *Service) admitOrganization(credential string, organizationID string, no
 	return nil
 }
 
+// AdmitPreparation charges the local allowances of a credential and its organization for one more
+// pair that a dry run prepares. A request takes one request of the local rate and prepares one pair
+// before its hold, so a dry run that lists several pairs takes one for each and is never a cheaper
+// way to make a gateway work than the requests that it stands for.
+func (s *Service) AdmitPreparation(claims *APIKeyClaims, token *TokenCredential) error {
+	now := time.Now()
+	key, organizationID := "", ""
+	switch {
+	case claims != nil:
+		key, organizationID = claims.admissionKey, claims.OrganizationID
+	case token != nil && token.Claims != nil:
+		key, organizationID = tokenAdmissionKey(token), token.Claims.OrganizationID
+	default:
+		return ErrRateLimit
+	}
+	if err := s.admitCredential(key, organizationID, now); err != nil {
+		return err
+	}
+	return s.admitOrganization(key, organizationID, now)
+}
+
 // Authorization work waits in its organization's queue under its deadline.
 // The local allowances bound admission before this point.
 type authorizationActivity struct {

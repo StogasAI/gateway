@@ -27,6 +27,12 @@ const (
 	MaxServerSetupBytes     = serverSetupPrefixBytes + frodoKEMCiphertextBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
 
+// The key exchanges of a session's setup, by their number in its header.
+const (
+	KeyExchangeXWing             = 1
+	KeyExchangeXWingFrodoKEM1344 = 2
+)
+
 // ClientSetupBytes reports whether a request's first six bytes open a session setup, and the
 // size of its hello: zero for a key exchange that this release does not have.
 func ClientSetupBytes(prefix [6]byte) (int, bool) {
@@ -34,9 +40,9 @@ func ClientSetupBytes(prefix [6]byte) (int, bool) {
 		return 0, false
 	}
 	switch prefix[4] {
-	case 1:
+	case KeyExchangeXWing:
 		return xWingClientSetupBytes, true
-	case 2:
+	case KeyExchangeXWingFrodoKEM1344:
 		return xWingClientSetupBytes + frodoKEMPublicKeyBytes, true
 	}
 	return 0, true
@@ -103,7 +109,8 @@ func (s *ServerSetup) Accept(ctx context.Context, hello []byte) (*ServerSession,
 	response = binary.BigEndian.AppendUint32(response, uint32(len(evidence)))
 	response = append(response, evidence...)
 	owned = false
-	return &ServerSession{core: prepared.Session, id: prepared.ID}, response, nil
+	// The core accepted the hello, so its header names a key exchange of this release.
+	return &ServerSession{core: prepared.Session, id: prepared.ID, keyExchange: hello[4]}, response, nil
 }
 
 func (s *ServerSession) ID() [32]byte { return s.id }

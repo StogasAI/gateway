@@ -148,6 +148,12 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeCatalogError(ctx, catalog.TransportDenied(transport))
 		return nil
 	}
+	keyExchange := ctx.keyExchange()
+	if keyConfig.Config.KeyExchangeDenied(keyExchange) {
+		run.releasePlan()
+		s.writeCatalogError(ctx, catalog.KeyExchangeDenied(keyExchange))
+		return nil
+	}
 	// The plan's root check covers every pair the request may try, so its
 	// roots are the ones the request needs.
 	var roots []string
@@ -161,6 +167,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Path:                 ctx.request.URL.Path,
 		Client:               client,
 		Transport:            transport,
+		KeyExchange:          keyExchange,
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderCredentials:     credentialOrder(keyConfig, fields, ctx.request.Header),

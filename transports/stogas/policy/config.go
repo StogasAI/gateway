@@ -70,7 +70,7 @@ var (
 type Config struct {
 	ActiveRules            []RuleMatch        `json:"-"`
 	ActiveEncryptedPlugins []EncryptedPlugins `json:"-"`
-	ReportRules            []ReportRule       `json:"-"`
+	ReportOnlyRules        []ReportOnlyRule   `json:"-"`
 	sources                []ScopedSource
 	hasRules               bool
 	// copiedBytes is the size of the sources that composition copied without
@@ -337,6 +337,9 @@ type Access struct {
 	Networks   *Networks `json:"networks,omitempty"`
 	Countries  *Lists    `json:"countries,omitempty"`
 	Transports *Lists    `json:"transports,omitempty"`
+	// KeyExchanges limits requests by the key exchange of their connection or
+	// encrypted session, as Transports limits them by its mode.
+	KeyExchanges *Lists `json:"keyExchanges,omitempty"`
 }
 
 // Schedule limits requests by the time of the week. A request must fall in a
@@ -693,8 +696,8 @@ func (a *Access) validate() error {
 	if a == nil {
 		return nil
 	}
-	if a.Schedule == nil && a.Networks == nil && a.Countries == nil && a.Transports == nil {
-		return configError("access requires schedule, networks, countries or transports")
+	if a.Schedule == nil && a.Networks == nil && a.Countries == nil && a.Transports == nil && a.KeyExchanges == nil {
+		return configError("access requires schedule, networks, countries, transports or keyExchanges")
 	}
 	if err := a.Networks.validate(); err != nil {
 		return err
@@ -712,6 +715,11 @@ func (a *Access) validate() error {
 	}
 	if err := a.Transports.validate("access.transports", "connection mode", "https, attested_tls or e2ee", func(mode string) bool {
 		return slices.Contains(transports, mode)
+	}); err != nil {
+		return err
+	}
+	if err := a.KeyExchanges.validate("access.keyExchanges", "key exchange", strings.Join(keyExchanges[:len(keyExchanges)-1], ", ")+" or "+keyExchanges[len(keyExchanges)-1], func(name string) bool {
+		return slices.Contains(keyExchanges, name)
 	}); err != nil {
 		return err
 	}

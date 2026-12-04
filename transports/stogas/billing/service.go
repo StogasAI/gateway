@@ -264,7 +264,6 @@ type Service struct {
 	settleQuery                string
 	keepFailedLogQuery         string
 	storeLogBatchQuery         string
-	networkListsQuery          string
 	byokCheckTargetQuery       string
 	claimByokCheckQuery        string
 	recordByokCheckQuery       string
@@ -321,7 +320,6 @@ func NewService(
 		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json"),
 		keepFailedLogQuery:      db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
 		storeLogBatchQuery:      db.functionQuery("store_gateway_log_batch", "*", "$1::json"),
-		networkListsQuery:       db.functionQuery("gateway_network_lists", "kind, source, sha256, size_bytes", ""),
 		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
 		claimByokCheckQuery:     db.functionQuery("gateway_claim_byok_check", "claimed, checked_at, started_at", "$1::text, $2::uuid"),
 		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at, azure_targets", "$1::text, $2::text, $3::uuid, $4::text, $5::timestamptz, $6::text, $7::boolean, $8::timestamptz, $9::jsonb, $10::jsonb, $11::jsonb"),
@@ -340,7 +338,6 @@ func NewService(
 		service.settleQuery,
 		service.keepFailedLogQuery,
 		service.storeLogBatchQuery,
-		service.networkListsQuery,
 		service.byokCheckTargetQuery,
 		service.claimByokCheckQuery,
 		service.recordByokCheckQuery,

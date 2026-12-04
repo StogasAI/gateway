@@ -119,8 +119,8 @@ type requestPlan struct {
 	slots    int
 	firstErr error
 	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
-	// reports are the report rules that would have refused the request.
-	reports []billing.ReportRefusal
+	// reports are the report-only rules that would have refused the request.
+	reports []billing.ReportOnlyRefusal
 }
 
 // capacityError marks a failed memory reservation, which every pair would repeat.
@@ -196,7 +196,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	// for later credentials that share its policy.
 	var skipped []PlannedPair
 	pending := make(map[*ResolvedRequest]*resolvedPolicyValues)
-	// Report rules spend a budget of their own, so they never change what the request's policies
+	// Report-only rules spend a budget of their own, so they never change what the request's policies
 	// decide.
 	var reportBudget *policy.CELBudget
 	skips := func(selection routingSelection, index int, config *policy.Config) bool {
@@ -417,19 +417,24 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 					continue
 				}
 			}
-			// It also routes as a client over every connection mode.
+			// It also routes as a client over every connection mode and with
+			// every key exchange.
 			if trace == nil && value.Config.TransportDenied(input.Transport) {
 				keep(selection, TransportDenied(input.Transport))
 				continue
 			}
+			if trace == nil && value.Config.KeyExchangeDenied(input.KeyExchange) {
+				keep(selection, KeyExchangeDenied(input.KeyExchange))
+				continue
+			}
 			candidate := withCredential
 			candidate.CredentialIndex, candidate.policy = index, value.Config
-			// A simulation shows how a request routes, which report rules never change.
-			if value.Config != nil && len(value.Config.ReportRules) > 0 && trace == nil {
+			// A simulation shows how a request routes, which report-only rules never change.
+			if value.Config != nil && len(value.Config.ReportOnlyRules) > 0 && trace == nil {
 				if reportBudget == nil {
 					reportBudget = policy.NewCELBudget()
 				}
-				candidate.reportRefusals = reportRefusals(value.Config.ReportRules, values, reportBudget, selection, input)
+				candidate.reportOnlyRefusals = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, selection, input)
 			}
 			groups[group] = &candidate
 			if skips(selection, index, value.Config) {
@@ -499,7 +504,7 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 		return nil, err
 	}
 	// The fallback counts cannot differ between candidates, so any one carries them.
-	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportedRefusals(candidates.filtered)}
+	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered)}
 	run := 1 + policy.DefaultCredentialFallbacks
 	if config := candidates.filtered[0].policy; config != nil {
 		plan.slots, run = 1+config.Routing.Fallbacks, 1+config.Routing.CredentialFallbacks

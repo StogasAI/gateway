@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -31,14 +31,17 @@ func gzipLines(t *testing.T, lines ...string) []byte {
 	return out.Bytes()
 }
 
-// storedLists stands for the database, which names each list's version, and
-// the evidence origins, which deliver its bytes by digest.
+// storedLists stands for the evidence origins, which deliver the index that
+// names each list's version and the bytes of each version.
 type storedLists struct {
-	mu      sync.Mutex
-	sources map[string]string
-	data    map[string][]byte
-	err     error
-	// undelivered makes every origin fail.
+	mu         sync.Mutex
+	generation int64
+	versions   map[string]int64
+	sources    map[string]string
+	data       map[string][]byte
+	// err makes every origin fail to deliver the index, and undelivered the
+	// versions.
+	err         error
 	undelivered bool
 	downloads   int
 }
@@ -48,25 +51,28 @@ func digestOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *storedLists) NetworkLists(context.Context) (map[string]billing.NetworkListVersion, error) {
+func (s *storedLists) NetworkListIndex(context.Context, int64) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	versions := map[string]billing.NetworkListVersion{}
-	for kind, source := range s.sources {
-		versions[kind] = billing.NetworkListVersion{Source: source, SHA256: digestOf(s.data[kind]), SizeBytes: int64(len(s.data[kind]))}
+	if s.err != nil {
+		return nil, s.err
 	}
-	return versions, s.err
+	index := networkListIndex{Generation: s.generation, Lists: map[string]networkListVersion{}}
+	for kind, source := range s.sources {
+		index.Lists[kind] = networkListVersion{Version: s.versions[kind], Source: source, SHA256: digestOf(s.data[kind]), Size: int64(len(s.data[kind]))}
+	}
+	return json.Marshal(index)
 }
 
-func (s *storedLists) NetworkList(_ context.Context, digest string, size, limit int64) ([]byte, error) {
+func (s *storedLists) NetworkList(_ context.Context, version int64, digest string, size, limit int64) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.downloads++
 	if s.undelivered {
 		return nil, errors.New("no origin delivered the list")
 	}
-	for _, data := range s.data {
-		if digestOf(data) == digest && int64(len(data)) == size && size <= limit {
+	for kind, data := range s.data {
+		if s.versions[kind] == version && digestOf(data) == digest && int64(len(data)) == size && size <= limit {
 			return data, nil
 		}
 	}
@@ -76,11 +82,14 @@ func (s *storedLists) NetworkList(_ context.Context, digest string, size, limit 
 func (s *storedLists) store(kind, source string, data []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sources[kind], s.data[kind] = source, data
+	s.generation++
+	s.versions[kind], s.sources[kind], s.data[kind] = s.generation, source, data
 }
 
 func testLists(t *testing.T) *storedLists {
 	return &storedLists{
+		generation: 1,
+		versions:   map[string]int64{"countries": 1, "asns": 1, "tor": 1, "vpn": 1, "hosting": 1, "sanctioned": 1},
 		sources: map[string]string{
 			"countries": "dbip-country-lite-2026-11", "asns": "dbip-asn-lite-2026-11", "tor": "sha256-1", "vpn": "x4bnet-1",
 			"hosting": "x4bnet-1", "sanctioned": "dbip-city-lite-2026-11 CU,IR",
@@ -105,10 +114,7 @@ func testLists(t *testing.T) *storedLists {
 
 func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
 	lists := testLists(t)
-	n, err := startNetworkLists(t.Context(), lists, lists, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	n := startNetworkLists(t.Context(), lists, nil)
 	defer n.close()
 	for address, want := range map[string]policy.Client{
 		// A gap between ranges and the space after the last range have no facts.
@@ -184,10 +190,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		}
 		lists := testLists(t)
 		lists.store("tor", "sha256-bad", gzipLines(t, "exit"))
-		n, err := startNetworkLists(t.Context(), lists, lists, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		n := startNetworkLists(t.Context(), lists, nil)
 		defer n.close()
 		address := netip.MustParseAddr("198.51.100.7")
 		if got := n.client(address); got.Missing != policy.TorExitList || got.Country != "US" {
@@ -246,43 +249,59 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 			t.Fatalf("the delivered list did not load: %+v", got)
 		}
 
-		// A failed database read stops only the start.
+		// An older index, as a replica that lags serves, changes nothing.
 		lists.mu.Lock()
-		lists.err = errors.New("database down")
+		newest := lists.generation
+		lists.generation, lists.sources["countries"], lists.data["countries"] = 1, "dbip-country-lite-2026-11", gzipLines(t, "198.51.100.0,198.51.100.255,US")
 		lists.mu.Unlock()
 		checkAgain()
 		if got := n.client(address); got.Country != "MX" {
+			t.Fatalf("an older index replaced a list: %+v", got)
+		}
+		lists.mu.Lock()
+		lists.generation = newest
+		lists.mu.Unlock()
+		lists.store("countries", "dbip-country-lite-2027-03", gzipLines(t, "198.51.100.0,198.51.100.255,BR"))
+		checkAgain()
+		if got := n.client(address); got.Country != "BR" {
+			t.Fatalf("a newer index did not load: %+v", got)
+		}
+
+		// An index that no origin delivers changes nothing, and a gateway that
+		// starts without one loads the lists once an origin delivers it.
+		lists.store("tor", "sha256-3", gzipLines(t, "198.51.100.7"))
+		lists.mu.Lock()
+		lists.err = errors.New("no origin delivered the index")
+		lists.mu.Unlock()
+		checkAgain()
+		if got := n.client(address); got.Country != "BR" {
 			t.Fatalf("a failed check dropped the lists: %+v", got)
 		}
-		if _, err := startNetworkLists(t.Context(), lists, lists, nil); err == nil {
-			t.Fatal("started without the database")
+		started := startNetworkLists(t.Context(), lists, nil)
+		defer started.close()
+		if _, loaded := started.sanctioned(address); loaded {
+			t.Fatal("lists loaded without an index")
+		}
+		lists.mu.Lock()
+		lists.err = nil
+		lists.mu.Unlock()
+		time.Sleep(2 * networkListsLoadInterval)
+		synctest.Wait()
+		if got := started.client(address); got.Missing != 0 || got.Country != "BR" {
+			t.Fatalf("the lists did not load once an origin delivered the index: %+v", got)
 		}
 	})
 }
 
-// A gateway checks once an hour, and soon again while a list is missing, such
-// as one that Control has not stored yet.
-func TestNetworkListsCheckHourlyAndRetryAMissingListSooner(t *testing.T) {
-	for failures := range 12 {
-		want := min(networkListsRetryInterval<<max(failures-1, 0), networkListsCheckInterval)
-		if failures == 0 {
-			want = networkListsCheckInterval
-		}
-		for range 100 {
-			if wait := nextNetworkListsCheck(failures); wait < want-want/10 || wait >= want+want/10 {
-				t.Fatalf("after %d failed checks: %s, want %s within a tenth", failures, wait, want)
-			}
-		}
-	}
+// A gateway checks once an hour, and every minute while a list has never
+// loaded, such as one that Control has not stored yet.
+func TestNetworkListsCheckHourlyAndEveryMinuteWhileAListIsMissing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		lists := testLists(t)
 		lists.mu.Lock()
 		delete(lists.sources, "sanctioned")
 		lists.mu.Unlock()
-		n, err := startNetworkLists(t.Context(), lists, lists, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		n := startNetworkLists(t.Context(), lists, nil)
 		defer n.close()
 		address := netip.MustParseAddr("203.0.113.1")
 		if _, loaded := n.sanctioned(address); loaded || !n.diagnostics().CheckedAt.IsZero() {
@@ -299,7 +318,7 @@ func TestNetworkListsCheckHourlyAndRetryAMissingListSooner(t *testing.T) {
 			}
 		}
 		loadedAt := time.Now()
-		if retry := loadedAt.Sub(started); retry < networkListsRetryInterval*9/10 || retry > networkListsRetryInterval*11/10+time.Second {
+		if retry := loadedAt.Sub(started); retry < networkListsLoadInterval*9/10 || retry > networkListsLoadInterval*11/10+time.Second {
 			t.Fatalf("the missing list loaded after %s", retry)
 		}
 		if listed, _ := n.sanctioned(address); !listed || n.diagnostics().CheckedAt.IsZero() {

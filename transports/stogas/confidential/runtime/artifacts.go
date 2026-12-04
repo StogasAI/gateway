@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/http2health"
@@ -22,8 +23,8 @@ func transferTime(size int64) time.Duration {
 	return time.Duration(size) * time.Second / artifactBytesPerSecond
 }
 
-// evidenceOrigins are the origins that serve an environment's evidence and the files that it and
-// the database name by digest, in the order that readers try them.
+// evidenceOrigins are the origins that serve an environment's evidence, the network list index and
+// the files that these name by digest, in the order that readers try them.
 func evidenceOrigins(environment string) []string {
 	switch environment {
 	case "production", "prod":
@@ -66,9 +67,31 @@ func (a *Artifacts) CatalogFile(ctx context.Context, digest string, size, limit 
 	return a.download(ctx, "/catalog/blobs/sha256/", digest, ".json", size, limit)
 }
 
-// NetworkList downloads one version of a network list as gzip text.
-func (a *Artifacts) NetworkList(ctx context.Context, digest string, size, limit int64) ([]byte, error) {
-	return a.download(ctx, "/network-lists/blobs/sha256/", digest, ".gz", size, limit)
+// NetworkList downloads one version of a network list as gzip text. The generation that named the
+// version and its digest make the name of its file.
+func (a *Artifacts) NetworkList(ctx context.Context, version int64, digest string, size, limit int64) ([]byte, error) {
+	if version < 1 {
+		return nil, errors.New("invalid network list version")
+	}
+	return a.download(ctx, "/network-lists/blobs/"+strconv.FormatInt(version, 10)+"-", digest, ".gz", size, limit)
+}
+
+// NetworkListIndex downloads the file that names the current version of each network list, from
+// the first origin that delivers it. Unlike the files that a digest names, its contents are taken
+// on that origin's word.
+func (a *Artifacts) NetworkListIndex(ctx context.Context, limit int64) ([]byte, error) {
+	if len(a.origins) == 0 {
+		return nil, errors.New("no evidence origin is configured")
+	}
+	var failures []error
+	for _, origin := range a.origins {
+		bytes, err := a.fetch(ctx, origin+"/network-lists/latest.json", limit)
+		if err == nil {
+			return bytes, nil
+		}
+		failures = append(failures, err)
+	}
+	return nil, errors.Join(failures...)
 }
 
 func (a *Artifacts) download(ctx context.Context, prefix, digest, suffix string, size, limit int64) ([]byte, error) {

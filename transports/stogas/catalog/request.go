@@ -134,6 +134,17 @@ func TransportDenied(transport string) APIError {
 	return APIError{Code: "transport_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed over " + transportNames[transport]}
 }
 
+// KeyExchangeDenied refuses a request whose key exchange a policy does not
+// admit. It names the key exchange that the gateway saw.
+func KeyExchangeDenied(keyExchange string) APIError {
+	message := "Request is not allowed with the key exchange " + keyExchange
+	// Only a local gateway accepts a connection without TLS.
+	if keyExchange == "" {
+		message = "Request is not allowed without a key exchange"
+	}
+	return APIError{Code: "key_exchange_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: message}
+}
+
 func PublicError(err error) APIError {
 	if err == nil {
 		return APIError{}
@@ -175,7 +186,10 @@ type RequestInput struct {
 	// it, or the onion service.
 	Client policy.Client
 	// Transport is the connection mode that the request arrived over.
-	Transport           string
+	Transport string
+	// KeyExchange is the key exchange of that connection, or of the session
+	// of an end-to-end encrypted request.
+	KeyExchange         string
 	Policy              *policy.Config
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
@@ -323,8 +337,8 @@ type ResolvedRequest struct {
 	policyTimeouts    *policy.Timeouts
 	promptCaching     string
 	plan              *requestPlan
-	// reportRefusals are the report rules of the candidate's policies that would have removed it.
-	reportRefusals []billing.ReportRefusal
+	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed it.
+	reportOnlyRefusals []billing.ReportOnlyRefusal
 }
 
 // CredentialManaged is the kind of Stogas's own credentials, and CredentialStored the kind of a
@@ -677,9 +691,9 @@ func (r *ResolvedRequest) HasNextPair() bool {
 	return r != nil && r.plan != nil && r.plan.slots > 0 && len(r.plan.choices) > 0
 }
 
-// ReportRefusals returns the report rules that would have refused the request. It reads the plan,
+// ReportOnlyRefusals returns the report-only rules that would have refused the request. It reads the plan,
 // so it answers only until ReleasePlan.
-func (r *ResolvedRequest) ReportRefusals() []billing.ReportRefusal {
+func (r *ResolvedRequest) ReportOnlyRefusals() []billing.ReportOnlyRefusal {
 	if r == nil || r.plan == nil {
 		return nil
 	}

@@ -154,6 +154,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			}
 			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(incoming), -1, nil
 			ctx.encrypted = true
+			ctx.sessionKeyExchange = incoming.State.KeyExchange
 			ctx.request = inner
 			next(ctx)
 		}

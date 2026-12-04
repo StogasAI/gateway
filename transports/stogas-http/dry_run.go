@@ -53,6 +53,12 @@ type dryRunCall struct {
 // its body, so policies, routing, redaction and the provider's conversion all apply. It places no
 // hold, applies no credential and calls no provider, so nothing is billed and no request is logged.
 //
+// A dry run passes the admission of a request up to its hold: the address and local request
+// allowances and the CPU share, like token counting and policy simulation, which also work
+// without a hold. A request prepares one pair for the request of the local rate that it took, so
+// each further pair of a dry run takes one more, and the list ends with the refusal when none is
+// left.
+//
 // A call's headers are those that the request itself adds, such as anthropic-beta values: the
 // gateway adds a credential's sign-in, account and address only after a hold, which a dry run never
 // reaches, so neither do they.
@@ -67,6 +73,11 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 	resolution, separator := first, ""
 	for resolution != nil {
 		err := run.accountPolicyMemory()
+		if err == nil && separator != "" {
+			if refusal := s.runtime.Billing().AdmitPreparation(run.credential.Claims, run.credential.Token); refusal != nil {
+				err = billingFailure{refusal}
+			}
+		}
 		var call dryRunCall
 		if err == nil {
 			call, err = s.dryRunCall(run, resolution)

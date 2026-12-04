@@ -217,6 +217,10 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 	transports := func(when string) string {
 		return `{"sealed":{"when":"` + when + `","access":{"transports":{"allow":["e2ee"]}}}}`
 	}
+	// Its connection used X25519 alone, which the list does not admit.
+	keyExchanges := func(when string) string {
+		return `{"hybrid":{"when":"` + when + `","access":{"keyExchanges":{"deny":["x25519"]}}}}`
+	}
 	// The catalog states an Azure deployment type and no OpenAI deployment type.
 	undecided := `{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}`
 	for _, test := range []struct {
@@ -235,6 +239,8 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 		{name: "a list that is not loaded on every candidate", rules: relays("provider.id != 'blocked'"), order: "azure", code: "gateway_unavailable", client: unlisted},
 		{name: "connection modes leave another provider", rules: transports("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol"},
 		{name: "connection modes on every candidate", rules: transports("provider.id != 'blocked'"), order: "azure", code: "transport_denied"},
+		{name: "key exchanges leave another provider", rules: keyExchanges("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol"},
+		{name: "key exchanges on every candidate", rules: keyExchanges("provider.id != 'blocked'"), order: "azure", code: "key_exchange_denied"},
 		{name: "undecided condition leaves another provider", rules: undecided, order: "openai", want: "azure-gpt-5.6-sol"},
 		{name: "undecided condition leaves another credential", rules: undecided, want: "openai-gpt-5.6-sol", credentials: true},
 		{name: "undecided condition on every candidate", rules: `{"geo":{"when":"deployment.upstream.inferenceGeo == 'us'","input":{"asciiOnly":true}}}`, order: "azure", code: "invalid_request"},
@@ -245,7 +251,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 			preferred := map[string]string{"azure": `"azure","openai"`, "openai": `"openai","azure"`}[test.order]
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, Client: test.client,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519, Client: test.client,
 				Policy: compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
 					if test.serves != "" {
@@ -276,12 +282,12 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 	}
 }
 
-// A report rule changes no request. The request names it only when, as a required rule, it would
+// A report-only rule changes no request. The request names it only when, as a required rule, it would
 // have removed every candidate, with the code of that refusal.
-func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
+func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 	loadTestCatalog(t)
 	compose := func(rule string) *policy.Config {
-		source, err := policy.CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + rule + `}}}`))
+		source, err := policy.CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + rule + `}}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -305,6 +311,7 @@ func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		{name: "countries", rule: `"access":{"countries":{"allow":["US"]}}`, code: "country_denied"},
 		{name: "a list that is not loaded", rule: `"access":{"networks":{"deny":["tor"]}}`, code: "gateway_unavailable", client: unlisted},
 		{name: "connection modes", rule: `"access":{"transports":{"allow":["e2ee"]}}`, code: "transport_denied"},
+		{name: "key exchanges", rule: `"access":{"keyExchanges":{"allow":["x25519mlkem768","x-wing"]}}`, code: "key_exchange_denied"},
 		{name: "filter on every candidate", rule: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable"},
 		{name: "filter on one provider", rule: `"routing":{"filter":"provider.id == 'openai'"}`},
 		{name: "lists on every candidate", rule: `"routing":{"providers":{"deny":["azure","openai"]}}`, code: "model_unavailable"},
@@ -315,7 +322,7 @@ func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, Client: test.client,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeX25519, Client: test.client,
 				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
 					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
@@ -338,7 +345,7 @@ func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 				t.Fatalf("result=%v error=%v", resolved, err)
 			}
 			var codes []string
-			for _, refusal := range resolved.ReportRefusals() {
+			for _, refusal := range resolved.ReportOnlyRefusals() {
 				if refusal.Scope != policy.OrganizationScope || refusal.ID != "org" || refusal.Rule != "trial" {
 					t.Fatalf("refusal %+v", refusal)
 				}
@@ -346,6 +353,98 @@ func TestReportRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 			}
 			if test.code == "" && len(codes) > 0 || test.code != "" && !slices.Equal(codes, []string{test.code}) {
 				t.Fatalf("report codes %v, want %q", codes, test.code)
+			}
+		})
+	}
+}
+
+// Report-only rules of several policies each name their own policy, a rule that excludes the key
+// is skipped like a required one, required settings decide which candidates a report-only rule is
+// checked on, and neither their number nor their cost can fail the request.
+func TestReportOnlyRulesInWorstCases(t *testing.T) {
+	loadTestCatalog(t)
+	const key = "018f6f3d-0000-7000-8000-000000000003"
+	source := func(raw string) *policy.Source {
+		compiled, err := policy.CompileSource([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compiled
+	}
+	e2ee := `"mode":"reportOnly","access":{"transports":{"allow":["e2ee"]}}`
+	many := make([]string, 40)
+	for index := range many {
+		many[index] = fmt.Sprintf(`"rule_%02d":{%s}`, index, e2ee)
+	}
+	tools := make([]string, 20_000)
+	for index := range tools {
+		tools[index] = fmt.Sprintf(`{"type":"function","function":{"name":"lookup_%05d","parameters":{}}}`, index)
+	}
+	costly := `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`
+	for _, test := range []struct {
+		name, org, folder, body string
+		want                    []string
+		refused                 string
+	}{
+		{name: "the same name in two policies", org: `{"rules":{"trial":{` + e2ee + `}}}`, folder: `{"rules":{"trial":{` + e2ee + `}}}`,
+			want: []string{"organization/org/trial/transport_denied", "folder/folder/trial/transport_denied"}},
+		{name: "a rule that excludes the key", org: `{"rules":{"trial":{"exclude":{"keys":["` + key + `"]},` + e2ee + `},"other":{` + e2ee + `}}}`,
+			want: []string{"organization/org/other/transport_denied"}},
+		{name: "more rules than a record lists", org: `{"rules":{` + strings.Join(many, ",") + `}}`, want: make([]string, 32)},
+		// Required settings keep only Azure, so a report-only rule that removes Azure would refuse the
+		// request, and one that removes OpenAI changes nothing.
+		{name: "on the candidates that required settings keep",
+			org:  `{"routing":{"providers":{"allow":["azure"]}},"rules":{"no_azure":{"mode":"reportOnly","routing":{"providers":{"deny":["azure"]}}},"no_openai":{"mode":"reportOnly","routing":{"providers":{"deny":["openai"]}}}}}`,
+			want: []string{"organization/org/no_azure/model_unavailable"}},
+		// The rule's expression costs more than a policy may spend. The request's own policies keep
+		// their allowance, so the request runs and the record names the rule. The rules checked
+		// before and after it still give their own results.
+		{name: "an expression past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
+			org:  `{"routing":{"filter":"size(request.clientTools) < 50000"},"rules":{"costly":{"mode":"reportOnly","routing":{"filter":"` + costly + `"}},"a_first":{` + e2ee + `},"z_later":{"mode":"reportOnly","routing":{"filter":"provider.id != 'blocked'"}}}}`,
+			want: []string{"organization/org/a_first/transport_denied", "organization/org/costly/policy_work_limit_exceeded"}},
+		{name: "a condition past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
+			org:  `{"rules":{"costly":{"mode":"reportOnly","when":"` + costly + `","access":{"countries":{"deny":["US"]}}}}}`,
+			want: []string{"organization/org/costly/policy_work_limit_exceeded"}},
+		// A request that required settings refuse fails as it would without the report-only rule.
+		{name: "a refused request", org: `{"access":{"transports":{"allow":["attested_tls"]}},"rules":{"trial":{` + e2ee + `}}}`, refused: "transport_denied"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			chain := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org", Value: source(test.org)}}
+			if test.folder != "" {
+				chain = append(chain, policy.ScopedSource{Scope: policy.FolderScope, ID: "folder", Value: source(test.folder)})
+			}
+			config, err := policy.ComposeSources(append(chain, policy.ScopedSource{Scope: policy.KeyScope, ID: key, Value: source(`{}`)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Method: "POST", Path: "/v1/chat/completions",
+				Transport: policy.TransportHTTPS, Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				DeploymentEligible: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) bool {
+					return deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
+				},
+			})
+			if test.refused != "" {
+				if err == nil || PublicError(err).Code != test.refused {
+					t.Fatalf("result=%v error=%v", resolved, err)
+				}
+				return
+			}
+			if err != nil || resolved.Deployment.ID != "azure-gpt-5.6-sol" {
+				t.Fatalf("result=%v error=%v", resolved, err)
+			}
+			var got []string
+			for _, refusal := range resolved.ReportOnlyRefusals() {
+				got = append(got, fmt.Sprintf("%s/%s/%s/%s", refusal.Scope, refusal.ID, refusal.Rule, refusal.Code))
+			}
+			if test.want[0] == "" {
+				if len(got) != len(test.want) || got[0] != "organization/org/rule_00/transport_denied" {
+					t.Fatalf("%d refusals, first %v", len(got), got[:min(1, len(got))])
+				}
+				return
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("refusals %v, want %v", got, test.want)
 			}
 		})
 	}

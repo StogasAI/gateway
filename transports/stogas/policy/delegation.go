@@ -42,7 +42,8 @@ const (
 	permissionPromptCaching
 	permissionClassification
 	permissionCredentialFallbacks
-	allPermissions     = permissionCredentialFallbacks | (permissionCredentialFallbacks - 1)
+	permissionKeyExchanges
+	allPermissions     = permissionKeyExchanges | (permissionKeyExchanges - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -50,11 +51,12 @@ const (
 const routingListUnits = permissionAuthors | permissionModels | permissionDeployments | permissionRoutes | permissionProviders
 
 var permissionSections = map[string]Permission{
-	"access":                        permissionSchedule | permissionNetworks | permissionCountries | permissionTransports,
+	"access":                        permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges,
 	"access.schedule":               permissionSchedule,
 	"access.networks":               permissionNetworks,
 	"access.countries":              permissionCountries,
 	"access.transports":             permissionTransports,
+	"access.keyExchanges":           permissionKeyExchanges,
 	"input":                         permissionASCIIOnly | permissionMediaTypes,
 	"input.asciiOnly":               permissionASCIIOnly,
 	"input.mediaTypes":              permissionMediaTypes,

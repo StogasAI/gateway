@@ -109,7 +109,7 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 		PolicyVersions: ctx.policyVersions, Claims: claims, RequestID: requestID, RequestType: requestType,
 		Interface: route.Interface(), Code: code,
 		StatusCode: status, Limit: limit, CreatedAt: startedAt, NodeID: s.nodeID(), GatewayVersion: stogas.GatewayVersion,
-		Transport: ctx.transport(), EncryptionKeyIDs: ctx.encryptionKeyIDs,
+		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), EncryptionKeyIDs: ctx.encryptionKeyIDs,
 		TraceID: traceID,
 	}, export)
 	export = nil

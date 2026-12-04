@@ -150,6 +150,8 @@ var requirementChoices = []struct {
 	{"access.countries.deny", []any{[]string{"FR"}, []string{"JP", "US"}}},
 	{"access.transports.allow", []any{[]string{"https", "e2ee"}, []string{"e2ee", "attested_tls"}, []string{"https"}}},
 	{"access.transports.deny", []any{[]string{"https"}, []string{"attested_tls"}}},
+	{"access.keyExchanges.allow", []any{[]string{"x25519mlkem768", "x-wing"}, []string{"x-wing", "secp384r1mlkem1024"}, []string{"x25519mlkem768"}}},
+	{"access.keyExchanges.deny", []any{[]string{"x25519"}, []string{"secp256r1", "secp384r1"}}},
 	{"input.asciiOnly", []any{true}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},

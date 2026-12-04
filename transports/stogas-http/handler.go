@@ -1,12 +1,14 @@
 package stogashttp
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/netip"
 	"sync/atomic"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -26,8 +28,10 @@ type requestContext struct {
 	requestPolicySHA512 string
 	tokenCredential     *billing.TokenCredential
 	encrypted           bool
-	requestID           string
-	requestType         string
+	// sessionKeyExchange is the number of an encrypted request's key exchange.
+	sessionKeyExchange byte
+	requestID          string
+	requestType        string
 	// encryptionKeyIDs are the roots the request needs, or, when it lacks one,
 	// those it lacks.
 	encryptionKeyIDs []string
@@ -68,6 +72,32 @@ func (ctx *requestContext) transport() string {
 		return policy.TransportAttestedTLS
 	}
 	return policy.TransportHTTPS
+}
+
+// keyExchange names the key exchange that protects the request: the setup of
+// its encrypted session, or the TLS group of its connection. A request over a
+// connection without TLS, which only a local gateway accepts, has none.
+func (ctx *requestContext) keyExchange() string {
+	if ctx.encrypted {
+		if ctx.sessionKeyExchange == channel.KeyExchangeXWingFrodoKEM1344 {
+			return policy.KeyExchangeXWingFrodoKEM1344
+		}
+		return policy.KeyExchangeXWing
+	}
+	if ctx.request.TLS == nil {
+		return ""
+	}
+	return tlsKeyExchanges[ctx.request.TLS.CurveID]
+}
+
+// tlsKeyExchanges names the groups of ordinaryTLSConfig and of attested TLS.
+var tlsKeyExchanges = map[tls.CurveID]string{
+	tls.X25519MLKEM768:     policy.KeyExchangeX25519MLKEM768,
+	tls.SecP256r1MLKEM768:  policy.KeyExchangeSecP256r1MLKEM768,
+	tls.SecP384r1MLKEM1024: policy.KeyExchangeSecP384r1MLKEM1024,
+	tls.X25519:             policy.KeyExchangeX25519,
+	tls.CurveP256:          policy.KeyExchangeSecP256r1,
+	tls.CurveP384:          policy.KeyExchangeSecP384r1,
 }
 
 type requestHandler func(*requestContext)

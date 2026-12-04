@@ -282,9 +282,9 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	}
 }
 
-// A request that no report rule would have refused logs an empty list, and the request's own
+// A request that no report-only rule would have refused logs an empty list, and the request's own
 // policy has no ID, as in policy_versions.
-func TestRequestEventsLogReportRefusals(t *testing.T) {
+func TestRequestEventsLogReportOnlyRefusals(t *testing.T) {
 	startedAt := time.Now().Add(-25 * time.Millisecond)
 	input := EventInput{
 		Authorization:    &Authorization{AuthorizedBilledCostUSD: mustUSD("10"), RequestID: "request-1"},
@@ -293,19 +293,19 @@ func TestRequestEventsLogReportRefusals(t *testing.T) {
 		StartedAt:        startedAt,
 	}
 	for _, test := range []struct {
-		refusals []ReportRefusal
+		refusals []ReportOnlyRefusal
 		want     string
 	}{
-		{want: `"report_refusals":[]`},
+		{want: `"report_only_refusals":[]`},
 		{
-			refusals: []ReportRefusal{
+			refusals: []ReportOnlyRefusal{
 				{Scope: policy.FolderScope, ID: "019de515-eabf-7c0e-89bd-400629a79580", Rule: "eu_only", Code: "country_denied"},
 				{Scope: policy.RequestScope, Rule: "trial", Code: "model_unavailable"},
 			},
-			want: `"report_refusals":[{"scope":"folder","id":"019de515-eabf-7c0e-89bd-400629a79580","rule":"eu_only","code":"country_denied"},{"scope":"request","id":null,"rule":"trial","code":"model_unavailable"}]`,
+			want: `"report_only_refusals":[{"scope":"folder","id":"019de515-eabf-7c0e-89bd-400629a79580","rule":"eu_only","code":"country_denied"},{"scope":"request","id":null,"rule":"trial","code":"model_unavailable"}]`,
 		},
 	} {
-		input.ReportRefusals = test.refusals
+		input.ReportOnlyRefusals = test.refusals
 		raw, err := json.Marshal(mustNewRequestEvent(t, input))
 		if err != nil || !strings.Contains(string(raw), test.want) {
 			t.Fatalf("event %s lacks %s: %v", raw, test.want, err)

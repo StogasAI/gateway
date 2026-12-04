@@ -123,20 +123,22 @@ type RequestEvent struct {
 	// AgentID names the agent of the session that sent the request, empty for the main
 	// conversation; ParentAgentID names the agent that started it, empty for the main
 	// conversation; AgentName is the agent's kind or name, empty when the client sends none.
-	AgentID          string                `json:"agent_id"`
-	ParentAgentID    string                `json:"parent_agent_id"`
-	AgentName        string                `json:"agent_name"`
-	Transport        string                `json:"transport"`
-	ClientStopMS     *uint32               `json:"client_stop_ms"`
-	CatalogVersion   *uint64               `json:"catalog_version"`
-	PolicyVersions   *LoggedPolicyVersions `json:"policy_versions"`
-	ReportRefusals   []ReportRefusal       `json:"report_refusals"`
-	ProviderAttempts []ProviderAttempt     `json:"provider_attempts"`
-	NodeID           string                `json:"node_id"`
-	Performance      RequestPerformance    `json:"performance"`
-	Usage            RequestUsage          `json:"usage"`
-	Plugins          plugins.Metrics       `json:"plugins,omitzero"`
-	GatewayVersion   string                `json:"gateway_version"`
+	AgentID       string `json:"agent_id"`
+	ParentAgentID string `json:"parent_agent_id"`
+	AgentName     string `json:"agent_name"`
+	Transport     string `json:"transport"`
+	// KeyExchange names the key exchange of the connection or encrypted session.
+	KeyExchange        string                `json:"key_exchange"`
+	ClientStopMS       *uint32               `json:"client_stop_ms"`
+	CatalogVersion     *uint64               `json:"catalog_version"`
+	PolicyVersions     *LoggedPolicyVersions `json:"policy_versions"`
+	ReportOnlyRefusals []ReportOnlyRefusal   `json:"report_only_refusals"`
+	ProviderAttempts   []ProviderAttempt     `json:"provider_attempts"`
+	NodeID             string                `json:"node_id"`
+	Performance        RequestPerformance    `json:"performance"`
+	Usage              RequestUsage          `json:"usage"`
+	Plugins            plugins.Metrics       `json:"plugins,omitzero"`
+	GatewayVersion     string                `json:"gateway_version"`
 	// LogBatch names the signed batch that holds this row and the row's leaf in it, or
 	// is null when no boot key signs the gateway's rows.
 	LogBatch *LogPosition `json:"log_batch"`

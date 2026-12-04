@@ -12,16 +12,16 @@ import (
 
 // Rules are unordered, named settings. Names identify conditional counters;
 // neither a rule's name nor its position gives its settings precedence.
-// A report rule changes no request: the request's log names it when its
+// A report-only rule changes no request: the request's log names it when its
 // settings would have refused the request.
 type Rule struct {
-	Name      string
-	When      *CELExpression
-	Default   bool
-	Report    bool
-	Value     *Source
-	Encrypted *SourceDocument
-	HasLimits bool
+	Name       string
+	When       *CELExpression
+	Default    bool
+	ReportOnly bool
+	Value      *Source
+	Encrypted  *SourceDocument
+	HasLimits  bool
 	// Exclude lists the resources whose keys skip the rule.
 	Exclude map[Resource]struct{}
 }
@@ -197,10 +197,10 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		rule := Rule{Name: name}
 		if value, ok := fields["mode"]; ok {
 			var mode string
-			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "report" {
-				return nil, configError("rule mode must be required, default or report")
+			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "reportOnly" {
+				return nil, configError("rule mode must be required, default or reportOnly")
 			}
-			rule.Default, rule.Report = mode == "default", mode == "report"
+			rule.Default, rule.ReportOnly = mode == "default", mode == "reportOnly"
 		}
 		if value, ok := fields["when"]; ok {
 			var condition string
@@ -224,12 +224,12 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		if rule.Default && rule.HasLimits {
 			return nil, configError("shared limits must be required")
 		}
-		// A report rule names what would have refused a request. Only access and the routing filter
+		// A report-only rule names what would have refused a request. Only access and the routing filter
 		// and lists refuse one by themselves: a limit refuses only with the counters that a hold keeps
 		// for required limits, the body that an input check reads differs from pair to pair, and the
 		// other settings change how a request runs instead of whether it runs.
-		if rule.Report && document.source.ownSections()&^reportSettings != 0 {
-			return nil, configError("rule %q with mode report can set only access, routing.filter, routing.authors, routing.models, routing.deployments, routing.routes and routing.providers", name)
+		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
+			return nil, configError("rule %q with mode reportOnly can set only access, routing.filter, routing.authors, routing.models, routing.deployments, routing.routes and routing.providers", name)
 		}
 		var err error
 		rule.Value, err = document.source.compile(plugins, compiler)
@@ -285,12 +285,12 @@ func (c *Config) Activate(values Values) (*Config, error) {
 	active := append([]ScopedSource{}, c.sources...)
 	var matches []RuleMatch
 	var opaque []EncryptedPlugins
-	var reports []ReportRule
+	var reports []ReportOnlyRule
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
 			// Its condition waits for the caller, which evaluates it with a budget of its own.
-			if rule.Report {
-				reports = append(reports, ReportRule{Scope: entry.Scope, ID: entry.ID, Name: rule.Name, When: rule.When, Config: rule.Value.Config})
+			if rule.ReportOnly {
+				reports = append(reports, ReportOnlyRule{Scope: entry.Scope, ID: entry.ID, Name: rule.Name, When: rule.When, Config: rule.Value.Config})
 				continue
 			}
 			if rule.When == nil {
@@ -332,14 +332,14 @@ func (c *Config) Activate(values Values) (*Config, error) {
 			}
 		}
 	}
-	out.ActiveRules, out.ActiveEncryptedPlugins, out.ReportRules = matches, opaque, reports
+	out.ActiveRules, out.ActiveEncryptedPlugins, out.ReportOnlyRules = matches, opaque, reports
 	out.sources, out.activated = active, true
 	return out, nil
 }
 
-// ReportRule is a report rule of an activated candidate's policies: the policy that holds it, by
+// ReportOnlyRule is a report-only rule of an activated candidate's policies: the policy that holds it, by
 // scope and ID, its name, its condition and its settings, which never join the request's.
-type ReportRule struct {
+type ReportOnlyRule struct {
 	Scope  Scope
 	ID     string
 	Name   string
@@ -347,9 +347,9 @@ type ReportRule struct {
 	Config *Config
 }
 
-// reportSettings are what a report rule can set: the settings that refuse a request by
+// reportSettings are what a report-only rule can set: the settings that refuse a request by
 // themselves.
-const reportSettings = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports |
+const reportSettings = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges |
 	permissionFilter | routingListUnits
 
 // pluginPermissions are every plugin section, the permission to encrypt one

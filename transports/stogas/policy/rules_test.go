@@ -625,7 +625,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		t.Fatalf("named kinds %b, want %b", kinds, want)
 	}
 	if want := []string{
-		"access.countries", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
+		"access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
 		"routing.deployments", "routing.fallbacks", "routing.filter",
@@ -743,15 +743,15 @@ func TestRuleShapeRejectsNestedAuthorityAndReplaceableBudgets(t *testing.T) {
 	}
 }
 
-// A report rule holds only settings that refuse a request by themselves, and its settings never
+// A report-only rule holds only settings that refuse a request by themselves, and its settings never
 // join the request's, whatever its condition.
-func TestReportRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
+func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"access":{"transports":{"allow":["e2ee"]}}}`,
 		`{"when":"provider.id == 'azure'","access":{"countries":{"deny":["US"]},"schedule":{"deny":[{"days":["mon"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}}`,
 		`{"routing":{"filter":"provider.id == 'azure'","providers":{"deny":["openai"]},"models":{"allow":["gpt-5.6-sol"]}}}`,
 	} {
-		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + body[1:] + `}}`))
+		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
 		if err != nil {
 			t.Fatalf("%s: %v", body, err)
 		}
@@ -764,10 +764,10 @@ func TestReportRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		if active.Access != nil || active.Routing.Query != nil || active.Routing.HasLists() {
-			t.Fatalf("%s: a report rule changed the settings: %+v", body, active)
+			t.Fatalf("%s: a report-only rule changed the settings: %+v", body, active)
 		}
-		if len(active.ReportRules) != 1 || active.ReportRules[0].Name != "trial" || active.ReportRules[0].ID != "org" {
-			t.Fatalf("%s: report rules %+v", body, active.ReportRules)
+		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Name != "trial" || active.ReportOnlyRules[0].ID != "org" {
+			t.Fatalf("%s: report-only rules %+v", body, active.ReportOnlyRules)
 		}
 	}
 	for _, body := range []string{
@@ -775,7 +775,7 @@ func TestReportRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
 		`{"routing":{"missingEncryptionKeys":"skip"}}`, `{"access":{"transports":{"allow":["e2ee"]}},"routing":{"credentialFallbacks":0}}`,
 	} {
-		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report",` + body[1:] + `}}`))
+		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
 		if err == nil || !strings.Contains(err.Error(), "mode report") {
 			t.Fatalf("%s: %v", body, err)
 		}

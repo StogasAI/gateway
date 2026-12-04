@@ -1238,7 +1238,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
-	var countries, transportLists []*Lists
+	var countries, transportLists, keyExchangeLists []*Lists
 	var catalogLists [len(routingLists)][]*Lists
 	for index, entry := range sources {
 		scope, source := entry.Scope, entry.Value
@@ -1333,6 +1333,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if allowed&permissionTransports != 0 && config.Access != nil && config.Access.Transports != nil {
 			transportLists = append(transportLists, config.Access.Transports)
 		}
+		if allowed&permissionKeyExchanges != 0 && config.Access != nil && config.Access.KeyExchanges != nil {
+			keyExchangeLists = append(keyExchangeLists, config.Access.KeyExchanges)
+		}
 		// A candidate must be in every allow list of a kind and in no deny list.
 		for kind, list := range routingLists {
 			if lists := *list.lists(&config.Routing); lists != nil && allowed&list.permission != 0 {
@@ -1374,13 +1377,14 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 		*list.lists(&out.Routing) = combined
 	}
-	if networks != nil || countries != nil || transportLists != nil {
+	if networks != nil || countries != nil || transportLists != nil || keyExchangeLists != nil {
 		if out.Access == nil {
 			out.Access = &Access{}
 		}
 		out.Access.Networks = combineNetworks(networks)
 		out.Access.Countries = combineLists(countries)
 		out.Access.Transports = combineLists(transportLists)
+		out.Access.KeyExchanges = combineLists(keyExchangeLists)
 	}
 	if retries != nil {
 		out.Routing.Retries = *retries

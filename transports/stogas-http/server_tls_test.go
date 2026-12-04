@@ -348,6 +348,10 @@ func TestConfidentialTLSConfigAllowsModernTLS12AndPrefersHybridTLS13(t *testing.
 		if config.CurvePreferences[index] != want[index] {
 			t.Fatalf("TLS curve %d = %v, want %v", index, config.CurvePreferences[index], want[index])
 		}
+		// Request logs and access.keyExchanges name every group that a client can negotiate.
+		if tlsKeyExchanges[want[index]] == "" {
+			t.Fatalf("TLS curve %v has no key exchange name", want[index])
+		}
 	}
 }
 

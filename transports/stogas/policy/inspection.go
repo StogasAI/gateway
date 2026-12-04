@@ -316,7 +316,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
 	}
-	if access := compiled.Access; access != nil && (access.Schedule != nil || access.Networks != nil || access.Countries != nil || access.Transports != nil) {
+	if access := compiled.Access; access != nil && (access.Schedule != nil || access.Networks != nil || access.Countries != nil || access.Transports != nil || access.KeyExchanges != nil) {
 		shown := map[string]any{}
 		if access.Schedule != nil {
 			shown["schedule"] = access.Schedule.Effective()
@@ -329,6 +329,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		}
 		if access.Transports != nil {
 			shown["transports"] = access.Transports
+		}
+		if access.KeyExchanges != nil {
+			shown["keyExchanges"] = access.KeyExchanges
 		}
 		effective["access"] = shown
 	}
@@ -611,6 +614,9 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if compiled.Access != nil && compiled.Access.Transports != nil {
 		add("access.transports", permissionTransports, true, func(c *Config) bool { return c.Access != nil && c.Access.Transports != nil })
 	}
+	if compiled.Access != nil && compiled.Access.KeyExchanges != nil {
+		add("access.keyExchanges", permissionKeyExchanges, true, func(c *Config) bool { return c.Access != nil && c.Access.KeyExchanges != nil })
+	}
 	if compiled.Input != nil && compiled.Input.ASCIIOnly {
 		add("input.asciiOnly", permissionASCIIOnly, true, func(c *Config) bool { return c.Input != nil && c.Input.ASCIIOnly })
 	}
@@ -721,7 +727,7 @@ func requirements(sources []ScopedSource) []requirement {
 			required = append(required, requirement{source: i, kinds: entry.Value.settings})
 		}
 		for _, rule := range entry.Value.Rules {
-			if rule.Default || rule.Report || rule.Value.settings == 0 {
+			if rule.Default || rule.ReportOnly || rule.Value.settings == 0 {
 				continue
 			}
 			r := requirement{source: i, rule: rule.Name, kinds: rule.Value.settings}
@@ -926,7 +932,7 @@ func combinedNotes(entries []InspectionSource, sources []ScopedSource, required 
 		edited[i] = true
 		own |= sources[i].Value.settings
 		for _, rule := range sources[i].Value.Rules {
-			if !rule.Default && !rule.Report {
+			if !rule.Default && !rule.ReportOnly {
 				own |= rule.Value.settings
 			}
 		}

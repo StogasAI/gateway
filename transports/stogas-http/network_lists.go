@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,28 +22,31 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // Control replaces the Tor exit list about every hour and the other lists
-// monthly or when it deploys. A check reads one short row a list from the
-// database and downloads only the lists whose version changed, so a gateway
-// checks once an hour. Its first check comes at a random point of the first
-// hour and each later wait varies by a tenth, so a fleet that starts together
-// downloads a new list at different times instead of all at once.
+// monthly or when it deploys. A check reads the index, one small file that
+// names the current version of each list, from the evidence origins, and
+// downloads only the lists whose version changed, so a gateway checks once an
+// hour. Its first check comes at a random point of the first hour and each
+// later wait varies by a tenth, so a fleet that starts together downloads a
+// new list at different times instead of all at once.
 const networkListsCheckInterval = time.Hour
 
-// A check that leaves a list unloaded or out of date is tried again after a
-// minute, and after twice as long each further time, up to the check
-// interval. This loads the lists soon after Control stores them in a new or
-// reset database, without downloading a list every minute while an origin
-// fails.
-const networkListsRetryInterval = time.Minute
+// While a list has never loaded, as after a start that no origin answered or
+// in an environment whose lists Control has not stored yet, the gateway
+// checks every minute, because requests fail until the list loads. A check
+// that fails while every list is loaded waits for the next hour: the loaded
+// lists keep serving, and the monitor reports checks that stay behind.
+const networkListsLoadInterval = time.Minute
 
 // The largest list, DB-IP's AS numbers, is about 30 MiB of text. A list four
 // times larger, as text or as gzip, is not one that Control stored.
 const maxNetworkListBytes = 128 << 20
+
+// The index names six lists in under a kilobyte.
+const maxNetworkListIndexBytes = 16 << 10
 
 // networkListKinds are the lists that access policies read, by the kind that
 // Control stores each one as.
@@ -60,14 +64,32 @@ func knownNetworkList(kind string) bool {
 	return known || kind == sanctionedListKind
 }
 
-// networkListVersions names the current version of each list.
-type networkListVersions interface {
-	NetworkLists(context.Context) (map[string]billing.NetworkListVersion, error)
+// networkListIndex names the current version of each list. Control adds one
+// to the generation with every change, so an older index, as a replica that
+// lags serves, changes nothing. Fields that this gateway does not know are
+// ignored, so Control can add some.
+type networkListIndex struct {
+	Generation int64                         `json:"generation"`
+	Lists      map[string]networkListVersion `json:"lists"`
 }
 
-// networkListFiles downloads a version of a list by its SHA-256.
+// networkListVersion is one version of a list: the generation that named it,
+// which with its SHA-256 makes the name of its file, and the source that
+// names it for people.
+type networkListVersion struct {
+	Version int64  `json:"version"`
+	Source  string `json:"source"`
+	SHA256  string `json:"sha256"`
+	Size    int64  `json:"size"`
+}
+
+// networkListFiles reads the index and downloads a version of a list from the
+// evidence origins. The index is taken on an origin's word, because the lists
+// are ours to choose and no customer's proof rests on them; a version must
+// have the size and SHA-256 that the index states.
 type networkListFiles interface {
-	NetworkList(ctx context.Context, digest string, size, limit int64) ([]byte, error)
+	NetworkListIndex(ctx context.Context, limit int64) ([]byte, error)
+	NetworkList(ctx context.Context, version int64, digest string, size, limit int64) ([]byte, error)
 }
 
 // networkLists holds the lists that admission and access policies read. A
@@ -76,12 +98,14 @@ type networkListFiles interface {
 type networkLists struct {
 	tables atomic.Pointer[networkTables]
 	status atomic.Pointer[networkListsStatus]
-	// refused names the version of each list that downloaded intact and did
-	// not parse. Its bytes never change, so it is not downloaded again. Only
-	// the start and then the refresh goroutine use it, one after the other.
-	refused map[string]string
-	stop    context.CancelFunc
-	done    chan struct{}
+	// generation is the newest index that was installed, and refused names
+	// the version of each list that downloaded intact and did not parse. Its
+	// bytes never change, so it is not downloaded again. Only the start and
+	// then the refresh goroutine use them, one after the other.
+	generation int64
+	refused    map[string]string
+	stop       context.CancelFunc
+	done       chan struct{}
 }
 
 // networkTables is one immutable set of loaded lists. A nil table is a list
@@ -110,21 +134,16 @@ type networkListsStatus struct {
 	CheckedAt time.Time         `json:"checkedAt,omitzero"`
 }
 
-// startNetworkLists loads the lists before the gateway accepts requests. Only
-// a failed database read stops the start: a list that Control has not stored,
-// that no origin delivers or that does not parse fails only the requests that
-// need it.
-func startNetworkLists(ctx context.Context, versions networkListVersions, files networkListFiles, logger schemas.Logger) (*networkLists, error) {
+// startNetworkLists loads the lists before the gateway accepts requests. A
+// list that Control has not stored, that no origin delivers or that does not
+// parse fails only the requests that need it.
+func startNetworkLists(ctx context.Context, files networkListFiles, logger schemas.Logger) *networkLists {
 	n := &networkLists{refused: map[string]string{}, done: make(chan struct{})}
 	n.tables.Store(&networkTables{digests: map[string]string{}, sources: map[string]string{}})
 	n.status.Store(&networkListsStatus{Sources: map[string]string{}})
-	current, err := versions.NetworkLists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	failures, wait := 0, rand.N(networkListsCheckInterval)
-	if err := n.install(ctx, files, current); err != nil {
-		failures, wait = 1, nextNetworkListsCheck(1)
+	wait := rand.N(networkListsCheckInterval)
+	if err := n.load(ctx, files); err != nil {
+		wait = n.nextCheck()
 		if logger != nil {
 			logger.Warn("network lists: %s", err)
 		}
@@ -140,43 +159,49 @@ func startNetworkLists(ctx context.Context, versions networkListVersions, files 
 			case <-refresh.Done():
 				return
 			case <-timer.C:
-				if err := n.load(refresh, versions, files); err == nil {
-					failures = 0
-				} else if refresh.Err() == nil {
-					failures++
-					if logger != nil {
-						logger.Warn("network list refresh failed: %s", err)
-					}
+				if err := n.load(refresh, files); err != nil && refresh.Err() == nil && logger != nil {
+					logger.Warn("network list refresh failed: %s", err)
 				}
-				timer.Reset(nextNetworkListsCheck(failures))
+				timer.Reset(n.nextCheck())
 			}
 		}
 	}()
-	return n, nil
+	return n
 }
 
-// nextNetworkListsCheck is the wait after a check that ended with the given
-// number of failed checks in a row, varied by a tenth.
-func nextNetworkListsCheck(failures int) time.Duration {
+// nextCheck is the wait until the next check, varied by a tenth: a minute
+// while a list has never loaded, and otherwise an hour.
+func (n *networkLists) nextCheck() time.Duration {
 	wait := networkListsCheckInterval
-	if failures > 0 {
-		wait = min(networkListsRetryInterval<<min(failures-1, 8), networkListsCheckInterval)
+	if !n.tables.Load().complete() {
+		wait = networkListsLoadInterval
 	}
 	return wait - wait/10 + rand.N(wait/5)
 }
 
-func (n *networkLists) load(ctx context.Context, versions networkListVersions, files networkListFiles) error {
-	current, err := versions.NetworkLists(ctx)
+func (n *networkLists) load(ctx context.Context, files networkListFiles) error {
+	data, err := files.NetworkListIndex(ctx, maxNetworkListIndexBytes)
 	if err != nil {
 		return err
 	}
-	return n.install(ctx, files, current)
+	var index networkListIndex
+	if err := json.Unmarshal(data, &index); err != nil {
+		return fmt.Errorf("network list index: %w", err)
+	}
+	if index.Generation < n.generation {
+		return fmt.Errorf("network list index %d is older than %d, which is installed", index.Generation, n.generation)
+	}
+	if err := n.install(ctx, files, index.Lists); err != nil {
+		return err
+	}
+	n.generation = index.Generation
+	return nil
 }
 
 // install downloads and reads each list whose version changed. A kind that
-// Control no longer stores keeps its loaded version, and one that Control has
-// never stored fails the check.
-func (n *networkLists) install(ctx context.Context, files networkListFiles, versions map[string]billing.NetworkListVersion) error {
+// the index no longer names keeps its loaded version, and one that has never
+// loaded and that the index does not name fails the check.
+func (n *networkLists) install(ctx context.Context, files networkListFiles, versions map[string]networkListVersion) error {
 	current := n.tables.Load()
 	next := *current
 	next.digests, next.sources = maps.Clone(current.digests), maps.Clone(current.sources)
@@ -198,7 +223,7 @@ func (n *networkLists) install(ctx context.Context, files networkListFiles, vers
 			failures = append(failures, fmt.Errorf("%s: version %s does not parse", kind, version.Source))
 			continue
 		}
-		data, err := files.NetworkList(ctx, version.SHA256, version.SizeBytes, maxNetworkListBytes)
+		data, err := files.NetworkList(ctx, version.Version, version.SHA256, version.Size, maxNetworkListBytes)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
 			continue
@@ -217,6 +242,16 @@ func (n *networkLists) install(ctx context.Context, files networkListFiles, vers
 	}
 	n.status.Store(status)
 	return errors.Join(failures...)
+}
+
+// complete says whether every list has loaded.
+func (t *networkTables) complete() bool {
+	for kind := range networkListKinds {
+		if !t.loaded(kind) {
+			return false
+		}
+	}
+	return t.sanctioned != nil
 }
 
 // loaded says whether a policy list has loaded.

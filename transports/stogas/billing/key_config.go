@@ -87,17 +87,17 @@ func (v LoggedPolicyVersions) SHA512() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ReportRefusal names a report rule that would have refused a request: the policy that holds it,
+// ReportOnlyRefusal names a report-only rule that would have refused a request: the policy that holds it,
 // by scope and ID, the rule's name, and the code of the error that the request would have
 // returned. As in LoggedPolicyVersion, the request's own policy has a null ID.
-type ReportRefusal struct {
+type ReportOnlyRefusal struct {
 	Scope policy.Scope
 	ID    string
 	Rule  string
 	Code  string
 }
 
-func (r ReportRefusal) MarshalJSON() ([]byte, error) {
+func (r ReportOnlyRefusal) MarshalJSON() ([]byte, error) {
 	var id *string
 	if r.Scope != policy.RequestScope {
 		id = &r.ID

@@ -69,7 +69,8 @@ type State struct {
 	App                    App
 	Agent                  Agent
 	Transport              string
-	ReportRefusals         []billing.ReportRefusal
+	KeyExchange            string
+	ReportOnlyRefusals     []billing.ReportOnlyRefusal
 	Response               *schemas.BifrostResponse
 	BifrostError           *schemas.BifrostError
 	ProcessingError        *schemas.BifrostError

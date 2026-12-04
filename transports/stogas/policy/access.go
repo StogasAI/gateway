@@ -18,8 +18,32 @@ const (
 
 var transports = []string{TransportHTTPS, TransportAttestedTLS, TransportE2EE}
 
+// The key exchanges that protect a request on its way to the gateway. Ordinary
+// HTTPS and attested TLS take the name of their TLS group, and an end-to-end
+// encrypted session takes the name that the SDK gives its setup. Request logs
+// name the same key exchanges.
+const (
+	KeyExchangeX25519MLKEM768     = "x25519mlkem768"
+	KeyExchangeSecP256r1MLKEM768  = "secp256r1mlkem768"
+	KeyExchangeSecP384r1MLKEM1024 = "secp384r1mlkem1024"
+	KeyExchangeX25519             = "x25519"
+	KeyExchangeSecP256r1          = "secp256r1"
+	KeyExchangeSecP384r1          = "secp384r1"
+	KeyExchangeXWing              = "x-wing"
+	KeyExchangeXWingFrodoKEM1344  = "x-wing-frodokem-1344"
+)
+
+// keyExchanges lists them as errors do: the hybrid TLS groups, the classical
+// ones, then the session setups.
+var keyExchanges = []string{
+	KeyExchangeX25519MLKEM768, KeyExchangeSecP256r1MLKEM768, KeyExchangeSecP384r1MLKEM1024,
+	KeyExchangeX25519, KeyExchangeSecP256r1, KeyExchangeSecP384r1,
+	KeyExchangeXWing, KeyExchangeXWingFrodoKEM1344,
+}
+
 // Lists admits a value that allow, when present, lists and that deny does not.
-// Countries, connection modes and each kind of catalog ID use them. A composed
+// Countries, connection modes, key exchanges and each kind of catalog ID use
+// them. A composed
 // config holds the values that every policy allows, so an empty allow list
 // admits none, and the values that any policy denies.
 type Lists struct {
@@ -166,6 +190,12 @@ func (c *Config) ClientRefusal(client Client) Refusal {
 // connection mode.
 func (c *Config) TransportDenied(transport string) bool {
 	return c != nil && c.Access != nil && !c.Access.Transports.admits(transport)
+}
+
+// KeyExchangeDenied reports whether the policies refuse requests that the key
+// exchange protects.
+func (c *Config) KeyExchangeDenied(keyExchange string) bool {
+	return c != nil && c.Access != nil && !c.Access.KeyExchanges.admits(keyExchange)
 }
 
 func (n *Networks) validate() error {

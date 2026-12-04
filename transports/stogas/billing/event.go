@@ -26,7 +26,7 @@ const (
 
 type EventInput struct {
 	PolicyVersions        *LoggedPolicyVersions
-	ReportRefusals        []ReportRefusal
+	ReportOnlyRefusals    []ReportOnlyRefusal
 	UpstreamCostUSD       string
 	Authorization         *Authorization
 	ClientStoppedAt       time.Time
@@ -56,6 +56,7 @@ type EventInput struct {
 	ParentAgentID    string
 	AgentName        string
 	Transport        string
+	KeyExchange      string
 	StartedAt        time.Time
 	ToolCalls        []ToolCallInput
 	// AnsweredCallIDs are the IDs that the input's results name after the latest model turn.
@@ -169,34 +170,35 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	}
 	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
 	return RequestEvent{
-		SchemaVersion:    RequestLogSchemaVersion,
-		PolicyVersions:   input.PolicyVersions,
-		ReportRefusals:   reportRefusals(input.ReportRefusals),
-		RequestID:        authorization.RequestID,
-		CreatedAt:        createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		LastRequestAt:    createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		RequestCount:     1,
-		APIKeyID:         authorization.KeyID,
-		GrantID:          authorization.GrantID,
-		MemberID:         authorization.UserID,
-		OrganizationID:   authorization.OrganizationID,
-		Interface:        requestInterface,
-		Stream:           stream,
-		RequestSettings:  input.RequestSettings,
-		SessionID:        input.SessionID,
-		TraceID:          input.TraceID,
-		EncryptionKeyIDs: encryptionKeyIDs(input.EncryptionKeyIDs),
-		Metadata:         requestMetadata(input.Metadata),
-		AppTitle:         input.AppTitle,
-		AppURL:           input.AppURL,
-		AgentID:          input.AgentID,
-		ParentAgentID:    input.ParentAgentID,
-		AgentName:        input.AgentName,
-		Transport:        input.Transport,
-		ClientStopMS:     clientStopMS,
-		CatalogVersion:   catalogVersion(input.CatalogVersion),
-		ProviderAttempts: providerAttempts,
-		NodeID:           strings.ToLower(strings.TrimSpace(input.NodeID)),
+		SchemaVersion:      RequestLogSchemaVersion,
+		PolicyVersions:     input.PolicyVersions,
+		ReportOnlyRefusals: reportOnlyRefusals(input.ReportOnlyRefusals),
+		RequestID:          authorization.RequestID,
+		CreatedAt:          createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		LastRequestAt:      createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		RequestCount:       1,
+		APIKeyID:           authorization.KeyID,
+		GrantID:            authorization.GrantID,
+		MemberID:           authorization.UserID,
+		OrganizationID:     authorization.OrganizationID,
+		Interface:          requestInterface,
+		Stream:             stream,
+		RequestSettings:    input.RequestSettings,
+		SessionID:          input.SessionID,
+		TraceID:            input.TraceID,
+		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
+		Metadata:           requestMetadata(input.Metadata),
+		AppTitle:           input.AppTitle,
+		AppURL:             input.AppURL,
+		AgentID:            input.AgentID,
+		ParentAgentID:      input.ParentAgentID,
+		AgentName:          input.AgentName,
+		Transport:          input.Transport,
+		KeyExchange:        input.KeyExchange,
+		ClientStopMS:       clientStopMS,
+		CatalogVersion:     catalogVersion(input.CatalogVersion),
+		ProviderAttempts:   providerAttempts,
+		NodeID:             strings.ToLower(strings.TrimSpace(input.NodeID)),
 		Performance: RequestPerformance{
 			TotalMS:         totalTimeMS,
 			RateLimitWaitMS: requestRateLimitWait(input.RateLimitWait, providerAttempts, totalTimeMS),
@@ -227,9 +229,9 @@ func requestMetadata(metadata map[string]string) map[string]string {
 
 // encryptionKeyIDs keeps a log's roots a list, which JSON writes as [] when
 // the request needs none.
-func reportRefusals(refusals []ReportRefusal) []ReportRefusal {
+func reportOnlyRefusals(refusals []ReportOnlyRefusal) []ReportOnlyRefusal {
 	if refusals == nil {
-		return []ReportRefusal{}
+		return []ReportOnlyRefusal{}
 	}
 	return refusals
 }

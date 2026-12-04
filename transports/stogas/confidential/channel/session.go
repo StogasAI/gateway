@@ -18,6 +18,8 @@ var ErrReplay = ErrRecord
 type ServerSession struct {
 	core *verifier.ChannelSession
 	id   [32]byte
+	// keyExchange is the number in the header of the session's setup.
+	keyExchange byte
 }
 
 func (s *ServerSession) AcceptStart(number uint64, encoded []byte) (*ServerRequest, []byte, error) {
@@ -25,7 +27,7 @@ func (s *ServerSession) AcceptStart(number uint64, encoded []byte) (*ServerReque
 	if err != nil {
 		return nil, nil, err
 	}
-	return &ServerRequest{incoming: incoming, outgoing: outgoing}, metadata, nil
+	return &ServerRequest{KeyExchange: s.keyExchange, incoming: incoming, outgoing: outgoing}, metadata, nil
 }
 func (s *ServerSession) expire(now time.Time) { s.core.Expire(now) }
 func (s *ServerSession) Close()               { s.core.Close() }
@@ -33,10 +35,12 @@ func (s *ServerSession) Close()               { s.core.Close() }
 // The separate Rust owners allow upload and response streaming concurrently.
 // Store adds one release callback for the lifetime of the admitted exchange.
 type ServerRequest struct {
-	incoming *verifier.ChannelReader
-	outgoing *verifier.ChannelWriter
-	once     sync.Once
-	release  func()
+	// KeyExchange is the number of the session's key exchange.
+	KeyExchange byte
+	incoming    *verifier.ChannelReader
+	outgoing    *verifier.ChannelWriter
+	once        sync.Once
+	release     func()
 }
 
 func (r *ServerRequest) Open(encoded []byte) (Kind, []byte, error) {

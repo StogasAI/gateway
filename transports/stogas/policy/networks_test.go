@@ -39,7 +39,7 @@ func TestNetworksTakeAddressesAndRangesThatStartAtTheirFirstAddress(t *testing.T
 	}
 
 	for raw, message := range map[string]string{
-		`{"access":{}}`:                                            "schedule, networks, countries or transports",
+		`{"access":{}}`:                                            "schedule, networks, countries, transports or keyExchanges",
 		`{"access":{"schedule":{}}}`:                               "access.schedule requires allow or deny",
 		`{"access":{"schedule":{"allow":[]}}}`:                     "access.schedule.allow requires at least one period",
 		`{"access":{"networks":{}}}`:                               "allow or deny",
@@ -298,10 +298,10 @@ func TestAccessSettingsAreDelegatedApart(t *testing.T) {
 	}
 	// The whole section still names every setting.
 	var permission Permission
-	if err := json.Unmarshal([]byte(`["access"]`), &permission); err != nil || permission != permissionSchedule|permissionNetworks|permissionCountries|permissionTransports {
+	if err := json.Unmarshal([]byte(`["access"]`), &permission); err != nil || permission != permissionSchedule|permissionNetworks|permissionCountries|permissionTransports|permissionKeyExchanges {
 		t.Fatalf("access section %b %v", permission, err)
 	}
-	if raw, _ := json.Marshal(permission | permissionASCIIOnly | permissionMediaTypes); string(raw) != `["access.countries","access.networks","access.schedule","access.transports","input.asciiOnly","input.mediaTypes"]` {
+	if raw, _ := json.Marshal(permission | permissionASCIIOnly | permissionMediaTypes); string(raw) != `["access.countries","access.keyExchanges","access.networks","access.schedule","access.transports","input.asciiOnly","input.mediaTypes"]` {
 		t.Fatalf("access permission names %s", raw)
 	}
 }

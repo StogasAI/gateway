@@ -134,6 +134,42 @@ func TestLocalLimitsChargeCredentialsAndTheirOrganization(t *testing.T) {
 			t.Fatalf("a runaway credential took more than its share: %v", err)
 		}
 	}
+	// Each further pair of a dry run takes a request of both allowances, as a request would.
+	service = &Service{apiKeyPepper: secret}
+	dryRunClaims, err := service.ParseAPIKey(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AdmitPreparation(dryRunClaims, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, limiter := range []struct {
+		entries *localRequestLimiter
+		id      string
+		burst   float64
+	}{
+		{&service.credentialRequests, dryRunClaims.admissionKey, credentialRequestLimit(defaultPlatformRequestsPerSecond).burst},
+		{&service.organizationRequests, org, organizationRequestLimit(defaultPlatformRequestsPerSecond).burst},
+	} {
+		// The allowance refills between the two.
+		if allowance, _ := entry(limiter.entries, limiter.id); limiter.burst-allowance.tokens <= 1 || limiter.burst-allowance.tokens > 2 {
+			t.Fatalf("a request and one more pair took %v of %s", limiter.burst-allowance.tokens, limiter.id)
+		}
+	}
+	service.credentialRequests.shards[localAdmissionShard(dryRunClaims.admissionKey)].entries[dryRunClaims.admissionKey] = localRequestEntry{updatedAt: time.Now().Add(time.Hour)}
+	if err := service.AdmitPreparation(dryRunClaims, nil); !errors.Is(err, ErrRateLimit) {
+		t.Fatalf("a pair beyond the credential's allowance = %v", err)
+	}
+	service = &Service{apiKeyPepper: secret}
+	now = time.Now()
+	for range int(credentialRequestLimit(defaultPlatformRequestsPerSecond).burst) {
+		if err := service.admitCredential(firstClaims.admissionKey, org, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := service.admitCredential(firstClaims.admissionKey, org, now); !errors.Is(err, ErrRateLimit) {
+		t.Fatalf("credential beyond its burst = %v", err)
+	}
 	diagnostics := service.localAdmissionDiagnostics()
 	if diagnostics.CredentialRequests.Rejected != 1 || diagnostics.OrganizationRequests.Rejected != 0 ||
 		diagnostics.CredentialRequests.Burst != int(credentialRequestLimit(defaultPlatformRequestsPerSecond).burst) ||
