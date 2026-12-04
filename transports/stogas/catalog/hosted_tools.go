@@ -111,8 +111,10 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 //
 // A container that can reach the network (ProviderState.Network) can send content to the domains
 // that it allows, third parties that the request or the container names, so the request reads as
-// sending content where no fact holds, as a remote MCP tool does.
-func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTool, stores, network bool) DataHandling {
+// sending content where no fact holds, as a remote MCP tool does. So does a Claude web tool at a
+// version that this build does not know, which no offer describes. unknown says that the request
+// reaches such a network or version.
+func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTool, stores, unknown bool) DataHandling {
 	handling := d.DataHandling
 	var applied []AccountOption
 	for _, option := range d.AccountOptions {
@@ -136,7 +138,7 @@ func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTo
 			d.join(&handling, offer.DataHandling)
 		}
 	}
-	if network {
+	if unknown {
 		d.join(&handling, unknownDestination)
 	}
 	d.repair(&handling)
@@ -413,6 +415,19 @@ func (d Deployment) missingHostedTools(tools []HostedTool) []HostedTool {
 		}
 	}
 	return missing
+}
+
+// newVersionsRefusal is the error for a request that names a Claude web tool version which this
+// build does not know and that only Stogas's own credentials could serve. Stogas pays for their
+// calls, so they run only the versions that ClaudeWebToolVersions lists, whose prices and data
+// handling the catalog states.
+func newVersionsRefusal(versions []string) APIError {
+	known := slices.Concat(ClaudeWebToolVersions[HostedToolWebSearch], ClaudeWebToolVersions[HostedToolWebFetch])
+	return APIError{
+		Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools",
+		Message: strings.Join(versions, ", ") + " runs only with your own provider credential. Add one, or name web_search, web_fetch or one of " +
+			strings.Join(known, ", ") + ".",
+	}
 }
 
 // hostedToolsUnavailable is the error for a request whose hosted tools no candidate runs, or,

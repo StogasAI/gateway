@@ -629,3 +629,36 @@ func neverBetter(places *location.Places, worse, other DataHandling) bool {
 		guarantee(worse.TEE, other.TEE) && guarantee(worse.TEEVerified, other.TEEVerified) &&
 		allIn(other.SharedWith, worse.SharedWith) && allIn(worse.Certifications, other.Certifications)
 }
+
+// A Claude web tool version that this build does not know goes on with a customer's own
+// credential, whose provider decides, and its data handling reads as unknown. Stogas's own
+// credentials run only the versions that the build knows, since Stogas pays for their calls.
+func TestNewClaudeWebToolVersionsNeedTheCustomersCredential(t *testing.T) {
+	snap := loadTestCatalog(t)
+	anthropic := map[string][]int{"anthropic": {0}}
+	for path, body := range map[string]string{
+		"/v1/responses": `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`,
+		"/v1/messages": `{"model":"anthropic-claude-haiku-5-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
+			`"tools":[{"type":"web_search_20270101","name":"web_search"}]}`,
+	} {
+		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: path, AvailableCredentials: anthropic})
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if handling := resolved.EffectiveDataHandling(); handling.ProcessingLocation != "unknown" || handling.ZeroDataRetention {
+			t.Fatalf("%s: data handling %+v", path, handling)
+		}
+	}
+	snap.graph.Deployments["anthropic-claude-haiku-5-5"].StogasManaged = true
+	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
+	body := `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`
+	_, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses",
+		AvailableCredentials: anthropic, CredentialKind: managed})
+	if want := newVersionsRefusal([]string{"web_search_20270101"}); err == nil || PublicError(err).Message != want.Message {
+		t.Fatalf("Stogas's credentials ran a version that the build does not know: %v", err)
+	}
+	if _, err := ResolveRequest(RequestInput{Body: []byte(strings.Replace(body, "20270101", "20260209", 1)), Method: "POST",
+		Path: "/v1/responses", AvailableCredentials: anthropic, CredentialKind: managed}); err != nil {
+		t.Fatalf("Stogas's credentials refused a known version: %v", err)
+	}
+}

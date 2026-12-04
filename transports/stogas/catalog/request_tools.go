@@ -47,6 +47,10 @@ type hostedToolUse struct {
 	// network that the container allows, and filled whether a container tool puts files or skills
 	// in its container before any code runs.
 	codeRuns, filled bool
+	// newVersions lists the types of the Claude web tools that name a version which
+	// ClaudeWebToolVersions does not list, such as one that Anthropic released after this build.
+	// No offer describes what such a version does.
+	newVersions []string
 }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
@@ -114,6 +118,10 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				first := slices.Contains(callsFirst(), hosted)
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
+				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" &&
+					!slices.Contains(ClaudeWebToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
+					result.hosted.newVersions = append(result.hosted.newVersions, rawType)
+				}
 				if types[kind] || hosted == HostedToolMCP || container || first {
 					result.hosted.enabled = addHostedTool(result.hosted.enabled, hosted)
 				}

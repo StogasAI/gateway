@@ -155,7 +155,10 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		{name: "basic version with a code caller", deployment: "anthropic-claude-haiku-5-5",
 			fields:  `,"type":"web_fetch_20250910","allowed_callers":["code_execution_20260120"]`,
 			refusal: "web_fetch_20260209"},
-		{name: "unknown version", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`, refusal: "web_fetch_20270101"},
+		// A version newer than this build goes on with the customer's own credential, and like every
+		// version since February 2026 it lets code call the tool unless it says otherwise.
+		{name: "version that this build does not know", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
+			tools: []string{"code_interpreter", "web_fetch"}},
 		{name: "unknown caller", deployment: "anthropic-claude-haiku-5-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["code_execution_20250825"]`, refusal: "allowed_callers"},
 		{name: "cache setting before its version", deployment: "anthropic-claude-haiku-5-5",
@@ -209,7 +212,8 @@ func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
 	for tool, want := range map[string]string{
 		`{"type":"web_search_20260318","response_inclusion":"excluded","allowed_callers":["direct"]}`: `{"type":"web_search_20260318","name":"web_search","response_inclusion":"excluded","allowed_callers":["direct"]}`,
 		`{"type":"web_fetch_20260309","use_cache":false}`:                                             `{"type":"web_fetch_20260309","name":"web_fetch","use_cache":false}`,
-		`{"type":"web_search"}`: `{"type":"web_search_20250305","name":"web_search"}`,
+		`{"type":"web_search"}`:          `{"type":"web_search_20250305","name":"web_search"}`,
+		`{"type":"web_search_20270101"}`: `{"type":"web_search_20270101","name":"web_search"}`,
 	} {
 		body, _, _ := providerBody(t, "/v1/responses", request(tool, ""))
 		var sent, wanted any

@@ -49,6 +49,10 @@ type messagesUnion struct {
 	tag      string
 	shapes   map[string]messagesObject
 	untagged string
+	// dated gives the shape of a Claude web tool, whose tag names its version after a prefix such
+	// as web_search_. Every version takes one shape, and a version that this build does not know
+	// goes on with a customer's own credential (hostedToolUse.newVersions).
+	dated map[string]messagesObject
 }
 
 // messagesContent is a list of the union's objects, or a string where text allows one, or a single
@@ -165,7 +169,7 @@ var (
 		"allowed_domains": messagesStrings, "blocked_domains": messagesStrings, "max_content_tokens": messagesInteger,
 		"cache_control": messagesCacheControl, "allowed_callers": messagesStrings, "use_cache": messagesBool,
 		"response_inclusion": messagesString}
-	messagesTools = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: joinMessagesShapes(map[string]messagesObject{
+	messagesTools = messagesList{messagesUnion{tag: "type", untagged: "custom", shapes: map[string]messagesObject{
 		"custom": {"type": messagesString, "name": messagesString, "description": messagesString, "input_schema": messagesAny,
 			"cache_control": messagesCacheControl, "defer_loading": messagesBool, "strict": messagesBool,
 			"eager_input_streaming": messagesBool},
@@ -173,7 +177,7 @@ var (
 		AnthropicTextEditorToolType: {"type": messagesString, "name": messagesString, "max_characters": messagesInteger, "cache_control": messagesCacheControl},
 		"mcp_toolset": {"type": messagesString, "mcp_server_name": messagesString, "cache_control": messagesCacheControl,
 			"default_config": messagesMCPToolConfig, "configs": messagesMap{messagesMCPToolConfig}},
-	}, messagesVersions(HostedToolWebSearch, messagesWebSearchTool), messagesVersions(HostedToolWebFetch, messagesWebFetchTool))}}
+	}, dated: map[string]messagesObject{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries,
 	// those that the Responses checks refuse with their own message (container, fallbacks and
 	// inference_geo), and Stogas's own, which work as on the other routes.
@@ -215,15 +219,6 @@ var (
 		"session_id":      messagesAny,
 	}
 )
-
-// messagesVersions gives each version of a Claude web tool the tool's shape.
-func messagesVersions(tool HostedTool, shape messagesObject) map[string]messagesObject {
-	shapes := make(map[string]messagesObject, len(ClaudeWebToolVersions[tool]))
-	for _, version := range ClaudeWebToolVersions[tool] {
-		shapes[version] = shape
-	}
-	return shapes
-}
 
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
@@ -400,6 +395,9 @@ func (u messagesUnion) check(raw json.RawMessage, path string) error {
 		name = rawStringValue(tag)
 	}
 	shape, ok := u.shapes[name]
+	if date := ClaudeWebToolDate(name); !ok && date != "" {
+		shape, ok = u.dated[strings.TrimSuffix(name, date)]
+	}
 	if !ok {
 		if name == "" {
 			return messagesError(path, "Unable to extract tag using discriminator '"+u.tag+"'")

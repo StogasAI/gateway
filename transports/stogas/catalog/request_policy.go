@@ -140,7 +140,7 @@ func stopsPlan(err error) bool {
 
 // Routing examines metadata and complete candidate policies. No body transform,
 // token count, or credential decryption is part of catalog enumeration.
-func planRequest(input RequestInput, route Route, model string, preference ProviderRoutingPreference, variants *requestVariants) (*requestPlan, error) {
+func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	const maxPairs = 1 + policy.MaxFallbacks
 	trace := input.trace
 	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections}
@@ -172,6 +172,10 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	// Provider state lives in a customer's provider account, so Stogas's credentials leave a
 	// request that keeps or reads it, and stateManaged records that one did.
 	stateManaged := false
+	// Stogas pays for the calls of a hosted tool on its own credentials, so they run only the
+	// versions of Claude's web tools that this build knows. A customer's own credential sends a newer
+	// one and its provider decides. versionsManaged records that a pair left for one.
+	versionsManaged := false
 	// keep records why a pair left. A pair whose deployment cannot read an attachment counts as
 	// one that cannot read it, since waiting or another policy cannot change that. Otherwise the
 	// input's preference keeps one error, as in take.
@@ -300,6 +304,11 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 			}
 			if len(variants.providerState.on(selection.deployment).Fields) > 0 && !byok {
 				stateManaged = true
+				continue
+			}
+			if len(variants.tools.newVersions) > 0 && !byok {
+				versionsManaged = true
+				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedHostedTool, Tools: variants.tools.newVersions})
 				continue
 			}
 			value, err := variants.policyFor(selection.provider, index)
@@ -472,6 +481,9 @@ func planRequest(input RequestInput, route Route, model string, preference Provi
 	}
 	if len(candidates.filtered) == 0 && stateManaged {
 		return nil, variants.providerState.ManagedRefusal()
+	}
+	if len(candidates.filtered) == 0 && versionsManaged {
+		return nil, newVersionsRefusal(variants.tools.newVersions)
 	}
 	if fileID != nil {
 		if err := fileIDAccounts(*fileID, candidates.filtered, credentials); err != nil {

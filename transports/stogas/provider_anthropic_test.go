@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -135,17 +134,13 @@ func TestAnthropicResponsesToolAdmission(t *testing.T) {
 		`{"type":"web_fetch_20260209"}`,
 		`{"type":"web_fetch_20260309"}`,
 		`{"type":"web_fetch_20260318"}`,
+		// Planning sends a version that this build does not know only with a customer's own
+		// credential, and the provider decides.
+		`{"type":"web_search_20270101"}`,
+		`{"type":"web_fetch_20270101"}`,
 	} {
 		if err := adapter.ValidateRawResponsesToolType(state, mustObject(t, raw)); err != nil {
 			t.Fatalf("expected Anthropic tool %s to pass, got %v", raw, err)
-		}
-	}
-	// A request never runs another version than the one it names, so a version that the gateway
-	// does not know is refused with the ones it takes.
-	for _, raw := range []string{`{"type":"web_search_20270101"}`, `{"type":"web_fetch_20270101"}`} {
-		err := adapter.ValidateRawResponsesToolType(state, mustObject(t, raw))
-		if err == nil || !strings.Contains(err.Error(), "is not a version that Claude runs here") || !strings.Contains(err.Error(), "web_fetch_20260318") {
-			t.Fatalf("expected Anthropic tool %s to be refused with the versions Claude runs, got %v", raw, err)
 		}
 	}
 	for _, raw := range []string{
@@ -153,7 +148,6 @@ func TestAnthropicResponsesToolAdmission(t *testing.T) {
 		`{"type":"code_execution"}`,
 		`{"type":"custom","name":"freeform"}`,
 		`{"type":"web_search_latest"}`,
-		`{"type":"web_search_20270101"}`,
 		`{"type":"web_fetch_latest"}`,
 	} {
 		if err := adapter.ValidateRawResponsesToolType(state, mustObject(t, raw)); err == nil {

@@ -3,7 +3,6 @@ package stogas
 import (
 	"encoding/json"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -706,8 +705,8 @@ func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[stri
 		return nil
 	}
 	if strings.HasPrefix(rawType, "web_search_") || strings.HasPrefix(rawType, "web_fetch_") {
-		return invalidRequest(rawType + " is not a version that Claude runs here. Name web_search, web_fetch or one of " +
-			strings.Join(append(slices.Clone(catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch]), catalog.ClaudeWebToolVersions[catalog.HostedToolWebFetch]...), ", "))
+		return invalidRequest(rawType + " names no version. Name web_search, web_fetch or a dated version such as " +
+			catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch][0])
 	}
 	// Anthropic adds code execution by itself where a web tool lets code call it, and its own
 	// tool has container hours to bill, which no reply measures.
@@ -1092,16 +1091,17 @@ func anthropicResponsesToolTypeSupported(rawType string) bool {
 	}
 }
 
-// Claude runs web search and web fetch at the versions of catalog.ClaudeWebToolVersions, and the
-// unversioned names get the basic version.
+// Claude runs web search and web fetch at the version that the type names, and the unversioned
+// names get the basic version. Planning sends a version that catalog.ClaudeWebToolVersions does
+// not list only with a customer's own credential.
 func anthropicResponsesWebSearchToolType(rawType string) bool {
 	rawType = strings.TrimSpace(rawType)
-	return rawType == "web_search" || slices.Contains(catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch], rawType)
+	return rawType == "web_search" || strings.HasPrefix(rawType, "web_search_") && catalog.ClaudeWebToolDate(rawType) != ""
 }
 
 func anthropicResponsesWebFetchToolType(rawType string) bool {
 	rawType = strings.TrimSpace(rawType)
-	return rawType == "web_fetch" || slices.Contains(catalog.ClaudeWebToolVersions[catalog.HostedToolWebFetch], rawType)
+	return rawType == "web_fetch" || strings.HasPrefix(rawType, "web_fetch_") && catalog.ClaudeWebToolDate(rawType) != ""
 }
 
 func anthropicHostedToolHoldQuantity(req anthropicAdapterContext) int {

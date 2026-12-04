@@ -380,7 +380,8 @@ func (r *ResolvedRequest) AccountOptions() []HeldOption {
 // EffectiveDataHandling is the deployment's data handling with the facts that the credential's
 // account options set, joined with that of each hosted tool that the request's content can reach.
 func (r *ResolvedRequest) EffectiveDataHandling() DataHandling {
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.tools.reached, r.keeps(), r.providerState.Network != "" && r.tools.codeRuns)
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.tools.reached, r.keeps(),
+		r.providerState.Network != "" && r.tools.codeRuns || len(r.tools.newVersions) > 0)
 }
 
 // InferenceDataHandling is the data handling of the model call alone: the deployment's with the
@@ -412,7 +413,7 @@ func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataH
 		}
 	}
 	keeps := r.providerState.Keeps || r.providerState.Container != "" && (code || r.tools.filled)
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code)
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code || len(r.tools.newVersions) > 0)
 }
 
 // ProviderState is what the request keeps or reads in its provider account.
