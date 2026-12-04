@@ -103,30 +103,11 @@ func TestDenyListsRefuseByWhatTheGatewaysListsSay(t *testing.T) {
 		"hosting": {Client{Address: netip.MustParseAddr("203.0.113.5"), AS: 64497, Hosting: true}, RefusedHosting},
 		// A Tor exit in a denied AS is named as a Tor exit, the narrower fact.
 		"Tor in a denied AS": {Client{Address: netip.MustParseAddr("203.0.113.5"), AS: 64496, TorExit: true}, RefusedTorExit},
-		// Without the lists the gateway cannot tell, and the onion service needs none.
-		"missing": {Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: HostingList}, ListsMissing},
-		// A loaded list that refuses the client decides without the missing ones.
-		"Tor, AS lists missing": {Client{Address: netip.MustParseAddr("203.0.113.5"), TorExit: true, Missing: ASList | VPNList | HostingList}, RefusedTorExit},
-		"onion":                 {onionClient, Admitted},
-		"onion, missing":        {Client{Onion: true, Missing: TorExitList | ASList}, Admitted},
-		"no list missing":       {Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: CountryList}, Admitted},
+		"onion":              {onionClient, Admitted},
 	} {
 		if got := config.ClientRefusal(test.client); got != test.want {
 			t.Errorf("%s: %v, want %v", name, got, test.want)
 		}
-	}
-	// A list reads only what its entries need.
-	torOnly := ruleSource(t, `{"access":{"networks":{"deny":["tor"]}}}`).Config
-	if got := torOnly.ClientRefusal(Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: ASList | VPNList | HostingList}); got != Admitted {
-		t.Fatalf("a Tor list read the AS lists: %v", got)
-	}
-	if got := torOnly.ClientRefusal(Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: TorExitList}); got != ListsMissing {
-		t.Fatalf("a Tor list passed without its list: %v", got)
-	}
-	// An address that a range refuses needs no list.
-	ranges := ruleSource(t, `{"access":{"networks":{"allow":["10.0.0.0/8"],"deny":["tor"]}}}`).Config
-	if got := ranges.ClientRefusal(Client{Address: netip.MustParseAddr("192.0.2.1"), Missing: TorExitList}); got != RefusedAddress {
-		t.Fatalf("an address outside the allow list waited for a list: %v", got)
 	}
 }
 
@@ -166,7 +147,6 @@ func TestCountriesAdmitTheirCountries(t *testing.T) {
 		"denied":      {in("DE"), RefusedCountry},
 		// An address in no known country is outside every allow list.
 		"no country": {in(""), RefusedCountry},
-		"missing":    {Client{Address: netip.MustParseAddr("203.0.113.5"), Missing: CountryList}, ListsMissing},
 	} {
 		if got := config.ClientRefusal(test.client); got != test.want {
 			t.Errorf("%s: %v, want %v", name, got, test.want)
@@ -175,14 +155,6 @@ func TestCountriesAdmitTheirCountries(t *testing.T) {
 	deny := ruleSource(t, `{"access":{"countries":{"deny":["RU"]}}}`).Config
 	if got := deny.ClientRefusal(in("")); got != Admitted {
 		t.Fatalf("a deny list refused an address in no country: %v", got)
-	}
-	// A refusal that the loaded lists prove comes before a list that is missing.
-	both := ruleSource(t, `{"access":{"networks":{"deny":["tor"]},"countries":{"allow":["US"]}}}`).Config
-	if got := both.ClientRefusal(Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "RU", Missing: TorExitList}); got != RefusedCountry {
-		t.Fatalf("a missing list hid a country refusal: %v", got)
-	}
-	if got := both.ClientRefusal(Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "US", Missing: TorExitList}); got != ListsMissing {
-		t.Fatalf("a missing list admitted a client: %v", got)
 	}
 }
 
@@ -318,11 +290,6 @@ func TestAllowListsTakeEveryKindOfNetwork(t *testing.T) {
 		"hosting": {Client{Address: address, AS: 64497, Hosting: true}, Admitted},
 		"other":   {Client{Address: address, AS: 64497}, RefusedAddress},
 		"onion":   {onionClient, RefusedOnion},
-		// A range needs no list, and a loaded list that admits the client
-		// decides without the missing one.
-		"range, lists missing":        {Client{Address: netip.MustParseAddr("10.1.2.3"), Missing: ASList | HostingList}, Admitted},
-		"AS, hosting list missing":    {Client{Address: address, AS: 64496, Missing: HostingList}, Admitted},
-		"other, hosting list missing": {Client{Address: address, AS: 64497, Missing: HostingList}, ListsMissing},
 	} {
 		if got := config.ClientRefusal(test.client); got != test.want {
 			t.Errorf("%s: %v, want %v", name, got, test.want)
@@ -356,12 +323,10 @@ func TestAllowListsTakeEveryKindOfNetwork(t *testing.T) {
 		client Client
 		want   Refusal
 	}{
-		"both":              {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64496, Hosting: true}, Admitted},
-		"range only":        {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64496}, RefusedAddress},
-		"hosting only":      {Client{Address: address, AS: 64496, Hosting: true}, RefusedAddress},
-		"denied AS":         {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64497, Hosting: true}, RefusedAS},
-		"hosting unknown":   {Client{Address: netip.MustParseAddr("10.0.0.1"), Missing: HostingList}, ListsMissing},
-		"outside the range": {Client{Address: address, Missing: HostingList}, RefusedAddress},
+		"both":         {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64496, Hosting: true}, Admitted},
+		"range only":   {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64496}, RefusedAddress},
+		"hosting only": {Client{Address: address, AS: 64496, Hosting: true}, RefusedAddress},
+		"denied AS":    {Client{Address: netip.MustParseAddr("10.0.0.1"), AS: 64497, Hosting: true}, RefusedAS},
 	} {
 		if got := composed.ClientRefusal(test.client); got != test.want {
 			t.Errorf("%s: %v, want %v", name, got, test.want)

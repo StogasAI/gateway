@@ -142,10 +142,8 @@ func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
 	if len(status.Sources) != 6 || status.CheckedAt.IsZero() {
 		t.Fatalf("status %+v", status)
 	}
-	// Without its lists the gateway knows nothing about an address.
-	var none *networkLists
-	if got := none.client(netip.MustParseAddr("198.51.100.7")); got.Missing != policy.CountryList|policy.ASList|policy.TorExitList|policy.VPNList|policy.HostingList {
-		t.Fatalf("no lists: %+v", got)
+	if !n.ready() {
+		t.Fatal("the loaded lists are not ready")
 	}
 }
 
@@ -180,7 +178,7 @@ func TestNetworkListsRefuseMalformedLists(t *testing.T) {
 }
 
 // A list that fails to load keeps its last version, and a list that never
-// loaded stays missing, while the other lists load.
+// loaded keeps the gateway from taking requests, while the other lists load.
 func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// Two hours hold at least one check at any point of the schedule.
@@ -193,7 +191,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		n := startNetworkLists(t.Context(), lists, nil)
 		defer n.close()
 		address := netip.MustParseAddr("198.51.100.7")
-		if got := n.client(address); got.Missing != policy.TorExitList || got.Country != "US" {
+		if got := n.client(address); n.ready() || got.TorExit || got.Country != "US" {
 			t.Fatalf("a malformed list loaded: %+v", got)
 		}
 		if !n.diagnostics().CheckedAt.IsZero() {
@@ -203,14 +201,14 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		// downloaded again.
 		downloads := lists.downloads
 		checkAgain()
-		if lists.downloads != downloads || n.client(address).Missing != policy.TorExitList {
+		if lists.downloads != downloads || n.ready() {
 			t.Fatalf("downloads %d after %d", lists.downloads, downloads)
 		}
 
 		lists.store("tor", "sha256-2", gzipLines(t, "198.51.100.7"))
 		lists.store("countries", "dbip-country-lite-2026-12", gzipLines(t, "198.51.100.0,198.51.100.255,CA"))
 		checkAgain()
-		if got := n.client(address); got.Missing != 0 || !got.TorExit || got.Country != "CA" {
+		if got := n.client(address); !n.ready() || !got.TorExit || got.Country != "CA" {
 			t.Fatalf("changed lists did not load: %+v", got)
 		}
 		// Only the changed lists were downloaded again.
@@ -279,7 +277,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		}
 		started := startNetworkLists(t.Context(), lists, nil)
 		defer started.close()
-		if _, loaded := started.sanctioned(address); loaded {
+		if started.ready() {
 			t.Fatal("lists loaded without an index")
 		}
 		lists.mu.Lock()
@@ -287,7 +285,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		lists.mu.Unlock()
 		time.Sleep(2 * networkListsLoadInterval)
 		synctest.Wait()
-		if got := started.client(address); got.Missing != 0 || got.Country != "BR" {
+		if got := started.client(address); !started.ready() || got.Country != "BR" {
 			t.Fatalf("the lists did not load once an origin delivered the index: %+v", got)
 		}
 	})

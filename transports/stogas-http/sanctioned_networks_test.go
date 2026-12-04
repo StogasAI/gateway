@@ -80,6 +80,13 @@ func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 	if !s.admissionReady() {
 		t.Fatal("a gateway with the list is not ready")
 	}
+	// Access policies read the other lists, so each one must load too.
+	withoutTor := *n.tables.Load()
+	withoutTor.torExits = nil
+	n.tables.Store(&withoutTor)
+	if s.admissionReady() {
+		t.Fatal("a gateway without the Tor exit list is ready")
+	}
 
 	// Without the list the gateway cannot tell, so the client's SDK tries
 	// another gateway, and the load balancer sends it no connection.

@@ -92,12 +92,8 @@ func (e APIError) Error() string {
 // ClientDenied refuses a client that the access lists of a policy do not
 // admit. The message names what the gateway saw: the address, which is the one
 // to allow or to take off a deny list, and the fact about it that a list
-// refused. A list that is not loaded leaves the gateway unable to tell, so the
-// client retries later.
+// refused.
 func ClientDenied(client policy.Client, refusal policy.Refusal) APIError {
-	if refusal == policy.ListsMissing {
-		return APIError{Code: "gateway_unavailable", StatusCode: http.StatusServiceUnavailable, Type: ErrorTypeInternal, Message: "The gateway is temporarily unavailable. Retry the request later."}
-	}
 	from := "from this network"
 	if client.Onion {
 		from = "through the onion service"

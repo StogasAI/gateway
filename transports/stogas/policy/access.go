@@ -99,22 +99,10 @@ type Client struct {
 	AS uint32
 	// TorExit is an address of a Tor exit relay. VPN and Hosting are
 	// addresses of the networks of VPN providers and of hosting providers.
+	// The gateway takes requests only once every list has loaded, so each fact
+	// is known.
 	TorExit, VPN, Hosting bool
-	// Missing holds the lists that the gateway has not loaded, which leave
-	// their facts unknown.
-	Missing NetworkLists
 }
-
-// NetworkLists is a set of the gateway's lists of facts about addresses.
-type NetworkLists uint8
-
-const (
-	CountryList NetworkLists = 1 << iota
-	ASList
-	TorExitList
-	VPNList
-	HostingList
-)
 
 // Refusal says why the access lists of a policy refuse a client.
 type Refusal uint8
@@ -131,9 +119,6 @@ const (
 	RefusedVPN
 	RefusedHosting
 	RefusedCountry
-	// ListsMissing means that a list the policy reads is not loaded, so the
-	// gateway cannot tell whether the policy admits the client.
-	ListsMissing
 )
 
 // The names that network lists take besides addresses, ranges and AS
@@ -162,8 +147,7 @@ type networkSet struct {
 }
 
 // ClientRefusal returns why the access lists of the policies refuse the
-// client, or Admitted. A refusal that the loaded lists prove comes before
-// ListsMissing, so a client learns of a refusal that waiting would not lift.
+// client, or Admitted.
 func (c *Config) ClientRefusal(client Client) Refusal {
 	if c == nil || c.Access == nil {
 		return Admitted
@@ -172,18 +156,13 @@ func (c *Config) ClientRefusal(client Client) Refusal {
 	if c.Access.Networks != nil {
 		refusal = c.Access.Networks.refusal(client)
 	}
-	if refusal != Admitted && refusal != ListsMissing {
+	if refusal != Admitted {
 		return refusal
 	}
-	if countries := c.Access.Countries; countries != nil {
-		if client.Address.IsValid() && client.Missing&CountryList != 0 {
-			return ListsMissing
-		}
-		if !countries.admits(client.Country) {
-			return RefusedCountry
-		}
+	if countries := c.Access.Countries; countries != nil && !countries.admits(client.Country) {
+		return RefusedCountry
 	}
-	return refusal
+	return Admitted
 }
 
 // TransportDenied reports whether the policies refuse requests over the
@@ -228,8 +207,7 @@ func (n *Networks) validate() error {
 }
 
 // refusal returns why the lists refuse the client, or Admitted. Address
-// ranges decide first, because they need no list of the gateway's, and a
-// refusal that the loaded lists prove comes before ListsMissing.
+// ranges decide first, because they need no list of the gateway's.
 func (n *Networks) refusal(client Client) Refusal {
 	if client.Onion {
 		if n.deny.kinds&kindOnion != 0 {
@@ -252,55 +230,33 @@ func (n *Networks) refusal(client Client) Refusal {
 	if _, denied := networkHolding(n.deny.ranges, address); denied {
 		return RefusedAddress
 	}
-	missing := false
 	for _, allow := range n.allows {
-		if _, in := networkHolding(allow.ranges, address); in {
-			continue
-		}
-		switch named, unknown := allow.named(client); {
-		case named != Admitted:
-		case unknown:
-			missing = true
-		default:
+		if _, in := networkHolding(allow.ranges, address); !in && allow.named(client) == Admitted {
 			return RefusedAddress
 		}
 	}
-	named, unknown := n.deny.named(client)
-	switch {
-	case named != Admitted:
-		return named
-	case unknown || missing:
-		return ListsMissing
-	}
-	return Admitted
+	return n.deny.named(client)
 }
 
 // named returns the refusal for the first named network of the set that
 // holds the client: Tor, then the AS, then vpn and hosting, so that a
-// refusal names the narrowest fact. unknown reports that no loaded list
-// matched and a list that the set reads is not loaded.
-func (s networkSet) named(client Client) (refusal Refusal, unknown bool) {
+// refusal names the narrowest fact.
+func (s networkSet) named(client Client) Refusal {
 	_, inAS := slices.BinarySearch(s.ases, client.AS)
 	for _, fact := range [...]struct {
-		listed  bool
-		lists   NetworkLists
-		holds   bool
-		refusal Refusal
+		listed, holds bool
+		refusal       Refusal
 	}{
-		{s.kinds&kindTor != 0, TorExitList, client.TorExit, RefusedTorExit},
-		{len(s.ases) > 0, ASList, inAS, RefusedAS},
-		{s.kinds&kindVPN != 0, ASList | VPNList, client.VPN, RefusedVPN},
-		{s.kinds&kindHosting != 0, ASList | HostingList, client.Hosting, RefusedHosting},
+		{s.kinds&kindTor != 0, client.TorExit, RefusedTorExit},
+		{len(s.ases) > 0, inAS, RefusedAS},
+		{s.kinds&kindVPN != 0, client.VPN, RefusedVPN},
+		{s.kinds&kindHosting != 0, client.Hosting, RefusedHosting},
 	} {
-		switch {
-		case !fact.listed:
-		case client.Missing&fact.lists != 0:
-			unknown = true
-		case fact.holds:
-			return fact.refusal, false
+		if fact.listed && fact.holds {
+			return fact.refusal
 		}
 	}
-	return Admitted, unknown
+	return Admitted
 }
 
 // holdsAll reports whether the set lists every network of other.

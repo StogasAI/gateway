@@ -36,9 +36,9 @@ const networkListsCheckInterval = time.Hour
 
 // While a list has never loaded, as after a start that no origin answered or
 // in an environment whose lists Control has not stored yet, the gateway
-// checks every minute, because requests fail until the list loads. A check
-// that fails while every list is loaded waits for the next hour: the loaded
-// lists keep serving, and the monitor reports checks that stay behind.
+// checks every minute, because it takes no requests until every list loads. A
+// check that fails while every list is loaded waits for the next hour: the
+// loaded lists keep serving, and the monitor reports checks that stay behind.
 const networkListsLoadInterval = time.Minute
 
 // The largest list, DB-IP's AS numbers, is about 30 MiB of text. A list four
@@ -49,19 +49,15 @@ const maxNetworkListBytes = 128 << 20
 const maxNetworkListIndexBytes = 16 << 10
 
 // networkListKinds are the lists that access policies read, by the kind that
-// Control stores each one as.
-var networkListKinds = map[string]policy.NetworkLists{
-	"countries": policy.CountryList, "asns": policy.ASList, "tor": policy.TorExitList,
-	"vpn": policy.VPNList, "hosting": policy.HostingList,
-}
+// Control stores each one as, in order.
+var networkListKinds = []string{"asns", "countries", "hosting", "tor", "vpn"}
 
 // sanctionedListKind is the list of networks in sanctioned places, which the
 // gateway refuses before it reads a request.
 const sanctionedListKind = "sanctioned"
 
 func knownNetworkList(kind string) bool {
-	_, known := networkListKinds[kind]
-	return known || kind == sanctionedListKind
+	return kind == sanctionedListKind || slices.Contains(networkListKinds, kind)
 }
 
 // networkListIndex names the current version of each list. Control adds one
@@ -93,8 +89,8 @@ type networkListFiles interface {
 }
 
 // networkLists holds the lists that admission and access policies read. A
-// failed reload keeps the previous version of a list, and a list that never
-// loaded fails the requests that need it until it does.
+// failed reload keeps the previous version of a list, so a list never unloads,
+// and the gateway takes no requests until every list has loaded.
 type networkLists struct {
 	tables atomic.Pointer[networkTables]
 	status atomic.Pointer[networkListsStatus]
@@ -134,9 +130,7 @@ type networkListsStatus struct {
 	CheckedAt time.Time         `json:"checkedAt,omitzero"`
 }
 
-// startNetworkLists loads the lists before the gateway accepts requests. A
-// list that Control has not stored, that no origin delivers or that does not
-// parse fails only the requests that need it.
+// startNetworkLists loads the lists before the gateway accepts requests.
 func startNetworkLists(ctx context.Context, files networkListFiles, logger schemas.Logger) *networkLists {
 	n := &networkLists{refused: map[string]string{}, done: make(chan struct{})}
 	n.tables.Store(&networkTables{digests: map[string]string{}, sources: map[string]string{}})
@@ -206,7 +200,7 @@ func (n *networkLists) install(ctx context.Context, files networkListFiles, vers
 	next := *current
 	next.digests, next.sources = maps.Clone(current.digests), maps.Clone(current.sources)
 	var failures []error
-	for _, kind := range slices.Sorted(maps.Keys(networkListKinds)) {
+	for _, kind := range networkListKinds {
 		if _, stored := versions[kind]; !stored && !next.loaded(kind) {
 			failures = append(failures, fmt.Errorf("%s: Control has not stored the list", kind))
 		}
@@ -244,9 +238,15 @@ func (n *networkLists) install(ctx context.Context, files networkListFiles, vers
 	return errors.Join(failures...)
 }
 
+// ready says whether every list has loaded, which the gateway needs before it
+// takes requests. Only servers that tests build have no lists.
+func (n *networkLists) ready() bool {
+	return n == nil || n.tables.Load().complete()
+}
+
 // complete says whether every list has loaded.
 func (t *networkTables) complete() bool {
-	for kind := range networkListKinds {
+	for _, kind := range networkListKinds {
 		if !t.loaded(kind) {
 			return false
 		}
@@ -370,37 +370,23 @@ func parseASN(value string) (uint32, error) {
 	return uint32(number), err
 }
 
-// client returns what the lists say about an address.
+// client returns what the lists say about an address. Requests reach it only
+// once every list has loaded (ready).
 func (n *networkLists) client(address netip.Addr) policy.Client {
 	client := policy.Client{Address: address}
 	if n == nil {
-		client.Missing = policy.CountryList | policy.ASList | policy.TorExitList | policy.VPNList | policy.HostingList
 		return client
 	}
 	t := n.tables.Load()
-	if t.countries == nil {
-		client.Missing |= policy.CountryList
-	} else {
+	if t.countries != nil {
 		client.Country = t.countryCodes[t.countries.lookup(address)]
 	}
-	if t.asns == nil {
-		client.Missing |= policy.ASList
-	} else {
+	if t.asns != nil {
 		client.AS = t.asns.lookup(address)
 	}
-	if t.torExits == nil {
-		client.Missing |= policy.TorExitList
-	} else {
-		_, client.TorExit = t.torExits[address]
-	}
-	if t.vpn == nil {
-		client.Missing |= policy.VPNList
-	} else if client.AS != 0 {
+	_, client.TorExit = t.torExits[address]
+	if client.AS != 0 {
 		_, client.VPN = t.vpn[client.AS]
-	}
-	if t.hosting == nil {
-		client.Missing |= policy.HostingList
-	} else if client.AS != 0 {
 		_, client.Hosting = t.hosting[client.AS]
 	}
 	return client
