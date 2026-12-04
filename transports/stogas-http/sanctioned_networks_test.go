@@ -77,13 +77,19 @@ func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 	if refusal("198.51.100.16:9000"); !called {
 		t.Fatal("client outside the list was refused")
 	}
+	if !s.admissionReady() {
+		t.Fatal("a gateway with the list is not ready")
+	}
 
 	// Without the list the gateway cannot tell, so the client's SDK tries
-	// another gateway.
+	// another gateway, and the load balancer sends it no connection.
 	n.tables.Store(&networkTables{sources: map[string]string{}})
 	called = false
 	if response, code := refusal("198.51.100.16:9000"); called || response.Code != http.StatusServiceUnavailable ||
 		code != "gateway_unavailable" || response.Header().Get("Stogas-Refused") != "?1" {
 		t.Fatalf("client admitted without the list: %d %s", response.Code, response.Body)
+	}
+	if s.admissionReady() {
+		t.Fatal("a gateway without the list is ready")
 	}
 }

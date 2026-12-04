@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +31,10 @@ func (s *Server) admissionReady() bool {
 	if s.secure != nil && !s.secure.Readiness().Ready {
 		return false
 	}
-	return true
+	// A gateway without the sanctions list refuses every client (admitLocation), so the load
+	// balancer sends it none until the list has loaded.
+	_, loaded := s.networkLists.sanctioned(netip.Addr{})
+	return loaded
 }
 
 // finalizationReady reports whether settlement takes new requests and whether
