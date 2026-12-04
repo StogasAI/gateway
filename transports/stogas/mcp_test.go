@@ -674,20 +674,22 @@ func claudeMCPReply(t *testing.T, ctx *schemas.BifrostContext, state *State, rec
 
 // Claude's recorded replies pass the gateway's checks, whole and streamed, and each MCP call that
 // Claude made counts once as a hosted call: a deferred call in the reply that made it, and not
-// again where its result opens the next reply.
+// again where its result opens the next reply. The request log names the tool of each call, and
+// none for a deferred call's result, which names no tool.
 func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 	capture := providerCapture(t, "anthropic/mcp-connector")
 	for _, item := range []struct {
 		name                     string
 		hostedCalls, clientCalls int
+		logged                   []string
 	}{
-		{"call", 1, 0},
-		{"call streamed", 1, 0},
-		{"reply sent back", 0, 0},
-		{"call beside a client tool", 1, 1},
-		{"deferred call run", 0, 0},
-		{"deferred result sent back", 0, 0},
-		{"server refuses the credential", 2, 0},
+		{"call", 1, 0, []string{"mcp_call read_wiki_structure"}},
+		{"call streamed", 1, 0, []string{"mcp_call read_wiki_structure"}},
+		{"reply sent back", 0, 0, nil},
+		{"call beside a client tool", 1, 1, []string{"function_call get_weather", "mcp_call read_wiki_structure"}},
+		{"deferred call run", 0, 0, []string{"mcp_call "}},
+		{"deferred result sent back", 0, 0, nil},
+		{"server refuses the credential", 2, 0, []string{"mcp_call read_wiki_structure", "mcp_call read_wiki_structure"}},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			recorded := exchange(t, capture, item.name)
@@ -697,6 +699,13 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 			}
 			if state.responsesHostedCalls != item.hostedCalls || state.responsesClientCalls != item.clientCalls {
 				t.Fatalf("hosted calls %d, client calls %d, want %d and %d", state.responsesHostedCalls, state.responsesClientCalls, item.hostedCalls, item.clientCalls)
+			}
+			var logged []string
+			for _, call := range state.loggedToolCalls() {
+				logged = append(logged, call.Type+" "+call.Name)
+			}
+			if !slices.Equal(logged, item.logged) {
+				t.Fatalf("logged calls %q, want %q", logged, item.logged)
 			}
 		})
 	}

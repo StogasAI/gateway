@@ -346,7 +346,7 @@ func TestTraceExportTimesEachStreamedToolCall(t *testing.T) {
 	event := traceEvent()
 	event.Performance.ToolCalls = []billing.ToolCall{
 		{Type: "web_search_call", StartMS: pointer(uint32(300)), LatencyMS: pointer(uint32(450))},
-		{Type: "function_call", StartMS: pointer(uint32(800)), CallIDHash: "0123456789abcdef"},
+		{Type: "function_call", Name: "lookup", StartMS: pointer(uint32(800)), CallIDHash: "0123456789abcdef"},
 		// A whole response times no call.
 		{Type: "function_call", CallIDHash: "fedcba9876543210"},
 	}
@@ -364,7 +364,7 @@ func TestTraceExportTimesEachStreamedToolCall(t *testing.T) {
 	// A call that the response ended before runs to the end of the request.
 	if unfinished.parentID != root.spanID || unfinished.name != "tool_call function_call" || unfinished.spanID == search.spanID ||
 		!unfinished.start.Equal(start.Add(800*time.Millisecond)) || !unfinished.end.Equal(root.end) ||
-		unfinished.attributes["stogas.tool_call.call_id_hash"] != "0123456789abcdef" {
+		unfinished.attributes["stogas.tool_call.call_id_hash"] != "0123456789abcdef" || unfinished.attributes["gen_ai.tool.name"] != "lookup" {
 		t.Fatalf("unexpected unfinished call: %+v", unfinished)
 	}
 	// The request span still lists every call, timed or not.

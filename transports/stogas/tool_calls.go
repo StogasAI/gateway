@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -12,10 +13,12 @@ import (
 // ID, so the time between them is the client's. Calls run by the provider take the time between
 // their stream events. A response that arrives whole has no times.
 
-// observedToolCall is a tool call of the response. callID is the ID that the client's result
-// names, which is empty for a call that the provider runs.
+// observedToolCall is a tool call of the response. name is the tool that a function, custom tool
+// or MCP call names. callID is the ID that the client's result names, which is empty for a call
+// that the provider runs.
 type observedToolCall struct {
 	itemType  string
+	name      string
 	callID    string
 	startedAt time.Time
 	doneAt    time.Time
@@ -67,7 +70,7 @@ func (s *State) observeResponsesToolCall(item providerResponsesItem, at time.Tim
 		s.toolCallPositions = make(map[string]int)
 	}
 	s.toolCallPositions[item.id] = len(s.toolCalls)
-	s.toolCalls = append(s.toolCalls, observedToolCall{itemType: string(item.itemType), callID: callID, startedAt: at})
+	s.toolCalls = append(s.toolCalls, observedToolCall{itemType: string(item.itemType), name: cmp.Or(item.name, item.mcpTool), callID: callID, startedAt: at})
 }
 
 // finishResponsesToolCall ends a streamed call when the stream marks its item done.
@@ -92,11 +95,11 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 			break
 		}
 		calls = append(calls, billing.ToolCallInput{
-			Type: string(schemas.ResponsesMessageTypeFunctionCall), CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
+			Type: string(schemas.ResponsesMessageTypeFunctionCall), Name: call.name, CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}
 	for _, call := range s.toolCalls {
-		calls = append(calls, billing.ToolCallInput{Type: call.itemType, CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt})
+		calls = append(calls, billing.ToolCallInput{Type: call.itemType, Name: call.name, CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt})
 	}
 	return calls
 }

@@ -164,8 +164,9 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 	}
 	// A stream times its tool calls: each runs from when the stream added the
 	// call until it marked the call done, or until the response ended first.
-	// The span holds no GenAI attribute, because the conventions' tool span
-	// requires the tool's name, which no record keeps.
+	// A call that names a tool carries the name as the conventions' attribute.
+	// The span is no execute_tool span of theirs, because the gateway runs no
+	// tool.
 	calls, _ := performance["tool_calls"].([]any)
 	for i, value := range calls {
 		call, _ := value.(map[string]any)
@@ -186,6 +187,9 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 		p.varint(6, spanKindInternal)
 		p.fixed64(7, uint64(began.UnixNano()))
 		p.fixed64(8, uint64(max(done.UnixNano(), began.UnixNano())))
+		if name := text(call["name"]); name != "" {
+			p.attribute(9, "gen_ai.tool.name", name)
+		}
 		p.flatten(9, "stogas.tool_call", call)
 		p.close(span)
 	}
