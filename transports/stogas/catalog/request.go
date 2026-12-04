@@ -308,6 +308,10 @@ type ResolvedRequest struct {
 	credentialKind string
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
+	// requestedTier is the tier that the request's service_tier names, or empty when the request
+	// leaves the tier to the model. Fast and Ultrafast run lower where a route lacks them
+	// (servingTiers), so the deployment can name another tier.
+	requestedTier string
 
 	chat               *openaiprovider.OpenAIChatRequest
 	inputTokenLimit    int
@@ -418,6 +422,15 @@ func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataH
 }
 
 // ProviderState is what the request keeps or reads in its provider account.
+// RequestedTier is the tier that the request's service_tier names, or "" when the request leaves
+// the tier to the model.
+func (r *ResolvedRequest) RequestedTier() string {
+	if r == nil {
+		return ""
+	}
+	return r.requestedTier
+}
+
 func (r *ResolvedRequest) ProviderState() ProviderState {
 	if r == nil {
 		return ProviderState{}
@@ -1392,7 +1405,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body),
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
-		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut),
+		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
 }
@@ -1441,6 +1454,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.chat = &request
 		resolution.tools = variants.tools
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
+		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
@@ -1535,6 +1549,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.keepClaudeWebToolVersions()
 		resolution.tools = variants.tools
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
+		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}

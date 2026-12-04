@@ -186,8 +186,8 @@ type ReceiptCommitments struct {
 // RequestSettings records the settings that control what the model generates,
 // as the gateway prepared them for the provider. It never holds content, tool
 // definitions, identifiers or metadata. The request type records streaming, the
-// deployment chain records service tier, speed, region and reasoning mode, and
-// usage records caching. Clients choose these values, so the log leaves out a
+// deployment chain records the service tier that ran, speed, region and reasoning
+// mode, and usage records caching. Clients choose these values, so the log leaves out a
 // value that is long, not printable ASCII, or an integer JavaScript would round.
 type RequestSettings struct {
 	MaxOutputTokens    *int     `json:"max_output_tokens,omitempty"`
@@ -213,6 +213,9 @@ type RequestSettings struct {
 	ParallelToolCalls  *bool    `json:"parallel_tool_calls,omitempty"`
 	MaxToolCalls       *int     `json:"max_tool_calls,omitempty"`
 	Truncation         string   `json:"truncation,omitempty"`
+	// ServiceTier is the tier that the request asked for, which can differ from the tier of the
+	// deployment that ran, because Fast and Ultrafast run lower where a route lacks them.
+	ServiceTier string `json:"service_tier,omitempty"`
 	// The OpenAI cyber access program that the gateway sent.
 	CyberAccessProgram string `json:"cyber_access_program,omitempty"`
 	// HostedTools are the hosted tools that the request let the model call, whose data

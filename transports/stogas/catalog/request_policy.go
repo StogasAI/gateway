@@ -71,6 +71,8 @@ type requestVariants struct {
 	tools hostedToolUse
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
+	// tier is the tier that the request's service_tier names (ResolvedRequest.RequestedTier).
+	tier string
 	// facts are what policies read about the request's tools and messages.
 	facts *requestFacts
 	// ruledOut are the deployments that the request's parameters or hosted tools ruled out.

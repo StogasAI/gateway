@@ -780,25 +780,27 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		fields     string
 		deployment string
 		wire       schemas.BifrostServiceTier
-		err        error
+		// requested is the tier that the record keeps as asked for.
+		requested string
+		err       error
 	}{
 		{fields: `"model":"provider:openai gpt-5.5"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default"},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"auto"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default"},
-		{fields: `"model":"provider:openai gpt-5.5","service_tier":"standard"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default"},
-		{fields: `"model":"provider:openai gpt-5.5","service_tier":"priority"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast"},
-		{fields: `"model":"provider:openai gpt-5.5","service_tier":"flex"`, deployment: "openai-gpt-5.5-2026-04-23-flex", wire: "flex"},
-		{fields: `"model":"provider:azure gpt-5.6-sol","service_tier":"fast"`, deployment: "azure-gpt-5.6-sol-fast", wire: "priority"},
-		{fields: `"model":"provider:azure gpt-6-astra","service_tier":"flex"`, deployment: "azure-gpt-6-astra-flex", wire: "flex"},
-		{fields: `"model":"provider:openai gpt-6-astra","service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-ultrafast", wire: "ultrafast"},
-		{fields: `"model":"provider:anthropic claude-opus-5","service_tier":"fast",` + multiRegion, deployment: "anthropic-claude-opus-5-fast", wire: "default"},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"standard"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "standard"},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"priority"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast", requested: "fast"},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"flex"`, deployment: "openai-gpt-5.5-2026-04-23-flex", wire: "flex", requested: "flex"},
+		{fields: `"model":"provider:azure gpt-5.6-sol","service_tier":"fast"`, deployment: "azure-gpt-5.6-sol-fast", wire: "priority", requested: "fast"},
+		{fields: `"model":"provider:azure gpt-6-astra","service_tier":"flex"`, deployment: "azure-gpt-6-astra-flex", wire: "flex", requested: "flex"},
+		{fields: `"model":"provider:openai gpt-6-astra","service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-ultrafast", wire: "ultrafast", requested: "ultrafast"},
+		{fields: `"model":"provider:anthropic claude-opus-5","service_tier":"fast",` + multiRegion, deployment: "anthropic-claude-opus-5-fast", wire: "default", requested: "fast"},
 		{fields: `"model":"provider:anthropic claude-opus-5","service_tier":"auto",` + multiRegion, deployment: "anthropic-claude-opus-5", wire: "auto"},
-		{fields: `"model":"provider:azure claude-fable-5-1","service_tier":"default"`, deployment: "azure-claude-fable-5-1-anthropic-hosted"},
+		{fields: `"model":"provider:azure claude-fable-5-1","service_tier":"default"`, deployment: "azure-claude-fable-5-1-anthropic-hosted", requested: "standard"},
 		// Azure sells Claude Fast as its own model, so the request names no tier.
-		{fields: `"model":"provider:azure claude-opus-5-5","service_tier":"fast"`, deployment: "azure-claude-opus-5-5-fast"},
+		{fields: `"model":"provider:azure claude-opus-5-5","service_tier":"fast"`, deployment: "azure-claude-opus-5-5-fast", requested: "fast"},
 		// A route without the requested Fast or Ultrafast runs the model at the next tier down.
-		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast"},
-		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast"},
-		{fields: `"model":"openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default"},
+		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast", requested: "ultrafast"},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast", requested: "ultrafast"},
+		{fields: `"model":"openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "fast"},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: ErrServiceTierUnavailable},
 		{fields: `"model":"openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: ErrServiceTierUnavailable},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: ErrUnsupportedServiceTier},
@@ -817,6 +819,9 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		wire := resolution.responses.ResponsesParameters.ServiceTier
 		if resolution.Deployment.ID != test.deployment || (wire == nil) != (test.wire == "") || wire != nil && *wire != test.wire {
 			t.Fatalf("%s selected %s with service_tier %v, want %s with %q", test.fields, resolution.Deployment.ID, wire, test.deployment, test.wire)
+		}
+		if requested := resolution.RequestedTier(); requested != test.requested {
+			t.Fatalf("%s records %q as asked for, want %q", test.fields, requested, test.requested)
 		}
 	}
 }
