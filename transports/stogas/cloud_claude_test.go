@@ -958,11 +958,12 @@ func TestClaudeFieldsReachEveryHosting(t *testing.T) {
 					t.Errorf("%s %s: %s %s, want %s: %s", path, deployment, field, sent, value, wire)
 				}
 			}
-			// Google takes betas in the body, the other hostings in a header.
+			// Every hosting takes betas in the anthropic-beta header. Agent Platform ignores a body
+			// field, which only Bedrock's legacy InvokeModel API reads.
 			headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-			betas := append(headers["anthropic-beta"], providerutils.GetJSONField(wire, "anthropic_beta").String())
-			if budget && !strings.Contains(strings.Join(betas, ","), "task-budgets-2026-03-13") {
-				t.Errorf("%s %s: no task budget beta in %v", path, deployment, betas)
+			betas := strings.Join(headers["anthropic-beta"], ",")
+			if providerutils.JSONFieldExists(wire, "anthropic_beta") || budget && !strings.Contains(betas, "task-budgets-2026-03-13") {
+				t.Errorf("%s %s: betas %q, body %s", path, deployment, betas, wire)
 			}
 		}
 	}
