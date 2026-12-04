@@ -19,31 +19,43 @@ var claudeCodeExecutionDeployments = []string{
 	"azure-claude-haiku-5-5-anthropic-hosted",
 }
 
-// Each request of capture anthropic/web-dynamic-filtering that the gateway takes reaches every
-// hosting that runs code execution with its tools and messages as the client sent them: the tool
-// version that the client named, who may call the tool, and each block of an earlier reply. Claude
-// binds the thinking of a reply to the request's tools and earlier messages, so a change to either
-// can fail the next request.
+// Each request of captures anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering
+// that the gateway takes reaches every hosting that runs code execution with its tools and messages
+// as the client sent them: the tool version that the client named, who may call the tool, and each
+// block of an earlier reply. Claude binds the thinking of a reply to the request's tools and earlier
+// messages, so a change to either can fail the next request.
 func TestClaudeWebToolVersionsReachTheHostingAsSent(t *testing.T) {
-	capture := providerCapture(t, "anthropic/web-dynamic-filtering")
-	for _, name := range []string{
-		"filtered", "filtered streamed", "filtered sent back", "filtered sent back to a direct tool",
-		"filtered sent back to the basic version", "direct", "direct without the cache", "results left out",
+	for _, item := range []struct {
+		capture string
+		names   []string
+	}{
+		{"anthropic/web-dynamic-filtering", []string{
+			"filtered", "filtered streamed", "filtered sent back", "filtered sent back to a direct tool",
+			"filtered sent back to the basic version", "direct", "direct without the cache", "results left out",
+		}},
+		{"anthropic/web-search-dynamic-filtering", []string{"filtered", "filtered streamed", "direct"}},
 	} {
-		recorded := exchange(t, capture, name)
-		sent := withoutNulls(claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)).(map[string]any)
-		for _, deploymentID := range claudeCodeExecutionDeployments {
-			hosting, _, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, deploymentID)
-			var differences []string
-			for _, field := range []string{"tools", "messages"} {
-				jsonDifferences(field, sent[field], hosting[field], &differences)
-			}
-			if _, named := hosting["container"]; named {
-				differences = append(differences, "the request names a container")
-			}
-			if len(differences) > 0 {
-				t.Errorf("%s on %s:\n%s", name, deploymentID, strings.Join(differences, "\n"))
-			}
+		capture := providerCapture(t, item.capture)
+		for _, name := range item.names {
+			claudeWebToolRequestReachesTheHostingsAsSent(t, exchange(t, capture, name), name)
+		}
+	}
+}
+
+func claudeWebToolRequestReachesTheHostingsAsSent(t *testing.T, recorded providerExchange, name string) {
+	t.Helper()
+	sent := withoutNulls(claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)).(map[string]any)
+	for _, deploymentID := range claudeCodeExecutionDeployments {
+		hosting, _, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, deploymentID)
+		var differences []string
+		for _, field := range []string{"tools", "messages"} {
+			jsonDifferences(field, sent[field], hosting[field], &differences)
+		}
+		if _, named := hosting["container"]; named {
+			differences = append(differences, "the request names a container")
+		}
+		if len(differences) > 0 {
+			t.Errorf("%s on %s:\n%s", name, deploymentID, strings.Join(differences, "\n"))
 		}
 	}
 }
@@ -72,24 +84,29 @@ func withoutNulls(value any) any {
 // called the tool counts the code execution and the fetch as hosted calls, and lists code
 // execution among the tools that ran, so the request's data handling includes its container.
 func TestRecordedClaudeWebToolVersionRepliesPass(t *testing.T) {
-	capture := providerCapture(t, "anthropic/web-dynamic-filtering")
+	const fetches, searches = "anthropic/web-dynamic-filtering", "anthropic/web-search-dynamic-filtering"
+	fetch, search, code := catalog.HostedToolWebFetch, catalog.HostedToolWebSearch, catalog.HostedToolCodeInterpreter
 	for _, item := range []struct {
-		name        string
-		hostedCalls int
-		ran         []catalog.HostedTool
+		capture, name string
+		hostedCalls   int
+		ran           []catalog.HostedTool
 	}{
-		{"filtered", 2, []catalog.HostedTool{catalog.HostedToolWebFetch, catalog.HostedToolCodeInterpreter}},
-		{"filtered streamed", 2, []catalog.HostedTool{catalog.HostedToolWebFetch, catalog.HostedToolCodeInterpreter}},
-		{"filtered sent back", 0, nil},
-		{"filtered sent back to a direct tool", 0, nil},
-		{"filtered sent back to the basic version", 0, nil},
-		{"direct", 1, []catalog.HostedTool{catalog.HostedToolWebFetch}},
-		{"direct without the cache", 1, []catalog.HostedTool{catalog.HostedToolWebFetch}},
+		{fetches, "filtered", 2, []catalog.HostedTool{fetch, code}},
+		{fetches, "filtered streamed", 2, []catalog.HostedTool{fetch, code}},
+		{fetches, "filtered sent back", 0, nil},
+		{fetches, "filtered sent back to a direct tool", 0, nil},
+		{fetches, "filtered sent back to the basic version", 0, nil},
+		{fetches, "direct", 1, []catalog.HostedTool{fetch}},
+		{fetches, "direct without the cache", 1, []catalog.HostedTool{fetch}},
 		// The reply leaves out the fetch that the code ran, which still counts as run.
-		{"results left out", 1, []catalog.HostedTool{catalog.HostedToolWebFetch, catalog.HostedToolCodeInterpreter}},
+		{fetches, "results left out", 1, []catalog.HostedTool{fetch, code}},
+		{searches, "filtered", 2, []catalog.HostedTool{search, code}},
+		// The model ran code a second time after the search, without searching again.
+		{searches, "filtered streamed", 3, []catalog.HostedTool{search, code}},
+		{searches, "direct", 1, []catalog.HostedTool{search}},
 	} {
-		t.Run(item.name, func(t *testing.T) {
-			recorded := exchange(t, capture, item.name)
+		t.Run(item.capture+" "+item.name, func(t *testing.T) {
+			recorded := exchange(t, providerCapture(t, item.capture), item.name)
 			_, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: item.name, Body: recorded.Request.Body}, "anthropic-claude-haiku-5-5")
 			if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
