@@ -360,7 +360,7 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 	})
 	// Ergo always reasons and takes no control, so none reaches it.
 	for _, field := range []string{`"reasoning":{"effort":"none"}`, `"reasoning":{"effort":"high"}`, `"reasoning":{"enabled":false}`} {
-		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("ergo", field))
+		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("deployment:chutes-ergo", field))
 		if encoded, _ := json.Marshal(body); strings.Contains(string(encoded), "reasoning") || strings.Contains(string(encoded), "chat_template_kwargs") {
 			t.Errorf("ergo with %s: a reasoning control reached Chutes: %s", field, encoded)
 		}
