@@ -1034,7 +1034,7 @@ func TestClaudeMCPHoldsEveryPassAndEachRead(t *testing.T) {
 			if got := anthropicSamplingIterationLimit(req); got != item.passes {
 				t.Fatalf("sampling passes = %d, want %d", got, item.passes)
 			}
-			first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes) + item.reads*hostedCallContentTokens
+			first := req.InputTokenLimit + item.reads*hostedCallContentTokens
 			input := 0
 			for calls := range item.passes {
 				input += first + calls*hostedCallContentTokens

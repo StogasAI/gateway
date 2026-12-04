@@ -358,10 +358,8 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 	if cacheWrite == nil {
 		t.Fatalf("Azure Claude hold omitted the one-hour cache-write rate: %#v", state.Hold.Meters)
 	}
-	toolOverhead := anthropicToolSystemPromptHoldTokens(state.Resolution.Deployment.Upstream.Model, state.Resolution.ToolTypes())
-	wantQuantity := state.Resolution.InputTokenLimit() + toolOverhead
-	if cacheWrite.Quantity != strconv.Itoa(wantQuantity) {
-		t.Fatalf("Azure Claude hold omitted tool-system overhead: got %s want %d", cacheWrite.Quantity, wantQuantity)
+	if wantQuantity := state.Resolution.InputTokenLimit(); cacheWrite.Quantity != strconv.Itoa(wantQuantity) {
+		t.Fatalf("Azure Claude hold took %s tokens at the cache write rate, want %d", cacheWrite.Quantity, wantQuantity)
 	}
 
 	state.Signals = &StandardSignals{

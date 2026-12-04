@@ -4020,7 +4020,7 @@ func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	}
 	// The tenth pass reads the input and nine fetches, which the cache writes once. The nine
 	// passes before it read their own input from the cache: nine inputs and 36 fetches.
-	first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes)
+	first := req.InputTokenLimit
 	cacheWriteMeter := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite1hInputTokens)
 	if cacheWriteMeter == nil || cacheWriteMeter.Quantity != strconv.Itoa(first+9*1000) {
 		t.Fatalf("expected distinct web_fetch material once at the write rate, got %#v", state.Hold.Meters)
@@ -4735,7 +4735,7 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 	// Three searches add three passes. The last reads the input and three searches' content,
 	// which the cache writes once, and the three passes before it read their own input from
 	// the cache: three inputs and three searches' content.
-	first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes)
+	first := req.InputTokenLimit
 	if iterations := anthropicSamplingIterationLimit(req); iterations != 4 {
 		t.Fatalf("sampling passes = %d, want 4", iterations)
 	}
@@ -4906,7 +4906,7 @@ func TestAnthropicCompactionHoldOnlyWhenTheTriggerIsReachable(t *testing.T) {
 				t.Fatalf("sampling iteration limit = %d, want %d", got, tc.wantIterations)
 			}
 			// Each pass reads the input and the content of every search before it.
-			first := req.InputTokenLimit + anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes)
+			first := req.InputTokenLimit
 			content := 0
 			if tc.wantHostedCalls != "" {
 				content = hostedCallContentTokens

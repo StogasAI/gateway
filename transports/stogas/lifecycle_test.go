@@ -4249,21 +4249,21 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
-	expectedInput := big.NewInt(int64(resolution.InputTokenLimit() + anthropicToolSystemPromptHoldTokens(resolution.Deployment.Upstream.Model, resolution.ToolTypes()))).String()
+	expectedInput := big.NewInt(int64(resolution.InputTokenLimit())).String()
 	inputMeter := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens)
 	if inputMeter == nil || inputMeter.Quantity != expectedInput {
 		t.Fatalf("expected one compacted Anthropic input hold of %s, got %#v", expectedInput, state.Hold.Meters)
 	}
 	inputCount, _ := strconv.ParseInt(expectedInput, 10, 64)
 	if want := (HeldTokens{Input: inputCount, Output: int64(resolution.OutputTokenLimit())}); state.Hold.ReservedTokens != want {
-		t.Fatalf("token hold omitted tool overhead: got %+v, want %+v", state.Hold.ReservedTokens, want)
+		t.Fatalf("token hold %+v, want %+v", state.Hold.ReservedTokens, want)
 	}
 	if findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite1hInputTokens) != nil || findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite5mInputTokens) != nil {
 		t.Fatalf("did not expect cache write hold meter without cache_control, got %#v", state.Hold.Meters)
 	}
 
 	state.Signals = &StandardSignals{
-		Prompt:     resolution.InputTokenLimit() + anthropicToolSystemPromptHoldTokens(resolution.Deployment.Upstream.Model, resolution.ToolTypes()),
+		Prompt:     resolution.InputTokenLimit(),
 		Completion: resolution.OutputTokenLimit(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {

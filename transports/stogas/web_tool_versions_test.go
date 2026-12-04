@@ -261,7 +261,7 @@ func TestClaudeCodeExecutionHoldCoversItsToolTokens(t *testing.T) {
 	}
 	direct := hold(`,"type":"web_fetch_20260318","allowed_callers":["direct"]`)
 	filtered := hold(`,"type":"web_fetch_20260318"`)
-	if filtered-direct < anthropicCodeExecutionHoldTokens {
-		t.Fatalf("hold with code execution %d, without %d: want at least %d more", filtered, direct, anthropicCodeExecutionHoldTokens)
+	if filtered-direct < hostedCallContentTokens {
+		t.Fatalf("hold with code execution %d, without %d: want at least %d more", filtered, direct, hostedCallContentTokens)
 	}
 }

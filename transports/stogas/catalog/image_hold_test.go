@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// An image holds what imageHoldTokens gives its model, and the whole input limit beside a file,
-// which the gateway cannot count.
+// An image holds the standard figure, OpenAI's the figure that OpenAI's documented counts need, and
+// the whole input limit beside a file, which the gateway cannot count.
 func TestImagesHoldTheirModelsBound(t *testing.T) {
 	image := `{"type":"image_url","image_url":{"url":"https://example.invalid/image.png"}}`
 	// A megabyte of image bytes costs what any other image does.
@@ -33,11 +33,11 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 		model    string
 		perImage int
 	}{
-		{"provider:anthropic anthropic-claude-sonnet-5-5", 4784},
-		{"provider:azure azure-claude-sonnet-5-5", 4784},
-		{"provider:google-cloud google-cloud-gemini-3.5-flash", 1120},
-		{"provider:openai gpt-5.5", 24085},
-		{"provider:azure azure-gpt-5.6-sol", 24085},
+		{"provider:anthropic anthropic-claude-sonnet-5-5", ImageHoldTokens},
+		{"provider:azure azure-claude-sonnet-5-5", ImageHoldTokens},
+		{"provider:google-cloud google-cloud-gemini-3.5-flash", ImageHoldTokens},
+		{"provider:openai gpt-5.5", openAIImageHoldTokens},
+		{"provider:azure azure-gpt-5.6-sol", openAIImageHoldTokens},
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			// A content block's framing is the same for an image as for text.

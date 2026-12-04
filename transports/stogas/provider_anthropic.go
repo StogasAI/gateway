@@ -18,11 +18,6 @@ const (
 	anthropicAdapterRouteResponses anthropicAdapterRoute = "responses"
 
 	meterAnthropicWebSearchCalls = "anthropic_web_search_calls"
-
-	// Anthropic does not publish tool-system prompt counts for Fable or Mythos.
-	// Use the largest published current-model count for those families and for
-	// runtime catalog drift; the catalog-wide test still requires an explicit row.
-	maxAnthropicToolSystemPromptTokens = 804
 )
 
 type anthropicAdapterRoute string
@@ -832,13 +827,16 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // again. Text that the model writes between calls is short and settles. Every pass
 // also reads the tool list of each remote MCP server that the request declares, and
 // the first pass the result of each MCP call that Claude deferred from the previous
-// reply. Neither has a known size, so each takes what a hosted call typically reads.
+// reply. A web tool that lets code call it makes Anthropic add its code execution
+// tool to every pass: Claude Haiku 5.5 read 3,792 more tokens for a fetch and 5,186
+// more for a search than with the tool called directly (captures
+// anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering). None
+// of these has a known size, so each takes what a hosted call typically reads.
 func anthropicPassInputs(req anthropicAdapterContext) []int {
 	limit := req.Deployment.MaxInputTokens
 	first := min(limit, req.InputTokenLimit)
-	first += min(limit-first, anthropicToolSystemPromptHoldTokens(req.Deployment.Model, req.ToolTypes))
 	if anthropicCodeExecutionRuns(req) {
-		first += min(limit-first, anthropicCodeExecutionHoldTokens)
+		first += min(limit-first, hostedCallContentTokens)
 	}
 	if req.Route == anthropicAdapterRouteResponses {
 		reads := req.MCPDeferredCalls
@@ -918,13 +916,6 @@ func anthropicCompactionTrigger(raw json.RawMessage) (int, bool) {
 	}
 	return 0, false
 }
-
-// anthropicCodeExecutionHoldTokens is the input that the code execution tool adds to each
-// sampling pass of a request whose web tool lets code call it. Anthropic adds the tool by itself
-// and publishes no count: Claude Haiku 5.5 read 5,401 input tokens with it and 1,609 with the same
-// tool called directly (capture anthropic/web-dynamic-filtering). A model that reads more settles
-// above the hold.
-const anthropicCodeExecutionHoldTokens = 3792
 
 // anthropicCodeExecutionRuns reports whether the model may call a web tool that lets code call it.
 func anthropicCodeExecutionRuns(req anthropicAdapterContext) bool {
@@ -1140,61 +1131,6 @@ func anthropicHostedCallsHeld(req anthropicAdapterContext, hosted func(rawType s
 
 func anthropicResponsesHostedToolType(rawType string) bool {
 	return strings.HasPrefix(rawType, "web_search") || anthropicResponsesWebFetchToolType(rawType)
-}
-
-func anthropicToolSystemPromptHoldTokens(model string, toolTypes []string) int {
-	if len(toolTypes) == 0 {
-		return 0
-	}
-	if tokens, known := anthropicToolSystemPromptTokensForModel(model); known {
-		return tokens
-	}
-	return maxAnthropicToolSystemPromptTokens
-}
-
-func anthropicToolSystemPromptTokensForModel(model string) (int, bool) {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	// Bedrock names Claude as an inference profile, such as global.anthropic.claude-fable-5-1.
-	if _, name, profile := strings.Cut(normalized, "anthropic."); profile {
-		normalized = name
-	}
-	normalized = strings.ReplaceAll(normalized, ".", "-")
-	switch {
-	case strings.HasPrefix(normalized, "claude-opus-5-5"):
-		return 286, true
-	case strings.HasPrefix(normalized, "claude-opus-5"):
-		return 406, true
-	case strings.HasPrefix(normalized, "claude-opus-4-8"):
-		return 410, true
-	case strings.HasPrefix(normalized, "claude-opus-4-7"):
-		return 804, true
-	case strings.HasPrefix(normalized, "claude-opus-4-6"):
-		return 589, true
-	case strings.HasPrefix(normalized, "claude-opus-4-5"):
-		return 588, true
-	case strings.HasPrefix(normalized, "claude-opus-4-1"):
-		return 315, true
-	case strings.HasPrefix(normalized, "claude-sonnet-5-5"):
-		return 286, true
-	case strings.HasPrefix(normalized, "claude-sonnet-5"):
-		return 474, true
-	case strings.HasPrefix(normalized, "claude-sonnet-4-6"):
-		return 589, true
-	case strings.HasPrefix(normalized, "claude-sonnet-4-5"):
-		return 588, true
-	case strings.HasPrefix(normalized, "claude-haiku-5-5"):
-		return 406, true
-	case strings.HasPrefix(normalized, "claude-haiku-4-5"):
-		return 588, true
-	case strings.HasPrefix(normalized, "claude-haiku-3-5"):
-		return 355, true
-	case strings.HasPrefix(normalized, "claude-fable-5"),
-		strings.HasPrefix(normalized, "claude-mythos-5"),
-		strings.HasPrefix(normalized, "claude-mythos-preview"):
-		return maxAnthropicToolSystemPromptTokens, true
-	default:
-		return 0, false
-	}
 }
 
 func anthropicResponsesTopLevelMaxToolCallsOrDefaultRaw(raw map[string]json.RawMessage) int {

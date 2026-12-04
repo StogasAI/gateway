@@ -355,15 +355,9 @@ func TestWebSearchPricingRules(t *testing.T) {
 		},
 		ToolTypes: []string{"web_search_preview"},
 	}
-	if !webSearchContentTokensBilledAtModelRatesForKind(reasoningPreview, "web_search_preview") {
-		t.Fatalf("reasoning-model web_search_preview content tokens should be billed at model rates")
-	}
 	nonReasoningPreview := reasoningPreview
 	nonReasoningPreview.Deployment.Model = "gpt-4o-mini"
 	nonReasoningPreview.Deployment.ReasoningSupported = false
-	if webSearchContentTokensBilledAtModelRatesForKind(nonReasoningPreview, "web_search_preview") {
-		t.Fatalf("non-reasoning web_search_preview content tokens should be free")
-	}
 	if got := responsesSearchMeter(reasoningPreview); got != MeterOpenAIResponsesWebSearchPreviewCalls {
 		t.Fatalf("reasoning preview search should use reasoning preview meter, got %q", got)
 	}
@@ -450,7 +444,7 @@ func TestResponsesPreviewSearchHoldReservesContentPerCall(t *testing.T) {
 	}
 }
 
-func TestResponsesPreviewSearchNonReasoningUses25DollarMeterWithoutContentTokens(t *testing.T) {
+func TestResponsesPreviewSearchNonReasoningUses25DollarMeter(t *testing.T) {
 	req := openAIAdapterContext{
 		Route: openAIAdapterRouteResponses,
 		Deployment: openAIAdapterDeployment{
@@ -467,12 +461,13 @@ func TestResponsesPreviewSearchNonReasoningUses25DollarMeterWithoutContentTokens
 		ActualWebSearchCalls: 1,
 	}
 
+	// Each search holds a hosted call's typical content too, which OpenAI reads free here.
 	holdMeters := openAIResponsesHostedToolHoldMeters(req)
-	if len(holdMeters) != 1 {
-		t.Fatalf("expected only non-reasoning preview call hold meter, got %#v", holdMeters)
+	if len(holdMeters) != 2 || holdMeters[0].MeterKey != billing.MeterInputTokens || holdMeters[0].Quantity != "16000" {
+		t.Fatalf("expected two calls' content and the non-reasoning preview call hold meter, got %#v", holdMeters)
 	}
-	if holdMeters[0].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || holdMeters[0].Quantity != "2" || holdMeters[0].RateKey != billing.RatePerThousandCalls {
-		t.Fatalf("expected non-reasoning preview hold meter at per-call rate, got %#v", holdMeters[0])
+	if holdMeters[1].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || holdMeters[1].Quantity != "2" || holdMeters[1].RateKey != billing.RatePerThousandCalls {
+		t.Fatalf("expected non-reasoning preview hold meter at per-call rate, got %#v", holdMeters[1])
 	}
 
 	finalMeters := openAIResponsesHostedToolFinalMeters(req)
@@ -541,7 +536,7 @@ func TestResponsesHoldCoversWhatLaterPassesReadAgain(t *testing.T) {
 	}
 }
 
-func TestResponsesSearchHoldIncludesVariableContentWhenChoosingTool(t *testing.T) {
+func TestResponsesSearchHoldTakesTheCostlierCalls(t *testing.T) {
 	req := openAIAdapterContext{
 		Route: openAIAdapterRouteResponses,
 		Deployment: openAIAdapterDeployment{
@@ -554,7 +549,8 @@ func TestResponsesSearchHoldIncludesVariableContentWhenChoosingTool(t *testing.T
 		},
 		ToolTypes: []string{"web_search", "web_search_preview"},
 	}
-	// Ten searches cost $0.10 and $0.16 of content, above ten preview searches' $0.25.
+	// Every search holds the same content, so the hold takes the tool with the costlier calls: ten
+	// preview searches cost $0.25 and ten searches $0.10.
 	for _, test := range []struct {
 		name, body, tokens, calls string
 	}{
@@ -565,7 +561,7 @@ func TestResponsesSearchHoldIncludesVariableContentWhenChoosingTool(t *testing.T
 			req.RawBody = rawJSON(t, test.body)
 			meters := openAIResponsesHostedToolHoldMeters(req)
 			if len(meters) != 2 || meters[0].MeterKey != billing.MeterInputTokens || meters[0].Quantity != test.tokens ||
-				meters[1].MeterKey != MeterOpenAIResponsesWebSearchCalls || meters[1].Quantity != test.calls {
+				meters[1].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || meters[1].Quantity != test.calls {
 				t.Fatalf("expected the costlier tool's calls with their content, got %#v", meters)
 			}
 			// A reservation estimate must not change the existing ambiguous-call
@@ -577,9 +573,9 @@ func TestResponsesSearchHoldIncludesVariableContentWhenChoosingTool(t *testing.T
 			}
 		})
 	}
-	req.RawBody = rawJSON(t, `{"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_preview"}]}}`)
-	if meters := openAIResponsesHostedToolHoldMeters(req); len(meters) != 1 || meters[0].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls {
-		t.Fatalf("allowed_tools must exclude unselected content charges: %#v", meters)
+	req.RawBody = rawJSON(t, `{"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`)
+	if meters := openAIResponsesHostedToolHoldMeters(req); len(meters) != 2 || meters[1].MeterKey != MeterOpenAIResponsesWebSearchCalls {
+		t.Fatalf("allowed_tools must hold only the selected tool's calls: %#v", meters)
 	}
 	req.RawBody = rawJSON(t, `{"tool_choice":"none"}`)
 	if meters := openAIResponsesHostedToolHoldMeters(req); len(meters) != 0 {
@@ -665,11 +661,11 @@ func TestResponsesAmbiguousWebSearchUsesOneCostlierTool(t *testing.T) {
 		t.Fatalf("expected ambiguous tools to choose preview call meter, got %q", got)
 	}
 	holdMeters := openAIResponsesHostedToolHoldMeters(req)
-	if len(holdMeters) != 1 {
-		t.Fatalf("expected exactly one hold meter for costlier ambiguous tool, got %#v", holdMeters)
+	if len(holdMeters) != 2 || holdMeters[0].MeterKey != billing.MeterInputTokens || holdMeters[0].Quantity != "16000" {
+		t.Fatalf("expected two calls' content and one call meter for the costlier ambiguous tool, got %#v", holdMeters)
 	}
-	if holdMeters[0].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || holdMeters[0].Quantity != "2" {
-		t.Fatalf("expected preview hold meter quantity 2, got %#v", holdMeters[0])
+	if holdMeters[1].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || holdMeters[1].Quantity != "2" {
+		t.Fatalf("expected preview hold meter quantity 2, got %#v", holdMeters[1])
 	}
 
 	req.ActualWebSearchCalls = 1

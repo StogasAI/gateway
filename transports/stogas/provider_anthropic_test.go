@@ -33,19 +33,19 @@ func TestAnthropicCumulativeInputAndRequestWideOutput(t *testing.T) {
 		change        func(*anthropicAdapterContext)
 		input, output int
 	}{
-		// 1,489 + 2,189 + 2,889: each pass reads the input and every fetch before it.
-		{"each pass reads the fetches before it", func(*anthropicAdapterContext) {}, 6567, 100},
-		// 1,489 + 5,000 + 5,000: one search's typical content fills the input limit.
-		{"search content stays within the input limit", func(r *anthropicAdapterContext) { r.ToolTypes = []string{"web_search"} }, 11489, 100},
-		{"disabled tools have no repeated input", func(r *anthropicAdapterContext) { r.ToolChoiceAllowsCalls = false }, 1489, 100},
-		{"input overhead stays within the input ceiling", func(r *anthropicAdapterContext) { r.InputTokenLimit = 4999 }, 15000, 100},
-		// Ten passes without a cap: six grow by 700 from 1,489 and four read the limit.
+		// 900 + 1,600 + 2,300: each pass reads the input and every fetch before it.
+		{"each pass reads the fetches before it", func(*anthropicAdapterContext) {}, 4800, 100},
+		// 900 + 5,000 + 5,000: one search's typical content fills the input limit.
+		{"search content stays within the input limit", func(r *anthropicAdapterContext) { r.ToolTypes = []string{"web_search"} }, 10900, 100},
+		{"disabled tools have no repeated input", func(r *anthropicAdapterContext) { r.ToolChoiceAllowsCalls = false }, 900, 100},
+		{"later passes stay within the input ceiling", func(r *anthropicAdapterContext) { r.InputTokenLimit = 4999 }, 14999, 100},
+		// Ten passes without a cap: six grow by 700 from 900 and four read the limit.
 		{"compaction out of the trigger's reach adds nothing", func(r *anthropicAdapterContext) {
 			r.RawBody = mustObject(t, `{"context_management":{"edits":[{"type":"compact_20260112"}]}}`)
-		}, 39434, 100},
+		}, 35900, 100},
 		{"compaction reads the last pass again and writes a summary", func(r *anthropicAdapterContext) {
 			r.RawBody = mustObject(t, `{"context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":1000}}]}}`)
-		}, 44434, 2100},
+		}, 40900, 2100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := base
@@ -266,10 +266,10 @@ func TestAnthropicHostedContentHoldMetersIncludeCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Passes of 1,489, 2,189 and 2,889 tokens: the last is written once and the rest is read.
+	// Passes of 900, 1,600 and 2,300 tokens: the last is written once and the rest is read.
 	meters := anthropicHoldMeters(req, input)
-	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "2889") == nil ||
-		findMeter(meters, billing.MeterCachedInputTokens, "3678") == nil {
+	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "2300") == nil ||
+		findMeter(meters, billing.MeterCachedInputTokens, "2500") == nil {
 		t.Fatalf("expected distinct fetched material once and repeated material at the cache-read rate, got %#v", meters)
 	}
 	if findMeterEstimate(meters, billing.MeterInputTokens) != nil {
@@ -282,10 +282,10 @@ func TestAnthropicHostedContentHoldMetersIncludeCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Passes of 1,489, 5,000 and 5,000 tokens.
+	// Passes of 900, 5,000 and 5,000 tokens.
 	meters = anthropicHoldMeters(req, input)
 	if findMeter(meters, billing.MeterCacheWrite1hInputTokens, "5000") == nil ||
-		findMeter(meters, billing.MeterCachedInputTokens, "6489") == nil {
+		findMeter(meters, billing.MeterCachedInputTokens, "5900") == nil {
 		t.Fatalf("expected one full write allowance and repeated cached search context, got %#v", meters)
 	}
 	if findMeterEstimate(meters, billing.MeterInputTokens) != nil {
@@ -507,79 +507,6 @@ func TestResponsesHostedToolChoiceAllowsCallsCanonicalizesVersionedTypes(t *test
 				t.Fatalf("responsesHostedToolChoiceAllowsCalls() = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestAnthropicToolSystemPromptTokenTable(t *testing.T) {
-	for model, want := range map[string]int{
-		"claude-fable-5":             804,
-		"claude-haiku-4-5-20251001":  588,
-		"claude-haiku-5-5":           406,
-		"claude-mythos-5":            804,
-		"claude-mythos-preview":      804,
-		"claude-opus-4-1-20250805":   315,
-		"claude-opus-4-5-20251101":   588,
-		"claude-opus-4-6":            589,
-		"claude-opus-4-7":            804,
-		"claude-opus-4.8":            410,
-		"claude-opus-5":              406,
-		"claude-opus-5-5":            286,
-		"claude-sonnet-4-5-20250929": 588,
-		"claude-sonnet-4-6":          589,
-		"claude-sonnet-5":            474,
-		"claude-sonnet-5-5":          286,
-	} {
-		t.Run(model, func(t *testing.T) {
-			got, known := anthropicToolSystemPromptTokensForModel(model)
-			if !known || got != want {
-				t.Fatalf("tool-system prompt tokens = %d, %v; want %d, true", got, known, want)
-			}
-		})
-	}
-	if got, known := anthropicToolSystemPromptTokensForModel("claude-future-99"); known || got != 0 {
-		t.Fatalf("unknown model must remain visible to catalog drift tests: %d, %v", got, known)
-	}
-	if got := anthropicToolSystemPromptHoldTokens("claude-future-99", []string{"function"}); got != maxAnthropicToolSystemPromptTokens {
-		t.Fatalf("runtime fallback must use the largest conservative tool overhead, got %d", got)
-	}
-}
-
-func TestEveryAnthropicWireDeploymentHasToolSystemPromptTokenRow(t *testing.T) {
-	catalogtest.UseFallback(t)
-	type matrixDeployment struct {
-		ModelID  string                     `json:"modelId"`
-		Routes   map[string]json.RawMessage `json:"routes"`
-		Upstream struct {
-			Model string `json:"model"`
-		} `json:"upstream"`
-	}
-	type matrixRoute struct {
-		ProviderID string `json:"providerId"`
-	}
-	deployments := map[string]matrixDeployment{}
-	routes := map[string]matrixRoute{}
-	if err := json.Unmarshal(activeCatalogRecords(t, "deployments"), &deployments); err != nil {
-		t.Fatalf("decode catalog deployments: %v", err)
-	}
-	if err := json.Unmarshal(activeCatalogRecords(t, "routes"), &routes); err != nil {
-		t.Fatalf("decode catalog routes: %v", err)
-	}
-	checked := 0
-	for deploymentID, deployment := range deployments {
-		anthropicWire := schemas.IsAnthropicModel(deployment.ModelID)
-		for routeID := range deployment.Routes {
-			anthropicWire = anthropicWire || routes[routeID].ProviderID == "anthropic"
-		}
-		if !anthropicWire {
-			continue
-		}
-		checked++
-		if tokens, known := anthropicToolSystemPromptTokensForModel(deployment.Upstream.Model); !known || tokens <= 0 {
-			t.Fatalf("%s has no reviewed Anthropic tool-system prompt token row for %q", deploymentID, deployment.Upstream.Model)
-		}
-	}
-	if checked == 0 {
-		t.Fatal("catalog contains no Anthropic-wire deployments")
 	}
 }
 

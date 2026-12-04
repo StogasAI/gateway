@@ -105,8 +105,8 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 			var tools json.RawMessage
 			if shape == "messages" {
 				// "a" has an eight-token estimate, plus message/block framing.
-				const perMessageTokens = 8 + openAIInputHoldMessageTokens + openAIInputHoldBlockTokens
-				count := (contextTokens - openAIInputHoldBaseTokens - 100) / perMessageTokens
+				const perMessageTokens = 8 + inputHoldMessageTokens + inputHoldBlockTokens
+				count := (contextTokens - inputHoldBaseTokens - 100) / perMessageTokens
 				messages = json.RawMessage(`[` + strings.Repeat(`{"role":"user","content":"a"},`, int(count)-1) + `{"role":"user","content":"a"}]`)
 			} else if shape == "tool_schema" {
 				messages = []map[string]string{{"role": "user", "content": "Select one allowed value."}}
@@ -134,7 +134,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				count := (contextTokens - openAIInputHoldBaseTokens - 100) / seedTokens
+				count := (contextTokens - inputHoldBaseTokens - 100) / seedTokens
 				if shape == "whitespace_max" {
 					// Leave room for the small JSON wrapper, checked below.
 					count = ((128 << 20) - 1024) / len(seed)

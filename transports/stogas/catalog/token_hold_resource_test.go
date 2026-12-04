@@ -33,20 +33,18 @@ func TestEveryRuntimeDeploymentHasUniversalInputEstimate(t *testing.T) {
 	}
 }
 
-func TestUniversalContentKeepsCandidateFramingSeparate(t *testing.T) {
+func TestCandidatesShareTheContentEstimate(t *testing.T) {
 	snap := loadTestCatalog(t)
-	// The independent decimal text estimate is 34. All candidates share that
-	// content estimate, while retaining their existing template allowances.
+	// The independent decimal text estimate is 34, which every candidate shares in either order
+	// with the same framing.
 	raw, _ := DecodeRequestBody([]byte(`{"input":"Hello, world! 你好世界 👩🏽‍💻"}`), nil)
 	cases := []struct {
 		model string
 		want  int
 	}{
-		{"gpt-5.6-sol", 118},
+		{"gpt-5.6-sol", 194},
 		{"claude-sonnet-5", 194},
-		{"minimax-m3", 222},
 		{"qwen3.6-27b", 194},
-		{"qwen3.5-397b-a17b", 194},
 	}
 	for _, reverse := range []bool{false, true} {
 		selections := make([]routingSelection, len(cases))
@@ -62,14 +60,6 @@ func TestUniversalContentKeepsCandidateFramingSeparate(t *testing.T) {
 				t.Fatalf("%s: %d want %d (%v)", cases[i].model, got, cases[i].want, err)
 			}
 		}
-	}
-}
-
-func TestMiniMaxEmptyPromptFraming(t *testing.T) {
-	// Pinned M3 public template, one empty user message, generation prompt.
-	raw, _ := DecodeRequestBody([]byte(`{"messages":[{"role":"user","content":""}]}`), nil)
-	if got := inputTokenHoldEstimate(t, raw, "minimax", RouteChat, 10000); got < 176 {
-		t.Fatalf("hold %d misses the 176-token public template", got)
 	}
 }
 
@@ -91,7 +81,7 @@ func TestClaudeHoldsRetainEmpiricalFloorForOfficialAdversarialCounts(t *testing.
 	} {
 		body, _ := json.Marshal(map[string]any{"messages": []map[string]string{{"role": "user", "content": strings.Repeat(tc.text, 257)}}})
 		raw, _ := DecodeRequestBody(body, nil)
-		if got := inputTokenHoldEstimate(t, raw, "anthropic", RouteChat, 2_000_000); got*2 < tc.tokens {
+		if got := inputTokenHoldEstimate(t, raw, RouteChat, 2_000_000); got*2 < tc.tokens {
 			t.Fatalf("%q: %d below half of %d", tc.text, got, tc.tokens)
 		}
 	}
@@ -126,7 +116,7 @@ func TestClaudeToolFramingCoversCatalogGenerationDifferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := inputTokenHoldEstimate(t, raw, "anthropic", RouteResponses, 1_000_000); got < 876 {
+	if got := inputTokenHoldEstimate(t, raw, RouteResponses, 1_000_000); got < 876 {
 		t.Fatalf("tool-format allowance missed an official reference: %d < 876", got)
 	}
 }
@@ -141,7 +131,7 @@ func TestSharedContentEstimateDoesNotReuseSmallContextCap(t *testing.T) {
 	if got, err := estimate(small); err != nil || got != 100 {
 		t.Fatalf("small context: %d %v", got, err)
 	}
-	want := inputTokenHoldEstimate(t, raw, "openai", RouteResponses, 10000)
+	want := inputTokenHoldEstimate(t, raw, RouteResponses, 10000)
 	if got, err := estimate(large); err != nil || got != want || got <= 100 {
 		t.Fatalf("larger context: %d want %d (%v)", got, want, err)
 	}

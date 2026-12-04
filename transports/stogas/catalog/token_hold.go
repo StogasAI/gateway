@@ -2,55 +2,46 @@ package catalog
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"github.com/maximhq/bifrost/transports/stogas/tokenizer"
 )
 
-// Framing allowances are separate from universal text estimation. They retain
-// the existing measured template allowances using the model's canonical author;
-// the hosting provider never chooses the text estimator.
+// Holds count visible text with the tokenizer and take one figure for what no request shows,
+// which every provider and model shares, so that the gateway tracks no provider's own counts and
+// no count goes stale when a provider changes its templates. Each figure covers the largest count
+// that a capture or a provider's documentation shows, and a figure that runs above a count holds
+// a fraction of a cent more, which settlement returns.
 const (
-	openAIInputHoldBaseTokens      = 64
-	openAIInputHoldMessageTokens   = 12
-	openAIInputHoldBlockTokens     = 8
-	openAIInputHoldToolTokens      = 32
-	openAIInputHoldToolEventTokens = 16
-
-	extendedInputHoldBaseTokens         = 128
-	extendedInputHoldMessageTokens      = 20
-	extendedInputHoldBlockTokens        = 12
-	extendedInputHoldToolTokens         = 48
-	extendedInputHoldToolEventTokens    = 24
-	extendedInputHoldToolPreambleTokens = 512
-
-	// OpenAI adds its own instructions for each of these tools, which the request does not show.
-	// Input tokens beside the same request without the tool, equal on gpt-5.5, gpt-5.6-luna,
-	// gpt-6-astra and gpt-6.1-sol (live, November 12, 2026): 237 for shell, 520 more once it lists
-	// a skill, and 623 for apply_patch.
-	openAIShellToolTokens      = 237
-	openAIShellSkillsTokens    = 520
-	openAIApplyPatchToolTokens = 623
-	// A shell in a container adds 655 instead, and its first skill 571 with the skill's name and
-	// description; code interpreter adds 1,211. Both count under tool_choice none too, on gpt-6-luna
-	// (captures openai/hosted-shell, openai/container-replay and openai/code-interpreter).
-	openAIHostedShellToolTokens     = 655
-	openAICodeInterpreterToolTokens = 1211
-	// The computer tool adds 811 on gpt-5.6-luna and gpt-6.2-sol alike (capture openai/computer-use).
-	openAIComputerToolTokens = 811
-	// File search adds 1,483 on gpt-6-luna, also under tool_choice none, before any search
-	// (capture openai/file-search).
-	openAIFileSearchToolTokens = 1483
-	// Image generation adds 342 on gpt-6-luna, also under tool_choice none (capture
-	// openai/image-generation).
-	openAIImageGenerationToolTokens = 342
-
-	// Anthropic documents what its bash and text editor tools add to the input: 325 and 974
-	// tokens on Claude Opus 4.7 and later, and less on earlier models. No live count confirms them.
-	anthropicBashToolTokens       = 325
-	anthropicTextEditorToolTokens = 974
+	// A chat template wraps the request, each message, each content block, each tool definition
+	// and each tool call or result in its own tokens.
+	inputHoldBaseTokens      = 128
+	inputHoldMessageTokens   = 20
+	inputHoldBlockTokens     = 12
+	inputHoldToolTokens      = 48
+	inputHoldToolEventTokens = 24
+	// A model that gets tools also gets instructions for calling them: Anthropic documents up to
+	// 804 tokens for its tool use system prompt
+	// (https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview#pricing, read
+	// December 4, 2026), and open models' templates add their own.
+	inputHoldToolPreambleTokens = 1000
+	// A tool that a provider defines comes with the provider's own instructions, which the request
+	// does not show: from 237 tokens for OpenAI's shell to 1,483 for its file search (captures
+	// openai/hosted-shell, openai/code-interpreter, openai/computer-use, openai/file-search and
+	// openai/image-generation), and 974 for Anthropic's text editor.
+	inputHoldProviderToolTokens = 1500
+	// ImageHoldTokens is what one image holds. Claude holds at most 4,784 tokens for an image
+	// (https://platform.claude.com/docs/en/build-with-claude/vision) and Gemini 1,120 at the
+	// resolution that a request without one gets, and open models scale images to their own
+	// limits.
+	ImageHoldTokens = 8000
+	// OpenAI's images, by model and detail, run to 48,169 tokens for one image on gpt-4o-mini and
+	// 36,000 on gpt-6-astra at original detail
+	// (https://developers.openai.com/api/docs/guides/images-vision, December 2, 2026), so an
+	// OpenAI image holds half of 48,169: the least that keeps a hold at most half below the true
+	// cost, as billing allows.
+	openAIImageHoldTokens = 24085
 )
 
 type inputHoldStats struct {
@@ -120,8 +111,7 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []strin
 		if deployment.snapshot == nil {
 			return 0, ErrModelUnavailable
 		}
-		model, ok := deployment.snapshot.graph.Models[deployment.ModelID]
-		if !ok {
+		if _, ok := deployment.snapshot.graph.Models[deployment.ModelID]; !ok {
 			return 0, ErrModelUnavailable
 		}
 		if !counted {
@@ -131,7 +121,7 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []strin
 		if contentErr != nil {
 			return 0, contentErr
 		}
-		estimate := content + inputHoldFraming(stats, model.AuthorID)
+		estimate := content + inputHoldFraming(stats)
 		if limit := deployment.MaxInputTokens; limit > 0 {
 			estimate = min(estimate, limit)
 		}
@@ -139,43 +129,24 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []strin
 	}
 }
 
-// imageHoldTokens is what one image holds on the deployment's model, and false where its author
-// documents no bound, as for open models, whose images hold the whole input limit. Claude and Gemini
-// scale an image to their limit, which a photo usually reaches, so an image holds that limit:
-// 4,784 tokens on Claude 4.7 and later and 1,568 before
-// (https://platform.claude.com/docs/en/build-with-claude/vision, December 1, 2026), and 1,120 on
-// Gemini 3 and 4 at the media resolution that a request without one gets, since the gateway sends
-// none (https://aistudio.google.com/docs/media-resolution, December 1, 2026; capture
-// google-cloud/generate-content-files counts 1,080 and 1,089). OpenAI's limit, by model and detail,
-// runs to 48,169 tokens for one image on gpt-4o-mini and 36,000 on gpt-6-astra at original detail,
-// far above a typical image, and OpenAI documents none for some of its models
-// (https://developers.openai.com/api/docs/guides/images-vision, December 2, 2026). So an OpenAI
-// image holds half of 48,169: the least that keeps a hold at most half below the true cost, as
-// billing allows, on every model that OpenAI documents.
-func imageHoldTokens(author, modelID string) (int, bool) {
-	switch {
-	case author == "anthropic":
-		return 4784, true
-	case author == "google" && strings.HasPrefix(modelID, "gemini-"):
-		return 1120, true
-	case author == "openai":
-		return 24085, true
-	default:
-		return 0, false
+// imageHoldTokens is what one image holds on a model of the author.
+func imageHoldTokens(author string) int {
+	if author == "openai" {
+		return openAIImageHoldTokens
 	}
+	return ImageHoldTokens
 }
 
-// withImageHold adds what images cost to a text estimate, or holds the deployment's whole input
-// where its model states no bound for an image.
+// withImageHold adds what images cost to a text estimate, within the deployment's input limit.
 func withImageHold(text func(Deployment) (int, error), images int) func(Deployment) (int, error) {
 	return func(deployment Deployment) (int, error) {
 		estimate, err := text(deployment)
-		if err != nil {
-			return 0, err
+		if err != nil || images == 0 {
+			return estimate, err
 		}
-		perImage, bounded := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID)
+		perImage := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID)
 		limit := deployment.MaxInputTokens
-		if !bounded || limit <= 0 || images > (limit-estimate)/perImage {
+		if limit > 0 && images > (limit-estimate)/perImage {
 			return limit, nil
 		}
 		return estimate + images*perImage, nil
@@ -199,26 +170,14 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	return stats
 }
 
-func inputHoldFraming(stats inputHoldStats, author string) int {
-	if author == "openai" {
-		return stats.ToolPromptTokens + openAIInputHoldBaseTokens +
-			openAIInputHoldMessageTokens*stats.Messages +
-			openAIInputHoldBlockTokens*stats.ContentBlocks +
-			openAIInputHoldToolTokens*stats.ToolDefinitions +
-			openAIInputHoldToolEventTokens*stats.ToolEvents
-	}
-	tokens := stats.ToolPromptTokens + extendedInputHoldBaseTokens +
-		extendedInputHoldMessageTokens*stats.Messages +
-		extendedInputHoldBlockTokens*stats.ContentBlocks +
-		extendedInputHoldToolTokens*stats.ToolDefinitions +
-		extendedInputHoldToolEventTokens*stats.ToolEvents
+func inputHoldFraming(stats inputHoldStats) int {
+	tokens := stats.ToolPromptTokens + inputHoldBaseTokens +
+		inputHoldMessageTokens*stats.Messages +
+		inputHoldBlockTokens*stats.ContentBlocks +
+		inputHoldToolTokens*stats.ToolDefinitions +
+		inputHoldToolEventTokens*stats.ToolEvents
 	if stats.ToolDefinitions > 0 {
-		tokens += extendedInputHoldToolPreambleTokens
-	}
-	if author == "minimax" {
-		// The pinned M3 template has a 176-token empty-user prompt,
-		// exceeding the shared 148-token base/message allowance by 28.
-		tokens += 28
+		tokens += inputHoldToolPreambleTokens
 	}
 	return tokens
 }
@@ -468,38 +427,19 @@ func appendToolDefinitions(raw json.RawMessage, stats *inputHoldStats) {
 	appendCompactJSONText(raw, stats)
 }
 
-// toolPromptTokens is what the provider's own instructions for a tool add to the input.
+// toolPromptTokens is what the provider's own instructions for a tool add to the input: the
+// standard figure for a tool that the provider defines, and nothing for a client's own function
+// or custom tool, whose definition the request shows.
 func toolPromptTokens(raw json.RawMessage) int {
 	tool, err := rawjson.Object(raw)
 	if err != nil {
 		return 0
 	}
-	switch schemas.ResponsesToolType(rawStringValue(tool["type"])) {
-	case AnthropicBashToolType:
-		return anthropicBashToolTokens
-	case AnthropicTextEditorToolType:
-		return anthropicTextEditorToolTokens
-	case schemas.ResponsesToolTypeShell:
-		tokens := openAIShellToolTokens
-		if hosted, _ := HostedToolOf(tool); hosted == HostedToolShell {
-			tokens = openAIHostedShellToolTokens
-		}
-		if environment, err := rawjson.Object(tool["environment"]); err == nil && rawArrayLen(environment["skills"]) > 0 {
-			tokens += openAIShellSkillsTokens
-		}
-		return tokens
-	case schemas.ResponsesToolTypeCodeInterpreter:
-		return openAICodeInterpreterToolTokens
-	case schemas.ResponsesToolTypeApplyPatch:
-		return openAIApplyPatchToolTokens
-	case schemas.ResponsesToolTypeComputer:
-		return openAIComputerToolTokens
-	case schemas.ResponsesToolTypeFileSearch:
-		return openAIFileSearchToolTokens
-	case schemas.ResponsesToolTypeImageGeneration:
-		return openAIImageGenerationToolTokens
+	switch rawStringValue(tool["type"]) {
+	case "", string(schemas.ResponsesToolTypeFunction), string(schemas.ResponsesToolTypeCustom):
+		return 0
 	}
-	return 0
+	return inputHoldProviderToolTokens
 }
 
 // appendNamespaceToolDefinitions counts each tool of a namespace as a tool with the namespace's

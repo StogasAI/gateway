@@ -9,14 +9,14 @@ import (
 	"testing"
 )
 
-func inputTokenHoldEstimate(t *testing.T, rawData map[string]json.RawMessage, author string, route Route, maxInputTokens int) int {
+func inputTokenHoldEstimate(t *testing.T, rawData map[string]json.RawMessage, route Route, maxInputTokens int) int {
 	t.Helper()
 	stats := requestInputHoldStats(rawData, route)
 	result, err := estimateInputContent(stats, maxInputTokens)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result += inputHoldFraming(stats, author)
+	result += inputHoldFraming(stats)
 	if maxInputTokens > 0 {
 		result = min(result, maxInputTokens)
 	}
@@ -89,7 +89,7 @@ func TestInputHoldSupportsTwoMillionTokenCatalogLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse large request body: %v", err)
 	}
-	if got := inputTokenHoldEstimate(t, raw, "anthropic", RouteChat, 2_000_000); got != 2_000_000 {
+	if got := inputTokenHoldEstimate(t, raw, RouteChat, 2_000_000); got != 2_000_000 {
 		t.Fatalf("two-million-token hold = %d, want catalog limit", got)
 	}
 }
@@ -105,7 +105,7 @@ func TestInputHoldDoesNotDependOnJSONObjectKeyOrder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse request body: %v", err)
 		}
-		got := inputTokenHoldEstimate(t, raw, "openai", RouteChat, 1_000_000)
+		got := inputTokenHoldEstimate(t, raw, RouteChat, 1_000_000)
 		if want < 0 {
 			want = got
 			continue
@@ -287,7 +287,7 @@ func TestClaudeToolHoldCoversRecordedCounts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := inputTokenHoldEstimate(t, raw, "anthropic", RouteResponses, 1_000_000); got < exchange.Response.Body.InputTokens {
+		if got := inputTokenHoldEstimate(t, raw, RouteResponses, 1_000_000); got < exchange.Response.Body.InputTokens {
 			t.Errorf("%s: the hold of %d is below Anthropic's count of %d", exchange.Name, got, exchange.Response.Body.InputTokens)
 		}
 		checked++

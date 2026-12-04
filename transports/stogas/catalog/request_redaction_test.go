@@ -193,7 +193,6 @@ func TestResolveRequestRedactsBeforeTokenHoldAndProviderConversion(t *testing.T)
 		expectedHold := inputTokenHoldEstimate(
 			t,
 			resolution.RawBody(),
-			resolution.Deployment.snapshot.graph.Models[resolution.Deployment.ModelID].AuthorID,
 			resolution.Route,
 			resolution.Deployment.MaxInputTokens,
 		)

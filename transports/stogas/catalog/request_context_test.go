@@ -33,7 +33,7 @@ func TestProviderOwnsContextAcceptanceAfterRedaction(t *testing.T) {
 				}
 				encoded, _ := json.Marshal(body)
 				raw, _ := DecodeRequestBody(encoded, nil)
-				before := inputTokenHoldEstimate(t, raw, "openai", route, 0)
+				before := inputTokenHoldEstimate(t, raw, route, 0)
 				contextWindow := before / 3
 				var matcher *redaction.Policy
 				if transform {
@@ -56,7 +56,7 @@ func TestProviderOwnsContextAcceptanceAfterRedaction(t *testing.T) {
 				if err != nil || resolved == nil || checked != 1 {
 					t.Fatalf("context estimate must not reject or reroute: %v, checks=%d", err, checked)
 				}
-				after := inputTokenHoldEstimate(t, resolved.RawBody(), "openai", route, 0)
+				after := inputTokenHoldEstimate(t, resolved.RawBody(), route, 0)
 				if after <= 2*contextWindow {
 					t.Fatalf("fixture did not exceed twice the context: estimate=%d context=%d", after, contextWindow)
 				}

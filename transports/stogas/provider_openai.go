@@ -1079,26 +1079,15 @@ func responsesSearchHoldKind(ctx openAIAdapterContext) string {
 	return selected
 }
 
-// searchContentHoldTokensForKind is the content that the hold covers for each search of kind: what
-// a hosted call typically reads, where the provider bills it as input. A file search's results are
-// chunks of the vector stores' files, which OpenAI bills at the model's rates. The passes after a
-// call read its content again from OpenAI's automatic cache (openAIResponsesLaterPassHoldMeters).
-func searchContentHoldTokensForKind(ctx openAIAdapterContext, kind string) int {
-	if kind == "file_search" || webSearchFixedContentTokensForKind(ctx.Deployment.Model, kind) > 0 ||
-		webSearchContentTokensBilledAtModelRatesForKind(ctx, kind) {
-		return hostedCallContentTokens
+// searchContentHoldTokensForKind is the content that the hold covers for each search of kind:
+// what a hosted call typically reads, also where the provider reads a search's pages free, so
+// that the hold follows no provider's rule for which searches it bills as input. The passes after
+// a call read its content again from OpenAI's automatic cache (openAIResponsesLaterPassHoldMeters).
+func searchContentHoldTokensForKind(_ openAIAdapterContext, kind string) int {
+	if kind == "" {
+		return 0
 	}
-	return 0
-}
-
-func webSearchContentTokensBilledAtModelRatesForKind(ctx openAIAdapterContext, kind string) bool {
-	if ctx.Route != openAIAdapterRouteResponses {
-		return false
-	}
-	if kind == "web_search" && webSearchFixedContentTokensForKind(ctx.Deployment.Model, kind) == 0 {
-		return true
-	}
-	return kind == "web_search_preview" && ctx.Deployment.ReasoningSupported
+	return hostedCallContentTokens
 }
 
 func webSearchFixedContentTokensForKind(model string, kind string) int {
