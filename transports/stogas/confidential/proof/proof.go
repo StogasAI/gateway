@@ -23,6 +23,7 @@ type Metadata struct {
 	RequestID            string               `json:"request_id"`
 	CreatedAt            string               `json:"created_at"`
 	Transport            string               `json:"transport"`
+	KeyExchange          string               `json:"key_exchange"`
 	CatalogVersion       *uint64              `json:"catalog_version"`
 	PolicyVersionsSHA512 string               `json:"policy_versions_sha512,omitempty"`
 	ProviderAttempts     []ProviderAttempt    `json:"provider_attempts"`
@@ -63,7 +64,7 @@ type Performance struct {
 // Select takes the caller's part of a finished request record.
 func Select(event *billing.RequestEvent) Metadata {
 	metadata := Metadata{
-		RequestID: event.RequestID, CreatedAt: event.CreatedAt, Transport: event.Transport,
+		RequestID: event.RequestID, CreatedAt: event.CreatedAt, Transport: event.Transport, KeyExchange: event.KeyExchange,
 		CatalogVersion: event.CatalogVersion, ProviderAttempts: make([]ProviderAttempt, len(event.ProviderAttempts)),
 		Performance: Performance{
 			TotalMS: event.Performance.TotalMS, RateLimitWaitMS: event.Performance.RateLimitWaitMS,

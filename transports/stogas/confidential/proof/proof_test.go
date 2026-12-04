@@ -122,7 +122,7 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 			t.Fatalf("the metadata holds %q, which its caller may not read or already sent", private)
 		}
 	}
-	if keys := slices.Sorted(maps.Keys(selected)); !slices.Equal(keys, []string{"catalog_version", "created_at", "gateway_version", "performance", "provider_attempts", "request_id", "transport", "usage"}) {
+	if keys := slices.Sorted(maps.Keys(selected)); !slices.Equal(keys, []string{"catalog_version", "created_at", "gateway_version", "key_exchange", "performance", "provider_attempts", "request_id", "transport", "usage"}) {
 		t.Fatalf("selected fields = %v", keys)
 	}
 }
