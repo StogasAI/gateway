@@ -877,6 +877,7 @@ func isErrorFinishReason(reason FinishReason) bool {
 		reason == FinishReasonBlocklist ||
 		reason == FinishReasonProhibitedContent ||
 		reason == FinishReasonSPII ||
+		reason == FinishReasonModelArmor ||
 		reason == FinishReasonImageSafety ||
 		reason == FinishReasonUnexpectedToolCall ||
 		reason == FinishReasonMissingThoughtSignature ||

@@ -1107,6 +1107,66 @@ func TestGeminiEndsAReplyCutAtItsSegmentAtLength(t *testing.T) {
 	}
 }
 
+// TestGeminiEndsAReplyThatModelArmorBlockedAsFiltered gives a client a reply that the Model Armor
+// settings of the customer's project blocked as a filtered reply, as one that Google's own safety
+// filters blocked: Google ends it with MODEL_ARMOR and without content. The recorded reply's usage
+// stands in for the blocked reply's.
+func TestGeminiEndsAReplyThatModelArmorBlockedAsFiltered(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := exchange(t, providerCapture(t, "google-cloud/generate-content-output-limit"), "gemini-3.8-flash: a limit of 64")
+	var body map[string]any
+	if err := json.Unmarshal(recorded.Response.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	body["candidates"] = []any{map[string]any{"finishReason": "MODEL_ARMOR", "finishMessage": "The response was blocked by Model Armor."}}
+	blocked, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded.Response.Body = blocked
+	ask := `"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"How many prime numbers are there below 500?"}],"max_completion_tokens":2000`
+	if reason := geminiClientReply(t, `{`+ask+`}`, recorded).Choices[0].FinishReason; reason == nil || *reason != "content_filter" {
+		t.Fatalf("a reply got the reason %v", reason)
+	}
+
+	state, err := resolveGoogleState(t, geminiChatPath, `{`+ask+`,"stream":true,"stream_options":{"include_usage":true}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := &geminiprovider.GenerateContentResponse{}
+	if err := sonic.Unmarshal(recorded.Response.Body, response); err != nil {
+		t.Fatal(err)
+	}
+	chunks, bifrostErr, _ := response.ToBifrostChatCompletionStream(geminiprovider.NewGeminiStreamState())
+	if bifrostErr != nil {
+		t.Fatal(bifrostErr.Error.Message)
+	}
+	var reason *string
+	for _, chunk := range chunks {
+		if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
+			t.Fatal(err)
+		}
+		for _, choice := range chunk.Choices {
+			if choice.FinishReason != nil {
+				reason = choice.FinishReason
+			}
+		}
+	}
+	if reason == nil || *reason != "content_filter" {
+		t.Fatalf("a stream got the reason %v", reason)
+	}
+
+	state, err = resolveGoogleState(t, geminiResponsesPath, `{"model":"google-cloud-gemini-3.8-flash","input":"How many prime numbers are there below 500?","max_output_tokens":2000,"store":false}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := ingestBridgedReply(t, state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)})
+	if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusIncomplete ||
+		reply.IncompleteDetails == nil || reply.IncompleteDetails.Reason != "content_filter" {
+		t.Fatalf("a Responses reply got the status %v and details %+v", reply.Status, reply.IncompleteDetails)
+	}
+}
+
 // geminiToolsRequest is a Responses request for Gemini 3.1 Flash-Lite with the given tools, as the
 // recorded built-in tool requests ask.
 func geminiToolsRequest(question, tools, rest string) string {

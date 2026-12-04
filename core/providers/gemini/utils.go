@@ -1101,6 +1101,7 @@ var (
 		FinishReasonProhibitedContent:       "content_filter",
 		FinishReasonSPII:                    "content_filter",
 		FinishReasonMalformedFunctionCall:   "stop",
+		FinishReasonModelArmor:              "content_filter",
 		FinishReasonImageSafety:             "content_filter",
 		FinishReasonImageProhibitedContent:  "content_filter",
 		FinishReasonImageOther:              "stop",
