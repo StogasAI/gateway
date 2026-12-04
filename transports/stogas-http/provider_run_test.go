@@ -356,21 +356,21 @@ func TestResponseDeadlineGivesEachCallAnIdleWindow(t *testing.T) {
 	})
 }
 
-// startCall gives a call that nothing follows its output idle window.
+// startCall gives a call with our credential its output idle window.
 func startCall(wait *responseDeadline, idle time.Duration) bool {
 	started, _ := wait.startOutput(idle, false)
 	return started
 }
 
-// A call that a retry or a fallback can follow limits itself: the caller waits
+// A call with the customer's own credential limits itself: the caller waits
 // within the total deadline until the call's first output starts its idle
 // window. A window that reaches the total deadline limits nothing.
-func TestResponseDeadlineLetsAFollowedCallLimitItself(t *testing.T) {
+func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wait := newResponseDeadline(time.Now(), time.Minute)
 		defer wait.stop()
 		if started, limited := wait.startOutput(10*time.Second, true); !started || !limited || wait.remaining() != time.Minute {
-			t.Fatalf("followed call: started %v, limited %v, remaining %s", started, limited, wait.remaining())
+			t.Fatalf("stopping call: started %v, limited %v, remaining %s", started, limited, wait.remaining())
 		}
 		time.Sleep(15 * time.Second)
 		synctest.Wait()
@@ -454,24 +454,6 @@ func TestNextStepCoversEveryCombination(t *testing.T) {
 							}
 						}
 					}
-				}
-			}
-		}
-	}
-}
-
-// A call with our credential never stops at its output idle limit, whatever could follow it: the
-// provider bills us for the work that a stopped call did and reports no usage that we could bill.
-// A call with the customer's own credential stops there exactly when a retry or a fallback remains.
-func TestOnlyACustomersOwnCallStopsWithoutOutput(t *testing.T) {
-	for _, fallback := range []bool{false, true} {
-		for retries := 0; retries <= 2; retries++ {
-			for retried := 0; retried <= retries; retried++ {
-				if stopsWithoutOutput(false, fallback, retried, retries) {
-					t.Fatalf("our call stops: fallback=%v retried=%d/%d", fallback, retried, retries)
-				}
-				if got, want := stopsWithoutOutput(true, fallback, retried, retries), fallback || retried < retries; got != want {
-					t.Fatalf("own call: fallback=%v retried=%d/%d stops=%v, want %v", fallback, retried, retries, got, want)
 				}
 			}
 		}

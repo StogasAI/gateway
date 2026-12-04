@@ -501,8 +501,8 @@ func (r *providerRun) waiting() bool { return r.waitError() == nil }
 
 // pause waits out a retry's backoff, then reports whether the call may start
 // and, if so, gives it an output idle window of idle, which limits the call
-// itself when followed allows (responseDeadline.startOutput).
-func (r *providerRun) pause(wait, idle time.Duration, followed bool) (started, limited bool) {
+// itself when stops allows (responseDeadline.startOutput).
+func (r *providerRun) pause(wait, idle time.Duration, stops bool) (started, limited bool) {
 	if wait > 0 {
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
@@ -519,24 +519,24 @@ func (r *providerRun) pause(wait, idle time.Duration, followed bool) (started, l
 	if r.request.Err() != nil || !r.waiting() {
 		return false, false
 	}
-	return r.client.responseWait.startOutput(idle, followed)
+	return r.client.responseWait.startOutput(idle, stops)
 }
 
 // startProviderCall calls the bound pair after wait, and not before its
 // authorization lets the request start. A call that the caller stopped waiting
 // for does not start and returns a result without called.
 //
-// A call with the customer's own credential that a retry or a fallback can
-// follow stops when it sends no output within its output idle window, and
-// fails with output_timeout, which the next call follows. A call with our
-// credential runs on, because its provider bills us for the work that a
-// stopped call did and reports no usage that we could bill.
+// A call with the customer's own credential stops when it sends no output
+// within its output idle window, and fails with output_timeout, which a retry
+// or a fallback follows when one is left. The customer's provider bills that
+// credential for the work the call did. A call with our credential runs on,
+// because its provider bills us for that work and reports no usage that we
+// could bill.
 func startProviderCall[T any](r *providerRun, wait time.Duration, call providerCall[T]) <-chan providerResult[T] {
-	fallback := r.plan.HasNextPair()
-	if !fallback {
+	if !r.plan.HasNextPair() {
 		r.releasePlan()
 	}
-	followed := stopsWithoutOutput(r.pair.ownKey, fallback, r.retries, r.pair.Resolution.Retries())
+	stops := r.pair.ownKey
 	var limited time.Duration
 	if authorization := r.pair.Authorization; authorization != nil {
 		limited = time.Until(authorization.StartAt)
@@ -565,7 +565,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 			ready <- result
 		}()
 		paused := time.Now()
-		resumed, outputLimited := r.pause(wait, idle, followed)
+		resumed, outputLimited := r.pause(wait, idle, stops)
 		if limited > 0 {
 			// The log shows only the part of the pause that the rate caused, up to
 			// when the caller stopped waiting.
@@ -608,13 +608,6 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 	return ready
 }
 
-// stopsWithoutOutput reports whether a call stops when it sends no output within its output idle
-// window: only a call with the customer's own credential that a retry or a fallback can follow. A
-// call with our credential always runs on, whatever can follow it.
-func stopsWithoutOutput(ownKey, fallback bool, retried, retries int) bool {
-	return ownKey && (fallback || retried < retries)
-}
-
 // limitOutput stops a call that sends no output within idle and returns a
 // test of whether the call that returned was stopped. Core stops a stream and
 // holds its startup events until its first output; a buffered call has no
@@ -635,7 +628,7 @@ func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed b
 
 // outputTimeoutFailure is a call that the gateway stopped because it sent no
 // output within its output idle window. It reports no usage, and a retry or a
-// fallback follows it as it follows a provider's timeout.
+// fallback follows it as it follows a provider's timeout when one is left.
 func outputTimeoutFailure(failure *schemas.BifrostError) *schemas.BifrostError {
 	status, errorType, code := http.StatusGatewayTimeout, schemas.RequestTimedOut, "output_timeout"
 	stopped := &schemas.BifrostError{

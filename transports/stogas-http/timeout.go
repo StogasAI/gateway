@@ -38,10 +38,10 @@ func newResponseDeadline(startedAt time.Time, total time.Duration) *responseDead
 
 // startOutput gives a provider call the output idle window of its pair's
 // policy. Each retry and fallback call gets a new window within the total
-// deadline. A call that a retry or fallback can follow, and whose window ends
-// before the total deadline, is limited: it stops itself when its window ends
-// without output, so that the next call can still answer the caller.
-func (wait *responseDeadline) startOutput(idle time.Duration, followed bool) (started, limited bool) {
+// deadline. A call that stops, and whose window ends before the total
+// deadline, is limited: it stops itself when its window ends without output,
+// and a retry or a fallback can still answer the caller.
+func (wait *responseDeadline) startOutput(idle time.Duration, stops bool) (started, limited bool) {
 	if wait == nil {
 		return true, false
 	}
@@ -58,7 +58,7 @@ func (wait *responseDeadline) startOutput(idle time.Duration, followed bool) (st
 	}
 	wait.idle, wait.calling = idle, true
 	next := now.Add(idle)
-	wait.limited = followed && next.Before(wait.total)
+	wait.limited = stops && next.Before(wait.total)
 	if wait.limited || next.After(wait.total) {
 		next = wait.total
 	}

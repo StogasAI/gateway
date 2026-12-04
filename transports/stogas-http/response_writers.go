@@ -322,6 +322,9 @@ func publicStableGatewayError(bifrostErr *schemas.BifrostError) (int, string, st
 	case "request_timeout":
 		return http.StatusGatewayTimeout, schemas.RequestTimedOut, code,
 			"The response timed out. Generation may continue and be billed.", true
+	case "output_timeout":
+		return http.StatusGatewayTimeout, schemas.RequestTimedOut, code,
+			"The provider sent no output within the output idle limit.", true
 	case "upstream_verification_failed":
 		return http.StatusServiceUnavailable, "upstream_error", code,
 			"Provider verification failed; the request was not sent", true
