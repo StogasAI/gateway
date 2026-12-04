@@ -145,7 +145,7 @@ func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
 	}
 }
 
-// verifyBootRequest independently checks a request signature with Go's ML-DSA-65 and Ed25519.
+// verifyBootRequest independently checks a request signature with Go's ML-DSA-87 and Ed25519.
 func verifyBootRequest(public []byte, domain, node string, issued int64, encoded string) bool {
 	signature, err := base64.RawURLEncoding.DecodeString(encoded)
 	message := binary.BigEndian.AppendUint64(append([]byte(domain+node), 0), uint64(issued))

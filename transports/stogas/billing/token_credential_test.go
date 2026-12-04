@@ -93,7 +93,7 @@ func TestDashboardTokenRequiresBothSignatureComponents(t *testing.T) {
 	if _, err := verifyDashboardToken(token, privateKey.public, now); err != nil {
 		t.Fatalf("valid token was rejected: %v", err)
 	}
-	for _, index := range []int{0, mldsa.MLDSA65SignatureSize} {
+	for _, index := range []int{0, mldsa.MLDSA87SignatureSize} {
 		changed := bytes.Clone(signature)
 		changed[index] ^= 1
 		forged := token[:cut+1] + base64.RawURLEncoding.EncodeToString(changed)
@@ -276,7 +276,7 @@ type inferenceTokenTestKey struct {
 
 func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
 	t.Helper()
-	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -960,7 +960,7 @@ func testProofService(t *testing.T) (*proofhttp.Service, []byte, [32]byte) {
 	t.Cleanup(service.Close)
 	// Go derives the same composite key independently from the public fixture seeds.
 	seed := bytes.Repeat([]byte{42}, 32)
-	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
 	if err != nil {
 		t.Fatal(err)
 	}

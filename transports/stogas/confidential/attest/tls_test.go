@@ -111,7 +111,7 @@ func TestNativeHandshakeRejectsMissingOrExpiredSetupDeadline(t *testing.T) {
 
 func testTLSCertificate(t *testing.T) *tls.Certificate {
 	t.Helper()
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	key, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestNativeTLSIsStrictAndOrdinaryTLSKeepsItsCertificate(t *testing.T) {
 }
 
 func TestPresentsEvidenceOnlyAfterNativeHandshake(t *testing.T) {
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	key, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestNativeTLSRejectsInvalidHybridShareBeforeCertificateWork(t *testing.T) {
 	}
 }
 
-func TestNativeTLSRejectsMissingMLDSA65BeforeCertificateWork(t *testing.T) {
+func TestNativeTLSRejectsMissingMLDSA87BeforeCertificateWork(t *testing.T) {
 	var issued atomic.Int64
 	config, err := ConfigureTLS(&tls.Config{}, func() bool { return true }, func(context.Context, [32]byte) (*tls.Certificate, error) {
 		issued.Add(1)
@@ -377,7 +377,7 @@ func TestNativeTLSRejectsMissingMLDSA65BeforeCertificateWork(t *testing.T) {
 		}
 		if kind == 13 {
 			for j := i + 2; j+2 <= i+n; j += 2 {
-				if binary.BigEndian.Uint16(hello[j:]) == uint16(tls.MLDSA65) {
+				if binary.BigEndian.Uint16(hello[j:]) == uint16(tls.MLDSA87) {
 					binary.BigEndian.PutUint16(hello[j:], 0xfefe)
 					changed = true
 				}
@@ -386,7 +386,7 @@ func TestNativeTLSRejectsMissingMLDSA65BeforeCertificateWork(t *testing.T) {
 		i += n
 	}
 	if !changed {
-		t.Fatal("Go did not advertise ML-DSA-65")
+		t.Fatal("Go did not advertise ML-DSA-87")
 	}
 	client, server := net.Pipe()
 	defer client.Close()

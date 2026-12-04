@@ -62,7 +62,7 @@ func parseNativeALPN(protocols []string) (challenge [32]byte, requested bool, er
 	return challenge, requested, nil
 }
 
-// NativeCertificateIssuer constructs a fresh ML-DSA-65 signer and its attested
+// NativeCertificateIssuer constructs a fresh ML-DSA-87 signer and its attested
 // certificate from this handshake's locally parsed challenge. It is called only
 // after Go validates TLS 1.3's key exchange, never by GetConfigForClient.
 type NativeCertificateIssuer func(context.Context, [32]byte) (*tls.Certificate, error)
@@ -108,8 +108,8 @@ func ConfigureTLS(base *tls.Config, admitted func() bool, issue NativeCertificat
 			if !admitted() {
 				return nil, errors.New("gateway admission is closed")
 			}
-			if !slices.Contains(hello.SignatureSchemes, tls.MLDSA65) {
-				return nil, errors.New("native attestation requires ML-DSA-65 handshake signatures")
+			if !slices.Contains(hello.SignatureSchemes, tls.MLDSA87) {
+				return nil, errors.New("native attestation requires ML-DSA-87 handshake signatures")
 			}
 			certificate, err := issue(ctx, challenge)
 			if ctx.Err() != nil {

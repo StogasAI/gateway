@@ -88,7 +88,7 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		if len(der) > MaxNativeCertificateBytes {
 			return nil, errors.New("native certificate exceeds TLS transport limit")
 		}
-		return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, SupportedSignatureAlgorithms: []tls.SignatureScheme{tls.MLDSA65}}, nil
+		return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, SupportedSignatureAlgorithms: []tls.SignatureScheme{tls.MLDSA87}}, nil
 	}, nil
 }
 
@@ -105,7 +105,7 @@ func PresentsEvidence(state tls.ConnectionState) bool {
 	})
 }
 
-// tlsSigner adapts a fresh Rust ML-DSA-65 key to the crypto.Signer used by Go's
+// tlsSigner adapts a fresh Rust ML-DSA-87 key to the crypto.Signer used by Go's
 // TLS stack and X.509 issuance; both sign pure ML-DSA with no prehash or context.
 type tlsSigner struct {
 	key    *verifier.TLSKey
@@ -117,7 +117,7 @@ func newTLSSigner() (*tlsSigner, error) {
 	if err != nil {
 		return nil, err
 	}
-	public, err := mldsa.NewPublicKey(mldsa.MLDSA65(), key.PublicKey())
+	public, err := mldsa.NewPublicKey(mldsa.MLDSA87(), key.PublicKey())
 	if err != nil {
 		return nil, err
 	}

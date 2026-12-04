@@ -25,11 +25,11 @@ const (
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
 	workloadTokenMaxLifetime  = 24 * time.Hour
-	// Composite ML-DSA-65 and Ed25519 (draft-ietf-jose-pq-composite-sigs): both
+	// Composite ML-DSA-87 and Ed25519, built as draft-ietf-jose-pq-composite-sigs builds its pairs: both
 	// components sign one representative of the JWS input and both must verify.
-	inferenceTokenAlgorithm = "ML-DSA-65-Ed25519"
+	inferenceTokenAlgorithm = "ML-DSA-87-Ed25519"
 	compositePrefix         = "CompositeAlgorithmSignatures2025"
-	compositeLabel          = "COMPSIG-MLDSA65-Ed25519-SHA512"
+	compositeLabel          = "COMPSIG-MLDSA87-Ed25519-SHA512"
 )
 
 type inferenceTokenKey struct {
@@ -93,24 +93,24 @@ type dashboardTokenClaims struct {
 	Subject   string `json:"sub"`
 }
 
-// The encoding is the ML-DSA-65 public key, then the Ed25519 public key.
+// The encoding is the ML-DSA-87 public key, then the Ed25519 public key.
 func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA65PublicKeySize+ed25519.PublicKeySize {
+	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+ed25519.PublicKeySize {
 		return nil, errors.New("invalid inference-token public key")
 	}
-	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), decoded[:mldsa.MLDSA65PublicKeySize])
+	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
 	if err != nil {
 		return nil, errors.New("invalid inference-token public key")
 	}
 	return &inferenceTokenKey{
 		mldsa:   mldsaKey,
-		ed25519: ed25519.PublicKey(decoded[mldsa.MLDSA65PublicKeySize:]),
+		ed25519: ed25519.PublicKey(decoded[mldsa.MLDSA87PublicKeySize:]),
 	}, nil
 }
 
 func (k *inferenceTokenKey) verify(message []byte, signature []byte) bool {
-	if len(signature) != mldsa.MLDSA65SignatureSize+ed25519.SignatureSize {
+	if len(signature) != mldsa.MLDSA87SignatureSize+ed25519.SignatureSize {
 		return false
 	}
 	digest := sha512.Sum512(message)
@@ -123,9 +123,9 @@ func (k *inferenceTokenKey) verify(message []byte, signature []byte) bool {
 	return mldsa.Verify(
 		k.mldsa,
 		representative,
-		signature[:mldsa.MLDSA65SignatureSize],
+		signature[:mldsa.MLDSA87SignatureSize],
 		&mldsa.Options{Context: compositeLabel},
-	) == nil && ed25519.Verify(k.ed25519, representative, signature[mldsa.MLDSA65SignatureSize:])
+	) == nil && ed25519.Verify(k.ed25519, representative, signature[mldsa.MLDSA87SignatureSize:])
 }
 
 func parseDashboardCredential(

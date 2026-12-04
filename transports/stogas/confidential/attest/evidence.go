@@ -2,8 +2,8 @@ package attest
 
 import verifier "github.com/StogasAI/stogas/go"
 
-// Leave space for the ML-DSA-65 key, certificate signature and TLS framing.
-const MaxSessionEvidenceBytes = 58 * 1024
+// Leave space for the ML-DSA-87 key, certificate signature and TLS framing.
+const MaxSessionEvidenceBytes = 56 * 1024
 
 // BootEvidence is the immutable boot object and its separate inclusion material.
 // Startup must verify both before creating the public certificate issuer.
