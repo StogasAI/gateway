@@ -164,9 +164,9 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 	}
 	// A stream times its tool calls: each runs from when the stream added the
 	// call until it marked the call done, or until the response ended first.
-	// A call that names a tool carries the name as the conventions' attribute.
-	// The span is no execute_tool span of theirs, because the gateway runs no
-	// tool.
+	// A call carries the tool's name and the call's ID as the conventions'
+	// attributes. The span is no execute_tool span of theirs, because the
+	// gateway runs no tool.
 	calls, _ := performance["tool_calls"].([]any)
 	for i, value := range calls {
 		call, _ := value.(map[string]any)
@@ -189,6 +189,9 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 		p.fixed64(8, uint64(max(done.UnixNano(), began.UnixNano())))
 		if name := text(call["name"]); name != "" {
 			p.attribute(9, "gen_ai.tool.name", name)
+		}
+		if id := text(call["call_id"]); id != "" {
+			p.attribute(9, "gen_ai.tool.call.id", id)
 		}
 		p.flatten(9, "stogas.tool_call", call)
 		p.close(span)
@@ -395,7 +398,7 @@ func requestFinish(record, served map[string]any) string {
 	calls, _ := performance["tool_calls"].([]any)
 	for _, value := range calls {
 		// Only a call that the client runs has an ID for its result.
-		if call, _ := value.(map[string]any); text(call["call_id_hash"]) != "" {
+		if call, _ := value.(map[string]any); text(call["call_id"]) != "" {
 			return "tool_call"
 		}
 	}

@@ -346,9 +346,9 @@ func TestTraceExportTimesEachStreamedToolCall(t *testing.T) {
 	event := traceEvent()
 	event.Performance.ToolCalls = []billing.ToolCall{
 		{Type: "web_search_call", StartMS: pointer(uint32(300)), LatencyMS: pointer(uint32(450))},
-		{Type: "function_call", Name: "lookup", StartMS: pointer(uint32(800)), CallIDHash: "0123456789abcdef"},
+		{Type: "function_call", Name: "lookup", StartMS: pointer(uint32(800)), CallID: "call_lookup"},
 		// A whole response times no call.
-		{Type: "function_call", CallIDHash: "fedcba9876543210"},
+		{Type: "function_call", CallID: "call_whole"},
 	}
 	trace := encodeTrace(t, conventions141, event, "{}", Trace{Model: "gpt-5.6-sol"}, nil)
 	if len(trace.spans) != 5 {
@@ -364,7 +364,7 @@ func TestTraceExportTimesEachStreamedToolCall(t *testing.T) {
 	// A call that the response ended before runs to the end of the request.
 	if unfinished.parentID != root.spanID || unfinished.name != "tool_call function_call" || unfinished.spanID == search.spanID ||
 		!unfinished.start.Equal(start.Add(800*time.Millisecond)) || !unfinished.end.Equal(root.end) ||
-		unfinished.attributes["stogas.tool_call.call_id_hash"] != "0123456789abcdef" || unfinished.attributes["gen_ai.tool.name"] != "lookup" {
+		unfinished.attributes["gen_ai.tool.call.id"] != "call_lookup" || unfinished.attributes["gen_ai.tool.name"] != "lookup" {
 		t.Fatalf("unexpected unfinished call: %+v", unfinished)
 	}
 	// The request span still lists every call, timed or not.
@@ -454,7 +454,7 @@ func TestTraceExportNamesWhyAReplyEnded(t *testing.T) {
 		}{
 			{reason: "", status: "success", want: []any{"stop"}},
 			{reason: "", status: "success", calls: []billing.ToolCall{{Type: "web_search_call"}}, want: []any{"stop"}},
-			{reason: "", status: "success", calls: []billing.ToolCall{{Type: "web_search_call"}, {Type: "function_call", CallIDHash: "ab"}}, want: []any{"tool_call"}},
+			{reason: "", status: "success", calls: []billing.ToolCall{{Type: "web_search_call"}, {Type: "function_call", CallID: "call_ab"}}, want: []any{"tool_call"}},
 			{reason: "max_output_tokens", status: "success", want: []any{"length"}},
 			{reason: "tool_use", status: "success", want: []any{"tool_call"}},
 			{reason: "content_filter", status: "content_filter", want: []any{"content_filter"}},

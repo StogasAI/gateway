@@ -3,19 +3,30 @@ package billing
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestToolCallIDHashIsTheStartOfItsSHA256(t *testing.T) {
-	// Pinned against `printf %s ID | sha256sum | cut -c1-16`, which the docs give clients.
-	for id, want := range map[string]string{
-		"call_1":                        "74196fe72e4cdc13",
-		"toolu_01A09q90qw90lq917835lq9": "5163f0072184f895",
-		"mcpr_1":                        "27eecee3bcc71568",
+// A name or ID that a provider would refuse still reaches the log, cut to its limit and with each
+// character that JSON escapes or that is not printable ASCII as a question mark.
+func TestToolCallTextKeepsWhatTheLogCanHold(t *testing.T) {
+	long := strings.Repeat("n", maxToolCallNameBytes)
+	for _, test := range []struct {
+		text  string
+		limit int
+		want  string
+	}{
+		{"lookup_weather", maxToolCallNameBytes, "lookup_weather"},
+		{long + "tail", maxToolCallNameBytes, long},
+		{"get\nweather", maxToolCallNameBytes, "get?weather"},
+		{`say "hi"\`, maxToolCallNameBytes, "say ?hi??"},
+		{"t\u00f6\u00f6l", maxToolCallNameBytes, "t??l"},
+		{"bad\xffbyte", maxToolCallNameBytes, "bad?byte"},
+		{"call 1/2+3=4|x.y:z#\u00e4" + strings.Repeat("a", 60), maxToolCallIDBytes, "call 1/2+3=4|x.y:z#?" + strings.Repeat("a", 20)},
 	} {
-		if got := ToolCallIDHash(id); got != want {
-			t.Errorf("ToolCallIDHash(%q) = %s, want %s", id, got, want)
+		if got := toolCallText(test.text, test.limit); got != test.want {
+			t.Errorf("toolCallText(%q, %d) = %q, want %q", test.text, test.limit, got, test.want)
 		}
 	}
 }
@@ -39,15 +50,15 @@ func TestRequestLogPlacesToolCallsOnTheRequestClock(t *testing.T) {
 	}, start, 1000)
 	want := []ToolCall{
 		{Type: "web_search_call", StartMS: ms(100), LatencyMS: ms(500)},
-		{Type: "function_call", StartMS: ms(700), LatencyMS: ms(50), CallIDHash: "74196fe72e4cdc13"},
-		{Type: "function_call", CallIDHash: ToolCallIDHash("call_2")},
+		{Type: "function_call", StartMS: ms(700), LatencyMS: ms(50), CallID: "call_1"},
+		{Type: "function_call", CallID: "call_2"},
 		{Type: "mcp_call", StartMS: ms(800)},
 		{Type: "mcp_list_tools"},
 		{Type: "web_fetch_call", StartMS: ms(900), LatencyMS: ms(100)},
-		{Type: "mcp_approval_request", StartMS: ms(1000), LatencyMS: ms(0), CallIDHash: "27eecee3bcc71568"},
+		{Type: "mcp_approval_request", StartMS: ms(1000), LatencyMS: ms(0), CallID: "mcpr_1"},
 	}
 	if !slices.EqualFunc(logged, want, func(a, b ToolCall) bool {
-		return a.Type == b.Type && a.CallIDHash == b.CallIDHash && equalMS(a.StartMS, b.StartMS) && equalMS(a.LatencyMS, b.LatencyMS)
+		return a.Type == b.Type && a.CallID == b.CallID && equalMS(a.StartMS, b.StartMS) && equalMS(a.LatencyMS, b.LatencyMS)
 	}) {
 		t.Fatalf("logged calls = %s, want %s", formatToolCalls(logged), formatToolCalls(want))
 	}
@@ -61,11 +72,11 @@ func TestRequestLogPlacesToolCallsOnTheRequestClock(t *testing.T) {
 		calls = append(calls, ToolCallInput{Type: "function_call", CallID: fmt.Sprint(index)})
 		ids = append(ids, fmt.Sprint(index))
 	}
-	if kept := requestToolCalls(calls, start, 1000); len(kept) != MaxLoggedToolCalls || kept[0].CallIDHash != ToolCallIDHash("0") {
-		t.Fatalf("kept %d calls from %s, want the first %d", len(kept), kept[0].CallIDHash, MaxLoggedToolCalls)
+	if kept := requestToolCalls(calls, start, 1000); len(kept) != MaxLoggedToolCalls || kept[0].CallID != "0" {
+		t.Fatalf("kept %d calls from %s, want the first %d", len(kept), kept[0].CallID, MaxLoggedToolCalls)
 	}
 	// The last results answer the latest calls, which no earlier request answered.
-	if kept := requestAnsweredCalls(ids); len(kept) != MaxLoggedToolCalls || kept[0] != ToolCallIDHash("8") || kept[MaxLoggedToolCalls-1] != ToolCallIDHash(fmt.Sprint(MaxLoggedToolCalls+7)) {
+	if kept := requestAnsweredCalls(ids); len(kept) != MaxLoggedToolCalls || kept[0] != "8" || kept[MaxLoggedToolCalls-1] != fmt.Sprint(MaxLoggedToolCalls+7) {
 		t.Fatalf("kept %v, want the last %d results", kept, MaxLoggedToolCalls)
 	}
 }
@@ -83,7 +94,7 @@ func formatToolCalls(calls []ToolCall) string {
 			}
 			return fmt.Sprint(*ms)
 		}
-		text += fmt.Sprintf("{%s %s %s %s} ", call.Type, value(call.StartMS), value(call.LatencyMS), call.CallIDHash)
+		text += fmt.Sprintf("{%s %s %s %s} ", call.Type, value(call.StartMS), value(call.LatencyMS), call.CallID)
 	}
 	return text
 }
