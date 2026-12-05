@@ -255,6 +255,46 @@ func TestRecordedClaudeWebToolCallsComeBackAsAnthropicTookThem(t *testing.T) {
 	}
 }
 
+// Codex sends Claude's search back with only its query, which Claude cannot read, so the gateway
+// leaves the search out together with the thinking that followed it, as Claude took the recorded
+// reply (capture anthropic/search-left-out). Claude refused that thinking at the start of the reply.
+func TestClaudeReplyWhoseSearchIsLeftOutGoesAsClaudeTookIt(t *testing.T) {
+	capture := providerCapture(t, "anthropic/search-left-out")
+	if moved := exchange(t, capture, "later thinking moved to the start"); moved.Response.Status != 400 {
+		t.Fatalf("Anthropic answered %d", moved.Response.Status)
+	}
+	recorded, took := exchange(t, capture, "search after thinking"), exchange(t, capture, "sent back without the search")
+	var sentBack struct {
+		Messages []struct{ Content any } `json:"messages"`
+	}
+	if err := json.Unmarshal(took.Request.Body, &sentBack); err != nil {
+		t.Fatal(err)
+	}
+	next := claudeWebToolConversation(t, recorded, "anthropic-claude-haiku-5-5", "web_search",
+		sentBack.Messages[0].Content.(string), sentBack.Messages[2].Content.(string))
+	searches := 0
+	for _, item := range next["input"].([]any) {
+		if item, ok := item.(schemas.ResponsesMessage); ok && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeWebSearchCall {
+			item.Action.ResponsesWebSearchToolCallAction.Sources = nil
+			searches++
+		}
+	}
+	if searches != 1 {
+		t.Fatalf("the reply holds %d searches", searches)
+	}
+	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, next))
+	var got []any
+	if err := json.Unmarshal(body["messages"], &got); err != nil {
+		t.Fatal(err)
+	}
+	want := withoutNulls(claudeMCPAsTheGatewaySendsIt(t, took.Request.Body)).(map[string]any)["messages"].([]any)
+	var differences []string
+	jsonDifferences("turns", claudeTurns(want), claudeTurns(withoutNulls(got).([]any)), &differences)
+	if len(differences) > 0 {
+		t.Fatalf("the gateway sends what Anthropic did not take:\n%s", strings.Join(differences, "\n"))
+	}
+}
+
 // Anthropic refused a recorded search whose results lacked their encrypted content (capture
 // anthropic/web-search-call-replay), so the gateway leaves out such a search that a client sends
 // back, as it leaves out one that holds only its query.

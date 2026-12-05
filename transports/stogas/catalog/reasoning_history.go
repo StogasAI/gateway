@@ -515,13 +515,28 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 }
 
 // readableResponsesInput is the input with only the reasoning and hosted tool items that the
-// deployment takes back. Other requests of the same input share its items, so it never changes
-// them.
+// deployment takes back. Claude binds each thinking block to everything before it in its reply,
+// and core sends only the thinking that starts a turn (leaveOutLaterThinking), so for Claude a
+// reasoning item that follows a left-out item of its turn goes too: a search that Codex sends back
+// without its results would otherwise leave the thinking after it at the start of the turn, where
+// Claude refuses it (capture anthropic/search-left-out). Other requests of the same input share
+// its items, so it never changes them.
 func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var kept []schemas.ResponsesMessage
 	shells := hostedShellCalls(input)
+	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
+	leftOut := false
 	for index := range input {
 		item, keep, changed := r.readableResponsesItem(input[index], shells)
+		reasoning := item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning
+		switch {
+		case clientTurnItem(&input[index]):
+			leftOut = false
+		case reasoning && leftOut && claude:
+			keep, changed = false, true
+		case !keep && !reasoning:
+			leftOut = true
+		}
 		if kept == nil {
 			if !changed {
 				continue
@@ -536,6 +551,26 @@ func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessag
 		return input
 	}
 	return kept
+}
+
+// clientTurnItem reports whether an input item is on the client's side of the conversation: a
+// message of another role than the assistant's, or a client tool's result, which ends the
+// assistant's turn.
+func clientTurnItem(item *schemas.ResponsesMessage) bool {
+	if item.Role != nil && *item.Role != schemas.ResponsesInputMessageRoleAssistant {
+		return true
+	}
+	if item.Type == nil {
+		return false
+	}
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
+		schemas.ResponsesMessageTypeComputerCallOutput, schemas.ResponsesMessageTypeLocalShellCallOutput,
+		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeToolSearchOutput,
+		schemas.ResponsesMessageTypeMCPApprovalResponses:
+		return true
+	}
+	return false
 }
 
 // readableResponsesItem returns an input item as the deployment gets it, bound reasoning with the

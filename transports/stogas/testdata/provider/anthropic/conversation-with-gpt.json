@@ -1,0 +1,1639 @@
+{
+	"shows": "GPT and Claude take one conversation in turn, with reasoning, function calls and on Responses web searches, as the gateway sends it: each provider gets its own reasoning and searches, and of the other's turns only the text and the calls.",
+	"recorded": "2026-12-05",
+	"exchanges": [
+		{
+			"name": "gpt calls",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": "auto"
+					},
+					"max_output_tokens": 4000,
+					"tools": [
+						{
+							"type": "web_search"
+						},
+						{
+							"type": "function",
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web once for the latest stable release of the Go programming language. Then call record_version with project \"go\" and that version."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e2091078acf06a1016b13663b944087d28717a6fb60b516d3",
+					"object": "response",
+					"created_at": 1796433467,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1796433470,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 4000,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "rs_0e2091078acf06a1016b13663c0fe887d295aa9e4dee388980",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrE2Y-K3thoQ_LKOmcgyY_pLU5SvnEb5O7-EPjtGE1XYkYCIQAnjJqhIfbNJ-Z8w1Oi6XH985KuS26AdUfucmv9KhVkqpdHvnnQOhiszwjSPLSRtXsmWsTFt2okLfNyswP3oGrLuK3mrl_Gz4R0OCM6feaYTijXcdX3_cRJyw2C76GIIh00XzZe4PT3WH6MWfnW1xkKcZWuZsSY_PuHadcMYEav0JHBqtvCb9EQamv3zuf2HLEB_yAyxC4xj8a1-lw4LcXL6NzaXTuEp5gggRL1NTfhfl6itGHCMeb0XVZHXaHPD-zXKjIuZE5JhlEBD6XncucPqWZMzLXNcWUA5t1p6l6UG8oV6ECmbZo3kF0PaSoNQmgvX6Z33ThicieZdxM3nnElfDsMsV5r_9rxo-Cm540ZNWDSJF2JGEy1VUFCcieELdm0MBkeHj15W0sBSoP_gbRxdTfZcUipPE304zFi8lzCBT7axoOeO6cZjYZxyXBJP6r8VNmQ-oFbJ64pF7cThCDHs2HBSrsDTlWV5sFo7DZ2fkc2JPxpxxBc46LAj-59f7bFDZZEbf6Sv0A6ywtK75i2NVHlglEnLwY3SOKMKv5xe6x5uYszC9WfroTiffGk8wC5W8DmmbZzw8jLD2XbQKJzLoMqmFKU-NmOpiXWMaI1NMMCU2JhPj3MfSIKsitc5xw0Yx5ormI4o543UOmvpwHVm-hNgx5LPGVT-JwxGsEEwSD_zhaVg2WZBpahPuLqsK_fDRNs1P7tBXgDN-QWEYWtFOwc_zct5-epU0XBR2lNiljijzIh_r2AM6MftrnUfYb0Ycr_JiqSe5XccZP5OroiRs64uO5RoqKHdXetAxD5m3vwanqCncSGm3jEUeYLHVTHLxTvdPUi69wFekDtwgsdqiibX91MoKuQwSc-Saj9jjqRz8JGv229GL4Ih3wRQ0qG8e9FQ2gUbJGbuNKFtcDJD0sGoAN9bD5E8oJBgmYnyAGGRfZDd1hkfR8PcVJu2aOuozCCHDIOLMDcmSajfvOlbYaWnoK-JthGhsneOKSWjlH0j8ya_igad2r2JcND6Wnijldu6yclCHXiFdbf_Znup4mtB-pDONeU6y1-dGcPHrqGAeWVCgTwJz1-y-8zEjDh8QrRGkA8_arEk9OWWLgmY5XyKbkJ-C3zGGbcvgl5A8aMnDH3JmjLqDvv4VwFkMxaMi8D66mWeTxHOe4yHJYv5oIlRvaatap4AeoSMdWE3ftl4TVYtvSI5xLT69t1M4rVHoRRNh1ZoomX7WpdNFb19-1OZiYjXndx1uFs_SstIr1b-8icNhlAmjmp8sHl5jCitx47O9DAhrP8nL8_nSn4WbJF6yE0WrvkBKzZYVvAEzz0NkSQV3BIP31S8RKTYg4rDM0m0-xyqMvO2kahlW6LAljJIw1enOLyzB7NYznTOcwy5rMxbuBiRsAPjTIsvsI6l50xciRZY_SvQCTa4iJ6ljSlqORPbJ6GZ_cLTTJ6dG4RvqAr1ejYsaMine6TM9jgtBl1ZXh0cBac_PqBrZKaxOwOS50LCzbqG_PIDt9CezPSEGY1nhXbuLWfQNdDPj4qJLMygvcoJIySggiM1EI7cmS8u2hWOw6gq1kNjHQ_cYIz76gya3RYZDP2D9b-tQqh2St9HiAYOUfykSvXp5YDSpUWraWQT9k8jKD2_nknK33WaKuKDUheYUstovQ8NvKz0K4rczQbAW8uvdPevARlJIJJkr_3VUE5QnifB2OKKHF8tQa0JOMtdvNDy-a0QDs5ZYhh0ucacGUaqwwBcEFlY3pYIws3hk_wf_rnPHfDYFphiP4S1N_owurLu_eeVGoFBuoQawStPtFWsEhKU_cSs3S1AdM1BTMsTpMzVuVUk0QfPuOEWPYZkbKQcaO_yfxFnFJlnWTpwoWixeLAfrboMXp6Ev6jdUg-4MdYh8AkifnHu9YG2Mtug2nTylvnuwXhKDKpg_I1tgGL2hD1fDbqAlUHqNtrqMgsWCJEK6cX1QMgAffJoyysQe_8CFiAZLlLC2UmbE7ThNKFZdwhWAyaXhymFYb3qCj-WZRRa9FnRJfkxYKUZ1Jg7DDpglWsNqW_F7UpVFQye29C6A2Xjd2mVJqQjm44qRV5b431RG6rBvw5ycLuZm7HQvkDtj-WP95eg_9Dk5d2FCKbOOErjMT16Ic7Jb3toW7G7ixwMFwUbQC0hJM6PH_m3xbSjyE2f3q5BS2MZx6tas4ocG54sPVJ-c9Y_0uc461wARXQfvavajip5mTgoPhO1hGptig86e0QTk-O9rsVeCLaZ7ljhxfNWSTPyaqS7KyBfXIQE235diPjJgByuvWdJQX3XQcwG06cAR1u1DJMl6y4uQ-8Ma_K2g7Kh6BkJVGrgt2vVGOGYnU6mLf6RBYAgZ0FOjEPW41EQpIsb9scFmwc1EmMDIh5Q7mEIhCr7UAplE9eVCu0mBfydlLiujlDwTkqfbEVE9tlqweC8MuY_iRXT_JyfsXmxVlpVx3soX4ZjL_M6Dp6VxrqQYVG9a9pnAQwjhZQDOKmP7sAqrx9Vi1J0WDMHLfF6Sash7nlrT6CLJFrVVLwPNC1XTvzkS_dmedXF7r_gLaYHVAlkI_m_OdOPyR3yT1UfOnL-9aSufGEeYxLF9_Gg==",
+							"summary": []
+						},
+						{
+							"id": "ws_0e2091078acf06a1016b13663c54a487d29d468bb0040dbbc8",
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"queries": [
+									"site:go.dev/dl latest stable Go release"
+								],
+								"query": "site:go.dev/dl latest stable Go release"
+							}
+						},
+						{
+							"id": "rs_0e2091078acf06a1016b13663d8aac87d2a9593cd24a2f33f4",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrE2Y-y60ClvQ8r69CCKO_J6Gg7H6lta4Fy3ANqA6DPT4LyKen38DwJg-RsiBertAk5W07U9pcwAy1R4dSjjYaQSFhrA7a7-faQoZZSrgb8TjiL8Nw-nIWFU839gq_GINLxTeXYB0UbUcuP5pTTbga35PzhWPjuzHeVbgK4izTgl59hDUcgwbLNFNLJ-q8u_GKffVZmFialQZxvQN9XtTwGGgAsZwKU3BzVdn4SjWK8B3tY9ScboaLvhKQffnWH92DgjANyqyxRTB2vRVFlz0Nj3JzST9FMVMnUW96y2nE530JHKJJu3LVwyNpCBwmZWxN_RaUTL4jiMfMlRE9KiDHUVXUzQr0wJ9JEUelH4-xp0KkwUoxY7Ui4Y8Ut4ydfXhoKTeY2BADJxDRHoVdomc9FyBq0eMbvQuefeVhKjk6VigiiYoZVQQU5aru16tOLnpqjrx_iZe27FTUPu2SVpSRKClxt_CvMe2GR3RwGfASDIPPeFJ1slM5E_TFbRwse2MGc4fA7Bq-zeFIhbJrLJ970EIdTgjCaWO-GhP_0CDljHQLa8SXCwcZUSgT2ZBaI1qpqB1hGsCVG3NyXu2wmz7zkMF2Mygynp_HF3KWEUcKa75hzg_fAR3_CidaDepchNoZvzT5UoEY9Sje1ScVt5wK237S_03CLjE8BWhZ5EUfitvW1G9LdgYEZlrZltSswUA6gh88J_wzJXCLLTEqzTkIPUoI3oYKmtKioV_tanuq_lWq_KlpStThBga-OG1EEGBDK2J2h2EzgK0pPUfHzSkN078NOIieOz5jojsh56AzHY9gVR8nmcv4Xwaixh40go2xnqMKaCLv3Yf9uzedrwgfFUlw1t2r2IJjPMSzb3kDkNPwhtSrlzccpFnvoqVwSD47m1r143-prGaTxDRzuAuNRtWS4f3fHZIHY31-4Nyo_QO6ng2qm51miYw1bnSoAdfhrUNVg8qsm7YlN7qjoa7wzDUABN-Sy58eX7HmZUFAlSG-UqdU2kLMM58MkQEIecge5rbyegeSJyUuqUCY6AKECBIs2GhfBEk_4yJePj0KeauO2CFFFRYIsDawP9cocuTQNjzBcHhMUxI0B-u0S3ZHGzzdnHL7gdbUTIvmyLqmQownyvk8XtLSt8aZhGZ_cLDRS-sGpQ2x4DA4Y08j4Mxrc-QDVd-j_hEwRfxMb0lu1FsCLoWNbQHON_UPOf0HoWy-Nc3z1SbgGjEICvdHVbLIxU3zqez_VlDCk5E1ATW-ACeZ6iEZQgS_hQ7IeAjxZvbBpzs2rtTvBMjFtktlbBMSJIHOrt5Sh7vttlnvAmzzOrwL3EaAj0JjeOIGvWC3HMJgc3wNhHVqA71Rk5BbB-XqkkYmNNlrTCi7_Z2cw1SL9mhXKa1AFJKCC-TynCYxG1yQbybtUSWjgWeAWVzImD9dKPxYqiSGqslrNhbPj4MGverw5MIgFHLCxoD9cM-ZG9muQkt-HCYHHeTMWJLWjJcj4VqTrajiK6n-FX2OzKQpAt8QQzBYcp0XPhbIa6elDnIKeoz-7HlO552YaCfAp2sIhlE7bZrOFg5WDxcIyTT3oBFpio5LbMsb7PC1qNuvT4ZJJRt8vwl9m3cDdsk2bBD67N2Y9SYeGESe_g2n-4wBC6f-nAlqtOweMmOs_Nj_CjamX5n052atCNb-Wgspe7t8-L2B-sg8XQ7IDT4RGBAeElBUzgkH1EfJX0GcJq2HK2iNzl2rk4E_p9GupS5aBllEDtlvCYnUseetnV0aBKh_ZwB9H2KDULnH2y-nxWHuIItY1FQcwNG4X1jjAHq3H6LqhQ1FMHq1v8k-KaSrrUtV2w7MBYoy3coJo2X0O9AwxQZ4IlSmKGBuKDK8gecIOxvYzIQioUjJKYJUC0Hryvzj-Tj7p2Ps4A1611s1hC8ghUmd2gtQVqf_ZGMl29p3_qO0nQ1i2wq0fhTAFDk7LEgqhkWGRMie6UbtaDfkkFIiLmeV9VbNbeRK3EEiH0ZeWMMzdmBpARzmtgKcBUfHv7ljrQRPzHioUK2lqLwDHN_5IYkzYkUuhPSy4jbueOB5P2-dDa9S8jYwCmrqYW1E2V8SfQyjLq3_b_pySnoAVbdrF2KxBlWnnDKHzozs_G5y-_T6mxFNKRDptEfEX5tdyBAlgQx0GsQyL0jZVf-Q6FfHSYy5eSs2wa0PMroCs1k3mJCtbBYaGniBmh5fk9IhcJ7Ye0NmAJOFZZ7Xt-9jYPWTcuf1Fnv4rMH-WPlR8OgHn_Pn1Di1R1t1ZbzqLwh1Om-MjQjlCeliNrpqcfar88gj6MjSJbCMOu5pzClF-TAXl0GqE8b2FJdg-j5j1yTOk8bzmUvjZXafmfjMw772g9vUeESDIjTB51xYY43kFyXsFVf7qWU-qpag4P1o7ulg0bNhwoSzMpEXNJHnyWFW48EA5h8y5nb7PjpBFBHv2wu9LR6CCIIW3LgaHzxSyCBoqs8EyLbWxM_uTfl7awt073vhLCviQW_VVAfWCDIkLGgamQbPhyU2jqrM-oaFRaf09zLbrMGn-F2V-sdnCBhXZVfNYxTV_c77mp9SuphXnhPz6_wuv86dCPVJapU1WJyP8LrEA8UOw1mqD0LeaDSbmFUmxDXsk7BvWBNifNEUofX_j9n-bKRTj3h9zlw3VCYIDNPrcx69QSGqeUGpfan0QcuF_JmDcWJmmZoLVrrVtU3YM7Xz1himGLduBFqaoOPHeYOb5ksUL0mraxKbPlhjD22MEWiTHvVcJgyv9nmnqHmYuV58XLnOZt4v1j0TkAIweDpQxA6hQKWkH49z4QoZvWmV5qp_TVVJiJGiJiZhRrwJp50IeTGeQ-Vr0Tuj9vcdBqqq5eePHDKYK2DZJM8Ltw9Du8Y23x7nNQBu6-4Zdlvv73dUbeBDR1r1SAl1i3NE8yLJ_6Iyii11S-7BPcTqV02CoYXaK9PKm3HbMT12eidmC_RjrI94E0NEjIrikXeybmPpDiyEK__Ycxa5dVgy9O_CZ7-ywZ-h2jVLYMsNCVh5VWLEDUgXMEsWdVUp5eqH8FMHzbLw4S6j7UyglyNV-3dAF0N8l0zIedrgiaYOIkhdwAMNqbKRrlYcFRov9pvSLdALfOrY0oVIN0rGsBhP36RJ_4sqdG5MI2TC9LHzGov91b9M-HY12Dk2lpS1nQ9VMGluXo4rmhq8AeuGwjPqSk-mmpHcDdrj086-4pt-N-AnYTpo1OkrgM7QxqfaPwjodCZvA5gS4RsyvDx-M3B1LbbAltf8zsMnkaia5zE9YXsv3EUqM2pGWnwUXqkoVVHyx5cSfW_e6utY65uXERjVqnbHxRbwi2ojJ5rxqgvAdKlGljZbTVErnokHpVxYoOIyufdryrVTc2YTDLe2cjDDMeutvk_hRTfVDQZ1oRQ5qFJbyrHXKtv70WhYZA1azljq7UAeaz3S_Yhwd48qzgU0V9PFOxZPF6rFelHiravS5owGEkQnl0wJ6z1kBxphHc63SfEzQi9O-KBzudutKMmcKcSK-t5D8esCbk5cGhAfgNriSSilemUQqUyp7PphmLk-YVisBKyMbVMZUfpKP0qck121PMPqftIFU2N3R4mQ-el3ZeAcn8T6QR8-76doeXNZ1Bkl6VRATIEHPu1lgivjqUeG1-zv29CY5mdVVbjcpYy7Df51l5bfhi9dvtJoyCHwX9tBDd62mNp0bAwMYH2syYoe46rOnaHX1QTaZiD0SBJH30pRutGQmKnsSAs7zn2U9dLDwc2lWsx3VVev7seYLGTMTJhfwTlqoKoOqKOo7r938hLhwjM2N1DoZFGXmhWox8-vUDPv1NC_hTf_JW-XFVp-FkjY28BUU7BjPh8_eXcCFaWpfGM4W6yEqa1HMLzqJ0V6-VM7-WAiab1FF1pSEkKdYz2dlSBG81-4qHra_r_2WMSHi4v8vb0GhilU0wfB_I_kiriJPA7LbnJ1BSGfzeG31gkbgCCAAKLs3oR6dJzvDPgLkGgfbqi0vpwVW0TuvYvWudhCA8hkk7BgkNWzrjuHamvicwp66z0psjybQhzGfynAj3qP_dlfhLcyABgbHTjdyCaQeJPcpdr1Lc02QRfQNINRe-_OXEEerJlW_3VRl6wOw3F5ess6w69kxfrmu_xDtU2kCZZ-qOD5sGWS63x-AusUMneqPiS5IVX8bTOtZkFFIGoXHi96VXDs-SxYBdL57OSqueDSDB_9QPsoHhVlqkTmNsEXvjAwQ4IGyEMlWwJhnJytIlTH3NmlOJTtHnFslW7lhFQfb2my7XF5abl3VDbWh9XNpoxCqsHdjXxTNPcKp7Cc4Hy0vj3OsjTNpxi0ht6520wwNHvHCbwQPaorD-WtYLvp_f6pgFIBJHmPGIrmdQD1aMZhIxiY1N_VJ_lC4_U69yfl0VvZJRpTOJ1nt0WjJjUkXz8TGajx26M0iHQcpgYTiSt5j_pV9ILU_fumipC5sALWBEAunruXapzWXCguL-r3vm6JgKJRC-Tav84rDu6n3MQfnDKRGOYRP3qeGSwvKMerjz2LRmwGuKoE4uHfgT3pv9i_keVLOYUtQeVln2_4XBFV228fPPqDIRaPifNaK_E_iST_6SrZGMSz9-99s8o0sOpmFbDFOwTskWIxzEE-jQJZihKd65oSqNKFt7YBVV5CZCob1XbWF8IfhN-Kc0MD87DP4V1E4xhKk-NVBGzlcGHqwocW-PrPJVjLFBPZVNzSO-ueRCvrg2yjwDom-4sYbgVIoLc0zB_i944IcE_GltpHjj8SHyt6bvQrLQWDapZBAEFL7CRedlGwO1JwA-ercLxLoRPlLzc4inrgOS4_RQ1gMqVOJI8IhJyXDhcx0l6D0x52QJ-1VZNwErDji80NfTCm8IqRY6HoF0UGXg2nFd8zk52hbAGHWGxDwzav05QBaMTyYzX8wgWDiHIudVjTAUwGsW7iI99DeZtTVTZoXkvjsoRe4i2Jgq72e8_Xz0V5gUGoZovKZ79pekvliFq3Xjy3DSIZ-5nqI2mTXrRmFuiAU1ED22zPVIvtXy2iVEkii2E0naTGoiBTn56iiL9NLFJ-Eq-IQYKLb3TP2ZooXJRfxEjWqKjogSW2JaMKH78acuypsOEFgvZmB2yPZD6eRINMljN4MLNzLQx-mt2811GSwa62QMOh_9usIG4eGJXR624VPAkDArhwlPnw-DgBAC1GLrqP2NxvPojU0LhaJRZomUJwnHWJxD1CPvvc-gnasRxTlTURTgknZNe-fnhInUmzQRn8Qjy4nU3DOdY6Hw98tT7Oj5Yv-7U-UWQbQQSnu2qAzW8cPYZMS5xnZP3-17D41CF8JUrJmQzmoJ37f5AOL4yp3r3UqsvgnO95BXGD9JMOGjjdUfKbPKE-l1p84u_qHwDoH4WZgYM3xAz6utiL7OBr5bpLB5FiUd29v25WcHan4S6IAaLyoRki0MFjPsqu0GdXkk4dVY72KDt6RmFUxCHMq8G8kDeLrtl6lFQynRVrGURfumYPBfa9eqoJ1k6I_vBsxGeGcGSNOlObKg==",
+							"summary": []
+						},
+						{
+							"id": "fc_0e2091078acf06a1016b13663e168487d2a88aff43d765f625",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"project\":\"go\",\"version\":\"1.26.0\"}",
+							"call_id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+							"name": "record_version"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": "detailed"
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 1
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Records the version number of a software release.",
+							"name": "record_version",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						},
+						{
+							"type": "web_search",
+							"return_token_budget": "default",
+							"search_content_types": [
+								"text"
+							],
+							"search_context_size": "medium",
+							"user_location": {
+								"type": "approximate",
+								"city": null,
+								"country": "US",
+								"region": null,
+								"timezone": null
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 8694,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 4510
+						},
+						"output_tokens": 89,
+						"output_tokens_details": {
+							"reasoning_tokens": 61
+						},
+						"total_tokens": 8783
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude continues gpt",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 4000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search"
+						},
+						{
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Search the web once for the latest stable release of the Go programming language. Then call record_version with project \"go\" and that version."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+									"name": "record_version",
+									"input": {
+										"project": "go",
+										"version": "1.26.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Now search the web once for the latest stable release of the Rust programming language, and call record_version with project \"rust\" and that version."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChhhPviYErhbjs3Bf2ThV",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "I need to own that I recorded the Go version earlier without actually searching for it, even though the user asked me to search the web. I'm going to do the Rust search now and record that, and I should flag to the user that the Go figure was never verified and may be wrong, and offer to check it.\n\n",
+							"signature": "CAQSmAgKEAgUGAI4AUIIdGhpbmtpbmcSDJO7GE2lbki07815fxoMG4tdKjQLqzd5GpL8IjCd9gqAYMIjF/sEzawYb6qZ3DVO9zBhFYMFHX3L0FH8zQF81wGysjmWprQuNccYa2UqtQdDQntwxl7EHWNgCylQ9zJcRi6G4e9wiBwzLY24cdxSd1RbxA9Q899tgzeJxCfj30D+CnWkF6W923h8uPDJzK7fY40GlC/twbTf0cqY8Fy8u+pmL3Qx7VQH4J/q5PnIira/xLwoBrEXLfvaJZGW3ohZeaqOaAZCouJl0dDSRs6kGGrgNCF0mQVvOvYvij7Bcwi0jwkRVmOfkDeVNc8XC19ypriovFQkABIZ0NojmP3IGo44ncO2azuWmnrykVI3/rUV5G2+MZaCu+wNnOs1BQIl+Fr+RRcTI9HfQTeVhKzs/x+Zy7jGkisao33jM0ud33PYacwBEmHceoODatBGoJS4PksWKT+Pugj2+PSw5HJaWQUc5T7o8C18iyF/MjoDiKDDZisWyrjznz+cG33s4AjcmnQnzV/fxRXj/+ln/oO8ioIXjJJb6xqo4S6VVSaK3h6XdZHCObZ4xvIPtp3AbDnLN2X6UmTJ7Ccn62PDJ8ldxl7iWIUp2QseprwUw/NcoY0b7S4KcEl0wrNegEl+9K6WPLIRDn71FzzScqGOttruTSP5c/g0cQg3ULqBnDGLppieFbfUwx1IdmVdtObXakYL8VUqsaTlP4eMm8CPZatqsHzSLL2txfmEqIcFRRINFKtUx2H24HBrRFkz5w4T9+lRd6/1qTH08KjTfi6foN2KeeFlrsaVyiBX2ZUveuZnkOfpQpJBWwQZvSL4MSW0u586o69QQPZQarScCqwTKKF0ZsRLqzyl/vdn+yZC01HyPnqE5YaLjPXU69QVcrPdfUO5CmdiUpQGLLlVh/HpCFoaSMGbu1x4fn+xCH4wOp09vXYLlzncRdNqtDq/ABWN1D8YQHutpfSvszitorT8wRQDeR6O1aXgxPqGvoqJ+6MAtMObXrdoB39T03B746ai0iQ6R+vv+I9i3Yaguw926xIpCD8Pod1iIOqSvyM/Ob2F7iUXH0oEzsFfKLFNnFhMyjxyXHNkMNmCg/XrpZSXmjm4OmgmJ5NmtML8rDgxNA5kH9DIo61g+quqvZa80hpc4ZcoPHwk81dhR6ALv4eouCs+NTwNJtXWARXNqSq1b/LpGiVRYVeWVNqds2umJYK2COFk02YLXn2NxjYSI26ZJv+GvfljN5AGm2G7YEFlfL8/UdJ5YS5GPsjg/jDxQzYl0xnYUCCHOMWO7TZv1RIuFpKfD7uyZh7+3P53WHvMl4fw9ui26gM0eqse1dD9nZGmtuk4Ta16udluOLd074zMAhsSfX3uxoRpGAE="
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_0182dCw9FJNLvoReR4hZFvb7",
+							"name": "web_search",
+							"input": {
+								"query": "latest stable Rust release"
+							}
+						},
+						{
+							"type": "web_search_tool_result",
+							"tool_use_id": "srvtoolu_0182dCw9FJNLvoReR4hZFvb7",
+							"content": [
+								{
+									"type": "web_search_result",
+									"title": "Rust 1.100 Released With The \"Never\" Type Finally Stable - Phoronix",
+									"url": "https://www.phoronix.com/news/Rust-1.100-Released",
+									"encrypted_content": "Eu0ICioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDFydWw1RZcuBKHgK3BoM5jE5GLiq0DQ0StT/IjBo0278LxPRaKaFMqf/4ZIiQcXaBwXAI273bkiFqvE4J2XUj0ndUxseLWzOw77xH/Uq8Ae0vrARWPVZMVWXymfQrOfAKvpHz5AzROWsPISlLfsrywlK73xg9WQ2XrmU+bY3xgB+CeUDMwhYAeKf/mJKj20kaHkpPQrJIlsD7NxhIbJi4pkLvghJf9Z+sfak6ZGCR9bosLZxUyXfN/bP/csSICccyMXqqq4f8766/M1PNv7UWgl7vY5O2wx0rUL2ZFiYjg4tLxpQbnXNQ7o+QseQqMP9XMLMQYJREPcCC+tjcAZhPXjHs5EAb3IAz/lho5U6IaGEeNgovqBJh9miO9ANhVTCkzW2ls1lYNALkOlcJKV9j30DPoKTpQwWshn/FIuOej84OM5VzYYaB2eOhh5VEmav6j1tl4SGZPztlUR8qKFRMGpTD4b3khr8U5XyeFvVZDbaFKEt4wAB3VQTPVmSv3PcIu2AVIFMs0QexHDz17a7kc1Nioah1ETqMQ3OvoOPqIF62a+I2z8nT5tkC0LD7+l0Mst76XXdpqZHaF5c7Bt5TLT6muLv23qZXOyMh/WEhaTbCJ4dWa7hUS3vvAEVQO0c3ewPxa5rm9CPqk/wpU4OtSWkNhtcPtgjOzqEyxwicvYI0vkJtxD4qyWtzC0wdKH2bCdpl/yK0AWStAR3StaIb209qmOYZ1wx55UJ0MMioQ3a6dq1cICo5OcRnG/JCxZk3mP+1osSV2Bx72DsebPaWE6IrH06ZxDzINSlrCo4jbopOnC8qwuhmq9DDKQ+FbRiIwKayaMnqeNfqfkB5mdd1lSN01jClmRfeUL1FEuNIaZ/q/7nhZXXL0dGSoU6iB02ivKyl+KKLePqyKOdkDpUq5DsbWbtOMLaoX7NGSJX+kWeHWXVz2fI9mNq3kV0JkMrX1tUKpSoq2UqAsxR4XzuxZKS6A02poVetnEK1WK7j+jya9XMut03YUZfQ1o+/BbnfXEC+eZfD9vV5yMYDwDdyjA83Ftw+Qur214sTQZS/r6HSozn7XVe9L/LSbrN61ps+ZVTAM3WgKH5BRYgAnZDGnh7RQXkavQwg/zWXcCFeasC1KIzdpJ24kZ0X5eGAiwM51PCDmD3oSsgHH17dxpplAbP03/sTtlY/2jQm4Eb68mJPDC5qhooCZeZocY7N9mCfjWO8QeZRhfbIhKV2XD8URljw8Y7LXNt2WENdjbTKRBQbBUAy3zgUOZB1AXphaO3UbIEr0U1KbqfmP5pbswjxTw9bQl1D59Rwrx8Wcciskq4o+XRgRaW5+Rzs1GkZ0KTSuJCnYSMHVKP2PtDU7zNq6YrKsv6mxNWIVzn4vLxaxhWefTYERjyqpwfIFncUa0kgbTQx5xqmFzeXDL/59Bexr4VlrzWXVgvRy4NvxQd0R4YAw==",
+									"page_age": "23 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "rust-lang/rust on GitHub",
+									"url": "https://releasealert.dev/github/rust-lang/rust",
+									"encrypted_content": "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",
+									"page_age": "443 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Rust Versions, Release History & EOL Dates",
+									"url": "https://tecadmin.net/software/rust/",
+									"encrypted_content": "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",
+									"page_age": "18 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Tokio (software)",
+									"url": "https://en.wikipedia.org/wiki/Tokio_(software)",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "Rust 1.100 Released: Never Type, Allocators & What's New",
+									"url": "https://tecadmin.net/rust-1-100-released-whats-new/",
+									"encrypted_content": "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",
+									"page_age": "20 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Rust Release and Support Timeline - The Six-Week Train, Point Releases, Editions, and Which Version Gets Security Fixes",
+									"url": "https://hidekazu-konishi.com/entry/rust_release_and_support_timeline.html",
+									"encrypted_content": "EuUNCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDL8D39r/G1SKMaczPBoMY/5oehw+abqPnGdUIjBM2s2l0d3Jv46aGIWJuZOL12UGy4GWOMop/kqMne/rAtTTiFso9kZcGtsWMU0syqEq6Ayz0UOonZlNmClROllH/nLdgzd9V8ri4ZZA6IhGU85G4hBtQDaVetwSZ6BeAOaSNtDT5VJvuZBr5e2DqNut+4UhLulgPcHwefLE0oTfyTgl68wRYpQ/zLCQavNyUJquZaB8n2OkX1fEIYZERp5cUp1EyyuJGSrx375WSXVzaGxrqihlL1p6AIGOtyw1lV96G/Ak+BZDqPrdjCWMZM91rPVhRl9OLu+Zb5p8UJZ8vf9LORSHX3B42JgQNYPnwfShEC92FE/ekuUyOZnnSxSARfJf3N3Ckb4oY87wZSgBkA+bw8J0drMjLezrq38mNRtVJlR1ZllBQsz/+sVfWxqKWL8v1+STjzrPzskMZkHDJUs92q4QIo2MuRFrBhd6S6YrW7mDSJnom2bmVUoSwFe0C8LF1m93zit9k3B1OTFmOZXNzgNH9Emvgh06vZ+k7gF1HZh+9r0QsfFXfMqtjC4qibALcsgKaV2h2SPDHTM8/JxZFm54izTJixFwvNfwgWg7UQw92RlVjU+IGJbnLECRDtGYw5gA8Ck4nXn3mNQqgEIu65eBtYJhHMyZHorxLVsyXtVKWlZSHRSJI6GE00WSt6MwBYUoIZohHMmC74pdSIxQLJWYRvm9MQwTGMU+/hlti0jzGyhfYI+qj/ZYVEZHM/LtJ1dPY8pNSn4ejkyVsn9m8bOmbXMZtwAXpwDHoCi54tooIn1tWhO0Ryoh6IMGdYCVDGhao77w4ep+ZyyeR18q12ur7JTuaYK7N7UaE/MLzzfBSpgJsBhW97yCV2LJoc0ksGZBzAvf8GAXVJ5FKJJCUXXAMJy3HF4q4XGs3TtyI0kG5OHiZ+RyWaa/D0zo8ccWzkSHy0NKtKRijYdbyuIG+CElMz1xoo/2Qfw+ln4kCB50VUj6zdEVTTaJu99u7JPDQGw/WrcVSUhI5x3K49Un0ly8qUla/nBSt4qwyl4F0aoMBapqtnvaCkteIJgpogTlRf5/SPzAk0Ua/Eo01h/b6xvyNxYAzeL3LuMAK7i7Rp6elBkKq3G9E3odcdxEBzVlO7E3IGuXsopYzp53nyAoIHKXDYyDS+uugOowE0fvKtHYpI4URbmQY50LLwaH+n6a0PqK6ZSbTDcM5v+u8zrM4hlKcOyNi4ZhfjaSZ+sxcVPH140e+fjGG16X+PQf9X7IitYCbRLgUfHsNWA830EgvPVhpf+Wdt1xeV6Czm4R270qRp2WIOzOmlPkIdMJz1PIkamJtxXa5yXR/fiVLgriH2ztc++M3mUxwiyXC5OR8/P6Voy1JhS5BToZfCJpkBlJg+NZRPc8OwC07GK3quPQxv8fAHz90PRQhbBLRhHCk7jqNejvGnCrpClM6ztQcpT7iv5b2nssaB8oY4okwCsNnt6r+8pCyX/f8rFPaQITAi+6nPOTL0quR57GyO3OxGsd9Wu2MEHQXdHjdU/Z3vHUyTZFJSwFNBqTIyiVutcd/XxforsXkzfsfMU0JfdU34QTcTC1UolI9TZXnnlbpftur2+EnVN4GVpYmEd9ZyZ+kj+SFXhfjTgidY5hi0Ht/urYXBOLEUnAILSAOhyJfIeS9n+Gv+Oa64ci2zqwR3h+PMA2XCuWmemMMQlOT5R7JpxxKR0g197BqjgeIwNmTa4XxuUfNGUW4tMomq7B5833F2b4meCymvNQnM2gGo//tRPFJWh1xQA0Byjac1xjclf4xm9LyAjbPItXOq0Tz+f+JsPwWBPx5u+hSvie26UUjYRKVtVSgehYurjh0zYFjCfpayDcQSGv7h1vkY5x6tlxbveSohuvIx201hmgiNOsnRGjTWrJRh7W2t/zZ+6EHx9Ah47dmA+dPfYxqbcFXjmfy11f2Mp0pECoI8p6rR5ycfA5rPSBSd2EhOWP3JAuCrTg6vtV+vSqf4/ixLNg27DTMhLXenrZIwZOEUX+XytpmN6GCMnTcBlwWqCHuXIF6YNrqMgkh2BiTHTvjz6Xq3tfPTs2fLAhwiHEoYxP2tkOkC3gtcdgY935c+EozZP1IujL9cry+RwmR3ojpnzFbvowrxSUoRa07EjYKfYoii1YSuELgXvF9BDBzNqAYShhN2ughqX4xL5i4oKGa7s4vVwIMyqt8MF/rlJwfRwsvdbSrMppsH3O3BPhB1allYw2ZOG2ZdwK3I6+6EZ7NaLCAYFY0kSQQogyhZgDIhgD",
+									"page_age": "13 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Announcing Rust 1.99.0",
+									"url": "https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/",
+									"encrypted_content": "EsAKCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDAUZsW9p1Jn38RQI9hoMtDKn1p2m78GhhVndIjBrjcH/g2NJYj0NQ35sCM2LC+P31quv+rYGnbFdNtvfbZ/zWJi69p98jGbEoAVvKOYqwwlQAfhCWJ+LtTfAG/lzut1rfeAyDgy/OhNGfg63pDoezpoUqAHVMpXzcERFLaGY/y5G0aV2w9/knfdH10r5nv7DJu6PpQLOQONQVXzO5cM1bVdJXAUS8VL1G1cMEdOyyd+emrcGWwb5SgRINsS2bZXex8XqVe087yjQaeVXFKIpGf4ox2er0VmqIcqw8IqbQ/vRaCixcWhLneeRR0xb7pMco5TMzuFCHLf/ZMg3Sgws1iYsEgKI4WVXMSCVfvhpi0koR4gklcmfLMNSbnn0+hxJU+rh9UhT7iNXwX39Q/bnHS0TUXPgZ3erT8jnUA4XKBmBkAkDg1z433vf65Fl/tXxMTgKNLyIg04dVKf6Ds620QYLe7aYwWLLIveVev4BimDeY6cpGUOgBzgACNncg7tLdcKQ4fd0HJLGiTTGlmrXRf4DMWZPDiWYiGAcP2m2gY9V1dJwOaRW4RHQu4aQIPynmVdDcModTIg9eZX8j/M4SvPDF6e51abHX4FWoCYIrsQZIVQ/M5CRm10MZ9vBzgxifaMzmswtnjJgNFOAkAChD+ZBVt5eieDgQ/8oN4rLMcZuPjWjdwoT4o5p4JjPit+d3A79Ik6il9x/ipLLkbxxV7uVK/lYoKU0B3BVhi1Pq54xy4eiH+smGWjsAie5KycoRd5Iax+jWeqc+5Ptc/W9asjeQV+dLCI78Bw8cnl8QI34+ClFxpif66MuPVkYF88GSjTRdc45h6Djt/vmY1FSLsIr7RAwZVWxSsXxedGStu0LUoHVZDL/EDDREJ7DJwinvYx6nOBuA3Gxo9Uz/9Glc2oqRqDgbcLnss7hMsE0EWraRBl6OFucp3j5g9ZKApsSn4YSthEfyP5prMCeu3MmUo1ethkCE1NuVZBK9sY6ga/nL0iChIEN5M19+3OvrMj35+afCWekPC18ccPAzrqofZK7KOgaDMZsJN5xPCSiTkaJIsypYEDuxjx8nIfs2ZdXuYKal7XuLbghvdsfcu3gxLYBvPG6K7oKl9Kmu4tdJzaFLTdx7rYPlvOij+qxudLLCHcJ7JBKe/zy8W5/tjMnG/PFzvM3qi9/0Ys6C0tb8m0FEazgPYRsZmTAcN7g9xuJiBOywjLbAy3GjHqcXCXhkheVhNztxRgyEP15e+SjM6HvmIvF6GE3cdPuQVgAyHfcEbD8MIWxQ6Zd3YNmXi/VVQ3dk2o/EUQxbMOKZyw1ChH6HlHaUNMVor9kRclI4+MHqrSSSNdEP0DwuBkhEGslf4nsI+uiOd78ieZpJJnsjauMyjrt7rDkronz6mjpe56xoKA103ZBRzYOcR/zZJU5QXj7OSgeUFAEHdAcu2r2mQIoJjFtXowcvqi4Ko7FL8xxFMnUT//MdIzYdniS66zwNV3X40mx1+pVrdgqAM/2bCcjCxzFPA+tqg9lmHiZuGT74K0Tx7k7+u60hPuDvjp5ILtYo6j9qYVLVMWruCMsOVC7zOENC8gCIa0mx9jXzCE/TRKmNeyglO4uG3OZk/npuw7eh1S9KzQLMCkxM8uuAV3son3+Mr1qT/sQmU51WahTm6R46f3GnDYE/5Jfo6uSUVAFK32qX4rgFkJrojdCQUtMPkhDMxMlJheLARMT5CVaq6BRGAM=",
+									"page_age": "65 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Rust 1.100.0 Release: Never Type Stabilizes After a Decade",
+									"url": "https://www.linuxcompatible.org/story/rust-11000-release-never-type-stabilizes-after-a-decade",
+									"encrypted_content": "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",
+									"page_age": "22 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Announcing Rust 1.100.0",
+									"url": "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/",
+									"encrypted_content": "EtEMCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDEU8NNNC+ZANOp5nlxoMMo+I5z5N6db83H+rIjBLlE0w/PRFYb1s5wVAoXE1XrH9uTTJUqJoL37pVqaPMgvnzA19A+YjjrZt4XkKuZcq1AuA8vpNkvz1TG8++6/OCqrLFXKRECp/pdFEw7RM6DWGU9AhDy6qzlJnrjbsz5SrxMtIA8D39FWYFMzCxv+E/8WaVeDPfI9xR4aDp/+7eeyL7vh2BYqN70pJi1GtUC4kBGE5UxUa/7/kYy8syW1OtbLoLK2mvwK5xoWKcoc28bVlhuzKkx4D5OoHNM63BEu427ONDqtOJGLkCk6k4IJuIzVNrBtDpLAfHb2D/BDMGzc2g53TVm3cqF+JVhjeahHPHCwXlJVZJ9reIzfi7RR4sMPP9PXEdqOLJGj9dUwiceANEZkA1Hofhtg8TMrQNlTDN8x8B2OIS5oJJmDeA6Cn0GC/6ZRZncLvNkHuTN6tPwe+WHH5pkttIMIh/oem9M+01411N5os9tdhVfnl3C2mCliWJHB9TyRkXgrNHxiLHjFwysPpDYpQZq6nYYKqkVG9sc/rJ0wue5aUft19LYj99NPL9s/ub6Z0Mj15hfEZ9KPGW3IYGFiang8tnrmfPKnWewNYfZ9f12pyIZCQUImy1V1myxElIMDYzx5bq8aiOfpPQwyKQsrrJRMgzhTxD8To1vtxEb4NmnLLL4qGKsKSpFMMAyD+Z2RcT6shbl+IyyHsrQudFiG16kfGCwui88H+5FmLowrWUzzEXLPEOu15w/s4NKsvUXK75kgKSONbGq6MARluUR+UNyHkihVVGRTHasGoexw+Xgw09/SrvMO9QqMrLf/GDu1LGlTqN0TKVxB3eRoTOoCBuWnZLHitVhA1hOwECqAxJPZXmBtva9vUoZzLzLnilKGiTac1IvRO2qJpyyr/sLJ45OwvI5sl/pfRBEkFyWswvlgD9dOtNrz4V6+kxzgLjGSEaiaSysdcVag+RjZaLWKHstyItIxalNdpBw82xj28g6Xx0Qj6V/ecpaRE8Kmt5FTR9H31iRdlDSUG+xFQmYnSEbs5vhFc4UBIMdRvKK9SWtAzU43KiwYoIzy7kJkR4J/wg9mYKSZ8HGMP4RioSdKAdriQlVOFAXqeOb1SUMtfTItJE8AIECTqYn2oB4uVo4n93QG2PpNIOkjXrg9DCv0fY7ZoVRfhXastaOTxSnOLr00NjP1r+qGoeTFIFzJINhUWyKa0br4Ks8l5/FW9k84mAoQJOnA8THwvNyE1DR3XCAnm9Q8ZtHNLVnG3aagjlPKkR93KTd/YMMP5bGyz2/2wHVA4f1uTnZmbBWtBOUEZgONOq9UspUQY1TReIxla+KRLrZ7gnMPgXm9kPnMOzl6qzoWL7ZKBp5qmNBht9hgQI+Gc53390qNCNBAFcKyyTLLHVtRdlK7Lpt6LIHBnBO3kuvGmeKVJEO+TEwlqwiJ0J8olIvihAHztvNgxB4nRkjqtJmismhAIXiyAGc9Czid2Rs5riK58VDdX3pDlk2DlT1OkeW+aNcwQ6HLQHKGrdmSoOBeYwadTN9WuKmgZfuPyfMAHwzRKUkHc1K/jGYMU8DHGqYBkeiYAc1mG1sHlwrz+GbY0qmwBmFWQtNkbJ/cCMvMY+R96gRA2NJay8Ad/BrqiGUaIj6/gGCcJOn17saFMnt2e2WXbu+pwRn/ugRSRx6+uNE7JWMTVHK1F7Bf1wjwU+6SLn8eNzsn+zg70DPUyXvzFf8r56fecVdXFN7wibbK/6NuqD3DEaUPIjhcTmLhya8ZtuIUeSJWjdQNd3QBLaBVetCh8deNS971FHg9x89dVTKJJTXodJXCwIsX8j+vt5GCF1IFaQGCWoCL3Z4uBlWwzjlJUgaa7sLYMGhE78l8fTTMPJG5u9r3srB/gyWEZCcv/bR+k4XzXLVUne2dxb+a4RJDkyJLHqa2bMU+pjJGaRTvdTabxaf7AE4LI6A6H1p38wn3uPB7NxaPiKQ26dlFlj8MyAfKlCm5C5i4rNdojGVIoZn4gC0NVaDIIHW6LCAW1Z5K/j5O6hlBP2dXesoDQx7eIKtt2fx7Yuf3Q3UcXGXu6at+qN9toPjIYGAM=",
+									"page_age": "23 days ago"
+								}
+							],
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01RWaM2XGKo8N6DK6kjHiTSm",
+							"name": "record_version",
+							"input": {
+								"project": "rust",
+								"version": "1.100.0"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 14675,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 271,
+						"output_tokens_details": {
+							"thinking_tokens": 143
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 1,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gpt continues claude",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": "auto"
+					},
+					"max_output_tokens": 4000,
+					"tools": [
+						{
+							"type": "web_search"
+						},
+						{
+							"type": "function",
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web once for the latest stable release of the Go programming language. Then call record_version with project \"go\" and that version."
+						},
+						{
+							"type": "reasoning",
+							"id": "rs_0e2091078acf06a1016b13663c0fe887d295aa9e4dee388980",
+							"summary": [],
+							"encrypted_content": "gAAAAABrE2Y-K3thoQ_LKOmcgyY_pLU5SvnEb5O7-EPjtGE1XYkYCIQAnjJqhIfbNJ-Z8w1Oi6XH985KuS26AdUfucmv9KhVkqpdHvnnQOhiszwjSPLSRtXsmWsTFt2okLfNyswP3oGrLuK3mrl_Gz4R0OCM6feaYTijXcdX3_cRJyw2C76GIIh00XzZe4PT3WH6MWfnW1xkKcZWuZsSY_PuHadcMYEav0JHBqtvCb9EQamv3zuf2HLEB_yAyxC4xj8a1-lw4LcXL6NzaXTuEp5gggRL1NTfhfl6itGHCMeb0XVZHXaHPD-zXKjIuZE5JhlEBD6XncucPqWZMzLXNcWUA5t1p6l6UG8oV6ECmbZo3kF0PaSoNQmgvX6Z33ThicieZdxM3nnElfDsMsV5r_9rxo-Cm540ZNWDSJF2JGEy1VUFCcieELdm0MBkeHj15W0sBSoP_gbRxdTfZcUipPE304zFi8lzCBT7axoOeO6cZjYZxyXBJP6r8VNmQ-oFbJ64pF7cThCDHs2HBSrsDTlWV5sFo7DZ2fkc2JPxpxxBc46LAj-59f7bFDZZEbf6Sv0A6ywtK75i2NVHlglEnLwY3SOKMKv5xe6x5uYszC9WfroTiffGk8wC5W8DmmbZzw8jLD2XbQKJzLoMqmFKU-NmOpiXWMaI1NMMCU2JhPj3MfSIKsitc5xw0Yx5ormI4o543UOmvpwHVm-hNgx5LPGVT-JwxGsEEwSD_zhaVg2WZBpahPuLqsK_fDRNs1P7tBXgDN-QWEYWtFOwc_zct5-epU0XBR2lNiljijzIh_r2AM6MftrnUfYb0Ycr_JiqSe5XccZP5OroiRs64uO5RoqKHdXetAxD5m3vwanqCncSGm3jEUeYLHVTHLxTvdPUi69wFekDtwgsdqiibX91MoKuQwSc-Saj9jjqRz8JGv229GL4Ih3wRQ0qG8e9FQ2gUbJGbuNKFtcDJD0sGoAN9bD5E8oJBgmYnyAGGRfZDd1hkfR8PcVJu2aOuozCCHDIOLMDcmSajfvOlbYaWnoK-JthGhsneOKSWjlH0j8ya_igad2r2JcND6Wnijldu6yclCHXiFdbf_Znup4mtB-pDONeU6y1-dGcPHrqGAeWVCgTwJz1-y-8zEjDh8QrRGkA8_arEk9OWWLgmY5XyKbkJ-C3zGGbcvgl5A8aMnDH3JmjLqDvv4VwFkMxaMi8D66mWeTxHOe4yHJYv5oIlRvaatap4AeoSMdWE3ftl4TVYtvSI5xLT69t1M4rVHoRRNh1ZoomX7WpdNFb19-1OZiYjXndx1uFs_SstIr1b-8icNhlAmjmp8sHl5jCitx47O9DAhrP8nL8_nSn4WbJF6yE0WrvkBKzZYVvAEzz0NkSQV3BIP31S8RKTYg4rDM0m0-xyqMvO2kahlW6LAljJIw1enOLyzB7NYznTOcwy5rMxbuBiRsAPjTIsvsI6l50xciRZY_SvQCTa4iJ6ljSlqORPbJ6GZ_cLTTJ6dG4RvqAr1ejYsaMine6TM9jgtBl1ZXh0cBac_PqBrZKaxOwOS50LCzbqG_PIDt9CezPSEGY1nhXbuLWfQNdDPj4qJLMygvcoJIySggiM1EI7cmS8u2hWOw6gq1kNjHQ_cYIz76gya3RYZDP2D9b-tQqh2St9HiAYOUfykSvXp5YDSpUWraWQT9k8jKD2_nknK33WaKuKDUheYUstovQ8NvKz0K4rczQbAW8uvdPevARlJIJJkr_3VUE5QnifB2OKKHF8tQa0JOMtdvNDy-a0QDs5ZYhh0ucacGUaqwwBcEFlY3pYIws3hk_wf_rnPHfDYFphiP4S1N_owurLu_eeVGoFBuoQawStPtFWsEhKU_cSs3S1AdM1BTMsTpMzVuVUk0QfPuOEWPYZkbKQcaO_yfxFnFJlnWTpwoWixeLAfrboMXp6Ev6jdUg-4MdYh8AkifnHu9YG2Mtug2nTylvnuwXhKDKpg_I1tgGL2hD1fDbqAlUHqNtrqMgsWCJEK6cX1QMgAffJoyysQe_8CFiAZLlLC2UmbE7ThNKFZdwhWAyaXhymFYb3qCj-WZRRa9FnRJfkxYKUZ1Jg7DDpglWsNqW_F7UpVFQye29C6A2Xjd2mVJqQjm44qRV5b431RG6rBvw5ycLuZm7HQvkDtj-WP95eg_9Dk5d2FCKbOOErjMT16Ic7Jb3toW7G7ixwMFwUbQC0hJM6PH_m3xbSjyE2f3q5BS2MZx6tas4ocG54sPVJ-c9Y_0uc461wARXQfvavajip5mTgoPhO1hGptig86e0QTk-O9rsVeCLaZ7ljhxfNWSTPyaqS7KyBfXIQE235diPjJgByuvWdJQX3XQcwG06cAR1u1DJMl6y4uQ-8Ma_K2g7Kh6BkJVGrgt2vVGOGYnU6mLf6RBYAgZ0FOjEPW41EQpIsb9scFmwc1EmMDIh5Q7mEIhCr7UAplE9eVCu0mBfydlLiujlDwTkqfbEVE9tlqweC8MuY_iRXT_JyfsXmxVlpVx3soX4ZjL_M6Dp6VxrqQYVG9a9pnAQwjhZQDOKmP7sAqrx9Vi1J0WDMHLfF6Sash7nlrT6CLJFrVVLwPNC1XTvzkS_dmedXF7r_gLaYHVAlkI_m_OdOPyR3yT1UfOnL-9aSufGEeYxLF9_Gg=="
+						},
+						{
+							"id": "ws_0e2091078acf06a1016b13663c54a487d29d468bb0040dbbc8",
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"queries": [
+									"site:go.dev/dl latest stable Go release"
+								],
+								"query": "site:go.dev/dl latest stable Go release"
+							}
+						},
+						{
+							"type": "reasoning",
+							"id": "rs_0e2091078acf06a1016b13663d8aac87d2a9593cd24a2f33f4",
+							"summary": [],
+							"encrypted_content": "gAAAAABrE2Y-y60ClvQ8r69CCKO_J6Gg7H6lta4Fy3ANqA6DPT4LyKen38DwJg-RsiBertAk5W07U9pcwAy1R4dSjjYaQSFhrA7a7-faQoZZSrgb8TjiL8Nw-nIWFU839gq_GINLxTeXYB0UbUcuP5pTTbga35PzhWPjuzHeVbgK4izTgl59hDUcgwbLNFNLJ-q8u_GKffVZmFialQZxvQN9XtTwGGgAsZwKU3BzVdn4SjWK8B3tY9ScboaLvhKQffnWH92DgjANyqyxRTB2vRVFlz0Nj3JzST9FMVMnUW96y2nE530JHKJJu3LVwyNpCBwmZWxN_RaUTL4jiMfMlRE9KiDHUVXUzQr0wJ9JEUelH4-xp0KkwUoxY7Ui4Y8Ut4ydfXhoKTeY2BADJxDRHoVdomc9FyBq0eMbvQuefeVhKjk6VigiiYoZVQQU5aru16tOLnpqjrx_iZe27FTUPu2SVpSRKClxt_CvMe2GR3RwGfASDIPPeFJ1slM5E_TFbRwse2MGc4fA7Bq-zeFIhbJrLJ970EIdTgjCaWO-GhP_0CDljHQLa8SXCwcZUSgT2ZBaI1qpqB1hGsCVG3NyXu2wmz7zkMF2Mygynp_HF3KWEUcKa75hzg_fAR3_CidaDepchNoZvzT5UoEY9Sje1ScVt5wK237S_03CLjE8BWhZ5EUfitvW1G9LdgYEZlrZltSswUA6gh88J_wzJXCLLTEqzTkIPUoI3oYKmtKioV_tanuq_lWq_KlpStThBga-OG1EEGBDK2J2h2EzgK0pPUfHzSkN078NOIieOz5jojsh56AzHY9gVR8nmcv4Xwaixh40go2xnqMKaCLv3Yf9uzedrwgfFUlw1t2r2IJjPMSzb3kDkNPwhtSrlzccpFnvoqVwSD47m1r143-prGaTxDRzuAuNRtWS4f3fHZIHY31-4Nyo_QO6ng2qm51miYw1bnSoAdfhrUNVg8qsm7YlN7qjoa7wzDUABN-Sy58eX7HmZUFAlSG-UqdU2kLMM58MkQEIecge5rbyegeSJyUuqUCY6AKECBIs2GhfBEk_4yJePj0KeauO2CFFFRYIsDawP9cocuTQNjzBcHhMUxI0B-u0S3ZHGzzdnHL7gdbUTIvmyLqmQownyvk8XtLSt8aZhGZ_cLDRS-sGpQ2x4DA4Y08j4Mxrc-QDVd-j_hEwRfxMb0lu1FsCLoWNbQHON_UPOf0HoWy-Nc3z1SbgGjEICvdHVbLIxU3zqez_VlDCk5E1ATW-ACeZ6iEZQgS_hQ7IeAjxZvbBpzs2rtTvBMjFtktlbBMSJIHOrt5Sh7vttlnvAmzzOrwL3EaAj0JjeOIGvWC3HMJgc3wNhHVqA71Rk5BbB-XqkkYmNNlrTCi7_Z2cw1SL9mhXKa1AFJKCC-TynCYxG1yQbybtUSWjgWeAWVzImD9dKPxYqiSGqslrNhbPj4MGverw5MIgFHLCxoD9cM-ZG9muQkt-HCYHHeTMWJLWjJcj4VqTrajiK6n-FX2OzKQpAt8QQzBYcp0XPhbIa6elDnIKeoz-7HlO552YaCfAp2sIhlE7bZrOFg5WDxcIyTT3oBFpio5LbMsb7PC1qNuvT4ZJJRt8vwl9m3cDdsk2bBD67N2Y9SYeGESe_g2n-4wBC6f-nAlqtOweMmOs_Nj_CjamX5n052atCNb-Wgspe7t8-L2B-sg8XQ7IDT4RGBAeElBUzgkH1EfJX0GcJq2HK2iNzl2rk4E_p9GupS5aBllEDtlvCYnUseetnV0aBKh_ZwB9H2KDULnH2y-nxWHuIItY1FQcwNG4X1jjAHq3H6LqhQ1FMHq1v8k-KaSrrUtV2w7MBYoy3coJo2X0O9AwxQZ4IlSmKGBuKDK8gecIOxvYzIQioUjJKYJUC0Hryvzj-Tj7p2Ps4A1611s1hC8ghUmd2gtQVqf_ZGMl29p3_qO0nQ1i2wq0fhTAFDk7LEgqhkWGRMie6UbtaDfkkFIiLmeV9VbNbeRK3EEiH0ZeWMMzdmBpARzmtgKcBUfHv7ljrQRPzHioUK2lqLwDHN_5IYkzYkUuhPSy4jbueOB5P2-dDa9S8jYwCmrqYW1E2V8SfQyjLq3_b_pySnoAVbdrF2KxBlWnnDKHzozs_G5y-_T6mxFNKRDptEfEX5tdyBAlgQx0GsQyL0jZVf-Q6FfHSYy5eSs2wa0PMroCs1k3mJCtbBYaGniBmh5fk9IhcJ7Ye0NmAJOFZZ7Xt-9jYPWTcuf1Fnv4rMH-WPlR8OgHn_Pn1Di1R1t1ZbzqLwh1Om-MjQjlCeliNrpqcfar88gj6MjSJbCMOu5pzClF-TAXl0GqE8b2FJdg-j5j1yTOk8bzmUvjZXafmfjMw772g9vUeESDIjTB51xYY43kFyXsFVf7qWU-qpag4P1o7ulg0bNhwoSzMpEXNJHnyWFW48EA5h8y5nb7PjpBFBHv2wu9LR6CCIIW3LgaHzxSyCBoqs8EyLbWxM_uTfl7awt073vhLCviQW_VVAfWCDIkLGgamQbPhyU2jqrM-oaFRaf09zLbrMGn-F2V-sdnCBhXZVfNYxTV_c77mp9SuphXnhPz6_wuv86dCPVJapU1WJyP8LrEA8UOw1mqD0LeaDSbmFUmxDXsk7BvWBNifNEUofX_j9n-bKRTj3h9zlw3VCYIDNPrcx69QSGqeUGpfan0QcuF_JmDcWJmmZoLVrrVtU3YM7Xz1himGLduBFqaoOPHeYOb5ksUL0mraxKbPlhjD22MEWiTHvVcJgyv9nmnqHmYuV58XLnOZt4v1j0TkAIweDpQxA6hQKWkH49z4QoZvWmV5qp_TVVJiJGiJiZhRrwJp50IeTGeQ-Vr0Tuj9vcdBqqq5eePHDKYK2DZJM8Ltw9Du8Y23x7nNQBu6-4Zdlvv73dUbeBDR1r1SAl1i3NE8yLJ_6Iyii11S-7BPcTqV02CoYXaK9PKm3HbMT12eidmC_RjrI94E0NEjIrikXeybmPpDiyEK__Ycxa5dVgy9O_CZ7-ywZ-h2jVLYMsNCVh5VWLEDUgXMEsWdVUp5eqH8FMHzbLw4S6j7UyglyNV-3dAF0N8l0zIedrgiaYOIkhdwAMNqbKRrlYcFRov9pvSLdALfOrY0oVIN0rGsBhP36RJ_4sqdG5MI2TC9LHzGov91b9M-HY12Dk2lpS1nQ9VMGluXo4rmhq8AeuGwjPqSk-mmpHcDdrj086-4pt-N-AnYTpo1OkrgM7QxqfaPwjodCZvA5gS4RsyvDx-M3B1LbbAltf8zsMnkaia5zE9YXsv3EUqM2pGWnwUXqkoVVHyx5cSfW_e6utY65uXERjVqnbHxRbwi2ojJ5rxqgvAdKlGljZbTVErnokHpVxYoOIyufdryrVTc2YTDLe2cjDDMeutvk_hRTfVDQZ1oRQ5qFJbyrHXKtv70WhYZA1azljq7UAeaz3S_Yhwd48qzgU0V9PFOxZPF6rFelHiravS5owGEkQnl0wJ6z1kBxphHc63SfEzQi9O-KBzudutKMmcKcSK-t5D8esCbk5cGhAfgNriSSilemUQqUyp7PphmLk-YVisBKyMbVMZUfpKP0qck121PMPqftIFU2N3R4mQ-el3ZeAcn8T6QR8-76doeXNZ1Bkl6VRATIEHPu1lgivjqUeG1-zv29CY5mdVVbjcpYy7Df51l5bfhi9dvtJoyCHwX9tBDd62mNp0bAwMYH2syYoe46rOnaHX1QTaZiD0SBJH30pRutGQmKnsSAs7zn2U9dLDwc2lWsx3VVev7seYLGTMTJhfwTlqoKoOqKOo7r938hLhwjM2N1DoZFGXmhWox8-vUDPv1NC_hTf_JW-XFVp-FkjY28BUU7BjPh8_eXcCFaWpfGM4W6yEqa1HMLzqJ0V6-VM7-WAiab1FF1pSEkKdYz2dlSBG81-4qHra_r_2WMSHi4v8vb0GhilU0wfB_I_kiriJPA7LbnJ1BSGfzeG31gkbgCCAAKLs3oR6dJzvDPgLkGgfbqi0vpwVW0TuvYvWudhCA8hkk7BgkNWzrjuHamvicwp66z0psjybQhzGfynAj3qP_dlfhLcyABgbHTjdyCaQeJPcpdr1Lc02QRfQNINRe-_OXEEerJlW_3VRl6wOw3F5ess6w69kxfrmu_xDtU2kCZZ-qOD5sGWS63x-AusUMneqPiS5IVX8bTOtZkFFIGoXHi96VXDs-SxYBdL57OSqueDSDB_9QPsoHhVlqkTmNsEXvjAwQ4IGyEMlWwJhnJytIlTH3NmlOJTtHnFslW7lhFQfb2my7XF5abl3VDbWh9XNpoxCqsHdjXxTNPcKp7Cc4Hy0vj3OsjTNpxi0ht6520wwNHvHCbwQPaorD-WtYLvp_f6pgFIBJHmPGIrmdQD1aMZhIxiY1N_VJ_lC4_U69yfl0VvZJRpTOJ1nt0WjJjUkXz8TGajx26M0iHQcpgYTiSt5j_pV9ILU_fumipC5sALWBEAunruXapzWXCguL-r3vm6JgKJRC-Tav84rDu6n3MQfnDKRGOYRP3qeGSwvKMerjz2LRmwGuKoE4uHfgT3pv9i_keVLOYUtQeVln2_4XBFV228fPPqDIRaPifNaK_E_iST_6SrZGMSz9-99s8o0sOpmFbDFOwTskWIxzEE-jQJZihKd65oSqNKFt7YBVV5CZCob1XbWF8IfhN-Kc0MD87DP4V1E4xhKk-NVBGzlcGHqwocW-PrPJVjLFBPZVNzSO-ueRCvrg2yjwDom-4sYbgVIoLc0zB_i944IcE_GltpHjj8SHyt6bvQrLQWDapZBAEFL7CRedlGwO1JwA-ercLxLoRPlLzc4inrgOS4_RQ1gMqVOJI8IhJyXDhcx0l6D0x52QJ-1VZNwErDji80NfTCm8IqRY6HoF0UGXg2nFd8zk52hbAGHWGxDwzav05QBaMTyYzX8wgWDiHIudVjTAUwGsW7iI99DeZtTVTZoXkvjsoRe4i2Jgq72e8_Xz0V5gUGoZovKZ79pekvliFq3Xjy3DSIZ-5nqI2mTXrRmFuiAU1ED22zPVIvtXy2iVEkii2E0naTGoiBTn56iiL9NLFJ-Eq-IQYKLb3TP2ZooXJRfxEjWqKjogSW2JaMKH78acuypsOEFgvZmB2yPZD6eRINMljN4MLNzLQx-mt2811GSwa62QMOh_9usIG4eGJXR624VPAkDArhwlPnw-DgBAC1GLrqP2NxvPojU0LhaJRZomUJwnHWJxD1CPvvc-gnasRxTlTURTgknZNe-fnhInUmzQRn8Qjy4nU3DOdY6Hw98tT7Oj5Yv-7U-UWQbQQSnu2qAzW8cPYZMS5xnZP3-17D41CF8JUrJmQzmoJ37f5AOL4yp3r3UqsvgnO95BXGD9JMOGjjdUfKbPKE-l1p84u_qHwDoH4WZgYM3xAz6utiL7OBr5bpLB5FiUd29v25WcHan4S6IAaLyoRki0MFjPsqu0GdXkk4dVY72KDt6RmFUxCHMq8G8kDeLrtl6lFQynRVrGURfumYPBfa9eqoJ1k6I_vBsxGeGcGSNOlObKg=="
+						},
+						{
+							"id": "fc_0e2091078acf06a1016b13663e168487d2a88aff43d765f625",
+							"type": "function_call",
+							"arguments": "{\"project\":\"go\",\"version\":\"1.26.0\"}",
+							"call_id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+							"name": "record_version"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+							"output": "{\"recorded\":true}"
+						},
+						{
+							"role": "user",
+							"content": "Now search the web once for the latest stable release of the Rust programming language, and call record_version with project \"rust\" and that version."
+						},
+						{
+							"type": "function_call",
+							"id": "fc_7defcf1f5004652359f8064b73f76b6e2236499e0a75c54654",
+							"call_id": "toolu_01RWaM2XGKo8N6DK6kjHiTSm",
+							"name": "record_version",
+							"arguments": "{\"project\":\"rust\",\"version\":\"1.100.0\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "toolu_01RWaM2XGKo8N6DK6kjHiTSm",
+							"output": "{\"recorded\":true}"
+						},
+						{
+							"role": "user",
+							"content": "Which two versions did you record? Answer in one sentence."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e2091078acf06a1016b136642cd8887d2ab94b616b6bc4b06",
+					"object": "response",
+					"created_at": 1796433474,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1796433475,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 4000,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0e2091078acf06a1016b136643572c87d2813cb5fc62745a0d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "I recorded Go **1.26.0** and Rust **1.100.0**."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": "detailed"
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Records the version number of a software release.",
+							"name": "record_version",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						},
+						{
+							"type": "web_search",
+							"return_token_budget": "default",
+							"search_content_types": [
+								"text"
+							],
+							"search_context_size": "medium",
+							"user_location": {
+								"type": "approximate",
+								"city": null,
+								"country": "US",
+								"region": null,
+								"timezone": null
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 4715,
+						"input_tokens_details": {
+							"cache_write_tokens": 202,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 202
+							},
+							"cached_tokens": 4510
+						},
+						"output_tokens": 24,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 4739
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude continues gpt again",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 4000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search"
+						},
+						{
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Search the web once for the latest stable release of the Go programming language. Then call record_version with project \"go\" and that version."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+									"name": "record_version",
+									"input": {
+										"project": "go",
+										"version": "1.26.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call_PrcaW2duXod0y8TMiqBvAHHj",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Now search the web once for the latest stable release of the Rust programming language, and call record_version with project \"rust\" and that version."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "I need to own that I recorded the Go version earlier without actually searching for it, even though the user asked me to search the web. I'm going to do the Rust search now and record that, and I should flag to the user that the Go figure was never verified and may be wrong, and offer to check it.\n\n",
+									"signature": "CAQSmAgKEAgUGAI4AUIIdGhpbmtpbmcSDJO7GE2lbki07815fxoMG4tdKjQLqzd5GpL8IjCd9gqAYMIjF/sEzawYb6qZ3DVO9zBhFYMFHX3L0FH8zQF81wGysjmWprQuNccYa2UqtQdDQntwxl7EHWNgCylQ9zJcRi6G4e9wiBwzLY24cdxSd1RbxA9Q899tgzeJxCfj30D+CnWkF6W923h8uPDJzK7fY40GlC/twbTf0cqY8Fy8u+pmL3Qx7VQH4J/q5PnIira/xLwoBrEXLfvaJZGW3ohZeaqOaAZCouJl0dDSRs6kGGrgNCF0mQVvOvYvij7Bcwi0jwkRVmOfkDeVNc8XC19ypriovFQkABIZ0NojmP3IGo44ncO2azuWmnrykVI3/rUV5G2+MZaCu+wNnOs1BQIl+Fr+RRcTI9HfQTeVhKzs/x+Zy7jGkisao33jM0ud33PYacwBEmHceoODatBGoJS4PksWKT+Pugj2+PSw5HJaWQUc5T7o8C18iyF/MjoDiKDDZisWyrjznz+cG33s4AjcmnQnzV/fxRXj/+ln/oO8ioIXjJJb6xqo4S6VVSaK3h6XdZHCObZ4xvIPtp3AbDnLN2X6UmTJ7Ccn62PDJ8ldxl7iWIUp2QseprwUw/NcoY0b7S4KcEl0wrNegEl+9K6WPLIRDn71FzzScqGOttruTSP5c/g0cQg3ULqBnDGLppieFbfUwx1IdmVdtObXakYL8VUqsaTlP4eMm8CPZatqsHzSLL2txfmEqIcFRRINFKtUx2H24HBrRFkz5w4T9+lRd6/1qTH08KjTfi6foN2KeeFlrsaVyiBX2ZUveuZnkOfpQpJBWwQZvSL4MSW0u586o69QQPZQarScCqwTKKF0ZsRLqzyl/vdn+yZC01HyPnqE5YaLjPXU69QVcrPdfUO5CmdiUpQGLLlVh/HpCFoaSMGbu1x4fn+xCH4wOp09vXYLlzncRdNqtDq/ABWN1D8YQHutpfSvszitorT8wRQDeR6O1aXgxPqGvoqJ+6MAtMObXrdoB39T03B746ai0iQ6R+vv+I9i3Yaguw926xIpCD8Pod1iIOqSvyM/Ob2F7iUXH0oEzsFfKLFNnFhMyjxyXHNkMNmCg/XrpZSXmjm4OmgmJ5NmtML8rDgxNA5kH9DIo61g+quqvZa80hpc4ZcoPHwk81dhR6ALv4eouCs+NTwNJtXWARXNqSq1b/LpGiVRYVeWVNqds2umJYK2COFk02YLXn2NxjYSI26ZJv+GvfljN5AGm2G7YEFlfL8/UdJ5YS5GPsjg/jDxQzYl0xnYUCCHOMWO7TZv1RIuFpKfD7uyZh7+3P53WHvMl4fw9ui26gM0eqse1dD9nZGmtuk4Ta16udluOLd074zMAhsSfX3uxoRpGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_0182dCw9FJNLvoReR4hZFvb7",
+									"name": "web_search",
+									"input": {
+										"query": "latest stable Rust release"
+									}
+								},
+								{
+									"type": "web_search_tool_result",
+									"tool_use_id": "srvtoolu_0182dCw9FJNLvoReR4hZFvb7",
+									"content": [
+										{
+											"type": "web_search_result",
+											"title": "Rust 1.100 Released With The \"Never\" Type Finally Stable - Phoronix",
+											"url": "https://www.phoronix.com/news/Rust-1.100-Released",
+											"encrypted_content": "Eu0ICioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDFydWw1RZcuBKHgK3BoM5jE5GLiq0DQ0StT/IjBo0278LxPRaKaFMqf/4ZIiQcXaBwXAI273bkiFqvE4J2XUj0ndUxseLWzOw77xH/Uq8Ae0vrARWPVZMVWXymfQrOfAKvpHz5AzROWsPISlLfsrywlK73xg9WQ2XrmU+bY3xgB+CeUDMwhYAeKf/mJKj20kaHkpPQrJIlsD7NxhIbJi4pkLvghJf9Z+sfak6ZGCR9bosLZxUyXfN/bP/csSICccyMXqqq4f8766/M1PNv7UWgl7vY5O2wx0rUL2ZFiYjg4tLxpQbnXNQ7o+QseQqMP9XMLMQYJREPcCC+tjcAZhPXjHs5EAb3IAz/lho5U6IaGEeNgovqBJh9miO9ANhVTCkzW2ls1lYNALkOlcJKV9j30DPoKTpQwWshn/FIuOej84OM5VzYYaB2eOhh5VEmav6j1tl4SGZPztlUR8qKFRMGpTD4b3khr8U5XyeFvVZDbaFKEt4wAB3VQTPVmSv3PcIu2AVIFMs0QexHDz17a7kc1Nioah1ETqMQ3OvoOPqIF62a+I2z8nT5tkC0LD7+l0Mst76XXdpqZHaF5c7Bt5TLT6muLv23qZXOyMh/WEhaTbCJ4dWa7hUS3vvAEVQO0c3ewPxa5rm9CPqk/wpU4OtSWkNhtcPtgjOzqEyxwicvYI0vkJtxD4qyWtzC0wdKH2bCdpl/yK0AWStAR3StaIb209qmOYZ1wx55UJ0MMioQ3a6dq1cICo5OcRnG/JCxZk3mP+1osSV2Bx72DsebPaWE6IrH06ZxDzINSlrCo4jbopOnC8qwuhmq9DDKQ+FbRiIwKayaMnqeNfqfkB5mdd1lSN01jClmRfeUL1FEuNIaZ/q/7nhZXXL0dGSoU6iB02ivKyl+KKLePqyKOdkDpUq5DsbWbtOMLaoX7NGSJX+kWeHWXVz2fI9mNq3kV0JkMrX1tUKpSoq2UqAsxR4XzuxZKS6A02poVetnEK1WK7j+jya9XMut03YUZfQ1o+/BbnfXEC+eZfD9vV5yMYDwDdyjA83Ftw+Qur214sTQZS/r6HSozn7XVe9L/LSbrN61ps+ZVTAM3WgKH5BRYgAnZDGnh7RQXkavQwg/zWXcCFeasC1KIzdpJ24kZ0X5eGAiwM51PCDmD3oSsgHH17dxpplAbP03/sTtlY/2jQm4Eb68mJPDC5qhooCZeZocY7N9mCfjWO8QeZRhfbIhKV2XD8URljw8Y7LXNt2WENdjbTKRBQbBUAy3zgUOZB1AXphaO3UbIEr0U1KbqfmP5pbswjxTw9bQl1D59Rwrx8Wcciskq4o+XRgRaW5+Rzs1GkZ0KTSuJCnYSMHVKP2PtDU7zNq6YrKsv6mxNWIVzn4vLxaxhWefTYERjyqpwfIFncUa0kgbTQx5xqmFzeXDL/59Bexr4VlrzWXVgvRy4NvxQd0R4YAw==",
+											"page_age": "23 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "rust-lang/rust on GitHub",
+											"url": "https://releasealert.dev/github/rust-lang/rust",
+											"encrypted_content": "EqsNCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDAsLfAN0tMCk3VjrfRoM3vvs8/2+7KdhskLtIjADCvT94GbPzkyVXWvowxs0rq5xgxfpWA2n/YtT1NXYDUTqLSvlzz3E3Ezi5jyKiooqrgzpBNNtTuzYeEvfnuJLApWnjdwsPwrMlgHgkIvgJ6rVhmSFZvEswGJTggSu5T7M88N3odGf+TGiMJQeMmLxtinYTCPG50jwiQFyVux/sYmf9y/qXPYrmrM3HckWA6eLoEsOQEVjGegcbQnTVFUK1sMJRf5I7K8hIfNBqc2upUfTWiewvbPIgDOsUrLGaUiqnL2c32N4gLbGjyBs/fNBP1en41QQBjVNzZEQW2VcxCfcmmBEijpT1NtwhnqUojCazhobo5MpLbuAgoAZYIvVozd3un79WhFUVyCcddsaHy5uksvOu9QHEz8xV3LRdl/ihSwrybksA/YpqSzj0uk0QHOnHwPf3tM01GZYYjM7Ez7GFkmwcFe0+eRIHkGg3ulzMZWtmofnjce6LBRHueRnNSuvh8aXNoUa9Y/WKP+ojH4czhKmUYiyZf7Yvg7ezfLmpTuJYCPX2YIa6dUkF3zEQAM3bznxXLMEoTQTy8teES7rn4yRMtiVulwPZbXRqpqCRKNgi3NBgTRES9GJqVohjLnWbyUGYQZ9fBu+j01MhFu+mr/MOa1ik719fE0ayErGLsz25HRMxFH57+5oYG1t+FmkEg0eu9Ez2gPbnhzsm8W5i/kCxsf1iz/2/9CSn1qeAZOQO3wCXZAidbxC1G2mkMbzCeb/t3ay4HA1NaUBjGkViw09b152IwmFJYHqGEk5aVE9SD5nba+jxeJ7PIK0ExkQiyqcHzBgybT+PbvjPyxdL6esDMP/sX2W5tu6/eiWcTzGgAHl5w7ILpvEkZXFsw97b5lqqQEk4mRpiuEWGhZizE2K43mLpAKT2txyItnqtC6GVJ6KwG1yaUmpf4B8NJuLdh1WLMOTxNKBCy6wDsbGIkK7ALX2RkO5ZDJu2N3qPeCVNohrBlMLHJ7kOWJxiKZ4WPujJ52QdrOQDtDqpmr3nXjwaYgu8QmGeGeSWuZwLhF1B9DHuEe3nzEdjB7eG1GjAnqqCeYwylB8E9dUn6ZAGWVHB5XBQWe+Iu4q7wm2FwYlHwGaObGyBzwetp5ifJB1TOpKyYKLvdUVmwQbor6M3UfjF3bMiS62aZtf3Sz72i2XFzRjnZ24NEromtond7jpn4/XKuYt9Uprfck7MhSoWmw3/j10Uk815Chv9UuUEIwmV0H6sfv2Pbl0id/EbkVdYtqR6SDzYw/rQajSPzylBlKnytbR50wpWg9eRbur0cJkr5nVia2VOU5KZntiYZeLxQ7vOsd9T7Br5tcV5rDYMikNiCHYE2g54hRWTCZF1s0Thxf26YygYtSof9DsVBAzyDe2rDqniYmBxI+l51c8vyT4oe9DSruDXGfiioL52alhUw5aG47DnDJHqlg+7opVvwnZ3VHEoqNES4OVDXRSjJjQ7MFwrmjGvhKp3bYQTHkJq0RCLV0Q7wfAfrSIWISEUi4ryWTGnxgtYpY0i6rAn3dEq9hKIciEOvmAtGOD1/7lSdnj1A0/lKtiTtOsazj/E2t69a1LZ15hhc1sSFlfFXWZ5DrFXC97Ar4C56kLs7nmVl0JrisnH1bYUHsXlDQWDEtXNSNTdIW+2eqSCIUq2BlcJdg9PCFtCx7LhBV5uJ6AfRgbcNwL5y4BOpr5F2yN522LIEXDXpls8UnEZRwfMcJj/D+kExV7Pbb4pVHT9WGuJgs/cx5qFbJS+dQcQw2jpNmsplNlXrseYycXavRVPicyMfICcDHLOZerZx3HicMU2lgPfB/9fVC4FrtbgBjPtvqWGYKMupSwNWzpM6dOEb+m3gZ3Vx57u9GvglzRSIktTHAHYqcO01jwloG9ZR29kaWE7i4r/xvfg3zrGPAnlLcyiKk5n3CAXwD7rWgTJaaYbWzkGbHDIK6TUhAdRCoqnKQDxg5uQLJ4cFa9ZzdDGrrjLBpOsxcc28Ce764/sKKdwSTCUNYDyNw8uQHjoFLHmjcGV8GuMyOk/qIE5/Bi3EVVwIHmxxcS1ai+Fb8dvzNuENQjjdWlFCoVsIyAeZzgvJaa1xPwcH+hzlvyGrZOQmn9rUaMA053RbuYnY/3tn5DhH9NEdOglkl2rdCn6RChKpDA9tGAKJFXRHfkNRw8E5oS0U1uaR6VmvC15nPLGAM=",
+											"page_age": "443 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Rust Versions, Release History & EOL Dates",
+											"url": "https://tecadmin.net/software/rust/",
+											"encrypted_content": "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",
+											"page_age": "18 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Tokio (software)",
+											"url": "https://en.wikipedia.org/wiki/Tokio_(software)",
+											"encrypted_content": "EsYNCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDJUOLcg0SCVLJhajnBoMwjq68HpmW+7HiIZuIjD/2TqkOcoV+H6f2v1Oovw/P/dl6mkzOlV2oF/z6t4yTPSiR4kVfky/m1yGgJ9kMnYqyQw5p2VroESZo4OZhXjcgCI1VO/lKQ+KpSjyUWBbGeqPUW2YUFEdZ1HKCSFpMxI4kMolYuMew45rt/CUllHf5HUZkcNMGz4U+t4XRdGfIFBfQh7JVfmgd3emERnxtXuP7JuTHL7i+pHsfVD3J0S5PMQOKmW9GbmutqL4hAGqmOXVckegoDfjDl7djicT8DQ+vFfwVWxYUOb7Cb04bO8XnGq9gRY+EXsSg5mNpiH+tsPfRzBHnG5E95f1IB4aKim3dLcUq9r0ijgzmEF/6qnudNpHwTjWGSEcSmsMl8zLxLcrfgVBdSB2f2PlItv9PRAPwki8yrd+40qo1lB9T1feTQOsCJc8qNONPNdDRXgBS0cL/sjT1MBlhWEvQMwRzJzXygK/BQPyH2cKiL6K/yC+inkrDThB2dCMxbnlM0WmBj1Kb4bHeBixIHI6Bex03G1RUplcRNlwCav4vtFBi4xL1zF4AXX6tX0/Y8h0gH7OuLvUGKUdBdevzxcfWXeyGlNPIBYJVivHTGQhsB1kRDA31w7TGpjsAoWNtQrJlqbx5BOy0Od2q5DuUd3qNhbFm7Jq8ExGwS505MlDlDsDdsR8vVNnbeJWkVmJlBXTTAlzmoKEvT3nixI5N64+EaB9WtrGmC5XNZps2jZPB4+cQApQtgdkRmFwI7boH3V17XUkdOPJkJlMlrBQvW7G8PHpQZ0AXRXQH5UQlP63hl0pV6ULneq8lvSQgLDQD7NuuZva5aG1KYLE3JmV6b3T6KFIVECBN3XAlBm+Du8gmuhR5kkBiLItHVe5XvM7fVgGesjqGGuoJrQn30wbMLsOwvfCoOAgDVx4hPlHnmzJKbOl4wbTl4BXNCmrc+xpjUBF5Zhph4cGLxoSxBIyWq2Bht4gESsXEL3Z4amccGhtW0RBi1hP/6JxDpMGkPMYpjs/mbUpPj2LPZ3Af1PWa7miIV3Lt7zVerZnpcIbPBIFpBZM5BRzum8a0/UolOu5epe54hoVmiVpQ8+IMohI3bjJ9x+q+KcVDO6OVkHEaELxNVtjZFo5Oi3nDUlOXZKRoB5Iaf4bYQ196S9MxdBSMxP2gqpt3SuOcohQrMR9E7d2qgl3+0syRMNqMPGkFG2nTJUU3n4PkbjBUGBNh0g+XnQbni4PZMMqub/GyjuZE/NgLGU9WPZxyETxPjfTlITQGAB8WI3kC0JImQhijSmFR7mV4Nk41iCABBClQ8aOAcEf++6kAMCXPHhSZBhS234mOg/Tpm/6rtllEpKRv0HpSw1Ls3hiL/NpTOMDEIC17kTmdxzCchF1FioZyfS1y0fxQN43JtwRiIKdWNnrK4MUbo+8kJPoPfwUwlFbyXPCDrD1U6OmqAgyDHApqG53CUV+hCvezVOcddYL0N11tt+qCHknLV9HE4Xl4OuAaRNwhhqL5eowbCIuGN8omTkrwHDHoiA6PlY2sLdc+x/+TsmlyCZPtX1aYQwxSE2P33Ty+g59mb37lmBJif5JQ9MIk76gsJKS/pWBPzmhyr+3y2Q8+kzjq/aOcxbkfy9KzWO9qeDt3Yp7/dSo4goOCK8Bsad/z8e3F/EekBHLYnyw2CQegWXmycuWvqLi2zpJl67lHjM/yicDUrUPoz1n9uRLQ/LaJ7L6ADSbTfes7hf4Q/9VhMPnPMC2Q/1YnsnIj23R74lbJM02Z7L+y0Lp9PBqd4CLbVtVNqsQwZruxDyGYqgLsQ5kcuGEJKbFEVV9EQCThf6Il6AZTczDV9I/ToJYxLfD2/m5SKHdoCr7Q6jP/YSVq97zACGsY+V3ol1nmAL0aW6efq+QZdTGRZZ+cYa58FuqzYnOg8lGYQyagT2l7uPw3kLeA3KW3kFnHfIKvE7EkwDIK1NKdvxwCdc/UB0mh1ch0+lyEeVNDLQlxi+pmngXIa3Oyi7R3uio3hLG54SmV21ZlyOCWlZx2ubshlOiQq9vUi8jENxAxq/EyQO9ir8wcHqyOgtXc8GgaPc2b82TQcti2InrU1qwc8KKc7x5Rmg2Z5Cev4Fd8Yu8LEaQpVqiD9pW0P4fef7iIk3JT6jCT4refqVs7JEW3B2aflAxRIDet0svaq04NyzUiC98VFK3exNeD5XkBtLnwP7WPnEG4KyhLcuDGFzJlU986T/4Nt3caudCGAM="
+										},
+										{
+											"type": "web_search_result",
+											"title": "Rust 1.100 Released: Never Type, Allocators & What's New",
+											"url": "https://tecadmin.net/rust-1-100-released-whats-new/",
+											"encrypted_content": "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",
+											"page_age": "20 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Rust Release and Support Timeline - The Six-Week Train, Point Releases, Editions, and Which Version Gets Security Fixes",
+											"url": "https://hidekazu-konishi.com/entry/rust_release_and_support_timeline.html",
+											"encrypted_content": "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",
+											"page_age": "13 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Announcing Rust 1.99.0",
+											"url": "https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/",
+											"encrypted_content": "EsAKCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDAUZsW9p1Jn38RQI9hoMtDKn1p2m78GhhVndIjBrjcH/g2NJYj0NQ35sCM2LC+P31quv+rYGnbFdNtvfbZ/zWJi69p98jGbEoAVvKOYqwwlQAfhCWJ+LtTfAG/lzut1rfeAyDgy/OhNGfg63pDoezpoUqAHVMpXzcERFLaGY/y5G0aV2w9/knfdH10r5nv7DJu6PpQLOQONQVXzO5cM1bVdJXAUS8VL1G1cMEdOyyd+emrcGWwb5SgRINsS2bZXex8XqVe087yjQaeVXFKIpGf4ox2er0VmqIcqw8IqbQ/vRaCixcWhLneeRR0xb7pMco5TMzuFCHLf/ZMg3Sgws1iYsEgKI4WVXMSCVfvhpi0koR4gklcmfLMNSbnn0+hxJU+rh9UhT7iNXwX39Q/bnHS0TUXPgZ3erT8jnUA4XKBmBkAkDg1z433vf65Fl/tXxMTgKNLyIg04dVKf6Ds620QYLe7aYwWLLIveVev4BimDeY6cpGUOgBzgACNncg7tLdcKQ4fd0HJLGiTTGlmrXRf4DMWZPDiWYiGAcP2m2gY9V1dJwOaRW4RHQu4aQIPynmVdDcModTIg9eZX8j/M4SvPDF6e51abHX4FWoCYIrsQZIVQ/M5CRm10MZ9vBzgxifaMzmswtnjJgNFOAkAChD+ZBVt5eieDgQ/8oN4rLMcZuPjWjdwoT4o5p4JjPit+d3A79Ik6il9x/ipLLkbxxV7uVK/lYoKU0B3BVhi1Pq54xy4eiH+smGWjsAie5KycoRd5Iax+jWeqc+5Ptc/W9asjeQV+dLCI78Bw8cnl8QI34+ClFxpif66MuPVkYF88GSjTRdc45h6Djt/vmY1FSLsIr7RAwZVWxSsXxedGStu0LUoHVZDL/EDDREJ7DJwinvYx6nOBuA3Gxo9Uz/9Glc2oqRqDgbcLnss7hMsE0EWraRBl6OFucp3j5g9ZKApsSn4YSthEfyP5prMCeu3MmUo1ethkCE1NuVZBK9sY6ga/nL0iChIEN5M19+3OvrMj35+afCWekPC18ccPAzrqofZK7KOgaDMZsJN5xPCSiTkaJIsypYEDuxjx8nIfs2ZdXuYKal7XuLbghvdsfcu3gxLYBvPG6K7oKl9Kmu4tdJzaFLTdx7rYPlvOij+qxudLLCHcJ7JBKe/zy8W5/tjMnG/PFzvM3qi9/0Ys6C0tb8m0FEazgPYRsZmTAcN7g9xuJiBOywjLbAy3GjHqcXCXhkheVhNztxRgyEP15e+SjM6HvmIvF6GE3cdPuQVgAyHfcEbD8MIWxQ6Zd3YNmXi/VVQ3dk2o/EUQxbMOKZyw1ChH6HlHaUNMVor9kRclI4+MHqrSSSNdEP0DwuBkhEGslf4nsI+uiOd78ieZpJJnsjauMyjrt7rDkronz6mjpe56xoKA103ZBRzYOcR/zZJU5QXj7OSgeUFAEHdAcu2r2mQIoJjFtXowcvqi4Ko7FL8xxFMnUT//MdIzYdniS66zwNV3X40mx1+pVrdgqAM/2bCcjCxzFPA+tqg9lmHiZuGT74K0Tx7k7+u60hPuDvjp5ILtYo6j9qYVLVMWruCMsOVC7zOENC8gCIa0mx9jXzCE/TRKmNeyglO4uG3OZk/npuw7eh1S9KzQLMCkxM8uuAV3son3+Mr1qT/sQmU51WahTm6R46f3GnDYE/5Jfo6uSUVAFK32qX4rgFkJrojdCQUtMPkhDMxMlJheLARMT5CVaq6BRGAM=",
+											"page_age": "65 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Rust 1.100.0 Release: Never Type Stabilizes After a Decade",
+											"url": "https://www.linuxcompatible.org/story/rust-11000-release-never-type-stabilizes-after-a-decade",
+											"encrypted_content": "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",
+											"page_age": "22 days ago"
+										},
+										{
+											"type": "web_search_result",
+											"title": "Announcing Rust 1.100.0",
+											"url": "https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/",
+											"encrypted_content": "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",
+											"page_age": "23 days ago"
+										}
+									]
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01RWaM2XGKo8N6DK6kjHiTSm",
+									"name": "record_version",
+									"input": {
+										"project": "rust",
+										"version": "1.100.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01RWaM2XGKo8N6DK6kjHiTSm",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Which two versions did you record? Answer in one sentence."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "I recorded Go **1.26.0** and Rust **1.100.0**."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Thanks. Reply with OK."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChhhQKbTPTPmXUryEgfWD",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "I'm weighing whether to flag that I never searched to confirm the Go version, even though the user only asked for \"OK.\" I think a brief note alongside the OK is the honest move, so I'll reply with \"OK\" and a short remark.\n\n",
+							"signature": "CAQSmQgKEAgUGAI4AUIIdGhpbmtpbmcSDNJc9W+4vYhJEYHYgxoM41cx91nCqbVXQpfgIjDhbGFFuUcPwoW8kxbYRU38fDGwUXaY9zIV3qhVrjjfPZ0L3JemL6cOxH61SlkUPoYqtgedrFgWFqPWgWWYBEVE+ennyFlyzqp06c7epJZ3jsFNMTaVPtT2seSjX9ODO9APvoZfAB3pwhYbladXY5rr1eD262yP7yYTULwEN8TPWnGibKHg12Z+whm96jFrOkoGo+ezNzhTQ6VQLhGYhIsqdPDqw8koV0GERTmmBizxRBrXYAvoriU5ZDAt7YduAPHeSqEUrF6M/jDvdHJxs6Mcx7VZno9GGTjpk3hvDDfUQYlgUQDtjwI1gywTJMiBEmcLF1elEPezr16JXNxWvgYR+BiLcrQ48RN+I1WX5Piq2E9zYjEeInCrtu1UWO9QegOGEuvHFUV1hBDtVe6QJwnB3ruhVfO8ldV+mIr2hrJ9r5l9QaJnVN+jVqHc7KRS3iWe7nk2t5WcTKhtoqzc0Mf/vrMjBgekypdXdhyy92m/2qd7s9enD9P8KMuCNgQmjOrNJbN14yOldbYQ+mpeFfpTgHwCNFbiKvxPUAMM4SAHicOQmiTKsh7g4KZDB2QeJr8tTj08eGInY7qmOtVwfAripW6YqjuxNSM637pV0DivF647nMvZhRHeYDxhO/N2s7gawR5wIijhvSmaZyAyRM3aEManiaWKyTaywfx9fMS13D4sjvXCLLB8Shba8F44fY0TVlIhQpdks/sJkskrQj/wCOeU2KNJTM9gm0/6xO2nrZiof515oiYF4rhczFuNUmw0fNgG6e0h8y0lz0Zqk34e2SdEMA0LWnBtccJNfTi5BoAz2uLRVvIJJWAwN5+g9jqbdf9hLpqHMVEXI4d3M1w5dKe3vxRJpkvrWIQojd6C4+3Ju31rf4oh5wJfRpgIoiuTbCkmHCUBVyjCeGzCgG9mc0iYusGrK1qhBfgngRi6y8mUsMHyVCMmz0hW2vlwxo0QScjGaqBxoY8qgqErc1yhjxZPzjvCkUMfyoWkBA0Dc1hrU9H9kapEqWW4AkIjsjJ4VETLG+fgv+NW9pyVpGyAgnhfrMo5CmUlIQxEoLgVe7MiQodcrWfbW0kiCKYt7+Z2Nizdzy3FOKd8lWFNDGHui25nV01o/Ts97nkLgyOf+LAl3hnFt/jNCtWq53R0Ea1cu2P6BCArA6Ch81Nv6qdkOwn3JgB2gfgjtzlYSu1MO+QijPr7yKb0UesollM6yasW8/DEqnISYSSV1CuEdacFLK6NvJKRwANk2AXq81DMHrlTNWagCbyHbJHCNox3XCGeMIXtc1J/jHUoFtQljMl6+6I8wmZBCPoIuhy8+1v7d6YHGbwMwpBSoxgB"
+						},
+						{
+							"type": "text",
+							"text": "OK. One correction: I recorded Go 1.26.0 without searching for it first, as you had asked. I can run a search to verify that version if you want."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 11745,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 179,
+						"output_tokens_details": {
+							"thinking_tokens": 130
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "chat gpt calls",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "medium",
+						"summary": "auto"
+					},
+					"max_output_tokens": 4000,
+					"tools": [
+						{
+							"type": "function",
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "A release number is the sum of the primes between 40 and 60, written as \"1.<sum>.0\". Work it out, call record_version with project \"go\" and that version, then confirm in one sentence."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1796433479,
+					"created_at": 1796433478,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0ddd8e5c0b907920016b13664639c887d2938979e13f93064b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 4000,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrE2ZHpO6zwZYKKFxlQYcf3G-_BRRGiScriws0XBJIQE19mw8crPuXM0nU-NZpcDGRBwLvty9YnHOHrwRjqamXtamB_2yHom0CfW02m6uxJqpsYbR3z9Q-GN1XYVjGP6NyaWmfZO7WLwpgHE2bSlBwGL8JuU8oPq-raihdDtTNqLEbrbL65knocmu7xCX_sgRnClH09wggXQQ8o6NfppSooMufsq3hxPJJW-BLBZcKAN_YDzp1iJbven682XJSl2y6p-gURz5AATHVdgp7-uh551R8QLWnjSINJrcQILmXrOnPN3Vx8G0-g-_rrnhzOlZv4fbW3qRKJqPujceqbIClHKw01pWSv1VV7jRWV1Z7nqymH4qO8MY40JcOiOJYpMOtR3djPAtNQhT7MHIw6CEAuJAyMyY3MHT0Q6_puvc1dhDyJEBMHoHTv-yFH7miNAkdQ2EdKAqm0nm_woySm43eznDl8LM-0IZXb4yfd2n8CeyRrPOP9PH36RMeQU-EbEyB9qgnxBE2C_U4qkoF8zdBaycqUa6ictwQYa6CE8u3_-4C7yDNnOCMjz-VI1SfN_cWB6DrmPN21H9PDkDYQAMnMi-hESHqclwZpkiiiIH7UNLvbbH7hw4Jm3ORGU4HGtsbYBaMUAgH0LFLHq5OonZCMbyetSGUyaWR5LbIzk1XlydASD2_SdE1rxfxUOlUFf-MvREvXe_5Kfv2P3uEMLX79tSPF7zm1lN3F6Bu1vKq0clNJSiSe1lLLGtMNbTEjyfrm60mpgPGFHgxiggO-b6zlQa_13xp1yHrEuVbtorH7Hotyh6JpnLOeA6ZgOEM2wQ6F2BQbx91uPdy9A0iq0XDoCUUwsjnTIX6QX1SGz9e_86yCWLQd63k001DBzHMD5WKpDlB133AL2kN5LmN0yZ6pvMuRlT5mM_pLKKb9XEjYVEnVD-CyxtVamG_yH9w9fIvbgt-pSw_cRgPDm-ypCajdUgwvTzSLwjyCV_S6tl_7gBbHomw6DTLK4XowIYMgceLrVT2Rf4HiJijTAI5DynThoI1mBoZ0SNTxNmkksuLnt1ao0a3ArMr_qPU0LTEchnDPot7MjYONZ-X7PoGqFb9lJ7LWsMAj4JZPyWQEtr24_lWkTPvCWVFO18EpzxhScIkbeH9jfKx_O8_VCMCOe-HmSQCgBgD4LYj1qdaeh_V9pv_Ay7QscJSSIWJAPGjtlHoZpskmBmTKmuKUgIARcMWYeEw3n8XgPHG2ElJo_-FuM9KMUmG18Vy0UQG3KejvWwcXcjgc72Gk5Lf9TQkdvVO4zMyv8CIO9rRn-RQMVSNmVnuxb6OuriE_6CVUqfut8DgqYBFClep4RLnIBo1M_wy__bVZ1uVT3h-B99jvZee_352cB89qbjic3S_XwCvAUEZHHbCa9PaY6AksfQ-Y2UsIUUoX_wWj9l_njs8QMq9Ch4Ll_uUndll9lLtiZSGIm06CiICWY4uC5GN7CdbUVeraI9sLNMDT6e4KQ2YHO-L0iakFqP6glv8ZasidqA3lkXTTBMPkPIVz4lWoU8QwV83c_tmkMSpHw3qnF0ApEX6OKgHVCj0QHGKCmsehImM2PKtHlxd1z9f0RDBsse41K1r8O6YTLix_wsA_FamHtO_nX0qd76qvLFgEhxX2Zl9QnmpDSj7IalqojhWnGJBpckDh7Wtw-Q2d4xYTEJ7D9q5NGvsSG1Uzg04X8eetAVOk8qxta6sdOf3_5ZPOaW0ZRfsafdJq_VTw8HPTKjjL0pEzUNZMsUJ8LQmT3L2OJaRvPDzNAsP6M4W8PaEwRL3vdsLR79pzxXUaqQNCFL5rc_zIXGt1XfpuqveJrB8sZSCSCdTMzM3ypPuAIx4DKgeHwI3_9Q4WB2Qfb28aOmOFg-MijdGcSqPqBr3mO-CTxV3WVUJJ2jpDyTfsCEPNlVRU4gDyXPokiR_N27ZzMLthxdDPBjsLgGFSLyXmJwhEGprFtyohG7VFfHTcJ3QXg6X5Rs941uMzjhzkPjxoNkON4j1rggdKOml3kkU1AxOK1I1hexAzN4NHpJrInaakn2A-kQvwV9Lt21byabTVIRHxxK0B1B8NUJyYU8pYCQJqbNfKaiPldkpkz-nim9TfvCHjYUT3oL0jJF4_weBFsPyvxJpmwnICjxp6xdVvWGgH4Laje2Oo0iumkOf0v8eJ-x51TVeYxYby0vgmONEbKAwvrKok8GbAUNF4VZIjxnsPZvzdZc-ovJo2V_no2epqlWZDVZNfdpP2VHvrenei_0iW5vQSnb6AkIHzGjGWL-kKTjZlgrZvIPsKraiaWwqwdVzao47exXprRxvgCr5bUTcTVFW5qy5bbDq7xtY0q6kB199PUH6_rrjC7Z3B072hLEv_tqoDAfsqxcQBir9Kwj_yxvgxumP4jFpHJ8E8V3I7s7hpyx3BsPJydxHwD3SSlMHSVQx1g_tZNBBxVhftT0MO0-xrubHs9OKiq1H_ChTcce_YHW49UDd9Fpc1FF41v6yGS4qaXK_QfWa0FDDMaLR-_Y-Bxc8U1lyCQFsJr7kOeUfbBWrLo7biLZk_tFAN-GFr0pCcgb7y6Q4JUYO6-9OwTZ6FhOarGUASugVIa5a76ODqNMfa62HhxxXVSLPkVRPttG3TUCLhVJbtURlKMIxj8UU1FwWKqy20UPVG3OJqRASulGdetLP-DlbKWnitxeui74ok7hBpA==",
+							"id": "rs_0ddd8e5c0b907920016b1366466afc87d2afe053d02a815159",
+							"summary": [
+								{
+									"text": "**Calculating prime sums**\n\nI need to calculate the sum of the prime numbers: 41, 43, 47, 53, and 59, which totals 243. I’ll ensure to keep track of the version number too, which is 1.243.0. Doing this should help me verify the calculations and ensure everything matches up correctly. It's important to double-check to avoid any mistakes! So, let's get started on calculating that sum!",
+									"type": "summary_text"
+								}
+							],
+							"type": "reasoning"
+						},
+						{
+							"arguments": "{\"project\":\"go\",\"version\":\"1.243.0\"}",
+							"call_id": "call_e3a7e5114d9c40e1adc524351e38624b",
+							"id": "fc_0ddd8e5c0b907920016b13664799f887d28e2bdba95b1c2138",
+							"name": "record_version",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": "detailed"
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Records the version number of a software release.",
+							"name": "record_version",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 96,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 59,
+						"output_tokens_details": {
+							"reasoning_tokens": 31
+						},
+						"total_tokens": 155
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "chat claude continues gpt",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 4000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"tools": [
+						{
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "A release number is the sum of the primes between 40 and 60, written as \"1.<sum>.0\". Work it out, call record_version with project \"go\" and that version, then confirm in one sentence."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call_e3a7e5114d9c40e1adc524351e38624b",
+									"name": "record_version",
+									"input": {
+										"project": "go",
+										"version": "1.243.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call_e3a7e5114d9c40e1adc524351e38624b",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Now take the product of the second and third prime numbers above 10, written as \"1.<product>.0\", and call record_version with project \"rust\" and that version."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChhhQcKnH4r3EXYzhAo4N",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "I'm picking out the primes above 10, taking the second and third (13 and 17), and multiplying them to get 221, so the version string is \"1.221.0\". Next I'll call record_version for the rust project. I'm also rechecking my earlier prime sum for 40 to 60, which comes to 243 and confirms 1.243.0.\n\nNow I'm calling the tool and waiting for its result before confirming.\n\n",
+							"signature": "CAQS5gcKEAgUGAI4AUIIdGhpbmtpbmcSDBnjSsDre4HUmIuIfRoM3s7cpo+LJOYLeDo/IjCq7i+Cflo/hXGcbRvw47dm/LtlF/43UK5u4nTxnOaEWWiqqKXHJ5C9OHKA1qUfwSsqgwcMo93Ya6SQfaml2NiH2nfZ+QN43cXCb7TtapOExYuFk0nsWTCfCUtfc0X8GQEsX1IBqOQUZ08qMgoKAmNCyU25d89FSuQcgSpzWUwCxRhrimJTWKWpcR6QTsJvBAJrL0sg8OZjeMd0ELLYUNTbIHvguU+dgaXK2hHtMedPN6S3TINN8jse87WqtkVBNoHPZ4j2iTTiJUexo3Io/hF61UgFpS6FG2ot8nI6rwy2dR7bGa6gvVK4gldWHuSQs0aZHCn5AZSN7M24KNJbqIlO4Q3KLXUbXbymlRdJIoBTjGJiU7uL5K+vGkZmlN4B1mDghUW1Id/yr7hYCyV++JpB5oxn0eMLZCsBXeaKauz2EBYbjJ9P0aJD9mjZf4Vse5nkKJb1bC0UPSMwro9xNmCRHoAovdTET2BEV5UnkakH4J3A810LS8e7bxPvVQr5nZiv4axQoK7w9JRsNTWWYs4n8SCQNTaMbSBAtC3WgcFtom4Ms/+YoC41EJmatm6FkiggKmZY+gKDG75XgEKo70feMxXeEGn+l3JktRjyjxBK5RRkcoDx6iy4ZN5St4GDvPwA++EQGxSlMJHttZo7IantYgJAVN9UGcMoyYbt/cN7NFiUlW7DxcY5PopDGyQi5gpA57xFPmj7L5ZOejgCTxpssne4r2YNkj3ld5BlEWDou3qQEv2VafXDqdNWP2HEzROD/noYVgusfBzjWg4llHpbKg1v8AoMB2KbquD36rs9Zp7oKR6JqTcf/x+uhA07F//ckMUcd8WsM05jseBsLFAqhtYsCf8JSIAzouHXtG79eWDcT1VW5TAXpujsKQhZXJP2wkfl51of7pfnGMeNFVfEqDNxFJb5UODU1QQZ5lfm88xokh2OM121xrDiwLfMX2YrF08RT+3egHmj1pOkTkBTnqugYMjAG6F9CG4kKvLX1psFz72b68stf7oqWZ6Mbir5n55izayPuggSMuFhlWFa2FtXZ8zONLtAZMdfoMmViyGxP9HWA9eHtYxEGFrVi92ttmHvuCKI6a6OJa966pgZigExlFYbRGh8NnM8XFkLy1sVgvGsrJozaR6azLsFuLI4ypd01S0MfprqDWmtM9Lc/e3U4BJZhII2bTCW8Pk4pwFGYmxEw+vdFqvh3gcCqvIR2crKuLhLTIGgdlBIc72j5rX/TUimhkpLfgXqSOdhSUknKhjA0BgB"
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01UK9JMCChaCCD5Gwp8k7rtn",
+							"name": "record_version",
+							"input": {
+								"project": "rust",
+								"version": "1.221.0"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 583,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 239,
+						"output_tokens_details": {
+							"thinking_tokens": 165
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "chat gpt continues claude",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "medium",
+						"summary": "auto"
+					},
+					"max_output_tokens": 4000,
+					"tools": [
+						{
+							"type": "function",
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "A release number is the sum of the primes between 40 and 60, written as \"1.<sum>.0\". Work it out, call record_version with project \"go\" and that version, then confirm in one sentence."
+						},
+						{
+							"type": "reasoning",
+							"id": "rs_0ddd8e5c0b907920016b1366466afc87d2afe053d02a815159",
+							"summary": [],
+							"encrypted_content": "gAAAAABrE2ZHpO6zwZYKKFxlQYcf3G-_BRRGiScriws0XBJIQE19mw8crPuXM0nU-NZpcDGRBwLvty9YnHOHrwRjqamXtamB_2yHom0CfW02m6uxJqpsYbR3z9Q-GN1XYVjGP6NyaWmfZO7WLwpgHE2bSlBwGL8JuU8oPq-raihdDtTNqLEbrbL65knocmu7xCX_sgRnClH09wggXQQ8o6NfppSooMufsq3hxPJJW-BLBZcKAN_YDzp1iJbven682XJSl2y6p-gURz5AATHVdgp7-uh551R8QLWnjSINJrcQILmXrOnPN3Vx8G0-g-_rrnhzOlZv4fbW3qRKJqPujceqbIClHKw01pWSv1VV7jRWV1Z7nqymH4qO8MY40JcOiOJYpMOtR3djPAtNQhT7MHIw6CEAuJAyMyY3MHT0Q6_puvc1dhDyJEBMHoHTv-yFH7miNAkdQ2EdKAqm0nm_woySm43eznDl8LM-0IZXb4yfd2n8CeyRrPOP9PH36RMeQU-EbEyB9qgnxBE2C_U4qkoF8zdBaycqUa6ictwQYa6CE8u3_-4C7yDNnOCMjz-VI1SfN_cWB6DrmPN21H9PDkDYQAMnMi-hESHqclwZpkiiiIH7UNLvbbH7hw4Jm3ORGU4HGtsbYBaMUAgH0LFLHq5OonZCMbyetSGUyaWR5LbIzk1XlydASD2_SdE1rxfxUOlUFf-MvREvXe_5Kfv2P3uEMLX79tSPF7zm1lN3F6Bu1vKq0clNJSiSe1lLLGtMNbTEjyfrm60mpgPGFHgxiggO-b6zlQa_13xp1yHrEuVbtorH7Hotyh6JpnLOeA6ZgOEM2wQ6F2BQbx91uPdy9A0iq0XDoCUUwsjnTIX6QX1SGz9e_86yCWLQd63k001DBzHMD5WKpDlB133AL2kN5LmN0yZ6pvMuRlT5mM_pLKKb9XEjYVEnVD-CyxtVamG_yH9w9fIvbgt-pSw_cRgPDm-ypCajdUgwvTzSLwjyCV_S6tl_7gBbHomw6DTLK4XowIYMgceLrVT2Rf4HiJijTAI5DynThoI1mBoZ0SNTxNmkksuLnt1ao0a3ArMr_qPU0LTEchnDPot7MjYONZ-X7PoGqFb9lJ7LWsMAj4JZPyWQEtr24_lWkTPvCWVFO18EpzxhScIkbeH9jfKx_O8_VCMCOe-HmSQCgBgD4LYj1qdaeh_V9pv_Ay7QscJSSIWJAPGjtlHoZpskmBmTKmuKUgIARcMWYeEw3n8XgPHG2ElJo_-FuM9KMUmG18Vy0UQG3KejvWwcXcjgc72Gk5Lf9TQkdvVO4zMyv8CIO9rRn-RQMVSNmVnuxb6OuriE_6CVUqfut8DgqYBFClep4RLnIBo1M_wy__bVZ1uVT3h-B99jvZee_352cB89qbjic3S_XwCvAUEZHHbCa9PaY6AksfQ-Y2UsIUUoX_wWj9l_njs8QMq9Ch4Ll_uUndll9lLtiZSGIm06CiICWY4uC5GN7CdbUVeraI9sLNMDT6e4KQ2YHO-L0iakFqP6glv8ZasidqA3lkXTTBMPkPIVz4lWoU8QwV83c_tmkMSpHw3qnF0ApEX6OKgHVCj0QHGKCmsehImM2PKtHlxd1z9f0RDBsse41K1r8O6YTLix_wsA_FamHtO_nX0qd76qvLFgEhxX2Zl9QnmpDSj7IalqojhWnGJBpckDh7Wtw-Q2d4xYTEJ7D9q5NGvsSG1Uzg04X8eetAVOk8qxta6sdOf3_5ZPOaW0ZRfsafdJq_VTw8HPTKjjL0pEzUNZMsUJ8LQmT3L2OJaRvPDzNAsP6M4W8PaEwRL3vdsLR79pzxXUaqQNCFL5rc_zIXGt1XfpuqveJrB8sZSCSCdTMzM3ypPuAIx4DKgeHwI3_9Q4WB2Qfb28aOmOFg-MijdGcSqPqBr3mO-CTxV3WVUJJ2jpDyTfsCEPNlVRU4gDyXPokiR_N27ZzMLthxdDPBjsLgGFSLyXmJwhEGprFtyohG7VFfHTcJ3QXg6X5Rs941uMzjhzkPjxoNkON4j1rggdKOml3kkU1AxOK1I1hexAzN4NHpJrInaakn2A-kQvwV9Lt21byabTVIRHxxK0B1B8NUJyYU8pYCQJqbNfKaiPldkpkz-nim9TfvCHjYUT3oL0jJF4_weBFsPyvxJpmwnICjxp6xdVvWGgH4Laje2Oo0iumkOf0v8eJ-x51TVeYxYby0vgmONEbKAwvrKok8GbAUNF4VZIjxnsPZvzdZc-ovJo2V_no2epqlWZDVZNfdpP2VHvrenei_0iW5vQSnb6AkIHzGjGWL-kKTjZlgrZvIPsKraiaWwqwdVzao47exXprRxvgCr5bUTcTVFW5qy5bbDq7xtY0q6kB199PUH6_rrjC7Z3B072hLEv_tqoDAfsqxcQBir9Kwj_yxvgxumP4jFpHJ8E8V3I7s7hpyx3BsPJydxHwD3SSlMHSVQx1g_tZNBBxVhftT0MO0-xrubHs9OKiq1H_ChTcce_YHW49UDd9Fpc1FF41v6yGS4qaXK_QfWa0FDDMaLR-_Y-Bxc8U1lyCQFsJr7kOeUfbBWrLo7biLZk_tFAN-GFr0pCcgb7y6Q4JUYO6-9OwTZ6FhOarGUASugVIa5a76ODqNMfa62HhxxXVSLPkVRPttG3TUCLhVJbtURlKMIxj8UU1FwWKqy20UPVG3OJqRASulGdetLP-DlbKWnitxeui74ok7hBpA=="
+						},
+						{
+							"arguments": "{\"project\":\"go\",\"version\":\"1.243.0\"}",
+							"call_id": "call_e3a7e5114d9c40e1adc524351e38624b",
+							"name": "record_version",
+							"type": "function_call"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_e3a7e5114d9c40e1adc524351e38624b",
+							"output": "{\"recorded\":true}"
+						},
+						{
+							"role": "user",
+							"content": "Now take the product of the second and third prime numbers above 10, written as \"1.<product>.0\", and call record_version with project \"rust\" and that version."
+						},
+						{
+							"type": "function_call",
+							"call_id": "toolu_01UK9JMCChaCCD5Gwp8k7rtn",
+							"name": "record_version",
+							"arguments": "{\"project\":\"rust\",\"version\":\"1.221.0\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "toolu_01UK9JMCChaCCD5Gwp8k7rtn",
+							"output": "{\"recorded\":true}"
+						},
+						{
+							"role": "user",
+							"content": "Which two versions did you record? Answer in one sentence."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1796433482,
+					"created_at": 1796433482,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0ddd8e5c0b907920016b13664a32fc87d2a613c59368ff4a2e",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 4000,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I recorded versions go 1.243.0 and rust 1.221.0.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0ddd8e5c0b907920016b13664a662087d286cca08b0c7d5862",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": "detailed"
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Records the version number of a software release.",
+							"name": "record_version",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 272,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 295
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "chat claude continues gpt again",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 4000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"tools": [
+						{
+							"name": "record_version",
+							"description": "Records the version number of a software release.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									},
+									"version": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"project",
+									"version"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "A release number is the sum of the primes between 40 and 60, written as \"1.<sum>.0\". Work it out, call record_version with project \"go\" and that version, then confirm in one sentence."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call_e3a7e5114d9c40e1adc524351e38624b",
+									"name": "record_version",
+									"input": {
+										"project": "go",
+										"version": "1.243.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call_e3a7e5114d9c40e1adc524351e38624b",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Now take the product of the second and third prime numbers above 10, written as \"1.<product>.0\", and call record_version with project \"rust\" and that version."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "I'm picking out the primes above 10, taking the second and third (13 and 17), and multiplying them to get 221, so the version string is \"1.221.0\". Next I'll call record_version for the rust project. I'm also rechecking my earlier prime sum for 40 to 60, which comes to 243 and confirms 1.243.0.\n\nNow I'm calling the tool and waiting for its result before confirming.\n\n",
+									"signature": "CAQS5gcKEAgUGAI4AUIIdGhpbmtpbmcSDBnjSsDre4HUmIuIfRoM3s7cpo+LJOYLeDo/IjCq7i+Cflo/hXGcbRvw47dm/LtlF/43UK5u4nTxnOaEWWiqqKXHJ5C9OHKA1qUfwSsqgwcMo93Ya6SQfaml2NiH2nfZ+QN43cXCb7TtapOExYuFk0nsWTCfCUtfc0X8GQEsX1IBqOQUZ08qMgoKAmNCyU25d89FSuQcgSpzWUwCxRhrimJTWKWpcR6QTsJvBAJrL0sg8OZjeMd0ELLYUNTbIHvguU+dgaXK2hHtMedPN6S3TINN8jse87WqtkVBNoHPZ4j2iTTiJUexo3Io/hF61UgFpS6FG2ot8nI6rwy2dR7bGa6gvVK4gldWHuSQs0aZHCn5AZSN7M24KNJbqIlO4Q3KLXUbXbymlRdJIoBTjGJiU7uL5K+vGkZmlN4B1mDghUW1Id/yr7hYCyV++JpB5oxn0eMLZCsBXeaKauz2EBYbjJ9P0aJD9mjZf4Vse5nkKJb1bC0UPSMwro9xNmCRHoAovdTET2BEV5UnkakH4J3A810LS8e7bxPvVQr5nZiv4axQoK7w9JRsNTWWYs4n8SCQNTaMbSBAtC3WgcFtom4Ms/+YoC41EJmatm6FkiggKmZY+gKDG75XgEKo70feMxXeEGn+l3JktRjyjxBK5RRkcoDx6iy4ZN5St4GDvPwA++EQGxSlMJHttZo7IantYgJAVN9UGcMoyYbt/cN7NFiUlW7DxcY5PopDGyQi5gpA57xFPmj7L5ZOejgCTxpssne4r2YNkj3ld5BlEWDou3qQEv2VafXDqdNWP2HEzROD/noYVgusfBzjWg4llHpbKg1v8AoMB2KbquD36rs9Zp7oKR6JqTcf/x+uhA07F//ckMUcd8WsM05jseBsLFAqhtYsCf8JSIAzouHXtG79eWDcT1VW5TAXpujsKQhZXJP2wkfl51of7pfnGMeNFVfEqDNxFJb5UODU1QQZ5lfm88xokh2OM121xrDiwLfMX2YrF08RT+3egHmj1pOkTkBTnqugYMjAG6F9CG4kKvLX1psFz72b68stf7oqWZ6Mbir5n55izayPuggSMuFhlWFa2FtXZ8zONLtAZMdfoMmViyGxP9HWA9eHtYxEGFrVi92ttmHvuCKI6a6OJa966pgZigExlFYbRGh8NnM8XFkLy1sVgvGsrJozaR6azLsFuLI4ypd01S0MfprqDWmtM9Lc/e3U4BJZhII2bTCW8Pk4pwFGYmxEw+vdFqvh3gcCqvIR2crKuLhLTIGgdlBIc72j5rX/TUimhkpLfgXqSOdhSUknKhjA0BgB"
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01UK9JMCChaCCD5Gwp8k7rtn",
+									"name": "record_version",
+									"input": {
+										"project": "rust",
+										"version": "1.221.0"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UK9JMCChaCCD5Gwp8k7rtn",
+									"content": "{\"recorded\":true}"
+								},
+								{
+									"type": "text",
+									"text": "Which two versions did you record? Answer in one sentence."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "I recorded versions go 1.243.0 and rust 1.221.0."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Thanks. Reply with OK."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChhhQqLrs3AAqbSbGB6xh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 899,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -932,6 +933,181 @@ func TestItemsWithoutTheirReasoningGoAsTheProviderTookThem(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRecordedConversationBetweenGPTAndClaude replays capture anthropic/conversation-with-gpt, in
+// which GPT and Claude continue one conversation in turn with reasoning, function calls and, on
+// Responses, web searches. Each recorded reply reaches the client through the gateway, and the
+// client's next request reaches the other provider as that provider took it in the recording: with
+// its own reasoning and searches, and of the other's turns only the text and the calls.
+func TestRecordedConversationBetweenGPTAndClaude(t *testing.T) {
+	capture := providerCapture(t, "anthropic/conversation-with-gpt")
+	const gpt, claude = "provider:openai gpt-5.6-luna", "anthropic-claude-haiku-5-5"
+	for _, chat := range []bool{false, true} {
+		prefix, path := "", "/v1/responses"
+		if chat {
+			prefix, path = "chat ", "/v1/chat/completions"
+		}
+		t.Run(path, func(t *testing.T) {
+			var first struct {
+				Input []struct{ Content string } `json:"input"`
+				Tools []map[string]any           `json:"tools"`
+			}
+			if err := json.Unmarshal(exchange(t, capture, prefix+"gpt calls").Request.Body, &first); err != nil {
+				t.Fatal(err)
+			}
+			var history []any
+			user := func(text string) { history = append(history, map[string]any{"role": "user", "content": text}) }
+			result := func(callID string) {
+				if chat {
+					history = append(history, map[string]any{"role": "tool", "tool_call_id": callID, "content": `{"recorded":true}`})
+				} else {
+					history = append(history, map[string]any{"type": "function_call_output", "call_id": callID, "output": `{"recorded":true}`})
+				}
+			}
+			request := func(model string) string {
+				fields := map[string]any{"model": model, "tools": first.Tools, "input": history, "max_output_tokens": 4000}
+				if chat {
+					var tools []any
+					for _, tool := range first.Tools {
+						tools = append(tools, map[string]any{"type": "function", "function": map[string]any{
+							"name": tool["name"], "description": tool["description"], "parameters": tool["parameters"], "strict": true,
+						}})
+					}
+					fields = map[string]any{"model": model, "tools": tools, "messages": history, "max_completion_tokens": 4000, "reasoning_effort": "high"}
+				}
+				return encodeJSON(t, fields)
+			}
+			// turn sends the client's next request, compares what its provider gets with the request
+			// that the provider took in the recording, and adds the recorded reply as the client gets
+			// it. It returns the IDs of the reply's calls.
+			turn := func(name, model string) []string {
+				t.Helper()
+				recorded := exchange(t, capture, prefix+name)
+				sent, ctx, state := providerBody(t, path, request(model))
+				var want, got []any
+				if model == claude {
+					var took struct{ Messages []any }
+					if err := json.Unmarshal(recorded.Request.Body, &took); err != nil {
+						t.Fatal(err)
+					}
+					if err := json.Unmarshal(sent["messages"], &got); err != nil {
+						t.Fatal(err)
+					}
+					want, got = claudeTurns(withoutNulls(took.Messages).([]any)), claudeTurns(withoutNulls(got).([]any))
+				} else {
+					var took struct{ Input []any }
+					if err := json.Unmarshal(recorded.Request.Body, &took); err != nil {
+						t.Fatal(err)
+					}
+					if err := json.Unmarshal(sent["input"], &got); err != nil {
+						t.Fatal(err)
+					}
+					want, got = openAIItemsAsTaken(took.Input), openAIItemsAsTaken(got)
+				}
+				var differences []string
+				jsonDifferences(name, want, got, &differences)
+				if len(differences) > 0 {
+					t.Fatalf("%s:\n%s", name, strings.Join(differences, "\n"))
+				}
+
+				response := &schemas.BifrostResponse{}
+				if model == claude {
+					// The capture stores the reply indented, and Claude returns it compact.
+					var compact bytes.Buffer
+					if err := json.Compact(&compact, recorded.Response.Body); err != nil {
+						t.Fatal(err)
+					}
+					var message anthropic.AnthropicMessageResponse
+					if err := json.Unmarshal(compact.Bytes(), &message); err != nil {
+						t.Fatal(err)
+					}
+					if chat {
+						response.ChatResponse = message.ToBifrostChatResponse(ctx)
+						response.ChatResponse.BackfillParams(&schemas.BifrostChatRequest{Model: message.Model})
+					} else {
+						response.ResponsesResponse = message.ToBifrostResponsesResponse(ctx)
+					}
+				} else {
+					response.ResponsesResponse = recorded.responsesReply(t)
+				}
+				if err := state.Adapter.IngestResponse(state, response, nil); err != nil {
+					t.Fatalf("%s: recorded reply refused: %v", name, err)
+				}
+				client, err := BridgedResponse(state, response)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				var calls []string
+				if chat {
+					message := client.ChatResponse.Choices[0].Message
+					if message.ChatAssistantMessage != nil {
+						for _, call := range message.ToolCalls {
+							calls = append(calls, *call.ID)
+						}
+					}
+					history = append(history, decodeJSON(t, message))
+				} else {
+					for _, item := range client.ResponsesResponse.Output {
+						if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeFunctionCall {
+							calls = append(calls, *item.CallID)
+						}
+						history = append(history, decodeJSON(t, item))
+					}
+				}
+				if len(calls) > 1 {
+					t.Fatalf("%s: %d calls", name, len(calls))
+				}
+				return calls
+			}
+
+			user(first.Input[0].Content)
+			for _, callID := range turn("gpt calls", gpt) {
+				result(callID)
+			}
+			var asked struct {
+				Messages []struct{ Content []struct{ Text string } }
+			}
+			if err := json.Unmarshal(exchange(t, capture, prefix+"claude continues gpt").Request.Body, &asked); err != nil {
+				t.Fatal(err)
+			}
+			ask := asked.Messages[len(asked.Messages)-1].Content
+			user(ask[len(ask)-1].Text)
+			for _, callID := range turn("claude continues gpt", claude) {
+				result(callID)
+			}
+			user("Which two versions did you record? Answer in one sentence.")
+			turn("gpt continues claude", gpt)
+			user("Thanks. Reply with OK.")
+			turn("claude continues gpt again", claude)
+		})
+	}
+}
+
+// openAIItemsAsTaken is the input of a request to OpenAI with what may differ in a request that
+// OpenAI took alike: the item ID of a Claude call, which a reply converted from Claude gets at
+// random, and the type of a message item that names its role.
+func openAIItemsAsTaken(input []any) []any {
+	for _, item := range input {
+		item := item.(map[string]any)
+		if callID, _ := item["call_id"].(string); strings.HasPrefix(callID, "toolu_") && item["id"] != nil {
+			item["id"] = "fc_"
+		}
+		if item["role"] != nil && item["type"] == "message" {
+			delete(item, "type")
+		}
+	}
+	return withoutNulls(input).([]any)
+}
+
+// decodeJSON is a value as its JSON encoding decodes.
+func decodeJSON(t *testing.T, value any) any {
+	t.Helper()
+	var decoded any
+	if err := json.Unmarshal([]byte(encodeJSON(t, value)), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return decoded
 }
 
 // A client that keeps each part of a streamed detail as a detail of its own sends the parts back:
