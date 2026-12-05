@@ -1,0 +1,828 @@
+{
+	"shows": "Every provider reads a request body with spaces after its JSON document, as the padding plugin sends it, and counts the same input tokens as without them.",
+	"recorded": "2026-12-05",
+	"exchanges": [
+		{
+			"name": "openai plain",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ErXysmao21TKD9XuP8n5c5iOkFkDf",
+					"object": "chat.completion",
+					"created": 1796430714,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 10,
+						"completion_tokens": 4,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai padded",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64
+				},
+				"padding": 405
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ErXyskib0aRaeLxr1jByYR7Qo7tiL",
+					"object": "chat.completion",
+					"created": 1796430714,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 10,
+						"completion_tokens": 4,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure plain",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1796430714,
+					"id": "chatcmpl-ErXysi8ig45m92urvA1gWF2Mz1tht",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 4,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 7,
+							"engine_ttft_ms": 198,
+							"engine_ttlt_ms": 234,
+							"pre_inference_ms": 118,
+							"service_tbt_ms": 13,
+							"service_ttft_ms": 479,
+							"service_ttlt_ms": 531,
+							"user_visible_ttft_ms": 361
+						},
+						"prompt_tokens": 10,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
+			"name": "azure padded",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64,
+					"reasoning_effort": "low"
+				},
+				"padding": 381
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1796430716,
+					"id": "chatcmpl-ErXyu6UTc9Od1A8hhI1fisNURNUcC",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 4,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 7,
+							"engine_ttft_ms": 127,
+							"engine_ttlt_ms": 163,
+							"pre_inference_ms": 324,
+							"service_tbt_ms": 8,
+							"service_ttft_ms": 642,
+							"service_ttlt_ms": 673,
+							"user_visible_ttft_ms": 318
+						},
+						"prompt_tokens": 10,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
+			"name": "anthropic plain",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011Chhdtymgu4iNT2pbhAF52",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 11,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "anthropic padded",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"padding": 412
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011Chhdu1eJ83MqTqkeMvtad",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 11,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "google open model plain",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1796430718,
+					"id": "82fb0598-5807-43a1-9e44-5d9218cb6129",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 17,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 20
+					}
+				}
+			}
+		},
+		{
+			"name": "google open model padded",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				},
+				"padding": 321
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1796430719,
+					"id": "57ac309b-d33f-4503-8c5a-7ce863c5e14b",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 17,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 20
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini plain",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a18pj1dGsEpjkk3PFLnLZipbkiQgrEElDOmn1+Lw0gZCWWVUWUq0nRY8H0MewdPxeOkbsa4hWcQESvZoxbLUhDPeSvE4+b/3vWe1zC1pOa0qXnOXrmXLMd4KQ+Ldtz6N/f+IaNBkCfedlaDJnTMmkLjs5aKQKkjEAhYAKSlQFtVXXXYP7Yjsiy/h"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 6,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-05T00:31:59.267661Z",
+					"responseId": "f1sTa42rEI2XsbwPp_bEyQg"
+				}
+			}
+		},
+		{
+			"name": "gemini padded",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"padding": 308
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1+pE7pGQOrK5nDGSlwoNLiv5CPYzLgAWv+otON3MzrHoAEIEpD1M6aX/R6EAlrZqIqAvUTwEvBGldKz/4U4LSU/13YFEmXRuSDrIUCEjpI4BlgRiBfoce1xlyr4t4BLLcZq7tGgWqRUkMBth2FoznhUygkCzJuOSWJSsfSr+ImOhPB0EuRPHmqp"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 6,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-05T00:31:59.880709Z",
+					"responseId": "f1sTa8XgNduUotQPyfyToQc"
+				}
+			}
+		},
+		{
+			"name": "chutes plain",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-6231cb33-9a32-9651-96b9-2e428d173313",
+					"object": "chat.completion",
+					"created": 1796430721,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer OK. Simple.",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 34,
+						"total_tokens": 44,
+						"completion_tokens": 10,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 34
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 7,
+							"text_tokens": 2
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes padded",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64
+				},
+				"padding": 381
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-d5d9e5ed-2b7b-9533-b28e-b08380b560cb",
+					"object": "chat.completion",
+					"created": 1796430722,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user just wants me to reply with \"OK\". Simple.",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 34,
+						"total_tokens": 50,
+						"completion_tokens": 16,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 34
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 13,
+							"text_tokens": 2
+						}
+					}
+				}
+			}
+		}
+	]
+}
