@@ -116,6 +116,9 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 // its policy found in the input and the output.
 func (s *State) pluginMetrics() plugins.Metrics {
 	metrics := s.PluginMetrics
+	if s.Resolution.Padding() != (policy.Padding{}) {
+		metrics.Padding = &plugins.PaddingMetrics{ResponseBytes: s.responsePaddingBytes, ProviderRequestBytes: s.providerPaddingBytes}
+	}
 	classifiers := s.Resolution.Classifiers()
 	if len(classifiers) == 0 {
 		return metrics

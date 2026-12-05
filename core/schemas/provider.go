@@ -91,7 +91,7 @@ type NetworkConfig struct {
 	BetaHeaderOverrides            map[string]bool      `json:"beta_header_overrides,omitempty"`          // Override default beta header support per provider (keys are prefixes like "redact-thinking-")
 	AllowPrivateNetwork            bool                 `json:"allow_private_network,omitempty"`          // Allow connections to RFC 1918 private IPs (for k8s pods, LAN deployments). Link-local (169.254.x.x) is always blocked.
 	RequireTLS13                   bool                 `json:"require_tls_13,omitempty"`                 // Require TLS 1.3 with a post-quantum hybrid key exchange or, where the provider has none, P-384.
-	RequirePostQuantumTLS          bool                 `json:"require_post_quantum_tls,omitempty"`       // Require TLS 1.3 with the X25519MLKEM768 hybrid key exchange and no classical fallback.
+	RequirePostQuantumTLS          bool                 `json:"require_post_quantum_tls,omitempty"`       // Require TLS 1.3 with a post-quantum hybrid key exchange and no classical fallback.
 	SingleAttempt                  bool                 `json:"single_attempt,omitempty"`                 // Make exactly one provider call per request: no retries, no walk to another key and no encrypted-reasoning strip. The caller makes every retry itself.
 }
 

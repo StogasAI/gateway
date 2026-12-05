@@ -151,7 +151,7 @@ func mustResolvedRequest(t *testing.T, path, body string) *catalog.ResolvedReque
 }
 
 // startTestStream delivers a stream whose provider call has succeeded.
-func startTestStream(server *Server, ctx *requestContext, request *schemas.BifrostContext, state *stogas.State, stream chan *schemas.BifrostStreamChunk, cancel context.CancelFunc, completion func()) io.ReadCloser {
+func startTestStream(server *Server, ctx *requestContext, request *schemas.BifrostContext, state *stogas.State, stream chan *schemas.BifrostStreamChunk, cancel context.CancelFunc, completion func()) *sseStreamReader {
 	if completion == nil {
 		completion = func() {}
 	}
@@ -2803,10 +2803,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBodyStreamClose(t *testing.T) {
 		once.Do(func() { close(cancelled) })
 	}, nil)
 
-	closer, ok := streamBodyReader.(io.Closer)
-	if !ok {
-		t.Fatal("expected response body stream to be closeable")
-	}
+	closer := streamBodyReader
 	if err := closer.Close(); err != nil {
 		t.Fatalf("closing body stream failed: %v", err)
 	}
@@ -2938,10 +2935,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBlockedSendClose(t *testing.T) {
 		once.Do(func() { close(cancelled) })
 	}, nil)
 
-	closer, ok := streamBodyReader.(io.Closer)
-	if !ok {
-		t.Fatal("expected response body stream to be closeable")
-	}
+	closer := streamBodyReader
 
 	firstSent := make(chan struct{})
 	go func() {

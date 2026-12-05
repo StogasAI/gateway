@@ -61,14 +61,13 @@ var permissionSections = map[string]Permission{
 	"input":                         permissionASCIIOnly | permissionMediaTypes,
 	"input.asciiOnly":               permissionASCIIOnly,
 	"input.mediaTypes":              permissionMediaTypes,
-	"output":                        permissionPadding,
-	"output.padding":                permissionPadding,
 	"limits":                        permissionLimits,
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification,
+	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding,
 	"plugins.classification":        permissionClassification,
+	"plugins.padding":               permissionPadding,
 	"plugins.export":                permissionExport,
 	"plugins.promptCaching":         permissionPromptCaching,
 	"plugins.textExtraction":        textExtractionUnits,
@@ -111,7 +110,7 @@ func sectionPermission(setting string) Permission {
 // sectionGroups name several settings. Text extraction is a group of its
 // families, because each family combines on its own.
 var sectionGroups = map[string]bool{
-	"access": true, "input": true, "output": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
+	"access": true, "input": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
 }
 
 // eachSetting visits the settings of one top-level field with their values.

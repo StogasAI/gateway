@@ -95,9 +95,6 @@ func InspectSource(raw []byte) (*Inspection, error) {
 	if !source.Config.Input.applies() {
 		source.Config.Input = nil
 	}
-	if !source.Config.Output.Pads() {
-		source.Config.Output = nil
-	}
 	conditions := make(map[string]string)
 	for _, rule := range source.Rules {
 		if rule.HasLimits {
@@ -316,9 +313,6 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if compiled.Input != nil {
 		effective["input"] = compiled.Input
 	}
-	if compiled.Output != nil {
-		effective["output"] = compiled.Output
-	}
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
 	}
@@ -524,7 +518,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	}
 	groups := map[string]*group{}
 	var order []string
-	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts)}
+	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Padding: combinePadding(parts)}
 	var exports []*exportconfig.Config
 	for _, part := range parts {
 		if part.Export != nil {
@@ -629,15 +623,12 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if compiled.Input != nil && compiled.Input.MediaTypes != nil {
 		add("input.mediaTypes", permissionMediaTypes, true, func(c *Config) bool { return c.Input != nil && c.Input.MediaTypes != nil })
 	}
-	if compiled.Output.Pads() {
-		add("output.padding", permissionPadding, true, func(c *Config) bool { return c.Output.Pads() })
-	}
 	// Classification, export and redaction name the policies whose settings for them combine. A
 	// required plugin replaces the defaults of that plugin alone.
 	for _, plugin := range []struct {
 		setting string
 		unit    Permission
-	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.redaction", permissionRedaction}} {
+	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.padding", permissionPadding}, {"plugins.redaction", permissionRedaction}} {
 		for _, part := range compiled.PluginSources {
 			if part.units()&plugin.unit != 0 {
 				add(plugin.setting, plugin.unit, true, always)
@@ -829,7 +820,7 @@ func ruleSettings(fields map[string]json.RawMessage) []string {
 	var settings []string
 	for name, raw := range fields {
 		switch name {
-		case "input", "output", "access", "plugins", "routing", "timeouts":
+		case "input", "access", "plugins", "routing", "timeouts":
 			eachSetting(name, raw, func(setting string, _ json.RawMessage) {
 				if setting = settingSection(setting); !slices.Contains(settings, setting) {
 					settings = append(settings, setting)

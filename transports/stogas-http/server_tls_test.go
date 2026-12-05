@@ -390,6 +390,16 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 		},
 
 		{
+			name: "the strongest hybrid that a client has",
+			client: &tls.Config{
+				// Go sends X25519MLKEM768's key share first whatever this order is.
+				CurvePreferences:   []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.CurveP384},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.SecP384r1MLKEM1024,
+		},
+		{
 			name: "prefer hybrid TLS 1.3",
 			client: &tls.Config{
 				MinVersion:         tls.VersionTLS12,

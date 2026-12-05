@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -169,8 +171,8 @@ func TestChutesCallWithoutRouteDecisionIsRefusedBeforeSending(t *testing.T) {
 func TestChutesStandardClientRequiresPostQuantumTLSWhenConfigured(t *testing.T) {
 	required := newChutesStandardClient(schemas.NetworkConfig{RequirePostQuantumTLS: true}).TLSConfig
 	if required == nil || required.MinVersion != tls.VersionTLS13 ||
-		len(required.CurvePreferences) != 1 || required.CurvePreferences[0] != tls.X25519MLKEM768 {
-		t.Fatalf("standard client TLS = %#v, want TLS 1.3 with X25519MLKEM768 only", required)
+		!slices.Equal(required.CurvePreferences, providerUtils.PostQuantumKeyExchanges) {
+		t.Fatalf("standard client TLS = %#v, want TLS 1.3 with the hybrids only", required)
 	}
 	if optional := newChutesStandardClient(schemas.NetworkConfig{}).TLSConfig; optional != nil && len(optional.CurvePreferences) != 0 {
 		t.Fatalf("standard client without the requirement restricts key exchange to %v", optional.CurvePreferences)

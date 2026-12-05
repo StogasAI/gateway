@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,20 +85,18 @@ func TestConfigureTLSRequiresOnlyHybridPostQuantumKeyExchange(t *testing.T) {
 	if client.TLSConfig.MinVersion != tls.VersionTLS13 || client.TLSConfig.MaxVersion != tls.VersionTLS13 {
 		t.Fatalf("TLS versions = %x..%x, want TLS 1.3 only", client.TLSConfig.MinVersion, client.TLSConfig.MaxVersion)
 	}
-	if len(client.TLSConfig.CurvePreferences) != 1 || client.TLSConfig.CurvePreferences[0] != tls.X25519MLKEM768 {
-		t.Fatalf("TLS curves = %v, want only X25519MLKEM768", client.TLSConfig.CurvePreferences)
+	if !slices.Equal(client.TLSConfig.CurvePreferences, PostQuantumKeyExchanges) {
+		t.Fatalf("TLS curves = %v, want only the hybrids", client.TLSConfig.CurvePreferences)
 	}
-	if err := client.TLSConfig.VerifyConnection(tls.ConnectionState{
-		Version: tls.VersionTLS13,
-		CurveID: tls.X25519MLKEM768,
-	}); err != nil {
-		t.Fatalf("hybrid TLS state was rejected: %v", err)
+	for _, hybrid := range PostQuantumKeyExchanges {
+		if err := client.TLSConfig.VerifyConnection(tls.ConnectionState{Version: tls.VersionTLS13, CurveID: hybrid}); err != nil {
+			t.Fatalf("hybrid TLS state %v was rejected: %v", hybrid, err)
+		}
 	}
-	if err := client.TLSConfig.VerifyConnection(tls.ConnectionState{
-		Version: tls.VersionTLS13,
-		CurveID: tls.X25519,
-	}); err == nil {
-		t.Fatal("classical TLS state was accepted")
+	for _, classical := range []tls.CurveID{tls.X25519, tls.CurveP384} {
+		if err := client.TLSConfig.VerifyConnection(tls.ConnectionState{Version: tls.VersionTLS13, CurveID: classical}); err == nil {
+			t.Fatalf("classical TLS state %v was accepted", classical)
+		}
 	}
 }
 

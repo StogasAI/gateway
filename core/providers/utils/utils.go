@@ -1468,10 +1468,41 @@ func ConfigureTLS(client *fasthttp.Client, networkConfig schemas.NetworkConfig, 
 	return client
 }
 
+// PostQuantumKeyExchanges are every post-quantum hybrid group of TLS 1.3 that Go has. A
+// connection that requires one takes whichever the server selects, so no code names the
+// group of one provider. Go ignores a list's order: it sends its own first choice's key
+// share and the server decides.
+var PostQuantumKeyExchanges = []tls.CurveID{tls.SecP384r1MLKEM1024, tls.X25519MLKEM768, tls.SecP256r1MLKEM768}
+
 // HybridOrP384KeyExchanges are the TLS groups for a server that may offer no post-quantum
 // hybrid: a hybrid where it has one, and otherwise P-384, never a 256-bit curve alone. A
 // client offers only its listed groups, so a connection has one of these or fails.
-var HybridOrP384KeyExchanges = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.CurveP384}
+var HybridOrP384KeyExchanges = append(slices.Clone(PostQuantumKeyExchanges), tls.CurveP384)
+
+// RequirePostQuantumKeyExchange returns a TLS 1.3 client configuration that offers only the
+// post-quantum hybrids and verifies that the connection uses one.
+func RequirePostQuantumKeyExchange(config *tls.Config) *tls.Config {
+	if config == nil {
+		config = &tls.Config{}
+	} else {
+		config = config.Clone()
+	}
+	config.MinVersion, config.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
+	config.CurvePreferences = PostQuantumKeyExchanges
+	previous := config.VerifyConnection
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		if previous != nil {
+			if err := previous(state); err != nil {
+				return err
+			}
+		}
+		if state.Version != tls.VersionTLS13 || !slices.Contains(PostQuantumKeyExchanges, state.CurveID) {
+			return fmt.Errorf("TLS did not negotiate TLS 1.3 with a post-quantum hybrid key exchange")
+		}
+		return nil
+	}
+	return config
+}
 
 // networkTLSConfig layers NetworkConfig's TLS settings (insecure_skip_verify, a
 // custom CA) onto base, which may already trust a proxy CA. base is returned
@@ -1523,21 +1554,7 @@ func networkTLSConfig(base *tls.Config, networkConfig schemas.NetworkConfig, log
 	}
 
 	if networkConfig.RequirePostQuantumTLS {
-		tlsConfig.MinVersion = tls.VersionTLS13
-		tlsConfig.MaxVersion = tls.VersionTLS13
-		tlsConfig.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
-		previousVerifyConnection := tlsConfig.VerifyConnection
-		tlsConfig.VerifyConnection = func(state tls.ConnectionState) error {
-			if previousVerifyConnection != nil {
-				if err := previousVerifyConnection(state); err != nil {
-					return err
-				}
-			}
-			if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 {
-				return fmt.Errorf("provider TLS did not negotiate TLS 1.3 with X25519MLKEM768")
-			}
-			return nil
-		}
+		tlsConfig = RequirePostQuantumKeyExchange(tlsConfig)
 	}
 	return tlsConfig, nil
 }

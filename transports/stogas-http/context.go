@@ -54,7 +54,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	)
 	cancel := bifrostCtx.Cancel
 	ctx.deliveryDeadline = responseDeadline.Add(downstreamWriteIdleTimeout)
-	ctx.padsReplies = resolution.PadsReplies()
+	ctx.padding = resolution.Padding()
 	requestID, err := inferenceRequestID(ctx)
 	if err != nil {
 		cancel()

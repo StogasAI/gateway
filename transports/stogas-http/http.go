@@ -3,7 +3,6 @@ package stogashttp
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"strings"
 	"sync"
 	"time"
@@ -386,6 +385,7 @@ func (r *providerRun) report(memory *requestMemoryLease, outcome *schemas.Bifros
 func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, outcome *schemas.BifrostContext) {
 	ctx.finalize = func() {
 		run.cancel()
+		run.state.SetResponsePadding(ctx.paddedBytes)
 		s.finalizeState(outcome, run.state, ctx.memory, run.preparation)
 	}
 }
@@ -471,7 +471,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 // startSSEStream delivers the run's stream. A pending call is still starting;
 // until one starts, the writer makes the retries and fallback calls that the
 // run allows while the caller waits.
-func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started providerStreamStart, pending <-chan providerStreamStart, open providerCall[chan *schemas.BifrostStreamChunk], completion func()) io.ReadCloser {
+func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started providerStreamStart, pending <-chan providerStreamStart, open providerCall[chan *schemas.BifrostStreamChunk], completion func()) *sseStreamReader {
 	state, request := run.state, run.request
 	stream, outcome := started.response, started.ctx
 	if pending == nil {
@@ -513,6 +513,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	if deliveryStopped {
 		_ = reader.Close()
 	}
+	padsReply := ctx.padding.Response
 	includeChatUsage := clientRequestedChatStreamUsage(state)
 	// A bridged request's client gets the provider's chunks on the interface
 	// that the client called.
@@ -531,6 +532,14 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer streamProof.Close()
 		defer responseMemory.release()
 		defer func() { s.finalizeState(outcome, state, memory) }()
+		// The record states what padding added, which is known when the last write ends. That
+		// write has the deadline of every write, so a client cannot hold the record back.
+		defer func() {
+			if padsReply {
+				<-reader.sent
+				state.SetResponsePadding(reader.paddedBytes)
+			}
+		}()
 		defer func() { finishProviderStream(run.cancel, pending, stream) }()
 		// Finish downstream delivery independently of provider teardown. Provider
 		// admission and retained state remain charged until teardown completes.
@@ -1002,9 +1011,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 
 	if deliveryFailure != nil {
 		s.writeBifrostError(ctx, deliveryFailure)
+		reader.delivered(0)
 		return nil
 	}
 	if deliveryStopped {
+		reader.delivered(0)
 		return nil
 	}
 	ctx.writer.Header().Set("Content-Type", "text/event-stream")

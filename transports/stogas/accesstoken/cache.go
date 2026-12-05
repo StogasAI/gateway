@@ -11,7 +11,6 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -99,22 +98,13 @@ type Cache struct {
 
 // NewClient returns the sign-in client a loader uses: bounded, without
 // redirects, and checking its HTTP/2 connections. requirePostQuantumTLS
-// accepts only TLS 1.3 with X25519MLKEM768. Without it the client takes a
+// accepts only TLS 1.3 with a post-quantum hybrid. Without it the client takes a
 // hybrid or P-384, because Microsoft's sign-in offers no hybrid.
 func NewClient(requirePostQuantumTLS bool) (*http.Client, *http.Transport) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
 	if requirePostQuantumTLS {
-		transport.TLSClientConfig = &tls.Config{
-			MinVersion:       tls.VersionTLS13,
-			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
-			VerifyConnection: func(state tls.ConnectionState) error {
-				if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 {
-					return fmt.Errorf("sign-in TLS did not negotiate TLS 1.3 with X25519MLKEM768")
-				}
-				return nil
-			},
-		}
+		transport.TLSClientConfig = providerUtils.RequirePostQuantumKeyExchange(nil)
 	}
 	transport.MaxConnsPerHost = maximumLoads
 	transport.MaxIdleConns = maximumLoads

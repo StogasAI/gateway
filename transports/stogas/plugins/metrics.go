@@ -8,8 +8,17 @@ type Metrics struct {
 	Redaction      *RedactionMetrics      `json:"redaction,omitempty"`
 	Export         *ExportMetrics         `json:"export,omitempty"`
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
+	// Padding is present when a policy of the request pads or sets an interval.
+	Padding *PaddingMetrics `json:"padding,omitempty"`
 	// ResponseHealing is present when the gateway repaired the reply's JSON text.
 	ResponseHealing *ResponseHealingMetrics `json:"response_healing,omitempty"`
+}
+
+// PaddingMetrics counts the bytes that padding added: to the reply that the gateway sent, and
+// to the body of the provider call that served the request.
+type PaddingMetrics struct {
+	ResponseBytes        uint32 `json:"response_bytes"`
+	ProviderRequestBytes uint32 `json:"provider_request_bytes"`
 }
 
 // ResponseHealingMetrics counts the texts of a reply whose JSON the gateway repaired.

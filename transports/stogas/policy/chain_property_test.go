@@ -153,7 +153,7 @@ var requirementChoices = []struct {
 	{"access.keyExchanges.allow", []any{[]string{"x25519mlkem768", "mlkem1024-p384"}, []string{"mlkem1024-p384", "secp384r1mlkem1024"}, []string{"x25519mlkem768"}}},
 	{"access.keyExchanges.deny", []any{[]string{"secp384r1"}, []string{"secp256r1mlkem768", "secp384r1"}}},
 	{"input.asciiOnly", []any{true}},
-	{"output.padding", []any{true}},
+	{"plugins.padding", []any{map[string]any{"response": true}, map[string]any{"providerRequest": true, "intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
 	{"plugins.redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}}}},
@@ -268,7 +268,13 @@ func widened(path string, before, after any) string {
 			return path + " was turned off"
 		}
 	case float64:
-		if later, ok := after.(float64); !ok || later > before {
+		later, ok := after.(float64)
+		// The longest interval hides the most, so a shorter one is the looser.
+		if path == "plugins.padding.intervalMilliseconds" {
+			if !ok || later < before {
+				return path + " shrank"
+			}
+		} else if !ok || later > before {
 			return path + " grew"
 		}
 	case string:

@@ -86,7 +86,6 @@ type Config struct {
 	pluginPolicies    []int
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
-	Output            *Output           `json:"output,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
 	CompilerVersion   int               `json:"compilerVersion"`
 	Plugins           *Plugins          `json:"plugins"`
@@ -242,16 +241,6 @@ func (m *MediaTypes) Refuses(class, value string) bool {
 	return true
 }
 
-// Output sets how the gateway sends its replies.
-type Output struct {
-	// Padding pads each reply, and each event of a stream, to a whole number of blocks, so the
-	// size of what the gateway sends does not show the length of a token or of an answer.
-	Padding bool `json:"padding,omitzero"`
-}
-
-// Pads reports whether replies are padded.
-func (o *Output) Pads() bool { return o != nil && o.Padding }
-
 type Timeouts struct {
 	TotalSeconds      *int `json:"totalSeconds,omitempty"`
 	OutputIdleSeconds *int `json:"outputIdleSeconds,omitempty"`
@@ -390,9 +379,11 @@ type Plugins struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
 	Classification []string             `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
-	PromptCaching  string               `json:"promptCaching,omitempty"`
-	Redaction      *Redaction           `json:"redaction,omitempty"`
-	TextExtraction TextExtraction       `json:"textExtraction,omitempty"`
+	// Padding keeps a value that pads nothing, which replaces the defaults' padding.
+	Padding        *Padding       `json:"padding,omitempty"`
+	PromptCaching  string         `json:"promptCaching,omitempty"`
+	Redaction      *Redaction     `json:"redaction,omitempty"`
+	TextExtraction TextExtraction `json:"textExtraction,omitempty"`
 }
 
 // TextExtraction maps a kind of file to its text extraction mode. A key is a family of files,
@@ -587,7 +578,7 @@ func (r *Redaction) ChangesRequest() bool {
 
 // pluginUnits are the plugins that combine on their own: a required plugin
 // setting replaces only the defaults of the same plugin.
-const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification
+const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding
 
 func (p *Plugins) units() Permission {
 	var units Permission
@@ -605,6 +596,9 @@ func (p *Plugins) units() Permission {
 	}
 	if p != nil && p.Classification != nil {
 		units |= permissionClassification
+	}
+	if p != nil && p.Padding != nil {
+		units |= permissionPadding
 	}
 	return units
 }
@@ -639,6 +633,9 @@ func (p *Plugins) only(units Permission) *Plugins {
 	}
 	if units&permissionClassification != 0 {
 		part.Classification = p.Classification
+	}
+	if units&permissionPadding != 0 {
+		part.Padding = p.Padding
 	}
 	return part
 }
@@ -870,12 +867,15 @@ func (p *Plugins) validate() error {
 		if err := validateClassification(p.Classification); err != nil {
 			return err
 		}
+		if err := p.Padding.validate(); err != nil {
+			return err
+		}
 	}
 	if p == nil || p.Redaction == nil {
 		if p == nil {
 			return nil
 		}
-		if p.TextExtraction != nil || p.Export != nil || p.PromptCaching != "" || p.Classification != nil {
+		if p.TextExtraction != nil || p.Export != nil || p.PromptCaching != "" || p.Classification != nil || p.Padding != nil {
 			return nil
 		}
 		return configError("plugins require explicit configuration")

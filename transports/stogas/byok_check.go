@@ -97,7 +97,7 @@ func newByokChecker(config Config) (*byokChecker, error) {
 	modern := &tls.Config{MinVersion: tls.VersionTLS12}
 	awsTLS := &tls.Config{MinVersion: tls.VersionTLS12}
 	if production {
-		modern = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+		modern = providerUtils.RequirePostQuantumKeyExchange(nil)
 		awsTLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
 	}
 	return &byokChecker{

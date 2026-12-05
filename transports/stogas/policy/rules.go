@@ -166,7 +166,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 		for field, value := range fields {
 			switch field {
 			case "when", "mode", "exclude":
-			case "limits", "routing", "plugins", "input", "output", "access", "timeouts":
+			case "limits", "routing", "plugins", "input", "access", "timeouts":
 				settings[field] = value
 			default:
 				return nil, configError("unknown rule field %q", field)
@@ -249,7 +249,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 			return nil, configError("rule %q cannot set routing.sort with exclude", name)
 		}
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or output.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the

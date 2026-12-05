@@ -158,7 +158,6 @@ type sourceBody struct {
 	Delegation *Delegation     `json:"delegation"`
 	Access     *Access         `json:"access"`
 	Input      *Input          `json:"input"`
-	Output     *Output         `json:"output"`
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
@@ -550,7 +549,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	if err := validateSourceMembers(canonical, reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts,
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
 		Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
@@ -635,9 +634,14 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	var doc struct {
 		Classification []string             `json:"classification"`
 		Export         *exportconfig.Config `json:"export"`
-		PromptCaching  *string              `json:"promptCaching"`
-		Redaction      *sourceRedaction     `json:"redaction"`
-		TextExtraction TextExtraction       `json:"textExtraction"`
+		Padding        *struct {
+			Response             *bool `json:"response"`
+			ProviderRequest      *bool `json:"providerRequest"`
+			IntervalMilliseconds *int  `json:"intervalMilliseconds"`
+		} `json:"padding"`
+		PromptCaching  *string          `json:"promptCaching"`
+		Redaction      *sourceRedaction `json:"redaction"`
+		TextExtraction TextExtraction   `json:"textExtraction"`
 	}
 	if err := decodeStrict(raw, &doc); err != nil {
 		return nil, configError("invalid plugins: %v", err)
@@ -645,14 +649,33 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err := validateSourceMembers(raw, reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil {
+	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Padding == nil {
 		return nil, configError("plugins require explicit configuration")
+	}
+	var padding *Padding
+	if set := doc.Padding; set != nil {
+		if set.Response == nil && set.ProviderRequest == nil && set.IntervalMilliseconds == nil {
+			return nil, configError("plugins.padding must set response, providerRequest or intervalMilliseconds")
+		}
+		padding = &Padding{}
+		if set.Response != nil {
+			padding.Response = *set.Response
+		}
+		if set.ProviderRequest != nil {
+			padding.ProviderRequest = *set.ProviderRequest
+		}
+		if set.IntervalMilliseconds != nil {
+			// Zero is outside the range, so a policy leaves the interval out to send without one.
+			if padding.IntervalMilliseconds = *set.IntervalMilliseconds; padding.IntervalMilliseconds == 0 {
+				return nil, configError("plugins.padding.intervalMilliseconds must be from %d to %d", minPaddingIntervalMilliseconds, maxPaddingIntervalMilliseconds)
+			}
+		}
 	}
 	selected, err := compileSourceRedaction(doc.Redaction)
 	if err != nil {
 		return nil, err
 	}
-	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export}
+	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Padding: padding}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
@@ -1255,7 +1278,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or output.padding")
+			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding")
 		}
 		if source.orders() {
 			rank, ok := orderingRanks[scope]
@@ -1284,10 +1307,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			if allowed&permissionMediaTypes != 0 && in.MediaTypes != nil {
 				out.Input = out.Input.combine(&Input{MediaTypes: in.MediaTypes})
 			}
-		}
-		// Any policy turns padding on, and none turns it off.
-		if allowed&permissionPadding != 0 && config.Output.Pads() {
-			out.Output = &Output{Padding: true}
 		}
 		if config.Timeouts != nil {
 			if out.Timeouts == nil {

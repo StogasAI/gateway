@@ -199,3 +199,113 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 		})
 	}
 }
+
+// An interval sends what arrived in it together at its end: three events that arrive at once
+// leave in one write, an interval without an event sends nothing, and a later event waits for
+// the next tick. The reader then holds the bytes that padding added.
+func TestStreamIntervalSendsEventsTogether(t *testing.T) {
+	reader := newSSEStreamReader(nil)
+	tick := make(chan time.Time)
+	type result struct {
+		batch string
+		err   error
+	}
+	collected := make(chan result)
+	collect := func() {
+		go func() {
+			batch, err := reader.collect(nil, tick)
+			collected <- result{string(batch), err}
+		}()
+	}
+	collect()
+	for _, event := range []string{"data: a\n\n", "data: b\n\n", "data: c\n\n"} {
+		if sent, _ := reader.send(t.Context(), []byte(event)); !sent {
+			t.Fatal("the reader refused an event")
+		}
+	}
+	select {
+	case got := <-collected:
+		t.Fatalf("events left before the tick: %q", got.batch)
+	case <-time.After(20 * time.Millisecond):
+	}
+	tick <- time.Now()
+	if got := <-collected; got.batch != "data: a\n\ndata: b\n\ndata: c\n\n" || got.err != nil {
+		t.Fatalf("first interval gave %q, %v", got.batch, got.err)
+	}
+	collect()
+	tick <- time.Now() // An interval without an event.
+	if sent, _ := reader.send(t.Context(), []byte("data: d\n\n")); !sent {
+		t.Fatal("the reader refused an event")
+	}
+	select {
+	case got := <-collected:
+		t.Fatalf("an event left before its tick: %q", got.batch)
+	case <-time.After(20 * time.Millisecond):
+	}
+	tick <- time.Now()
+	if got := <-collected; got.batch != "data: d\n\n" || got.err != nil {
+		t.Fatalf("second interval gave %q, %v", got.batch, got.err)
+	}
+	// The end of the stream sends what is left without waiting for a tick.
+	collect()
+	if sent, _ := reader.send(t.Context(), []byte("data: [DONE]\n\n")); !sent {
+		t.Fatal("the reader refused an event")
+	}
+	reader.done()
+	if got := <-collected; got.batch != "data: [DONE]\n\n" || got.err != io.EOF {
+		t.Fatalf("the end gave %q, %v", got.batch, got.err)
+	}
+	// A full batch leaves at once, in whole blocks, so no write ends inside an event unpadded.
+	full := newSSEStreamReader(nil)
+	go func() {
+		for range 3 {
+			full.send(t.Context(), bytes.Repeat([]byte{'x'}, streamBatchBytes/2))
+		}
+	}()
+	batch, err := full.collect(nil, nil)
+	if err != nil || len(batch) != streamBatchBytes {
+		t.Fatalf("a full batch held %d bytes, %v", len(batch), err)
+	}
+}
+
+// A stream with an interval and padding gives a client every event, in writes of whole
+// blocks, and counts the padding of those writes for the request's record.
+func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
+	events := []string{"data: {\"text\":\"a\"}\n\n", "data: {\"text\":\" considerably longer\"}\n\n", "data: [DONE]\n\n"}
+	reader := newSSEStreamReader(nil)
+	listener := &recordedListener{}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		ctx := &requestContext{request: r, writer: w}
+		ctx.padding.Response, ctx.padding.IntervalMilliseconds = true, 50
+		(&Server{}).writeStream(ctx, reader)
+	}))
+	listener.Listener = server.Listener
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	go func() {
+		for _, event := range events {
+			reader.send(t.Context(), []byte(event))
+		}
+		reader.done()
+	}()
+	response, err := server.Client().Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	got := streamEvents(t, response.Body)
+	want := []string{`data: {"text":"a"}`, `data: {"text":" considerably longer"}`, "data: [DONE]"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the client read %q", got)
+	}
+	<-reader.sent
+	length := 0
+	for _, event := range events {
+		length += len(event)
+	}
+	if reader.paddedBytes <= 0 || (int64(length)+reader.paddedBytes)%paddingBlockBytes != 0 {
+		t.Fatalf("%d bytes of events got %d bytes of padding", length, reader.paddedBytes)
+	}
+}

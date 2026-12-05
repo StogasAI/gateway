@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"io"
 	"net/http"
 	"strings"
@@ -185,7 +186,7 @@ func New(options Options) (*Transport, error) {
 func newInvokeClient(requirePostQuantumTLS, streaming bool, requestTimeout time.Duration) *fasthttp.Client {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13}
 	if requirePostQuantumTLS {
-		tlsConfig.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+		tlsConfig = providerUtils.RequirePostQuantumKeyExchange(tlsConfig)
 	}
 	client := &fasthttp.Client{
 		TLSConfig:                 tlsConfig,

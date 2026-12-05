@@ -2,9 +2,9 @@ package billing
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"strings"
 	"time"
 
@@ -77,16 +77,14 @@ func NewGatewayDB(ctx context.Context, databaseURL string, databaseSchema string
 		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
 	if poolConfig.ConnConfig.TLSConfig != nil {
-		poolConfig.ConnConfig.TLSConfig.MinVersion = tls.VersionTLS13
-		poolConfig.ConnConfig.TLSConfig.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+		poolConfig.ConnConfig.TLSConfig = providerUtils.RequirePostQuantumKeyExchange(poolConfig.ConnConfig.TLSConfig)
 		// A TLS-configured connection must never retry through plaintext or classical TLS.
 		fallbacks := poolConfig.ConnConfig.Fallbacks[:0]
 		for _, fallback := range poolConfig.ConnConfig.Fallbacks {
 			if fallback.TLSConfig == nil {
 				continue
 			}
-			fallback.TLSConfig.MinVersion = tls.VersionTLS13
-			fallback.TLSConfig.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+			fallback.TLSConfig = providerUtils.RequirePostQuantumKeyExchange(fallback.TLSConfig)
 			fallbacks = append(fallbacks, fallback)
 		}
 		poolConfig.ConnConfig.Fallbacks = fallbacks

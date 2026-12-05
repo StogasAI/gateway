@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,7 +46,7 @@ func newAPIClient(apiKey, rawBaseURL string, requireProductionOrigin, requirePos
 
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13}
 	if requirePostQuantumTLS {
-		tlsConfig.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+		tlsConfig = providerUtils.RequirePostQuantumKeyExchange(tlsConfig)
 	}
 	transport := &http.Transport{
 		ForceAttemptHTTP2:      true,

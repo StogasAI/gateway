@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -514,9 +515,9 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 		},
 		// A hybrid group protects a connection while either of its parts holds, so the hybrids
 		// of 256-bit curves stay for the clients that have no other. Without a hybrid, a
-		// connection rests on its curve alone, and only P-384 is accepted. Go takes a hybrid
-		// that the client sent a key share for before it asks for another, so this order
-		// decides only between groups that the client is equally ready for.
+		// connection rests on its curve alone, and only P-384 is accepted. Go ignores this
+		// order and prefers X25519MLKEM768, so strongestKeyExchange narrows the list for a
+		// client that has SecP384r1MLKEM1024.
 		CurvePreferences: []tls.CurveID{
 			tls.SecP384r1MLKEM1024,
 			tls.X25519MLKEM768,
@@ -537,13 +538,38 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 }
 
 func (s *Server) confidentialTLSConfig() *tls.Config {
-	base := s.ordinaryTLSConfig()
-	if s.secure == nil || s.secure.NativeIssuer == nil {
-		return base
+	config := s.ordinaryTLSConfig()
+	if s.secure != nil && s.secure.NativeIssuer != nil {
+		configured, err := attest.ConfigureTLS(config, s.admissionReady, s.secure.NativeIssuer)
+		if err != nil {
+			panic(err) // All inputs are constructed locally above.
+		}
+		config = configured
 	}
-	configured, err := attest.ConfigureTLS(base, s.admissionReady, s.secure.NativeIssuer)
-	if err != nil {
-		panic(err) // All inputs are constructed locally above.
+	return strongestKeyExchange(config)
+}
+
+// strongestKeyExchange makes a server use SecP384r1MLKEM1024 with every client that supports
+// it. Go's server prefers a hybrid that the client sent a key share for, and Go, OpenSSL and
+// BoringSSL clients send X25519MLKEM768's, so a client that supports both would otherwise get
+// the weaker one, and an organization that allows only the stronger would refuse a client
+// that has it. Such a client pays one more round trip for each new connection.
+func strongestKeyExchange(config *tls.Config) *tls.Config {
+	strongest := config.Clone()
+	strongest.GetConfigForClient = nil
+	strongest.MinVersion = tls.VersionTLS13
+	strongest.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}
+	selected := config.Clone()
+	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if config.GetConfigForClient != nil {
+			if specific, err := config.GetConfigForClient(hello); specific != nil || err != nil {
+				return specific, err
+			}
+		}
+		if slices.Contains(hello.SupportedCurves, tls.SecP384r1MLKEM1024) && slices.Contains(hello.SupportedVersions, tls.VersionTLS13) {
+			return strongest, nil
+		}
+		return nil, nil
 	}
-	return configured
+	return selected
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 )
 
 // One producer hands bounded frames to one response consumer. Closing the
@@ -23,14 +24,68 @@ type sseStreamReader struct {
 	consumerDone   bool
 	producerDone   bool
 	current        sseStreamEvent
+	// sent closes when no write of the stream is left, and paddedBytes then holds what
+	// padding added to the writes that succeeded.
+	sent        chan struct{}
+	sentOnce    sync.Once
+	paddedBytes int64
 }
 
 func newSSEStreamReader(deliveryMemory *requestMemoryLease) *sseStreamReader {
 	return &sseStreamReader{
 		eventCh:        make(chan sseStreamEvent, 1),
 		closeCh:        make(chan struct{}),
+		sent:           make(chan struct{}),
 		deliveryMemory: deliveryMemory,
 	}
+}
+
+// delivered ends the stream's writes with the bytes that padding added to them.
+func (r *sseStreamReader) delivered(paddedBytes int64) {
+	r.sentOnce.Do(func() {
+		r.paddedBytes = paddedBytes
+		close(r.sent)
+	})
+}
+
+// collect appends to batch the events that arrive before the next tick and returns them at
+// that tick, or at once when batch is full. A tick without an event passes. It returns io.EOF
+// with the last events.
+func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) ([]byte, error) {
+	r.readMu.Lock()
+	defer r.readMu.Unlock()
+	take := func(event sseStreamEvent) {
+		batch = append(batch, event.data...)
+		r.releaseEvent(event)
+	}
+	if len(r.current.data) != 0 {
+		take(r.current)
+		r.current = sseStreamEvent{}
+	}
+	for len(batch) < streamBatchBytes {
+		select {
+		case <-r.closeCh:
+			r.finishConsumer()
+			return batch, io.EOF
+		default:
+		}
+		select {
+		case event, ok := <-r.eventCh:
+			if !ok {
+				r.finishConsumer()
+				return batch, io.EOF
+			}
+			take(event)
+		case <-r.closeCh:
+			r.finishConsumer()
+			return batch, io.EOF
+		case <-tick:
+			if len(batch) != 0 {
+				return batch, nil
+			}
+		}
+	}
+	return batch, nil
 }
 
 func (r *sseStreamReader) Read(p []byte) (int, error) {

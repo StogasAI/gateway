@@ -3,16 +3,13 @@ package stogashttp
 import (
 	"bytes"
 	"context"
+	"github.com/maximhq/bifrost/transports/stogas"
 	"io"
 	"net/http"
 	"time"
 )
 
-// paddingBlockBytes is the size that a padded reply, and each padded write of a stream, is a
-// whole multiple of. An event that carries a text delta is shorter on every interface, so the
-// events of an answer have one size whatever their tokens are. RFC 8467 recommends a fixed
-// block over padding of a random length, which many observations average out.
-const paddingBlockBytes = 512
+const paddingBlockBytes = stogas.PaddingBlockBytes
 
 var paddingSpaces = bytes.Repeat([]byte{' '}, 2*paddingBlockBytes)
 
@@ -49,6 +46,8 @@ type responseWriter struct {
 	// completed in.
 	pads, stream bool
 	padding      []byte
+	// added counts the padding of the writes that succeeded.
+	added int64
 }
 
 // Write sends data in parts of at most 64 KiB, a whole number of blocks, and flushes each. A
@@ -77,6 +76,9 @@ func (w *responseWriter) Write(data []byte) (int, error) {
 			err = io.ErrShortWrite
 		}
 		if err == nil {
+			w.added += int64(len(sent) - len(part))
+		}
+		if err == nil {
 			err = w.control.Flush()
 		}
 		if err != nil {
@@ -99,16 +101,46 @@ func (s *Server) writeResponse(ctx *requestContext, status int, contentType stri
 	ctx.writer.Header().Set("Content-Type", contentType)
 	ctx.writer.WriteHeader(status)
 	writer := boundedResponse(ctx)
-	writer.pads = ctx.padsReplies && contentType == "application/json"
+	writer.pads = ctx.padding.Response && contentType == "application/json"
 	_, _ = writer.Write(data)
+	ctx.paddedBytes += writer.added
 }
 
-// writeStream sends an event stream, whose source gives whole events to each Write.
-func (s *Server) writeStream(ctx *requestContext, source io.ReadCloser) {
+// streamBatchBytes is the most that an interval holds before it is sent early. It is a whole
+// number of blocks, as the 32 KiB that io.Copy reads at once is, so a write that ends inside
+// an event needs no padding and gets none.
+const streamBatchBytes = 32 << 10
+
+// writeStream sends an event stream, whose source gives whole events to each Write. With an
+// interval it sends what arrived in each one together, so the time of a write does not show
+// when a token arrived, and an interval without an event sends nothing.
+func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	stop := context.AfterFunc(ctx.request.Context(), func() { _ = source.Close() })
 	defer stop()
 	defer source.Close()
 	writer := boundedResponse(ctx)
-	writer.pads, writer.stream = ctx.padsReplies, true
-	_, _ = io.Copy(writer, source)
+	writer.pads, writer.stream = ctx.padding.Response, true
+	defer func() { source.delivered(writer.added) }()
+	interval := time.Duration(ctx.padding.IntervalMilliseconds) * time.Millisecond
+	if interval == 0 {
+		_, _ = io.Copy(writer, source)
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	batch := make([]byte, 0, streamBatchBytes)
+	for {
+		var err error
+		batch, err = source.collect(batch[:0], ticker.C)
+		if len(batch) != 0 {
+			_, failed := writer.Write(batch)
+			clear(batch)
+			if failed != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }

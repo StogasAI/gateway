@@ -143,6 +143,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if name, value := catalog.GeminiTierHeader(resolution.Deployment); name != "" {
 		editExtraHeaders(ctx, func(headers map[string][]string) { headers[name] = []string{value} })
 	}
+	body = padProviderBody(state, body)
 	if !providerutils.SetPreparedRequestBody(ctx, request.RequestType, resolution.CoreProvider(), resolution.Model, body) {
 		return catalog.ErrUnsupportedRequest
 	}

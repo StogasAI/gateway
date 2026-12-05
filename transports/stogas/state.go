@@ -36,17 +36,21 @@ type Pair struct {
 	Authorization      *billing.Authorization
 	RequestSettings    billing.RequestSettings
 	PluginMetrics      plugins.Metrics
+	// providerPaddingBytes is what padding added to the body of this pair's newest call.
+	providerPaddingBytes uint32
 }
 
 type State struct {
 	Pair
-	observedUsage    *StandardSignals
-	Signals          Signals
-	RawAPIKey        string
-	APIKeyClaims     *billing.APIKeyClaims
-	TokenCredential  *billing.TokenCredential
-	BillingFinalized bool
-	RequestLifetime  time.Duration
+	// responsePaddingBytes is what padding added to the reply that the gateway sent.
+	responsePaddingBytes uint32
+	observedUsage        *StandardSignals
+	Signals              Signals
+	RawAPIKey            string
+	APIKeyClaims         *billing.APIKeyClaims
+	TokenCredential      *billing.TokenCredential
+	BillingFinalized     bool
+	RequestLifetime      time.Duration
 	// KeepMemory keeps the request's memory charge after the request ends,
 	// until the returned function runs.
 	KeepMemory  func() (release func())
