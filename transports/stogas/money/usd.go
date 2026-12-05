@@ -18,7 +18,7 @@ var factor = new(big.Int).Exp(big.NewInt(10), big.NewInt(Scale), nil)
 type USD struct{ coefficient big.Int }
 
 func Parse(value string) (*USD, error) {
-	if len(value) == 0 || len(value) > 78 {
+	if len(value) == 0 || len(value) > Precision+2 {
 		return nil, fmt.Errorf("invalid USD length")
 	}
 	raw := value
@@ -27,7 +27,7 @@ func Parse(value string) (*USD, error) {
 		raw = raw[1:]
 	}
 	parts := strings.Split(raw, ".")
-	if len(parts) > 2 || len(parts[0]) == 0 || len(parts[0]) > 40 || (len(parts[0]) > 1 && parts[0][0] == '0') {
+	if len(parts) > 2 || len(parts[0]) == 0 || len(parts[0]) > Precision-Scale || (len(parts[0]) > 1 && parts[0][0] == '0') {
 		return nil, fmt.Errorf("invalid USD whole digits")
 	}
 	fraction := ""

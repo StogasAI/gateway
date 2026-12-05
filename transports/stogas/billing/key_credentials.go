@@ -65,15 +65,6 @@ type azureBindingKey struct {
 	modelFormat, model, modelVersion, hosting, deploymentType string
 }
 
-// AzureTarget names a catalog deployment by the fields that select an Azure binding.
-type AzureTarget struct {
-	ModelFormat    string `json:"modelFormat"`
-	Model          string `json:"model"`
-	ModelVersion   string `json:"modelVersion"`
-	Hosting        string `json:"hosting"`
-	DeploymentType string `json:"deploymentType"`
-}
-
 func indexAzureBindings(bindings []AzureCredentialBinding) map[azureBindingKey][]*AzureCredentialBinding {
 	if len(bindings) == 0 {
 		return nil

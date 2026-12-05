@@ -13,6 +13,27 @@ import (
 	"unicode/utf8"
 )
 
+var supportedPatterns = [...]Pattern{
+	PatternEmailAddress,
+	PatternPhoneNumber,
+	PatternSocialSecurityNumber,
+	PatternCreditCardNumber,
+	PatternIPAddress,
+	PatternAPIKeysAndSecrets,
+	PatternBankIdentifiers,
+	PatternNationalIdentifiers,
+	PatternHealthIdentifiers,
+	PatternHiddenCharacters,
+}
+
+var allBuiltInEntityMask = func() entityMask {
+	var mask entityMask
+	for entity := EntityEmail; entity <= lastBuiltInEntity; entity++ {
+		mask = mask.with(entity)
+	}
+	return mask
+}()
+
 var testDetectorPolicy = func() *Policy {
 	patterns := make([]Pattern, 0, len(supportedPatterns))
 	for _, pattern := range supportedPatterns {

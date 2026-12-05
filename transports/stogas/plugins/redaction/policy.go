@@ -256,21 +256,7 @@ var (
 		EntityGermanyHealthInsurance,
 		EntityGermanySocialSecurity,
 	)
-	allBuiltInEntityMask = maskRange(EntityEmail, lastBuiltInEntity)
 )
-
-var supportedPatterns = [...]Pattern{
-	PatternEmailAddress,
-	PatternPhoneNumber,
-	PatternSocialSecurityNumber,
-	PatternCreditCardNumber,
-	PatternIPAddress,
-	PatternAPIKeysAndSecrets,
-	PatternBankIdentifiers,
-	PatternNationalIdentifiers,
-	PatternHealthIdentifiers,
-	PatternHiddenCharacters,
-}
 
 // CompilePolicy validates and compiles configuration once. It does not retain
 // the caller's slices; the resulting policy retains only the entity mask and
@@ -494,14 +480,6 @@ func (m entityMask) without(entity Entity) entityMask {
 func maskOf(entities ...Entity) entityMask {
 	var result entityMask
 	for _, entity := range entities {
-		result = result.with(entity)
-	}
-	return result
-}
-
-func maskRange(first, last Entity) entityMask {
-	var result entityMask
-	for entity := first; entity <= last; entity++ {
 		result = result.with(entity)
 	}
 	return result

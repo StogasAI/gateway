@@ -287,17 +287,6 @@ func validateIntegerRange(raw map[string]json.RawMessage, name string, min int, 
 	return nil
 }
 
-func rawInteger(valueRaw json.RawMessage, name string) (int, bool, error) {
-	if len(valueRaw) == 0 {
-		return 0, false, nil
-	}
-	var value int
-	if err := sonic.Unmarshal(valueRaw, &value); err != nil {
-		return 0, true, invalidRequest(name + " must be an integer")
-	}
-	return value, true, nil
-}
-
 func validateResponsesTruncation(raw json.RawMessage) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil

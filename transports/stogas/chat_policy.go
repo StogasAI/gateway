@@ -158,16 +158,6 @@ func validateNumber(raw map[string]json.RawMessage, name string) error {
 	return nil
 }
 
-// rawJSONEmptyArray reports an array without elements.
-func rawJSONEmptyArray(raw json.RawMessage) bool {
-	var elements []json.RawMessage
-	return len(raw) > 0 && sonic.Unmarshal(raw, &elements) == nil && elements != nil && len(elements) == 0
-}
-
-func rawJSONValueSet(raw json.RawMessage) bool {
-	return len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
-}
-
 func validateChatStop(raw json.RawMessage) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
@@ -329,11 +319,6 @@ func validateInteger(raw map[string]json.RawMessage, name string) error {
 		return invalidRequest(name + " must be an integer")
 	}
 	return nil
-}
-
-func rawBool(raw json.RawMessage) bool {
-	var value bool
-	return sonic.Unmarshal(raw, &value) == nil && value
 }
 
 func validateStreamOptions(raw map[string]json.RawMessage, allowIncludeUsage bool, allowIncludeObfuscation bool) error {
@@ -741,17 +726,6 @@ func onlyRawKeysOptional(object map[string]json.RawMessage, keys ...string) bool
 		}
 	}
 	return true
-}
-
-func rawObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
-	if len(raw) == 0 {
-		return nil, false
-	}
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return nil, true
-	}
-	object, err := rawjson.Object(raw)
-	return object, err == nil
 }
 
 type chatMessageInputValidation struct {
@@ -1485,12 +1459,4 @@ func chatToolExists(tools []chatToolRef, kind string, name string) bool {
 		}
 	}
 	return false
-}
-
-func rawString(raw json.RawMessage) string {
-	var value string
-	if err := sonic.Unmarshal(raw, &value); err != nil {
-		return ""
-	}
-	return value
 }

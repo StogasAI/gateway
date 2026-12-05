@@ -2263,13 +2263,6 @@ func validateProviderResponsesTextEvent(state *State, response *schemas.BifrostR
 	}
 }
 
-func sameProviderOptionalString(left, right *string) bool {
-	if left == nil || right == nil {
-		return left == right
-	}
-	return *left == *right
-}
-
 func validateProviderResponsesToolValueEvent(state *State, response *schemas.BifrostResponsesStreamResponse) error {
 	if state == nil || response == nil || response.OutputIndex == nil {
 		return ErrProviderResponseMalformed

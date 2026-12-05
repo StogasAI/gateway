@@ -312,7 +312,7 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 				Body:   []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
 				Method: "POST", Path: "/v1/responses", Policy: configure(nil),
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
-					if provider == ProviderAzure {
+					if provider == schemas.Azure {
 						return RequestPolicy{Config: azure}, nil
 					}
 					return RequestPolicy{Config: openai}, nil
@@ -379,7 +379,7 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 				Body:   []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
 				Method: "POST", Path: "/v1/responses", Policy: configure(nil),
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
-					if provider == ProviderAzure {
+					if provider == schemas.Azure {
 						return RequestPolicy{Config: azure}, nil
 					}
 					return RequestPolicy{Config: openai}, nil
@@ -589,7 +589,7 @@ func TestRoutingReportsTheErrorOfAPairThatCouldReadTheAttachments(t *testing.T) 
 				Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}`),
 				Method: "POST", Path: "/v1/chat/completions", Policy: config,
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
-					if provider == ProviderAzure {
+					if provider == schemas.Azure {
 						return RequestPolicy{Config: config}, nil
 					}
 					return RequestPolicy{}, disabled

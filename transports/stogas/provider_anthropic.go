@@ -280,10 +280,6 @@ func validateAnthropicToolNameArray(raw json.RawMessage, name string) error {
 	return nil
 }
 
-func rawJSONIsNull(raw json.RawMessage) bool {
-	return strings.TrimSpace(string(raw)) == "null"
-}
-
 func validateAnthropicOutputTokenLimit(state *State) error {
 	if state == nil || state.Resolution == nil || state.Resolution.OutputTokenLimit() != 0 {
 		return nil
@@ -1151,15 +1147,4 @@ func usesToolType(toolTypes []string, toolType string) bool {
 		}
 	}
 	return false
-}
-
-func rawIntegerValue(raw json.RawMessage) (int, bool) {
-	if len(raw) == 0 {
-		return 0, false
-	}
-	var value int
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return 0, false
-	}
-	return value, true
 }

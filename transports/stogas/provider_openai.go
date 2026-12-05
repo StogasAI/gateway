@@ -390,14 +390,6 @@ func validateOpenAIChatWebSearchUserLocation(raw json.RawMessage) error {
 	return nil
 }
 
-func rawStringValue(raw json.RawMessage) (string, bool) {
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return "", false
-	}
-	return value, true
-}
-
 func (a OpenAIAdapter) EstimateHold(state *State) error {
 	if err := a.DefaultAdapter.EstimateHold(state); err != nil {
 		return err

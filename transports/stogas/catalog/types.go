@@ -19,7 +19,6 @@ const (
 	RouteResponses      Route                 = "responses"
 	RouteMessages       Route                 = "messages"
 	ProviderChutes      schemas.ModelProvider = "chutes"
-	ProviderAzure       schemas.ModelProvider = schemas.Azure
 	ProviderAWS         schemas.ModelProvider = "aws"
 	ProviderGoogleCloud schemas.ModelProvider = "google-cloud"
 

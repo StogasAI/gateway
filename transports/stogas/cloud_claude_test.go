@@ -298,7 +298,7 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 		{"Google target with a Region", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"google"}, Region: "us-east-1"}, vertex, false},
 		{"managed without a workspace", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"google"}}, managed, false},
 		{"managed", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}, managed, true},
-		{"AWS target for Google", catalog.ProviderAzure, aws("us-east-1", "amazon"), global, false},
+		{"AWS target for Azure", schemas.Azure, aws("us-east-1", "amazon"), global, false},
 	} {
 		if got := cloudTargetServes(test.provider, test.target, test.deployment); got != test.want {
 			t.Errorf("%s: serves=%v, want %v", test.name, got, test.want)
