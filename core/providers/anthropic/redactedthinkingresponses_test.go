@@ -38,6 +38,9 @@ func TestToBifrostResponsesStream_CitationIndicesAreSequential(t *testing.T) {
 	firstURL := "https://example.com/first"
 	secondURL := "https://example.com/second"
 	title := "Source"
+	// Claude streams a block's citations before its text, so the indices wait for the block's end:
+	// on the URL where the text holds it, else across the whole text.
+	text := "Read https://example.com/second today."
 	responses := driveResponsesStream(t, []*AnthropicStreamEvent{
 		{
 			Type: AnthropicStreamEventTypeMessageStart,
@@ -79,11 +82,17 @@ func TestToBifrostResponsesStream_CitationIndicesAreSequential(t *testing.T) {
 				},
 			},
 		},
+		{
+			Type:  AnthropicStreamEventTypeContentBlockDelta,
+			Index: &index,
+			Delta: &AnthropicStreamDelta{Type: AnthropicStreamDeltaTypeText, Text: &text},
+		},
 		{Type: AnthropicStreamEventTypeContentBlockStop, Index: &index},
 		{Type: AnthropicStreamEventTypeMessageStop},
 	})
 
 	var annotationIndices []int
+	var added []schemas.ResponsesOutputMessageContentTextAnnotation
 	for _, response := range responses {
 		if response.Type != schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded {
 			continue
@@ -92,6 +101,7 @@ func TestToBifrostResponsesStream_CitationIndicesAreSequential(t *testing.T) {
 			t.Fatal("citation event is missing annotation_index")
 		}
 		annotationIndices = append(annotationIndices, *response.AnnotationIndex)
+		added = append(added, *response.Annotation)
 	}
 	if len(annotationIndices) != 2 || annotationIndices[0] != 0 || annotationIndices[1] != 1 {
 		t.Fatalf("annotation indices = %v, want [0 1]", annotationIndices)
@@ -114,6 +124,17 @@ func TestToBifrostResponsesStream_CitationIndicesAreSequential(t *testing.T) {
 	}
 	if len(doneAnnotations) != 2 || len(terminalAnnotations) != 2 {
 		t.Fatalf("citations were not preserved through completion: done=%d terminal=%d", len(doneAnnotations), len(terminalAnnotations))
+	}
+	want := [][2]int{{0, len(text)}, {5, 5 + len(secondURL)}}
+	for name, annotations := range map[string][]schemas.ResponsesOutputMessageContentTextAnnotation{
+		"output_item.done": doneAnnotations, "response.completed": terminalAnnotations, "annotation.added": added,
+	} {
+		for i, annotation := range annotations {
+			if annotation.StartIndex == nil || annotation.EndIndex == nil ||
+				[2]int{*annotation.StartIndex, *annotation.EndIndex} != want[i] {
+				t.Errorf("%s annotation %d spans %v to %v, want %v", name, i, annotation.StartIndex, annotation.EndIndex, want[i])
+			}
+		}
 	}
 }
 

@@ -167,18 +167,12 @@ func TestRedactionKeepsClaudeSearchResults(t *testing.T) {
 	}
 }
 
-// A Claude turn that searches, streamed as Anthropic streams it. The query can come in the
-// search's first event or after it, as Anthropic's example of a streamed search shows.
-func claudeSearchTurnStream(queryFirst bool) []string {
-	start := `{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01ws","name":"web_search","input":{"query":"bifrost gateway"}}}`
-	query := []string{start}
-	if !queryFirst {
-		query = []string{strings.Replace(start, `{"query":"bifrost gateway"}`, "{}", 1),
-			`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"bifrost gateway\"}"}}`}
-	}
-	return slices.Concat([]string{
+// A Claude turn that searches, streamed as Anthropic's example of a streamed search streams it,
+// with the query in the search's first event. Recorded streams send the query after that event.
+func claudeSearchTurnStream() []string {
+	return []string{
 		`{"type":"message_start","message":{"id":"msg_01search","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":1}}}`,
-	}, query, []string{
+		`{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01ws","name":"web_search","input":{"query":"bifrost gateway"}}}`,
 		`{"type":"content_block_stop","index":0}`,
 		`{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01ws","content":[{"type":"web_search_result","url":"https://example.com/a","title":"A","encrypted_content":"EqQBresult","page_age":"2 days ago"}]}}`,
 		`{"type":"content_block_stop","index":1}`,
@@ -187,57 +181,19 @@ func claudeSearchTurnStream(queryFirst bool) []string {
 		`{"type":"content_block_stop","index":2}`,
 		`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":20,"server_tool_use":{"web_search_requests":1}}}`,
 		`{"type":"message_stop"}`,
-	})
+	}
 }
 
-// A Responses client gets Claude's search as a web_search_call item that passes the gateway's
-// checks of the reply, and the next request sends it back to Anthropic as Claude returned it.
+// A Responses client gets Claude's search, streamed with its query in the first event, as a
+// web_search_call item that passes the gateway's checks of the reply, and the next request sends
+// it back to Anthropic as Claude returned it.
 func TestClaudeSearchRoundTripsThroughResponses(t *testing.T) {
-	for _, queryFirst := range []bool{true, false} {
-		t.Run(map[bool]string{true: "query first", false: "query streamed"}[queryFirst], func(t *testing.T) {
-			claudeSearchRoundTrip(t, claudeSearchTurnStream(queryFirst))
-		})
+	var recorded providerExchange
+	for _, event := range claudeSearchTurnStream() {
+		recorded.Response.Events = append(recorded.Response.Events, json.RawMessage(event))
 	}
-}
-
-func claudeSearchRoundTrip(t *testing.T, stream []string) {
-	request := `{"model":"anthropic-claude-sonnet-4-6","max_output_tokens":2048,"stream":true,"tools":[{"type":"web_search"}],` +
-		`"input":[{"role":"user","content":"Search for the gateway."}]}`
-	_, ctx, state := providerBody(t, "/v1/responses", request)
-	streamState := anthropic.AcquireAnthropicResponsesStreamState()
-	defer anthropic.ReleaseAnthropicResponsesStreamState(streamState)
-	var output []schemas.ResponsesMessage
-	sequence := 0
-	for _, line := range stream {
-		var event anthropic.AnthropicStreamEvent
-		if err := json.Unmarshal([]byte(line), &event); err != nil {
-			t.Fatal(err)
-		}
-		chunks, bifrostErr, _ := event.ToBifrostResponsesStream(ctx, sequence, streamState)
-		if bifrostErr != nil {
-			t.Fatalf("convert %s: %v", event.Type, bifrostErr.Error)
-		}
-		for _, chunk := range chunks {
-			if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: chunk}); err != nil {
-				t.Fatalf("ingest %s: %v", chunk.Type, err)
-			}
-			if chunk.Type == schemas.ResponsesStreamResponseTypeCompleted {
-				output = chunk.Response.Output
-			}
-		}
-		sequence += len(chunks)
-	}
-	items := make([]string, 0, len(output))
-	for _, item := range output {
-		encoded, err := json.Marshal(item)
-		if err != nil {
-			t.Fatal(err)
-		}
-		items = append(items, string(encoded))
-	}
-	next := `{"model":"anthropic-claude-sonnet-4-6","max_output_tokens":2048,"tools":[{"type":"web_search"}],` +
-		`"input":[{"role":"user","content":"Search for the gateway."},` + strings.Join(items, ",") + `,{"role":"user","content":"Tell me more."}]}`
-	body, _, _ := providerBody(t, "/v1/responses", next)
+	next := claudeWebToolConversation(t, recorded, "anthropic-claude-sonnet-4-6", "web_search", "Search for the gateway.", "Tell me more.")
+	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, next))
 	got := blockFields(assistantBlocks(t, body)[0], "type", "id", "name", "input", "tool_use_id", "content", "text")
 	want := strings.Join([]string{
 		`type="server_tool_use" id="srvtoolu_01ws" name="web_search" input={"query":"bifrost gateway"}`,
@@ -245,8 +201,127 @@ func claudeSearchRoundTrip(t *testing.T, stream []string) {
 		`type="text" text="It routes requests."`,
 	}, "\n")
 	if got != want {
-		t.Fatalf("output %s\ncame back as\n%s\nwant\n%s", strings.Join(items, "\n"), got, want)
+		t.Fatalf("the search came back as\n%s\nwant\n%s", got, want)
 	}
+}
+
+// Claude's recorded searches and fetches, whole and streamed, come back to Anthropic in a
+// Responses client's next request as the requests that Anthropic took (captures
+// anthropic/web-search-call-replay and anthropic/web-fetch-call-replay), also when that request
+// leaves the tool out. The gateway sends only the thinking that starts a turn, and Claude thought
+// after each search and fetch, so none comes back.
+func TestRecordedClaudeWebToolCallsComeBackAsAnthropicTookThem(t *testing.T) {
+	for _, item := range []struct{ capture, reply, sentBack string }{
+		{"anthropic/web-search-call-replay", "search", "search sent back"},
+		{"anthropic/web-search-call-replay", "search streamed", "streamed search sent back"},
+		{"anthropic/web-search-call-replay", "search", "search sent back without the tool"},
+		{"anthropic/web-fetch-call-replay", "fetch", "fetch sent back"},
+		{"anthropic/web-fetch-call-replay", "fetch streamed", "streamed fetch sent back"},
+		{"anthropic/web-fetch-call-replay", "fetch", "fetch sent back without the tool"},
+	} {
+		t.Run(item.sentBack, func(t *testing.T) {
+			capture := providerCapture(t, item.capture)
+			recorded, took := exchange(t, capture, item.reply), exchange(t, capture, item.sentBack)
+			if took.Response.Status != 200 {
+				t.Fatalf("Anthropic answered %d", took.Response.Status)
+			}
+			var first, sentBack struct {
+				Tools    []struct{ Name string } `json:"tools"`
+				Messages []struct{ Content any } `json:"messages"`
+			}
+			if err := json.Unmarshal(recorded.Request.Body, &first); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(took.Request.Body, &sentBack); err != nil {
+				t.Fatal(err)
+			}
+			next := claudeWebToolConversation(t, recorded, "anthropic-claude-haiku-5-5", first.Tools[0].Name,
+				first.Messages[0].Content.(string), sentBack.Messages[2].Content.(string))
+			if len(sentBack.Tools) == 0 {
+				delete(next, "tools")
+			}
+			body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, next))
+			var got []any
+			if err := json.Unmarshal(body["messages"], &got); err != nil {
+				t.Fatal(err)
+			}
+			want := withoutNulls(claudeMCPAsTheGatewaySendsIt(t, took.Request.Body)).(map[string]any)["messages"].([]any)
+			var differences []string
+			jsonDifferences("turns", claudeTurns(want), claudeTurns(withoutNulls(got).([]any)), &differences)
+			if len(differences) > 0 {
+				t.Fatalf("the gateway sends what Anthropic did not take:\n%s", strings.Join(differences, "\n"))
+			}
+		})
+	}
+}
+
+// Anthropic refused a recorded search whose results lacked their encrypted content (capture
+// anthropic/web-search-call-replay), so the gateway leaves out such a search that a client sends
+// back, as it leaves out one that holds only its query.
+func TestClaudeSearchWithoutEncryptedResultsStaysOut(t *testing.T) {
+	capture := providerCapture(t, "anthropic/web-search-call-replay")
+	if refused := exchange(t, capture, "results without their encrypted content"); refused.Response.Status != 400 {
+		t.Fatalf("Anthropic answered %d", refused.Response.Status)
+	}
+	next := claudeWebToolConversation(t, exchange(t, capture, "search"), "anthropic-claude-haiku-5-5", "web_search",
+		"Search the web once.", "Thanks.")
+	var request map[string]any
+	if err := json.Unmarshal([]byte(encodeJSON(t, next)), &request); err != nil {
+		t.Fatal(err)
+	}
+	searches := 0
+	for _, item := range request["input"].([]any) {
+		if item := item.(map[string]any); item["type"] == "web_search_call" {
+			searches++
+			for _, source := range item["action"].(map[string]any)["sources"].([]any) {
+				delete(source.(map[string]any), "encrypted_content")
+			}
+		}
+	}
+	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, request))
+	if messages := string(body["messages"]); searches != 1 || strings.Contains(messages, "web_search_tool_result") {
+		t.Fatalf("%d searches, and Claude gets %s", searches, messages)
+	}
+}
+
+// claudeTurns joins consecutive messages of one role, as Anthropic reads them. The gateway sends
+// each text block of a Claude reply as a message of its own, since a Responses reply returns each
+// as a message item.
+func claudeTurns(messages []any) []any {
+	var turns []any
+	for _, message := range messages {
+		message := message.(map[string]any)
+		if last := len(turns) - 1; last >= 0 && turns[last].(map[string]any)["role"] == message["role"] {
+			turn := turns[last].(map[string]any)
+			turn["content"] = append(turn["content"].([]any), message["content"].([]any)...)
+			continue
+		}
+		turns = append(turns, message)
+	}
+	return turns
+}
+
+// claudeWebToolConversation passes a recorded reply, whole or streamed, to a Responses request for
+// the deployment that lists the tool, and returns the client's next request: the question, the
+// reply's output items and the follow-up.
+func claudeWebToolConversation(t *testing.T, recorded providerExchange, deploymentID, tool, question, followUp string) map[string]any {
+	t.Helper()
+	request := map[string]any{
+		"model": deploymentID, "max_output_tokens": 1500, "stream": len(recorded.Response.Events) > 0,
+		"tools": []any{map[string]any{"type": tool}}, "input": []any{map[string]any{"role": "user", "content": question}},
+	}
+	_, ctx, state := providerBody(t, "/v1/responses", encodeJSON(t, request))
+	output, err := claudeMCPReply(t, ctx, state, recorded)
+	if err != nil {
+		t.Fatalf("recorded reply refused: %v", err)
+	}
+	input := request["input"].([]any)
+	for _, item := range output {
+		input = append(input, item)
+	}
+	delete(request, "stream")
+	request["input"] = append(input, map[string]any{"role": "user", "content": followUp})
+	return request
 }
 
 // A whole reply of Claude's records the search that it ran in the data handling of its call, for a
@@ -270,7 +345,7 @@ func TestClaudeRepliesRecordTheirSearches(t *testing.T) {
 		{"/v1/messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":2048,"stream":true,` +
 			`"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"Search for the gateway."}]}`},
 	} {
-		for name, stream := range map[string][]string{"search": claudeSearchTurnStream(true), "text": plain} {
+		for name, stream := range map[string][]string{"search": claudeSearchTurnStream(), "text": plain} {
 			for _, outcome := range []string{"whole", "broken off", "failed"} {
 				t.Run(client.path+" "+name+" "+outcome, func(t *testing.T) {
 					_, ctx, state := providerBody(t, client.path, client.body)

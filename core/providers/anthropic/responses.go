@@ -72,7 +72,6 @@ type AnthropicResponsesStreamState struct {
 	ItemIDs                   map[int]string                    // Maps output_index to item ID for stable IDs
 	OutputItems               map[int]*schemas.ResponsesMessage // Maps output_index to accumulated output item for response.completed
 	ReasoningSignatures       map[int]string                    // Maps output_index to reasoning signature
-	AnnotationCounts          map[int]int                       // Maps output_index to the next annotation index
 	TextAnnotations           map[int][]schemas.ResponsesOutputMessageContentTextAnnotation
 	TextContentIndices        map[int]bool                  // Tracks which content indices are text blocks
 	ReasoningContentIndices   map[int]bool                  // Tracks which content indices are reasoning blocks
@@ -164,7 +163,6 @@ var anthropicResponsesStreamStatePool = sync.Pool{
 			MCPCallOutputIndices:      make(map[int]bool),
 			ItemIDs:                   make(map[int]string),
 			ReasoningSignatures:       make(map[int]string),
-			AnnotationCounts:          make(map[int]int),
 			TextAnnotations:           make(map[int][]schemas.ResponsesOutputMessageContentTextAnnotation),
 			TextContentIndices:        make(map[int]bool),
 			ReasoningContentIndices:   make(map[int]bool),
@@ -1125,11 +1123,6 @@ func AcquireAnthropicResponsesStreamState() *AnthropicResponsesStreamState {
 	} else {
 		clear(state.ReasoningSignatures)
 	}
-	if state.AnnotationCounts == nil {
-		state.AnnotationCounts = make(map[int]int)
-	} else {
-		clear(state.AnnotationCounts)
-	}
 	if state.TextAnnotations == nil {
 		state.TextAnnotations = make(map[int][]schemas.ResponsesOutputMessageContentTextAnnotation)
 	} else {
@@ -1430,7 +1423,6 @@ func (state *AnthropicResponsesStreamState) flush() {
 	state.MCPCallOutputIndices = nil
 	state.ItemIDs = nil
 	state.ReasoningSignatures = nil
-	state.AnnotationCounts = nil
 	state.TextAnnotations = nil
 	state.TextContentIndices = nil
 	state.ReasoningContentIndices = nil
@@ -2613,28 +2605,11 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				return nil, nil, false
 
 			case AnthropicStreamDeltaTypeCitations:
-				// Handle citations delta - convert Anthropic citation to OpenAI annotation
+				// A citation arrives before the text that it cites, so the block's end places it
+				// in that text and sends its output_text.annotation.added event.
 				if chunk.Delta.Citation != nil {
-					// For streaming, we don't compute indices yet (pass empty string)
-					annotation := convertAnthropicCitationToAnnotation(*chunk.Delta.Citation, "")
-
-					// Emit output_text.annotation.added event
-					itemID := state.ItemIDs[outputIndex]
-					annotationIndex := state.AnnotationCounts[outputIndex]
-					state.AnnotationCounts[outputIndex] = annotationIndex + 1
-					state.TextAnnotations[outputIndex] = append(state.TextAnnotations[outputIndex], annotation)
-					response := &schemas.BifrostResponsesStreamResponse{
-						Type:            schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded,
-						SequenceNumber:  sequenceNumber,
-						OutputIndex:     schemas.Ptr(outputIndex),
-						ContentIndex:    chunk.Index,
-						AnnotationIndex: schemas.Ptr(annotationIndex),
-						Annotation:      &annotation,
-					}
-					if itemID != "" {
-						response.ItemID = &itemID
-					}
-					return []*schemas.BifrostResponsesStreamResponse{response}, nil, false
+					state.TextAnnotations[outputIndex] = append(state.TextAnnotations[outputIndex],
+						convertAnthropicCitationToAnnotation(*chunk.Delta.Citation, ""))
 				}
 				return nil, nil, false
 			}
@@ -3135,6 +3110,25 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 			// Check if this content index is a text block
 			if chunk.Index != nil {
 				if isTextBlock {
+					for annotationIndex := range textAnnotations {
+						annotation := &textAnnotations[annotationIndex]
+						if annotation.Type == "url_citation" {
+							setURLCitationIndices(annotation, accText)
+						}
+						added := &schemas.BifrostResponsesStreamResponse{
+							Type:            schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded,
+							SequenceNumber:  sequenceNumber + len(responses),
+							OutputIndex:     schemas.Ptr(outputIndex),
+							ContentIndex:    chunk.Index,
+							AnnotationIndex: schemas.Ptr(annotationIndex),
+							Annotation:      schemas.Ptr(*annotation),
+						}
+						if itemID != "" {
+							added.ItemID = &itemID
+						}
+						responses = append(responses, added)
+					}
+
 					// Emit output_text.done with full accumulated text
 					textDoneResponse := &schemas.BifrostResponsesStreamResponse{
 						Type:           schemas.ResponsesStreamResponseTypeOutputTextDone,
@@ -11852,6 +11846,19 @@ func convertBifrostMCPToolToAnthropicServer(tool *schemas.ResponsesTool) *Anthro
 	return mcpServer
 }
 
+// setURLCitationIndices places a url_citation annotation in the text of the block that Claude
+// cites: on the cited URL where the text holds it, else across the whole text. Every url_citation
+// that a client sends back needs both indices.
+func setURLCitationIndices(annotation *schemas.ResponsesOutputMessageContentTextAnnotation, text string) {
+	start, end := 0, len(text)
+	if annotation.URL != nil && *annotation.URL != "" {
+		if at := strings.Index(text, *annotation.URL); at != -1 {
+			start, end = at, at+len(*annotation.URL)
+		}
+	}
+	annotation.StartIndex, annotation.EndIndex = &start, &end
+}
+
 // convertAnthropicCitationToAnnotation converts an Anthropic citation to an OpenAI annotation
 // fullText is the complete text content of the message block, used to compute citation indices for web search results
 func convertAnthropicCitationToAnnotation(citation AnthropicTextCitation, fullText string) schemas.ResponsesOutputMessageContentTextAnnotation {
@@ -11890,20 +11897,7 @@ func convertAnthropicCitationToAnnotation(citation AnthropicTextCitation, fullTe
 		annotation.Title = citation.Title
 		annotation.URL = citation.URL
 		annotation.EncryptedIndex = citation.EncryptedIndex
-
-		// Compute start_index and end_index by findin
-		if fullText != "" && citation.URL != nil && *citation.URL != "" {
-			startIdx := strings.Index(fullText, *citation.URL)
-			if startIdx != -1 {
-				endIdx := startIdx + len(*citation.URL)
-				annotation.StartIndex = schemas.Ptr(startIdx)
-				annotation.EndIndex = schemas.Ptr(endIdx)
-			} else {
-				// assign start_index and end_index to the entire text
-				annotation.StartIndex = schemas.Ptr(0)
-				annotation.EndIndex = schemas.Ptr(len(fullText))
-			}
-		}
+		setURLCitationIndices(&annotation, fullText)
 
 	case AnthropicCitationTypeSearchResultLocation:
 		// Search result location fields
