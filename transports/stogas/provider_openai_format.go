@@ -11,7 +11,7 @@ import (
 
 // OpenAIFormatAdapter serves a model that takes OpenAI's format on a provider other than OpenAI,
 // such as Kimi on Azure or AWS, or an open model or Meta's Muse on Google Cloud. OpenAI's checks,
-// holds and billing apply, and the provider runs no hosted tool.
+// holds and billing apply, and the provider runs no hosted tool but remote MCP on Azure.
 type OpenAIFormatAdapter struct {
 	OpenAIAdapter
 }
