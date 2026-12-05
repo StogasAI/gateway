@@ -15,10 +15,11 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// Remote MCP tools run on the provider's side. OpenAI lists a server's tools, asks the client to
-// approve a call or makes the call itself, and reports each step as an output item that names
-// the server by its label. A call needs the client's approval unless require_approval says
-// never for its tool, and an approved call runs in the next request, which carries the approval.
+// Remote MCP tools run on the provider's side. OpenAI's Responses API lists a server's tools,
+// asks the client to approve a call or makes the call itself, and reports each step as an output
+// item that names the server by its label, and Azure's does the same (captures azure/mcp-*). A
+// call needs the client's approval unless require_approval says never for its tool, and an
+// approved call runs in the next request, which carries the approval.
 //
 // Anthropic's MCP connector runs each call that Claude makes without asking, and puts the call
 // and its result in Claude's message, which core reads as an mcp_call. Beside a call of a client
@@ -45,18 +46,15 @@ type mcpServer struct {
 	unattended bool
 }
 
-// responsesMCPSupported reports whether the deployment takes remote MCP tools: OpenAI's own
-// Responses API, which documents approvals and zero data retention for them, and Claude where the
-// catalog offers Anthropic's MCP connector on the deployment's route.
+// responsesMCPSupported reports whether the deployment takes remote MCP tools: where the catalog
+// offers them on its route, which OpenAI's and Azure's Responses APIs do with the same fields,
+// approvals and items, and Claude does where Anthropic runs its MCP connector.
 func responsesMCPSupported(state *State) bool {
 	if state == nil || state.Resolution == nil {
 		return false
 	}
-	if stateUsesClaudeWire(state) {
-		_, offered := state.Resolution.Deployment.HostedTools[catalog.HostedToolMCP]
-		return offered
-	}
-	return state.Resolution.Route == catalog.RouteResponses && state.Resolution.Provider == schemas.OpenAI
+	_, offered := state.Resolution.Deployment.HostedTools[catalog.HostedToolMCP]
+	return offered
 }
 
 // validateResponsesMCPTool reads one MCP tool. The typed decode of the request has already

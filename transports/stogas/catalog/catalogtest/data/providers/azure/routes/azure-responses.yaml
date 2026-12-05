@@ -28,3 +28,5 @@ routes:
   documentFormats:
     extensions: [.pdf]
     mediaTypes: [application/pdf]
+  hostedTools:
+    - tool: mcp

@@ -20,8 +20,16 @@ import (
 
 const mcpServerTool = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/sse","authorization":"token-must-stay-private","headers":{"X-Api-Key":"header-must-stay-private"}}`
 
-func TestResponsesPolicyAcceptsOpenAIRemoteMCP(t *testing.T) {
+func TestResponsesPolicyAcceptsRemoteMCP(t *testing.T) {
 	for _, body := range []string{
+		// Azure takes the same tool, server forms and items (captures azure/mcp-*).
+		`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + mcpServerTool + `]}`,
+		`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}],"max_tool_calls":3}`,
+		`{"model":"azure-gpt-5.6-sol","tools":[` + mcpServerTool + `],"input":[
+			{"role":"user","content":"Look it up"},
+			{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"ask","input_schema":{"type":"object"}}]},
+			{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"},
+			{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `]}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}],"max_tool_calls":3}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"tunnel","tunnel_id":"tun_1","server_description":"Internal docs","allowed_tools":["search","fetch"],"require_approval":"always"}]}`,
@@ -94,7 +102,8 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
 		{"listing without tools", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki"}]}`, "tools must list the server's tools"},
 		{"call without name", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_call","id":"mcp_1","server_label":"wiki","arguments":"{}"}]}`, "name is required"},
-		{"azure", `{"model":"provider:azure gpt-5.5","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
+		// Azure's Chat Completions route runs no remote MCP.
+		{"Azure chat model", `{"model":"azure-mistral-large-2512","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
 		{"replayed item without a deployment that runs MCP", `{"model":"aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
 			"input items are supported only on deployments that run remote MCP tools"},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
@@ -150,10 +159,9 @@ func heldInputTokensOf(t *testing.T, state *State) int64 {
 	return total.Int64()
 }
 
-// The hold takes one typical hosted call's content for each tool list that OpenAI fetches and
-// each call that the request lets run.
+// The hold takes one typical hosted call's content for each tool list that OpenAI or Azure
+// fetches and each call that the request lets run.
 func TestRemoteMCPHoldsATypicalResultForEachListingAndCall(t *testing.T) {
-	const model = `"model":"provider:openai gpt-5.5"`
 	const unattended = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}`
 	listing := `{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[]}`
 	request := func(id string) string {
@@ -165,44 +173,51 @@ func TestRemoteMCPHoldsATypicalResultForEachListingAndCall(t *testing.T) {
 	ran := func(id string) string {
 		return `{"type":"mcp_call","id":"mcp_` + id + `","server_label":"wiki","name":"ask","arguments":"{}","output":"x","approval_request_id":"` + id + `"}`
 	}
-	for _, item := range []struct {
-		name  string
-		body  string
-		reads int64
-	}{
-		{"a listing", `{` + model + `,"input":"hi","tools":[` + mcpServerTool + `]}`, 1},
-		{"a replayed listing", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `]}`, 0},
-		{"one approved call", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `,` +
-			request("mcpr_1") + `,` + request("mcpr_2") + `,` + approval("mcpr_1", true) + `,` + approval("mcpr_2", false) + `]}`, 1},
-		// A replay repeats earlier approvals with the calls that ran, and only the new one runs.
-		{"replayed approvals", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `,` +
-			request("mcpr_1") + `,` + approval("mcpr_1", true) + `,` + ran("mcpr_1") + `,` + request("mcpr_2") + `,` + approval("mcpr_2", true) + `,` + ran("mcpr_2") +
-			`,{"role":"assistant","content":"Done"},{"role":"user","content":"Again"},` + request("mcpr_3") + `,` + approval("mcpr_3", true) + `,` + approval("mcpr_3", true) + `]}`, 1},
-		// An approved call answers an earlier request, whatever tool_choice now selects.
-		{"approved call without a choice of MCP", `{` + model + `,"tool_choice":"none","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` +
-			request("mcpr_1") + `,` + approval("mcpr_1", true) + `]}`, 2},
-		{"calls without approval up to the default", `{` + model + `,"input":"hi","tools":[` + unattended + `]}`, 1 + defaultResponsesHostedToolCalls},
-		{"calls without approval up to the cap", `{` + model + `,"input":"hi","max_tool_calls":3,"tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":{"read_only":true}}}]}`, 4},
-		// Hosted tools share max_tool_calls, so the web search hold already covers these calls.
-		{"calls without approval beside a web search", `{` + model + `,"input":"hi","tools":[` + unattended + `,{"type":"web_search"}]}`, 1},
-		// OpenAI fetches a declared server's tool list whatever tool_choice says.
-		{"no callable server", `{` + model + `,"input":"hi","tools":[` + unattended + `],"tool_choice":"none"}`, 1},
-		{"another tool forced", `{` + model + `,"input":"hi","tools":[` + unattended + `,{"type":"function","name":"lookup"}],"tool_choice":{"type":"function","name":"lookup"}}`, 1},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			_, state := heldInputTokens(t, item.body)
-			var held int64
-			for _, meter := range openAIResponsesMCPHoldMeters(openAIAdapterContextForHold(state)) {
-				quantity, err := strconv.ParseInt(meter.Quantity, 10, 64)
-				if err != nil || meter.MeterKey != billing.MeterInputTokens || !meter.HoldRequired {
-					t.Fatalf("unexpected meter %+v", meter)
+	const openAI = `"model":"provider:openai gpt-5.5"`
+	for _, model := range []string{openAI, `"model":"azure-gpt-5.6-sol"`} {
+		for _, item := range []struct {
+			name  string
+			body  string
+			reads int64
+		}{
+			{"a listing", `{` + model + `,"input":"hi","tools":[` + mcpServerTool + `]}`, 1},
+			{"a replayed listing", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `]}`, 0},
+			{"one approved call", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `,` +
+				request("mcpr_1") + `,` + request("mcpr_2") + `,` + approval("mcpr_1", true) + `,` + approval("mcpr_2", false) + `]}`, 1},
+			// A replay repeats earlier approvals with the calls that ran, and only the new one runs.
+			{"replayed approvals", `{` + model + `,"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + listing + `,` +
+				request("mcpr_1") + `,` + approval("mcpr_1", true) + `,` + ran("mcpr_1") + `,` + request("mcpr_2") + `,` + approval("mcpr_2", true) + `,` + ran("mcpr_2") +
+				`,{"role":"assistant","content":"Done"},{"role":"user","content":"Again"},` + request("mcpr_3") + `,` + approval("mcpr_3", true) + `,` + approval("mcpr_3", true) + `]}`, 1},
+			// An approved call answers an earlier request, whatever tool_choice now selects.
+			{"approved call without a choice of MCP", `{` + model + `,"tool_choice":"none","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` +
+				request("mcpr_1") + `,` + approval("mcpr_1", true) + `]}`, 2},
+			{"calls without approval up to the default", `{` + model + `,"input":"hi","tools":[` + unattended + `]}`, 1 + defaultResponsesHostedToolCalls},
+			{"calls without approval up to the cap", `{` + model + `,"input":"hi","max_tool_calls":3,"tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":{"read_only":true}}}]}`, 4},
+			// Hosted tools share max_tool_calls, so the web search hold already covers these calls.
+			{"calls without approval beside a web search", `{` + model + `,"input":"hi","tools":[` + unattended + `,{"type":"web_search"}]}`, 1},
+			// OpenAI fetches a declared server's tool list whatever tool_choice says.
+			{"no callable server", `{` + model + `,"input":"hi","tools":[` + unattended + `],"tool_choice":"none"}`, 1},
+			{"another tool forced", `{` + model + `,"input":"hi","tools":[` + unattended + `,{"type":"function","name":"lookup"}],"tool_choice":{"type":"function","name":"lookup"}}`, 1},
+		} {
+			// Only OpenAI runs web search.
+			if model != openAI && strings.Contains(item.body, `"web_search"`) {
+				continue
+			}
+			t.Run(model+"/"+item.name, func(t *testing.T) {
+				_, state := heldInputTokens(t, item.body)
+				var held int64
+				for _, meter := range openAIResponsesMCPHoldMeters(openAIAdapterContextForHold(state)) {
+					quantity, err := strconv.ParseInt(meter.Quantity, 10, 64)
+					if err != nil || meter.MeterKey != billing.MeterInputTokens || !meter.HoldRequired {
+						t.Fatalf("unexpected meter %+v", meter)
+					}
+					held += quantity
 				}
-				held += quantity
-			}
-			if want := item.reads * hostedCallContentTokens; held != want {
-				t.Fatalf("held input = %d, want %d reads of %d", held, item.reads, hostedCallContentTokens)
-			}
-		})
+				if want := item.reads * hostedCallContentTokens; held != want {
+					t.Fatalf("held input = %d, want %d reads of %d", held, item.reads, hostedCallContentTokens)
+				}
+			})
+		}
 	}
 }
 
@@ -240,48 +255,50 @@ func TestRemoteMCPRequestsSendOnlyTheClientsCap(t *testing.T) {
 	}
 }
 
-// OpenAI receives each MCP tool as the client sent it, so no allowlist or approval setting
-// widens on the way.
-func TestRemoteMCPToolsReachOpenAIAsSent(t *testing.T) {
+// OpenAI and Azure receive each MCP tool as the client sent it, so no allowlist or approval
+// setting widens on the way.
+func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 	for _, tool := range []string{
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":[],"require_approval":"never"}`,
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":["search"],"require_approval":"always","headers":{},"authorization":""}`,
 		`{"type":"mcp","server_label":"wiki","connector_id":"connector_dropbox","allowed_tools":{"read_only":false},"require_approval":{"never":{"read_only":true},"always":{"tool_names":["delete"]}}}`,
 		`{"type":"mcp","server_label":"wiki","tunnel_id":"tun_1","server_description":"Docs","allowed_tools":{"tool_names":["search"],"read_only":true},"require_approval":{"always":{}},"allowed_callers":["direct"]}`,
 	} {
-		body := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + tool + `]}`
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
-			t.Fatal(err)
-		}
-		if err := state.Adapter.SanitizeRequest(state); err != nil {
-			t.Fatal(err)
-		}
-		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		request, err := resolution.ToBifrost(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wire, bifrostErr := prepareOpenAIResponsesBody(ctx, request.ResponsesRequest, false)
-		if bifrostErr != nil {
-			t.Fatal(bifrostErr.Error)
-		}
-		var sent struct {
-			Tools []any `json:"tools"`
-		}
-		var want any
-		if err := json.Unmarshal(wire, &sent); err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal([]byte(tool), &want); err != nil {
-			t.Fatal(err)
-		}
-		if len(sent.Tools) != 1 || !reflect.DeepEqual(sent.Tools[0], want) {
-			t.Fatalf("OpenAI receives %v, want %s", sent.Tools, tool)
+		for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+			body := `{"model":"` + model + `","input":"hi","tools":[` + tool + `]}`
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.SanitizeRequest(state); err != nil {
+				t.Fatal(err)
+			}
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			request, err := resolution.ToBifrost(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, bifrostErr := prepareOpenAIResponsesBody(ctx, request.ResponsesRequest, false)
+			if bifrostErr != nil {
+				t.Fatal(bifrostErr.Error)
+			}
+			var sent struct {
+				Tools []any `json:"tools"`
+			}
+			var want any
+			if err := json.Unmarshal(wire, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tool), &want); err != nil {
+				t.Fatal(err)
+			}
+			if len(sent.Tools) != 1 || !reflect.DeepEqual(sent.Tools[0], want) {
+				t.Fatalf("%s receives %v, want %s", resolution.Provider, sent.Tools, tool)
+			}
 		}
 	}
 }
@@ -498,7 +515,7 @@ func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
 
 // OpenAI's own replies pass the gateway's checks, and each call counts toward max_tool_calls as
 // OpenAI counts it (captures openai/mcp-approval-replay, openai/mcp-listing,
-// openai/mcp-empty-allowed-tools and openai/mcp-max-tool-calls).
+// openai/mcp-empty-allowed-tools and openai/mcp-max-tool-calls), and Azure's alike (azure/mcp-*).
 func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 	for _, item := range []struct {
 		capture, name string
@@ -512,8 +529,15 @@ func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 		// An empty allowed_tools lists every tool of the server.
 		{"openai/mcp-empty-allowed-tools", "empty allowed_tools", 0},
 		{"openai/mcp-max-tool-calls", "three calls under a cap of one", 1},
+		{"azure/mcp-approval-replay", "approval request", 0},
+		{"azure/mcp-approval-replay", "approved call", 1},
+		{"azure/mcp-listing", "tool_choice none", 0},
+		{"azure/mcp-listing", "replayed listing", 0},
+		{"azure/mcp-empty-allowed-tools", "empty allowed_tools", 0},
+		{"azure/mcp-max-tool-calls", "three calls under a cap of one", 1},
+		{"azure/mcp-server-forms", "connector", 0},
 	} {
-		t.Run(item.name, func(t *testing.T) {
+		t.Run(item.capture+"/"+item.name, func(t *testing.T) {
 			recorded := exchange(t, providerCapture(t, item.capture), item.name)
 			state := resolvedResponseValidationState(t, cutToolCallRequest(t, recorded))
 			if err := validateProviderResponsesResponse(state, recorded.responsesReply(t)); err != nil {

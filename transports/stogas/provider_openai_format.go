@@ -177,9 +177,13 @@ func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[s
 			return nil
 		}
 	}
-	// The catalog offers no hosted tool on these routes.
+	// The only hosted tool that the catalog offers on these routes is remote MCP, which Azure's
+	// Responses API runs as OpenAI's own does.
 	if err := hostedToolOffered(state, tool); err != nil {
 		return err
+	}
+	if rawString(tool["type"]) == "mcp" && responsesMCPSupported(state) {
+		return nil
 	}
 	if meta {
 		return invalidRequest("Only function and namespace tools are supported for Meta's models on Google Cloud")

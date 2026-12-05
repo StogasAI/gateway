@@ -1,0 +1,1262 @@
+{
+	"shows": "With mcp-client-2026-09-15, Anthropic's MCP connector starts the assistant message with an mcp_tool_listing block of every tool that the server lists, whatever the toolset turns on and under tool_choice none too, and streams the block whole. It takes the block back, and then asks the server no more, but refuses it under mcp-client-2025-11-20 and for an undeclared server. A toolset that pins its tools asks the server nothing.",
+	"recorded": "2026-12-05",
+	"exchanges": [
+		{
+			"name": "listing",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chi1Qj2wmhoeRNzWkWAAF",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_listing",
+							"mcp_server_name": "wiki",
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						},
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						},
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						},
+						{
+							"type": "text",
+							"text": "The first topic is \"1 Overview.\""
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1523,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 79,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "listing streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						}
+					],
+					"stream": true
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Chi1QszwvLuiaccSvhwqN",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 469,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "mcp_tool_listing",
+							"mcp_server_name": "wiki",
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01HrnH6qMjEPdiacvpH31PZw",
+							"name": "read_wiki_structure",
+							"input": {},
+							"server_name": "wiki"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"repoN"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ame\": \""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "openai/"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "tiktoke"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "n\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01HrnH6qMjEPdiacvpH31PZw",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "The first topic is \"1 "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "Overview.\""
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1523,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 79,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "listing sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_listing",
+									"mcp_server_name": "wiki",
+									"tools": [
+										{
+											"name": "ask_wiki_question",
+											"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"items": {
+																	"type": "string"
+																},
+																"type": "array"
+															}
+														],
+														"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+													},
+													"question": {
+														"description": "The question to ask about the repository.",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName",
+													"question"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_contents",
+											"description": "View documentation about a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_structure",
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										}
+									]
+								},
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "The first topic is \"1 Overview.\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chi1R24soCYYBsD1YFYX7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1084,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "listing sent back under mcp-client-2025-11-20",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_listing",
+									"mcp_server_name": "wiki",
+									"tools": [
+										{
+											"name": "ask_wiki_question",
+											"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"items": {
+																	"type": "string"
+																},
+																"type": "array"
+															}
+														],
+														"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+													},
+													"question": {
+														"description": "The question to ask about the repository.",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName",
+													"question"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_contents",
+											"description": "View documentation about a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_structure",
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										}
+									]
+								},
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "The first topic is \"1 Overview.\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: Input tag 'mcp_tool_listing' found using 'type' does not match any of the expected tags: 'bash_code_execution_tool_result', 'code_execution_tool_result', 'connector_text', 'container_upload', 'document', 'image', 'mcp_tool_result', 'mcp_tool_use', 'mid_conv_system', 'redacted_thinking', 'search_result', 'server_tool_use', 'text', 'text_editor_code_execution_tool_result', 'thinking', 'tool_result', 'tool_search_tool_result', 'tool_use', 'web_fetch_tool_result', 'web_search_tool_result'"
+					},
+					"request_id": "req_011Chi1R5Ma6CSYmmrih68ea"
+				}
+			}
+		},
+		{
+			"name": "listing of an undeclared server sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool, then name its first topic in a few words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_listing",
+									"mcp_server_name": "other",
+									"tools": [
+										{
+											"name": "ask_wiki_question",
+											"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"items": {
+																	"type": "string"
+																},
+																"type": "array"
+															}
+														],
+														"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+													},
+													"question": {
+														"description": "The question to ask about the repository.",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName",
+													"question"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_contents",
+											"description": "View documentation about a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_structure",
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										}
+									]
+								},
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"name": "read_wiki_structure",
+									"input": {
+										"repoName": "openai/tiktoken"
+									},
+									"server_name": "wiki"
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "The first topic is \"1 Overview.\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.mcp_server_name: mcp_tool_listing references unknown server 'other'",
+						"details": {
+							"error_code": "tool_reference_unresolved"
+						}
+					},
+					"request_id": "req_011Chi1R63Vz9NgJwmsbBRq1"
+				}
+			}
+		},
+		{
+			"name": "pinned tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							},
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chi1R6hgjtzLptndJ2xXx",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 436,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "tool_choice none",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tool_choice": {
+						"type": "none"
+					}
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chi1RAi2x6aKaDCiDPZJm",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_listing",
+							"mcp_server_name": "wiki",
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 436,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

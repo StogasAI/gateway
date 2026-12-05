@@ -11,9 +11,13 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// cutToolCallRequest is the recorded request of the capture as a client sends it to the gateway.
+// cutToolCallRequest is the recorded request of the capture as a client sends it to the gateway,
+// for a deployment of the provider that took it.
 func cutToolCallRequest(t *testing.T, recorded providerExchange) string {
 	model := `"provider:openai gpt-5.5"`
+	if recorded.Provider == "azure" {
+		model = `"azure-gpt-5.6-sol"`
+	}
 	if recorded.Request.Path == "/v1/chat/completions" {
 		model = `"route:openai-chat-completions gpt-5.5"`
 	}
