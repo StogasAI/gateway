@@ -296,12 +296,17 @@ func TestClaudeReplyWhoseSearchIsLeftOutGoesAsClaudeTookIt(t *testing.T) {
 }
 
 // Anthropic refused a recorded search whose results lacked their encrypted content (capture
-// anthropic/web-search-call-replay), so the gateway leaves out such a search that a client sends
-// back, as it leaves out one that holds only its query.
+// anthropic/web-search-call-replay) and a search call without its results (capture
+// anthropic/search-call-without-results), so the gateway leaves out such a search that a client
+// sends back, the call included, as it leaves out one that holds only its query.
 func TestClaudeSearchWithoutEncryptedResultsStaysOut(t *testing.T) {
 	capture := providerCapture(t, "anthropic/web-search-call-replay")
 	if refused := exchange(t, capture, "results without their encrypted content"); refused.Response.Status != 400 {
 		t.Fatalf("Anthropic answered %d", refused.Response.Status)
+	}
+	unanswered := exchange(t, providerCapture(t, "anthropic/search-call-without-results"), "call without its results")
+	if unanswered.Response.Status != 400 {
+		t.Fatalf("Anthropic answered %d to a call without its results", unanswered.Response.Status)
 	}
 	next := claudeWebToolConversation(t, exchange(t, capture, "search"), "anthropic-claude-haiku-5-5", "web_search",
 		"Search the web once.", "Thanks.")
@@ -319,7 +324,8 @@ func TestClaudeSearchWithoutEncryptedResultsStaysOut(t *testing.T) {
 		}
 	}
 	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, request))
-	if messages := string(body["messages"]); searches != 1 || strings.Contains(messages, "web_search_tool_result") {
+	if messages := string(body["messages"]); searches != 1 || strings.Contains(messages, "web_search_tool_result") ||
+		strings.Contains(messages, "server_tool_use") {
 		t.Fatalf("%d searches, and Claude gets %s", searches, messages)
 	}
 }

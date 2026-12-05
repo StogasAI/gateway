@@ -1,0 +1,296 @@
+{
+	"shows": "Claude refuses its own web search call sent back without the results that followed it, so the gateway leaves out a search that a client returns without its results, the call included.",
+	"recorded": "2026-12-05",
+	"exchanges": [
+		{
+			"name": "search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search the web once for the latest stable release of the Go programming language, then answer in one sentence."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Chhk4UjuszhMtgz3eWQkt",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrAUKEAgUGAI4AUIIdGhpbmtpbmcSDKe1RvPp0G3YzKd4MhoMe2i4PO76ReQ8m1iEIjBwRlNZAwXbx0rEfaLyNaxV4jjrcZgMA8ZXb7E6L9XulxdAfo4UbsXY1ABRNc11z1sqyQTh6hU5gB94RXC4LpDR4mQ4t6qh4II+q7E51/22E8vhZsBdoh1+oQuOFsqM5Svj0pOy3/yMTFj8qLZ3c3TfkNg/WWrLukJkemhXje8dQG4BZoqUJagCpxxfouybMAQiL7bDfiVJWyCGikDfvYrixeTo3FbB7c6M3ew6TjcLI6578b+BL+fk8vDFPFIUpfooYjNk5RsdbIZgtl1nPEQIazX6MWpjJme50TufInqMUOO8GYrz19xVwAk8xTqfeyreeHfEWMlW7lHvees2w4m7FMZBg/luHNgr1nMSyFIzI9QvuczS7OPSwKA7QZVA0yOPJwOCFGcLsbkRNZ/Gxk0UEbdbBk3luia5gq8SJTWMil/g+0gT9Feyg3DtFPQF+iLSNJkLWJ0z3mCZBoDAZYToVupfz6eMJ6LyOu8KdlHtYLzzvd9cTxCt4Ncm/0WbwV32itoN9zb7ULJZcEfhPQiQBpnK4qFnQ2Z77BIBXsfAcXP/PlI5xEY9bvOYURUaFLrx86MzDlETEPhKP3RQxzgekrdHe8fyDHtyQ8qtBNVaJdHypbqLPT4dQ2IxLzCWVbJ5sXX9qwTC2BM6ezpjnAjawl4G5Bu+URlQzo9fsPEqvtLoQJJ6Xf1fs2n1KPa3is6zhl0z4K1ysN8rB5nO1j4yW4tPDqo2yqJVzv7zNW5qKAPBUg+jaCqF6NvDcDU8phUEFDLSWUKvt7kRjO/YlJrOB4SKXqLkHjluTrnxFQSa1SYDO/UgtY7C8sFTDxI2aCYhwONIHcJxlsj2LAYYAQ=="
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015xyf6seCfrkEhtAvZ979uw",
+							"name": "web_search",
+							"input": {
+								"query": "latest stable Go release"
+							}
+						},
+						{
+							"type": "web_search_tool_result",
+							"tool_use_id": "srvtoolu_015xyf6seCfrkEhtAvZ979uw",
+							"content": [
+								{
+									"type": "web_search_result",
+									"title": "Go releases, versions & end-of-life (EOL) dates",
+									"url": "https://www.versio.io/en/product-release-end-of-life-eol-google-go.html",
+									"encrypted_content": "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",
+									"page_age": "25 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go Version Guide",
+									"url": "https://stevenpg.com/references/go-version-guide/",
+									"encrypted_content": "EtoNCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDLlcvblIXePvEgnBUxoMSg7W/9cDk4PLCt/7IjBJYA6gBmbZxSBphhyFIEKFFFhnkV1blX+Y0OAH/6HugJGMQd4WvMSsgXQI5Qv6jcwq3Qyvr68wDe0z2pU4a2HzM0M069Q2T/oGBSaYJufuwHyuXbIUcsvGxnHVUmudBgl27wZqsI52cfvaqrADnpDrRkfihHclNKo8PC5Mq9sedorP/vRKxHZBK+nFJDZN2bpRFmjdSbRorZJ51MsztKkFSNbLN2I1NPveKMtXpvypvGG1uOvtsiZdBkE/G8DWNuqB6/tcU7SEonXMy7o7d7bjJMddFiAULbQYlvKMor+y16c0yGb9XDeiCUBaV0leOFyEr6DiA8ww1pOY8PZhdVpOmkxWRzSL6HYDIsGheqduCzgKCn7itwkpFHGr0W9RKpVk/HohUvNoYGKFJZ/jXi57iDrqDUkANfAd1AtSUf+EZohHjOQzS00MQwdBMTBPJnR43RKwTfB/jT3f642kXBushvWkGbavBeOa0jxEFKNRd0NOcdekKak8SLhnoRtDSRY7/amSZI+sQhhwPk2fQX/zLwpB0GnVCWAVvpo3jG92zVC0ydLEJepetRUElO/Wyv5KIHFyOKQ7tPFLhOqHSxEApPqp1W/X6ZdB4dbCiuIZ0eu/KeZwFeT9LS42fc0YAfE3Mjq3VSzDwq5c2fx6YixSgIOr1NYOmRbuvtBNQEZHUkMccdAeRMrnQN1KcGwIcMy557jTG7XS2HWppkxCShP+1i6PjyPYfceoy54wvMuFz40qg0agNzQXKIE4/MRWilck1tcNxLNgqHUxy3Osz2YuiQRAYzZo7Bop0Q/XKg1/H1VvBoUCLMuOmAd0id8uQJfuHfds8AsDrldGdmIy9hTcKotr6UcuhM2+KT5tQn0WUiMPIfwMJ1vs1U8f8H6P1MnMM95c3Y3d7LaA6gEJK5f7VkIhasD0mDjtcJsq3AWRhun4E8Ox95CwDMmjyAgGa7HnHH0D1yp0aL5UUCX0gAGpsE3qkWzexru1RsKKt96nP1ueQyFAQ45uSzVLwROolhHQazHLdLPPI4StfIG8rQhPPdFBO7Kby47Wi63YxxzzA4L4yGyUyg/j3vzeS0sbWWvO44HYs3nFi+3ZGGkXBuj8z1G9iWKllmZJaR6JTrHCxx1QjBb2iIv1ekQVId0RWSvPdt75lVfHT5GsNi2x1XXW7bWDoOYp5lWgwnW8KEqGNvGM+bp5ebhjP+p+iDuemmJwUwqG/6U36mxM5gCNK9MO6TuIDrTejIIGgi4uvP4pFbX6V9CWhwT+B/B9c4ZJiaZF5lnQ9h/i3S9VXGjzn54REkq2ucqc9kyeukkjJikgrGqev/fk+eRakdhaJ366egbNFk28nPyUb+CHmOs2ztRcQAXtHKvQnD8KyM/i0tjL+NQ8eTScfvGCXECqjbn9uZDgUhr32VX5c4Jrl1WlIlvzlHbRJNrngYpfjQWGAvj54mfkSiZLzi/NGsAsc7O/ksaJ8oqEhSRrs/v/AWIxtFRvVQYOneDDK74PiEVbyVEUaPEY3C4rcrjd1wRPb4WTOs0+vFpwKJ/7bZ1EAI8Jfg42h/3tHmVub6JeOeEvUT+lGWUAl73OIDCD3vRp8fqn3cLm9NiQVRfxo/VGJAgcYBYm+hEwvWubt8nqzI/vsEwCixw9IUg0e4hZzZz2P/sbFvfRewXEb6NlIineLzuNNPenyC+73mP+6LkB8H0t+CKfaMVf1I0wkTbRtnIZuG52J2Hr4G1+JaxcL3OeF5ciyGfmZQ+kPqJyKShjUWLWOteR0jahF2v5dAeimG0thVN0xgwmb7cUsjJnOmUyKZSjfQzTlfgis7JmBEeE9GwtXzvdyvZxfQiVuQ5uhKdovwS5AY5ZoCXHkZBCyR6kVAXR2fG4N0p0kCB9jXPc9++gbe5zxazyCCiUDKwYRSS5VAsj2MO2xQHqJviwVp9ZQwSrF7Uc5GfEuxwzPoDJyrRfF163DsmyhdtREruCFA4ZdAVqth1ubSydTrx1crrr1HIqc0ItWKu0aV+Ipk5sWfm3GHawSG6+9pK7VPCI7Ic2AL/2U0EYafcrLoAlgj5nMDMFziA7FJ0vL7WeyK7Au7bE+0v68c7DPPumywUUppVTi7RgKmw8r1vV05xzP74GOJCg5I4ydvZO2/UAyFOdojuiLlMsqRowBifq/LRyZuac56OD7th+kGhaOqVxJANJMFhU0J4lyZQ6Z9IZuvi8nBeI1BQyrw8iWeZ0tLT5CivekDd/tisYAw==",
+									"page_age": "115 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go 1.26 Release Notes - The Go Programming Language",
+									"url": "https://go.dev/doc/go1.26",
+									"encrypted_content": "EqsJCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDL5NMhz+LJNpZBiltxoMEnUDwnP44oZxeRLOIjD3AwHi2fWY+rZzVpcqztgmeQ3g8AiP6FnjwdtIdNpn/9t5IQ1b/FHWIzxl86n2WaoqrgjuXqkYTIjj+qh00g0mmfP3dJf6lgMjaunGJuCcqfbVlUWhCqbXqbFuVnFEars3xBHGNkYmv2pG+i+nZCxr/AtqoUy6axa/bc4HLpbcwnUsikdZhMz1VAGSiXdASwxVrmHDUCUFpFEdOjcaHXfvjEVXwQPRQN7TxK7ZZw0V1SQu3haoFh8aOATPouYjzv+NRIv2glacgDK8sG69cg6+DMORcUnuidqBESioHWB7lQ5W0u9vtc8FfOItIuQsqSe4mE8KYLGvEIAiMCZJpVqAAzZiVNB9QlvgJ8v4MHtB1ogCIdgzIrmGB9sickHL0RCjJ1sErFhe5GjMlnToM2/xbQ1Yps/eS0wJ7mfo61sNS+A/otomEj8MUnNRJBhOFtXUnTRILUZ/clb6PWHByMGraroayrlkRUYrRwMnL4Nfzk39worJ0rQAnML/nrNqzFmun0VSZnCFZryLwD9N2590sQEOQlzGTF27VFfxzzdmJXG7TSkxTDoFVjbUnFpxpgqM2h8tYECFG2nrcmxi6IEmyVEhZWdaYyHxUozBVWFYG6gs1ue41hovO4gKGtTBqQZplnYTIzFFFhZ1W0J+QjJBIJRYjxC2+Zz9dkIJv+LPzQSIpIITfMKsVgUBd/WwX/ShkES9Is+sQdqAFeHHP1fXezo/MsoSa8e/CZ7nx316+vIJgeep+A6bUrbKFYxN/nISZaFEX9uT30CvumKRQNOfhI/LCgXofUEdFDEocg2kSkjCigd9oiV9yGYm9yC48UpO5eCq8fhfo4+Se1RBVjrFvKsEsZ02WREZSTVg/HDckuJJ31pGq0QdeBjoiMTg8htTR2lc56Z40g2vhrBH8g8u48439MVLFu0Fn1IAeb1zACru8xa7yHfMn9pfy9BEvL7B3m30SAGWvqefsj3sgsUlIdCwO2e/ROH7K0Oh5PDPay5+FlEmL8/4s/gj0fcwPLIAosrlLK/vfqQ4Yc6kTreoXQ15sZje7RIn/VbuCekCSrABc5bXZQe2alUUaNkhdMECy/O0K1RnNUI+dtbHkzaB3u7ohczdUytl84WlbSrGyD8vgmhtQk9mEtafO3Dw6MAtqT9ADxTU9JFvbj15x3QwkYvcDGdv0F8iGJlMCMWoEV3rsdPMrMbruiXTzSzHTlqkyIK7LN7YP/3gG4zQ128qnlzADpXQU+d/a4/gAIZDstv6tczHY8t8NnfLWq+g7+NXCfYNYYTloRHQ36pPDxPb783Vp/d6CEdG1v61aCjzIyYIhf+XW4NTS98eY+M2FP9V7AINOE55z21z5AP8gzPv3VHoPj7AQLSR6ogDiqhr2NkBQ8ya33ejX0P9uC91adaTY1ooxrn2lbsRkcjrb0Wht5HR0PMHSYxhs6GaFMCfmovKpw/zFRjKgl4lxftNFvwkgz+BIeTDRXaYuAboxpDXURgD",
+									"page_age": "294 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go (programming language)",
+									"url": "https://en.wikipedia.org/wiki/Go_(programming_language)",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go 1.27 Release Notes - The Go Programming Language",
+									"url": "https://go.dev/doc/go1.27",
+									"encrypted_content": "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",
+									"page_age": "44 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Dapr",
+									"url": "https://en.wikipedia.org/wiki/Dapr",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "Etcd",
+									"url": "https://en.wikipedia.org/wiki/Etcd",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go 1.25 Release Notes - The Go Programming Language",
+									"url": "https://go.dev/doc/go1.25",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go Latest Version - Support Lifecycle & EOL — VersionLog",
+									"url": "https://versionlog.com/golang/",
+									"encrypted_content": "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",
+									"page_age": "51 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Go 1.27 is released - The Go Programming Language",
+									"url": "https://go.dev/blog/go1.27",
+									"encrypted_content": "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",
+									"page_age": "108 days ago"
+								}
+							],
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrAkKEAgUGAI4AUIIdGhpbmtpbmcSDNrioq7CfEOVahDO1RoMG77hY5VHsOXFEOBXIjArOZOIsyX21zcXN6cKBt+T1hzCXByB5LMDpLRKVK4k1R8EwLNu0rPy9SRwiudzRxQqyQivcKSPIgp3Pw92UvApvtU1ZcxXyy7Xg618lKudMT04K1FdUkGk4tWgrZhAlkLJy54IeIWdKrHV1Mvh34twY2wP5NWK2ZX3vhBtPArKxxsnaEx0WP+QiMCryWUynCp/i6lL/8jxo0xCWYIZ8+TB7/da7VrJzzA9jqdq5Y2BEgOfq3ngi++uRJj8CGrw1pYINhxkKD8bTc4FZpRjMS0pu5w8cvE75i+2qGrivcRlUT9flK/dptOC3WCSF75lJELJj3VXzD8KiTXL7+awj0duhemFbqWs5l13TKcfb+hJy/DUiwqwC7iFuT43P+rS5lydsPCwq7QNbKAzFXAVV8uhGB6y/PkZNvLdi1apyPVfpxftIvN2ph64JxVY4BEp+up/ujfoaLUbItuigoup3zqkulLe7GUr05J9fpec/Y88qKIIL4RZupwrAZ4FLnhHUt/dJ7TXGo9iOSggFJlgLO+32ExsFvGqVIol2HjbWxoUwnh91p2pWENOsJ2tA4PN9MOPt3Gr+FtrStpsr7UWPZzHWfA07NAx1DfAHfnHbvZdth54BoobXaTSBt0LRlKeLqEIncFsYLwIXhO7xxjocPFJPToWDUWpQDWEZTpsvgeYHF+RUuYVSARLTGaQUjz6RY1Ni6X9Wyp5QgQq0dvJJ7M1mVgEC3n5VtGoIVRMr+nBCQxU5KjSS1852RYXJlqx5Ffv8uusvQqIZj/pgVir4wMZNncJC08TXC7cBrAS0fpwc9jscL5zruMe3U03IjiGLWqqNM85pYZ87tJVpFRDcqlBYvwVgRNf4iTYtNv4s7HKl/P2LhciRoIxLFku0YFJOpLkkS7UKcZ3Bu3qedbXAfgIy6C2+zJu5FJV75moWHlWu9V7IbTjdCGidiVmkofXq51ic/gpE4ywtfoZxCv5GW2VM5sAsX/PUhiYRMwu3/hQhaOHkqyWuOTzfpWDrOTdRDYGpQrItYjq7aQwujJH8IoRqGwrvM4YJ8TKfJDyfY0c+qSbk0p+Tj3C7GSOXaZKFSSTA5R9KooDvyMwg5wG+lX2b4YScQjS0dK0rK9+Isa2sZ2+0PJDfL27J4/MOmawrT/nI4qmLlRSxRzclMUVXCjIn37u2TiFPBBrT6EXu5Qh6mVgwAoVZ90+OtSvgomazjbo9VggjgcJP2aCDVdvYjT2fjxRdSSEiDSWzqzSnU83QNLwckx0VLxTZ+SaN3dweVm8q/iAPTPlM+zouIcqxhqiZeydRGWO0lsrOjVqeDcF53+6t2wcy9tdBRj4f+JT8tvpYj5uD1yR2OUDuh9Wbawa/ZXiXRVWl3ID/zn7bfukQqQfwbMp4zmlx7mwrX2dV7+9cbIfxLSU3iGo79m5EaOgM8hCH/y9trt+kdfsU8F1BjS5jQUPu7AA1k7lQBP/7i5ooZW+RJvl+POHrD2artMU4xTLdY8u9/2s93eSa35iYWAVrewQldIOF+YPGBgB"
+						},
+						{
+							"type": "text",
+							"text": "The latest stable Go release appears to be "
+						},
+						{
+							"citations": [
+								{
+									"type": "web_search_result_location",
+									"cited_text": "… **The latest version of Go is 1.27.4**, released as part of the 1.27 release on 10 November 2026. ",
+									"url": "https://www.versio.io/en/product-release-end-of-life-eol-google-go.html",
+									"title": "Go releases, versions & end-of-life (EOL) dates",
+									"encrypted_index": "Eo8BCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDIb5VNrOJzlxjYIQGxoMzqzJ8ihpGmdRwTIRIjAf5JA3K4rnZmgWFFFa0HHoifCM2RmeABNdsSIZOP8BrfLa0puiZOiDsRnmuDF+cDgqE7Zyja0irjU2FDWMK4qsNTV4+OMYBA=="
+								}
+							],
+							"type": "text",
+							"text": "version 1.27.4, released as part of the 1.27 release on 10 November 2026"
+						},
+						{
+							"type": "text",
+							"text": ", though one tracker, "
+						},
+						{
+							"citations": [
+								{
+									"type": "web_search_result_location",
+									"cited_text": "**Latest Stable** … LATEST RELEASES: **1.26.11** 10 Nov 2026 (21 days ago) … 1.27.4 10 Nov 2026 (21 days ago)\n\n# Go Support Lifecycle & Release Histor...",
+									"url": "https://versionlog.com/golang/",
+									"title": "Go Latest Version - Support Lifecycle & EOL — VersionLog",
+									"encrypted_index": "Eo8BCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDN+1yOIIlbFWWDUUyhoM9DuJS07WAZUjEuq1IjBtMIZ3resHHar0H6Wgbv2LdBTxtFKxAfxfwE9vOA+lx9K07ufDFbuf4HEKDyYNsOgqE+d0cJyfPYaXRDiADpC/apjkgHIYBA=="
+								}
+							],
+							"type": "text",
+							"text": "versionlog.com"
+						},
+						{
+							"type": "text",
+							"text": ", labels 1.26.11 as the latest stable and 1.27.4 as a pre-release, so the official go.dev download page is the definitive check."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 14780,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 454,
+						"output_tokens_details": {
+							"thinking_tokens": 261
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 1,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "call without its results",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search the web once for the latest stable release of the Go programming language, then answer in one sentence."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSrAUKEAgUGAI4AUIIdGhpbmtpbmcSDKe1RvPp0G3YzKd4MhoMe2i4PO76ReQ8m1iEIjBwRlNZAwXbx0rEfaLyNaxV4jjrcZgMA8ZXb7E6L9XulxdAfo4UbsXY1ABRNc11z1sqyQTh6hU5gB94RXC4LpDR4mQ4t6qh4II+q7E51/22E8vhZsBdoh1+oQuOFsqM5Svj0pOy3/yMTFj8qLZ3c3TfkNg/WWrLukJkemhXje8dQG4BZoqUJagCpxxfouybMAQiL7bDfiVJWyCGikDfvYrixeTo3FbB7c6M3ew6TjcLI6578b+BL+fk8vDFPFIUpfooYjNk5RsdbIZgtl1nPEQIazX6MWpjJme50TufInqMUOO8GYrz19xVwAk8xTqfeyreeHfEWMlW7lHvees2w4m7FMZBg/luHNgr1nMSyFIzI9QvuczS7OPSwKA7QZVA0yOPJwOCFGcLsbkRNZ/Gxk0UEbdbBk3luia5gq8SJTWMil/g+0gT9Feyg3DtFPQF+iLSNJkLWJ0z3mCZBoDAZYToVupfz6eMJ6LyOu8KdlHtYLzzvd9cTxCt4Ncm/0WbwV32itoN9zb7ULJZcEfhPQiQBpnK4qFnQ2Z77BIBXsfAcXP/PlI5xEY9bvOYURUaFLrx86MzDlETEPhKP3RQxzgekrdHe8fyDHtyQ8qtBNVaJdHypbqLPT4dQ2IxLzCWVbJ5sXX9qwTC2BM6ezpjnAjawl4G5Bu+URlQzo9fsPEqvtLoQJJ6Xf1fs2n1KPa3is6zhl0z4K1ysN8rB5nO1j4yW4tPDqo2yqJVzv7zNW5qKAPBUg+jaCqF6NvDcDU8phUEFDLSWUKvt7kRjO/YlJrOB4SKXqLkHjluTrnxFQSa1SYDO/UgtY7C8sFTDxI2aCYhwONIHcJxlsj2LAYYAQ=="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015xyf6seCfrkEhtAvZ979uw",
+									"name": "web_search",
+									"input": {
+										"query": "latest stable Go release"
+									}
+								},
+								{
+									"type": "text",
+									"text": "The latest stable Go release appears to be "
+								},
+								{
+									"citations": [
+										{
+											"type": "web_search_result_location",
+											"cited_text": "… **The latest version of Go is 1.27.4**, released as part of the 1.27 release on 10 November 2026. ",
+											"url": "https://www.versio.io/en/product-release-end-of-life-eol-google-go.html",
+											"title": "Go releases, versions & end-of-life (EOL) dates",
+											"encrypted_index": "Eo8BCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDIb5VNrOJzlxjYIQGxoMzqzJ8ihpGmdRwTIRIjAf5JA3K4rnZmgWFFFa0HHoifCM2RmeABNdsSIZOP8BrfLa0puiZOiDsRnmuDF+cDgqE7Zyja0irjU2FDWMK4qsNTV4+OMYBA=="
+										}
+									],
+									"type": "text",
+									"text": "version 1.27.4, released as part of the 1.27 release on 10 November 2026"
+								},
+								{
+									"type": "text",
+									"text": ", though one tracker, "
+								},
+								{
+									"citations": [
+										{
+											"type": "web_search_result_location",
+											"cited_text": "**Latest Stable** … LATEST RELEASES: **1.26.11** 10 Nov 2026 (21 days ago) … 1.27.4 10 Nov 2026 (21 days ago)\n\n# Go Support Lifecycle & Release Histor...",
+											"url": "https://versionlog.com/golang/",
+											"title": "Go Latest Version - Support Lifecycle & EOL — VersionLog",
+											"encrypted_index": "Eo8BCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDN+1yOIIlbFWWDUUyhoM9DuJS07WAZUjEuq1IjBtMIZ3resHHar0H6Wgbv2LdBTxtFKxAfxfwE9vOA+lx9K07ufDFbuf4HEKDyYNsOgqE+d0cJyfPYaXRDiADpC/apjkgHIYBA=="
+										}
+									],
+									"type": "text",
+									"text": "versionlog.com"
+								},
+								{
+									"type": "text",
+									"text": ", labels 1.26.11 as the latest stable and 1.27.4 as a pre-release, so the official go.dev download page is the definitive check."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Did you search the web for that? Answer in one sentence."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1: `web_search` tool use with id `srvtoolu_015xyf6seCfrkEhtAvZ979uw` was found without a corresponding `web_search_tool_result` block"
+					},
+					"request_id": "req_011Chhk4hnz6HywNH3s9tjES"
+				}
+			}
+		}
+	]
+}
