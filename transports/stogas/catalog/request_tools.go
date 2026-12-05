@@ -47,10 +47,25 @@ type hostedToolUse struct {
 	// network that the container allows, and filled whether a container tool puts files or skills
 	// in its container before any code runs.
 	codeRuns, filled bool
-	// newVersions lists the types of the Claude web tools that name a version which
-	// ClaudeWebToolVersions does not list, such as one that Anthropic released after this build.
-	// No offer describes what such a version does.
+	// versions holds the version that the request names for each Claude web tool, such as
+	// web_fetch_20260209. A tool without one runs the basic version on Claude's wire.
+	versions map[HostedTool]string
+	// newVersions lists those versions that ClaudeWebToolVersions does not list, such as one that
+	// Anthropic released after this build. No offer describes what such a version does.
 	newVersions []string
+}
+
+// names lists the request's hosted tools as a refusal names them: a Claude web tool by the
+// version that the request names.
+func (u hostedToolUse) names() []string {
+	names := make([]string, len(u.listed))
+	for i, tool := range u.listed {
+		names[i] = string(tool)
+		if version, named := u.versions[tool]; named {
+			names[i] = version
+		}
+	}
+	return names
 }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
@@ -118,9 +133,14 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				first := slices.Contains(callsFirst(), hosted)
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
-				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" &&
-					!slices.Contains(ClaudeWebToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
-					result.hosted.newVersions = append(result.hosted.newVersions, rawType)
+				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" {
+					if result.hosted.versions == nil {
+						result.hosted.versions = map[HostedTool]string{}
+					}
+					result.hosted.versions[hosted] = rawType
+					if !slices.Contains(ClaudeWebToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
+						result.hosted.newVersions = append(result.hosted.newVersions, rawType)
+					}
 				}
 				if types[kind] || hosted == HostedToolMCP || container || first {
 					result.hosted.enabled = addHostedTool(result.hosted.enabled, hosted)

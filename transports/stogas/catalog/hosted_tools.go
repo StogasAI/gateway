@@ -50,6 +50,10 @@ func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool
 // HostedToolOffer is a hosted tool that a deployment's route runs for it, with the call meters
 // that the tool bills.
 type HostedToolOffer struct {
+	// Versions lists the versions of a Claude web search or web fetch that the route runs for the
+	// deployment, oldest first, from the basic version that an unversioned name gets. Every other
+	// tool lists none, because a request does not name its version.
+	Versions     []string               `json:"versions,omitzero"`
 	DataHandling HostedToolDataHandling `json:"dataHandling"`
 	Pricing      Pricing                `json:"pricing"`
 }
@@ -263,6 +267,9 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 		if hostedToolRank(tool) < 0 {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
 		}
+		if err := validateOfferVersions(tool, wire, offer.Versions); err != nil {
+			return fmt.Errorf("%s %w", owner, err)
+		}
 		effect := offer.DataHandling
 		if !certificationsInOrder(effect.Certifications) || !allIn(effect.Certifications, route.DataHandling.Certifications) {
 			return fmt.Errorf("%s has an invalid list of certifications that cover %s", owner, tool)
@@ -323,6 +330,29 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 	return nil
 }
 
+// validateOfferVersions checks the versions that an offer lists. A Claude web search or web fetch
+// lists those that the route runs, oldest first, from the basic version, and every other offer
+// lists none. A catalog can list a version that this release does not know, which then runs with a
+// customer's own credential alone (newVersionsRefusal).
+func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) error {
+	known := ClaudeWebToolVersions[tool]
+	if wire != toolWireClaude || len(known) == 0 {
+		if len(versions) > 0 {
+			return fmt.Errorf("lists versions of %s, which a request on %s does not name", tool, wire)
+		}
+		return nil
+	}
+	if len(versions) == 0 || versions[0] != known[0] {
+		return fmt.Errorf("lists the versions of %s that it runs from %s", tool, known[0])
+	}
+	for i, version := range versions {
+		if !strings.HasPrefix(version, string(tool)+"_") || ClaudeWebToolDate(version) == "" || i > 0 && version <= versions[i-1] {
+			return fmt.Errorf("lists the versions of %s out of order or with %q", tool, version)
+		}
+	}
+	return nil
+}
+
 // GeminiBuiltInTool names the tool of generateContent that runs a hosted tool on Gemini's wire:
 // Google Search for web search, URL context for web fetch, code execution for code interpreter,
 // and Google's own two by their names.
@@ -375,43 +405,50 @@ func addHostedTool(tools []HostedTool, tool HostedTool) []HostedTool {
 }
 
 // filterHostedTools keeps the candidates whose route runs every hosted tool that the request
-// lists, since the others refuse the tool's declaration, and lists the others as ruled out. The
-// tools' data handling is for policies to weigh.
-func filterHostedTools(selections []routingSelection, listed []HostedTool, trace *routingTrace) ([]routingSelection, []ruledOut, error) {
-	if len(listed) == 0 {
+// lists, at the version that it names, since the others refuse the tool's declaration, and lists
+// the others as ruled out. The tools' data handling is for policies to weigh.
+func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *routingTrace) ([]routingSelection, []ruledOut, error) {
+	if len(use.listed) == 0 {
 		return selections, nil, nil
 	}
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		missing := selection.deployment.missingHostedTools(listed)
+		missing := selection.deployment.missingHostedTools(use)
 		if len(missing) == 0 {
 			kept = append(kept, selection)
 			continue
 		}
-		removed = append(removed, ruledOut{selection, hostedToolsUnavailable(listed, true)})
+		removed = append(removed, ruledOut{selection, hostedToolsUnavailable(use.names(), true)})
 		if trace != nil {
-			names := make([]string, len(missing))
-			for i, tool := range missing {
-				names[i] = string(tool)
-			}
 			trace.remove(RemovedCandidate{
 				Reason: RemovedHostedTool, Provider: selection.provider, Deployment: selection.deployment.ID,
-				Model: selection.deployment.ModelID, Tools: names,
+				Model: selection.deployment.ModelID, Tools: missing,
 			})
 		}
 	}
 	if len(kept) == 0 {
-		return nil, nil, hostedToolsUnavailable(listed, false)
+		return nil, nil, hostedToolsUnavailable(use.names(), false)
 	}
 	return kept, removed, nil
 }
 
-func (d Deployment) missingHostedTools(tools []HostedTool) []HostedTool {
-	var missing []HostedTool
-	for _, tool := range tools {
-		if _, ok := d.HostedTools[tool]; !ok {
-			missing = append(missing, tool)
+// missingHostedTools names each hosted tool of a request that the deployment does not run: a tool
+// that its route lacks, or the version of a Claude web tool that its offer does not list. A
+// version newer than this release runs where the offer lists the newest version that the release
+// knows, since a hosting that runs Anthropic's latest versions is the one that runs a newer one.
+func (d Deployment) missingHostedTools(use hostedToolUse) []string {
+	var missing []string
+	for _, tool := range use.listed {
+		offer, offered := d.HostedTools[tool]
+		version, named := use.versions[tool]
+		known := ClaudeWebToolVersions[tool]
+		switch {
+		case !offered:
+			missing = append(missing, string(tool))
+		case named && !slices.Contains(offer.Versions, version) &&
+			!(!slices.Contains(known, version) && slices.Contains(offer.Versions, known[len(known)-1])):
+			missing = append(missing, version)
 		}
 	}
 	return missing
@@ -432,11 +469,7 @@ func newVersionsRefusal(versions []string) APIError {
 
 // hostedToolsUnavailable is the error for a request whose hosted tools no candidate runs, or,
 // for credentials, no candidate that the request's credentials reach.
-func hostedToolsUnavailable(tools []HostedTool, credentials bool) APIError {
-	names := make([]string, len(tools))
-	for i, tool := range tools {
-		names[i] = string(tool)
-	}
+func hostedToolsUnavailable(names []string, credentials bool) APIError {
 	subject, fix := "No deployment for this request runs ", "choose another model."
 	if credentials {
 		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Region, hostings and Azure deployments."

@@ -36,12 +36,14 @@ routes:
   # only, so a search or a fetch can run anywhere. Website publishers can keep the URLs that web fetch requests.
   hostedTools:
     - tool: web_search
+      versions: [web_search_20250305, web_search_20260209, web_search_20260318]
       pricing:
         anthropic_web_search_calls:
           per_1k_calls: '10'
       dataHandling:
         processingLocation: unknown
     - tool: web_fetch
+      versions: [web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318]
       dataHandling:
         processingLocation: unknown
         storageLocation: unknown

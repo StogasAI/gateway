@@ -1390,7 +1390,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.tools != nil {
 		tools = *input.tools
 	}
-	selections, withoutTools, err := filterHostedTools(selections, tools.hosted.listed, input.trace)
+	selections, withoutTools, err := filterHostedTools(selections, tools.hosted, input.trace)
 	if err != nil {
 		return nil, err
 	}

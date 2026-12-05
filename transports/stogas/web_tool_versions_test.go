@@ -166,13 +166,20 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		{name: "inclusion setting before its version", deployment: "anthropic-claude-haiku-5-5",
 			fields: `,"type":"web_fetch_20260309","response_inclusion":"excluded"`, refusal: "response_inclusion"},
 		{name: "model whose code calls no tools", deployment: "anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
-			refusal: "No deployment for this request runs all of web_fetch, code_interpreter."},
+			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
 		{name: "model whose code calls no tools, called directly", deployment: "anthropic-claude-haiku-4-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, tools: []string{"web_fetch"}},
 		{name: "hosting without code execution", deployment: "azure-claude-haiku-5-5", fields: `,"type":"web_fetch_20260318"`,
-			refusal: "No deployment for this request runs all of web_fetch, code_interpreter."},
+			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
 		{name: "hosting without code execution, basic version", deployment: "azure-claude-haiku-5-5",
 			fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
+		// Microsoft's own hosting runs the basic version alone, whoever may call the tool.
+		{name: "hosting that runs the basic version alone", deployment: "azure-claude-haiku-5-5",
+			fields:  `,"type":"web_fetch_20260318","allowed_callers":["direct"]`,
+			refusal: "No deployment for this request runs web_fetch_20260318."},
+		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "azure-claude-haiku-5-5",
+			fields:  `,"type":"web_fetch_20270101","allowed_callers":["direct"]`,
+			refusal: "No deployment for this request runs web_fetch_20270101."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			body := strings.Replace(tool(item.fields), "%s", item.deployment, 1)

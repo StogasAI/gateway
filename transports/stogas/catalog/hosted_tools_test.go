@@ -399,6 +399,29 @@ func TestSnapshotValidationRejectsHostedToolsThatTheRouteCannotRun(t *testing.T)
 			func(route map[string]any) {
 				pricing(route, "web_search")["openai_responses_web_search_calls"] = pricing(route, "web_search")["anthropic_web_search_calls"]
 			}, "prices web_search on a meter that it does not bill"},
+		{"a Claude web tool without its versions", "anthropic-claude-fable-5-1", "anthropic-messages",
+			func(route map[string]any) { delete(tools(route)["web_search"].(map[string]any), "versions") },
+			"lists the versions of web_search that it runs from web_search_20250305"},
+		{"versions that start after the basic one", "anthropic-claude-fable-5-1", "anthropic-messages",
+			func(route map[string]any) {
+				tools(route)["web_fetch"].(map[string]any)["versions"] = []string{"web_fetch_20260209"}
+			},
+			"lists the versions of web_fetch that it runs from web_fetch_20250910"},
+		{"versions out of order", "anthropic-claude-fable-5-1", "anthropic-messages",
+			func(route map[string]any) {
+				tools(route)["web_search"].(map[string]any)["versions"] = []string{"web_search_20250305", "web_search_20260318", "web_search_20260209"}
+			},
+			`lists the versions of web_search out of order or with "web_search_20260209"`},
+		{"another tool's version", "anthropic-claude-fable-5-1", "anthropic-messages",
+			func(route map[string]any) {
+				tools(route)["web_fetch"].(map[string]any)["versions"] = []string{"web_fetch_20250910", "web_search_20260318"}
+			},
+			`lists the versions of web_fetch out of order or with "web_search_20260318"`},
+		{"versions of a tool that a request does not name by version", "openai-gpt-5.5-2026-04-23", "openai-responses",
+			func(route map[string]any) {
+				tools(route)["web_search"].(map[string]any)["versions"] = []string{"web_search_20250305"}
+			},
+			"lists versions of web_search, which a request on OpenAI's wire does not name"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var whole map[string]any
@@ -628,6 +651,35 @@ func neverBetter(places *location.Places, worse, other DataHandling) bool {
 		guarantee(worse.ZeroDataRetention, other.ZeroDataRetention) && guarantee(worse.EndToEndEncrypted, other.EndToEndEncrypted) &&
 		guarantee(worse.TEE, other.TEE) && guarantee(worse.TEEVerified, other.TEEVerified) &&
 		allIn(other.SharedWith, worse.SharedWith) && allIn(worse.Certifications, other.Certifications)
+}
+
+// A request that names a Claude web tool's version goes only where the hosting runs that version:
+// Microsoft's own hosting on Azure runs the basic version alone, so a later version goes to a
+// hosting that Anthropic runs, and a version newer than this build to one that runs the newest
+// version that the build knows.
+func TestClaudeWebToolVersionsChooseTheHosting(t *testing.T) {
+	loadTestCatalog(t)
+	resolve := func(model, version string) (*ResolvedRequest, error) {
+		body := `{"model":"` + model + `","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
+			`"tools":[{"type":"` + version + `","name":"web_fetch","allowed_callers":["direct"]}]}`
+		return ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
+			AvailableCredentials: map[string][]int{"azure": {0}}})
+	}
+	if resolved, err := resolve("azure-claude-haiku-5-5", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
+		t.Fatalf("the basic version did not run on Microsoft's hosting: %v", err)
+	}
+	for _, version := range []string{"web_fetch_20260318", "web_fetch_20270101"} {
+		if _, err := resolve("azure-claude-haiku-5-5", version); err == nil ||
+			PublicError(err).Message != "No deployment for this request runs "+version+". Remove the tool or choose another model." {
+			t.Fatalf("%s ran on Microsoft's hosting: %v", version, err)
+		}
+		// The model reaches three deployments on Azure, which tie in the routing order unless the
+		// version leaves the one that Anthropic hosts.
+		resolved, err := resolve("claude-haiku-5-5", version)
+		if err != nil || resolved.Deployment.ID != "azure-claude-haiku-5-5-anthropic-hosted" {
+			t.Fatalf("%s did not run where Anthropic hosts the model: %v", version, err)
+		}
+	}
 }
 
 // A Claude web tool version that this build does not know goes on with a customer's own
