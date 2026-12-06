@@ -67,6 +67,10 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeCatalogError(ctx, err)
 		return nil
 	}
+	if ctx.acceptedPolicyVersions, err = acceptedPolicyVersions(ctx.request.Header); err != nil {
+		s.writeCatalogError(ctx, err)
+		return nil
+	}
 	// Claude Code sends the request again without a beta value that a refusal names, so the
 	// values get their refusal before the body does.
 	var betas []string

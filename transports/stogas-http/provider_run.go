@@ -193,6 +193,12 @@ func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.Resolv
 	if r.held == nil {
 		r.client.policyVersions = state.PolicyVersions
 	}
+	if err := checkPolicyVersions(r.client.acceptedPolicyVersions, state.PolicyVersions); err != nil {
+		// The destinations belong to policies that the caller did not accept, so they get no
+		// record of the refusal either.
+		state.Export.Discard()
+		return nil, err
+	}
 	stogas.BindAccount(r.keyConfig, resolution)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
 		return nil, err
@@ -277,7 +283,8 @@ func stopsRequest(err error) bool {
 		return !billing.PairRefused(refusal.error)
 	}
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-		errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope)
+		errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) ||
+		refusesPolicyVersions(err)
 }
 
 // failed records a failed call on the bound pair. It reports false for a call

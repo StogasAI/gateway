@@ -26,8 +26,10 @@ type requestContext struct {
 	policyVersions *billing.LoggedPolicyVersions
 	// requestPolicySHA512 names the policy that the request sent, once it compiled.
 	requestPolicySHA512 string
-	tokenCredential     *billing.TokenCredential
-	encrypted           bool
+	// acceptedPolicyVersions are the policy lists that the caller accepts, or none for any list.
+	acceptedPolicyVersions []string
+	tokenCredential        *billing.TokenCredential
+	encrypted              bool
 	// sessionKeyExchange is the number of an encrypted request's key exchange.
 	sessionKeyExchange byte
 	requestID          string
