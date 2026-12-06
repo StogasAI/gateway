@@ -527,6 +527,43 @@ func TestSettlementIsolatesTheLogThatFailsACall(t *testing.T) {
 	}
 }
 
+// When every log fails the call, each is isolated and kept by its hold, and
+// the gateway stays ready: a fault that meets every log must not stop it or
+// lose a log.
+func TestSettlementKeepsEveryLogWhenAllFailTheCall(t *testing.T) {
+	release := make(chan struct{})
+	var first sync.Once
+	db := newFakeSettlementDatabase(t, func(settlementCall) settlementReply {
+		first.Do(func() { <-release })
+		return settlementReply{code: "P0001"}
+	})
+	s := db.service
+	authorization, event := settlementRequest(t, s)
+	results := []<-chan error{finalizeAsync(s, authorization, event)}
+	waitFor(t, func() bool { return len(db.recorded()) == 1 })
+	for i := range 8 {
+		authorization, event := settlementRequest(t, s)
+		results = append(results, finalizeAsync(s, authorization, event))
+		waitFor(t, func() bool { return s.Diagnostics().Settlement.Queued == i+2 })
+	}
+	close(release)
+	for _, result := range results {
+		var settlementErr *SettlementError
+		if err := <-result; !errors.As(err, &settlementErr) || settlementErr.Reason != "database_error" || settlementErr.SQLState != "P0001" {
+			t.Fatalf("error = %v", err)
+		}
+	}
+	if kept := db.keptLogs(); len(kept) != len(results) {
+		t.Fatalf("kept %d of %d logs", len(kept), len(results))
+	}
+	// One log alone, then a batch of 8: 1 and 15 calls fail, and 9 calls keep
+	// the logs.
+	got := s.Diagnostics().Settlement
+	if got.Refused != 9 || got.Abandoned != 0 || got.Retrying || !s.FinalizationReady() || got.Calls != 25 || got.FailedCalls != 16 {
+		t.Fatalf("diagnostics = %+v", got)
+	}
+}
+
 // A log the hold cannot keep either is abandoned; its hold waits for the boot
 // to stop.
 func TestSettlementAbandonsALogItsHoldCannotKeep(t *testing.T) {
