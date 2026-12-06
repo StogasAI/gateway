@@ -35,20 +35,20 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 
 // orderSeed returns the value that a request's weighted orders follow: random() in a routing sort
 // and a balanced credential list. It is SHA-256 of the request's prompt cache key, else of its
-// session ID, else of its whole body, so the same request always gets the same order. Requests that
-// share a key or session keep to one deployment and account, where the provider keeps their prompt
-// cache, and requests that differ spread by weight. It hashes only when an order needs it, while
-// planning reads the body as the client sent it.
-func orderSeed(fields map[string]json.RawMessage, header http.Header, body []byte) func() uint64 {
+// session ID, else of the request's own ID. Requests that share a key or session keep to one
+// deployment and account, where the provider keeps their prompt cache. Every other request draws
+// by its ID, which its record holds, so anyone who reads the record can repeat the draw, and a
+// request that a client sends again after a rate limit draws again instead of reaching the same
+// account. It hashes only when an order needs it.
+func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID func() string) func() uint64 {
 	return sync.OnceValue(func() uint64 {
-		affinity := body
-		var key string
-		if json.Unmarshal(fields["prompt_cache_key"], &key) == nil && key != "" {
-			affinity = []byte(key)
-		} else if session, _ := stogas.RequestSessionID(fields, header); session != "" {
-			affinity = []byte(session)
+		var affinity string
+		if json.Unmarshal(fields["prompt_cache_key"], &affinity) != nil || affinity == "" {
+			if affinity, _ = stogas.RequestSessionID(fields, header); affinity == "" {
+				affinity = requestID()
+			}
 		}
-		sum := sha256.Sum256(affinity)
+		sum := sha256.Sum256([]byte(affinity))
 		return binary.BigEndian.Uint64(sum[:8])
 	})
 }
@@ -159,7 +159,11 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	// roots are the ones the request needs.
 	var roots []string
 	bodyCapacity := cap(ctx.body)
-	seed := orderSeed(fields, ctx.request.Header, ctx.body)
+	seed := orderSeed(fields, ctx.request.Header, func() string {
+		// A failure to make the ID fails the request when its context is made.
+		id, _ := inferenceRequestID(ctx)
+		return id
+	})
 	run.finishPreprocessing = s.beginWork(ticket, len(ctx.body))
 	first, err := catalog.ResolveRequest(catalog.RequestInput{
 		Body:                 ctx.body,
