@@ -236,9 +236,21 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
 				t.Fatal("a request without a limit went out with one")
 			}
-			for _, name := range []string{"max_tokens above the maximum", "max_tokens above the maximum, streamed", "max_tokens of 0"} {
-				if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" "+name))); err == nil {
-					t.Errorf("the gateway took %s", name)
+			if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil {
+				t.Error("the gateway took max_tokens of 0")
+			}
+			// A limit above the maximum is no limit, so the request goes out without the value
+			// that Google refuses.
+			for _, name := range []string{"max_tokens above the maximum", "max_tokens above the maximum, streamed"} {
+				var sent struct {
+					MaxTokens           *int `json:"max_tokens"`
+					MaxCompletionTokens *int `json:"max_completion_tokens"`
+				}
+				if err := json.Unmarshal(googleBody(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" "+name))), &sent); err != nil {
+					t.Fatal(err)
+				}
+				if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
+					t.Errorf("%s went out with a limit", name)
 				}
 			}
 		})

@@ -1,5 +1,6 @@
 providers:
   name: OpenAI
+  websiteUrl: https://openai.example
   aliases: [open-ai]
   stogasByok: true
   companyId: openai

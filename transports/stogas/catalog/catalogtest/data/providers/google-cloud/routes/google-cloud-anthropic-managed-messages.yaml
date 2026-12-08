@@ -57,6 +57,7 @@ routes:
         zeroDataRetention: false
         sharedWith: [unknown]
     - tool: mcp
+      versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
     - tool: code_interpreter
       dataHandling:
         processingLocation: unknown

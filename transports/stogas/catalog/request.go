@@ -1390,6 +1390,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.tools != nil {
 		tools = *input.tools
 	}
+	tools.hosted.mcpToolListing = tools.hosted.mcpToolListing || slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion)
 	selections, withoutTools, err := filterHostedTools(selections, tools.hosted, input.trace)
 	if err != nil {
 		return nil, err
@@ -1598,10 +1599,6 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 				return nil, nil, ErrInvalidJSON
 			}
 			requested = &count
-			if largest := largestOutputLimit(selections); count > largest && largest > 0 {
-				return nil, nil, APIError{StatusCode: http.StatusBadRequest, Code: ErrParameterTooLarge.Code, Type: ErrorTypeInvalidRequest,
-					Message: field + " can be at most " + strconv.Itoa(largest) + " for this model", Param: field}
-			}
 			break
 		}
 	}
@@ -1614,6 +1611,13 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	_, biased := raw["logit_bias"]
 	// Only OpenAI runs its access programs: Azure OpenAI refuses the field, and Claude has none.
 	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
+	// Only OpenAI's own Responses API takes the tools that OpenAI's models call by type and the
+	// client runs, and its tool search. Every other adapter refuses them in its own words, so they
+	// rule a candidate out only where OpenAI can serve the request instead.
+	openAITool := ""
+	if route == RouteResponses && slices.ContainsFunc(selections, func(selection routingSelection) bool { return selection.provider == schemas.OpenAI }) {
+		openAITool = openAIOnlyTool(raw["tools"])
+	}
 	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
@@ -1632,6 +1636,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
+		}
+		if err == nil && openAITool != "" && selection.provider != schemas.OpenAI {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "The " + openAITool + " tool is supported only on OpenAI deployments", Param: "tools"}
 		}
 		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
@@ -1662,6 +1669,31 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		return nil, nil, removed[limited].err
 	}
 	return kept, removed, nil
+}
+
+// openAIOnlyTool names the first tool of a Responses request that only OpenAI's own API takes:
+// apply_patch, computer, tool_search, or a shell that the client runs. A hosted shell is a hosted
+// tool, which the catalog offers by route.
+func openAIOnlyTool(raw json.RawMessage) string {
+	tools, err := rawjson.Array(raw)
+	if err != nil {
+		return ""
+	}
+	for _, rawTool := range tools {
+		tool, err := rawjson.Object(rawTool)
+		if err != nil {
+			continue
+		}
+		switch kind := CanonicalResponsesToolType(rawStringValue(tool["type"])); kind {
+		case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer, schemas.ResponsesToolTypeToolSearch:
+			return string(kind)
+		case schemas.ResponsesToolTypeShell:
+			if _, hosted := HostedToolOf(tool); !hosted {
+				return string(kind)
+			}
+		}
+	}
+	return ""
 }
 
 // selectsAccessProgram reports an access_programs object that names a program. OpenAI reads an
@@ -1907,17 +1939,6 @@ func requestPricingContextForRaw(route Route, rawData map[string]json.RawMessage
 	}
 	pricing.RawTools, pricing.ToolTypes = tools, append(toolTypes, pricing.ToolTypes...)
 	return pricing
-}
-
-// largestOutputLimit is the most output that any of the selections writes. A request that asks
-// for more fails with that number, as every provider refuses a limit above the model's. A selection
-// that writes less still serves a request that asks for less (outputLimitCarried).
-func largestOutputLimit(selections []routingSelection) int {
-	largest := 0
-	for _, selection := range selections {
-		largest = max(largest, selection.deployment.MaxOutputTokens)
-	}
-	return largest
 }
 
 // effectiveOutputTokenLimit is the most that one deployment writes for the request: the client's

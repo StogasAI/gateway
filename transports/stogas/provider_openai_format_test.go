@@ -328,10 +328,13 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	if !strings.Contains(string(above.Response.Body), "("+strconv.Itoa(1048576)+")") {
 		t.Fatalf("Bedrock stated another maximum: %s", above.Response.Body)
 	}
-	for _, name := range []string{"max_tokens of 1048577", "max_tokens of 0"} {
-		if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, name))); err == nil {
-			t.Fatalf("the gateway took %s", name)
-		}
+	if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, "max_tokens of 0"))); err == nil {
+		t.Fatal("the gateway took max_tokens of 0")
+	}
+	// A limit above the maximum is no limit, so the request goes out without the value that
+	// Bedrock refuses.
+	if sent := decodedJSON(t, json.RawMessage(awsCustomerChatBody(t, awsChatRequest(t, above)))); sent["max_tokens"] != nil || sent["max_completion_tokens"] != nil {
+		t.Fatalf("max_tokens of 1048577 went out with a limit: %v", sent)
 	}
 	state, err := resolveAWSChatState(t, `{"model":"aws-kimi-k3","messages":[{"role":"user","content":"Say OK."}]}`)
 	if err != nil {
@@ -755,10 +758,13 @@ func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 			if deployment := state.Resolution.Deployment; deployment.ContextWindowTokens != want || deployment.MaxOutputTokens != want {
 				t.Fatalf("the catalog states a context of %d and an output limit of %d tokens, want %d", deployment.ContextWindowTokens, deployment.MaxOutputTokens, want)
 			}
-			for _, name := range []string{"max_tokens above the maximum", "max_tokens of 0"} {
-				if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, model+" "+name))); err == nil {
-					t.Errorf("the gateway took %s, which Bedrock refused", name)
-				}
+			if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil {
+				t.Error("the gateway took max_tokens of 0, which Bedrock refused")
+			}
+			// A limit above the maximum is no limit, so the request goes out without the value
+			// that Bedrock refuses.
+			if sent := decodedJSON(t, json.RawMessage(awsCustomerChatBody(t, awsChatRequest(t, above)))); sent["max_tokens"] != nil || sent["max_completion_tokens"] != nil {
+				t.Errorf("max_tokens above the maximum went out with a limit: %v", sent)
 			}
 		})
 	}

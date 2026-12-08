@@ -53,16 +53,23 @@ type hostedToolUse struct {
 	// newVersions lists those versions that ClaudeWebToolVersions does not list, such as one that
 	// Anthropic released after this build. No offer describes what such a version does.
 	newVersions []string
+	// mcpToolListing reports a Messages request that names the version of Claude's MCP connector
+	// that lists a server's tools, or that pins a toolset's tools, which only that version takes.
+	mcpToolListing bool
 }
 
 // names lists the request's hosted tools as a refusal names them: a Claude web tool by the
-// version that the request names.
+// version that the request names, and Claude's MCP connector by the version that the request
+// needs.
 func (u hostedToolUse) names() []string {
 	names := make([]string, len(u.listed))
 	for i, tool := range u.listed {
 		names[i] = string(tool)
 		if version, named := u.versions[tool]; named {
 			names[i] = version
+		}
+		if tool == HostedToolMCP && u.mcpToolListing {
+			names[i] = ClaudeMCPToolListingVersion
 		}
 	}
 	return names
@@ -133,6 +140,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				first := slices.Contains(callsFirst(), hosted)
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
+				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
 				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" {
 					if result.hosted.versions == nil {
 						result.hosted.versions = map[HostedTool]string{}

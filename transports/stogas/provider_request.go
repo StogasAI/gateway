@@ -108,6 +108,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			return err
 		}
 		request.ResponsesRequest = responses
+		if anthropicWire {
+			listClaudeMCPTools(ctx, resolution)
+		}
 		body, bifrostErr = prepareResponsesProviderBody(ctx, responses, request.RequestType == schemas.ResponsesStreamRequest, resolution.Deployment.Hosting)
 		if bifrostErr == nil && !anthropicWire {
 			body, bifrostErr = keepDefaultStrict(body, resolution.RawTools())
@@ -178,6 +181,23 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 			if !slices.Contains(headers[anthropicprovider.AnthropicBetaHeader], value) {
 				headers[anthropicprovider.AnthropicBetaHeader] = append(headers[anthropicprovider.AnthropicBetaHeader], value)
 			}
+		}
+	})
+}
+
+// listClaudeMCPTools has Claude's MCP connector write the tools that each server lists in a
+// Responses reply, as OpenAI does, where the deployment runs the connector version that writes
+// them. The client can then send the list back, and the connector asks the server no more. Core
+// sends the older version for a body without a list, and a version that the call carries replaces
+// it. A Messages request names its own version.
+func listClaudeMCPTools(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest) {
+	if resolution.Messages || !slices.Contains(resolution.HostedTools(), catalog.HostedToolMCP) ||
+		!resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing() {
+		return
+	}
+	editExtraHeaders(ctx, func(headers map[string][]string) {
+		if !slices.Contains(headers[anthropicprovider.AnthropicBetaHeader], catalog.ClaudeMCPToolListingVersion) {
+			headers[anthropicprovider.AnthropicBetaHeader] = append(headers[anthropicprovider.AnthropicBetaHeader], catalog.ClaudeMCPToolListingVersion)
 		}
 	})
 }

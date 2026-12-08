@@ -260,6 +260,7 @@ type compiledAuthor struct {
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 	Name                 string `json:"name"`
+	WebsiteURL           shown  `json:"websiteUrl"`
 }
 
 // A compiled deployment holds the facts that hold on all its routes, and for each route the
@@ -435,6 +436,7 @@ type compiledProvider struct {
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 	Name                 string `json:"name"`
+	WebsiteURL           shown  `json:"websiteUrl"`
 }
 
 type compiledRoute struct {

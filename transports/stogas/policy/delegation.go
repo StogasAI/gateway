@@ -10,7 +10,7 @@ import (
 
 // Permission is a set of policy sections. Groups and their children resolve to
 // the same bits, so composition is an intersection with no ordering priority.
-type Permission uint32
+type Permission uint64
 
 const (
 	permissionSchedule Permission = 1 << iota
@@ -139,9 +139,23 @@ func (p *Permission) UnmarshalJSON(raw []byte) error {
 		*p = 0
 		return nil
 	}
+	// {"deny": [...]} is every section but the listed ones, so it includes sections that later
+	// releases add, which a list of the allowed ones would leave out.
+	denied := len(raw) != 0 && raw[0] == '{'
+	if denied {
+		var object struct {
+			Deny json.RawMessage `json:"deny"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&object) != nil || len(object.Deny) == 0 {
+			return configError("policy permissions must be a boolean, a list of sections or a deny list")
+		}
+		raw = bytes.TrimSpace(object.Deny)
+	}
 	var sections []string
-	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &sections) != nil {
-		return configError("policy permissions must be a boolean or a list of sections")
+	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &sections) != nil || denied && len(sections) == 0 {
+		return configError("policy permissions must be a boolean, a list of sections or a deny list")
 	}
 	var result Permission
 	seen := make(map[string]bool, len(sections))
@@ -152,6 +166,9 @@ func (p *Permission) UnmarshalJSON(raw []byte) error {
 		}
 		seen[section] = true
 		result |= value
+	}
+	if denied {
+		result = allPermissions &^ result
 	}
 	*p = result
 	return nil
@@ -181,6 +198,9 @@ func (p Permission) sectionNames() []string {
 type DelegationRule struct {
 	Default    Permission            `json:"default"`
 	Exceptions map[string]Permission `json:"exceptions"`
+	// Deny names the key of a permission written as a deny list for the source's field check.
+	// The decoder reads such a rule into Default and never sets this field.
+	Deny []string `json:"deny,omitempty"`
 }
 
 func (r *DelegationRule) UnmarshalJSON(raw []byte) error {
@@ -188,7 +208,10 @@ func (r *DelegationRule) UnmarshalJSON(raw []byte) error {
 	if len(raw) == 0 {
 		return configError("invalid policy delegation")
 	}
-	if raw[0] != '{' {
+	var deny struct {
+		Deny json.RawMessage `json:"deny"`
+	}
+	if raw[0] != '{' || json.Unmarshal(raw, &deny) == nil && deny.Deny != nil {
 		return json.Unmarshal(raw, &r.Default)
 	}
 	var rule struct {
@@ -216,8 +239,9 @@ func (p *RequestPermission) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return err
 	}
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("true")) {
-		value = requestPermissions
+	// true and a deny list name every section that a request may set.
+	if trimmed := bytes.TrimSpace(raw); bytes.Equal(trimmed, []byte("true")) || trimmed[0] == '{' {
+		value &= requestPermissions
 	}
 	if value&^requestPermissions != 0 {
 		return configError("request permissions cannot allow limits or delegation")

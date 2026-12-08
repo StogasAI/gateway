@@ -71,7 +71,6 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 			{name: "query exclusion", model: "provider:openai gpt-5.5", config: filtered, want: ErrModelUnavailable},
 			{name: "invalid output type", model: "provider:openai gpt-5.5", extra: map[string]any{outputField: "100"}, want: ErrInvalidJSON},
 			{name: "negative output", model: "provider:openai gpt-5.5", extra: map[string]any{outputField: -1}, want: ErrParameterTooLarge},
-			{name: "excessive output", model: "provider:openai gpt-5.5", extra: map[string]any{outputField: 100000000}, want: ErrParameterTooLarge},
 			{name: "valid route still redacts", model: "provider:openai gpt-5.5", want: APIError{StatusCode: 413}},
 		} {
 			t.Run(path+"/"+test.name, func(t *testing.T) {

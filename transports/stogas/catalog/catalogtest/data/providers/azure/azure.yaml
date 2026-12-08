@@ -1,5 +1,6 @@
 providers:
   name: Azure
+  websiteUrl: https://azure.example
   aliases: [azure-ai-foundry, azure-openai]
   stogasByok: true
   companyId: microsoft

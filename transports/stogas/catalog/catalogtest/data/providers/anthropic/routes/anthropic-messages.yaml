@@ -50,6 +50,7 @@ routes:
         sharedWith: [unknown]
         certifications: [soc2-type2, iso-27001, iso-42001]
     - tool: mcp
+      versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
     - tool: code_interpreter
       dataHandling:
         processingLocation: unknown

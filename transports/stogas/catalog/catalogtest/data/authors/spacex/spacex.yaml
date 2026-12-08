@@ -3,5 +3,6 @@
 # as OpenRouter does. Reviewed 2026-11-19: https://x.ai/news/grok-4-7
 authors:
   name: SpaceX
+  websiteUrl: https://spacex.example
   aliases: [xai, x-ai, spacexai, spacexsi]
   companyId: spacex

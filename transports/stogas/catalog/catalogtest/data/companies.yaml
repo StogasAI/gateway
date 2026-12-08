@@ -4,46 +4,61 @@
 companies:
   alibaba:
     name: Alibaba
+    websiteUrl: https://www.alibabagroup.com
     headquarteredCountry: CN
   amazon:
     name: Amazon
+    websiteUrl: https://www.aboutamazon.com
     headquarteredCountry: US
   anthropic:
     name: Anthropic
+    websiteUrl: https://www.anthropic.com
     headquarteredCountry: US
   chutes:
     name: Chutes
+    websiteUrl: https://chutes.ai
     headquarteredCountry: US
   deepseek:
     name: DeepSeek
+    websiteUrl: https://www.deepseek.com
     headquarteredCountry: CN
   fireworks:
     name: Fireworks AI
+    websiteUrl: https://fireworks.ai
     headquarteredCountry: US
   google:
     name: Google
+    websiteUrl: https://about.google
     headquarteredCountry: US
   microsoft:
     name: Microsoft
+    websiteUrl: https://www.microsoft.com
     headquarteredCountry: US
   minimax:
     name: MiniMax
+    websiteUrl: https://www.minimax.io
     headquarteredCountry: CN
   mistral-ai:
     name: Mistral AI
+    websiteUrl: https://mistral.ai
     headquarteredCountry: FR
   moonshot-ai:
     name: Moonshot AI
+    websiteUrl: https://www.moonshot.ai
     headquarteredCountry: CN
   nvidia:
     name: NVIDIA
+    websiteUrl: https://www.nvidia.com
     headquarteredCountry: US
   openai:
     name: OpenAI
+    websiteUrl: https://openai.com
     headquarteredCountry: US
   spacex:
     name: SpaceX
+    websiteUrl: https://www.spacex.com
     headquarteredCountry: US
   z-ai:
     name: Z.ai
+    websiteUrl: https://z.ai
     headquarteredCountry: CN

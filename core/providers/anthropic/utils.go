@@ -2758,7 +2758,7 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 	if len(req.MCPServers) > 0 || signals.inlineMCPToolset {
 		if !hasProvider || caps.SupportsMCP(features.MCP) {
 			mcpBeta := AnthropicMCPClientBetaHeader
-			if signals.inlineMCPToolset {
+			if signals.inlineMCPToolset || requestHoldsMCPToolListing(req) {
 				mcpBeta = AnthropicMCPClientInlineToolsBetaHeader
 			}
 			headers = appendUniqueHeader(headers, mcpBeta)
@@ -2929,6 +2929,25 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 	extraHeaders[AnthropicBetaHeader] = existing
 	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, extraHeaders)
 	return nil
+}
+
+// requestHoldsMCPToolListing reports whether the body holds what only mcp-client-2026-09-15
+// takes: a tool listing that the connector wrote in an earlier reply, or a toolset that pins its
+// tools. Anthropic refuses both under the older value.
+func requestHoldsMCPToolListing(req *AnthropicMessageRequest) bool {
+	for _, tool := range req.Tools {
+		if tool.MCPToolset != nil && len(tool.MCPToolset.Tools) > 0 {
+			return true
+		}
+	}
+	for _, message := range req.Messages {
+		for _, block := range message.Content.ContentBlocks {
+			if block.Type == AnthropicContentBlockTypeMCPToolListing {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // betaHeaderPrefixKnown maps known beta header prefixes for prefix-aware dedup.

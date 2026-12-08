@@ -5,7 +5,7 @@
 # Unverified: Google's price list needs an API key. The global prices assume Google matches Anthropic's list
 # prices, as Bedrock does; check them before release.
 # Reviewed 2026-10-31: https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#global-multi-region-and-regional-endpoints
-# and https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/fable-5-1
+# and https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/fable-5-1
 deployments:
   modelId: claude-fable-5-1
   routeIds: [google-cloud-agent-platform-messages]

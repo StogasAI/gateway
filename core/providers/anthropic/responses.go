@@ -2084,6 +2084,29 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 
 				// Don't emit output_item.added yet - wait for the delta with actual summary
 				return nil, nil, false
+			case AnthropicContentBlockTypeMCPToolListing:
+				// The connector's list of a server's tools arrives whole in the start event, so
+				// the item is added and done here. It has no status, as OpenAI's has none.
+				listing := anthropicMCPToolListingToResponsesMessage(chunk.ContentBlock)
+				state.ItemIDs[outputIndex] = *listing.ID
+				state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeMCPToolListing
+				state.OutputItems[outputIndex] = cloneResponsesToolItem(&listing)
+				return []*schemas.BifrostResponsesStreamResponse{
+					{
+						Type:           schemas.ResponsesStreamResponseTypeOutputItemAdded,
+						SequenceNumber: sequenceNumber,
+						OutputIndex:    schemas.Ptr(outputIndex),
+						ContentIndex:   chunk.Index,
+						Item:           &listing,
+					},
+					{
+						Type:           schemas.ResponsesStreamResponseTypeOutputItemDone,
+						SequenceNumber: sequenceNumber + 1,
+						OutputIndex:    schemas.Ptr(outputIndex),
+						ContentIndex:   chunk.Index,
+						Item:           &listing,
+					},
+				}, nil, false
 			case AnthropicContentBlockTypeFallback:
 				// Fallback boundary marker - no deltas follow, so emit the complete
 				// item (added + done) here from the start event's from/to models.
@@ -3087,7 +3110,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 						delete(state.ContentIndexToBlockType, *chunk.Index)
 						return nil, nil, false
 					}
-					if blockType == AnthropicContentBlockTypeFallback {
+					if blockType == AnthropicContentBlockTypeFallback || blockType == AnthropicContentBlockTypeMCPToolListing {
 						// output_item.added + done were already emitted at content_block_start.
 						delete(state.ContentIndexToBlockType, *chunk.Index)
 						return nil, nil, false
@@ -6863,6 +6886,21 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 				}
 			}
 
+		case schemas.ResponsesMessageTypeMCPListTools:
+			// The connector's list of a server's tools goes back in the assistant message where
+			// Claude's reply held it, which keeps the connector from asking the server again.
+			flushPendingToolResults()
+			if listing := convertBifrostMCPListToolsToAnthropicBlock(&msg); listing != nil {
+				if currentAssistantMessage == nil {
+					currentAssistantMessage = &AnthropicMessage{Role: AnthropicMessageRoleAssistant}
+				}
+				if len(pendingReasoningContentBlocks) > 0 {
+					pendingToolCalls = append(pendingToolCalls, pendingReasoningContentBlocks...)
+					pendingReasoningContentBlocks = nil
+				}
+				pendingToolCalls = append(pendingToolCalls, *listing)
+			}
+
 		case schemas.ResponsesMessageTypeMCPCall:
 			// A call of Anthropic's MCP connector sits in the assistant message with its result, or
 			// alone: a deferred call before its result, and that result in the next message.
@@ -7778,6 +7816,9 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 				blockCopy := block
 				pendingToolUseBlocks = append(pendingToolUseBlocks, &blockCopy)
 			}
+
+		case AnthropicContentBlockTypeMCPToolListing:
+			bifrostMessages = append(bifrostMessages, anthropicMCPToolListingToResponsesMessage(&block))
 
 		case AnthropicContentBlockTypeMCPToolResult:
 			// Handle MCP tool results directly without flushing other blocks
@@ -8842,6 +8883,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 				}
 				bifrostMessages = append(bifrostMessages, bifrostMsg)
 			}
+		case AnthropicContentBlockTypeMCPToolListing:
+			bifrostMessages = append(bifrostMessages, anthropicMCPToolListingToResponsesMessage(&block))
 		case AnthropicContentBlockTypeMCPToolResult:
 			if block.ToolUseID != nil && !attachAnthropicMCPResult(bifrostMessages, block, isOutputMessage) {
 				bifrostMessages = append(bifrostMessages, newAnthropicMCPResultOnlyCall(block, isOutputMessage))
@@ -9303,6 +9346,43 @@ func setAnthropicMCPResult(msg *schemas.ResponsesMessage, block AnthropicContent
 		}
 	}
 	msg.ResponsesToolMessage.Output = output
+}
+
+// anthropicMCPToolListingToResponsesMessage reads the connector's list of a server's tools as the
+// mcp_list_tools item that OpenAI writes for the same step. The block has no ID, so the item
+// takes one from the server's name, which keeps a replayed conversation's items the same.
+func anthropicMCPToolListingToResponsesMessage(block *AnthropicContentBlock) schemas.ResponsesMessage {
+	tools := block.Tools
+	if tools == nil {
+		tools = []schemas.ResponsesMCPTool{}
+	}
+	server := ""
+	if block.MCPServerName != nil {
+		server = *block.MCPServerName
+	}
+	return schemas.ResponsesMessage{
+		ID:   schemas.Ptr("mcpl_" + server),
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeMCPListTools),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{
+			ServerLabel:           schemas.Ptr(server),
+			ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: tools},
+		},
+	}
+}
+
+// convertBifrostMCPListToolsToAnthropicBlock writes an mcp_list_tools item as the mcp_tool_listing
+// block that the connector wrote. A listing that failed has no block, because the connector
+// writes none for a server that it could not ask.
+func convertBifrostMCPListToolsToAnthropicBlock(msg *schemas.ResponsesMessage) *AnthropicContentBlock {
+	tool := msg.ResponsesToolMessage
+	if tool == nil || tool.ServerLabel == nil || tool.ResponsesMCPListTools == nil || tool.Error.IsError() {
+		return nil
+	}
+	tools := tool.ResponsesMCPListTools.Tools
+	if tools == nil {
+		tools = []schemas.ResponsesMCPTool{}
+	}
+	return &AnthropicContentBlock{Type: AnthropicContentBlockTypeMCPToolListing, MCPServerName: tool.ServerLabel, Tools: tools}
 }
 
 // convertBifrostMCPCallToAnthropicBlocks writes an mcp_call as the blocks that Anthropic wrote
@@ -11797,6 +11877,7 @@ func convertBifrostMCPToolToAnthropicNew(tool *schemas.ResponsesTool) (*Anthropi
 		Type:          "mcp_toolset",
 		MCPServerName: tool.ResponsesToolMCP.ServerLabel,
 		CacheControl:  tool.CacheControl,
+		Tools:         tool.ResponsesToolMCP.PinnedTools,
 	}
 
 	// A verbatim Anthropic configuration wins over the allowlist derivation: it is the

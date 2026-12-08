@@ -4,8 +4,8 @@
 # and Responses requests through it. The catalog lists none of its hosted tools: Grounding with
 # Google Search keeps queries for three days whatever a project sets, and none has a price here.
 # An explicit context cache is a resource that a request names, which the gateway never creates.
-# Reviewed 2026-11-20: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-lite
-# and https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention
+# Reviewed 2026-11-20: https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-flash-lite
+# and https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention
 routes:
   providerId: google-cloud
   interface: generate_content

@@ -111,7 +111,7 @@ var claudeMCPToolKeys = []string{"type", "server_label", "server_url", "authoriz
 func validateClaudeMCPTool(state *State, tool map[string]json.RawMessage, path string) (mcpServer, error) {
 	keys := claudeMCPToolKeys
 	if messagesRequest(state) {
-		keys = append(slices.Clone(keys), "default_config", "tool_configs")
+		keys = append(slices.Clone(keys), "default_config", "tool_configs", "pinned_tools")
 	}
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, keys...); err != nil {
 		return mcpServer{}, err
@@ -424,11 +424,12 @@ func mcpListedServers(rawInput json.RawMessage) map[string]bool {
 }
 
 // validateResponsesMCPInput checks an MCP item that a stateless request replays: an earlier
-// listing, call or approval request, or the client's answer to an approval request. Claude lists
-// no tools and asks for no approval, so its input holds calls alone.
+// listing, call or approval request, or the client's answer to an approval request. Claude asks
+// for no approval, so its input holds listings and calls alone. A deployment whose connector
+// takes no listing gets the input without it (readableResponsesItem).
 func validateResponsesMCPInput(item map[string]json.RawMessage, path string, itemType string, claude bool) error {
-	if claude && itemType != "mcp_call" {
-		return invalidRequest(itemType + " input items are not supported for Claude, which lists an MCP server's tools and runs its calls without asking")
+	if claude && itemType != "mcp_call" && itemType != "mcp_list_tools" {
+		return invalidRequest(itemType + " input items are not supported for Claude, which runs an MCP server's calls without asking")
 	}
 	switch itemType {
 	case "mcp_list_tools":
@@ -497,8 +498,9 @@ func validateResponsesMCPInput(item map[string]json.RawMessage, path string, ite
 // validateProviderResponsesMCPItem checks an MCP output item from a server that the request
 // declared. A call or an approval request also needs a tool that the server's tool lets the model
 // call, and tool_choice to allow the server, unless the call answers an approval. OpenAI lists a declared server's tools whatever tool_choice says
-// (capture openai/mcp-listing). Claude writes calls alone, and the result of a call that it
-// deferred from the previous reply, which the request's input holds (claudeDeferredMCPCalls),
+// (capture openai/mcp-listing), and so does Claude's connector from the version that lists them
+// (capture anthropic/mcp-tool-listing). Claude asks for no approval, and the result of a call that
+// it deferred from the previous reply, which the request's input holds (claudeDeferredMCPCalls),
 // names only the call: it ran before Claude wrote this reply, whatever tool_choice says.
 func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessage, observed *providerResponsesItem) error {
 	tool := item.ResponsesToolMessage
@@ -506,10 +508,11 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 		return ErrProviderResponseMalformed
 	}
 	claude := responsesUsesAnthropicWire(state)
-	if claude && (*item.Type != schemas.ResponsesMessageTypeMCPCall || !validClaudeMCPResult(item)) {
+	if claude && (*item.Type == schemas.ResponsesMessageTypeMCPApprovalRequest ||
+		*item.Type == schemas.ResponsesMessageTypeMCPCall && !validClaudeMCPResult(item)) {
 		return ErrProviderResponseMalformed
 	}
-	if claude && tool.Name == nil {
+	if claude && tool.Name == nil && *item.Type == schemas.ResponsesMessageTypeMCPCall {
 		if _, deferred := state.mcpDeferredCalls[*item.ID]; !deferred || tool.ServerLabel != nil || tool.Arguments != nil ||
 			item.Status == nil || *item.Status == "in_progress" || !validProviderMCPCallFields(tool) {
 			return ErrProviderResponseMalformed

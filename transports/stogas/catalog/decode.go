@@ -112,7 +112,8 @@ type locationNode struct {
 // company is what the gateway reads of a company: the country of its headquarters, which the
 // authors and providers that name the company repeat.
 type company struct {
-	Name shown `json:"name"`
+	Name       shown `json:"name"`
+	WebsiteURL shown `json:"websiteUrl"`
 
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 }

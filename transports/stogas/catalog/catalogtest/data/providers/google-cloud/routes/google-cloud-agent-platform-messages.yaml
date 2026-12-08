@@ -4,7 +4,7 @@
 # off until an organization policy allows it, sends queries to Brave outside Google's residency and
 # encryption commitments, and has no verified price, so the catalog lists no hosted tools here.
 # Reviewed 2026-10-31: https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed
-# and https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search
+# and https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/web-search
 routes:
   providerId: google-cloud
   interface: messages

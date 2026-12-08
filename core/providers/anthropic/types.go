@@ -1323,6 +1323,9 @@ const (
 	AnthropicContentBlockTypeContainerUpload                   AnthropicContentBlockType = "container_upload"
 	AnthropicContentBlockTypeAdvisorToolResult                 AnthropicContentBlockType = "advisor_tool_result"
 	AnthropicContentBlockTypeMCPToolUse                        AnthropicContentBlockType = "mcp_tool_use"
+	// AnthropicContentBlockTypeMCPToolListing is every tool that an MCP server lists, which the
+	// connector writes at the start of a reply under mcp-client-2026-09-15 and takes back.
+	AnthropicContentBlockTypeMCPToolListing AnthropicContentBlockType = "mcp_tool_listing"
 	AnthropicContentBlockTypeMCPToolResult                     AnthropicContentBlockType = "mcp_tool_result"
 	AnthropicContentBlockTypeThinking                          AnthropicContentBlockType = "thinking"
 	AnthropicContentBlockTypeRedactedThinking                  AnthropicContentBlockType = "redacted_thinking"
@@ -1383,6 +1386,8 @@ type AnthropicContentBlock struct {
 	Name             *string                   `json:"name,omitempty"`              // tool_use, server_tool_use; also reused for tool_reference's tool_name via ToolName
 	Input            json.RawMessage           `json:"input,omitempty"`             // tool_use / server_tool_use (json.RawMessage preserves key ordering for prompt caching)
 	ServerName       *string                   `json:"server_name,omitempty"`       // mcp_tool_use
+	MCPServerName    *string                   `json:"mcp_server_name,omitempty"`   // mcp_tool_listing
+	Tools            []schemas.ResponsesMCPTool `json:"tools,omitempty"`             // mcp_tool_listing: the server's tools, in the shape of a Responses mcp_list_tools item
 	Content          *AnthropicContent         `json:"content,omitempty"`           // tool_result, *_tool_result; inner structured content or string
 	IsError          *bool                     `json:"is_error,omitempty"`          // tool_result, *_tool_result
 	Source           *AnthropicBlockSource     `json:"source,omitempty"`            // image, document (SourceObj) or search_result (SourceStr) — union type
@@ -2082,6 +2087,9 @@ type AnthropicMCPToolsetTool struct {
 	DefaultConfig *AnthropicMCPToolsetConfig            `json:"default_config,omitempty"`
 	Configs       map[string]*AnthropicMCPToolsetConfig `json:"configs,omitempty"`
 	CacheControl  *schemas.CacheControl                 `json:"cache_control,omitempty"`
+	// Tools pins the server's tool list (mcp-client-2026-09-15), so that the connector asks the
+	// server for none.
+	Tools []schemas.ResponsesMCPTool `json:"tools,omitempty"`
 }
 
 // AnthropicMCPToolsetConfig configures individual MCP tools or provides defaults.

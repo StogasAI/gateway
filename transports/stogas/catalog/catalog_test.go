@@ -8,7 +8,6 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
-	"net/http"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -652,7 +651,7 @@ func TestRequestCompatibilityPrecedesProviderPreference(t *testing.T) {
 
 // An output limit is the most that the client allows, so a deployment that writes less serves the
 // request in the order that the policy gives, as a request without a limit, and the next pair still
-// sends the client's limit. A limit above every candidate's maximum fails with the largest one.
+// sends the client's limit. A limit above every candidate's maximum is served the same way.
 func TestOutputLimitAboveADeploymentsMaximumServesAsNoLimit(t *testing.T) {
 	snap := loadTestCatalog(t)
 	largest := snap.graph.Deployments["openai-gpt-5.6-sol"].MaxOutputTokens
@@ -712,15 +711,13 @@ func TestOutputLimitAboveADeploymentsMaximumServesAsNoLimit(t *testing.T) {
 				t.Fatalf("next sent %v, want the client's limit %d", limit, smallest+1)
 			}
 
-			_, err = resolve(largest + 1)
-			field := "max_tokens"
-			if path == "/v1/responses" {
-				field = "max_output_tokens"
+			// A limit above every deployment's maximum is a cap that each already meets.
+			resolution, err = resolve(largest + 1)
+			if err != nil || resolution.HeldOutputTokens() != smallest {
+				t.Fatalf("resolution=%v err=%v, want the first deployment with its maximum held", resolution, err)
 			}
-			var apiErr APIError
-			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != field ||
-				apiErr.Message != field+" can be at most "+strconv.Itoa(largest)+" for this model" {
-				t.Fatalf("error = %#v, want one that names the largest limit, %d", err, largest)
+			if limit := sent(t, resolution); limit != nil {
+				t.Fatalf("sent %v, want no limit", limit)
 			}
 		})
 	}

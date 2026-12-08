@@ -156,8 +156,14 @@ var (
 				"content": messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
 					"text": {"type": messagesString, "text": messagesString},
 				}}}},
+			// The tools that a server lists, which the connector writes from
+			// ClaudeMCPToolListingVersion on and takes back (capture anthropic/mcp-tool-listing).
+			"mcp_tool_listing": {"type": messagesString, "mcp_server_name": messagesString, "tools": messagesMCPListedTools},
 		})}}
 	messagesMCPToolConfig = messagesObject{"enabled": messagesBool, "defer_loading": messagesBool}
+	// A server's tools as the connector lists them and as a toolset pins them.
+	messagesMCPListedTools = messagesList{messagesObject{"name": messagesString, "description": messagesString,
+		"input_schema": messagesAny, "annotations": messagesAny}}
 	// The Responses checks decide which version takes allowed_callers, use_cache and
 	// response_inclusion (validateClaudeWebToolVersion).
 	messagesWebSearchTool = messagesObject{"type": messagesString, "name": messagesString, "max_uses": messagesInteger,
@@ -176,7 +182,7 @@ var (
 		AnthropicBashToolType:       {"type": messagesString, "name": messagesString, "cache_control": messagesCacheControl},
 		AnthropicTextEditorToolType: {"type": messagesString, "name": messagesString, "max_characters": messagesInteger, "cache_control": messagesCacheControl},
 		"mcp_toolset": {"type": messagesString, "mcp_server_name": messagesString, "cache_control": messagesCacheControl,
-			"default_config": messagesMCPToolConfig, "configs": messagesMap{messagesMCPToolConfig}},
+			"default_config": messagesMCPToolConfig, "configs": messagesMap{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
 	}, dated: map[string]messagesObject{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries,
 	// those that the Responses checks refuse with their own message (container, fallbacks and
@@ -252,6 +258,9 @@ var messagesBetas = map[string]bool{
 	"mid-conversation-output-config-2026-07-01": false,
 	"mid-conversation-tool-changes-2026-07-01":  false,
 	"mcp-client-2025-11-20":                     false,
+	// The connector version that writes each server's tools in a reply and takes them back. Core
+	// sends the older value for a body with MCP servers unless the request carries this one.
+	ClaudeMCPToolListingVersion: true,
 	// Thinking between tool calls on Claude older than 4.6, and the count of thinking tokens in
 	// usage. Neither changes a price.
 	"interleaved-thinking-2025-05-14": true,
@@ -734,7 +743,7 @@ func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovide
 		}
 		tool[name] = encoded
 	}
-	for from, to := range map[string]string{"default_config": "default_config", "configs": "tool_configs", "cache_control": "cache_control"} {
+	for from, to := range map[string]string{"default_config": "default_config", "configs": "tool_configs", "cache_control": "cache_control", "tools": "pinned_tools"} {
 		if value, ok := toolset[from]; ok {
 			tool[to] = value
 		}

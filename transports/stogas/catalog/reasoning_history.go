@@ -586,6 +586,12 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		keep := r.readsHostedCall(&item, tool)
 		return item, keep, !keep
 	}
+	// A server's tool list is only a record of what the provider fetched. Claude's connector
+	// takes it back from the listing version on, and without it asks the server again.
+	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPListTools && UsesClaudeWire(r.Provider, r.Deployment.ModelID) &&
+		!r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() {
+		return item, false, true
+	}
 	if emptyAssistantMessage(&item) && (!r.RunsOpenAIModel() || r.WireRoute() != RouteResponses) {
 		return item, false, true
 	}

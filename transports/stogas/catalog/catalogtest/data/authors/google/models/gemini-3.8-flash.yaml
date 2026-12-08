@@ -6,7 +6,7 @@ models:
   maxOutputTokens: 65536
   inputModalities: [text, image, audio, video]
   outputModalities: [text]
-  # Thinking cannot be turned off. Reviewed 2026-11-20: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash
+  # Thinking cannot be turned off. Reviewed 2026-11-20: https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash
   reasoning: required
   reasoningEfforts: [low, medium, high]
   reasoningDefault: medium

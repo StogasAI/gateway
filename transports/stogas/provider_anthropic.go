@@ -41,6 +41,8 @@ type anthropicAdapterContext struct {
 	// MCPDeferredCalls counts the MCP calls that Claude deferred from the previous reply and runs
 	// before its first pass (claudeDeferredMCPCalls).
 	MCPDeferredCalls int
+	// MCPListsTaken reports a deployment whose connector takes back a server's tool list.
+	MCPListsTaken bool
 	// PromptCache is the lifetime of the cache entries that the gateway's marks ask for, or "".
 	PromptCache string
 }
@@ -760,6 +762,7 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 		RawTools:              state.Resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
 		MCPDeferredCalls:      len(state.mcpDeferredCalls),
+		MCPListsTaken:         deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing(),
 		PromptCache:           gatewayPromptCache(state),
 	}
 }
@@ -822,7 +825,9 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // again. Text that the model writes between calls is short and settles. Every pass
 // also reads the tool list of each remote MCP server that the request declares, and
 // the first pass the result of each MCP call that Claude deferred from the previous
-// reply. A web tool that lets code call it makes Anthropic add its code execution
+// reply. A server whose list the input holds, sent back or pinned, adds none where
+// the connector takes the list and asks the server no more (capture
+// anthropic/mcp-tool-listing), because the input's own count covers it. A web tool that lets code call it makes Anthropic add its code execution
 // tool to every pass: Claude Haiku 5.5 read 3,792 more tokens for a fetch and 5,186
 // more for a search than with the tool called directly (captures
 // anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering). None
@@ -835,8 +840,13 @@ func anthropicPassInputs(req anthropicAdapterContext) []int {
 	}
 	if req.Route == anthropicAdapterRouteResponses {
 		reads := req.MCPDeferredCalls
+		var listed map[string]bool
+		if req.MCPListsTaken {
+			listed = mcpListedServers(req.RawBody["input"])
+		}
 		for _, tool := range req.RawTools {
-			if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
+			if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP &&
+				!listed[rawString(tool["server_label"])] && (listed == nil || len(tool["pinned_tools"]) == 0) {
 				reads++
 			}
 		}

@@ -86,6 +86,34 @@ func TestDelegationPermitsTextExtractionByFamily(t *testing.T) {
 	}
 }
 
+// A deny list is every section but the listed ones, for saved policies and for requests.
+func TestDelegationDenyListWithholdsOnlyItsSections(t *testing.T) {
+	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
+	inspect := func(key string) error {
+		_, err := InspectSources([]InspectionSource{
+			{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":{"deny":["plugins.export"]}}}`)},
+			{Scope: KeyScope, Config: json.RawMessage(key)},
+		}, edit)
+		return err
+	}
+	if err := inspect(`{"routing":{"filter":"provider.id == 'openai'"},"delegation":{"requests":true}}`); err != nil {
+		t.Fatalf("section that the list leaves: %v", err)
+	}
+	if err := inspect(`{"plugins":{"export":{"destinations":[{"url":"https://example.com/logs"}]}}}`); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("denied section: %v", err)
+	}
+	var request RequestPermission
+	if err := json.Unmarshal([]byte(`{"deny":["plugins.export"]}`), &request); err != nil || Permission(request) != requestPermissions&^permissionExport {
+		t.Fatalf("request permission %b err=%v", request, err)
+	}
+	for _, invalid := range []string{`{"deny":[]}`, `{"deny":true}`, `{"deny":["plugins.export"],"allow":[]}`, `{"deny":["nothing"]}`} {
+		var permission Permission
+		if err := json.Unmarshal([]byte(invalid), &permission); err == nil {
+			t.Fatalf("%s was accepted", invalid)
+		}
+	}
+}
+
 func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *testing.T) {
 	for _, owner := range []Scope{OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		for _, target := range []Scope{FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {

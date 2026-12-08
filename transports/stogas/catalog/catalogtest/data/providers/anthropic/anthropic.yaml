@@ -1,5 +1,6 @@
 providers:
   name: Anthropic
+  websiteUrl: https://anthropic.example
   stogasByok: true
   companyId: anthropic
   accountOptions:

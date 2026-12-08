@@ -885,6 +885,42 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 	}
 }
 
+// A model that OpenAI and Azure both serve reaches OpenAI when the request declares a tool that
+// only OpenAI's own API takes, whichever provider the request ranks first.
+func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
+	for name, tool := range map[string]string{
+		"apply_patch":   `{"type":"apply_patch"}`,
+		"computer":      `{"type":"computer"}`,
+		"a local shell": `{"type":"shell","environment":{"type":"local"}}`,
+		"tool_search":   `{"type":"tool_search"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
+				Method: "POST", Path: "/v1/responses",
+				Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[` + tool + `],"provider":{"order":["azure","openai"]}}`),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resolved.Provider != schemas.OpenAI {
+				t.Fatalf("the request went to %s", resolved.Provider)
+			}
+			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	// A function tool leaves the provider that the request ranks first, whose deployments tie.
+	_, err := catalog.ResolveRequest(catalog.RequestInput{
+		Method: "POST", Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[{"type":"function","name":"look","parameters":{"type":"object"}}],"provider":{"order":["azure","openai"]}}`),
+	})
+	if err == nil || !strings.Contains(err.Error(), "Deployments azure-gpt-5.6-sol,") {
+		t.Fatalf("a function tool did not stay with Azure: %v", err)
+	}
+}
+
 func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 	for _, item := range []struct {
 		name, model, programs, extra, want, err string

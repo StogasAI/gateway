@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -51,8 +52,9 @@ func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool
 // that the tool bills.
 type HostedToolOffer struct {
 	// Versions lists the versions of a Claude web search or web fetch that the route runs for the
-	// deployment, oldest first, from the basic version that an unversioned name gets. Every other
-	// tool lists none, because a request does not name its version.
+	// deployment, oldest first, from the basic version that an unversioned name gets, and the
+	// versions of Claude's MCP connector (ClaudeMCPConnectorVersions). Every other tool lists
+	// none, because a request does not name its version.
 	Versions     []string               `json:"versions,omitzero"`
 	DataHandling HostedToolDataHandling `json:"dataHandling"`
 	Pricing      Pricing                `json:"pricing"`
@@ -331,10 +333,23 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 }
 
 // validateOfferVersions checks the versions that an offer lists. A Claude web search or web fetch
-// lists those that the route runs, oldest first, from the basic version, and every other offer
-// lists none. A catalog can list a version that this release does not know, which then runs with a
-// customer's own credential alone (newVersionsRefusal).
+// lists those that the route runs, oldest first, from the basic version, Claude's MCP connector
+// lists its connector versions the same way, and every other offer lists none. A catalog can list
+// a version that this release does not know, which then runs with a customer's own credential
+// alone (newVersionsRefusal).
 func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) error {
+	if wire == toolWireClaude && tool == HostedToolMCP {
+		if len(versions) == 0 || versions[0] != ClaudeMCPConnectorVersions[0] {
+			return fmt.Errorf("lists the versions of %s that it runs from %s", tool, ClaudeMCPConnectorVersions[0])
+		}
+		for i, version := range versions {
+			date, dated := strings.CutPrefix(version, "mcp-client-")
+			if _, err := time.Parse(time.DateOnly, date); !dated || err != nil || i > 0 && version <= versions[i-1] {
+				return fmt.Errorf("lists the versions of %s out of order or with %q", tool, version)
+			}
+		}
+		return nil
+	}
 	known := ClaudeWebToolVersions[tool]
 	if wire != toolWireClaude || len(known) == 0 {
 		if len(versions) > 0 {
@@ -446,6 +461,10 @@ func (d Deployment) missingHostedTools(use hostedToolUse) []string {
 		switch {
 		case !offered:
 			missing = append(missing, string(tool))
+		// An offer with versions is Claude's connector, and one that lacks the listing version
+		// takes neither a listing nor a pinned list.
+		case tool == HostedToolMCP && use.mcpToolListing && len(offer.Versions) > 0 && !offer.RunsMCPToolListing():
+			missing = append(missing, ClaudeMCPToolListingVersion)
 		case named && !slices.Contains(offer.Versions, version) &&
 			!(!slices.Contains(known, version) && slices.Contains(offer.Versions, known[len(known)-1])):
 			missing = append(missing, version)
@@ -513,6 +532,22 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		}
 	}
 	return "", false
+}
+
+// ClaudeMCPConnectorVersions lists the versions of Claude's MCP connector that the gateway sends,
+// oldest first: the anthropic-beta values that name them. From ClaudeMCPToolListingVersion on, a
+// reply starts with the tools that each server lists (mcp_tool_listing), a request takes that
+// block back, and a toolset can pin its tools, none of which the older version takes (capture
+// anthropic/mcp-tool-listing). Reviewed 2026-12-08:
+// https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+var ClaudeMCPConnectorVersions = []string{"mcp-client-2025-11-20", ClaudeMCPToolListingVersion}
+
+const ClaudeMCPToolListingVersion = "mcp-client-2026-09-15"
+
+// RunsMCPToolListing reports whether Claude's connector on the offer's route writes and takes
+// back the tools that a server lists.
+func (o HostedToolOffer) RunsMCPToolListing() bool {
+	return slices.Contains(o.Versions, ClaudeMCPToolListingVersion)
 }
 
 // ClaudeWebToolVersions lists the versions of Claude's web search and web fetch that the gateway
