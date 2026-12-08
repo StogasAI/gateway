@@ -3710,7 +3710,7 @@ func HandleOpenAITranscriptionStreamRequest(
 				_, _, bifrostErr = customResponseHandler([]byte(jsonData), response, nil, false, false)
 				schemas.AddStreamParse(ctx, time.Since(parseStart))
 				if bifrostErr != nil {
-					if sendBackRawResponse {
+					if providerUtils.ShouldCaptureRawResponseOnError(ctx, sendBackRawResponse) {
 						bifrostErr.ExtraFields.RawResponse = jsonData
 					}
 					ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)

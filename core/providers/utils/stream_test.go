@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -793,6 +794,60 @@ func TestProcessAndSendError_BillsAccumulatedUsage(t *testing.T) {
 	}
 }
 
+// carriedStreamError is a reader error that already carries a classified
+// BifrostError, as Bedrock's InvokeModel exception frames do.
+type carriedStreamError struct{ err *schemas.BifrostError }
+
+func (e *carriedStreamError) Error() string                       { return e.err.Error.Message }
+func (e *carriedStreamError) BifrostError() *schemas.BifrostError { return e.err }
+
+// A stored run a background create started goes on without its stream and is
+// settled once by job accounting, so every terminal error hands it over and the
+// run's usage is not billed here.
+func TestStreamTerminalErrorsHandOverTheStoredRun(t *testing.T) {
+	for name, send := range map[string]func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk){
+		"connection reset": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendError(ctx, hook, syscall.ECONNRESET, out, nil, nil)
+		},
+		"carried exception frame": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendError(ctx, hook, &carriedStreamError{err: &schemas.BifrostError{StatusCode: schemas.Ptr(503), Error: &schemas.ErrorField{Message: "unavailable"}}}, out, nil, nil)
+		},
+		"truncated upstream stream": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			SendStreamTruncatedError(ctx, hook, out, nil, nil, nil)
+		},
+		"non-SSE upstream body": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendNonSSEStreamError(ctx, hook, &NonSSEStreamBody{Kind: StreamBodyNonSSE, ContentType: "application/json"}, out, nil, nil)
+		},
+		"idle timeout": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendError(ctx, hook, ErrStreamIdleTimeout, out, nil, nil)
+		},
+		"client cancellation": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			HandleStreamCancellation(ctx, hook, out, nil, nil, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132})
+			job := &schemas.BifrostPassthroughJob{ID: "run-1", Created: true}
+			ctx.SetValue(schemas.BifrostContextKeyStreamProviderJob, job)
+			var seen *schemas.BifrostError
+			hook := func(_ *schemas.BifrostContext, resp *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+				seen = err
+				return resp, err
+			}
+			send(ctx, hook, make(chan *schemas.BifrostStreamChunk, 1))
+			if seen == nil {
+				t.Fatal("the post-hook saw no error")
+			}
+			if seen.ExtraFields.ProviderJob != job {
+				t.Fatalf("the stored run was not handed over: %+v", seen.ExtraFields.ProviderJob)
+			}
+			if seen.ExtraFields.BilledUsage != nil {
+				t.Fatalf("the run's stream billed %+v beside the run", seen.ExtraFields.BilledUsage)
+			}
+		})
+	}
+}
 func TestCheckFirstStreamChunk_CodeOnlyError(t *testing.T) {
 	// Error with code but no message should be treated as an error
 	stream := make(chan *schemas.BifrostStreamChunk, 2)
