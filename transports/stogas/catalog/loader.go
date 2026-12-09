@@ -978,6 +978,9 @@ func validateCompiledProviders(graph compiledGraph) error {
 		if err := validateAccountOptions(providerID, provider); err != nil {
 			return err
 		}
+		if provider.PostQuantumTLS != RequiresPostQuantumTLS(schemas.ModelProvider(providerID)) {
+			return fmt.Errorf("provider %s states postQuantumTls %t, which differs from the gateway's connections to it", providerID, provider.PostQuantumTLS)
+		}
 	}
 	return nil
 }

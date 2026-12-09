@@ -540,6 +540,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		{path: "provider.id", fieldType: "string", value: "openai"},
 		{path: "provider.name", fieldType: "string", value: "OpenAI"},
 		{path: "provider.headquarteredCountry", fieldType: "string", value: "US"},
+		{path: "provider.postQuantumTls", fieldType: "boolean", value: "true"},
 		{path: "route.id", fieldType: "string", value: "openai-chat-completions"},
 		{path: "route.providerId", fieldType: "string", value: "openai"},
 		{path: "request.model", fieldType: "string", value: "model:gpt-5.6-sol"},

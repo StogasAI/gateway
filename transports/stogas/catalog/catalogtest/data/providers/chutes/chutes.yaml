@@ -4,6 +4,7 @@ providers:
   stogasByok: true
   stogasManaged: true
   companyId: chutes
+  postQuantumTls: true
   dataHandling:
     processingLocation: world
     storageLocation: none

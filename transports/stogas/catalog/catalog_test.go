@@ -1936,6 +1936,14 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 		{"a hosting that the catalog does not list", func(_, graph map[string]any) {
 			graph["deployments"].(map[string]any)[hosted].(map[string]any)["hosting"] = "example"
 		}, "names a hosting that the catalog does not list"},
+		// A policy that requires a post-quantum key exchange reads this fact, so it must state what
+		// the gateway enforces on its connections to the provider.
+		{"a provider that claims a key exchange which the gateway does not require", func(_, graph map[string]any) {
+			graph["providers"].(map[string]any)["azure"].(map[string]any)["postQuantumTls"] = true
+		}, "provider azure states postQuantumTls true, which differs from the gateway's connections to it"},
+		{"a provider without the key exchange that the gateway requires", func(_, graph map[string]any) {
+			delete(graph["providers"].(map[string]any)["openai"].(map[string]any), "postQuantumTls")
+		}, "provider openai states postQuantumTls false, which differs from the gateway's connections to it"},
 		{"a provider without its company", func(whole, _ map[string]any) {
 			delete(whole["companies"].(map[string]any), "microsoft")
 		}, `provider azure names company "microsoft", which the catalog does not list with its headquarters`},

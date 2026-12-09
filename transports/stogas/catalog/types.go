@@ -52,6 +52,20 @@ func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	return core
 }
 
+// RequiresPostQuantumTLS says whether a confidential gateway reaches a provider's API only over
+// TLS 1.3 with a post-quantum hybrid key exchange. The gateway sets its connections to each
+// provider from it, and a catalog must state the same as the provider's postQuantumTls, so a
+// policy that filters on that fact reads what the gateway enforces. Azure's endpoints offer no
+// hybrid and Bedrock's offer none in one region, so those two also take P-384
+// (providerUtils.HybridOrP384KeyExchanges).
+func RequiresPostQuantumTLS(provider schemas.ModelProvider) bool {
+	switch provider {
+	case schemas.OpenAI, schemas.Anthropic, ProviderChutes, ProviderGoogleCloud:
+		return true
+	}
+	return false
+}
+
 // UsesClaudeWire reports whether a provider serves the model over Anthropic's Messages API, which
 // bills cache writes by duration and takes a manual thinking budget. Azure, AWS and Google Cloud
 // serve Claude over it. Azure and AWS serve other models in OpenAI's format, and Google Cloud
@@ -436,7 +450,9 @@ type compiledProvider struct {
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 	Name                 string `json:"name"`
-	WebsiteURL           shown  `json:"websiteUrl"`
+	// PostQuantumTLS repeats RequiresPostQuantumTLS for policies and readers.
+	PostQuantumTLS bool  `json:"postQuantumTls"`
+	WebsiteURL     shown `json:"websiteUrl"`
 }
 
 type compiledRoute struct {

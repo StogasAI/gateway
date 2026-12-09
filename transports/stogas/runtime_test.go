@@ -65,28 +65,27 @@ func TestConfidentialRuntimeUsesTheSupportedProviderTransportSecurity(t *testing
 		},
 	}, nil)
 
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic} {
-		config, err := account.GetConfigForProvider(provider)
-		if err != nil {
-			t.Fatal(err)
+	// Each core provider requires what the catalog states for its provider: a post-quantum hybrid
+	// for the four whose endpoints all offer one, and a hybrid or P-384 for Azure and AWS.
+	required := map[schemas.ModelProvider]bool{
+		schemas.OpenAI: true, schemas.Anthropic: true, catalog.ProviderChutes: true,
+		catalog.ProviderGoogleCloud:                    true,
+		catalog.CoreProviderGoogleCloudGenerateContent: true,
+		catalog.CoreProviderGoogleCloudChatCompletions: true,
+		catalog.CoreProviderGoogleCloudMetaResponses:   true,
+		schemas.Azure: false, catalog.ProviderAWS: false, catalog.CoreProviderAWSChatCompletions: false,
+	}
+	if len(required) != len(account.providerConfigs) {
+		t.Fatalf("the test names %d of %d core providers", len(required), len(account.providerConfigs))
+	}
+	for provider, postQuantum := range required {
+		network := account.providerConfigs[provider].NetworkConfig
+		if network.RequirePostQuantumTLS != postQuantum || network.RequireTLS13 == postQuantum {
+			t.Fatalf("%s requires post-quantum TLS %t and TLS 1.3 with P-384 %t, want %t and %t", provider, network.RequirePostQuantumTLS, network.RequireTLS13, postQuantum, !postQuantum)
 		}
-		if config == nil || !config.NetworkConfig.RequirePostQuantumTLS {
-			t.Fatalf("%s provider does not require post-quantum TLS", provider)
+		if postQuantum != catalog.RequiresPostQuantumTLS(catalog.CatalogProvider(provider)) {
+			t.Fatalf("%s differs from what the catalog states for its provider", provider)
 		}
-	}
-	azureConfig, err := account.GetConfigForProvider(schemas.Azure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if azureConfig == nil || !azureConfig.NetworkConfig.RequireTLS13 || azureConfig.NetworkConfig.RequirePostQuantumTLS {
-		t.Fatalf("Azure must require TLS 1.3 with provider-compatible key exchange, got %#v", azureConfig)
-	}
-	chutesConfig, err := account.GetConfigForProvider(catalog.ProviderChutes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if chutesConfig == nil || !chutesConfig.NetworkConfig.RequirePostQuantumTLS {
-		t.Fatal("Chutes Standard deployments must require post-quantum TLS to Chutes' API")
 	}
 	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.ProviderGoogleCloud} {
 		config, err := account.GetConfigForProvider(provider)

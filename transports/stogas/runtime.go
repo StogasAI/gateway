@@ -254,32 +254,30 @@ func cloudConfig(config Config, format schemas.ModelProvider) schemas.ProviderCo
 }
 
 func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
-	requirePostQuantumTLS := confidentialProduction(config)
-	openAIConfig := newProviderConfig(
-		config.OpenAIBaseURL,
-		config.AllowPrivateProviderNetwork,
-		requirePostQuantumTLS,
-	)
-	anthropicConfig := newProviderConfig(
-		config.AnthropicBaseURL,
-		config.AllowPrivateProviderNetwork,
-		requirePostQuantumTLS,
-	)
-	azureConfig := newProviderConfig(
-		"",
-		config.AllowPrivateProviderNetwork,
-		false,
-	)
-	azureConfig.NetworkConfig.RequireTLS13 = requirePostQuantumTLS
+	// keyExchange sets what a confidential gateway outside local development requires of its
+	// connections to a provider: a post-quantum hybrid for each one that
+	// catalog.RequiresPostQuantumTLS names, and a hybrid or P-384 for the others.
+	confidential := confidentialProduction(config)
+	keyExchange := func(provider schemas.ModelProvider, providerConfig schemas.ProviderConfig) schemas.ProviderConfig {
+		postQuantum := catalog.RequiresPostQuantumTLS(provider)
+		providerConfig.NetworkConfig.RequirePostQuantumTLS = confidential && postQuantum
+		providerConfig.NetworkConfig.RequireTLS13 = confidential && !postQuantum
+		return providerConfig
+	}
+	direct := func(provider schemas.ModelProvider, baseURL string) schemas.ProviderConfig {
+		return keyExchange(provider, newProviderConfig(baseURL, config.AllowPrivateProviderNetwork, false))
+	}
+	cloud := func(provider, format schemas.ModelProvider) schemas.ProviderConfig {
+		return keyExchange(provider, cloudConfig(config, format))
+	}
+	openAIConfig := direct(schemas.OpenAI, config.OpenAIBaseURL)
+	anthropicConfig := direct(schemas.Anthropic, config.AnthropicBaseURL)
+	azureConfig := direct(schemas.Azure, "")
 	chutesBaseURL := config.ChutesBaseURL
 	if chutesBaseURL == "" {
 		chutesBaseURL = defaultChutesBaseURL
 	}
-	chutesConfig := newProviderConfig(
-		chutesBaseURL,
-		config.AllowPrivateProviderNetwork,
-		requirePostQuantumTLS,
-	)
+	chutesConfig := direct(catalog.ProviderChutes, chutesBaseURL)
 	chutesConfig.CustomProviderConfig = &schemas.CustomProviderConfig{
 		BaseProviderType: schemas.OpenAI,
 		AllowedRequests: &schemas.AllowedRequests{
@@ -291,24 +289,15 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 		encrypted: chutesE2EE,
 		standard:  newChutesStandardClient(chutesConfig.NetworkConfig),
 	}
-	// Bedrock's runtime endpoint offers a post-quantum hybrid in every region but me-central-1
-	// (December 9, 2026), so AWS takes a hybrid where the endpoint has one and P-384 otherwise,
-	// as Azure does, which offers none. Every Google endpoint offers X25519MLKEM768.
-	awsConfig := cloudConfig(config, schemas.Anthropic)
-	awsConfig.NetworkConfig.RequireTLS13 = requirePostQuantumTLS
-	awsChatCompletionsConfig := cloudConfig(config, schemas.OpenAI)
-	awsChatCompletionsConfig.NetworkConfig.RequireTLS13 = requirePostQuantumTLS
-	googleCloudConfig := cloudConfig(config, schemas.Anthropic)
-	googleCloudConfig.NetworkConfig.RequirePostQuantumTLS = requirePostQuantumTLS
-	googleCloudGenerateContentConfig := cloudConfig(config, schemas.Gemini)
-	googleCloudGenerateContentConfig.NetworkConfig.RequirePostQuantumTLS = requirePostQuantumTLS
-	googleCloudChatCompletionsConfig := cloudConfig(config, schemas.OpenAI)
-	googleCloudChatCompletionsConfig.NetworkConfig.RequirePostQuantumTLS = requirePostQuantumTLS
+	awsConfig := cloud(catalog.ProviderAWS, schemas.Anthropic)
+	awsChatCompletionsConfig := cloud(catalog.ProviderAWS, schemas.OpenAI)
+	googleCloudConfig := cloud(catalog.ProviderGoogleCloud, schemas.Anthropic)
+	googleCloudGenerateContentConfig := cloud(catalog.ProviderGoogleCloud, schemas.Gemini)
+	googleCloudChatCompletionsConfig := cloud(catalog.ProviderGoogleCloud, schemas.OpenAI)
 	// Agent Platform serves Meta's Muse models on Responses alone, through which the gateway also
 	// serves Chat Completions.
-	googleCloudMetaResponsesConfig := cloudConfig(config, schemas.OpenAI)
+	googleCloudMetaResponsesConfig := cloud(catalog.ProviderGoogleCloud, schemas.OpenAI)
 	googleCloudMetaResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
-	googleCloudMetaResponsesConfig.NetworkConfig.RequirePostQuantumTLS = requirePostQuantumTLS
 
 	return &account{
 		keys: map[schemas.ModelProvider]schemas.Key{
@@ -346,6 +335,7 @@ func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
 		APIBaseURL:              apiBaseURL,
 		NVIDIAServiceKey:        config.NVIDIAAttestationServiceKey,
 		RequireProductionOrigin: confidentialProduction(config),
+		RequirePostQuantumTLS:   confidentialProduction(config) && catalog.RequiresPostQuantumTLS(catalog.ProviderChutes),
 		RequestTimeout:          billing.GatewayRequestLifetime,
 	})
 }

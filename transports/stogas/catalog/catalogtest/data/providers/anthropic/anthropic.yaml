@@ -3,6 +3,7 @@ providers:
   websiteUrl: https://anthropic.example
   stogasByok: true
   companyId: anthropic
+  postQuantumTls: true
   accountOptions:
     - id: business-associate-agreement
       name: Business associate agreement

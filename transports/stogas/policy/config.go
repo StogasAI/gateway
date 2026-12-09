@@ -1055,7 +1055,7 @@ var exactFieldTypes = map[string]string{
 	"model.reasoningEfforts": "string_list", "model.reasoningMaxTokens.maximum": "integer",
 	"model.reasoningMaxTokens.minimum": "integer", "model.releaseDate": "string", "model.id": "string",
 	"provider.companyId": "string", "provider.headquarteredCountry": "string",
-	"provider.name": "string", "provider.id": "string",
+	"provider.name": "string", "provider.id": "string", "provider.postQuantumTls": "boolean",
 	"request.bodyBytes": "integer", "request.clientTools": "string_list", "request.hostedTools": "string_list",
 	"request.interface": "string", "request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",

@@ -113,6 +113,7 @@
 	"provider.headquarteredCountry": "string",
 	"provider.id": "string",
 	"provider.name": "string",
+	"provider.postQuantumTls": "boolean",
 	"request.bodyBytes": "integer",
 	"request.clientTools": "string_list",
 	"request.hostedTools": "string_list",
