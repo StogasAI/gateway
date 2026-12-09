@@ -76,11 +76,26 @@ func (v *LoggedPolicyVersions) WithRequest(sha512 string) *LoggedPolicyVersions 
 	return &logged
 }
 
-// SHA512 names the list in RFC 8785 form. A receipt signs this one hash rather
-// than up to 36 entries, and anyone can recompute it from the request log.
+// SHA512 names the list in RFC 8785 form: the scope, ID and content hash of each policy, in
+// order. A receipt signs this one hash rather than up to 36 entries, a caller sends it to accept
+// the list, and anyone can recompute it from the request log. It leaves out the revision, which
+// the database assigns: a policy saved again with the same content, or put back as it was, keeps
+// the value that its callers accepted.
 func (v LoggedPolicyVersions) SHA512() string {
-	// Strings and integers always marshal, so canonicalizing cannot fail.
-	raw, _ := json.Marshal(v)
+	type entry struct {
+		Scope  policy.Scope `json:"scope"`
+		ID     *string      `json:"id"`
+		SHA512 string       `json:"sha512"`
+	}
+	entries := make([]entry, len(v))
+	for i, version := range v {
+		entries[i] = entry{Scope: version.Scope, SHA512: version.SHA512}
+		if version.Scope != policy.RequestScope {
+			entries[i].ID = &version.ID
+		}
+	}
+	// Strings always marshal, so canonicalizing cannot fail.
+	raw, _ := json.Marshal(entries)
 	canonical := jsontext.Value(raw)
 	_ = canonical.Canonicalize()
 	sum := sha512.Sum512(canonical)

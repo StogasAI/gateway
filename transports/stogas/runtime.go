@@ -291,8 +291,9 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 		encrypted: chutesE2EE,
 		standard:  newChutesStandardClient(chutesConfig.NetworkConfig),
 	}
-	// Bedrock's runtime endpoint offers only classical key exchange, so AWS
-	// requires TLS 1.3 as Azure does. Every Google endpoint offers X25519MLKEM768.
+	// Bedrock's runtime endpoint offers a post-quantum hybrid in every region but me-central-1
+	// (December 9, 2026), so AWS takes a hybrid where the endpoint has one and P-384 otherwise,
+	// as Azure does, which offers none. Every Google endpoint offers X25519MLKEM768.
 	awsConfig := cloudConfig(config, schemas.Anthropic)
 	awsConfig.NetworkConfig.RequireTLS13 = requirePostQuantumTLS
 	awsChatCompletionsConfig := cloudConfig(config, schemas.OpenAI)

@@ -50,17 +50,20 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 	}
 }
 
-// A receipt signs one hash of the policy list that the request log carries.
-// Verifiers recompute it from the log's list in RFC 8785 form.
+// A receipt signs one hash of the policy list that the request log carries. Verifiers
+// recompute it from the scope, ID and content hash of each entry, in RFC 8785 form, and the
+// request's own policy has a null ID.
 func TestFinalMetadataNamesTheLoggedPolicyList(t *testing.T) {
 	versions := billing.LoggedPolicyVersions{
 		{PolicyVersion: billing.PolicyVersion{Scope: "organization", ID: "org<&>", Revision: 7}, SHA512: strings.Repeat("a", 128)},
 		{PolicyVersion: billing.PolicyVersion{Scope: "key", ID: "key", Revision: 1}, SHA512: strings.Repeat("b", 128)},
 	}
+	versions = *versions.WithRequest(strings.Repeat("c", 128))
 	event := &billing.RequestEvent{PolicyVersions: &versions, Usage: billing.RequestUsage{UpstreamCostUSD: "0", BilledCostUSD: "0"}}
 	metadata := stogas.FinalMetadata(&stogas.State{Pair: stogas.Pair{Resolution: testResolution()}, FinalEvent: event})
-	want := sha512.Sum512([]byte(`[{"id":"org<&>","revision":7,"scope":"organization","sha512":"` + strings.Repeat("a", 128) +
-		`"},{"id":"key","revision":1,"scope":"key","sha512":"` + strings.Repeat("b", 128) + `"}]`))
+	want := sha512.Sum512([]byte(`[{"id":"org<&>","scope":"organization","sha512":"` + strings.Repeat("a", 128) +
+		`"},{"id":"key","scope":"key","sha512":"` + strings.Repeat("b", 128) +
+		`"},{"id":null,"scope":"request","sha512":"` + strings.Repeat("c", 128) + `"}]`))
 	if metadata.PolicyVersionsSHA512 != hex.EncodeToString(want[:]) {
 		t.Fatalf("receipt policy hash = %q", metadata.PolicyVersionsSHA512)
 	}
