@@ -18,10 +18,12 @@ import (
 // puts back the values that the request's restoring redactions replaced, and it replaces or
 // refuses what the redactions that read responses match. Reasoning keeps its placeholders.
 //
-// A redaction that replaces or refuses in responses changes a response whole. The client of a
-// stream therefore gets nothing until the provider's stream ends: a match can span two chunks,
-// and text that the client has can not be taken back. A reply that only gets values back, or
-// whose matches are only recorded, streams as it arrives and waits only where Holds says.
+// A match can span two chunks of a stream, and text that the client has can not be taken back.
+// The client therefore gets each text of a stream only as far as no later chunk can change it
+// (redaction.ReplyText), which is some hundred bytes behind the provider. A redaction that
+// refuses, and detectors without a bound on what decides a match, hold the stream until the
+// provider's stream ends. A reply that only gets values back, or whose matches are only
+// recorded, streams as it arrives and waits only where Holds says.
 type ReplyRedaction struct {
 	state    *State
 	redactor *redaction.Redactor
@@ -46,6 +48,36 @@ type ReplyRedaction struct {
 	passedOrder []any
 	// tails are the ends of the streamed texts that may become placeholders.
 	tails map[any]string
+	// held are the chunks of a stream that the client has not got yet, oldest first, and live
+	// the texts of those chunks that have not ended, in the order that they started.
+	held      []*heldReply
+	live      map[any]*liveText
+	liveOrder []any
+}
+
+// heldReply is what the client gets for one provider chunk, and the number of its deltas whose
+// text can still change.
+type heldReply struct {
+	chunks  []*schemas.BifrostStreamChunk
+	pending int
+}
+
+// liveText is one text of a stream that has not ended. stream changes the text while it
+// arrives, and is nil for a text that is changed whole when it ends: a JSON document, whose
+// values end inside its strings, and reasoning, whose signature can arrive after its text.
+type liveText struct {
+	stream    *redaction.ReplyText
+	arguments bool
+	deltas    []liveDelta
+}
+
+// liveDelta is a delta that the client has not got: its text, where the text ends in the text
+// that stream measures, the chunk that holds it, and Claude's event when it is in one.
+type liveDelta struct {
+	text   *string
+	end    int
+	held   *heldReply
+	claude *messagesDelta
 }
 
 // A Responses stream repeats one text in its deltas, in the item that ends it and in the
@@ -253,6 +285,283 @@ func (d *messagesDelta) write() error {
 	return nil
 }
 
+// Add takes what the client gets for the next provider chunk of a stream, and returns how many
+// of the provider chunks taken so far the client gets now, oldest first, with their texts
+// changed.
+func (r *ReplyRedaction) Add(chunks []*schemas.BifrostStreamChunk) (int, error) {
+	if r == nil {
+		return 1, nil
+	}
+	held := &heldReply{chunks: chunks}
+	r.held = append(r.held, held)
+	if r.redactor.StreamsReply() {
+		defer r.count(replyViewDeltas)()
+		if err := r.addLive(held); err != nil {
+			return 0, err
+		}
+		ready := 0
+		for ready < len(r.held) && r.held[ready].pending == 0 {
+			ready++
+		}
+		r.held = r.held[ready:]
+		return ready, nil
+	}
+	if r.Holds(chunks) {
+		return 0, nil
+	}
+	return r.release(false)
+}
+
+// End says that the stream has no more chunks, and returns how many provider chunks the client
+// still gets, with their texts changed.
+func (r *ReplyRedaction) End() (int, error) {
+	if r == nil {
+		return 0, nil
+	}
+	if !r.redactor.StreamsReply() {
+		return r.release(true)
+	}
+	defer r.count(replyViewDeltas)()
+	for _, key := range r.liveOrder {
+		if err := r.finish(key); err != nil {
+			return 0, err
+		}
+	}
+	ready := len(r.held)
+	r.held, r.liveOrder = nil, nil
+	return ready, nil
+}
+
+// release changes the held chunks together and gives them all to the client.
+func (r *ReplyRedaction) release(ended bool) (int, error) {
+	var all []*schemas.BifrostStreamChunk
+	for _, held := range r.held {
+		all = append(all, held.chunks...)
+	}
+	ready := len(r.held)
+	r.held = nil
+	return ready, r.Stream(all, ended)
+}
+
+// addLive reads the deltas of a held chunk into their texts, ends the texts that the chunk ends,
+// and changes the deltas that no later chunk can change.
+func (r *ReplyRedaction) addLive(held *heldReply) error {
+	if r.live == nil {
+		r.live = map[any]*liveText{}
+	}
+	var failure error
+	take := func(key any, delta *string, arguments bool, claude *messagesDelta) {
+		if failure != nil {
+			return
+		}
+		text := r.live[key]
+		if text == nil {
+			text = &liveText{arguments: arguments || r.jsonOutput && outputText(key)}
+			if !text.arguments && !reasoningText(key) {
+				text.stream = r.redactor.NewReplyText(true)
+			}
+			r.live[key], r.liveOrder = text, append(r.liveOrder, key)
+		}
+		end := 0
+		if text.stream != nil {
+			end, failure = text.stream.Write(*delta, r.reserve)
+		}
+		text.deltas = append(text.deltas, liveDelta{text: delta, end: end, held: held, claude: claude})
+		held.pending++
+	}
+	for _, chunk := range held.chunks {
+		ended := func(any) bool { return false }
+		if r.messages {
+			delta, key, stopped, err := readMessagesDelta(chunk)
+			if err != nil {
+				return err
+			}
+			if delta != nil {
+				take(key, &delta.text, key.kind == messagesToolInputBlock, delta)
+			}
+			if stopped >= 0 {
+				ended = func(key any) bool { text, ok := key.(messagesReplyText); return ok && text.block == stopped }
+			}
+		} else {
+			replyDeltas(chunk, func(key any, delta *string, arguments bool) { take(key, delta, arguments, nil) })
+			r.seal(chunk)
+			// A Chat Completions stream ends its texts only where it ends, because the signature
+			// of a choice's reasoning can follow its finish reason.
+			if event := chunk.BifrostResponsesStreamResponse; event != nil && event.OutputIndex != nil && event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone {
+				ended = func(key any) bool {
+					text, ok := key.(responsesReplyText)
+					return ok && text.output == *event.OutputIndex
+				}
+			}
+		}
+		if failure != nil {
+			return failure
+		}
+		for _, key := range r.liveOrder {
+			if ended(key) {
+				if err := r.finish(key); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	order := r.liveOrder[:0]
+	for _, key := range r.liveOrder {
+		text := r.live[key]
+		if text == nil {
+			continue
+		}
+		order = append(order, key)
+		if text.stream == nil {
+			continue
+		}
+		final, err := text.stream.Final()
+		if err != nil {
+			return err
+		}
+		if err := r.give(text, final, false); err != nil {
+			return err
+		}
+	}
+	r.liveOrder = order
+	return nil
+}
+
+// give changes the deltas of a text that end in its final part. The newest delta of a text that
+// has not ended waits, because the end of it can be the start of a placeholder, which goes out
+// with the delta after it.
+func (r *ReplyRedaction) give(text *liveText, final int, ended bool) error {
+	for len(text.deltas) > 0 && text.deltas[0].end <= final && (ended || len(text.deltas) > 1) {
+		delta := text.deltas[0]
+		changed, err := text.stream.Take(delta.end, r.reserve)
+		if err != nil {
+			return err
+		}
+		if changed != *delta.text {
+			*delta.text = changed
+		}
+		if err := delta.done(); err != nil {
+			return err
+		}
+		text.deltas = text.deltas[1:]
+	}
+	return nil
+}
+
+// done says that the delta has its final text.
+func (d liveDelta) done() error {
+	d.held.pending--
+	if d.claude != nil {
+		return d.claude.write()
+	}
+	return nil
+}
+
+// finish ends a live text and changes the deltas that the client has not got.
+func (r *ReplyRedaction) finish(key any) error {
+	text := r.live[key]
+	if text == nil {
+		return nil
+	}
+	delete(r.live, key)
+	if text.stream != nil {
+		if err := text.stream.End(r.reserve); err != nil {
+			return err
+		}
+		// The last delta ends where the text ends, after a placeholder that never ended.
+		if last := len(text.deltas) - 1; last >= 0 {
+			text.deltas[last].end = text.stream.Len()
+		}
+		return r.give(text, text.stream.Len(), true)
+	}
+	if !r.sealedText(key) {
+		deltas := make([]*string, len(text.deltas))
+		for i, delta := range text.deltas {
+			deltas[i] = delta.text
+		}
+		if _, err := r.changeWhole(key, deltas, text.arguments, false); err != nil {
+			return err
+		}
+	}
+	for _, delta := range text.deltas {
+		if err := delta.done(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// changeWhole changes one text whole: its deltas are joined and changed, the first delta gets the
+// text and the later ones get none. A text that does not change keeps its deltas. pieces says
+// that the deltas are a piece of a text that goes on. It returns the changed text.
+func (r *ReplyRedaction) changeWhole(key any, deltas []*string, arguments, pieces bool) (string, error) {
+	size := 0
+	for _, delta := range deltas {
+		size += len(*delta)
+	}
+	joined := make([]byte, 0, size)
+	for _, delta := range deltas {
+		joined = append(joined, *delta...)
+	}
+	changed, err := r.redactor.RedactReplyText(string(joined), arguments, !reasoningText(key), pieces, r.reserve)
+	if err != nil || changed == string(joined) {
+		return changed, err
+	}
+	*deltas[0] = changed
+	for _, delta := range deltas[1:] {
+		*delta = ""
+	}
+	return changed, nil
+}
+
+// seal notes the reasoning that a chunk shows to be signed or encrypted: the outputs of a
+// Responses stream, and the details and choices of a Chat Completions stream. Such a detail
+// keeps its text, and so does the reasoning text of the message that holds one, as in a request
+// (redaction.RedactRequestFields).
+func (r *ReplyRedaction) seal(chunk *schemas.BifrostStreamChunk) {
+	if r.sealed == nil {
+		r.sealed, r.sealedChoices, r.sealedDetails = map[int]bool{}, map[int]bool{}, map[chatReplyText]bool{}
+	}
+	if chat := chunk.BifrostChatResponse; chat != nil {
+		for i := range chat.Choices {
+			choice := &chat.Choices[i]
+			if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
+				continue
+			}
+			for j := range choice.Delta.ReasoningDetails {
+				detail := &choice.Delta.ReasoningDetails[j]
+				if stringValue(detail.Signature) != "" || stringValue(detail.Data) != "" {
+					r.sealedChoices[choice.Index] = true
+					r.sealedDetails[chatReplyText{choice: choice.Index, index: detail.Index}] = true
+				}
+			}
+		}
+	}
+	if event := chunk.BifrostResponsesStreamResponse; event != nil && event.OutputIndex != nil {
+		if item := event.Item; item != nil && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning {
+			if reasoning := item.ResponsesReasoning; reasoning != nil && stringValue(reasoning.EncryptedContent) != "" {
+				r.sealed[*event.OutputIndex] = true
+			}
+		}
+		if stringValue(event.Signature) != "" {
+			r.sealed[*event.OutputIndex] = true
+		}
+	}
+}
+
+// sealedText reports whether a text is signed or encrypted reasoning, or the reasoning text of a
+// message that holds some.
+func (r *ReplyRedaction) sealedText(key any) bool {
+	switch key := key.(type) {
+	case chatReplyText:
+		return key.kind == chatTextReasoning && r.sealedChoices[key.choice] ||
+			(key.kind == chatTextDetail || key.kind == chatTextDetailSummary) && r.sealedDetails[chatReplyText{choice: key.choice, index: key.index}]
+	case responsesReplyText:
+		return r.sealed[key.output]
+	}
+	return false
+}
+
 // Holds takes the next chunks of a stream and reports whether the client waits for more
 // before it gets the chunks held so far. A redaction that changes the response holds every
 // chunk. Any other reply is held only while a text ends in what may become a placeholder.
@@ -396,12 +705,6 @@ func (r *ReplyRedaction) Stream(chunks []*schemas.BifrostStreamChunk, ended bool
 	defer r.count(replyViewDeltas)()
 	var order []any
 	texts := map[any]*replyText{}
-	// A signed or encrypted reasoning detail keeps its text, and so does the reasoning text of
-	// the message that holds one, as in a request (redaction.RedactRequestFields).
-	if r.sealed == nil {
-		r.sealed, r.sealedChoices, r.sealedDetails = map[int]bool{}, map[int]bool{}, map[chatReplyText]bool{}
-	}
-	sealedChoices, sealedDetails := r.sealedChoices, r.sealedDetails
 	// The held chunks of a reply that a redaction changes hold every text whole.
 	pieces := !r.redactor.ChangesResponse()
 	collect := func(key any, delta *string, arguments bool) {
@@ -428,54 +731,14 @@ func (r *ReplyRedaction) Stream(chunks []*schemas.BifrostStreamChunk, ended bool
 			continue
 		}
 		replyDeltas(chunk, collect)
-		if chat := chunk.BifrostChatResponse; chat != nil {
-			for i := range chat.Choices {
-				choice := &chat.Choices[i]
-				if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
-					continue
-				}
-				for j := range choice.Delta.ReasoningDetails {
-					detail := &choice.Delta.ReasoningDetails[j]
-					if stringValue(detail.Signature) != "" || stringValue(detail.Data) != "" {
-						sealedChoices[choice.Index] = true
-						sealedDetails[chatReplyText{choice: choice.Index, index: detail.Index}] = true
-					}
-				}
-			}
-		}
-		if event := chunk.BifrostResponsesStreamResponse; event != nil && event.OutputIndex != nil {
-			if item := event.Item; item != nil && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning {
-				if reasoning := item.ResponsesReasoning; reasoning != nil && stringValue(reasoning.EncryptedContent) != "" {
-					r.sealed[*event.OutputIndex] = true
-				}
-			}
-			if stringValue(event.Signature) != "" {
-				r.sealed[*event.OutputIndex] = true
-			}
-		}
+		r.seal(chunk)
 	}
 	for _, key := range order {
-		switch key := key.(type) {
-		case chatReplyText:
-			if key.kind == chatTextReasoning && sealedChoices[key.choice] ||
-				(key.kind == chatTextDetail || key.kind == chatTextDetailSummary) && sealedDetails[chatReplyText{choice: key.choice, index: key.index}] {
-				continue
-			}
-		case responsesReplyText:
-			if r.sealed[key.output] {
-				continue
-			}
+		if r.sealedText(key) {
+			continue
 		}
 		text := texts[key]
-		size := 0
-		for _, delta := range text.deltas {
-			size += len(*delta)
-		}
-		joined := make([]byte, 0, size)
-		for _, delta := range text.deltas {
-			joined = append(joined, *delta...)
-		}
-		changed, err := r.redactor.RedactReplyText(string(joined), text.arguments || r.jsonOutput && outputText(key), !reasoningText(key), pieces, r.reserve)
+		changed, err := r.changeWhole(key, text.deltas, text.arguments || r.jsonOutput && outputText(key), pieces)
 		if err != nil {
 			return err
 		}
@@ -483,13 +746,6 @@ func (r *ReplyRedaction) Stream(chunks []*schemas.BifrostStreamChunk, ended bool
 			if err := r.pass(key, changed); err != nil {
 				return err
 			}
-		}
-		if changed == string(joined) {
-			continue
-		}
-		*text.deltas[0] = changed
-		for _, delta := range text.deltas[1:] {
-			*delta = ""
 		}
 	}
 	for _, delta := range claude {
@@ -502,8 +758,7 @@ func (r *ReplyRedaction) Stream(chunks []*schemas.BifrostStreamChunk, ended bool
 	}
 	for _, key := range r.passedOrder {
 		// The signature of a reasoning text can arrive after the text.
-		if chat, ok := key.(chatReplyText); ok && (chat.kind == chatTextReasoning && sealedChoices[chat.choice] ||
-			(chat.kind == chatTextDetail || chat.kind == chatTextDetailSummary) && sealedDetails[chatReplyText{choice: chat.choice, index: chat.index}]) {
+		if r.sealedText(key) {
 			continue
 		}
 		if err := r.redactor.RecordReplyText(r.passed[key].Bytes()); err != nil {

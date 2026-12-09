@@ -133,6 +133,9 @@ type Policy struct {
 	parts  Parts
 	action Action
 	cells  *policyCells
+	// reach bounds the text that decides a match of these detectors (detectorReach), or is 0
+	// when a detector has no such bound.
+	reach int
 }
 
 // policyCells holds the detectors of each part and action, with those of
@@ -307,7 +310,10 @@ func CompilePolicy(options Options) (*Policy, error) {
 	if action == ActionRestore && parts.has(PartResponse) {
 		return nil, policyError("a redaction that restores values cannot read the response")
 	}
-	return &Policy{entities: enabled, custom: custom, minimumBytes: minimumBytes, literals: matchers, parts: parts, action: action}, nil
+	return &Policy{
+		entities: enabled, custom: custom, minimumBytes: minimumBytes, literals: matchers, parts: parts, action: action,
+		reach: detectorReach(enabled, custom, literals != nil),
+	}, nil
 }
 
 // MemoryBytes conservatively accounts for retained matcher allocations, not
@@ -582,5 +588,6 @@ func unionOf(policies []*Policy) *Policy {
 			}
 		}
 	}
+	out.reach = detectorReach(out.entities, out.custom, len(out.literals) > 0)
 	return out
 }

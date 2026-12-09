@@ -298,30 +298,58 @@ func TestReplyRedactionRecordsAStreamedChatReplyWithoutHoldingIt(t *testing.T) {
 }
 
 // The text of a reply that the request asked for as JSON is a JSON document, so a value with a
-// quote goes back as the inside of a JSON string. Reasoning and a reply in plain text are no
-// documents.
+// quote goes back as the inside of a JSON string, on each interface. Reasoning and a reply in
+// plain text are no documents.
 func TestReplyRedactionRestoresIntoAStreamedJSONReply(t *testing.T) {
 	t.Parallel()
 	quoted := redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `"draft"`}}, Action: redaction.ActionRestore}
-	for _, test := range []struct {
-		json bool
-		want string
-	}{{true, `{"note":"\"draft\""}`}, {false, `{"note":""draft""}`}} {
-		reply := replyRedactionOf(t, `Call it "draft" for now`, quoted)
-		if test.json {
-			reply.jsonOutput = true
-			reply.redactor.JSONOutput()
-		}
-		chunks := []*schemas.BifrostStreamChunk{
-			chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(`{"note":"<CUSTOM_`)}),
-			chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(`PII_1>"}`)}),
-		}
-		if err := reply.Stream(chunks, true); err != nil {
-			t.Fatal(err)
-		}
-		got := *chunks[0].BifrostChatResponse.Choices[0].Delta.Content + *chunks[1].BifrostChatResponse.Choices[0].Delta.Content
-		if got != test.want || json.Valid([]byte(got)) != test.json {
-			t.Errorf("JSON output %t: reply = %s, want %s", test.json, got, test.want)
+	pieces := []string{`{"note":"<CUSTOM_`, `PII_1>"}`}
+	claudeDelta := func(text string) *schemas.BifrostStreamChunk {
+		raw, _ := json.Marshal(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "text_delta", "text": text}})
+		return claudeEvent(string(raw))
+	}
+	for name, stream := range map[string]struct {
+		chunk func(string) *schemas.BifrostStreamChunk
+		text  func(*schemas.BifrostStreamChunk) string
+	}{
+		"chat": {
+			func(text string) *schemas.BifrostStreamChunk {
+				return chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: &text})
+			},
+			func(chunk *schemas.BifrostStreamChunk) string {
+				return *chunk.BifrostChatResponse.Choices[0].Delta.Content
+			},
+		},
+		"responses": {
+			func(text string) *schemas.BifrostStreamChunk {
+				return responsesDelta(schemas.ResponsesStreamResponseTypeOutputTextDelta, 0, 0, text)
+			},
+			func(chunk *schemas.BifrostStreamChunk) string { return *chunk.BifrostResponsesStreamResponse.Delta },
+		},
+		"messages": {claudeDelta, func(chunk *schemas.BifrostStreamChunk) string {
+			var event struct{ Delta struct{ Text string } }
+			_ = json.Unmarshal([]byte(claudeEventText(chunk)), &event)
+			return event.Delta.Text
+		}},
+	} {
+		for _, test := range []struct {
+			json bool
+			want string
+		}{{true, `{"note":"\"draft\""}`}, {false, `{"note":""draft""}`}} {
+			reply := replyRedactionOf(t, `Call it "draft" for now`, quoted)
+			reply.messages = name == "messages"
+			if test.json {
+				reply.jsonOutput = true
+				reply.redactor.JSONOutput()
+			}
+			chunks := []*schemas.BifrostStreamChunk{stream.chunk(pieces[0]), stream.chunk(pieces[1])}
+			if err := reply.Stream(chunks, true); err != nil {
+				t.Fatal(err)
+			}
+			got := stream.text(chunks[0]) + stream.text(chunks[1])
+			if got != test.want || json.Valid([]byte(got)) != test.json {
+				t.Errorf("%s, JSON output %t: reply = %s, want %s", name, test.json, got, test.want)
+			}
 		}
 	}
 }
@@ -462,5 +490,208 @@ func TestReplyRedactionHoldsClaudesEventsOnlyForAPlaceholder(t *testing.T) {
 	}
 	if metrics := reply.state.PluginMetrics.Redaction; metrics == nil || metrics.ItemsRestored != 1 {
 		t.Errorf("metrics = %+v", metrics)
+	}
+}
+
+// streamedReplyText is a long text of a reply whose values the pieces of a stream split.
+var streamedReplyText = "Call +44 20 7123 4567 or write to <EMAIL_ADDRESS_1>. " +
+	strings.Repeat("The quarterly review covers shipping, returns and the support queue in plain words. ", 12) +
+	"Then call +44 20 7123 4567 again, <EMAIL_ADDRESS_1>."
+
+func pieces(text string, size int) []string {
+	var out []string
+	for len(text) > size {
+		out, text = append(out, text[:size]), text[size:]
+	}
+	return append(out, text)
+}
+
+// replyTexts joins the deltas of each text that chunks hold.
+func replyTexts(t *testing.T, messages bool, chunks []*schemas.BifrostStreamChunk) map[any]string {
+	t.Helper()
+	texts := map[any]string{}
+	for _, chunk := range chunks {
+		if messages {
+			delta, key, _, err := readMessagesDelta(chunk)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if delta != nil {
+				texts[key] += delta.text
+			}
+			continue
+		}
+		replyDeltas(chunk, func(key any, delta *string, _ bool) { texts[key] += *delta })
+	}
+	return texts
+}
+
+// The client of a stream gets each text behind the provider, and in the end exactly what the
+// reply changed whole holds: on each interface, with values that the chunks split, a tool
+// call's arguments, and reasoning.
+func TestReplyRedactionStreamsWhatTheWholeReplyHolds(t *testing.T) {
+	t.Parallel()
+	reasoning := schemas.ResponsesMessageTypeReasoning
+	itemDone := func(output int, item *schemas.ResponsesMessage) *schemas.BifrostStreamChunk {
+		return &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
+			Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &output, Item: item,
+		}}
+	}
+	claudeDelta := func(index int, kind, field, text string) *schemas.BifrostStreamChunk {
+		raw, _ := json.Marshal(map[string]any{"type": "content_block_delta", "index": index, "delta": map[string]string{"type": kind, field: text}})
+		return claudeEvent(string(raw))
+	}
+	for name, test := range map[string]struct {
+		messages bool
+		// early is the least number of chunks that the client gets before the stream ends.
+		early bool
+		build func() []*schemas.BifrostStreamChunk
+	}{
+		"chat": {early: true, build: func() (chunks []*schemas.BifrostStreamChunk) {
+			// Two choices grow together, and each one's chunks wait for the other's.
+			second := pieces("Second "+streamedReplyText, 31)
+			for i, piece := range pieces(streamedReplyText, 23) {
+				chunks = append(chunks, chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(piece)}))
+				if i < len(second) {
+					chunks = append(chunks, chatDelta(1, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(second[i])}))
+				}
+			}
+			chunks = append(chunks, chatDelta(0, toolDelta(0, `{"to":"<EMAIL_`)), chatDelta(0, toolDelta(0, `ADDRESS_1>","n":"+44 20 7123 4567"}`)))
+			return chunks
+		}},
+		// The reasoning of a Chat Completions stream can be signed after any chunk, so it and
+		// every chunk after it wait for the end of the stream.
+		"chat with reasoning": {build: func() (chunks []*schemas.BifrostStreamChunk) {
+			chunks = append(chunks, chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("They gave +44 20 7123 4567.")}))
+			for _, piece := range pieces(streamedReplyText, 23) {
+				chunks = append(chunks, chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(piece)}))
+			}
+			return chunks
+		}},
+		"responses": {early: true, build: func() (chunks []*schemas.BifrostStreamChunk) {
+			chunks = append(chunks,
+				responsesDelta(schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, 0, 0, "They gave +44 20 "),
+				responsesDelta(schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, 0, 0, "7123 4567 <EMAIL_ADDRESS_1>."),
+				itemDone(0, &schemas.ResponsesMessage{Type: &reasoning}),
+				responsesDelta(schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, 1, 0, "+44 20 7123 4567"),
+				itemDone(1, &schemas.ResponsesMessage{Type: &reasoning, ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("abc")}}),
+			)
+			for _, piece := range pieces(streamedReplyText, 23) {
+				chunks = append(chunks, responsesDelta(schemas.ResponsesStreamResponseTypeOutputTextDelta, 2, 0, piece))
+			}
+			return append(chunks, itemDone(2, nil),
+				responsesDelta(schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, 3, 0, `{"to":"<EMAIL_ADDRESS`),
+				responsesDelta(schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, 3, 0, `_1>","n":"+44 20 7123 4567"}`),
+				itemDone(3, nil),
+				responsesDelta(schemas.ResponsesStreamResponseTypeOutputTextDelta, 4, 0, "Last +44 20 7123 4567 <EMAIL_ADD"),
+			)
+		}},
+		"messages": {messages: true, early: true, build: func() (chunks []*schemas.BifrostStreamChunk) {
+			chunks = append(chunks,
+				claudeDelta(0, "thinking_delta", "thinking", "+44 20 7123 4567 <EMAIL_ADDRESS_1>"),
+				claudeEvent(`{"type":"content_block_stop","index":0}`),
+			)
+			for _, piece := range pieces(streamedReplyText, 23) {
+				chunks = append(chunks, claudeDelta(1, "text_delta", "text", piece))
+			}
+			return append(chunks, claudeEvent(`{"type":"content_block_stop","index":1}`),
+				claudeDelta(2, "input_json_delta", "partial_json", `{"to":"<EMAIL_`),
+				claudeDelta(2, "input_json_delta", "partial_json", `ADDRESS_1>","n":"+44 20 7123 4567"}`),
+				claudeEvent(`{"type":"content_block_stop","index":2}`),
+			)
+		}},
+	} {
+		whole := replyRedactionFor(t, redaction.ActionReplace, "I am a@corp.io")
+		whole.messages = test.messages
+		held := test.build()
+		if err := whole.Stream(held, true); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := replyTexts(t, test.messages, held)
+
+		reply := replyRedactionFor(t, redaction.ActionReplace, "I am a@corp.io")
+		reply.messages = test.messages
+		chunks := test.build()
+		sent := 0
+		for i, chunk := range chunks {
+			ready, err := reply.Add([]*schemas.BifrostStreamChunk{chunk})
+			if err != nil {
+				t.Fatalf("%s: chunk %d: %v", name, i, err)
+			}
+			sent += ready
+			// What the client has got is the start of what it gets in the end.
+			for key, text := range replyTexts(t, test.messages, chunks[:sent]) {
+				if !strings.HasPrefix(want[key], text) && !reasoningText(key) {
+					t.Fatalf("%s: after chunk %d the client has %q of %q", name, i, text, want[key])
+				}
+			}
+		}
+		if test.early != (sent > 0) || test.early && sent < len(chunks)/3 {
+			t.Errorf("%s: the client got %d of %d chunks before the stream ended", name, sent, len(chunks))
+		}
+		rest, err := reply.End()
+		if err != nil || sent+rest != len(chunks) {
+			t.Fatalf("%s: %d and %d of %d chunks, %v", name, sent, rest, len(chunks), err)
+		}
+		got := replyTexts(t, test.messages, chunks)
+		for key, text := range want {
+			if got[key] != text {
+				t.Errorf("%s: text %+v\n  got %q\n want %q", name, key, got[key], text)
+			}
+		}
+		if got, want := reply.state.PluginMetrics.Redaction, whole.state.PluginMetrics.Redaction; got == nil || *got != *want || want.ResponseItemsRedacted == 0 || want.ItemsRestored == 0 {
+			t.Errorf("%s: metrics = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// A provider chunk that gives the client no chunk, as a stream on another interface than the
+// client's has, counts as one of the chunks that Add and End report.
+func TestReplyRedactionCountsAProviderChunkWithoutClientChunks(t *testing.T) {
+	t.Parallel()
+	reply := replyRedactionFor(t, redaction.ActionReplace, "hello")
+	sent := 0
+	for _, chunks := range [][]*schemas.BifrostStreamChunk{
+		{chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Call +44 20 ")})},
+		nil,
+		{chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("7123 4567.")})},
+		{},
+	} {
+		ready, err := reply.Add(chunks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent += ready
+	}
+	rest, err := reply.End()
+	if err != nil || sent+rest != 4 {
+		t.Fatalf("%d and %d of 4 chunks, %v", sent, rest, err)
+	}
+}
+
+// A redaction that refuses, or a detector without a bound on what decides its match, holds every
+// chunk until the stream ends.
+func TestReplyRedactionHoldsAStreamThatItCannotChangeEarly(t *testing.T) {
+	t.Parallel()
+	for name, reply := range map[string]*ReplyRedaction{
+		"refuse": replyRedactionFor(t, redaction.ActionRefuse, "hello"),
+		"secrets": replyRedactionOf(t, "hello", redaction.Options{
+			Patterns: []redaction.Pattern{redaction.PatternAPIKeysAndSecrets}, Parts: redaction.PartsOf(redaction.PartResponse),
+		}),
+		"open pattern": replyRedactionOf(t, "hello", redaction.Options{
+			CustomPatterns: []redaction.CustomPattern{{Expression: `BEGIN.*END`}}, Parts: redaction.PartsOf(redaction.PartResponse),
+		}),
+	} {
+		chunks := 0
+		for _, piece := range pieces(strings.Repeat("The quarterly review covers shipping and returns. ", 40), 50) {
+			ready, err := reply.Add([]*schemas.BifrostStreamChunk{chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(piece)})})
+			if err != nil || ready != 0 {
+				t.Fatalf("%s: ready = %d, err = %v", name, ready, err)
+			}
+			chunks++
+		}
+		if ready, err := reply.End(); err != nil || ready != chunks {
+			t.Fatalf("%s: ready = %d of %d, err = %v", name, ready, chunks, err)
+		}
 	}
 }

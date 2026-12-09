@@ -318,6 +318,7 @@ func TestReplyRestoresIntoJSONOutput(t *testing.T) {
 	chat, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "message": map[string]string{"role": "assistant", "content": document}}}})
 	responses, _ := json.Marshal(map[string]any{"output": []map[string]any{{"type": "message", "role": "assistant", "content": []map[string]string{{"type": "output_text", "text": document}}}}})
 	event, _ := json.Marshal(map[string]any{"type": "response.output_text.done", "text": document})
+	messages, _ := json.Marshal(map[string]any{"role": "assistant", "content": []map[string]string{{"type": "text", "text": document}}})
 	for name, test := range map[string]struct {
 		source []byte
 		shape  ReplyShape
@@ -341,6 +342,11 @@ func TestReplyRestoresIntoJSONOutput(t *testing.T) {
 			var reply struct{ Text string }
 			_ = json.Unmarshal(out, &reply)
 			return reply.Text
+		}},
+		"messages": {messages, ReplyMessages, func(out []byte) string {
+			var reply struct{ Content []struct{ Text string } }
+			_ = json.Unmarshal(out, &reply)
+			return reply.Content[0].Text
 		}},
 	} {
 		for _, jsonOutput := range []bool{true, false} {

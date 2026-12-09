@@ -519,8 +519,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	// that the client called.
 	var bridge *stogas.BridgedStream
 	bridgeChecked := false
-	// A reply that a redaction changes is held whole. The pair that serves the stream
-	// decides, as it does for the bridge.
+	// The chunks of a reply that a redaction changes are held until no later chunk can change
+	// their texts. The pair that serves the stream decides, as it does for the bridge.
 	var reply *stogas.ReplyRedaction
 	replyChecked := false
 	var held []heldChunk
@@ -810,6 +810,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// that the client gets for it. The chunk counts toward the response limit and the
 		// request's memory while it is held, as its frames do afterwards.
 		holdChunk := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk) *schemas.BifrostError {
+			bytes := 0
 			for _, event := range clientStreamEvents(state, chunks, includeChatUsage) {
 				encoded, err := marshalPayload(event.payload)
 				if err != nil {
@@ -824,33 +825,41 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					return streamMemoryCapacityError()
 				}
 				heldBytes += size
+				bytes += size
 			}
-			held = append(held, heldChunk{provider: provider, client: chunks})
+			held = append(held, heldChunk{provider: provider, client: chunks, bytes: bytes})
 			return nil
 		}
-		// flushHeld changes the held reply and sends it, and reports whether the stream has
-		// ended. terminal says that the last held chunk ends the provider's stream, and ended
-		// that the stream has no more chunks.
-		flushHeld := func(terminal, ended bool) bool {
-			var all []*schemas.BifrostStreamChunk
-			for _, chunk := range held {
-				all = append(all, chunk.client...)
-			}
-			if err := reply.Stream(all, ended); err != nil {
-				failStream(replyRedactionFailure(err))
-				return ingestTail()
-			}
-			flushed := held
-			held = nil
+		// flushHeld sends the oldest held chunks, which the reply's redaction has changed, and
+		// reports whether the stream has ended. terminal says that the last of them ends the
+		// provider's stream.
+		flushHeld := func(ready int, terminal bool) bool {
+			flushed := held[:ready]
+			held = held[ready:]
 			for index, chunk := range flushed {
 				if deliver(chunk.provider, chunk.client, terminal && index == len(flushed)-1) {
 					return true
 				}
+				// The frames are charged now, and the stream goes on without the chunk.
+				responseMemory.shrink(chunk.bytes)
+				heldBytes -= chunk.bytes
 			}
-			// The frames are charged now, and the stream goes on without the held chunks.
-			responseMemory.shrink(heldBytes)
-			heldBytes = 0
 			return false
+		}
+		// sendHeld sends the held chunks that the reply's redaction has changed, of which Add
+		// reported ready, and reports whether the stream has ended. ended says that the stream
+		// has no more chunks, and terminal that the newest chunk ends the provider's stream.
+		sendHeld := func(ready int, err error, ended, terminal bool) bool {
+			if err == nil && ended {
+				var rest int
+				rest, err = reply.End()
+				ready += rest
+			}
+			if err != nil {
+				failStream(replyRedactionFailure(err))
+				return ingestTail()
+			}
+			return flushHeld(ready, terminal)
 		}
 
 		providerStopped := false
@@ -924,7 +933,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				if !ok {
 					if !providerStopped {
 						if !ingestOnly && reply != nil {
-							flushHeld(false, true)
+							sendHeld(0, nil, true, false)
 						}
 						if !ingestOnly {
 							finishSuccess(nil)
@@ -996,14 +1005,15 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				continue
 			}
-			// The client gets the chunks of a reply that a redaction changes once the
-			// redaction has every chunk that it reads together (stogas.ReplyRedaction.Holds).
+			// The client gets the chunks of a reply that a redaction changes once no later
+			// chunk can change their texts (stogas.ReplyRedaction.Add).
 			if failure := holdChunk(chunk, chunks); failure != nil {
 				failStream(failure)
 				ingestTail()
 				continue
 			}
-			if (terminal || !reply.Holds(chunks)) && flushHeld(terminal, terminal) {
+			ready, err := reply.Add(chunks)
+			if sendHeld(ready, err, terminal, terminal) {
 				return
 			}
 		}
@@ -1041,10 +1051,12 @@ type streamEvent struct {
 	responses *schemas.BifrostResponsesStreamResponse
 }
 
-// heldChunk is a provider chunk of a held reply with the client's chunks for it.
+// heldChunk is a provider chunk of a held reply with the client's chunks for it, and the bytes
+// that it is charged while it is held.
 type heldChunk struct {
 	provider *schemas.BifrostStreamChunk
 	client   []*schemas.BifrostStreamChunk
+	bytes    int
 }
 
 // clientStreamChunks returns the chunks that the client gets for a chunk that the state took:
