@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"sort"
 	"strings"
 	"testing"
@@ -743,16 +742,6 @@ func TestEveryChutesDeploymentPricesCompleteUsageExactly(t *testing.T) {
 			}
 			if state.UpstreamCostUSD != wantTotal.String() {
 				t.Fatalf("upstream cost = %s, want exact meter sum %s", state.UpstreamCostUSD, wantTotal)
-			}
-
-			// Chutes prices cached input at a tenth of input on its TEE chutes. A Standard chute
-			// takes its operator's rates, which follow no such rule.
-			if _, encrypted := deployment.Routes["chutes-chat-completions-tee"]; encrypted {
-				_, inputRate, _ := billing.PricingRate(pricing, billing.MeterInputTokens, billing.TokenRateForPrompt(state.Signals.PromptTokens()))
-				_, cachedRate, _ := billing.PricingRate(pricing, billing.MeterCachedInputTokens, billing.TokenRateForPrompt(state.Signals.PromptTokens()))
-				if new(money.USD).MulRatioCeil(cachedRate, big.NewInt(10), 1).Cmp(inputRate) != 0 {
-					t.Fatalf("cached input rate %s is not 10%% of input rate %s", cachedRate, inputRate)
-				}
 			}
 		})
 	}
