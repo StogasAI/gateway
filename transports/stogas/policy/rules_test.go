@@ -629,7 +629,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
 		"routing.deployments", "routing.fallbacks", "routing.filter",
-		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
+		"routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -801,7 +801,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"limits":{"total":{"tokens":1}}}`, `{"input":{"asciiOnly":true}}`, `{"timeouts":{"totalSeconds":30}}`,
 		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
-		`{"routing":{"missingEncryptionKeys":"skip"}}`, `{"access":{"transports":{"allow":["e2ee"]}},"routing":{"credentialFallbacks":0}}`,
+		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"credentialFallbacks":0}}`,
 	} {
 		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
 		if err == nil || !strings.Contains(err.Error(), "mode report") {

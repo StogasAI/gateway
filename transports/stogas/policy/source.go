@@ -171,7 +171,6 @@ type sourceBody struct {
 		Retries             *int    `json:"retries"`
 		Fallbacks           *int    `json:"fallbacks"`
 		CredentialFallbacks *int    `json:"credentialFallbacks"`
-		Missing             *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
 
@@ -581,12 +580,6 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		if doc.Routing.CredentialFallbacks != nil {
 			config.Routing.CredentialFallbacks = *doc.Routing.CredentialFallbacks
-		}
-		if doc.Routing.Missing != nil {
-			if value := *doc.Routing.Missing; value != MissingKeysFail && value != MissingKeysSkip {
-				return nil, configError("routing.missingEncryptionKeys must be fail or skip")
-			}
-			config.Routing.MissingEncryptionKeys = *doc.Routing.Missing
 		}
 	}
 
@@ -1091,18 +1084,6 @@ func (c *Config) FallbacksOrigin() (Origin, bool) {
 	return Origin{}, false
 }
 
-// MissingKeysOrigin locates the policy that decides what a candidate does
-// when the request did not send an encryption key that it needs.
-func (c *Config) MissingKeysOrigin() (Origin, bool) {
-	for i, entry := range c.sources {
-		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionMissingKeys != 0 &&
-			entry.Value.Config.Routing.MissingEncryptionKeys == c.Routing.MissingEncryptionKeys {
-			return c.origin(i), true
-		}
-	}
-	return Origin{}, false
-}
-
 // ReplacedDefault is a setting of a matched default rule that a requirement of
 // the same kind replaces on one activated request and deployment.
 type ReplacedDefault struct {
@@ -1258,9 +1239,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	var required, defaults []placedOrdering
 	// The smallest value among the policies that set one applies.
 	var retries, fallbacks, credentialFallbacks *int
-	// A candidate whose encryption key the request did not send fails the
-	// request unless a policy skips it and none fails it.
-	missingKeys := ""
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
@@ -1389,9 +1367,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionCredentialFallbacks != 0 && (credentialFallbacks == nil || *credentialFallbacks > config.Routing.CredentialFallbacks) {
 			credentialFallbacks = &config.Routing.CredentialFallbacks
 		}
-		if set&permissionMissingKeys != 0 && missingKeys != MissingKeysFail {
-			missingKeys = config.Routing.MissingEncryptionKeys
-		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {
 			filters = append(filters, q.Filters...)
 		}
@@ -1430,7 +1405,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if credentialFallbacks != nil {
 		out.Routing.CredentialFallbacks = *credentialFallbacks
 	}
-	out.Routing.MissingEncryptionKeys = missingKeys
 	sorts, err := out.placeSorts(required, defaults)
 	if err != nil {
 		return nil, err

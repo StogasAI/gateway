@@ -411,9 +411,6 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		if settings&permissionCredentialFallbacks != 0 {
 			routing["credentialFallbacks"] = compiled.Routing.CredentialFallbacks
 		}
-		if settings&permissionMissingKeys != 0 {
-			routing["missingEncryptionKeys"] = compiled.Routing.MissingEncryptionKeys
-		}
 		for _, plugin := range document.encrypted {
 			// Null when the host restores the plugin as it was saved.
 			var config json.RawMessage
@@ -676,9 +673,6 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if query := compiled.Routing.Query; query != nil && len(query.Filters) > 0 {
 		add("routing.filter", permissionFilter, true, func(c *Config) bool { return c.Routing.Query != nil && len(c.Routing.Query.Filters) > 0 })
 	}
-	add("routing.missingEncryptionKeys", permissionMissingKeys, false, func(c *Config) bool {
-		return c.Routing.MissingEncryptionKeys == compiled.Routing.MissingEncryptionKeys
-	})
 	add("routing.retries", permissionRetries, false, func(c *Config) bool { return c.Routing.Retries == compiled.Routing.Retries })
 	if t := compiled.Timeouts; t != nil {
 		add("timeouts.outputIdleSeconds", permissionOutputIdleTimeout, false, func(c *Config) bool {

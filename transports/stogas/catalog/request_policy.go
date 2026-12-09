@@ -196,34 +196,28 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// a request that no credential is left for.
 	var missingOptions []string
 	var routedOut []routingOrigin
-	// A pair whose policy skips missing encryption keys leaves before it
-	// takes a place among the deployment's pairs. Its candidate stays pending
-	// for later credentials that share its policy.
+	// A pair that needs an encryption key the request did not send cannot
+	// serve it, so it leaves before it takes a place among the deployment's
+	// pairs, as a pair that a filter excludes does. Its candidate stays
+	// pending for later credentials that share its policy.
 	var skipped []PlannedPair
 	pending := make(map[*ResolvedRequest]*resolvedPolicyValues)
 	// Report-only rules spend a budget of their own, so they never change what the request's policies
 	// decide.
 	var reportBudget *policy.CELBudget
 	skips := func(selection routingSelection, index int, config *policy.Config) bool {
-		if input.CheckRoots == nil || config == nil || !config.Routing.SkipsMissingKeys() {
+		if input.CheckRoots == nil {
 			return false
 		}
 		pair := PlannedPair{Provider: selection.provider, Credential: index, Policy: config}
-		err := input.CheckRoots([]PlannedPair{pair}, false)
-		if err == nil {
+		// Any other failure, such as a key that does not open its content,
+		// stays with the pair and fails the request when the plan reaches it.
+		missing := (*customerkey.MissingError)(nil)
+		if !errors.As(input.CheckRoots([]PlannedPair{pair}, false), &missing) {
 			return false
 		}
 		skipped = append(skipped, pair)
-		if trace != nil {
-			entry := RemovedCandidate{Reason: RemovedEncryptionKey}
-			if missing := (*customerkey.MissingError)(nil); errors.As(err, &missing) {
-				entry.Labels = missing.Labels
-			}
-			if origin, ok := config.MissingKeysOrigin(); ok {
-				entry.Origin = &origin
-			}
-			trace.removePair(selection, index, nil, entry)
-		}
+		trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels})
 		return true
 	}
 	for _, selection := range variants.selections {
@@ -608,9 +602,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		}
 		return nil, err
 	}
-	// Unless its policy skips it, a pair that needs a root the request did
-	// not send fails the request whichever tried pair it is, before any
-	// provider call, so the outcome does not depend on earlier failures.
+	// The pairs that the request may try are checked together before any
+	// provider call, so a root that fails for another reason than its absence
+	// fails the request whichever tried pair needs it, and the caller learns
+	// the roots of the whole plan.
 	if input.CheckRoots != nil {
 		tried := plan.choices[:min(len(plan.choices), plan.slots)]
 		pairs := make([]PlannedPair, len(tried))
@@ -618,35 +613,11 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			pairs[i] = PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy}
 		}
 		if err := input.CheckRoots(pairs, true); err != nil {
-			// A simulation names the policy that keeps the first pair whose
-			// root the request lacks.
-			if trace == nil || !errors.As(err, new(*customerkey.MissingError)) {
-				return nil, err
-			}
-			for _, pair := range pairs {
-				if pair.Policy == nil || input.CheckRoots([]PlannedPair{pair}, false) == nil {
-					continue
-				}
-				if origin, ok := pair.Policy.MissingKeysOrigin(); ok {
-					return nil, &MissingKeysError{error: err, Pair: pair, Origin: origin}
-				}
-				break
-			}
 			return nil, err
 		}
 	}
 	return plan, nil
 }
-
-// MissingKeysError locates, for a simulation, the policy that fails a request
-// for a pair whose encryption key the request did not send.
-type MissingKeysError struct {
-	error
-	Pair   PlannedPair
-	Origin policy.Origin
-}
-
-func (e *MissingKeysError) Unwrap() error { return e.error }
 
 // take resolves the next pair, recording failure as the previous pair's local
 // error. A pair that waits, or fails its credential check or body preparation,

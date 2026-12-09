@@ -39,14 +39,6 @@ const (
 	MaxCustomPatternBytes    = 512
 )
 
-// routing.missingEncryptionKeys decides what a candidate does when its
-// content needs an encryption key that the request did not send: fail the
-// request, the default, or skip only that candidate.
-const (
-	MissingKeysFail = "fail"
-	MissingKeysSkip = "skip"
-)
-
 var (
 	ErrInvalidConfig = errors.New("invalid compiled API key configuration")
 	redactionPresets = stringSet(
@@ -267,23 +259,17 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // many of them in a row may call another credential of one deployment before
 // the order moves to the next deployment. Query sorts candidates.
 // Sorting never adds a deployment that lists, filters or credentials exclude.
-// MissingEncryptionKeys is empty when no policy sets it, which fails.
 type Routing struct {
-	Authors               *Lists `json:"authors,omitempty"`
-	Models                *Lists `json:"models,omitempty"`
-	Deployments           *Lists `json:"deployments,omitempty"`
-	Routes                *Lists `json:"routes,omitempty"`
-	Providers             *Lists `json:"providers,omitempty"`
-	Fallbacks             int    `json:"fallbacks"`
-	CredentialFallbacks   int    `json:"credentialFallbacks"`
-	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
-	Query                 *Query `json:"query"`
-	Retries               int    `json:"retries"`
+	Authors             *Lists `json:"authors,omitempty"`
+	Models              *Lists `json:"models,omitempty"`
+	Deployments         *Lists `json:"deployments,omitempty"`
+	Routes              *Lists `json:"routes,omitempty"`
+	Providers           *Lists `json:"providers,omitempty"`
+	Fallbacks           int    `json:"fallbacks"`
+	CredentialFallbacks int    `json:"credentialFallbacks"`
+	Query               *Query `json:"query"`
+	Retries             int    `json:"retries"`
 }
-
-// SkipsMissingKeys reports whether a candidate whose encryption key the
-// request did not send leaves only itself out.
-func (r Routing) SkipsMissingKeys() bool { return r.MissingEncryptionKeys == MissingKeysSkip }
 
 // routingList is one kind of catalog ID that routing lists take, with the
 // permission that sets it.
@@ -652,9 +638,6 @@ func (c *Config) validate() error {
 	}
 	if c.Routing.CredentialFallbacks < 0 || c.Routing.CredentialFallbacks > MaxFallbacks {
 		return configError("routing.credentialFallbacks must be an integer from 0 to 2")
-	}
-	if value := c.Routing.MissingEncryptionKeys; value != "" && value != MissingKeysFail && value != MissingKeysSkip {
-		return configError("routing.missingEncryptionKeys must be fail or skip")
 	}
 	if c.Timeouts != nil {
 		for _, field := range []struct {

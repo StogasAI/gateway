@@ -687,11 +687,12 @@ func TestOrderedCredentialsChooseWithinOneDeployment(t *testing.T) {
 	}
 }
 
-// Every pair the fallback count lets the request try must have its roots
-// before any is prepared; pairs beyond that count need none.
-func TestMissingRootsFailBeforeAnyPairIsPrepared(t *testing.T) {
+// A root that fails for another reason than its absence fails the request
+// before any pair is prepared, when the fallback count lets the request try
+// its pair; pairs beyond that count are not checked.
+func TestARootFailureStopsThePlanThatReachesItsPair(t *testing.T) {
 	loadTestCatalog(t)
-	missing := errors.New("missing root")
+	missing := errors.New("wrong root")
 	for _, test := range []struct {
 		limit   int
 		checked []int
@@ -706,14 +707,18 @@ func TestMissingRootsFailBeforeAnyPairIsPrepared(t *testing.T) {
 			Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
 			Method: "POST", Path: "/v1/chat/completions", Policy: policyConfig(test.limit),
 			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
-			CheckRoots: func(pairs []PlannedPair, _ bool) error {
+			CheckRoots: func(pairs []PlannedPair, plan bool) error {
+				failed := false
 				for _, pair := range pairs {
 					if pair.Provider != schemas.OpenAI || pair.Policy == nil {
 						t.Fatalf("planned pair %+v lost its provider or policy", pair)
 					}
-					checked = append(checked, pair.Credential)
+					if plan {
+						checked = append(checked, pair.Credential)
+					}
+					failed = failed || pair.Credential == 1
 				}
-				if slices.Contains(checked, 1) {
+				if failed {
 					return missing
 				}
 				return nil
@@ -732,22 +737,19 @@ func TestMissingRootsFailBeforeAnyPairIsPrepared(t *testing.T) {
 	}
 }
 
-// A pair whose policy skips missing roots leaves the plan before it takes a
-// slot, whether it shares its policy with later credentials or has its own.
-// Without that policy, the first tried pair that lacks a root fails the
-// request; with every pair skipped, the request names every missing label.
-// Only the check of the tried pairs is the plan's, which the gateway logs.
-func TestMissingRootsSkipOnlyPairsWhosePolicySkips(t *testing.T) {
+// A pair that lacks a root the request did not send leaves the plan before it
+// takes a slot, whether it shares its policy with later credentials or has its
+// own, and without a fallback. With every pair left out, the request names
+// every missing label. A root that fails for another reason stays with its
+// pair and fails the request. Only the check of the tried pairs is the plan's,
+// which the gateway logs.
+func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 	loadTestCatalog(t)
-	config := func(mode string) *policy.Config {
-		value := policyConfig(1)
-		value.Routing.MissingEncryptionKeys = mode
-		return value
-	}
+	wrong := errors.Join(customerkey.ErrKey, errors.New("wrong root"))
 	for _, test := range []struct {
 		name     string
-		mode     string
 		shared   bool
+		wrong    int
 		missing  map[int]string
 		want     int
 		prepared []int
@@ -755,16 +757,15 @@ func TestMissingRootsSkipOnlyPairsWhosePolicySkips(t *testing.T) {
 		labels   []string
 		removed  []int
 	}{
-		{name: "shared policy skips the first credential", mode: policy.MissingKeysSkip, shared: true, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
-		{name: "own policies skip the first credential", mode: policy.MissingKeysSkip, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
-		{name: "skipped credentials take no slot", mode: policy.MissingKeysSkip, shared: true, missing: map[int]string{0: "billing", 1: "audit"}, want: 2, prepared: []int{2}, planned: []int{2}, removed: []int{0, 1}},
-		{name: "every credential skipped", mode: policy.MissingKeysSkip, shared: true, missing: map[int]string{0: "billing", 1: "audit", 2: "audit"}, want: -1, labels: []string{"audit", "billing"}, removed: []int{0, 1, 2}},
-		{name: "fail is the default", mode: "", shared: true, missing: map[int]string{0: "billing"}, want: -1, planned: []int{0}, labels: []string{"billing"}},
-		{name: "explicit fail", mode: policy.MissingKeysFail, missing: map[int]string{0: "billing"}, want: -1, planned: []int{0}, labels: []string{"billing"}},
-		{name: "nothing missing", mode: policy.MissingKeysSkip, shared: true, want: 0, prepared: []int{0}, planned: []int{0}},
+		{name: "a shared policy's first credential", shared: true, wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
+		{name: "the first credential with its own policy", wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
+		{name: "two credentials take no slot", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit"}, want: 2, prepared: []int{2}, planned: []int{2}, removed: []int{0, 1}},
+		{name: "every credential", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit", 2: "audit"}, want: -1, labels: []string{"audit", "billing"}, removed: []int{0, 1, 2}},
+		{name: "a root that does not open its content", shared: true, wrong: 0, want: -2, planned: []int{0}},
+		{name: "nothing missing", shared: true, wrong: -1, want: 0, prepared: []int{0}, planned: []int{0}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			shared := config(test.mode)
+			shared := policyConfig(1)
 			var planned []int
 			input := RequestInput{
 				Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
@@ -774,13 +775,16 @@ func TestMissingRootsSkipOnlyPairsWhosePolicySkips(t *testing.T) {
 					if test.shared {
 						return RequestPolicy{Config: shared}, nil
 					}
-					return RequestPolicy{Config: config(test.mode)}, nil
+					return RequestPolicy{Config: policyConfig(1)}, nil
 				},
 				CheckRoots: func(pairs []PlannedPair, plan bool) error {
 					var labels []string
 					for _, pair := range pairs {
 						if plan {
 							planned = append(planned, pair.Credential)
+						}
+						if pair.Credential == test.wrong {
+							return wrong
 						}
 						if label := test.missing[pair.Credential]; label != "" && !slices.Contains(labels, label) {
 							labels = append(labels, label)
@@ -803,7 +807,9 @@ func TestMissingRootsSkipOnlyPairsWhosePolicySkips(t *testing.T) {
 			switch {
 			case test.want >= 0 && (err != nil || resolved.CredentialIndex != test.want):
 				t.Fatalf("resolved %v, %v; want credential %d", resolved, err, test.want)
-			case test.want < 0 && (!errors.As(err, &missing) || !slices.Equal(missing.Labels, test.labels) || resolved != nil):
+			case test.want == -2 && (!errors.Is(err, wrong) || resolved != nil):
+				t.Fatalf("resolved %v, %v; want the root's own failure", resolved, err)
+			case test.want == -1 && (!errors.As(err, &missing) || !slices.Equal(missing.Labels, test.labels) || resolved != nil):
 				t.Fatalf("resolved %v, %v; want labels %v", resolved, err, test.labels)
 			case !slices.Equal(prepared, test.prepared):
 				t.Fatalf("prepared %v, want %v", prepared, test.prepared)

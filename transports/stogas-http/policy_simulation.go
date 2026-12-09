@@ -364,9 +364,6 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	if simulation.Err != nil {
 		public := catalog.PublicError(simulation.Err)
 		result.Error = &simulationError{Code: public.Code, Message: public.Message}
-		if missing := (*catalog.MissingKeysError)(nil); errors.As(simulation.Err, &missing) {
-			result.Error.Origin, _ = originFor(&missing.Origin, chains[simulationCandidate{missing.Pair.Provider, missing.Pair.Credential}], input.Policy)
-		}
 		if limit := (*catalog.WorkLimitError)(nil); errors.As(simulation.Err, &limit) {
 			versions := config.Versions
 			if limit.Pair != nil {
