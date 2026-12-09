@@ -1,0 +1,272 @@
+{
+	"shows": "On Chat Completions, OpenAI's GPT-5 Search API cites its sources as url_citation annotations of the message, whole and in a stream, counts the pages that it reads as prompt tokens, sends a stream's usage in a last event without choices, and takes its own reply back in a later request with those annotations.",
+	"recorded": "2026-12-09",
+	"exchanges": [
+		{
+			"name": "reply",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5-search-api-2025-10-14",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the latest stable release of the Go programming language? Answer in one sentence."
+						}
+					],
+					"web_search_options": {
+						"search_context_size": "low"
+					},
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-9dac4b4c-c7c2-476a-9c3e-a446fe3b23d1",
+					"object": "chat.completion",
+					"created": 1796791689,
+					"model": "gpt-5-search-api-2025-10-14",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The latest stable release of the Go programming language is version **1.27.5**. ([golang-org.appspot.com](https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai))",
+								"refusal": null,
+								"annotations": [
+									{
+										"type": "url_citation",
+										"url_citation": {
+											"end_index": 189,
+											"start_index": 80,
+											"title": "Release History - The Go Programming Language",
+											"url": "https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai"
+										}
+									}
+								]
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16606,
+						"completion_tokens": 54,
+						"total_tokens": 16660,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "stream",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5-search-api-2025-10-14",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the latest stable release of the Go programming language? Answer in one sentence."
+						}
+					],
+					"web_search_options": {
+						"search_context_size": "low"
+					},
+					"max_completion_tokens": 300,
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "chatcmpl-f2db63c8-0b6b-4328-b5de-0e6cb23fa1b1",
+						"object": "chat.completion.chunk",
+						"created": 1796791693,
+						"model": "gpt-5-search-api-2025-10-14",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": "The latest stable release of the Go programming language is **Go 1.27.5**, released on December 8, 2026. ",
+									"refusal": null
+								},
+								"finish_reason": null
+							}
+						],
+						"usage": null,
+						"obfuscation": "cxvAzZvRGtGz13A"
+					},
+					{
+						"id": "chatcmpl-70a623d2-9905-4462-b6a1-c92fc6beb7ba",
+						"object": "chat.completion.chunk",
+						"created": 1796791693,
+						"model": "gpt-5-search-api-2025-10-14",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "([golang-org.appspot.com](https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai))"
+								},
+								"finish_reason": null
+							}
+						],
+						"usage": null,
+						"obfuscation": "cdC4ZmYQrRhto"
+					},
+					{
+						"id": "chatcmpl-f58627f6-28f8-4b2a-968f-cc609d5c9dbb",
+						"object": "chat.completion.chunk",
+						"created": 1796791693,
+						"model": "gpt-5-search-api-2025-10-14",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"annotations": [
+										{
+											"type": "url_citation",
+											"url_citation": {
+												"end_index": 214,
+												"start_index": 105,
+												"title": "Release History - The Go Programming Language",
+												"url": "https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai"
+											}
+										}
+									]
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": null,
+						"obfuscation": "W7rLKgRk"
+					},
+					{
+						"id": "chatcmpl-f58627f6-28f8-4b2a-968f-cc609d5c9dbb",
+						"object": "chat.completion.chunk",
+						"created": 1796791693,
+						"model": "gpt-5-search-api-2025-10-14",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [],
+						"usage": {
+							"prompt_tokens": 16647,
+							"completion_tokens": 56,
+							"total_tokens": 16703,
+							"prompt_tokens_details": {
+								"cached_tokens": 0,
+								"audio_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 0,
+								"audio_tokens": 0,
+								"accepted_prediction_tokens": 0,
+								"rejected_prediction_tokens": 0
+							}
+						},
+						"obfuscation": "eCf"
+					}
+				]
+			}
+		},
+		{
+			"name": "reply sent back",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5-search-api-2025-10-14",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the latest stable release of the Go programming language? Answer in one sentence."
+						},
+						{
+							"role": "assistant",
+							"content": "The latest stable release of the Go programming language is version **1.27.5**. ([golang-org.appspot.com](https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai))",
+							"annotations": [
+								{
+									"type": "url_citation",
+									"url_citation": {
+										"end_index": 189,
+										"start_index": 80,
+										"title": "Release History - The Go Programming Language",
+										"url": "https://golang-org.appspot.com/tip.golang.org/doc/devel/release?utm_source=openai"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"web_search_options": {
+						"search_context_size": "low"
+					},
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-f9299be3-246d-453a-a77e-687340c5eff6",
+					"object": "chat.completion",
+					"created": 1796791694,
+					"model": "gpt-5-search-api-2025-10-14",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 1643,
+						"completion_tokens": 6,
+						"total_tokens": 1649,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"system_fingerprint": null
+				}
+			}
+		}
+	]
+}
