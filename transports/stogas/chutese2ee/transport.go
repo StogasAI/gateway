@@ -294,6 +294,7 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 		snapshot.Measurements, snapshot.SkippedMeasurements = t.attestor.policies.counts()
 		snapshot.NVIDIAServiceKeyRefused = t.attestor.gpus.ServiceKeyRefused()
 		snapshot.IntelCollateralStale = t.attestor.tdx.CollateralStale()
+		snapshot.NVIDIAKeysStale = t.attestor.gpus.KeysStale()
 	}
 	return snapshot
 }

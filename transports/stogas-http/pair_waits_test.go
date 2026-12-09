@@ -127,7 +127,7 @@ func TestWaitingPairRanksLikeItsCall(t *testing.T) {
 		time.Sleep(5 * time.Second)
 		ctx := newTestRequest(t)
 		run := &providerRun{client: ctx}
-		run.noteLocal(waits.refusal(key), -1)
+		run.noteLocal(waits.refusal(key), -1, "deployment")
 		failure := &schemas.BifrostError{StatusCode: schemas.Ptr(401), Error: &schemas.ErrorField{Message: "bad key"}}
 		run.last, run.lastCtx = failure, retryAfterContext(nil)
 		run.note(callFailure(run.state, failure, run.lastCtx, nextPair, 1, 2, "deployment"))

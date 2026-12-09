@@ -1,6 +1,8 @@
 package stogashttp
 
 import (
+	"slices"
+
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 )
@@ -82,7 +84,18 @@ func boundPrivateDiagnostics(node privateNodeDiagnostics) privateNodeDiagnostics
 		return node
 	}
 	// Chute rows come first, because the monitor reads its security alerts from them, while the
-	// omitted log count still shows a burst of logs.
+	// omitted log count still shows a burst of logs. Among them, the chutes that the monitor
+	// alerts on come first, so that the rows left out are those without a failure.
+	chutes = slices.Clone(chutes)
+	slices.SortStableFunc(chutes, func(left, right chutese2ee.ChuteDiagnostic) int {
+		switch {
+		case left.Failing() == right.Failing():
+			return 0
+		case left.Failing():
+			return -1
+		}
+		return 1
+	})
 	node.ChutesE2EE.Chutes, node.OmittedChutes = boundedDiagnosticRows(chutes, &remaining, chuteDiagnosticFits)
 	node.OperationalLogs, node.OmittedOperationalLogs = boundedDiagnosticRows(logs, &remaining, operationalDiagnosticFits)
 	return node

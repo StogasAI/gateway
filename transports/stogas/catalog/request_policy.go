@@ -133,9 +133,9 @@ type capacityError struct{ error }
 
 func (e capacityError) Unwrap() error { return e.error }
 
-// stopsPlan reports errors that another pair cannot avoid. A client key that
+// StopsPlan reports errors that another pair cannot avoid. A client key that
 // fails to open its content must not route the request elsewhere.
-func stopsPlan(err error) bool {
+func StopsPlan(err error) bool {
 	var capacity capacityError
 	return errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) || errors.As(err, &capacity)
 }
@@ -354,6 +354,23 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			// An undecided condition or a deny period from a matched rule
 			// excludes only this candidate, as an unmatched filter does.
 			pair := &PlannedPair{Provider: selection.provider, Credential: index}
+			listed := func(config *policy.Config) bool {
+				if policyAllowsSelection(config, selection) {
+					return true
+				}
+				origin := listsOrigin(config, selection.deployment)
+				routedOut = appendRoutingOrigin(routedOut, config, origin)
+				if trace != nil {
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
+				}
+				return false
+			}
+			// Rules only narrow a policy's lists, so a candidate that the
+			// lists leave out stays out whatever its rules match, and their
+			// conditions need not run for it.
+			if !listed(original) {
+				continue
+			}
 			value.Config, err = value.Config.Activate(values)
 			if errors.Is(err, policy.ErrUnknownCondition) {
 				keep(selection, policyEvaluationError(err, original, pair, variants.selections))
@@ -365,12 +382,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			if err != nil {
 				return nil, policyEvaluationError(err, original, pair, variants.selections)
 			}
-			if !policyAllowsSelection(value.Config, selection) {
-				origin := listsOrigin(value.Config, selection.deployment)
-				routedOut = appendRoutingOrigin(routedOut, value.Config, origin)
-				if trace != nil {
-					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
-				}
+			if !listed(value.Config) {
 				continue
 			}
 			failed, known, err := policyFilterFailure(value.Config, values, pair, variants.selections)
@@ -623,7 +635,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 // error. A pair that waits, or fails its credential check or body preparation,
 // uses its slot. With no pair left, take returns the error that fail kept.
 func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
-	if failure != nil && stopsPlan(failure) {
+	if failure != nil && StopsPlan(failure) {
 		return nil, failure
 	}
 	p.fail(failure)
@@ -633,16 +645,16 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
 			if err := p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment); err != nil {
-				p.skip(err)
+				p.skip(candidate.Deployment, err)
 				continue
 			}
 		}
 		if p.input.CheckCandidate != nil {
 			if err := p.input.CheckCandidate(candidate.Provider, choice.index, candidate.Deployment); err != nil {
-				if stopsPlan(err) {
+				if StopsPlan(err) {
 					return nil, err
 				}
-				p.skip(err)
+				p.skip(candidate.Deployment, err)
 				continue
 			}
 		}
@@ -655,10 +667,10 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 			resolved.plan, resolved.accountOptions = p, candidate.accountOptions
 			return resolved, nil
 		}
-		if stopsPlan(err) {
+		if StopsPlan(err) {
 			return nil, err
 		}
-		p.skip(err)
+		p.skip(candidate.Deployment, err)
 	}
 	switch {
 	case p.firstErr != nil:
@@ -669,9 +681,9 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 }
 
 // skip records the failure of a pair that the plan refused before its call.
-func (p *requestPlan) skip(err error) {
+func (p *requestPlan) skip(deployment Deployment, err error) {
 	if p.input.PairSkipped != nil {
-		p.input.PairSkipped(err)
+		p.input.PairSkipped(deployment, err)
 	}
 	p.fail(err)
 }

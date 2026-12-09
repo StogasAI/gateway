@@ -97,7 +97,7 @@ func (t *Transport) acquireCredential(apiKey string) (*credentialState, func(), 
 					}
 				}
 				if oldest == nil {
-					t.diagnostics.credentialRejected.Add(1)
+					t.diagnostics.refuse(&t.diagnostics.credentialRejected)
 					t.credentialsMu.Unlock()
 					closeCredentialStates(retired)
 					return nil, nil, errCredentialCapacity

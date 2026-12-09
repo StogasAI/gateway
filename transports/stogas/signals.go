@@ -51,6 +51,8 @@ type StandardSignals struct {
 	// reasoningKnown is true once the provider reports how many completion tokens were
 	// reasoning, 0 included. Providers that fold reasoning into completion tokens leave it false.
 	reasoningKnown bool
+	// reasoningRefused marks a snapshot whose reasoning count was above its completion count.
+	reasoningRefused bool
 
 	webSearchCallIDs  map[string]struct{}
 	webSearchEvents   map[string]struct{}
@@ -378,8 +380,10 @@ func signalsFromUsage(usage *schemas.BifrostLLMUsage) *StandardSignals {
 	}
 	next := &StandardSignals{Prompt: promptTokens, Completion: completionTokens, Reasoning: reasoningTokens, Cached: cached, CacheWrite: cacheWrite, CacheWrite5m: cacheWrite5m, CacheWrite1h: cacheWrite1h, CacheWrite12h: cacheWrite12h, WebSearch: webSearch}
 	next.inputKnown, next.outputKnown = promptTokens > 0, completionTokens > 0
+	// A negative count is no report of zero reasoning tokens.
 	next.reasoningKnown = reasoningTokens > 0 ||
-		usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokensReported
+		usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokensReported &&
+			usage.CompletionTokensDetails.ReasoningTokens >= 0
 	if total, ok := addTokenCounts(promptTokens, completionTokens); ok && usage.TotalTokens > 0 && total == usage.TotalTokens {
 		next.inputKnown, next.outputKnown = true, true
 	}
@@ -487,6 +491,7 @@ func normalizeUsagePartitions(signals *StandardSignals) {
 		// partition instead of converting provider drift into a request failure.
 		signals.Reasoning = 0
 		signals.reasoningKnown = false
+		signals.reasoningRefused = true
 	}
 }
 
@@ -568,6 +573,11 @@ func setSignalsFromUsage(state *State, usage *schemas.BifrostLLMUsage) {
 }
 
 func mergeUsageSignals(current, next *StandardSignals) {
+	if next.reasoningRefused && next.Completion >= current.Completion {
+		// The stream's later counts replace its earlier ones, so a reasoning count from an earlier
+		// snapshot does not stand in for one that the provider then reported wrongly.
+		current.Reasoning, current.reasoningKnown = 0, false
+	}
 	current.inputKnown = current.inputKnown || next.inputKnown
 	current.outputKnown = current.outputKnown || next.outputKnown
 	current.reasoningKnown = current.reasoningKnown || next.reasoningKnown

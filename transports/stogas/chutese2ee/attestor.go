@@ -349,7 +349,7 @@ func (a *attestor) verifyOnce(
 		a.diagnostics.evidenceInFlight.Add(1)
 		defer func() { a.diagnostics.evidenceInFlight.Add(-1); <-a.refreshSlots }()
 	default:
-		a.diagnostics.evidenceRejected.Add(1)
+		a.diagnostics.refuse(&a.diagnostics.evidenceRejected)
 		return result, errVerificationBusy
 	}
 	nonceBytes := make([]byte, 32)
@@ -467,6 +467,11 @@ func (a *attestor) verifyOnce(
 				}
 				resultMu.Unlock()
 				if !errors.Is(verifyErr, ErrVerifierUnavailable) && groupContext.Err() == nil {
+					// The instance failed a check, so an earlier verification stops serving it now.
+					resultMu.Lock()
+					delete(result.Instances, instance.ID)
+					resultMu.Unlock()
+					a.revoke(target, instance)
 					a.diagnostics.recordVerdict(chuteID, verifyErr)
 					a.recordInstanceFailure(target, instance, policy.Digest, verifyErr, time.Now())
 				}
@@ -891,6 +896,14 @@ func (a *attestor) cachedInstance(
 	return verification, true
 }
 
+// revoke removes an instance's verification. Every pool reads verifications here, so the instance
+// gets no further request from any credential.
+func (a *attestor) revoke(target ModelTarget, instance discoveredInstance) {
+	a.cacheMu.Lock()
+	defer a.cacheMu.Unlock()
+	delete(a.cache, attestationCacheKey(target, instance.ID, instance.PublicKey))
+}
+
 func (a *attestor) cachedInstances(
 	target ModelTarget,
 	discovered []discoveredInstance,
@@ -943,6 +956,11 @@ func (a *attestor) storeCachedInstances(target ModelTarget, instances map[string
 					}
 				}
 				delete(a.cache, oldestKey)
+				// The instance stops serving before its verification ends, and the next run
+				// verifies it again in place of another.
+				if a.diagnostics != nil && time.Now().Before(oldestExpiry) {
+					a.diagnostics.refuse(&a.diagnostics.verificationsEvicted)
+				}
 			}
 		}
 		a.cache[key] = verification

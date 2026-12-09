@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
@@ -40,6 +41,15 @@ func TestPrivateDiagnosticsRetainsCountersWhenDetailOverflows(t *testing.T) {
 	}
 	if len(node.OperationalLogs) != 2 || len(node.ChutesE2EE.Chutes) != 512 {
 		t.Fatal("snapshot truncation mutated the source")
+	}
+	// The monitor alerts on a chute's row, so the rows left out are those without a failure.
+	node.ChutesE2EE.Chutes[511].ChuteID = "failing"
+	node.ChutesE2EE.Chutes[511].LastAttestationFailure = chutese2ee.OperationDiagnostic{At: time.Now(), Error: "tdx_attestation"}
+	if bounded = boundPrivateDiagnostics(node); bounded.OmittedChutes == 0 || bounded.ChutesE2EE.Chutes[0].ChuteID != "failing" {
+		t.Fatal("a chute with a failure was left out while chutes without one stayed")
+	}
+	if node.ChutesE2EE.Chutes[0].ChuteID != "known" {
+		t.Fatal("ordering the rows changed the source")
 	}
 }
 

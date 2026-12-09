@@ -603,11 +603,11 @@ func TestTransportRetriesPreComputeInstanceFailureWithFreshTicket(t *testing.T) 
 		{ID: testInstanceID, PublicKey: firstPublicKey, Tickets: []string{strings.Repeat("A", 32)}},
 		{ID: secondInstanceID, PublicKey: secondPublicKey, Tickets: []string{strings.Repeat("B", 32)}},
 	}, now.Add(time.Minute))
-	transport.pools.mu.Lock()
-	transport.pools.verified[testChuteID] = map[string]verifiedInstance{
+	transport.attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{
 		testInstanceID:   {InstanceID: testInstanceID, PublicKey: firstPublicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute)},
 		secondInstanceID: {InstanceID: secondInstanceID, PublicKey: secondPublicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute)},
-	}
+	})
+	transport.pools.mu.Lock()
 	transport.pools.warming[testChuteID] = true
 	transport.pools.mu.Unlock()
 	listFixtureMeasurement(transport.pools)
@@ -695,8 +695,8 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 					}
 				}
 				transport.pools.install(testModelTarget, discovered, now.Add(time.Minute))
+				transport.attestor.storeCachedInstances(testModelTarget, verified)
 				transport.pools.mu.Lock()
-				transport.pools.verified[testChuteID] = verified
 				transport.pools.warming[testChuteID] = true
 				transport.pools.mu.Unlock()
 				listFixtureMeasurement(transport.pools)
@@ -1274,9 +1274,6 @@ func installPoolForTest(pool *poolState, instanceKey *mlkem.DecapsulationKey768,
 			MeasurementRecord:  fixtureMeasurementRecord,
 		},
 	}
-	pool.mu.Lock()
-	pool.verified[testChuteID] = verified
-	pool.mu.Unlock()
 	pool.attestor.storeCachedInstances(testModelTarget, verified)
 	listFixtureMeasurement(pool)
 }

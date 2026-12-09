@@ -110,6 +110,7 @@ type NVIDIA struct {
 	keys         map[string]*ecdsa.PublicKey
 	keysUntil    time.Time
 	keysReadAt   time.Time
+	keysStale    bool
 	flight       singleflight.Group
 	// serviceKey names the caller to NVIDIA, which may throttle evidence sent without one.
 	serviceKey             string
@@ -392,13 +393,16 @@ func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) 
 	readRecently := now.Sub(v.keysReadAt) < nrasUnknownKeyWait
 	v.mu.RUnlock()
 	switch {
-	case key != nil && fresh:
+	case key != nil && (fresh || usable && readRecently):
+		// A key that NVIDIA listed keeps checking tokens while its keys cannot be read, and the
+		// next read waits a minute, so that tokens do not each wait for a service that is down.
 		return key, nil
 	case key == nil && fresh && readRecently:
 		return nil, errors.New("NVIDIA JWT key ID is unknown")
+	case key == nil && !fresh && readRecently:
+		return nil, fmt.Errorf("%w: NVIDIA JWKS could not be read", ErrNVIDIAUnavailable)
 	}
 	if err := v.refreshKeys(ctx); err != nil {
-		// A key that NVIDIA listed keeps checking tokens while its keys cannot be read.
 		if key != nil && usable {
 			return key, nil
 		}
@@ -413,50 +417,37 @@ func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) 
 	return key, nil
 }
 
+// KeysStale reports whether the last read of NVIDIA's signing keys failed. The keys are read only
+// when a token needs them, so this state, unlike the time of the last failed read, lasts until a
+// read succeeds.
+func (v *NVIDIA) KeysStale() bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.keysStale
+}
+
 // refreshKeys reads NVIDIA's signing keys once for every caller that waits, and the read goes on
-// when the caller that started it gives up.
+// when the caller that started it gives up. A key set that cannot be used counts as a failed read
+// for the alert, because NVIDIA answering 200 with it helps no token.
 func (v *NVIDIA) refreshKeys(ctx context.Context) error {
 	result := v.flight.DoChan("jwks", func() (any, error) {
 		readContext, cancel := context.WithTimeout(v.ctx, nrasTimeout)
 		defer cancel()
-		body, err := v.request(readContext, http.MethodGet, v.jwksEndpoint, nil, "", v.observeKeys)
+		var keys map[string]*ecdsa.PublicKey
+		_, err := v.request(readContext, http.MethodGet, v.jwksEndpoint, nil, "", v.observeKeys, func(body []byte) (err error) {
+			keys, err = parseNVIDIAKeys(body)
+			return err
+		})
+		now := v.now()
 		v.mu.Lock()
-		v.keysReadAt = v.now()
-		v.mu.Unlock()
+		defer v.mu.Unlock()
+		v.keysReadAt = now
+		v.keysStale = err != nil
 		if err != nil {
 			return nil, fmt.Errorf("fetch NVIDIA JWKS: %w", err)
 		}
-		var set nrasJWKSet
-		if err := json.Unmarshal(body, &set); err != nil || len(set.Keys) == 0 || len(set.Keys) > 256 {
-			return nil, errors.New("invalid NVIDIA JWKS")
-		}
-		keys := make(map[string]*ecdsa.PublicKey, len(set.Keys))
-		for _, item := range set.Keys {
-			if item.Kty != "EC" || item.Crv != "P-384" || item.Kid == "" || len(item.Kid) > 256 {
-				return nil, errors.New("invalid NVIDIA JWK")
-			}
-			xBytes, xErr := base64.RawURLEncoding.Strict().DecodeString(item.X)
-			yBytes, yErr := base64.RawURLEncoding.Strict().DecodeString(item.Y)
-			if xErr != nil || yErr != nil || len(xBytes) != 48 || len(yBytes) != 48 {
-				return nil, errors.New("invalid NVIDIA JWK coordinates")
-			}
-			encodedKey := make([]byte, 1+len(xBytes)+len(yBytes))
-			encodedKey[0] = 4
-			copy(encodedKey[1:], xBytes)
-			copy(encodedKey[1+len(xBytes):], yBytes)
-			key, keyErr := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), encodedKey)
-			if keyErr != nil {
-				return nil, errors.New("NVIDIA JWK is not on P-384")
-			}
-			if _, duplicate := keys[item.Kid]; duplicate {
-				return nil, errors.New("duplicate NVIDIA JWK key ID")
-			}
-			keys[item.Kid] = key
-		}
-		v.mu.Lock()
 		v.keys = keys
-		v.keysUntil = v.now().Add(retry.Jitter(nrasKeyTTL))
-		v.mu.Unlock()
+		v.keysUntil = now.Add(retry.Jitter(nrasKeyTTL))
 		return nil, nil
 	})
 	select {
@@ -467,11 +458,50 @@ func (v *NVIDIA) refreshKeys(ctx context.Context) error {
 	}
 }
 
+// parseNVIDIAKeys reads the P-384 keys of a key set. It passes over keys of other types, as
+// RFC 7517 section 5 asks, so that a new kind of key beside them does not stop the checks.
+func parseNVIDIAKeys(body []byte) (map[string]*ecdsa.PublicKey, error) {
+	var set nrasJWKSet
+	if err := json.Unmarshal(body, &set); err != nil || len(set.Keys) > 256 {
+		return nil, errors.New("invalid NVIDIA JWKS")
+	}
+	keys := make(map[string]*ecdsa.PublicKey, len(set.Keys))
+	for _, item := range set.Keys {
+		if item.Kty != "EC" || item.Crv != "P-384" {
+			continue
+		}
+		if item.Kid == "" || len(item.Kid) > 256 {
+			return nil, errors.New("invalid NVIDIA JWK")
+		}
+		xBytes, xErr := base64.RawURLEncoding.Strict().DecodeString(item.X)
+		yBytes, yErr := base64.RawURLEncoding.Strict().DecodeString(item.Y)
+		if xErr != nil || yErr != nil || len(xBytes) != 48 || len(yBytes) != 48 {
+			return nil, errors.New("invalid NVIDIA JWK coordinates")
+		}
+		encodedKey := make([]byte, 1+len(xBytes)+len(yBytes))
+		encodedKey[0] = 4
+		copy(encodedKey[1:], xBytes)
+		copy(encodedKey[1+len(xBytes):], yBytes)
+		key, keyErr := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), encodedKey)
+		if keyErr != nil {
+			return nil, errors.New("NVIDIA JWK is not on P-384")
+		}
+		if _, duplicate := keys[item.Kid]; duplicate {
+			return nil, errors.New("duplicate NVIDIA JWK key ID")
+		}
+		keys[item.Kid] = key
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("NVIDIA JWKS has no P-384 key")
+	}
+	return keys, nil
+}
+
 // attest sends evidence with the service key. NVIDIA answers evidence that has no key, so a key
 // that it refuses, such as an expired one, is left out for an hour instead of failing every check.
 func (v *NVIDIA) attest(ctx context.Context, payload []byte) ([]byte, error) {
 	if v.serviceKey != "" && !v.ServiceKeyRefused() {
-		body, err := v.request(ctx, http.MethodPost, v.endpoint, payload, v.serviceKey, v.observe)
+		body, err := v.request(ctx, http.MethodPost, v.endpoint, payload, v.serviceKey, v.observe, nil)
 		var status *retry.StatusError
 		if !errors.As(err, &status) ||
 			(status.StatusCode != http.StatusUnauthorized && status.StatusCode != http.StatusForbidden) {
@@ -479,7 +509,7 @@ func (v *NVIDIA) attest(ctx context.Context, payload []byte) ([]byte, error) {
 		}
 		v.serviceKeyRefusedUntil.Store(time.Now().Add(nrasServiceKeyHold).Unix())
 	}
-	return v.request(ctx, http.MethodPost, v.endpoint, payload, "", v.observe)
+	return v.request(ctx, http.MethodPost, v.endpoint, payload, "", v.observe, nil)
 }
 
 // ServiceKeyRefused reports whether NVIDIA refused the service key within the last hour.
@@ -487,7 +517,16 @@ func (v *NVIDIA) ServiceKeyRefused() bool {
 	return time.Now().Unix() < v.serviceKeyRefusedUntil.Load()
 }
 
-func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload []byte, serviceKey string, observe CallObserver) ([]byte, error) {
+// request returns the body of a 200 answer. accept, when set, checks that body inside the observed
+// call, so an answer that it refuses counts as a failed call.
+func (v *NVIDIA) request(
+	ctx context.Context,
+	method, endpoint string,
+	payload []byte,
+	serviceKey string,
+	observe CallObserver,
+	accept func([]byte) error,
+) ([]byte, error) {
 	var body []byte
 	err := retry.Read(ctx, false, 2*time.Second, func() (err error) {
 		status, started := 0, time.Now()
@@ -524,6 +563,11 @@ func (v *NVIDIA) request(ctx context.Context, method, endpoint string, payload [
 		case len(candidate) > maxVerifierBody:
 			return errors.New("NVIDIA response is too large")
 		case response.StatusCode == http.StatusOK:
+			if accept != nil {
+				if err := accept(candidate); err != nil {
+					return err
+				}
+			}
 			body = candidate
 			return nil
 		default:

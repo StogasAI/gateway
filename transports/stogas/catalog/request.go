@@ -230,7 +230,7 @@ type RequestInput struct {
 	// PairSkipped receives, in order, each failure of a planned pair before
 	// its call: a credential check or preparation that refused it. The caller
 	// ranks these with its calls' failures.
-	PairSkipped func(error)
+	PairSkipped func(Deployment, error)
 	// Prefers reports whether a caller does better to get err than kept, an
 	// earlier pair's failure. Nil prefers an error whose wait ends sooner.
 	Prefers func(err, kept error) bool

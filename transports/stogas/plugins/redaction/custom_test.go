@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,6 +21,11 @@ func TestCustomMatcherPreservesRE2Semantics(t *testing.T) {
 		`\Qabc`, `\Qabc\E`, `\Qabc\\E`, `\\Qabc`, `(?P<id>a+)`,
 	}
 	inputs := []string{"", "a", "aa", "aba ab", "abababa1", "\xffid \uFFFDid", "a\na\nz", " a a ", "baab", "abc", "abc\\", "\\Qabc", "a\xffa", "éaélise ÉLISE", "客户-张三客户-李四", "k-id K-ID K-id", "\na\na\n", "a12 é34 \nZ-ID xZ-ID"}
+	// Long inputs pass from attempts at each start to searches for the next
+	// match, which must find the same matches.
+	for _, input := range inputs[1:] {
+		inputs = append(inputs, strings.Repeat(input, 40), strings.Repeat("b", 64)+input+strings.Repeat(" a\n", 16)+input)
+	}
 	for _, pattern := range patterns {
 		t.Run(pattern, func(t *testing.T) {
 			policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: pattern}}})
@@ -33,6 +39,36 @@ func TestCustomMatcherPreservesRE2Semantics(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Random texts over a small alphabet reach many states of each program. The
+// matcher must redact them as regexp's leftmost-longest search does.
+func TestCustomMatcherMatchesRegexpOnRandomTexts(t *testing.T) {
+	patterns := []string{
+		`a+b`, `(?:ab)+`, `a.*z|a`, `abcd|bc`, `a|ab|abc`, `b+|ab+a`, `[ab]+1`, `(?:a|ab)(?:c|bcd)`, `a{2,3}b?`,
+		`\ba+\b`, `\Bb\B`, `^a+`, `b+$`, `(?m)^ab?$`, `(?s)a.+b`, `a[^b]*b`, `(?i)ZB+`, `é+a`, `.é`, `(?:\b|-)a`,
+		`a(?:\n|-)b`, `[a-z]+-[0-9]`, `a(?:b|\z)`, `(?:a+b+)+z`, `b(?:a|\b)1`,
+	}
+	alphabet := []string{"a", "a", "b", "b", "z", "1", " ", "-", "\n", "é", "\xff", "Z", "B", "c", "d"}
+	rng := rand.New(rand.NewPCG(5, 9))
+	for _, pattern := range patterns {
+		policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: pattern}}})
+		oracle := regexp.MustCompile(pattern)
+		oracle.Longest()
+		for range 2000 {
+			var text []byte
+			for range rng.IntN(48) {
+				text = append(text, alphabet[rng.IntN(len(alphabet))]...)
+			}
+			out, _, err := NewWithPolicy(policy).redactBytes(text)
+			if out == nil {
+				out = text
+			}
+			if want := oracle.ReplaceAllLiteral(text, []byte("<CUSTOM_PII>")); err != nil || !bytes.Equal(out, want) {
+				t.Fatalf("%s on %q: got %q, %v; want %q", pattern, text, out, err, want)
+			}
+		}
 	}
 }
 
@@ -72,7 +108,8 @@ func TestCustomWorkBudgetStopsAdversarialScans(t *testing.T) {
 func TestCustomBudgetNeverTreatsExhaustionAsRealEOF(t *testing.T) {
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `a+$`}}})
 	redactor := NewWithPolicy(policy)
-	redactor.scanWork = maxScanWork - policy.custom[0].weight*4
+	// The work runs out inside the run of a, where an end of the text would match.
+	redactor.scanWork = maxScanWork - 12
 	out, changed, err := redactor.redactBytes([]byte("aaaaaaaaaz"))
 	if !errors.Is(err, ErrWorkLimit) || out != nil || changed {
 		t.Fatalf("got %q, changed=%t, error=%v", out, changed, err)
@@ -135,5 +172,23 @@ func BenchmarkCustomAdversarial(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// A pattern that begins with a repeated class reads a word once and not once
+// for each of its letters, so ordinary text and a long unbroken run both cost
+// a few units a byte, whatever the size of the pattern's program.
+func TestCustomRepeatedClassCostsLinearWork(t *testing.T) {
+	words := bytes.Repeat([]byte("Ordinary lowercase identifiers and words, 2026. "), 21_846) // about 1 MiB
+	run := append(bytes.Repeat([]byte("0123456789abcdef"), 4096), []byte(" api_secret@corp.example.com jane.doe@corp.example.com ")...)
+	for _, pattern := range []string{`[a-z0-9]+_secret`, `[A-Za-z0-9._%+-]+@corp\.example\.com`, `\b[a-z]+\.[a-z]+@corp\.example\.com\b`} {
+		policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: pattern}}})
+		for name, input := range map[string][]byte{"words": append(words, []byte("the api_secret@corp.example.com and jane.doe@corp.example.com")...), "run": run} {
+			redactor := NewWithPolicy(policy)
+			_, changed, err := redactor.redactBytes(input)
+			if err != nil || !changed || redactor.scanWork > 16*uint64(len(input)) {
+				t.Fatalf("%s on %s: changed=%t error=%v work=%d for %d bytes", pattern, name, changed, err, redactor.scanWork, len(input))
+			}
+		}
 	}
 }

@@ -142,6 +142,7 @@ type Redactor struct {
 	countHidden      bool
 	duration         time.Duration
 	scanWork         uint64
+	custom           customScan
 	asciiOnly        bool
 	expansion        int
 	reserveExpansion func(int) error

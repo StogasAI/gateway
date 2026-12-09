@@ -138,8 +138,12 @@ type ChuteDiagnostic struct {
 	KeyPossessionVerifiedInstances int             `json:"keyPossessionVerifiedInstances"`
 	UsableTickets                  int             `json:"usableTickets"`
 	CooldownInstances              int             `json:"cooldownInstances"`
-	RefillBackoffSeconds           int64           `json:"refillBackoffSeconds,omitempty"`
-	NearestTicketExpirySeconds     int64           `json:"nearestTicketExpirySeconds,omitempty"`
+	// ManagedUsableTickets counts the tickets of the gateway's own Chutes account, and
+	// ManagedRefillBackoffSeconds is how long that account waits before it asks for tickets again.
+	// A customer's account that Chutes limits or that ran out of balance changes neither.
+	ManagedUsableTickets        int   `json:"managedUsableTickets"`
+	ManagedRefillBackoffSeconds int64 `json:"managedRefillBackoffSeconds,omitempty"`
+	NearestTicketExpirySeconds  int64 `json:"nearestTicketExpirySeconds,omitempty"`
 	// VerificationExpirySeconds is how long the chute's first verification stays valid.
 	VerificationExpirySeconds int64 `json:"verificationExpirySeconds,omitempty"`
 	// ObservedInstances counts the instances that discovery returned in the last 15 minutes, which
@@ -167,19 +171,31 @@ type ChuteDiagnostic struct {
 	ProtocolFailures       uint64              `json:"protocolFailures"`
 }
 
+// Failing reports a chute with a state that the fleet monitor alerts on. The gateway keeps these
+// rows first when its diagnostics do not hold every chute.
+func (c ChuteDiagnostic) Failing() bool {
+	return c.KeyPossessionVerifiedInstances < c.VerifiedInstances || !c.LastAttestationFailure.At.IsZero() ||
+		!c.LastProtocolFailure.At.IsZero() || c.Evidence.FailingSince != nil ||
+		(c.ManagedUsableTickets == 0 && c.ManagedRefillBackoffSeconds > 0)
+}
+
 type DiagnosticsSnapshot struct {
-	CredentialCapacity    int    `json:"credentialCapacity"`
-	CredentialHits        uint64 `json:"credentialHits"`
-	CredentialMisses      uint64 `json:"credentialMisses"`
-	CredentialExpired     uint64 `json:"credentialExpired"`
-	CredentialEvicted     uint64 `json:"credentialEvicted"`
-	CredentialRejected    uint64 `json:"credentialRejected"`
-	PoolTargets           int64  `json:"poolTargets"`
-	PoolTargetCapacity    int    `json:"poolTargetCapacity"`
-	TargetRejections      uint64 `json:"targetRejections"`
-	EvidenceInFlight      int64  `json:"evidenceInFlight"`
-	EvidenceCapacity      int    `json:"evidenceCapacity"`
-	EvidenceRejected      uint64 `json:"evidenceRejected"`
+	CredentialCapacity int    `json:"credentialCapacity"`
+	CredentialHits     uint64 `json:"credentialHits"`
+	CredentialMisses   uint64 `json:"credentialMisses"`
+	CredentialExpired  uint64 `json:"credentialExpired"`
+	CredentialEvicted  uint64 `json:"credentialEvicted"`
+	CredentialRejected uint64 `json:"credentialRejected"`
+	PoolTargets        int64  `json:"poolTargets"`
+	PoolTargetCapacity int    `json:"poolTargetCapacity"`
+	TargetRejections   uint64 `json:"targetRejections"`
+	EvidenceInFlight   int64  `json:"evidenceInFlight"`
+	EvidenceCapacity   int    `json:"evidenceCapacity"`
+	EvidenceRejected   uint64 `json:"evidenceRejected"`
+	// VerificationsEvicted counts the verifications that the gateway dropped before they ended,
+	// because it holds VerificationCapacity of them at most.
+	VerificationsEvicted  uint64 `json:"verificationsEvicted"`
+	VerificationCapacity  int    `json:"verificationCapacity"`
 	CredentialPools       int    `json:"credentialPools"`
 	ActiveCredentialPools int    `json:"activeCredentialPools"`
 	BYOKCredentialPools   int    `json:"byokCredentialPools"`
@@ -187,10 +203,16 @@ type DiagnosticsSnapshot struct {
 	// SkippedMeasurements those it cannot.
 	Measurements        int `json:"measurements"`
 	SkippedMeasurements int `json:"skippedMeasurements"`
+	// LastCapacityRefusedAt is when the gateway last met one of its own Chutes limits: the
+	// credential pools, the chutes that customers' credentials use, the evidence reads that run at
+	// once, or the verifications that it holds.
+	LastCapacityRefusedAt *time.Time `json:"lastCapacityRefusedAt,omitempty"`
 	// NVIDIAServiceKeyRefused is true for an hour after NVIDIA refused the attestation service key.
 	// IntelCollateralStale is true while a cached copy of Intel's collateral serves because the
-	// last read of it failed.
+	// last read of it failed, and NVIDIAKeysStale while the last read of NVIDIA's signing keys
+	// failed and left none that is current.
 	IntelCollateralStale    bool `json:"intelCollateralStale"`
+	NVIDIAKeysStale         bool `json:"nvidiaKeysStale"`
 	NVIDIAServiceKeyRefused bool `json:"nvidiaServiceKeyRefused"`
 	// NVIDIA counts the calls to NVIDIA's attestation service, one for each instance that a run
 	// verifies, NVIDIAKeys the reads of its signing keys, IntelCollateral the reads of Intel's
@@ -266,6 +288,7 @@ type diagnostics struct {
 	credentialExpired  atomic.Uint64
 	credentialEvicted  atomic.Uint64
 	credentialRejected atomic.Uint64
+	capacityRefusedAt  atomic.Int64
 	registryMu         sync.Mutex
 	registrySize       int
 	chutes             sync.Map
@@ -273,10 +296,18 @@ type diagnostics struct {
 	targetRejections   atomic.Uint64
 	evidenceInFlight   atomic.Int64
 	evidenceRejected   atomic.Uint64
-	nvidia             operationTotals
-	nvidiaKeys         operationTotals
-	intelCollateral    operationTotals
-	measurementList    operationTotals
+	// verificationsEvicted counts the valid verifications that the full cache dropped.
+	verificationsEvicted atomic.Uint64
+	nvidia               operationTotals
+	nvidiaKeys           operationTotals
+	intelCollateral      operationTotals
+	measurementList      operationTotals
+}
+
+// refuse counts a request or a verification that met one of the gateway's own Chutes limits.
+func (d *diagnostics) refuse(counter *atomic.Uint64) {
+	counter.Add(1)
+	d.capacityRefusedAt.Store(time.Now().UnixNano())
 }
 
 // poolHealth is a chute's state across the credential pools. The verification fields come from
@@ -289,7 +320,8 @@ type poolHealth struct {
 	KeyPossessionVerifiedInstances int
 	UsableTickets                  int
 	CooldownInstances              int
-	RefillBackoffSeconds           int64
+	ManagedUsableTickets           int
+	ManagedRefillBackoffSeconds    int64
 	NearestTicketExpirySeconds     int64
 	VerificationExpirySeconds      int64
 	ObservedInstances              int
@@ -417,6 +449,11 @@ func (d *diagnostics) recordProtocolFailure(chuteID string) {
 
 func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot {
 	result := DiagnosticsSnapshot{Chutes: []ChuteDiagnostic{}}
+	result.VerificationsEvicted, result.VerificationCapacity = d.verificationsEvicted.Load(), maximumAttestationCacheEntries
+	if at := d.capacityRefusedAt.Load(); at != 0 {
+		refusedAt := time.Unix(0, at).UTC()
+		result.LastCapacityRefusedAt = &refusedAt
+	}
 	d.chutes.Range(func(key, value any) bool {
 		chuteID := key.(string)
 		metrics := value.(*chuteMetrics)
@@ -455,7 +492,8 @@ func (d *diagnostics) snapshot(health map[string]poolHealth) DiagnosticsSnapshot
 			KeyPossessionVerifiedInstances: state.KeyPossessionVerifiedInstances,
 			UsableTickets:                  state.UsableTickets,
 			CooldownInstances:              state.CooldownInstances,
-			RefillBackoffSeconds:           state.RefillBackoffSeconds,
+			ManagedUsableTickets:           state.ManagedUsableTickets,
+			ManagedRefillBackoffSeconds:    state.ManagedRefillBackoffSeconds,
 			NearestTicketExpirySeconds:     state.NearestTicketExpirySeconds,
 			VerificationExpirySeconds:      state.VerificationExpirySeconds,
 			ObservedInstances:              state.ObservedInstances,

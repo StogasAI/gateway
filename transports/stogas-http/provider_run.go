@@ -14,7 +14,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
-	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 )
 
@@ -227,7 +226,7 @@ func (r *providerRun) bindFrom(first *catalog.ResolvedRequest) bool {
 		return true
 	}
 	r.local = err
-	r.noteLocal(err, r.attempted.number)
+	r.noteLocal(err, r.attempted.number, r.attempted.Resolution.Deployment.ID)
 	return !stopsRequest(err) && r.advance(err)
 }
 
@@ -244,17 +243,22 @@ func (r *providerRun) advance(failure error) bool {
 		if err == nil {
 			err = r.accountPolicyMemory()
 		}
-		pair := -1 // the plan's own failure, or one of the request
 		if err == nil {
 			err = r.bind(resolution)
-			pair = r.attempted.number
 		}
 		r.finishPreprocessing()
 		if err == nil {
 			return true
 		}
 		r.local = err
-		r.noteLocal(err, pair)
+		switch {
+		case resolution != nil:
+			r.noteLocal(err, r.attempted.number, r.attempted.Resolution.Deployment.ID)
+		case stopsRequest(err):
+			r.noteLocal(err, -1, "")
+		}
+		// A plan without another pair returns the failure that it kept, which
+		// the run noted when its pair failed.
 		if resolution == nil || stopsRequest(err) {
 			return false
 		}
@@ -283,8 +287,7 @@ func stopsRequest(err error) bool {
 		return !billing.PairRefused(refusal.error)
 	}
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-		errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) ||
-		refusesPolicies(err)
+		errors.Is(err, errRequestMemoryCapacity) || catalog.StopsPlan(err) || refusesPolicies(err)
 }
 
 // failed records a failed call on the bound pair. It reports false for a call
@@ -301,7 +304,7 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	}
 	if count <= r.attempts {
 		r.local = &unsentCall{failure: failure, ctx: attempt, deployment: r.pair.Resolution.Deployment.ID, provider: callProvider(r.state)}
-		r.noteLocal(r.local, r.pair.number)
+		r.noteLocal(r.local, r.pair.number, r.pair.Resolution.Deployment.ID)
 		return false
 	}
 	// Chutes calls again inside its transport when the provider proves that it
@@ -331,7 +334,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		return 0, false
 	}
 	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
-		func() time.Duration { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(),
+		func() (time.Duration, bool) { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(),
 		r.plan.HasNextPair())
 	switch step {
 	case stepRetry:
@@ -353,12 +356,12 @@ const (
 )
 
 // nextStep decides what follows a failed provider call. The bound pair runs
-// again while its retries last and its wait fits both the longest retry wait
-// and the time the caller still waits; otherwise any failure but a final one
-// passes to the next pair while one remains.
-func nextStep(action failureAction, used, retries int, wait func() time.Duration, remaining time.Duration, fallback bool) (runStep, time.Duration) {
+// again while its retries last and its wait is one that a retry takes and
+// shorter than the time the caller still waits; otherwise any failure but a
+// final one passes to the next pair while one remains.
+func nextStep(action failureAction, used, retries int, wait func() (time.Duration, bool), remaining time.Duration, fallback bool) (runStep, time.Duration) {
 	if action == retryPair && used < retries {
-		if wait := wait(); wait <= retryMaxWait && wait < remaining {
+		if wait, retried := wait(); retried && wait < remaining {
 			return stepRetry, wait
 		}
 	}
@@ -479,18 +482,21 @@ func statusFailureAction(failure *schemas.BifrostError) failureAction {
 	}
 }
 
-func retryWait(retries int, attempt *schemas.BifrostContext) time.Duration {
+// retryWait is the wait before the next call on a pair, and whether a retry
+// takes it: a provider that asks for more than retryMaxWait gets none.
+func retryWait(retries int, attempt *schemas.BifrostContext) (time.Duration, bool) {
 	wait := time.Duration(float64(min(retryInitialWait<<retries, retryMaxWait)) * (1 - 0.25*rand.Float64()))
-	if after, ok := providerRetryAfter(attempt); ok && after > wait {
-		if after >= retryMaxWait {
-			return after
-		}
-		// Calls that a provider refused together get the same wait, often in
-		// whole seconds, and would otherwise retry together. A random part of
-		// a second spreads them and never makes a wait too long to retry.
-		return min(after+rand.N(time.Second), retryMaxWait)
+	after, ok := providerRetryAfter(attempt)
+	switch {
+	case !ok || after <= wait:
+		return wait, true
+	case after > retryMaxWait:
+		return after, false
 	}
-	return wait
+	// Calls that a provider refused together get the same wait, often in
+	// whole seconds, and would otherwise retry together. A random part of a
+	// second on top spreads them, at the longest wait too.
+	return after + rand.N(time.Second), true
 }
 
 // waitError reports why the caller no longer waits for the response.
@@ -801,6 +807,10 @@ type runFailure struct {
 	ends     bool      // it ended the run
 	gone     bool      // it says that the model is gone
 	local    bool      // no provider call failed with it
+	whole    bool      // it refuses the request, which no other pair avoids
+	// deployment is the failed pair's deployment, or empty for a failure of
+	// no pair.
+	deployment string
 }
 
 // callFailure is the failed provider call numbered call among the request's
@@ -813,7 +823,7 @@ type runFailure struct {
 // and a failure after the provider ran part of the request tells clients not
 // to retry, since a retry runs that part again.
 func callFailure(state *stogas.State, failure *schemas.BifrostError, attempt *schemas.BifrostContext, action failureAction, pair, call int, deployment string) *runFailure {
-	f := &runFailure{pair: pair, response: providerErrorResponse(state, failure, attempt), at: time.Now(), ends: action == stopRun}
+	f := &runFailure{pair: pair, response: providerErrorResponse(state, failure, attempt), at: time.Now(), ends: action == stopRun, deployment: deployment}
 	if wait := providerErrorWait(f.response.status, attempt); wait > 0 {
 		f.until = f.at.Add(wait)
 	}
@@ -838,8 +848,8 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, attempt *sc
 
 // localFailure is a failure before a provider call, which passes when the
 // caller's retry does.
-func localFailure(err error, pair int) *runFailure {
-	f := &runFailure{pair: pair, response: localErrorResponse(err), at: time.Now(), local: true}
+func localFailure(err error, pair int, deployment string) *runFailure {
+	f := &runFailure{pair: pair, response: localErrorResponse(err), at: time.Now(), local: true, whole: stopsRequest(err), deployment: deployment}
 	var unsent *unsentCall
 	var refusal interface{ RetryAfter() time.Duration }
 	if errors.As(err, &unsent) {
@@ -901,9 +911,9 @@ func (r *providerRun) note(f *runFailure) {
 
 // noteLocal notes a failure before a provider call, unless it says only that
 // the caller left or ran out of time.
-func (r *providerRun) noteLocal(err error, pair int) {
+func (r *providerRun) noteLocal(err error, pair int, deployment string) {
 	if !endsWait(err) {
-		r.note(localFailure(err, pair))
+		r.note(localFailure(err, pair, deployment))
 	}
 }
 
@@ -940,33 +950,47 @@ func (r *providerRun) reportsLocal() bool {
 }
 
 // exhausted answers a request whose every pair failed, after more than one
-// pair, with fallbacks_exhausted and each pair's failure in the order of the
-// calls. It keeps the status, wait and retry headers of the reported failure,
-// so a client's retry rules still read the failure that its retry can pass.
-// One provider's code alone would read as that provider's answer to the whole
-// request, as LiteLLM's and Portkey's last error does. A reported failure of
-// the gateway's own, such as the balance or its capacity, answers as itself,
-// since it refuses the request and not one pair.
+// pair, with each pair's failure in the order of the pairs. It keeps the
+// status, wait and retry headers of the reported failure, so a client's retry
+// rules still read the failure that its retry can pass. The code is
+// fallbacks_exhausted, because one pair's code alone would read as that
+// provider's answer to the whole request, as LiteLLM's and Portkey's last
+// error does. When every pair failed with the same code, that code is the
+// answer to the whole request and stays, so a client that acts on it, as
+// Codex compacts on context_length_exceeded, still does. A reported failure
+// that refuses the request and not one pair, such as the gateway's capacity,
+// answers as itself.
 func (r *providerRun) exhausted(response errorResponse) errorResponse {
-	if reported := r.reported(); len(r.failures) < 2 || reported == nil || reported.local {
+	if reported := r.reported(); len(r.failures) < 2 || reported == nil || reported.whole {
 		return response
 	}
 	// Each entry is the error that its pair alone would have answered, with
-	// that answer's status.
+	// that answer's status and the pair's deployment.
 	failures := make([]map[string]any, len(r.failures))
+	shared := true
 	for index, failure := range r.failures {
 		entry := map[string]any{}
 		if detail, ok := failure.response.payload["error"].(map[string]any); ok {
 			maps.Copy(entry, detail)
 		}
 		entry["status"] = failure.response.status
+		if failure.deployment != "" {
+			entry["deployment"] = failure.deployment
+		}
 		failures[index] = entry
+		code, _ := entry["code"].(string)
+		shared = shared && code != "" && code == failures[0]["code"]
+	}
+	detail, _ := response.payload["error"].(map[string]any)
+	if shared && detail != nil {
+		answer := maps.Clone(detail)
+		answer["failures"] = failures
+		response.payload = map[string]any{"error": answer}
+		return response
 	}
 	errorType := "upstream_error"
-	if detail, ok := response.payload["error"].(map[string]any); ok {
-		if value, ok := detail["type"].(string); ok && value != "" {
-			errorType = value
-		}
+	if value, ok := detail["type"].(string); ok && value != "" {
+		errorType = value
 	}
 	response.payload = map[string]any{"error": map[string]any{
 		"message":  "Each deployment that the gateway tried for this request failed. failures lists their errors in the order of the calls.",

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -260,5 +261,44 @@ func TestRandomSortWeighsDeploymentsAndKeepsEachTogether(t *testing.T) {
 	order, ties, err := query.Sort(candidates, nil)
 	if err != nil || !slices.Equal(order, []int{1, 4, 3, 0, 2}) || !slices.Equal(ties, []bool{false, true, false, false, true}) {
 		t.Fatalf("unseeded order %v ties %v: %v", order, ties, err)
+	}
+}
+
+// A condition that reads only what every candidate of a request reads alike
+// runs once for the request and then costs one unit a candidate. One that
+// reads the candidate, or request.store, which a deployment can read as false,
+// runs for each.
+func TestRequestWideExpressionsRunOnceForARequest(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		shared bool
+	}{
+		{`request.clientTools.exists(tool, tool.matches('^(run|exec)_'))`, true},
+		{`request.interface == 'responses' && request.bodyBytes > 10`, true},
+		{`request.store`, false},
+		{`request.interface == 'responses' && provider.id == 'openai'`, false},
+	} {
+		source := ruleSource(t, `{"rules":{"selected":{"when":`+strconv.Quote(test.source)+`,"input":{"asciiOnly":true}}}}`)
+		condition := source.Rules[0].When
+		if condition.shared != test.shared {
+			t.Fatalf("%s: shared = %v", test.source, condition.shared)
+		}
+		tools := make([]string, 200)
+		for i := range tools {
+			tools[i] = "read_" + strconv.Itoa(i)
+		}
+		values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
+			"request.clientTools": {Type: "string_list", Strings: tools}, "request.interface": {Type: "string", String: "responses"},
+			"request.bodyBytes": {Type: "integer", Integer: big.NewInt(64)}, "request.store": {Type: "boolean", Boolean: true},
+			"provider.id": {Type: "string", String: "openai"},
+		}}
+		_, _, first, err := condition.Evaluate(values, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, second, err := condition.Evaluate(values, time.Time{})
+		if err != nil || (second == 1 && first > 1) != (test.shared && first > 1) || values.budget.spent[source.work] != first+second {
+			t.Fatalf("%s: costs %d then %d, spent %d, %v", test.source, first, second, values.budget.spent[source.work], err)
+		}
 	}
 }

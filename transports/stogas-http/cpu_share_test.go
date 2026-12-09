@@ -240,6 +240,44 @@ func TestCPUShareLimitFollowsTheDelay(t *testing.T) {
 	})
 }
 
+// Places that no request uses limit nothing, so the limit stays near the
+// requests that prepare however long single delayed samples keep the step from
+// ending, and the next shortage takes effect within a few samples.
+func TestCPUShareLimitGrowsOnlyWhileItHoldsRequestsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share := newCPUShare()
+		share.procs = 4
+		var tickets []*shareTicket
+		for range 8 {
+			ticket, _ := share.enter("a", nil)
+			ticket.charge(time.Second)
+			tickets = append(tickets, ticket)
+		}
+		share.observe(shareDelayLimit)
+		share.observe(shareDelayLimit)
+		// A delayed sample every two seconds keeps the step running for an hour.
+		for range 1800 {
+			for range shareCalmSamples - 1 {
+				share.observe(0)
+			}
+			share.observe(shareDelayLimit)
+			if limit := share.diagnostics().Limit; limit < 1 || limit > 16 {
+				t.Fatalf("limit %d with 8 requests preparing", limit)
+			}
+		}
+		for _, ticket := range tickets {
+			ticket.leave()
+		}
+		for range shareCalmSamples {
+			share.observe(0)
+		}
+		// After the step, the monitor still reads whose work it shared.
+		if got := share.diagnostics(); got.Limit != 0 || got.TopOrganization != "a" || got.TopShare != 1 {
+			t.Fatalf("diagnostics %+v", got)
+		}
+	})
+}
+
 // Random arrivals, departures and samples keep the counters consistent: every
 // request is admitted or refused, no admitted request starts above the limit,
 // and nothing waits once the step has ended.

@@ -60,9 +60,14 @@ type policyWork struct{ _ byte }
 type CELBudget struct {
 	spent map[*policyWork]uint64
 	total uint64
+	// results holds the value of each expression that every candidate of the
+	// request evaluates alike, which therefore runs and is charged once.
+	results map[*CELExpression]ref.Val
 }
 
-func NewCELBudget() *CELBudget { return &CELBudget{spent: make(map[*policyWork]uint64)} }
+func NewCELBudget() *CELBudget {
+	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val)}
+}
 
 // charge takes cost from a policy's allowance, or fails when the allowance
 // holds less.
@@ -81,6 +86,14 @@ func (b *CELBudget) charge(work *policyWork, cost uint64) error {
 	}
 	b.spent[work], b.total = spent+cost, b.total+cost
 	return nil
+}
+
+func (b *CELBudget) result(expression *CELExpression) (ref.Val, bool) {
+	if b == nil {
+		return nil, false
+	}
+	result, found := b.results[expression]
+	return result, found
 }
 
 func celBudget(values Values) *CELBudget {
@@ -105,6 +118,10 @@ type CELExpression struct {
 	// credential is set on those that read the credential, which differs
 	// between the pairs of one deployment.
 	credential bool
+	// shared is set on checked expressions that read only request facts that
+	// every candidate of a request reads alike (requestWideFacts), so a
+	// request evaluates them once.
+	shared bool
 	// random marks a sort criterion that is one random(weight) call.
 	random bool
 	// work is the policy that evaluations charge.
@@ -195,6 +212,9 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	var validationErr error
 	candidate, credential := false, false
+	// requestReads counts the reads of the request, and wideReads those of
+	// them that read a fact that every candidate reads alike.
+	requestReads, wideReads := 0, 0
 	root := checked.NativeRep().Expr()
 	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
 		if validationErr != nil {
@@ -206,10 +226,16 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 			read := checked.NativeRep().GetType(expression.ID())
 			candidate = candidate || candidateCELType(read)
 			credential = credential || read.TypeName() == celNodeTypeName("credential")
+			if read.TypeName() == celNodeTypeName("request") {
+				requestReads++
+			}
 		}
 		if expression.Kind() == ast.SelectKind {
 			selection := expression.AsSelect()
 			parent := checked.NativeRep().GetType(selection.Operand().ID())
+			if selection.Operand().Kind() == ast.IdentKind && parent.TypeName() == celNodeTypeName("request") && requestWideFacts[selection.FieldName()] {
+				wideReads++
+			}
 			if parent.IsExactType(cel.DynType) {
 				validationErr = configError("conditional settings require typed field access")
 			}
@@ -284,7 +310,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err != nil {
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
-	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, credential: credential, random: randomCall(root), work: c.work()}
+	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, credential: credential, shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
 		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes
@@ -331,6 +357,10 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 			return nil, 0, &WorkLimitError{}
 		}
 	}
+	// A stored result costs what a constant does.
+	if result, found := budget.result(e); found {
+		return result, 1, budget.charge(e.work, 1)
+	}
 	program := e.program
 	if e.named != nil {
 		program = e.named.program(program, policyNames(values))
@@ -348,6 +378,9 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 	var cancelled interpreter.EvalCancelledError
 	if errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded {
 		return nil, cost, &WorkLimitError{e.work}
+	}
+	if e.shared && budget != nil && err == nil && !types.IsUnknown(result) {
+		budget.results[e] = result
 	}
 	return result, cost, err
 }
@@ -498,6 +531,16 @@ func newCELFieldProvider() *celFieldProvider {
 var celRoots = []string{"author", "model", "deployment", "route", "provider", "credential", "request"}
 
 func celNodeTypeName(path string) string { return "stogas.policy." + path }
+
+// requestWideFacts are the request fields that every candidate of a request
+// reads alike. request.store is not one: a deployment that keeps nothing for
+// a container reads it as false. A new field stays out until its values are
+// known to be the same for every candidate.
+var requestWideFacts = map[string]bool{
+	"bodyBytes": true, "clientTools": true, "hostedTools": true, "interface": true, "mcpServers": true,
+	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "storedInput": true,
+	"systemMessages": true, "time": true,
+}
 
 func candidateCELType(value *cel.Type) bool {
 	switch value.TypeName() {

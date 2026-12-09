@@ -235,23 +235,26 @@ func TestRetryWaitBacksOffAndHonorsRetryAfter(t *testing.T) {
 		retries  int
 		headers  map[string]string
 		min, max time.Duration
+		refused  bool // no retry takes the wait
 	}{
 		{name: "first retry", min: 375 * time.Millisecond, max: 500 * time.Millisecond},
 		{name: "third retry", retries: 2, min: 1500 * time.Millisecond, max: 2 * time.Second},
 		{name: "longest backoff", retries: 10, min: 6 * time.Second, max: retryMaxWait},
 		{name: "provider asks for longer", headers: map[string]string{"Retry-After": "3"}, min: 3 * time.Second, max: 4 * time.Second},
 		{name: "provider asks for less", retries: 2, headers: map[string]string{"retry-after-ms": "10"}, min: 1500 * time.Millisecond, max: 2 * time.Second},
-		{name: "provider asks for nearly the limit", headers: map[string]string{"retry-after-ms": "7500"}, min: 7500 * time.Millisecond, max: retryMaxWait},
-		{name: "provider asks for the limit", headers: map[string]string{"Retry-After": "8"}, min: retryMaxWait, max: retryMaxWait},
-		{name: "provider asks past the limit", headers: map[string]string{"Retry-After": "30"}, min: 30 * time.Second, max: 30 * time.Second},
-		{name: "provider asks for too long to represent", headers: map[string]string{"Retry-After": "1e300"}, min: math.MaxInt64, max: math.MaxInt64},
+		{name: "provider asks for nearly the limit", headers: map[string]string{"retry-after-ms": "7500"}, min: 7500 * time.Millisecond, max: 8500 * time.Millisecond},
+		// The limit is spread too, or every call that got it would retry at once.
+		{name: "provider asks for the limit", headers: map[string]string{"Retry-After": "8"}, min: retryMaxWait, max: retryMaxWait + time.Second},
+		{name: "provider asks just past the limit", headers: map[string]string{"retry-after-ms": "8001"}, min: 8001 * time.Millisecond, max: 8001 * time.Millisecond, refused: true},
+		{name: "provider asks past the limit", headers: map[string]string{"Retry-After": "30"}, min: 30 * time.Second, max: 30 * time.Second, refused: true},
+		{name: "provider asks for too long to represent", headers: map[string]string{"Retry-After": "1e300"}, min: math.MaxInt64, max: math.MaxInt64, refused: true},
 	} {
 		ctx := retryAfterContext(test.headers)
 		least, most := time.Duration(math.MaxInt64), time.Duration(0)
 		for range 100 {
-			wait := retryWait(test.retries, ctx)
-			if wait < test.min || wait > test.max {
-				t.Fatalf("%s: wait = %s, want %s to %s", test.name, wait, test.min, test.max)
+			wait, retried := retryWait(test.retries, ctx)
+			if wait < test.min || wait > test.max || retried == test.refused {
+				t.Fatalf("%s: wait = %s retried = %v, want %s to %s", test.name, wait, retried, test.min, test.max)
 			}
 			least, most = min(least, wait), max(most, wait)
 		}
@@ -424,17 +427,18 @@ func TestProviderPanicReachesTheOwner(t *testing.T) {
 // Every combination of failure, retry budget, wait and remaining time takes
 // the step that the retry rules state, and asks for a wait only to retry.
 func TestNextStepCoversEveryCombination(t *testing.T) {
-	waits := []time.Duration{0, retryInitialWait, retryMaxWait - 1, retryMaxWait, retryMaxWait + 1, time.Hour}
+	waits := []time.Duration{0, retryInitialWait, retryMaxWait, retryMaxWait + time.Second, time.Hour}
 	remaining := []time.Duration{0, retryInitialWait, retryMaxWait, retryMaxWait + time.Second, time.Hour}
 	for _, action := range []failureAction{stopRun, nextPair, retryPair} {
 		for retries := 0; retries <= 3; retries++ {
 			for used := 0; used <= retries+1; used++ {
 				for _, wait := range waits {
 					for _, left := range remaining {
-						for _, hasNext := range []bool{false, true} {
+						for choice := range 4 {
+							hasNext, taken := choice&1 != 0, choice&2 != 0
 							asked := false
-							step, got := nextStep(action, used, retries, func() time.Duration { asked = true; return wait }, left, hasNext)
-							retry := action == retryPair && used < retries && wait <= retryMaxWait && wait < left
+							step, got := nextStep(action, used, retries, func() (time.Duration, bool) { asked = true; return wait, taken }, left, hasNext)
+							retry := action == retryPair && used < retries && taken && wait < left
 							want := stepStop
 							switch {
 							case retry:
@@ -443,7 +447,7 @@ func TestNextStepCoversEveryCombination(t *testing.T) {
 								want = stepAdvance
 							}
 							if step != want {
-								t.Fatalf("action=%d used=%d/%d wait=%s left=%s next=%v: step %d, want %d", action, used, retries, wait, left, hasNext, step, want)
+								t.Fatalf("action=%d used=%d/%d wait=%s taken=%v left=%s next=%v: step %d, want %d", action, used, retries, wait, taken, left, hasNext, step, want)
 							}
 							if (step == stepRetry) != (got > 0 || wait == 0 && retry) || step != stepRetry && got != 0 {
 								t.Fatalf("step %d returned wait %s", step, got)
@@ -478,7 +482,7 @@ func TestRunStepsStayWithinThePlan(t *testing.T) {
 			calls[pair]++
 			action := actions[rng.IntN(len(actions))]
 			wait := time.Duration(rng.IntN(12)) * time.Second
-			step, slept := nextStep(action, used, budgets[pair], func() time.Duration { return wait }, left, pair+1 < pairs)
+			step, slept := nextStep(action, used, budgets[pair], func() (time.Duration, bool) { return wait, wait <= retryMaxWait }, left, pair+1 < pairs)
 			if step == stepRetry {
 				if action != retryPair || slept > retryMaxWait || slept >= left {
 					t.Fatalf("trial %d: retried after action %d with wait %s of %s", trial, action, slept, left)
@@ -538,6 +542,10 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		retryAfter  []string // the values that Retry-After can take; none when empty
 		shouldRetry string
 		gateway     bool // the request records the answer as its gateway error
+		// alone marks an answer that lists no failures, though more than one
+		// pair failed, and shared one that keeps the code that every pair
+		// failed with.
+		alone, shared bool
 	}{
 		{name: "a wait passes a credential failure", failures: []failure{{status: 429, headers: wait("30")}, {pair: 1, status: 401}},
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"30", "31"}},
@@ -564,9 +572,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		{name: "a refusal after billed usage ends the run", failures: []failure{{status: 429, headers: wait("2"), billed: true}},
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}, shouldRetry: "false"},
 		{name: "the shorter wait", failures: []failure{{status: 429, headers: wait("30")}, {pair: 1, status: 429, headers: wait("2")}},
-			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}},
-		{name: "the shorter wait first", failures: []failure{{status: 429, headers: wait("2")}, {pair: 1, status: 429, headers: wait("30")}},
-			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}},
+			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}, shared: true},
 		{name: "time on later pairs shortens the wait", failures: []failure{{status: 429, headers: wait("20")}, {pair: 1, status: 401, after: 8 * time.Second}},
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"12", "13"}},
 		{name: "a wait that ended passes now", failures: []failure{{status: 429, headers: wait("2")}, {pair: 1, status: 401, after: 5 * time.Second}},
@@ -578,6 +584,10 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		{name: "a retired model yields", failures: []failure{{status: 410}, {pair: 1, status: 403}},
 			status: 424, code: "upstream_access_denied", shouldRetry: "false"},
 		{name: "every deployment gone", failures: []failure{{status: 404}, {pair: 1, status: 410}}, status: 404, shouldRetry: "false"},
+		{name: "every window too small for one code", failures: []failure{{status: 400, code: "context_length_exceeded"}, {pair: 1, status: 400, code: "context_length_exceeded"}},
+			status: 400, code: "context_length_exceeded", shouldRetry: "false", shared: true},
+		{name: "the shorter wait first", failures: []failure{{status: 429, headers: wait("2")}, {pair: 1, status: 429, headers: wait("30")}},
+			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}, shared: true},
 		{name: "a gone model yields although its provider asks for a retry", failures: []failure{{status: 404, headers: map[string]string{"x-should-retry": "true"}}, {pair: 1, status: 401}},
 			status: 424, code: "upstream_authentication_failed", shouldRetry: "false"},
 		{name: "a later gone model yields although its provider asks for a retry", failures: []failure{{status: 401}, {pair: 1, status: 404, headers: map[string]string{"x-should-retry": "true"}}},
@@ -605,13 +615,13 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		{name: "a connection that never opened", failures: []failure{{unsent: true, notSent: true}},
 			status: 503, code: "upstream_unreachable"},
 		{name: "a refusal with a wait after a call", failures: []failure{{status: 401}, {pair: 1, local: billingFailure{waitRefusal{billing.ErrRateLimit, 300 * time.Millisecond}}}},
-			status: 429, code: "rate_limit_exceeded", retryAfter: []string{"1", "2"}, gateway: true},
+			status: 429, code: "rate_limit_exceeded", retryAfter: []string{"1", "2"}, gateway: true, alone: true},
 		{name: "gateway capacity after a call", failures: []failure{{status: 401}, {pair: -1, local: errRequestMemoryCapacity}},
-			status: 503, code: "gateway_capacity_exceeded", retryAfter: []string{"1", "2"}, gateway: true},
+			status: 503, code: "gateway_capacity_exceeded", retryAfter: []string{"1", "2"}, gateway: true, alone: true},
 		{name: "a refusal before a call keeps its place", failures: []failure{{local: billingFailure{billing.ErrInsufficientBalance}}, {pair: 1, status: 401}},
 			status: 402, code: "insufficient_balance", gateway: true},
 		{name: "the caller left", failures: []failure{{local: billingFailure{waitRefusal{billing.ErrRateLimit, time.Second}}}, {pair: 1, status: 401}, {pair: -1, local: context.Canceled}},
-			status: 429, code: "rate_limit_exceeded", retryAfter: []string{"1", "2"}},
+			status: 429, code: "rate_limit_exceeded", retryAfter: []string{"1", "2"}, alone: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -621,7 +631,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 					time.Sleep(f.after)
 					if f.local != nil {
 						run.local = f.local
-						run.noteLocal(f.local, f.pair)
+						run.noteLocal(f.local, f.pair, localDeployment(f.pair))
 						continue
 					}
 					failure := &schemas.BifrostError{Error: &schemas.ErrorField{Message: "provider failure"}}
@@ -637,7 +647,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 					}
 					if f.unsent {
 						run.local = &unsentCall{failure: failure, ctx: attempt, deployment: "deployment", provider: "openai"}
-						run.noteLocal(run.local, f.pair)
+						run.noteLocal(run.local, f.pair, "deployment")
 						continue
 					}
 					if f.billed {
@@ -666,20 +676,40 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 				if got := response.Header().Get("X-Should-Retry"); got != test.shouldRetry {
 					t.Fatalf("X-Should-Retry = %q, want %q", got, test.shouldRetry)
 				}
-				// The caller gets the same status and waits, and fallbacks_exhausted
-				// with every pair's failure once more than one pair failed at a provider.
+				// The caller gets the same status and waits, and every pair's
+				// failure once more than one pair failed, under fallbacks_exhausted
+				// unless every pair failed with one code.
 				detail, _ := answer.payload["error"].(map[string]any)
-				exhausted := len(run.failures) > 1 && !run.reported().local
-				if answer.status != test.status || (answer.retryAfter == "") != (run.failure().retryAfter == "") || answer.final != run.failure().final ||
-					exhausted != (detail["code"] == "fallbacks_exhausted") {
-					t.Fatalf("caller's answer = %d %v", answer.status, detail)
+				listed, want := 0, code
+				if len(run.failures) > 1 && !test.alone {
+					listed = len(run.failures)
+					if !test.shared {
+						want = "fallbacks_exhausted"
+					}
 				}
-				if failures, _ := detail["failures"].([]map[string]any); exhausted && len(failures) != len(run.failures) {
-					t.Fatalf("failures = %v, want %d", failures, len(run.failures))
+				failures, _ := detail["failures"].([]map[string]any)
+				got, _ := detail["code"].(string)
+				if answer.status != test.status || (answer.retryAfter == "") != (run.failure().retryAfter == "") || answer.final != run.failure().final ||
+					got != want || len(failures) != listed {
+					t.Fatalf("caller's answer = %d %v, want code %q with %d failures", answer.status, detail, want, listed)
+				}
+				for _, entry := range failures {
+					if entry["deployment"] != "deployment" {
+						t.Fatalf("a failure names no deployment: %v", entry)
+					}
 				}
 			})
 		})
 	}
+}
+
+// localDeployment is the deployment of a pair that failed before its call; a
+// failure of the request has none.
+func localDeployment(pair int) string {
+	if pair < 0 {
+		return ""
+	}
+	return "deployment"
 }
 
 // The choice does not depend on how the failures arrive: against a reference

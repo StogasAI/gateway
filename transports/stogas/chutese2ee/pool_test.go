@@ -541,6 +541,38 @@ func TestSharedAttestationServesUntilItsMeasurementIsWithdrawn(t *testing.T) {
 	}
 }
 
+// An instance that fails a later check serves no further request, in every pool that held its
+// verification, although the verification had time left.
+func TestRevokedInstanceStopsServingInEveryPool(t *testing.T) {
+	now := time.Now()
+	shared := &attestor{
+		cache:    make(map[string]verifiedInstance),
+		policies: &policyCache{value: &policySnapshot{records: map[string]struct{}{"record-a": {}}, ExpiresAt: now.Add(time.Hour)}},
+	}
+	instance := discoveredInstance{ID: testInstanceID, PublicKey: "key", Tickets: []string{"first", "second"}}
+	pools := []*poolState{newPoolState(nil, shared, &diagnostics{}), newPoolState(nil, shared, &diagnostics{})}
+	shared.storeCachedInstances(testModelTarget, map[string]verifiedInstance{testInstanceID: {
+		InstanceID: testInstanceID, PublicKey: "key", GPUCount: testGPUCount, MeasurementRecord: "record-a",
+		VerifiedAt: now, ValidUntil: now.Add(time.Hour),
+	}})
+	for _, pool := range pools {
+		defer pool.close()
+		pool.install(testModelTarget, []discoveredInstance{instance}, now.Add(time.Minute))
+		if _, ok := pool.take(testModelTarget, now); !ok {
+			t.Fatal("a verified instance did not serve")
+		}
+	}
+	shared.revoke(testModelTarget, instance)
+	for _, pool := range pools {
+		if _, ok := pool.take(testModelTarget, now); ok || pool.hasUsable(testModelTarget, now) {
+			t.Fatal("a revoked instance still served")
+		}
+		if len(pool.servingVerified(testModelTarget, []discoveredInstance{instance}, now)) != 0 {
+			t.Fatal("a revoked instance still counted as verified")
+		}
+	}
+}
+
 func TestAdaptiveRefillHandlesLowAndHighDemand(t *testing.T) {
 	now := time.Now()
 	state := newPoolState(nil, nil, &diagnostics{})
@@ -604,9 +636,15 @@ func TestTicketRefillBackoffStopsRetryStorms(t *testing.T) {
 		!errors.As(err, &retainedStatus) || retainedStatus.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("backoff error = %v", err)
 	}
+	// The monitor alerts on the gateway's own account, so a customer's rate-limited account
+	// reports a pool that waits and no wait of the managed one.
+	if health := state.health()[testChuteID]; health.CredentialPoolsInRefillBackoff != 1 || health.ManagedRefillBackoffSeconds != 0 {
+		t.Fatalf("customer pool health = %#v", health)
+	}
+	state.managed = true
 	health := state.health()[testChuteID]
-	if health.RefillBackoffSeconds < 119 || health.RefillBackoffSeconds > 120 {
-		t.Fatalf("reported refill backoff = %d", health.RefillBackoffSeconds)
+	if health.ManagedRefillBackoffSeconds < 119 || health.ManagedRefillBackoffSeconds > 120 || health.ManagedUsableTickets != 0 {
+		t.Fatalf("reported refill backoff = %d", health.ManagedRefillBackoffSeconds)
 	}
 	// An empty, rate-limited pool rejects instead of retaining requests for the
 	// provider's full delay. A nil API also makes any attempted network refill fail.

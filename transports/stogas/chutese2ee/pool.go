@@ -135,7 +135,7 @@ func (s *poolState) rememberTarget(target ModelTarget) error {
 		// fill the cap, and they never shut the managed pool out.
 		if s.diagnostics.poolTargets.Add(1) > maximumPoolTargets && !s.managed {
 			s.diagnostics.poolTargets.Add(-1)
-			s.diagnostics.targetRejections.Add(1)
+			s.diagnostics.refuse(&s.diagnostics.targetRejections)
 			return errCredentialCapacity
 		}
 		s.trackedTargets[target.ChuteID] = struct{}{}
@@ -300,14 +300,17 @@ func (s *poolState) canRefillLocked(chuteID string, now time.Time) bool {
 }
 
 // usableLocked returns an instance's verification when the instance can serve now: the
-// verification matches its key and the target's GPU count, has not expired and holds a listed
-// measurement, and the instance is not cooling down.
+// verification matches its key and the target's GPU count, has not expired, and the instance is
+// not cooling down. The attestor must still hold a verification of the instance, which it drops
+// when the measurement leaves the list or the instance fails a later check.
 func (s *poolState) usableLocked(target ModelTarget, instanceID string, tickets *instanceTickets, now time.Time) (verifiedInstance, bool) {
 	verification, ok := s.verified[target.ChuteID][instanceID]
 	if tickets == nil || !ok || verification.PublicKey != tickets.PublicKey || verification.GPUCount != target.GPUCount ||
-		!now.Before(verification.ValidUntil) || now.Before(s.cooldowns[target.ChuteID][instanceID]) ||
-		(s.attestor != nil && !s.attestor.policies.lists(verification.MeasurementRecord)) {
+		!now.Before(verification.ValidUntil) || now.Before(s.cooldowns[target.ChuteID][instanceID]) {
 		return verifiedInstance{}, false
+	}
+	if s.attestor != nil {
+		return s.attestor.cachedInstance(target, discoveredInstance{ID: instanceID, PublicKey: tickets.PublicKey}, now)
 	}
 	return verification, true
 }
@@ -652,19 +655,18 @@ func (s *poolState) cachedVerified(target ModelTarget, discovered []discoveredIn
 	for _, instance := range discovered {
 		verification, ok := verified[instance.ID]
 		if s.attestor != nil {
-			shared, sharedOK := s.attestor.cachedInstance(target, instance, now)
-			if sharedOK {
+			verification, ok = s.attestor.cachedInstance(target, instance, now)
+			if ok {
 				if verified == nil {
 					verified = make(map[string]verifiedInstance)
 					s.verified[chuteID] = verified
 				}
-				verification = shared
-				s.storeVerifiedLocked(chuteID, instance.ID, shared)
-				ok = true
+				s.storeVerifiedLocked(chuteID, instance.ID, verification)
+			} else {
+				delete(verified, instance.ID)
 			}
 		}
-		if ok && verification.PublicKey == instance.PublicKey && verification.GPUCount == target.GPUCount && now.Before(verification.ValidUntil) &&
-			(s.attestor == nil || s.attestor.policies.lists(verification.MeasurementRecord)) {
+		if ok && verification.PublicKey == instance.PublicKey && verification.GPUCount == target.GPUCount && now.Before(verification.ValidUntil) {
 			result[instance.ID] = verification
 		}
 	}
@@ -690,6 +692,7 @@ func (s *poolState) syncVerifiedLocked(target ModelTarget, now time.Time) {
 			PublicKey: tickets.PublicKey,
 		}, now)
 		if !ok {
+			delete(verified, instanceID)
 			continue
 		}
 		if verified == nil {
@@ -941,9 +944,11 @@ func (s *poolState) health() map[string]poolHealth {
 		// the chute.
 		if refill := s.refillState[chuteID]; refill != nil && now.Before(refill.NotBefore) &&
 			(s.managed || !credentialRefused(refill.LastError)) {
-			remaining := refill.NotBefore.Sub(now)
-			state.RefillBackoffSeconds = max(1, int64((remaining+time.Second-1)/time.Second))
 			state.CredentialPoolsInRefillBackoff = 1
+			if s.managed {
+				remaining := refill.NotBefore.Sub(now)
+				state.ManagedRefillBackoffSeconds = max(1, int64((remaining+time.Second-1)/time.Second))
+			}
 		}
 		if s.pools[chuteID] != nil {
 			for _, tickets := range s.pools[chuteID].Instances {
@@ -955,6 +960,9 @@ func (s *poolState) health() map[string]poolHealth {
 			}
 			if state.UsableTickets > 0 && !nearestExpiry.IsZero() {
 				state.NearestTicketExpirySeconds = max(0, int64(nearestExpiry.Sub(now).Seconds()))
+			}
+			if s.managed {
+				state.ManagedUsableTickets = state.UsableTickets
 			}
 		}
 		for instanceID, until := range s.cooldowns[chuteID] {
@@ -980,9 +988,9 @@ func aggregatePoolHealth(states []*poolState) map[string]poolHealth {
 			target.CredentialPoolsInRefillBackoff += source.CredentialPoolsInRefillBackoff
 			target.UsableTickets += source.UsableTickets
 			target.PooledTickets += source.PooledTickets
-			if source.RefillBackoffSeconds > target.RefillBackoffSeconds {
-				target.RefillBackoffSeconds = source.RefillBackoffSeconds
-			}
+			// One pool is the managed one, so these two are its values.
+			target.ManagedUsableTickets += source.ManagedUsableTickets
+			target.ManagedRefillBackoffSeconds += source.ManagedRefillBackoffSeconds
 			if source.NearestTicketExpirySeconds > 0 &&
 				(target.NearestTicketExpirySeconds == 0 || source.NearestTicketExpirySeconds < target.NearestTicketExpirySeconds) {
 				target.NearestTicketExpirySeconds = source.NearestTicketExpirySeconds

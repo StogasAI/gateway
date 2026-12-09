@@ -168,6 +168,12 @@ func TestReasoningMeterIsZeroOnlyWhenTheProviderReportsIt(t *testing.T) {
 			chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":0}}`),
 			chat(`{` + counts + `}`),
 		}, "0"},
+		"negative count":           {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":-5}}`)}, ""},
+		"negative top-level count": {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"reasoning_tokens":-5}`)}, ""},
+		"a later count above completion replaces an earlier count": {[]*schemas.BifrostLLMUsage{
+			chat(`{"prompt_tokens":4,"completion_tokens":3,"total_tokens":7,"completion_tokens_details":{"reasoning_tokens":2}}`),
+			chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":9}}`),
+		}, ""},
 		"a count survives a later snapshot without one": {[]*schemas.BifrostLLMUsage{
 			chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":2}}`),
 			chat(`{` + counts + `}`),

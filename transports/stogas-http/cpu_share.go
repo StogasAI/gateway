@@ -39,6 +39,10 @@ type cpuShare struct {
 	// delay is the last sample, for diagnostics.
 	delay time.Duration
 	stats cpuShareCounts
+	// top and topShare are the organization with the most recent work when
+	// the step last ended, and its part of all work.
+	top      string
+	topShare float64
 }
 
 type cpuShareCounts struct {
@@ -278,8 +282,12 @@ func (c *cpuShare) release() {
 // observe takes one sample of the scheduler's delay. Two delayed samples in a
 // row start the step with as many places as requests prepare then, and at
 // least one for each processor. Each further delayed sample takes an eighth
-// of the places, down to one, and each sample without delay adds a quarter,
-// until no request waits, which ends the step.
+// of the places, down to one, and each sample without delay adds a quarter
+// while the limit holds requests back. Places that no request uses limit
+// nothing: a limit that grew past them would take seconds of delayed samples
+// to come back down, and would grow without end while single delayed samples
+// keep the step from ending. Twenty samples without delay end the step once
+// no request waits.
 func (c *cpuShare) observe(delay time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -300,8 +308,11 @@ func (c *cpuShare) observe(delay time.Duration) {
 		c.delayed = 0
 		if c.limit > 0 {
 			c.calm++
-			c.limit += max(1, c.limit/4)
+			if c.waiting > 0 || c.working >= c.limit {
+				c.limit += max(1, c.limit/4)
+			}
 			if c.calm >= shareCalmSamples && c.waiting == 0 {
+				c.top, c.topShare = c.topOrganization(time.Now())
 				c.limit = 0
 			}
 		}
@@ -345,8 +356,10 @@ type cpuShareDiagnostics struct {
 	Working              int    `json:"working"`
 	Waiting              int    `json:"waiting"`
 	SchedulerDelayMicros uint64 `json:"schedulerDelayMicros"`
-	// TopOrganization has the most recent work while the step is engaged, and
-	// TopShare is its part of all organizations' recent work.
+	// TopOrganization has the most recent work while the step is engaged, or
+	// had it when the step last ended, and TopShare is its part of all
+	// organizations' recent work. A monitor that reads after a short step
+	// still learns whose work it shared.
 	TopOrganization string  `json:"topOrganization,omitempty"`
 	TopShare        float64 `json:"topShare,omitempty"`
 }
@@ -358,22 +371,29 @@ func (c *cpuShare) diagnostics() cpuShareDiagnostics {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := cpuShareDiagnostics{cpuShareCounts: c.stats, Limit: c.limit, Working: c.working, Waiting: c.waiting,
-		SchedulerDelayMicros: uint64(max(0, c.delay.Microseconds()))}
+		SchedulerDelayMicros: uint64(max(0, c.delay.Microseconds())), TopOrganization: c.top, TopShare: c.topShare}
 	if c.limit > 0 {
-		now := time.Now()
-		var total, most float64
-		for id, o := range c.orgs {
-			use := o.decayed(now)
-			total += use
-			if use > most || use == most && id < out.TopOrganization {
-				most, out.TopOrganization = use, id
-			}
-		}
-		if total > 0 {
-			out.TopShare = most / total
-		}
+		out.TopOrganization, out.TopShare = c.topOrganization(time.Now())
 	}
 	return out
+}
+
+// topOrganization returns the organization with the most recent work and its
+// part of all organizations' recent work.
+func (c *cpuShare) topOrganization(now time.Time) (string, float64) {
+	var total, most float64
+	var top string
+	for id, o := range c.orgs {
+		use := o.decayed(now)
+		total += use
+		if use > most || use == most && id < top {
+			most, top = use, id
+		}
+	}
+	if total == 0 {
+		return top, 0
+	}
+	return top, most / total
 }
 
 // schedulerDelay reads how long runnable goroutines waited for a processor

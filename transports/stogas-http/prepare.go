@@ -233,9 +233,9 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		},
 		// The run ranks a pair that the plan refused like a failed call, and
 		// the plan, when it refuses every pair, keeps the one the run would.
-		PairSkipped: func(err error) { run.noteLocal(err, -1) },
+		PairSkipped: func(deployment catalog.Deployment, err error) { run.noteLocal(err, -1, deployment.ID) },
 		Prefers: func(err, kept error) bool {
-			return localFailure(err, -1).replaces(localFailure(kept, -1))
+			return localFailure(err, -1, "").replaces(localFailure(kept, -1, ""))
 		},
 		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
 			selected, err := keyConfig.PolicyForCredential(string(provider), index, credential.EncryptionKeys, startedAt)
