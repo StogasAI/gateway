@@ -24,7 +24,9 @@ func isAnthropicThinkingBlock(blockType AnthropicContentBlockType) bool {
 
 // leaveOutLaterThinking leaves out each thinking and redacted_thinking block that follows
 // another block of its assistant turn, and an assistant message that holds nothing else.
-// Anthropic reads consecutive assistant messages as one turn.
+// Anthropic reads consecutive assistant messages as one turn. The MCP connector's tool listing
+// comes before the thinking that starts a reply and is no part of what the thinking is bound to
+// (capture anthropic/mcp-tool-listing), so thinking after it still starts the reply.
 func leaveOutLaterThinking(messages []AnthropicMessage) []AnthropicMessage {
 	kept := messages[:0]
 	answered := false
@@ -59,7 +61,7 @@ func withoutLaterThinking(blocks []AnthropicContentBlock, answered bool) ([]Anth
 			}
 			continue
 		}
-		answered = answered || !thinking
+		answered = answered || !thinking && block.Type != AnthropicContentBlockTypeMCPToolListing
 		if kept != nil {
 			kept = append(kept, block)
 		}

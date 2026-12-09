@@ -4464,8 +4464,9 @@ type ResponsesToolMCP struct {
 	DefaultConfig *ResponsesToolMCPToolConfig            `json:"default_config,omitempty"`
 	ToolConfigs   map[string]*ResponsesToolMCPToolConfig `json:"tool_configs,omitempty"`
 	// PinnedTools is an Anthropic mcp_toolset's tools: the server's tool list as the client pins
-	// it, which keeps the connector from asking the server. Not an OpenAI field.
-	PinnedTools []ResponsesMCPTool `json:"pinned_tools,omitempty"`
+	// it, which keeps the connector from asking the server. An empty list is a pin too. Not an
+	// OpenAI field.
+	PinnedTools []ResponsesMCPTool `json:"pinned_tools,omitzero"`
 }
 
 // ResponsesToolMCPToolConfig is one Anthropic mcp_toolset tool config: the default for every

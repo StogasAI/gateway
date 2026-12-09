@@ -1,6 +1,6 @@
 {
-	"shows": "With mcp-client-2026-09-15, Anthropic's MCP connector starts the assistant message with an mcp_tool_listing block of every tool that the server lists, whatever the toolset turns on and under tool_choice none too, and streams the block whole. It takes the block back, and then asks the server no more, but refuses it under mcp-client-2025-11-20 and for an undeclared server. A toolset that pins its tools asks the server nothing.",
-	"recorded": "2026-12-05",
+	"shows": "With mcp-client-2026-09-15, Anthropic's MCP connector starts the assistant message with an mcp_tool_listing block of every tool that the server lists, whatever the toolset turns on and under tool_choice none too, and streams the block whole. It takes the block back, and then asks the server no more, but refuses it under mcp-client-2025-11-20 and for an undeclared server. A toolset that pins its tools asks the server nothing, and one that pins an empty list offers no tool. A thinking block follows the listing, and Anthropic accepts it back with the listing or without it, when it asks the server again.",
+	"recorded": "2026-12-09",
 	"exchanges": [
 		{
 			"name": "listing",
@@ -46,7 +46,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-5-5",
-					"id": "msg_011Chi1Qj2wmhoeRNzWkWAAF",
+					"id": "msg_011ChqAthM6nUFREsW8oSrr2",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -124,7 +124,7 @@
 						},
 						{
 							"type": "mcp_tool_use",
-							"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+							"id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 							"name": "read_wiki_structure",
 							"input": {
 								"repoName": "openai/tiktoken"
@@ -133,7 +133,7 @@
 						},
 						{
 							"type": "mcp_tool_result",
-							"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+							"tool_use_id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 							"is_error": false,
 							"content": [
 								{
@@ -223,7 +223,7 @@
 						"type": "message_start",
 						"message": {
 							"model": "claude-haiku-5-5",
-							"id": "msg_011Chi1QszwvLuiaccSvhwqN",
+							"id": "msg_011ChqAtt3HaqzhwRHs4eWu1",
 							"type": "message",
 							"role": "assistant",
 							"content": [],
@@ -332,7 +332,7 @@
 						"index": 1,
 						"content_block": {
 							"type": "mcp_tool_use",
-							"id": "mcptoolu_01HrnH6qMjEPdiacvpH31PZw",
+							"id": "mcptoolu_01UfJqnmrHxaotSvUpHXkLhW",
 							"name": "read_wiki_structure",
 							"input": {},
 							"server_name": "wiki"
@@ -395,7 +395,7 @@
 						"index": 2,
 						"content_block": {
 							"type": "mcp_tool_result",
-							"tool_use_id": "mcptoolu_01HrnH6qMjEPdiacvpH31PZw",
+							"tool_use_id": "mcptoolu_01UfJqnmrHxaotSvUpHXkLhW",
 							"is_error": false,
 							"content": [
 								{
@@ -422,7 +422,7 @@
 						"index": 3,
 						"delta": {
 							"type": "text_delta",
-							"text": "The first topic is \"1 "
+							"text": "The first topic is"
 						}
 					},
 					{
@@ -430,7 +430,7 @@
 						"index": 3,
 						"delta": {
 							"type": "text_delta",
-							"text": "Overview.\""
+							"text": " \"1 Overview.\""
 						}
 					},
 					{
@@ -576,7 +576,7 @@
 								},
 								{
 									"type": "mcp_tool_use",
-									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"name": "read_wiki_structure",
 									"input": {
 										"repoName": "openai/tiktoken"
@@ -585,7 +585,7 @@
 								},
 								{
 									"type": "mcp_tool_result",
-									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"tool_use_id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"is_error": false,
 									"content": [
 										{
@@ -614,7 +614,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-5-5",
-					"id": "msg_011Chi1R24soCYYBsD1YFYX7",
+					"id": "msg_011ChqAu3TL4ELSKeuQpnxhL",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -758,7 +758,7 @@
 								},
 								{
 									"type": "mcp_tool_use",
-									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"name": "read_wiki_structure",
 									"input": {
 										"repoName": "openai/tiktoken"
@@ -767,7 +767,7 @@
 								},
 								{
 									"type": "mcp_tool_result",
-									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"tool_use_id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"is_error": false,
 									"content": [
 										{
@@ -797,7 +797,7 @@
 						"type": "invalid_request_error",
 						"message": "messages.1.content.0: Input tag 'mcp_tool_listing' found using 'type' does not match any of the expected tags: 'bash_code_execution_tool_result', 'code_execution_tool_result', 'connector_text', 'container_upload', 'document', 'image', 'mcp_tool_result', 'mcp_tool_use', 'mid_conv_system', 'redacted_thinking', 'search_result', 'server_tool_use', 'text', 'text_editor_code_execution_tool_result', 'thinking', 'tool_result', 'tool_search_tool_result', 'tool_use', 'web_fetch_tool_result', 'web_search_tool_result'"
 					},
-					"request_id": "req_011Chi1R5Ma6CSYmmrih68ea"
+					"request_id": "req_011ChqAu5qCjmoPEagPtQ3ei"
 				}
 			}
 		},
@@ -912,7 +912,7 @@
 								},
 								{
 									"type": "mcp_tool_use",
-									"id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"name": "read_wiki_structure",
 									"input": {
 										"repoName": "openai/tiktoken"
@@ -921,7 +921,7 @@
 								},
 								{
 									"type": "mcp_tool_result",
-									"tool_use_id": "mcptoolu_01Ggby9keh1C9jpCuHY1Nock",
+									"tool_use_id": "mcptoolu_01DVxAEKF944sX1QG24QiTru",
 									"is_error": false,
 									"content": [
 										{
@@ -957,7 +957,7 @@
 							"error_code": "tool_reference_unresolved"
 						}
 					},
-					"request_id": "req_011Chi1R63Vz9NgJwmsbBRq1"
+					"request_id": "req_011ChqAu6KirubaW9cYRkxHM"
 				}
 			}
 		},
@@ -1073,7 +1073,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-5-5",
-					"id": "msg_011Chi1R6hgjtzLptndJ2xXx",
+					"id": "msg_011ChqAu6tT3tWeoUb4TiySx",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -1153,7 +1153,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-5-5",
-					"id": "msg_011Chi1RAi2x6aKaDCiDPZJm",
+					"id": "msg_011ChqAu8TTZrNe9cwFaoiYE",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -1247,6 +1247,668 @@
 							"ephemeral_1h_input_tokens": 0
 						},
 						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "empty pinned list",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							},
+							"tools": []
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChqAuCbzVAqvzkBAz7c8S",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 15,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "listing before thinking",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 * 23? Think it through, then call get_weather for Paris."
+						}
+					],
+					"thinking": {
+						"type": "adaptive"
+					},
+					"output_config": {
+						"effort": "high"
+					}
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChqAuEuem9cMnZUdxiLHW",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_listing",
+							"mcp_server_name": "wiki",
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS6AUKEAgUGAI4AUIIdGhpbmtpbmcSDFYh3ojZcIlfoRvWWRoMkaMNASMYQF8TdsImIjAMmUlecVBPDGySdyZVLPh8W+IMI/KdkZAWK5kRVEBqfO0wB4PFvjLfayzdHbv8J3oqhQUF0rnB06yZn5xkXL/h5wIofIburKKh4GbQXMKeyF1JP31g6dGKaL+JuRyBcu7ylX+eBPjlJhprsuDyJgIXlR7syMywggWKKVUd57U3o9rEYHd677JL1Oba4rk3PLIXYDIVC3QM1KEIHo4n5SHjzWPAyTE5gWzzLyKxH+fnx9yVICRJa7mD31/sGUtEO4kqQOcgqGIYBtPYNubGAikgfu4/8yExHTA+EMCHV2NLSyoGYfR7Phnw9l8D4Edj21PD+GyBTbBhcrcl36XIckg9dWODhNazLHNA62t/NubQoz5edFyAQxKrGHgjPxgc20XiB7B2JyAoePbuGxCgwW67we2za/wiS/9rW/f4J7LV6QcluCRX97jbrBeGJpqVRIIOUF+18qnn91JUOF1/eWB60RWhQJenRBP9KrJzUZE7ldtfZIFrN4Oa7QEWWU7pbXDVcVmYU8wphc/i7rj3p4PtdjRJ34tvlI62jTqHOCRmuKBuDaY1vEBoabGCyPuJnkaHBr7WIE9t4uhfWQKuVaOjLJVu3QzM9srcgHm5RL4grkLnzgUIFXzPfcGwSfbyvhGy43paI9mGjhXpVWCRmVBdvaNnYwBtbS3IYBWl1bezFIw+YYSdoDiXuSoxAEkU2dg/d9ZAYZ2P7VjfWHTyd5Sv7/xQr5bNTwXkTai0BFaOFhvkLNcSM8Qb9la/Qk3/biIwBs6ja31JxJPCyTdz264hP5iaH9NsJyCR1nmkprVnLf2KjLKh8qxeg/MczgpSSHYWciAYUiE4jAWHXBYp2wUoudSL5Ia3GEDQnqDVeGfsEftRfevZXrs5zxB5lEt/BeqJ1FvRIM+LW/u98sjFJ8t7N1GnOxzq2t4YAQ=="
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01EzFdVvWYx9ZZxSiHkE2uj1",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 527,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 107,
+						"output_tokens_details": {
+							"thinking_tokens": 56
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "thinking after a listing sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 * 23? Think it through, then call get_weather for Paris."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_listing",
+									"mcp_server_name": "wiki",
+									"tools": [
+										{
+											"name": "ask_wiki_question",
+											"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"items": {
+																	"type": "string"
+																},
+																"type": "array"
+															}
+														],
+														"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+													},
+													"question": {
+														"description": "The question to ask about the repository.",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName",
+													"question"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_contents",
+											"description": "View documentation about a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										},
+										{
+											"name": "read_wiki_structure",
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											}
+										}
+									]
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS6AUKEAgUGAI4AUIIdGhpbmtpbmcSDFYh3ojZcIlfoRvWWRoMkaMNASMYQF8TdsImIjAMmUlecVBPDGySdyZVLPh8W+IMI/KdkZAWK5kRVEBqfO0wB4PFvjLfayzdHbv8J3oqhQUF0rnB06yZn5xkXL/h5wIofIburKKh4GbQXMKeyF1JP31g6dGKaL+JuRyBcu7ylX+eBPjlJhprsuDyJgIXlR7syMywggWKKVUd57U3o9rEYHd677JL1Oba4rk3PLIXYDIVC3QM1KEIHo4n5SHjzWPAyTE5gWzzLyKxH+fnx9yVICRJa7mD31/sGUtEO4kqQOcgqGIYBtPYNubGAikgfu4/8yExHTA+EMCHV2NLSyoGYfR7Phnw9l8D4Edj21PD+GyBTbBhcrcl36XIckg9dWODhNazLHNA62t/NubQoz5edFyAQxKrGHgjPxgc20XiB7B2JyAoePbuGxCgwW67we2za/wiS/9rW/f4J7LV6QcluCRX97jbrBeGJpqVRIIOUF+18qnn91JUOF1/eWB60RWhQJenRBP9KrJzUZE7ldtfZIFrN4Oa7QEWWU7pbXDVcVmYU8wphc/i7rj3p4PtdjRJ34tvlI62jTqHOCRmuKBuDaY1vEBoabGCyPuJnkaHBr7WIE9t4uhfWQKuVaOjLJVu3QzM9srcgHm5RL4grkLnzgUIFXzPfcGwSfbyvhGy43paI9mGjhXpVWCRmVBdvaNnYwBtbS3IYBWl1bezFIw+YYSdoDiXuSoxAEkU2dg/d9ZAYZ2P7VjfWHTyd5Sv7/xQr5bNTwXkTai0BFaOFhvkLNcSM8Qb9la/Qk3/biIwBs6ja31JxJPCyTdz264hP5iaH9NsJyCR1nmkprVnLf2KjLKh8qxeg/MczgpSSHYWciAYUiE4jAWHXBYp2wUoudSL5Ia3GEDQnqDVeGfsEftRfevZXrs5zxB5lEt/BeqJ1FvRIM+LW/u98sjFJ8t7N1GnOxzq2t4YAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01EzFdVvWYx9ZZxSiHkE2uj1",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01EzFdVvWYx9ZZxSiHkE2uj1",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"thinking": {
+						"type": "adaptive"
+					},
+					"output_config": {
+						"effort": "high"
+					}
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChqAuLieUPNk4ikAM3gLs",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "17 × 23 = 391. (17 × 20 = 340, plus 17 × 3 = 51, which totals 391.)\n\nThe temperature in Paris is 18°C."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 642,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 58,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "thinking sent back without its listing",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"enabled": false
+							},
+							"configs": {
+								"read_wiki_structure": {
+									"enabled": true
+								}
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 * 23? Think it through, then call get_weather for Paris."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS6AUKEAgUGAI4AUIIdGhpbmtpbmcSDFYh3ojZcIlfoRvWWRoMkaMNASMYQF8TdsImIjAMmUlecVBPDGySdyZVLPh8W+IMI/KdkZAWK5kRVEBqfO0wB4PFvjLfayzdHbv8J3oqhQUF0rnB06yZn5xkXL/h5wIofIburKKh4GbQXMKeyF1JP31g6dGKaL+JuRyBcu7ylX+eBPjlJhprsuDyJgIXlR7syMywggWKKVUd57U3o9rEYHd677JL1Oba4rk3PLIXYDIVC3QM1KEIHo4n5SHjzWPAyTE5gWzzLyKxH+fnx9yVICRJa7mD31/sGUtEO4kqQOcgqGIYBtPYNubGAikgfu4/8yExHTA+EMCHV2NLSyoGYfR7Phnw9l8D4Edj21PD+GyBTbBhcrcl36XIckg9dWODhNazLHNA62t/NubQoz5edFyAQxKrGHgjPxgc20XiB7B2JyAoePbuGxCgwW67we2za/wiS/9rW/f4J7LV6QcluCRX97jbrBeGJpqVRIIOUF+18qnn91JUOF1/eWB60RWhQJenRBP9KrJzUZE7ldtfZIFrN4Oa7QEWWU7pbXDVcVmYU8wphc/i7rj3p4PtdjRJ34tvlI62jTqHOCRmuKBuDaY1vEBoabGCyPuJnkaHBr7WIE9t4uhfWQKuVaOjLJVu3QzM9srcgHm5RL4grkLnzgUIFXzPfcGwSfbyvhGy43paI9mGjhXpVWCRmVBdvaNnYwBtbS3IYBWl1bezFIw+YYSdoDiXuSoxAEkU2dg/d9ZAYZ2P7VjfWHTyd5Sv7/xQr5bNTwXkTai0BFaOFhvkLNcSM8Qb9la/Qk3/biIwBs6ja31JxJPCyTdz264hP5iaH9NsJyCR1nmkprVnLf2KjLKh8qxeg/MczgpSSHYWciAYUiE4jAWHXBYp2wUoudSL5Ia3GEDQnqDVeGfsEftRfevZXrs5zxB5lEt/BeqJ1FvRIM+LW/u98sjFJ8t7N1GnOxzq2t4YAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01EzFdVvWYx9ZZxSiHkE2uj1",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01EzFdVvWYx9ZZxSiHkE2uj1",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"thinking": {
+						"type": "adaptive"
+					},
+					"output_config": {
+						"effort": "high"
+					}
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChqAuPLAMYCZMjwP4HhMJ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_listing",
+							"mcp_server_name": "wiki",
+							"tools": [
+								{
+									"name": "ask_wiki_question",
+									"description": "Ask any question about a GitHub repository's codebase and get an AI-powered answer\ngrounded in its DeepWiki.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"items": {
+															"type": "string"
+														},
+														"type": "array"
+													}
+												],
+												"description": "GitHub repository or list of repositories (max 10) in owner/repo format."
+											},
+											"question": {
+												"description": "The question to ask about the repository.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName",
+											"question"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_contents",
+									"description": "View documentation about a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								},
+								{
+									"name": "read_wiki_structure",
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									}
+								}
+							]
+						},
+						{
+							"type": "text",
+							"text": "17 × 23 = 391. I worked it out as 17 × 20 = 340 plus 17 × 3 = 51, which gives 391.\n\nThe temperature in Paris is 18 °C."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 642,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 64,
 						"output_tokens_details": {
 							"thinking_tokens": 0
 						},

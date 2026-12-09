@@ -2086,10 +2086,14 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				return nil, nil, false
 			case AnthropicContentBlockTypeMCPToolListing:
 				// The connector's list of a server's tools arrives whole in the start event, so
-				// the item is added and done here. It has no status, as OpenAI's has none.
+				// the item is added and done here. It has no status, as OpenAI's has none. The
+				// added event holds its own copy, because WithDefaults marks its item in progress.
 				listing := anthropicMCPToolListingToResponsesMessage(chunk.ContentBlock)
+				added := listing
 				state.ItemIDs[outputIndex] = *listing.ID
-				state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeMCPToolListing
+				if chunk.Index != nil {
+					state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeMCPToolListing
+				}
 				state.OutputItems[outputIndex] = cloneResponsesToolItem(&listing)
 				return []*schemas.BifrostResponsesStreamResponse{
 					{
@@ -2097,7 +2101,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 						SequenceNumber: sequenceNumber,
 						OutputIndex:    schemas.Ptr(outputIndex),
 						ContentIndex:   chunk.Index,
-						Item:           &listing,
+						Item:           &added,
 					},
 					{
 						Type:           schemas.ResponsesStreamResponseTypeOutputItemDone,
@@ -11798,6 +11802,7 @@ func applyMCPToolsetConfigToBifrostTool(bifrostTool *schemas.ResponsesTool, tool
 	if toolset.DefaultConfig != nil {
 		bifrostTool.ResponsesToolMCP.DefaultConfig = convertAnthropicMCPToolsetConfigToBifrost(toolset.DefaultConfig)
 	}
+	bifrostTool.ResponsesToolMCP.PinnedTools = toolset.Tools
 	if len(toolset.Configs) > 0 {
 		bifrostTool.ResponsesToolMCP.ToolConfigs = make(map[string]*schemas.ResponsesToolMCPToolConfig, len(toolset.Configs))
 		for name, config := range toolset.Configs {

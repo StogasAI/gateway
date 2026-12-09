@@ -666,8 +666,11 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 		{"listing sent back", catalog.ClaudeMCPToolListingVersion},
 		{"tool_choice none", catalog.ClaudeMCPToolListingVersion},
 		{"pinned tools", catalog.ClaudeMCPToolListingVersion},
-		// A pinned list needs the version whether or not the request names it.
+		// A pinned list needs the version whether or not the request names it, and an empty one
+		// reaches Claude as the client sent it: Claude then offers no tool and asks no server.
 		{"pinned tools", ""},
+		{"empty pinned list", catalog.ClaudeMCPToolListingVersion},
+		{"empty pinned list", ""},
 	} {
 		recorded := exchange(t, capture, item.name)
 		sent := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
@@ -728,6 +731,56 @@ func TestClaudeMCPToolListingStaysOutWhereTheHostingRunsTheOlderVersion(t *testi
 	}
 }
 
+// A Responses client can send back the tool list of a server that its request no longer declares,
+// which Claude refuses (capture anthropic/mcp-tool-listing, "listing of an undeclared server sent
+// back"). The gateway leaves that list out and keeps the reasoning after it, which Claude accepts
+// without the list ("thinking sent back without its listing"). A list that failed holds as a
+// server that the provider still has to ask.
+func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
+	const wiki = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.deepwiki.com/mcp","require_approval":"never"}`
+	list := func(label, extra string) string {
+		return `{"type":"mcp_list_tools","id":"mcpl_` + label + `","server_label":"` + label + `","tools":[]` + extra + `}`
+	}
+	messages := func(tools, input string) []any {
+		t.Helper()
+		fields, _, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":100,"tools":[`+tools+`],"input":[{"role":"user","content":"hi"},`+input+`,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)
+		return decodedJSON(t, fields)["messages"].([]any)
+	}
+	listed := func(messages []any) (labels []string) {
+		for _, message := range messages {
+			blocks, _ := message.(map[string]any)["content"].([]any)
+			for _, block := range blocks {
+				if block := block.(map[string]any); block["type"] == "mcp_tool_listing" {
+					labels = append(labels, block["mcp_server_name"].(string))
+				}
+			}
+		}
+		return labels
+	}
+	if got := listed(messages(wiki, list("wiki", "")+","+list("other", ""))); !slices.Equal(got, []string{"wiki"}) {
+		t.Errorf("with the server declared, Claude got the lists of %v", got)
+	}
+	if got := listed(messages(`{"type":"function","name":"look","parameters":{"type":"object"}}`, list("wiki", ""))); len(got) != 0 {
+		t.Errorf("without the tool, Claude got the lists of %v", got)
+	}
+	for name, test := range map[string]struct {
+		input string
+		reads int64
+	}{
+		"a list":             {list("wiki", ""), 0},
+		"a list that failed": {list("wiki", `,"error":"timeout"`), 1},
+	} {
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+			Body: []byte(`{"model":"anthropic-claude-haiku-5-5","max_output_tokens":100,"tool_choice":"none","tools":[` + wiki + `],"input":[{"role":"user","content":"hi"},` + test.input + `,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := mcpListedServers(resolved.RawBody()["input"]); got["wiki"] != (test.reads == 0) {
+			t.Errorf("%s: listed servers %v", name, got)
+		}
+	}
+}
+
 // Bedrock and Vertex AI run Claude without the MCP connector, so a request that names an MCP
 // server fails before it reaches them, on the Messages route and on the Responses route.
 func TestClaudeMCPFailsWhereTheHostingDoesNotRunIt(t *testing.T) {
@@ -784,6 +837,9 @@ func claudeMCPReply(t *testing.T, ctx *schemas.BifrostContext, state *State, rec
 			if chunk.Type == schemas.ResponsesStreamResponseTypeCompleted {
 				output = chunk.Response.Output
 			}
+			// The HTTP layer writes each event with its defaults before the next one is checked,
+			// which marks an added item in progress.
+			chunk.WithDefaults()
 		}
 		sequence += len(chunks)
 	}
@@ -955,6 +1011,8 @@ func TestClaudeMCPConversationsRoundTripThroughResponses(t *testing.T) {
 		// the client gets as OpenAI's mcp_list_tools item and sends back.
 		{"a listing", "anthropic/mcp-tool-listing", []string{"listing", "listing sent back"}},
 		{"a streamed listing", "anthropic/mcp-tool-listing", []string{"listing streamed"}},
+		// Thinking that follows a listing starts the reply, so it comes back with the listing.
+		{"thinking after a listing", "anthropic/mcp-tool-listing", []string{"listing before thinking", "thinking after a listing sent back"}},
 	} {
 		t.Run(conversation.name, func(t *testing.T) {
 			capture := providerCapture(t, conversation.capture)
@@ -1018,15 +1076,16 @@ func TestClaudeMCPConversationsRoundTripThroughResponses(t *testing.T) {
 				}
 			}
 			// A Responses request sends back only the thinking that starts a reply (core's
-			// leaveOutLaterThinking).
+			// leaveOutLaterThinking), which a listing before it leaves at the start.
 			var want []any
 			answered := false
 			for _, block := range reply {
-				thinking := slices.Contains([]any{"thinking", "redacted_thinking"}, block.(map[string]any)["type"])
+				kind := block.(map[string]any)["type"]
+				thinking := slices.Contains([]any{"thinking", "redacted_thinking"}, kind)
 				if thinking && answered {
 					continue
 				}
-				answered = answered || !thinking
+				answered = answered || !thinking && kind != "mcp_tool_listing"
 				want = append(want, block)
 			}
 			fields, _, _ := providerBody(t, "/v1/responses", request())

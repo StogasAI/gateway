@@ -466,6 +466,27 @@ func TestSnapshotValidationRejectsCallPricesOutsideHostedTools(t *testing.T) {
 	}
 }
 
+// A simulation with a tool that only OpenAI's own API takes passes over the other providers, as
+// the request does.
+func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
+	loadTestCatalog(t)
+	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"providers":["azure","openai"]},{"by":"deployment.id"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	azureFirst, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := RequestInput{Policy: azureFirst, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}
+	for tool, want := range map[string]schemas.ModelProvider{"function": schemas.Azure, "apply_patch": schemas.OpenAI} {
+		simulation := SimulateRouting(input, RouteResponses, "gpt-5.6-sol", "", "", []string{tool}, nil)
+		if simulation.Err != nil || len(simulation.Pairs) == 0 || simulation.Pairs[0].Provider != want {
+			t.Errorf("%s: pairs %+v, error %v, want %s first", tool, simulation.Pairs, simulation.Err, want)
+		}
+	}
+}
+
 func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 	loadTestCatalog(t)
 	source, err := policy.CompileSource([]byte(`{"routing":{"filter":"deployment.dataHandling.processingLocation == 'US'"}}`))

@@ -176,8 +176,15 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	if len(carried) == 0 {
 		return
 	}
+	// Core knows the connector by its family of values. A hosting that runs only the older version
+	// gets the newer value from a client that names it on every request, also on one without a
+	// server, which routing does not hold to the hostings that run it.
+	listsMCPTools := resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing()
 	editExtraHeaders(ctx, func(headers map[string][]string) {
 		for _, value := range carried {
+			if value == catalog.ClaudeMCPToolListingVersion && !listsMCPTools {
+				continue
+			}
 			if !slices.Contains(headers[anthropicprovider.AnthropicBetaHeader], value) {
 				headers[anthropicprovider.AnthropicBetaHeader] = append(headers[anthropicprovider.AnthropicBetaHeader], value)
 			}

@@ -408,7 +408,8 @@ func openAIResponsesMCPHoldMeters(req openAIAdapterContext) []billing.MeterEstim
 }
 
 // mcpListedServers returns the labels of the servers whose tool list the input replays. OpenAI
-// fetches no new list for them.
+// fetches no new list for them. A list that failed is no list: core leaves it out of a Claude
+// request, and the provider asks the server again.
 func mcpListedServers(rawInput json.RawMessage) map[string]bool {
 	listed := map[string]bool{}
 	items, err := rawjson.Array(rawInput)
@@ -416,7 +417,8 @@ func mcpListedServers(rawInput json.RawMessage) map[string]bool {
 		return listed
 	}
 	for _, raw := range items {
-		if item, err := rawjson.Object(raw); err == nil && rawString(item["type"]) == string(schemas.ResponsesMessageTypeMCPListTools) {
+		if item, err := rawjson.Object(raw); err == nil && rawString(item["type"]) == string(schemas.ResponsesMessageTypeMCPListTools) &&
+			!rawJSONValueSet(item["error"]) {
 			listed[rawString(item["server_label"])] = true
 		}
 	}

@@ -2936,7 +2936,7 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 // tools. Anthropic refuses both under the older value.
 func requestHoldsMCPToolListing(req *AnthropicMessageRequest) bool {
 	for _, tool := range req.Tools {
-		if tool.MCPToolset != nil && len(tool.MCPToolset.Tools) > 0 {
+		if tool.MCPToolset != nil && tool.MCPToolset.Tools != nil {
 			return true
 		}
 	}

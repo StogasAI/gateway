@@ -2088,8 +2088,8 @@ type AnthropicMCPToolsetTool struct {
 	Configs       map[string]*AnthropicMCPToolsetConfig `json:"configs,omitempty"`
 	CacheControl  *schemas.CacheControl                 `json:"cache_control,omitempty"`
 	// Tools pins the server's tool list (mcp-client-2026-09-15), so that the connector asks the
-	// server for none.
-	Tools []schemas.ResponsesMCPTool `json:"tools,omitempty"`
+	// server for none. An empty list is a pin too: it offers no tool.
+	Tools []schemas.ResponsesMCPTool `json:"tools,omitzero"`
 }
 
 // AnthropicMCPToolsetConfig configures individual MCP tools or provides defaults.

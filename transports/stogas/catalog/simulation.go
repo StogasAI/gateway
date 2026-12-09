@@ -145,6 +145,8 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 		}
 		// The types name no tool or server, so the simulated request lists no client tool or MCP
 		// server for policies, as it sends no system message.
+		// Routing reads the tools that only OpenAI's own API takes from the body's field.
+		fields["tools"] = body["tools"]
 		tools := readRequestTools(route, body)
 		tools.facts = &requestFacts{clientTools: []string{}, mcpServers: []string{}, mcpTools: []string{}, mcpUnattended: []string{},
 			systemMessages: func() bool { return false }}

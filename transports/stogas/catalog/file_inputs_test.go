@@ -459,7 +459,7 @@ func TestGeminiTakesURLsOnlyWhereItsDeploymentReadsWhatTheyHold(t *testing.T) {
 }
 
 // The screenshot of a computer_call_output is an image of the input: routing names it by the item's
-// output, skips a deployment that reads no images, and gives it a policy's checks of attachments.
+// output, refuses it where no deployment reads images, and gives it a policy's checks of attachments.
 func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 	gpt := []string{"azure-gpt-5.6-sol", "openai-gpt-5.6-sol"}
 	const body = `{"model":"gpt-5.6-sol","input":[{"role":"user","content":"Click the button."},` +
@@ -470,8 +470,8 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 		textOnly            []string
 		input               *policy.Input
 	}{
-		{name: "a deployment that reads images", want: gpt[0]},
-		{name: "a deployment without images", textOnly: gpt[:1], want: gpt[1]},
+		// Only OpenAI's own API takes a computer call back, so routing passes over Azure.
+		{name: "a deployment that reads images", want: gpt[1]},
 		{name: "no deployment with images", textOnly: gpt,
 			wantErr: "input[2].output image input is not supported by any deployment that this request can use"},
 		{name: "a refused media type", input: &policy.Input{MediaTypes: &policy.MediaTypes{Deny: []string{"image/png"}}},

@@ -520,7 +520,8 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 // reasoning item that follows a left-out item of its turn goes too: a search that Codex sends back
 // without its results would otherwise leave the thinking after it at the start of the turn, where
 // Claude refuses it (capture anthropic/search-left-out). Other requests of the same input share
-// its items, so it never changes them.
+// its items, so it never changes them. A left-out tool list is the exception: Claude does not bind
+// the thinking after it to the list (capture anthropic/mcp-tool-listing).
 func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var kept []schemas.ResponsesMessage
 	shells := hostedShellCalls(input)
@@ -534,7 +535,7 @@ func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessag
 			leftOut = false
 		case reasoning && leftOut && claude:
 			keep, changed = false, true
-		case !keep && !reasoning:
+		case !keep && !reasoning && !mcpToolList(&input[index]):
 			leftOut = true
 		}
 		if kept == nil {
@@ -551,6 +552,20 @@ func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessag
 		return input
 	}
 	return kept
+}
+
+func mcpToolList(item *schemas.ResponsesMessage) bool {
+	return item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPListTools
+}
+
+// declaresMCPServer reports whether the request's tools name the server of a tool list.
+func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool {
+	if r.responses == nil || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.ServerLabel == nil {
+		return false
+	}
+	return slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
+		return tool.ResponsesToolMCP != nil && tool.ResponsesToolMCP.ServerLabel == *item.ResponsesToolMessage.ServerLabel
+	})
 }
 
 // clientTurnItem reports whether an input item is on the client's side of the conversation: a
@@ -587,9 +602,12 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		return item, keep, !keep
 	}
 	// A server's tool list is only a record of what the provider fetched. Claude's connector
-	// takes it back from the listing version on, and without it asks the server again.
-	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPListTools && UsesClaudeWire(r.Provider, r.Deployment.ModelID) &&
-		!r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() {
+	// takes it back from the listing version on, and without it asks the server again. It refuses
+	// the list of a server that the request does not declare (capture anthropic/mcp-tool-listing),
+	// which a Responses client sends when it drops the tool or keeps a list from another
+	// conversation. A Messages request keeps its own blocks.
+	if mcpToolList(&item) && UsesClaudeWire(r.Provider, r.Deployment.ModelID) &&
+		(!r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() || !r.Messages && !r.declaresMCPServer(&item)) {
 		return item, false, true
 	}
 	if emptyAssistantMessage(&item) && (!r.RunsOpenAIModel() || r.WireRoute() != RouteResponses) {

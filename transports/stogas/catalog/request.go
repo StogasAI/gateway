@@ -1612,11 +1612,15 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// Only OpenAI runs its access programs: Azure OpenAI refuses the field, and Claude has none.
 	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
 	// Only OpenAI's own Responses API takes the tools that OpenAI's models call by type and the
-	// client runs, and its tool search. Every other adapter refuses them in its own words, so they
-	// rule a candidate out only where OpenAI can serve the request instead.
-	openAITool := ""
-	if route == RouteResponses && slices.ContainsFunc(selections, func(selection routingSelection) bool { return selection.provider == schemas.OpenAI }) {
-		openAITool = openAIOnlyTool(raw["tools"])
+	// client runs, and its tool search, as tools and as the earlier calls that a conversation sends
+	// back without them. Every other adapter refuses them in its own words, so they rule a
+	// candidate out only where OpenAI can serve the request instead.
+	openAITool, openAIToolField := "", ""
+	servesOpenAITools := func(selection routingSelection) bool {
+		return selection.provider == schemas.OpenAI && !selection.deployment.bridges(route)
+	}
+	if route == RouteResponses && slices.ContainsFunc(selections, servesOpenAITools) {
+		openAITool, openAIToolField = openAIOnlyTool(raw["tools"], raw["input"])
 	}
 	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
@@ -1637,8 +1641,8 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
 		}
-		if err == nil && openAITool != "" && selection.provider != schemas.OpenAI {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "The " + openAITool + " tool is supported only on OpenAI deployments", Param: "tools"}
+		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "The " + openAITool + " tool is supported only on OpenAI deployments", Param: openAIToolField}
 		}
 		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
@@ -1671,14 +1675,11 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	return kept, removed, nil
 }
 
-// openAIOnlyTool names the first tool of a Responses request that only OpenAI's own API takes:
-// apply_patch, computer, tool_search, or a shell that the client runs. A hosted shell is a hosted
-// tool, which the catalog offers by route.
-func openAIOnlyTool(raw json.RawMessage) string {
-	tools, err := rawjson.Array(raw)
-	if err != nil {
-		return ""
-	}
+// openAIOnlyTool names the first tool of a Responses request that only OpenAI's own API takes, with
+// the field that holds it: apply_patch, computer, tool_search or a shell that the client runs,
+// among the tools or among the calls and results that the input sends back.
+func openAIOnlyTool(rawTools, rawInput json.RawMessage) (string, string) {
+	tools, _ := rawjson.Array(rawTools)
 	for _, rawTool := range tools {
 		tool, err := rawjson.Object(rawTool)
 		if err != nil {
@@ -1686,14 +1687,35 @@ func openAIOnlyTool(raw json.RawMessage) string {
 		}
 		switch kind := CanonicalResponsesToolType(rawStringValue(tool["type"])); kind {
 		case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer, schemas.ResponsesToolTypeToolSearch:
-			return string(kind)
+			return string(kind), "tools"
 		case schemas.ResponsesToolTypeShell:
 			if _, hosted := HostedToolOf(tool); !hosted {
-				return string(kind)
+				return string(kind), "tools"
 			}
 		}
 	}
-	return ""
+	items, _ := rawjson.Array(rawInput)
+	for _, rawItem := range items {
+		item, err := rawjson.Object(rawItem)
+		if err != nil {
+			continue
+		}
+		switch kind := rawStringValue(item["type"]); kind {
+		case "apply_patch_call", "apply_patch_call_output":
+			return string(schemas.ResponsesToolTypeApplyPatch), "input"
+		case "computer_call", "computer_call_output":
+			return string(schemas.ResponsesToolTypeComputer), "input"
+		case "tool_search_call", "tool_search_output":
+			return string(schemas.ResponsesToolTypeToolSearch), "input"
+		case "shell_call":
+			// A hosted shell's call names the container that ran it.
+			environment, _ := rawjson.Object(item["environment"])
+			if place := rawStringValue(environment["type"]); place == "" || place == "local" {
+				return string(schemas.ResponsesToolTypeShell), "input"
+			}
+		}
+	}
+	return "", ""
 }
 
 // selectsAccessProgram reports an access_programs object that names a program. OpenAI reads an

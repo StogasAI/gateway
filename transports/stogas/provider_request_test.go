@@ -911,6 +911,28 @@ func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
 			}
 		})
 	}
+	// A conversation sends the earlier calls of such a tool back without the tool.
+	for name, input := range map[string]string{
+		"apply_patch_call": `{"type":"apply_patch_call","call_id":"call_1","status":"completed","operation":{"type":"delete_file","path":"a.txt"}},{"type":"apply_patch_call_output","call_id":"call_1","status":"completed"}`,
+		"shell_call":       `{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
+				Method: "POST", Path: "/v1/responses",
+				Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":"hi"},` + input + `],"provider":{"order":["azure","openai"]}}`),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resolved.Provider != schemas.OpenAI {
+				t.Fatalf("the request went to %s", resolved.Provider)
+			}
+			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			if err := state.Adapter.ValidateRequest(state); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 	// A function tool leaves the provider that the request ranks first, whose deployments tie.
 	_, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST", Path: "/v1/responses",
