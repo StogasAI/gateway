@@ -15,25 +15,28 @@ import (
 
 // A setup message starts with "STGS", its key exchange and its kind. The key exchange selects
 // the complete cryptographic profile, which the linked SDK core owns: 1 is MLKEM1024-P384, and
-// 2 adds FrodoKEM-1344, whose public key ends the hello and whose ciphertext ends the response
-// prefix. This package admits their sizes.
+// 2 adds a second exchange, FrodoKEM-1344 with X448, whose public keys end the hello and whose
+// ciphertext and server key end the response prefix. This package admits their sizes.
 const (
 	setupHeader        = "STGS\x01\x01"
 	clientSetupMessage = 1
 	// An MLKEM1024-P384 public key or encapsulation: 1,568 bytes of ML-KEM-1024, then an
 	// uncompressed P-384 point.
-	hybridKEMBytes          = 1568 + 97
-	clientSetupBytes        = len(setupHeader) + 1 + 32 + hybridKEMBytes
-	frodoKEMPublicKeyBytes  = 21520
-	frodoKEMCiphertextBytes = 21696
-	serverSetupPrefixBytes  = len(setupHeader) + 32 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
-	MaxServerSetupBytes     = serverSetupPrefixBytes + frodoKEMCiphertextBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
+	hybridKEMBytes   = 1568 + 97
+	clientSetupBytes = len(setupHeader) + 1 + 32 + hybridKEMBytes
+	// The second exchange: a FrodoKEM-1344 public key and an X448 key from the client, and a
+	// FrodoKEM-1344 ciphertext and an X448 key in reply.
+	x448Bytes              = 56
+	secondHelloBytes       = 21520 + x448Bytes
+	secondReplyBytes       = 21696 + x448Bytes
+	serverSetupPrefixBytes = len(setupHeader) + 32 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
+	MaxServerSetupBytes    = serverSetupPrefixBytes + secondReplyBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
 
 // The key exchanges of a session's setup, by their number in its header.
 const (
-	KeyExchangeMLKEM1024P384             = 1
-	KeyExchangeMLKEM1024P384FrodoKEM1344 = 2
+	KeyExchangeMLKEM1024P384                 = 1
+	KeyExchangeMLKEM1024P384FrodoKEM1344X448 = 2
 )
 
 // ClientSetupBytes reports whether a request's first six bytes open a session setup, and the
@@ -45,8 +48,8 @@ func ClientSetupBytes(prefix [6]byte) (int, bool) {
 	switch prefix[4] {
 	case KeyExchangeMLKEM1024P384:
 		return clientSetupBytes, true
-	case KeyExchangeMLKEM1024P384FrodoKEM1344:
-		return clientSetupBytes + frodoKEMPublicKeyBytes, true
+	case KeyExchangeMLKEM1024P384FrodoKEM1344X448:
+		return clientSetupBytes + secondHelloBytes, true
 	}
 	return 0, true
 }

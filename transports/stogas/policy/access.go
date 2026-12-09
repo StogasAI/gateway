@@ -23,12 +23,12 @@ var transports = []string{TransportHTTPS, TransportAttestedTLS, TransportE2EE}
 // encrypted session takes the name that the SDK gives its setup. Request logs
 // name the same key exchanges.
 const (
-	KeyExchangeSecP384r1MLKEM1024        = "secp384r1mlkem1024"
-	KeyExchangeX25519MLKEM768            = "x25519mlkem768"
-	KeyExchangeSecP256r1MLKEM768         = "secp256r1mlkem768"
-	KeyExchangeSecP384r1                 = "secp384r1"
-	KeyExchangeMLKEM1024P384             = "mlkem1024-p384"
-	KeyExchangeMLKEM1024P384FrodoKEM1344 = "mlkem1024-p384-frodokem-1344"
+	KeyExchangeSecP384r1MLKEM1024            = "secp384r1mlkem1024"
+	KeyExchangeX25519MLKEM768                = "x25519mlkem768"
+	KeyExchangeSecP256r1MLKEM768             = "secp256r1mlkem768"
+	KeyExchangeSecP384r1                     = "secp384r1"
+	KeyExchangeMLKEM1024P384                 = "mlkem1024-p384"
+	KeyExchangeMLKEM1024P384FrodoKEM1344X448 = "mlkem1024-p384-frodokem-1344-x448"
 )
 
 // keyExchanges lists them as errors do: the hybrid TLS groups, the classical
@@ -36,7 +36,7 @@ const (
 var keyExchanges = []string{
 	KeyExchangeSecP384r1MLKEM1024, KeyExchangeX25519MLKEM768, KeyExchangeSecP256r1MLKEM768,
 	KeyExchangeSecP384r1,
-	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344,
+	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344X448,
 }
 
 // Lists admits a value that allow, when present, lists and that deny does not.

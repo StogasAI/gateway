@@ -11,8 +11,8 @@ func TestKeyExchangeListsAdmitOnlyTheirKeyExchanges(t *testing.T) {
 	for raw, admits := range map[string]func(string) bool{
 		// The common intent: no request that only a classical key exchange protects.
 		`{"access":{"keyExchanges":{"deny":["secp384r1"]}}}`: func(name string) bool { return !slices.Contains(classical, name) },
-		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384-frodokem-1344","secp384r1mlkem1024"]}}}`: func(name string) bool {
-			return name == KeyExchangeMLKEM1024P384FrodoKEM1344 || name == KeyExchangeSecP384r1MLKEM1024
+		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384-frodokem-1344-x448","secp384r1mlkem1024"]}}}`: func(name string) bool {
+			return name == KeyExchangeMLKEM1024P384FrodoKEM1344X448 || name == KeyExchangeSecP384r1MLKEM1024
 		},
 		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384","x25519mlkem768"],"deny":["mlkem1024-p384"]}}}`: func(name string) bool { return name == KeyExchangeX25519MLKEM768 },
 		`{"access":{"keyExchanges":{"deny":[]}}}`:                                                             func(string) bool { return true },
@@ -32,7 +32,7 @@ func TestKeyExchangeListsAdmitOnlyTheirKeyExchanges(t *testing.T) {
 	for raw, message := range map[string]string{
 		`{"access":{"keyExchanges":{}}}`:                                                     "allow or deny",
 		`{"access":{"keyExchanges":["mlkem1024-p384"]}}`:                                     "cannot unmarshal",
-		`{"access":{"keyExchanges":{"allow":["X25519MLKEM768"]}}}`:                           `access.keyExchanges.allow has "X25519MLKEM768", which is not secp384r1mlkem1024, x25519mlkem768, secp256r1mlkem768, secp384r1, mlkem1024-p384 or mlkem1024-p384-frodokem-1344`,
+		`{"access":{"keyExchanges":{"allow":["X25519MLKEM768"]}}}`:                           `access.keyExchanges.allow has "X25519MLKEM768", which is not secp384r1mlkem1024, x25519mlkem768, secp256r1mlkem768, secp384r1, mlkem1024-p384 or mlkem1024-p384-frodokem-1344-x448`,
 		`{"access":{"keyExchanges":{"deny":["mlkem1024-p384","mlkem1024-p384"]}}}`:           "access.keyExchanges.deny lists mlkem1024-p384 twice",
 		`{"access":{"keyExchanges":{"allow":[]}}}`:                                           "allow requires at least one key exchange",
 		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384"],"deny":["mlkem1024-p384"]}}}`: "deny holds every key exchange that allow lists",

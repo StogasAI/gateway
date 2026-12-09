@@ -921,13 +921,13 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 }
 
 // The setup header names the key exchange, which decides how many bytes the gateway reads.
-// 21,520 more bytes are the FrodoKEM-1344 public key, and its reply carries a 21,696-byte
-// ciphertext.
+// 21,576 more bytes are the FrodoKEM-1344 public key and an X448 key, here the curve's base
+// point, and its reply carries a 21,696-byte ciphertext and an X448 key.
 func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
 	f := newSessionHTTPFixture(t, func(*requestContext) { t.Fatal("setup reached inference") }, true)
 	_, hello := sessionTestHello(t)
-	frodo := append(slices.Clone(hello), make([]byte, 21520)...)
-	frodo[4] = 2
+	frodo := append(slices.Clone(hello), make([]byte, 21520+56)...)
+	frodo[4], frodo[len(frodo)-56] = 2, 5
 	short := slices.Clone(hello)
 	short[4] = 2
 	unknown := slices.Clone(hello)
@@ -937,11 +937,11 @@ func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
 		hello  []byte
 		status int
 	}{
-		{"MLKEM1024-P384 with FrodoKEM-1344", frodo, 200},
+		{"MLKEM1024-P384 with FrodoKEM-1344 and X448", frodo, 200},
 		{"one byte short", frodo[:len(frodo)-1], 400},
 		{"one byte long", append(slices.Clone(frodo), 0), 400},
-		{"an MLKEM1024-P384 hello under the FrodoKEM header", short, 400},
-		{"a FrodoKEM hello under the MLKEM1024-P384 header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
+		{"an MLKEM1024-P384 hello under the second header", short, 400},
+		{"a hello of the second exchange under the MLKEM1024-P384 header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
 		{"a key exchange that this release does not have", unknown, 400},
 	} {
 		response := f.post(t, test.hello, false)

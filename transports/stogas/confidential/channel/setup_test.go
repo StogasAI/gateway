@@ -225,17 +225,18 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 
 // The linked SDK core owns the second key exchange, whose client the SDK's own tests run. Here
 // the gateway admits its sizes and returns the larger reply; every 21,520 bytes are a FrodoKEM
-// public key.
+// public key, and the X448 key is the curve's base point, because the core refuses a point of
+// low order such as zero.
 func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 	_, hello := setupVector(t)
 	setup := newSetup(t, &setupReporter{})
-	frodo := append(slices.Clone(hello), make([]byte, frodoKEMPublicKeyBytes)...)
-	frodo[4] = 2
+	frodo := append(slices.Clone(hello), make([]byte, secondHelloBytes)...)
+	frodo[4], frodo[len(frodo)-x448Bytes] = 2, 5
 	for _, test := range []struct {
 		hello  []byte
 		header string
 		extra  int
-	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", frodoKEMCiphertextBytes}} {
+	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", secondReplyBytes}} {
 		size, ok := ClientSetupBytes([6]byte(test.hello))
 		if !ok || size != len(test.hello) {
 			t.Fatalf("setup header %x names %d bytes", test.hello[:6], size)

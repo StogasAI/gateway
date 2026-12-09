@@ -85,8 +85,8 @@ func (ctx *requestContext) transport() string {
 // connection without TLS, which only a local gateway accepts, has none.
 func (ctx *requestContext) keyExchange() string {
 	if ctx.encrypted {
-		if ctx.sessionKeyExchange == channel.KeyExchangeMLKEM1024P384FrodoKEM1344 {
-			return policy.KeyExchangeMLKEM1024P384FrodoKEM1344
+		if ctx.sessionKeyExchange == channel.KeyExchangeMLKEM1024P384FrodoKEM1344X448 {
+			return policy.KeyExchangeMLKEM1024P384FrodoKEM1344X448
 		}
 		return policy.KeyExchangeMLKEM1024P384
 	}
