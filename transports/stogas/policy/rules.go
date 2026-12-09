@@ -155,7 +155,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 	}
 	documents := make(map[string]ruleDocument, len(entries))
 	for name, entry := range entries {
-		if !policyName.MatchString(name) || name == "constructor" || name == "prototype" {
+		if !policyName.MatchString(name) {
 			return nil, configError("rule names require lowercase letters, digits, underscores or hyphens, starting with a letter")
 		}
 		var fields map[string]json.RawMessage
