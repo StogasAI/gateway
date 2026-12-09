@@ -155,8 +155,10 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 	}
 	documents := make(map[string]ruleDocument, len(entries))
 	for name, entry := range entries {
-		if !policyName.MatchString(name) {
-			return nil, configError("rule names require lowercase letters, digits, underscores or hyphens, starting with a letter")
+		// Every JavaScript object inherits a constructor property, so a reader that looks a rule
+		// up by name in a plain object would find a function for it.
+		if !policyName.MatchString(name) || name == "constructor" {
+			return nil, configError("rule names require lowercase letters, digits, underscores or hyphens, starting with a letter, and cannot be constructor")
 		}
 		var fields map[string]json.RawMessage
 		if jsonv2.Unmarshal(entry, &fields) != nil || fields == nil {

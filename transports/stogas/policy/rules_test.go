@@ -743,6 +743,22 @@ func TestRuleShapeRejectsNestedAuthorityAndReplaceableBudgets(t *testing.T) {
 	}
 }
 
+func TestRuleNamesExcludeTheNameEveryJavaScriptObjectInherits(t *testing.T) {
+	rule := func(name string) []byte {
+		return []byte(`{"rules":{"` + name + `":{"input":{"asciiOnly":true}}}}`)
+	}
+	for _, name := range []string{"constructor", "Upper", "9lives", "has space", strings.Repeat("a", 49)} {
+		if _, err := CompileSource(rule(name)); err == nil {
+			t.Fatalf("rule name %q accepted", name)
+		}
+	}
+	for _, name := range []string{"prototype", "constructors", "a", strings.Repeat("a", 48), "to-string_2"} {
+		if _, err := CompileSource(rule(name)); err != nil {
+			t.Fatalf("rule name %q refused: %v", name, err)
+		}
+	}
+}
+
 // A report-only rule holds only settings that refuse a request by themselves, and its settings never
 // join the request's, whatever its condition.
 func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
