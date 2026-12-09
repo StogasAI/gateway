@@ -228,6 +228,8 @@ func TestInspectStoredChecksExpressionsAsAGatewayDoes(t *testing.T) {
 		"filter that is no condition": `{"routing":{"filter":"provider.id"}}`,
 		"field that does not exist":   `{"rules":{"r":{"when":"provider.missing == 'x'","input":{"asciiOnly":true}}}}`,
 		"unsupported regex":           `{"rules":{"r":{"when":"request.model.matches('(?=x)')","input":{"asciiOnly":true}}}}`,
+		"pattern that is no constant": `{"routing":{"filter":"request.clientTools.exists(tool, model.id.matches(tool))"}}`,
+		"division by zero":            `{"routing":{"filter":"deployment.contextWindowTokens / 0 > 1"}}`,
 	} {
 		entries := []InspectionSource{{Scope: OrganizationScope, Config: json.RawMessage(config)}}
 		if _, err := InspectSources(entries, nil); err != nil {

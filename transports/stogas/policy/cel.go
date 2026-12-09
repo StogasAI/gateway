@@ -102,6 +102,9 @@ type CELExpression struct {
 	// model, deployment, route, provider or credential. Request facts are the
 	// same for all.
 	candidate bool
+	// credential is set on those that read the credential, which differs
+	// between the pairs of one deployment.
+	credential bool
 	// random marks a sort criterion that is one random(weight) call.
 	random bool
 	// work is the policy that evaluations charge.
@@ -191,7 +194,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		return nil, configError("CEL sort expression must return a boolean, integer, string, or exact decimal")
 	}
 	var validationErr error
-	candidate := false
+	candidate, credential := false, false
 	root := checked.NativeRep().Expr()
 	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
 		if validationErr != nil {
@@ -199,8 +202,10 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		}
 		// A comprehension variable may reuse a policy variable's name, but
 		// not its type, so the checked type identifies a candidate read.
-		if expression.Kind() == ast.IdentKind && candidateCELType(checked.NativeRep().GetType(expression.ID())) {
-			candidate = true
+		if expression.Kind() == ast.IdentKind {
+			read := checked.NativeRep().GetType(expression.ID())
+			candidate = candidate || candidateCELType(read)
+			credential = credential || read.TypeName() == celNodeTypeName("credential")
 		}
 		if expression.Kind() == ast.SelectKind {
 			selection := expression.AsSelect()
@@ -249,6 +254,17 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 			if condition || expression.ID() != root.ID() {
 				validationErr = configError("random() can only be a whole sort criterion")
 			}
+		case overloads.Matches:
+			// A pattern from the request or the catalog would compile on every
+			// evaluation, at a size that no save checked, and fail on its first
+			// unbalanced bracket.
+			if len(args) == 0 || args[len(args)-1].Kind() != ast.LiteralKind {
+				validationErr = configError("matches requires a quoted constant pattern")
+			}
+		case operators.Divide, operators.Modulo:
+			if len(args) == 2 && args[1].Kind() == ast.LiteralKind && args[1].AsLiteral().Equal(types.IntZero) == types.True {
+				validationErr = configError("division by zero")
+			}
 		}
 	}))
 	if validationErr != nil {
@@ -268,7 +284,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err != nil {
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
-	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, random: randomCall(root), work: c.work()}
+	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, credential: credential, random: randomCall(root), work: c.work()}
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
 		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes

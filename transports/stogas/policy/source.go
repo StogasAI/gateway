@@ -1249,7 +1249,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			out.requiredSettings |= entry.Value.settings
 		}
 	}
-	hasRequestPermission := false
+	// A request may set a section that every policy with delegation.requests
+	// lists and that one of them gives.
+	var requestGrants Permission
 	var filters []*CELExpression
 	// Required orderings apply from the broadest scope to the request, then
 	// defaults from the request to the broadest scope.
@@ -1277,7 +1279,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if err := source.Delegation.validateScope(scope); err != nil {
 			return nil, err
 		}
-		if scope == CredentialScope && source.requestWide() {
+		if scope == CredentialScope && source.deploymentWide() {
 			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding")
 		}
 		if source.orders() {
@@ -1297,8 +1299,19 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		config := source.Config
 		allowed := out.allowedSettings(source)
 		if source.Delegation != nil && source.Delegation.Requests != nil {
-			hasRequestPermission = true
 			out.RequestPermission &= *source.Delegation.Requests
+			// A policy gives requests only the sections that its parents let it
+			// edit, so a section withheld from a key stays withheld from the key's
+			// requests.
+			held := Permission(*source.Delegation.Requests)
+			if scope != OrganizationScope {
+				for _, parent := range sources[:index] {
+					if parent.Value != nil {
+						held &= parent.Value.Delegation.saved()[scope].Permission(entry.ID)
+					}
+				}
+			}
+			requestGrants |= held
 		}
 		if in := config.Input; in != nil {
 			if allowed&permissionASCIIOnly != 0 && in.ASCIIOnly {
@@ -1389,9 +1402,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			seenPlugins[plugins] = true
 		}
 	}
-	if !hasRequestPermission {
-		out.RequestPermission = 0
-	}
+	out.RequestPermission &= RequestPermission(requestGrants)
 	for kind, list := range routingLists {
 		combined := combineLists(catalogLists[kind])
 		// Each policy's names resolve on their own, so two policies can name
@@ -1479,12 +1490,12 @@ func (c *Config) placeSorts(required, defaults []placedOrdering) ([]Sort, error)
 }
 
 // A credential policy applies only to that credential's candidates, so its
-// order, fallback count or total wait would differ from those of other
+// order, fallback counts or total wait would differ from those of other
 // credentials.
-func (s *Source) requestWide() bool {
-	set := s.orders() || s.settings&requestWidePermissions != 0
+func (s *Source) deploymentWide() bool {
+	set := s.orders() || s.settings&deploymentWidePermissions != 0
 	for _, rule := range s.Rules {
-		set = set || rule.Value.settings&requestWidePermissions != 0
+		set = set || rule.Value.settings&deploymentWidePermissions != 0
 	}
 	return set
 }

@@ -283,11 +283,11 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"timeouts.outputIdleSeconds":    {"candidate", "minimum"},
 		"routing.sort":                  {"request", "one ordering: broadest required, else closest default"},
 		"routing.fallbacks":             {"request", "minimum"},
-		"routing.credentialFallbacks":   {"request", "minimum"},
+		"routing.credentialFallbacks":   {"deployment", "minimum"},
 		"timeouts.totalSeconds":         {"request", "minimum"},
 		"delegation":                    {"saved", "permissions intersect"},
 	}
-	var covered, requestWide, savedOnly Permission
+	var covered, requestWide, deploymentWide, savedOnly Permission
 	for section, setting := range settings {
 		bit, ok := permissionSections[section]
 		if !ok || bit == 0 || bit&(bit-1) != 0 {
@@ -302,6 +302,8 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 			requestWide |= bit
 		case "saved":
 			savedOnly |= bit
+		case "deployment":
+			deploymentWide |= bit
 		case "candidate":
 		default:
 			t.Fatalf("%s has no scope", section)
@@ -315,6 +317,9 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 	}
 	if requestWide != requestWidePermissions {
 		t.Fatalf("request-wide settings %b differ from what composition enforces, %b", requestWide, requestWidePermissions)
+	}
+	if requestWide|deploymentWide != deploymentWidePermissions {
+		t.Fatalf("settings that a credential policy cannot set %b differ from what composition enforces, %b", requestWide|deploymentWide, deploymentWidePermissions)
 	}
 	if savedOnly != allPermissions&^requestPermissions {
 		t.Fatalf("saved-only settings %b differ from what requests may not set, %b", savedOnly, allPermissions&^requestPermissions)

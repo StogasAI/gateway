@@ -114,6 +114,52 @@ func TestDelegationDenyListWithholdsOnlyItsSections(t *testing.T) {
 	}
 }
 
+// A scope cannot give requests a section that its parents withhold from it.
+func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
+	const keyID, otherKey = "01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"
+	export := []byte(`{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}}`)
+	filter := []byte(`{"routing":{"filter":"provider.id == 'openai'"}}`)
+	compose := func(organization, folder string, id string) *Config {
+		t.Helper()
+		chain := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, organization)}}
+		if folder != "" {
+			chain = append(chain, ScopedSource{Scope: FolderScope, Value: ruleSource(t, folder)})
+		}
+		config, err := ComposeSources(append(chain, ScopedSource{Scope: KeyScope, ID: id, Value: ruleSource(t, `{"delegation":{"requests":true}}`)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	apply := func(config *Config, raw []byte) error {
+		t.Helper()
+		_, err := applyRequestJSON(config, raw)
+		return err
+	}
+	withheld := compose(`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, "", keyID)
+	if err := apply(withheld, export); !errors.Is(err, ErrRequestPolicyDenied) {
+		t.Fatalf("a key gave its requests the export that it may not set: %v", err)
+	}
+	if err := apply(withheld, filter); err != nil {
+		t.Fatalf("a section that the key may set: %v", err)
+	}
+	// A folder's rule for keys counts as the organization's does, and an exception names one key.
+	if err := apply(compose(`{}`, `{"delegation":{"keys":["routing.filter"]}}`, keyID), export); !errors.Is(err, ErrRequestPolicyDenied) {
+		t.Fatalf("folder rule: %v", err)
+	}
+	exception := `{"delegation":{"keys":{"default":{"deny":["plugins.export"]},"exceptions":{"` + keyID + `":true}}}}`
+	if err := apply(compose(exception, "", keyID), export); err != nil {
+		t.Fatalf("the excepted key: %v", err)
+	}
+	if err := apply(compose(exception, "", otherKey), export); !errors.Is(err, ErrRequestPolicyDenied) {
+		t.Fatalf("another key: %v", err)
+	}
+	// The organization's own permission for requests has no parent.
+	if err := apply(requestParent(t, `{"delegation":{"keys":false,"requests":true}}`), export); err != nil {
+		t.Fatalf("organization: %v", err)
+	}
+}
+
 func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *testing.T) {
 	for _, owner := range []Scope{OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		for _, target := range []Scope{FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {

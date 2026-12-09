@@ -521,16 +521,16 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	if err != nil {
 		return nil, err
 	}
-	// The fallback counts cannot differ between candidates, so any one carries them.
+	// The fallback count cannot differ between candidates, so any one carries it.
 	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered)}
-	run := 1 + policy.DefaultCredentialFallbacks
 	if config := candidates.filtered[0].policy; config != nil {
-		plan.slots, run = 1+config.Routing.Fallbacks, 1+config.Routing.CredentialFallbacks
+		plan.slots = 1 + config.Routing.Fallbacks
 	}
 	// A deployment's pairs come in turns of run pairs: its pairs beyond a turn
 	// follow the first turn of every other deployment, so a request moves to
 	// the next deployment after run credentials of one, and calls the others
-	// only when no other deployment is left. groupOf names each pair's group.
+	// only when no other deployment is left. A rule may give each deployment
+	// its own run, and the lowest among a deployment's candidates wins.
 	type turnPair struct {
 		pairChoice
 		group, turn int
@@ -538,6 +538,17 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	type deploymentKey struct {
 		provider   schemas.ModelProvider
 		deployment string
+	}
+	runs := make(map[deploymentKey]int)
+	for _, candidate := range candidates.filtered {
+		run := 1 + policy.DefaultCredentialFallbacks
+		if candidate.policy != nil {
+			run = 1 + candidate.policy.Routing.CredentialFallbacks
+		}
+		key := deploymentKey{candidate.Provider, candidate.Deployment.ID}
+		if lowest, ok := runs[key]; !ok || run < lowest {
+			runs[key] = run
+		}
 	}
 	var pairs []turnPair
 	seen := make(map[deploymentKey]int)
@@ -558,7 +569,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		sort.SliceStable(added, func(i, j int) bool { return rank(added[i]) < rank(added[j]) })
 		key := deploymentKey{group[0].Provider, group[0].Deployment.ID}
 		for i := range added {
-			added[i].turn = seen[key] / run
+			added[i].turn = seen[key] / runs[key]
 			seen[key]++
 			if added[i].turn == 0 {
 				first++

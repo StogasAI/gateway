@@ -639,7 +639,6 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"provider.id == 'chutes'","routing":{"fallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'chutes'","routing":{"credentialFallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions' && author.id == 'openai'","routing":{"fallbacks":1}}}}`,
 		`{"rules":{"r":{"when":"blendedPrice(3, 1) < decimal('5')","routing":{"fallbacks":1}}}}`,
 		`{"rules":{"r":{"when":"'claude-opus' in model.groupIds","timeouts":{"totalSeconds":60}}}}`,
@@ -649,7 +648,20 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
 	}
+	// A deployment's credentials share its count of credential fallbacks.
 	for _, raw := range []string{
+		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"credentialFallbacks":0}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'openai' && credential.kind == 'stored'","routing":{"credentialFallbacks":2}}}}`,
+	} {
+		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "routing.credentialFallbacks because its condition reads credential fields") {
+			t.Fatalf("credential-dependent credential fallbacks accepted: %s: %v", raw, err)
+		}
+	}
+	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"credentialFallbacks":1}}`)}}); err == nil {
+		t.Fatal("a credential policy set routing.credentialFallbacks")
+	}
+	for _, raw := range []string{
+		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"credentialFallbacks":2}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","providers":{"allow":["openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {

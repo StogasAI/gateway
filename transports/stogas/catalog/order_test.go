@@ -87,6 +87,40 @@ func TestCredentialFallbacksDecideWhenARequestMovesToTheNextDeployment(t *testin
 	}
 }
 
+// A rule gives one provider's deployments their own count, so a request stays
+// on the accounts of one provider and leaves another after its first failure.
+func TestARuleSetsCredentialFallbacksForOneProvider(t *testing.T) {
+	loadTestCatalog(t)
+	type pair = credentialCandidate
+	openai, azure := schemas.OpenAI, schemas.Azure
+	for _, test := range []struct {
+		first string
+		want  []pair
+	}{
+		{"openai", []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"azure", []pair{{azure, 3}, {openai, 4}, {openai, 2}}},
+	} {
+		second := "azure"
+		if test.first == "azure" {
+			second = "openai"
+		}
+		config := composedPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},
+			"sort":[{"deployments":["`+test.first+`-gpt-5.6-sol","`+second+`-gpt-5.6-sol"]}]},
+			"rules":{"accounts":{"when":"provider.id == 'openai'","routing":{"credentialFallbacks":2}}}}`)
+		var checked []pair
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}},
+			CheckCandidate: func(provider schemas.ModelProvider, index int, _ Deployment) error {
+				checked = append(checked, pair{provider, index})
+				return errors.New("credential unavailable")
+			},
+		})
+		if err == nil || !reflect.DeepEqual(checked, test.want) {
+			t.Fatalf("%s first: checked=%v error=%v", test.first, checked, err)
+		}
+	}
+}
+
 // A tie fails a request only when it holds a pair that the request calls, also
 // when that pair is a later credential that follows the other deployments.
 func TestATieCountsWhereALaterCredentialReachesIt(t *testing.T) {
