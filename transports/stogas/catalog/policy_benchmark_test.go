@@ -327,7 +327,7 @@ func BenchmarkReachableDeployments(b *testing.B) {
 		CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string { return nil }}
 	b.ReportAllocs()
 	for b.Loop() {
-		reached, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
+		reached, _, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
 		if err != nil || len(reached[RouteResponses]) == 0 {
 			b.Fatalf("reached %d deployments: %v", len(reached[RouteResponses]), err)
 		}

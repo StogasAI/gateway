@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -506,6 +507,10 @@ func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
 		held []string
 		// listed and absent name deployments that each interface lists or leaves out.
 		listed, absent map[Route][]string
+		// lacks names the keys that each credential needs, as provider/index, and the request does
+		// not send. labels are the keys that would reach more.
+		lacks  map[string][]string
+		labels []string
 	}{
 		{name: "the providers that the key holds a credential for", credentials: map[string][]int{"openai": {0}},
 			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}, RouteChat: {"openai-gpt-5.6-sol", "openai-gpt-5-search-api-2025-10-14"}},
@@ -524,6 +529,12 @@ func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
 		{name: "a deny period of a rule", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			policy: `{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + week + `}}}}}`,
 			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}},
+		// A request skips a pair whose key it does not send, so only the keys that it lacks for
+		// every pair of a deployment are named.
+		{name: "keys that a request does not send", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
+			lacks:  map[string][]string{"azure/0": {"eu"}, "openai/0": {"us"}},
+			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}},
+			labels: []string{"eu"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{Policy: policyConfig(1), AvailableCredentials: test.credentials, CredentialKind: test.kind}
@@ -533,9 +544,24 @@ func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
 			if test.held != nil {
 				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
 			}
-			reached, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
+			if test.lacks != nil {
+				input.CheckRoots = func(pairs []PlannedPair, _ bool) error {
+					var labels []string
+					for _, pair := range pairs {
+						labels = append(labels, test.lacks[fmt.Sprintf("%s/%d", pair.Provider, pair.Credential)]...)
+					}
+					if len(labels) == 0 {
+						return nil
+					}
+					return &customerkey.MissingError{Labels: labels, IDs: labels}
+				}
+			}
+			reached, labels, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if !slices.Equal(labels, test.labels) {
+				t.Errorf("labels %v, want %v", labels, test.labels)
 			}
 			for route, list := range reached {
 				if !slices.IsSorted(list) {

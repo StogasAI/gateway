@@ -11,23 +11,28 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 )
 
 const policyReachPath = "/v1/policies/reach"
 
 // policyReach lists, under each interface that the request names, the deployments that the key's
-// requests reach when they name one and hold nothing else. Error is the error that every request
-// of the key gets now, such as a deny period of its schedule, and then no interface lists any.
+// requests reach when they name one and hold nothing else, sending no encryption keys.
+// EncryptionKeys lists the labels of the registered keys that would reach more. Error is the error
+// that every request of the key gets now, such as a deny period of its schedule, and then no
+// interface lists any.
 type policyReach struct {
-	Deployments map[string][]string `json:"deployments"`
-	Error       *simulationError    `json:"error"`
+	Deployments    map[string][]string `json:"deployments"`
+	EncryptionKeys []string            `json:"encryptionKeys"`
+	Error          *simulationError    `json:"error"`
 }
 
 // reachPolicy lists the deployments that a key that a dashboard user can see reaches through each
 // interface, as a simulation of a request that names each one finds them, so the Playground offers
-// only those. A credential encrypted with a customer key counts as sent with its key, as in the
-// dashboard's simulation, so its deployments stay listed and a request without the key gets the
-// error that names how to send it. It prepares no credential and calls no provider.
+// only those. The dashboard never holds an organization's encryption keys, so its requests skip a
+// pair whose credential or policy needs one, and so does this simulation; it names the keys that
+// would reach the deployments it leaves out for that. It prepares no credential and calls no
+// provider.
 func (s *Server) reachPolicy(ctx *requestContext) {
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
@@ -69,7 +74,7 @@ func (s *Server) reachPolicy(ctx *requestContext) {
 		s.writeBillingError(ctx, err)
 		return
 	}
-	result := policyReach{Deployments: map[string][]string{}}
+	result := policyReach{Deployments: map[string][]string{}, EncryptionKeys: []string{}}
 	// Requests get the same error, so it is the result.
 	if err != nil {
 		public := stogas.PublicBillingErrorFor(err)
@@ -91,13 +96,24 @@ func (s *Server) reachPolicy(ctx *requestContext) {
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
-	reached, err := catalog.ReachableDeployments(keyRoutingInput(config, now, nil), routes)
+	routing := keyRoutingInput(config, now, nil)
+	routing.CheckRoots = func(pairs []catalog.PlannedPair, _ bool) error {
+		ids, err := neededRoots(config, pairs)
+		if err == nil {
+			err = customerkey.MissingLabels(config.EncryptionKeys, nil, ids...)
+		}
+		return err
+	}
+	reached, labels, err := catalog.ReachableDeployments(routing, routes)
 	if err != nil {
 		s.writeCatalogError(ctx, err)
 		return
 	}
 	for i, name := range interfaces {
 		result.Deployments[name] = reached[routes[i]]
+	}
+	if labels != nil {
+		result.EncryptionKeys = labels
 	}
 	s.writeJSON(ctx, http.StatusOK, result)
 }

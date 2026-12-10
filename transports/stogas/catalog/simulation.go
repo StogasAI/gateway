@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -202,13 +204,15 @@ func simulatedPlan(input RequestInput, route Route, model, tier, mode string, to
 // pair once the key's credentials, their kinds, targets and account options, and its policies'
 // lists, rules, filters and deny periods have run. A request that holds more, such as tools or
 // files, can still leave a listed one out. One catalog state at one instant answers every route.
-func ReachableDeployments(input RequestInput, routes []Route) (map[Route][]string, error) {
+// Labels lists, sorted, the registered customer keys that input.CheckRoots lacks and that a
+// deployment left out needs, so that sending them would reach it.
+func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route][]string, labels []string, err error) {
 	activationMu.RLock()
 	defer activationMu.RUnlock()
 	now := time.Now().UTC()
 	snap := stateAt(now)
 	if snap == nil {
-		return nil, ErrCatalogUnavailable
+		return nil, nil, ErrCatalogUnavailable
 	}
 	var ids []string
 	for id, deployment := range snap.graph.Deployments {
@@ -217,17 +221,24 @@ func ReachableDeployments(input RequestInput, routes []Route) (map[Route][]strin
 		}
 	}
 	slices.Sort(ids)
-	reached := make(map[Route][]string, len(routes))
+	reached = make(map[Route][]string, len(routes))
 	for _, route := range routes {
 		list := []string{}
 		for _, id := range ids {
-			if _, _, err := simulatedPlan(input, route, id, "", "", nil, nil, now); err == nil {
+			_, _, err := simulatedPlan(input, route, id, "", "", nil, nil, now)
+			// Routing names the keys only when every pair that remains lacks one.
+			var missing *customerkey.MissingError
+			switch {
+			case err == nil:
 				list = append(list, id)
+			case errors.As(err, &missing):
+				labels = append(labels, missing.Labels...)
 			}
 		}
 		reached[route] = list
 	}
-	return reached, nil
+	slices.Sort(labels)
+	return reached, slices.Compact(labels), nil
 }
 
 // routingTrace records why routing removed candidates. Requests route with a
