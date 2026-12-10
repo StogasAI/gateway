@@ -37,9 +37,11 @@ type requestBodyVariant struct {
 	restored  *redaction.Restorer
 	textBytes int
 	files     inputfiles.Stats
-	// language and hidden are what the policy's classifiers found in the input.
-	language string
-	hidden   int
+	// language and hidden are what the policy's classifiers found in the input, and
+	// classificationTime how long they took on it.
+	language           string
+	hidden             int
+	classificationTime time.Duration
 }
 
 type requestPolicyResult struct {
@@ -78,14 +80,19 @@ type requestVariants struct {
 	// ruledOut are the deployments that the request's parameters or hosted tools ruled out.
 	ruledOut []ruledOut
 	// language is the language of the client's newest user message that holds prose, which every
-	// pair whose policy classifies languages records.
+	// pair whose policy classifies languages records, and languageTime how long finding it took.
 	languageOnce sync.Once
 	language     string
+	languageTime time.Duration
 }
 
-func (v *requestVariants) inputLanguage() string {
-	v.languageOnce.Do(func() { v.language = newestUserLanguage(v.route, v.fields) })
-	return v.language
+func (v *requestVariants) inputLanguage() (string, time.Duration) {
+	v.languageOnce.Do(func() {
+		startedAt := time.Now()
+		v.language = newestUserLanguage(v.route, v.fields)
+		v.languageTime = time.Since(startedAt)
+	})
+	return v.language, v.languageTime
 }
 
 // ruledOutError gives the error of the first deployment that the request's own content ruled
@@ -910,9 +917,11 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		variant.redaction = compiled
 	}
 	variant.files = files
-	variant.hidden = redactor.HiddenCharacters()
+	variant.hidden, variant.classificationTime = redactor.HiddenCharacters()
 	if slices.Contains(classifiers, policy.ClassifierLanguage) {
-		variant.language = v.inputLanguage()
+		var took time.Duration
+		variant.language, took = v.inputLanguage()
+		variant.classificationTime += took
 	}
 	// The gateway cannot count an opaque file or content that the provider holds, so the hold
 	// covers the deployment's whole input. An image counts at most what its model's author

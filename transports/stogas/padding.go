@@ -3,6 +3,9 @@ package stogas
 import (
 	"bytes"
 	"math"
+	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 )
 
 // PaddingBlockBytes is the size that padded data is a whole multiple of. An event that
@@ -31,5 +34,19 @@ func (s *State) SetResponsePadding(added int64) {
 	s.responsePaddingBytes = uint32(min(max(added, 0), math.MaxUint32))
 	if event := s.FinalEvent; event != nil && event.Plugins.Padding != nil {
 		event.Plugins.Padding.ResponseBytes = s.responsePaddingBytes
+	}
+}
+
+// SetFirstTokenWrite records when the write that held a stream's first token for a padding
+// interval ended. A stream without an interval writes each event as it comes and passes the
+// zero time.
+func (s *State) SetFirstTokenWrite(at time.Time) {
+	if at.IsZero() || s.ttftAt.IsZero() {
+		return
+	}
+	delay := plugins.Microseconds(at.Sub(s.ttftAt))
+	s.firstTokenDelay = &delay
+	if event := s.FinalEvent; event != nil && event.Plugins.Padding != nil {
+		event.Plugins.Padding.FirstTokenDelayUS = s.firstTokenDelay
 	}
 }

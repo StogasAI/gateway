@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
 )
 
@@ -138,9 +139,12 @@ type Redactor struct {
 	// keepPlaceholders is set while a reply's walk reads reasoning, which gets no value back.
 	keepPlaceholders bool
 	// input measures the provider-bound text that the walk passes, after redaction.
-	input            inputText
-	countHidden      bool
+	input       inputText
+	countHidden bool
+	// duration is the time of every call, hiddenTime the part of it that counting hidden
+	// characters took for classification.
 	duration         time.Duration
+	hiddenTime       time.Duration
 	scanWork         uint64
 	custom           customScan
 	asciiOnly        bool
@@ -201,12 +205,13 @@ func (r *Redactor) Restorer() *Restorer {
 }
 
 // Summary is absent when no redaction rules were applied. A configured scan
-// retains its metrics even when it finds no matches.
+// retains its metrics even when it finds no matches. Its duration leaves out the
+// count of hidden characters, which is classification's time.
 func (r *Redactor) Summary() *Summary {
 	if r == nil || !r.policy.Enabled() && r.values == nil {
 		return nil
 	}
-	return &Summary{ItemsRedacted: r.items, ItemsRestored: r.restored, ItemsRecorded: r.recorded, DurationUS: boundedDurationMicroseconds(r.duration)}
+	return &Summary{ItemsRedacted: r.items, ItemsRestored: r.restored, ItemsRecorded: r.recorded, DurationUS: plugins.Microseconds(r.duration - r.hiddenTime)}
 }
 
 // InputTextBytes counts decoded UTF-8 text after transformation. It uses the
@@ -226,12 +231,12 @@ func (r *Redactor) CountHidden() {
 	r.countHidden = true
 }
 
-// HiddenCharacters is the count that CountHidden asked for.
-func (r *Redactor) HiddenCharacters() int {
+// HiddenCharacters is the count that CountHidden asked for, and the time that counting took.
+func (r *Redactor) HiddenCharacters() (int, time.Duration) {
 	if r == nil {
-		return 0
+		return 0, 0
 	}
-	return r.input.hidden
+	return r.input.hidden, r.hiddenTime
 }
 
 // inputText is what the walk measures of the text that it passes.
@@ -247,7 +252,11 @@ func (t inputText) minus(other inputText) inputText {
 func (r *Redactor) measure(original, text []byte) {
 	r.input.bytes += len(text)
 	if r.countHidden {
+		// A text that the walk measures and then takes back was still counted, so the time
+		// stays.
+		startedAt := time.Now()
 		r.input.hidden += classification.CountHidden(original)
+		r.hiddenTime += time.Since(startedAt)
 	}
 }
 
@@ -266,17 +275,6 @@ func (r *Redactor) reserveGrowth(bytes int) error {
 	}
 	r.expansion += bytes
 	return r.reserveExpansion(r.expansion)
-}
-
-func boundedDurationMicroseconds(duration time.Duration) uint32 {
-	if duration <= 0 {
-		return 0
-	}
-	microseconds := duration / time.Microsecond
-	if microseconds > time.Duration(^uint32(0)) {
-		return ^uint32(0)
-	}
-	return uint32(microseconds)
 }
 
 func (r *Redactor) redactBytes(text []byte) ([]byte, bool, error) {

@@ -639,8 +639,16 @@ func TestReplyRedactionStreamsWhatTheWholeReplyHolds(t *testing.T) {
 				t.Errorf("%s: text %+v\n  got %q\n want %q", name, key, got[key], text)
 			}
 		}
-		if got, want := reply.state.PluginMetrics.Redaction, whole.state.PluginMetrics.Redaction; got == nil || *got != *want || want.ResponseItemsRedacted == 0 || want.ItemsRestored == 0 {
-			t.Errorf("%s: metrics = %+v, want %+v", name, got, want)
+		// Both records state the time of their response's scan, which differs between runs.
+		streamed, unstreamed := reply.state.PluginMetrics.Redaction, whole.state.PluginMetrics.Redaction
+		if streamed == nil || streamed.ResponseDurationUS == 0 || unstreamed.ResponseDurationUS == 0 {
+			t.Errorf("%s: metrics = %+v and %+v, want the time of each response's scan", name, streamed, unstreamed)
+			continue
+		}
+		untimed, wanted := *streamed, *unstreamed
+		untimed.ResponseDurationUS, wanted.ResponseDurationUS = 0, 0
+		if untimed != wanted || wanted.ResponseItemsRedacted == 0 || wanted.ItemsRestored == 0 {
+			t.Errorf("%s: metrics = %+v, want %+v", name, streamed, unstreamed)
 		}
 	}
 }

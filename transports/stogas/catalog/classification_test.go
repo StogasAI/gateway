@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -66,11 +67,39 @@ func TestInputClassification(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			language, hidden := resolved.InputClassification()
+			language, hidden, _ := resolved.InputClassification()
 			if len(resolved.Classifiers()) != test.classifiers || language != test.language || hidden != test.hidden {
 				t.Fatalf("classifiers %q, language %q, hidden %d; want %d classifiers, %q, %d",
 					resolved.Classifiers(), language, hidden, test.classifiers, test.language, test.hidden)
 			}
 		})
+	}
+}
+
+// The time of counting the input's hidden characters is classification's, also when no
+// redaction runs.
+func TestInputClassificationTime(t *testing.T) {
+	// Counting 256 KiB of Japanese takes hundreds of microseconds.
+	body := `{"model":"openai-gpt-5.6-sol","input":"` + strings.Repeat("注文をデータベースに保存する小さなウェブサービスを作っています。", 2800) + `"}`
+	for _, test := range []struct {
+		policy  string
+		counted bool
+	}{
+		{`{"plugins":{"classification":["hidden_characters"]}}`, true},
+		{`{}`, false},
+	} {
+		resolved, err := ResolveRequest(RequestInput{
+			AvailableCredentials: map[string][]int{"openai": {0}},
+			Body:                 []byte(body),
+			Method:               "POST",
+			Path:                 "/v1/responses",
+			Policy:               classificationPolicy(t, test.policy),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, took := resolved.InputClassification(); (took > 0) != test.counted {
+			t.Fatalf("%s: classification took %s", test.policy, took)
+		}
 	}
 }

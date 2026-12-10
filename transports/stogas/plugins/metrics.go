@@ -1,5 +1,10 @@
 package plugins
 
+import (
+	"math"
+	"time"
+)
+
 // Metrics is the fixed, bounded plugin section written to the request log.
 // Plugin code must never place source values, hashes, or text offsets here,
 // only counts, durations and the closed labels of a classifier.
@@ -10,26 +15,34 @@ type Metrics struct {
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
 	// Padding is present when a policy of the request pads or sets an interval.
 	Padding *PaddingMetrics `json:"padding,omitempty"`
-	// ResponseHealing is present when the gateway repaired the reply's JSON text.
+	// ResponseHealing is present when the gateway checked a whole reply's JSON text.
 	ResponseHealing *ResponseHealingMetrics `json:"response_healing,omitempty"`
 }
 
 // PaddingMetrics counts the bytes that padding added: to the reply that the gateway sent, and
-// to the body of the provider call that served the request.
+// to the body of the provider call that served the request. FirstTokenDelayUS is how long a
+// stream's interval held its first token before the write that sent it, and is absent without
+// an interval or without a token.
 type PaddingMetrics struct {
-	ResponseBytes        uint32 `json:"response_bytes"`
-	ProviderRequestBytes uint32 `json:"provider_request_bytes"`
+	ResponseBytes        uint32  `json:"response_bytes"`
+	ProviderRequestBytes uint32  `json:"provider_request_bytes"`
+	FirstTokenDelayUS    *uint32 `json:"first_token_delay_us,omitempty"`
 }
 
-// ResponseHealingMetrics counts the texts of a reply whose JSON the gateway repaired.
+// ResponseHealingMetrics counts the texts of a reply whose JSON the gateway repaired, and the
+// time that checking and repairing the reply took.
 type ResponseHealingMetrics struct {
-	Repaired uint32 `json:"repaired"`
+	Repaired   uint32 `json:"repaired"`
+	DurationUS uint32 `json:"duration_us"`
 }
 
-// ClassificationMetrics holds the result of each classifier that the request's policy runs.
+// ClassificationMetrics holds the result of each classifier that the request's policy runs, and
+// the time that the classifiers took: on the input before the first provider call, and on the
+// output as it arrived and once it ended.
 type ClassificationMetrics struct {
 	Language         *LanguageMetrics         `json:"language,omitempty"`
 	HiddenCharacters *HiddenCharactersMetrics `json:"hidden_characters,omitempty"`
+	DurationUS       uint32                   `json:"duration_us"`
 }
 
 // LanguageMetrics names the language of the newest user message that holds prose and of the
@@ -56,8 +69,8 @@ type ExportMetrics struct {
 
 // RedactionMetrics counts the values that redaction replaced in the request and in the
 // response, the values that it put back in the response, and the matches that it recorded and
-// left as they were. The duration is the request's scan, which runs before the first provider
-// call.
+// left as they were. DurationUS is the request's scan, which runs before the first provider
+// call, and ResponseDurationUS the response's, which runs as the reply arrives.
 type RedactionMetrics struct {
 	ItemsRedacted         uint32 `json:"items_redacted"`
 	ResponseItemsRedacted uint32 `json:"response_items_redacted,omitempty"`
@@ -65,4 +78,10 @@ type RedactionMetrics struct {
 	ItemsRecorded         uint32 `json:"items_recorded,omitempty"`
 	ResponseItemsRecorded uint32 `json:"response_items_recorded,omitempty"`
 	DurationUS            uint32 `json:"duration_us"`
+	ResponseDurationUS    uint32 `json:"response_duration_us,omitempty"`
+}
+
+// Microseconds is a duration in whole microseconds, within the range of a metric.
+func Microseconds(duration time.Duration) uint32 {
+	return uint32(min(max(duration.Microseconds(), 0), math.MaxUint32))
 }

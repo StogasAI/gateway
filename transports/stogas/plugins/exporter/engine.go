@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 )
 
@@ -147,7 +148,7 @@ func (c *Capture) Duration() *uint32 {
 	if c == nil {
 		return nil
 	}
-	value := uint32(min(max(c.duration.Microseconds(), 0), int64(^uint32(0))))
+	value := plugins.Microseconds(c.duration)
 	return &value
 }
 

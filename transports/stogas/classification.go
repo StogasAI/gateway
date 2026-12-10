@@ -117,13 +117,13 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 func (s *State) pluginMetrics() plugins.Metrics {
 	metrics := s.PluginMetrics
 	if s.Resolution.Padding() != (policy.Padding{}) {
-		metrics.Padding = &plugins.PaddingMetrics{ResponseBytes: s.responsePaddingBytes, ProviderRequestBytes: s.providerPaddingBytes}
+		metrics.Padding = &plugins.PaddingMetrics{ResponseBytes: s.responsePaddingBytes, ProviderRequestBytes: s.providerPaddingBytes, FirstTokenDelayUS: s.firstTokenDelay}
 	}
 	classifiers := s.Resolution.Classifiers()
 	if len(classifiers) == 0 {
 		return metrics
 	}
-	language, hidden := s.Resolution.InputClassification()
+	language, hidden, took := s.Resolution.InputClassification()
 	result := &plugins.ClassificationMetrics{}
 	for _, name := range classifiers {
 		switch name {
@@ -136,6 +136,7 @@ func (s *State) pluginMetrics() plugins.Metrics {
 			}
 		}
 	}
+	result.DurationUS = plugins.Microseconds(took)
 	metrics.Classification = result
 	return metrics
 }

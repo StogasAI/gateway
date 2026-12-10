@@ -3,6 +3,7 @@ package stogas
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
@@ -18,13 +19,15 @@ import (
 //
 // The repair is syntax only. It never reads the request's schema, makes no provider call and
 // changes no usage, so it cannot change what a request costs or which deployment serves it.
-// HealReply repairs the JSON texts of a whole reply in place when the request asks for it.
+// HealReply repairs the JSON texts of a whole reply in place when the request asks for it, and
+// records how many it repaired and how long the check took, also when it repaired none.
 // reserve admits the bytes that the reply grows by; a text whose growth it refuses stays as it is.
 func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) error) {
 	if state == nil || reply == nil || state.Resolution == nil || !state.Resolution.ResponseHealing ||
 		!readStructuredOutput(state.Resolution).json {
 		return
 	}
+	startedAt := time.Now()
 	repaired, growth := uint32(0), 0
 	heal := func(text *string) {
 		if text == nil {
@@ -51,10 +54,7 @@ func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) e
 	case reply.ResponsesResponse != nil:
 		heal(responsesHealedText(reply.ResponsesResponse))
 	}
-	if repaired == 0 {
-		return
-	}
-	metrics := &plugins.ResponseHealingMetrics{Repaired: repaired}
+	metrics := &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(time.Since(startedAt))}
 	state.PluginMetrics.ResponseHealing = metrics
 	if event := state.FinalEvent; event != nil {
 		event.Plugins.ResponseHealing = metrics

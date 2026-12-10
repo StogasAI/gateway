@@ -809,6 +809,8 @@ func (r *ReplyRedaction) count(view int) func() {
 			metrics.ItemsRestored = max(metrics.ItemsRestored, found.restored)
 			metrics.ResponseItemsRecorded = max(metrics.ResponseItemsRecorded, found.recorded)
 		}
+		// The reply's redactor times every call of every view.
+		metrics.ResponseDurationUS = after.DurationUS
 		r.state.PluginMetrics.Redaction = &metrics
 		if event := r.state.FinalEvent; event != nil {
 			event.Plugins.Redaction = &metrics

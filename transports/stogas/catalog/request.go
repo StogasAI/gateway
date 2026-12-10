@@ -325,12 +325,13 @@ type ResolvedRequest struct {
 	redactionSummary   *redaction.Summary
 	replyRedaction     *redaction.Policy
 	restored           *redaction.Restorer
-	// classifiers are the classifiers that the pair's policy runs, and inputLanguage and
-	// inputHidden what they found in the input.
-	classifiers   []string
-	inputLanguage string
-	inputHidden   int
-	responses     *openaiprovider.OpenAIResponsesRequest
+	// classifiers are the classifiers that the pair's policy runs, inputLanguage and inputHidden
+	// what they found in the input, and inputClassificationTime how long they took on it.
+	classifiers             []string
+	inputLanguage           string
+	inputHidden             int
+	inputClassificationTime time.Duration
+	responses               *openaiprovider.OpenAIResponsesRequest
 	// wireBody is the body of a bridged request on the interface that its provider takes, and wire
 	// is the request as its provider gets it. Translate makes both.
 	wireBody map[string]json.RawMessage
@@ -468,7 +469,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.inputFiles = variant.files
 	r.redactionSummary = variant.summary
 	r.replyRedaction, r.restored = variant.redaction, variant.restored
-	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
+	r.inputLanguage, r.inputHidden, r.inputClassificationTime = variant.language, variant.hidden, variant.classificationTime
 	r.ExportConfig = variant.exports
 	r.retainPolicyDecision(config)
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
@@ -872,12 +873,13 @@ func (r *ResolvedRequest) Classifiers() []string {
 
 // InputClassification returns what the classifiers found in the input: the language of the
 // newest user message that holds prose, or "" without one, and the hidden characters of the
-// input text.
-func (r *ResolvedRequest) InputClassification() (language string, hidden int) {
+// input text, with the time that the classifiers took on the input. The hidden characters are
+// counted in the scan of the request's text that every request runs.
+func (r *ResolvedRequest) InputClassification() (language string, hidden int, took time.Duration) {
 	if r == nil {
-		return "", 0
+		return "", 0, 0
 	}
-	return r.inputLanguage, r.inputHidden
+	return r.inputLanguage, r.inputHidden, r.inputClassificationTime
 }
 
 // SetWireModel binds the already authorized catalog deployment to the exact

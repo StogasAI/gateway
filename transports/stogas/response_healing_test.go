@@ -121,15 +121,18 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 	text := func(response *schemas.BifrostResponse) string {
 		return *response.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.Content.ContentStr
 	}
+	// The record names healing whenever the request asks for it and the check runs, also when it
+	// repairs nothing, so the check's time shows.
 	for _, tc := range []struct {
 		name, request, finish, content, want string
+		checked                              bool
 	}{
-		{"repairs", chat(format, plugin), "stop", fenced, `{"city":"Paris"}`},
-		{"plugin off", chat(format), "stop", fenced, fenced},
-		{"plugin disabled", chat(format, `"plugins":[{"id":"response-healing","enabled":false}]`), "stop", fenced, fenced},
-		{"no JSON format", chat(plugin), "stop", fenced, fenced},
-		{"cut at the output limit", chat(format, plugin), "length", `{"city": "Par`, `{"city": "Par`},
-		{"valid already", chat(format, plugin), "stop", ` {"city": "Paris"} `, ` {"city": "Paris"} `},
+		{"repairs", chat(format, plugin), "stop", fenced, `{"city":"Paris"}`, true},
+		{"plugin off", chat(format), "stop", fenced, fenced, false},
+		{"plugin disabled", chat(format, `"plugins":[{"id":"response-healing","enabled":false}]`), "stop", fenced, fenced, false},
+		{"no JSON format", chat(plugin), "stop", fenced, fenced, false},
+		{"cut at the output limit", chat(format, plugin), "length", `{"city": "Par`, `{"city": "Par`, true},
+		{"valid already", chat(format, plugin), "stop", ` {"city": "Paris"} `, ` {"city": "Paris"} `, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := resolvedChatValidationState(t, tc.request)
@@ -138,8 +141,9 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 			if got := text(response); got != tc.want {
 				t.Fatalf("text = %q, want %q", got, tc.want)
 			}
-			if repaired := state.PluginMetrics.ResponseHealing != nil; repaired != (tc.want != tc.content) {
-				t.Fatalf("the record says repaired = %v", repaired)
+			metrics := state.PluginMetrics.ResponseHealing
+			if (metrics != nil) != tc.checked || metrics != nil && (metrics.Repaired == 1) != (tc.want != tc.content) {
+				t.Fatalf("the record says %+v", metrics)
 			}
 		})
 	}
@@ -149,8 +153,8 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		refused := reply("stop", fenced)
 		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("No.")}
 		HealReply(state, refused, nil)
-		if text(refused) != fenced || state.PluginMetrics.ResponseHealing != nil {
-			t.Fatal("a refusal was repaired")
+		if metrics := state.PluginMetrics.ResponseHealing; text(refused) != fenced || metrics == nil || metrics.Repaired != 0 {
+			t.Fatalf("a refusal was repaired: %+v", metrics)
 		}
 	})
 
@@ -158,8 +162,8 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		state := resolvedChatValidationState(t, chat(format, plugin))
 		response := reply("stop", `{a: 1`)
 		HealReply(state, response, func(int) error { return errors.New("full") })
-		if text(response) != `{a: 1` || state.PluginMetrics.ResponseHealing != nil {
-			t.Fatal("a repair grew a reply past the request's memory")
+		if metrics := state.PluginMetrics.ResponseHealing; text(response) != `{a: 1` || metrics == nil || metrics.Repaired != 0 {
+			t.Fatalf("a repair grew a reply past the request's memory: %+v", metrics)
 		}
 	})
 

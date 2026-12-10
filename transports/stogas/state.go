@@ -42,8 +42,12 @@ type Pair struct {
 
 type State struct {
 	Pair
-	// responsePaddingBytes is what padding added to the reply that the gateway sent.
+	// responsePaddingBytes is what padding added to the reply that the gateway sent, and
+	// firstTokenDelay how long a padding interval held the stream's first token, which ttftAt
+	// marks when the gateway passed it on.
 	responsePaddingBytes uint32
+	firstTokenDelay      *uint32
+	ttftAt               time.Time
 	observedUsage        *StandardSignals
 	Signals              Signals
 	RawAPIKey            string
@@ -276,7 +280,7 @@ func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{
 			FilesExtracted: uint32(min(files.Extracted, math.MaxUint32)),
-			DurationUS:     uint32(min(max(files.ExtractionTime.Microseconds(), 0), math.MaxUint32)),
+			DurationUS:     plugins.Microseconds(files.ExtractionTime),
 		}
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary != nil {
@@ -361,7 +365,8 @@ func (s *State) observeTTFT() {
 	if s == nil || s.TTFTMS != nil || s.StartedAt.IsZero() {
 		return
 	}
-	latencyMS := time.Since(s.StartedAt).Milliseconds()
+	s.ttftAt = time.Now()
+	latencyMS := s.ttftAt.Sub(s.StartedAt).Milliseconds()
 	if latencyMS < 0 {
 		return
 	}
@@ -558,6 +563,18 @@ func maxProviderAttemptTime(value time.Time, minimum time.Time) time.Time {
 		return minimum
 	}
 	return value
+}
+
+// FirstTokenIn reports whether a stream chunk carries the stream's first token, which
+// ObserveChatStreamOutput or ObserveResponsesStreamOutput times once the chunk is sent.
+func (s *State) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
+	if s == nil || s.TTFTMS != nil || chunk == nil {
+		return false
+	}
+	if chunk.BifrostChatResponse != nil {
+		return chatResponseHasToken(chunk.BifrostChatResponse)
+	}
+	return chunk.BifrostResponsesStreamResponse != nil && responsesEventHasToken(chunk.BifrostResponsesStreamResponse)
 }
 
 func (s *State) ObserveChatStreamOutput(response *schemas.BifrostChatResponse) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -54,6 +55,20 @@ func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
 	state.SetResponsePadding(1000)
 	if got, want := state.FinalEvent.Plugins.Padding, (plugins.PaddingMetrics{ResponseBytes: 1000, ProviderRequestBytes: PaddingBlockBytes - 13}); got == nil || *got != want {
 		t.Fatalf("record states %+v, want %+v", got, want)
+	}
+	// A stream without an interval writes its first token at once and records no delay. With
+	// one, the record states how long the interval held the token after the gateway passed it on.
+	state.SetFirstTokenWrite(time.Time{})
+	if delay := state.FinalEvent.Plugins.Padding.FirstTokenDelayUS; delay != nil {
+		t.Fatalf("a stream without an interval recorded a delay of %d µs", *delay)
+	}
+	state.ttftAt = time.Now()
+	state.SetFirstTokenWrite(state.ttftAt.Add(120 * time.Millisecond))
+	if delay := state.FinalEvent.Plugins.Padding.FirstTokenDelayUS; delay == nil || *delay != 120_000 {
+		t.Fatalf("the first token's delay is %v, want 120000 µs", delay)
+	}
+	if delay := state.pluginMetrics().Padding.FirstTokenDelayUS; delay == nil || *delay != 120_000 {
+		t.Fatalf("a record built later states a delay of %v", delay)
 	}
 	// Without the plugin a body is sent as it is and the record names no padding.
 	plain := &State{Pair: Pair{Resolution: resolvedWithPolicy(t, `{}`)}}

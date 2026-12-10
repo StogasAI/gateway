@@ -269,7 +269,8 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 }
 
 // A stream with an interval and padding gives a client every event, in writes of whole
-// blocks, and counts the padding of those writes for the request's record.
+// blocks, and counts the padding of those writes for the request's record, with the end of
+// the write that sent the first token.
 func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 	events := []string{"data: {\"text\":\"a\"}\n\n", "data: {\"text\":\" considerably longer\"}\n\n", "data: [DONE]\n\n"}
 	reader := newSSEStreamReader(nil)
@@ -284,9 +285,13 @@ func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 	server.Listener = listener
 	server.Start()
 	defer server.Close()
+	tokenPassed := make(chan time.Time, 1)
 	go func() {
-		for _, event := range events {
-			reader.send(t.Context(), []byte(event))
+		for index, event := range events {
+			if index == 1 {
+				tokenPassed <- time.Now()
+			}
+			reader.sendEvent(t.Context(), []byte(event), index == 1)
 		}
 		reader.done()
 	}()
@@ -307,5 +312,8 @@ func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 	}
 	if reader.paddedBytes <= 0 || (int64(length)+reader.paddedBytes)%paddingBlockBytes != 0 {
 		t.Fatalf("%d bytes of events got %d bytes of padding", length, reader.paddedBytes)
+	}
+	if passed := <-tokenPassed; reader.firstTokenWrittenAt.Before(passed) {
+		t.Fatalf("the first token's write ended at %v, before the gateway passed it on at %v", reader.firstTokenWrittenAt, passed)
 	}
 }

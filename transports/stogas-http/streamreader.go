@@ -12,6 +12,8 @@ import (
 type sseStreamEvent struct {
 	data     []byte
 	reserved int
+	// firstToken marks the events of the chunk that carries the stream's first token.
+	firstToken bool
 }
 
 type sseStreamReader struct {
@@ -25,10 +27,13 @@ type sseStreamReader struct {
 	producerDone   bool
 	current        sseStreamEvent
 	// sent closes when no write of the stream is left, and paddedBytes then holds what
-	// padding added to the writes that succeeded.
-	sent        chan struct{}
-	sentOnce    sync.Once
-	paddedBytes int64
+	// padding added to the writes that succeeded. With an interval, firstTokenWrittenAt then
+	// holds when the write that sent the first token ended, which firstTokenTaken marks as due.
+	sent                chan struct{}
+	sentOnce            sync.Once
+	paddedBytes         int64
+	firstTokenTaken     bool
+	firstTokenWrittenAt time.Time
 }
 
 func newSSEStreamReader(deliveryMemory *requestMemoryLease) *sseStreamReader {
@@ -56,6 +61,7 @@ func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) ([]byte, 
 	defer r.readMu.Unlock()
 	take := func(event sseStreamEvent) {
 		batch = append(batch, event.data...)
+		r.firstTokenTaken = r.firstTokenTaken || event.firstToken
 		r.releaseEvent(event)
 	}
 	if len(r.current.data) != 0 {
@@ -195,6 +201,11 @@ func frameSSEDone() []byte {
 // Send operations transfer ownership of the frame, or clear it on rejection.
 // Capacity rejection alone leaves ownership with the caller for error fallback.
 func (r *sseStreamReader) send(ctx context.Context, event []byte) (sent, capacityExceeded bool) {
+	return r.sendEvent(ctx, event, false)
+}
+
+// sendEvent sends a frame like send, and marks it when it carries the stream's first token.
+func (r *sseStreamReader) sendEvent(ctx context.Context, event []byte, firstToken bool) (sent, capacityExceeded bool) {
 	select {
 	case <-r.closeCh:
 		clear(event)
@@ -208,6 +219,7 @@ func (r *sseStreamReader) send(ctx context.Context, event []byte) (sent, capacit
 	if !ok {
 		return false, true
 	}
+	queued.firstToken = firstToken
 	select {
 	case r.eventCh <- queued:
 		return true, false

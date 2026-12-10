@@ -513,7 +513,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	if deliveryStopped {
 		_ = reader.Close()
 	}
-	padsReply := ctx.padding.Response
+	shapesWrites := ctx.padding.Response || ctx.padding.IntervalMilliseconds > 0
 	includeChatUsage := clientRequestedChatStreamUsage(state)
 	// A bridged request's client gets the provider's chunks on the interface
 	// that the client called.
@@ -532,12 +532,14 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer streamProof.Close()
 		defer responseMemory.release()
 		defer func() { s.finalizeState(outcome, state, memory) }()
-		// The record states what padding added, which is known when the last write ends. That
-		// write has the deadline of every write, so a client cannot hold the record back.
+		// The record states what padding added and how long an interval held the first token,
+		// which are known when the last write ends. That write has the deadline of every write,
+		// so a client cannot hold the record back.
 		defer func() {
-			if padsReply {
+			if shapesWrites {
 				<-reader.sent
 				state.SetResponsePadding(reader.paddedBytes)
+				state.SetFirstTokenWrite(reader.firstTokenWrittenAt)
 			}
 		}()
 		defer func() { finishProviderStream(run.cancel, pending, stream) }()
@@ -718,6 +720,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 			events := clientStreamEvents(state, chunks, includeChatUsage)
 			delivered := false
+			firstToken := state.FirstTokenIn(provider)
 			for index, event := range events {
 				encoded, err := marshalPayload(event.payload)
 				if err == nil && reply != nil {
@@ -773,7 +776,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				if streamProof != nil {
 					streamProof.SentEvent(frame)
 				}
-				sent, deliveryCapacityExceeded := reader.send(deliveryContext, frame)
+				sent, deliveryCapacityExceeded := reader.sendEvent(deliveryContext, frame, firstToken)
 				if !sent {
 					if deliveryCapacityExceeded {
 						clear(frame)

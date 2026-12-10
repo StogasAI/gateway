@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -35,13 +36,21 @@ func classifiedState(t *testing.T, path, classifiers, body string) *State {
 	return NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
 }
 
+// classificationJSON is what the record states of the classifiers, without the time that they
+// took, which a test cannot know.
 func classificationJSON(t *testing.T, state *State) string {
 	t.Helper()
-	encoded, err := json.Marshal(state.pluginMetrics().Classification)
+	metrics := state.pluginMetrics().Classification
+	if metrics == nil {
+		return "null"
+	}
+	untimed := *metrics
+	untimed.DurationUS = 0
+	encoded, err := json.Marshal(untimed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(encoded)
+	return strings.Replace(string(encoded), `,"duration_us":0`, "", 1)
 }
 
 // A streamed reply is classified as it arrives, with a run of hidden characters that spans two

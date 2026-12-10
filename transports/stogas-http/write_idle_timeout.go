@@ -138,6 +138,9 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 			if failed != nil {
 				return
 			}
+			if source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
+				source.firstTokenWrittenAt = time.Now()
+			}
 		}
 		if err != nil {
 			return
