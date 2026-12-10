@@ -81,7 +81,13 @@ func UsesClaudeWire(provider schemas.ModelProvider, modelID string) bool {
 }
 
 // Interface is the catalog interface that a route serves, such as chat_completions.
-func (r Route) Interface() string { return strings.ReplaceAll(string(r), "-", "_") }
+func (r Route) Interface() string {
+	// Routing reads the interface of each route for each request.
+	if r == RouteChat {
+		return "chat_completions"
+	}
+	return strings.ReplaceAll(string(r), "-", "_")
+}
 
 // RouteForInterface reads an interface as policies and route.acceptedInterfaces spell it.
 func RouteForInterface(name string) (Route, bool) {

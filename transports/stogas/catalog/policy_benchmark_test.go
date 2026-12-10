@@ -292,3 +292,44 @@ func finalizeRoutingCandidates(resolved []*ResolvedRequest, config *policy.Confi
 	groups, _, err := result.finish(preference)
 	return groups, err
 }
+
+// The dashboard lists the deployments that a key reaches across the whole released catalog, one
+// simulated request for each deployment and interface, with a key whose credentials cover every
+// provider and whose policy filters and holds a conditional rule.
+func BenchmarkReachableDeployments(b *testing.B) {
+	root, parts, err := Fallback()
+	if err != nil {
+		b.Fatal(err)
+	}
+	snap, err := snapshotFromFiles(root, parts, Identity{}, time.Now())
+	if err != nil {
+		b.Fatal(err)
+	}
+	previous := active.Swap(snap)
+	b.Cleanup(func() { active.Store(previous) })
+	organization, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"random()"}],"filter":"deployment.contextWindowTokens >= 32000"}}`))
+	if err != nil {
+		b.Fatal(err)
+	}
+	key, err := policy.CompileSource([]byte(`{"rules":{"eu":{"when":"provider.id == 'azure'","routing":{"filter":"deployment.dataHandling.retentionDays <= 30"}}}}`))
+	if err != nil {
+		b.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: organization}, {Scope: policy.KeyScope, Value: key}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	available := map[string][]int{}
+	for provider := range snap.graph.Providers {
+		available[provider] = []int{0, 1}
+	}
+	input := RequestInput{Policy: config, AvailableCredentials: available,
+		CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string { return nil }}
+	b.ReportAllocs()
+	for b.Loop() {
+		reached, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
+		if err != nil || len(reached[RouteResponses]) == 0 {
+			b.Fatalf("reached %d deployments: %v", len(reached[RouteResponses]), err)
+		}
+	}
+}

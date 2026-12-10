@@ -264,16 +264,22 @@ func specForRoute(route Route) (routeSpec, bool) {
 	return spec, ok
 }
 
+// routeParameters holds the parameter names of each route, which every request reads, so callers
+// copy a set before they change it.
+var routeParameters = func() map[Route]map[string]bool {
+	sets := make(map[Route]map[string]bool, len(routeSpecs))
+	for route, spec := range routeSpecs {
+		fields := make(map[string]bool, len(spec.Parameters))
+		for _, name := range spec.Parameters {
+			fields[name] = true
+		}
+		sets[route] = fields
+	}
+	return sets
+}()
+
 func parameterSet(route Route) map[string]bool {
-	spec, ok := specForRoute(route)
-	if !ok {
-		return nil
-	}
-	fields := make(map[string]bool, len(spec.Parameters))
-	for _, name := range spec.Parameters {
-		fields[name] = true
-	}
-	return fields
+	return routeParameters[route]
 }
 
 func buildAllClientHeaders() []string {

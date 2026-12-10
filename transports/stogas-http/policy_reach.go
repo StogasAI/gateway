@@ -1,0 +1,103 @@
+package stogashttp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
+
+const policyReachPath = "/v1/policies/reach"
+
+// policyReach lists, under each interface that the request names, the deployments that the key's
+// requests reach when they name one and hold nothing else. Error is the error that every request
+// of the key gets now, such as a deny period of its schedule, and then no interface lists any.
+type policyReach struct {
+	Deployments map[string][]string `json:"deployments"`
+	Error       *simulationError    `json:"error"`
+}
+
+// reachPolicy lists the deployments that a key that a dashboard user can see reaches through each
+// interface, as a simulation of a request that names each one finds them, so the Playground offers
+// only those. A credential encrypted with a customer key counts as sent with its key, as in the
+// dashboard's simulation, so its deployments stay listed and a request without the key gets the
+// error that names how to send it. It prepares no credential and calls no provider.
+func (s *Server) reachPolicy(ctx *requestContext) {
+	credential, ok := s.requireInferenceEnvelope(ctx)
+	if !ok {
+		return
+	}
+	if credential.Token == nil || credential.Token.WorkloadIdentityID != "" {
+		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "Routing simulations need a dashboard session", "type": "permission_denied"}})
+		return
+	}
+	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
+	if err != nil {
+		if errors.Is(err, errRequestMemoryCapacity) {
+			s.writeRequestMemoryCapacity(ctx)
+			return
+		}
+		s.writeCatalogError(ctx, err)
+		return
+	}
+	var interfaces []string
+	valid := ctx.request.URL.RawQuery == "" && len(fields) == 1 && fields["interfaces"] != nil
+	valid = valid && json.Unmarshal(fields["interfaces"], &interfaces) == nil && len(interfaces) > 0
+	routes := make([]catalog.Route, 0, len(interfaces))
+	for i, name := range interfaces {
+		route, known := catalog.RouteForInterface(name)
+		valid = valid && known && !slices.Contains(interfaces[:i], name)
+		routes = append(routes, route)
+	}
+	if !valid {
+		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Provide interfaces as a list of chat_completions, responses and messages, each once", "type": "invalid_request_error"}})
+		return
+	}
+	if s.runtime == nil || s.runtime.Billing() == nil {
+		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
+		return
+	}
+	config, _, err := s.runtime.Billing().SimulationConfig(ctx.request.Context(), credential.Token, nil)
+	if errors.Is(err, billing.ErrInvalidAPIKey) || errors.Is(err, billing.ErrDashboardKeyDenied) ||
+		errors.Is(err, billing.ErrGatewayUnavailable) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		s.writeBillingError(ctx, err)
+		return
+	}
+	result := policyReach{Deployments: map[string][]string{}}
+	// Requests get the same error, so it is the result.
+	if err != nil {
+		public := stogas.PublicBillingErrorFor(err)
+		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		s.writeJSON(ctx, http.StatusOK, result)
+		return
+	}
+	ctx.claims = config.Claims
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, config))
+	if !ok {
+		return
+	}
+	defer ticket.leave()
+	defer ticket.chargeSince(time.Now())
+	now := time.Now().UTC()
+	if config.Config.DeniedAt(now) {
+		public := catalog.PublicError(catalog.ErrScheduleDenied)
+		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		s.writeJSON(ctx, http.StatusOK, result)
+		return
+	}
+	reached, err := catalog.ReachableDeployments(keyRoutingInput(config, now, nil), routes)
+	if err != nil {
+		s.writeCatalogError(ctx, err)
+		return
+	}
+	for i, name := range interfaces {
+		result.Deployments[name] = reached[routes[i]]
+	}
+	s.writeJSON(ctx, http.StatusOK, result)
+}

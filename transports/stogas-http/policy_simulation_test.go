@@ -39,3 +39,35 @@ func TestPolicySimulationTakesToolTypesAlone(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyReachTakesEachInterfaceOnce(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"both Playground interfaces", `{"interfaces":["responses","chat_completions"]}`, true},
+		{"Messages", `{"interfaces":["messages"]}`, true},
+		{"none", `{"interfaces":[]}`, false},
+		{"null", `{"interfaces":null}`, false},
+		{"twice", `{"interfaces":["responses","responses"]}`, false},
+		{"an unknown interface", `{"interfaces":["embeddings"]}`, false},
+		{"another field", `{"interfaces":["responses"],"model":"gpt-5.6-sol"}`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := &Server{memory: newRequestMemoryAdmission()}
+			ctx := newTestRequest(t)
+			ctx.memory.release()
+			ctx.request.Method = http.MethodPost
+			testRequestURI(ctx, policyReachPath)
+			testRequestBody(ctx, test.body)
+			ctx.memory, _ = server.memory.acquire(cap(ctx.body))
+			t.Cleanup(ctx.memory.release)
+			ctx.credential = &apiCredential{Token: &billing.TokenCredential{}}
+			server.reachPolicy(ctx)
+			// Without a runtime, a valid request stops when it needs the key's configuration.
+			if rejected := testResponse(ctx).Code == http.StatusBadRequest; rejected == test.valid {
+				t.Fatalf("status %d: %s", testResponse(ctx).Code, testResponse(ctx).Body.String())
+			}
+		})
+	}
+}

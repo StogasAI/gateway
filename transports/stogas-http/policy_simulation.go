@@ -289,56 +289,33 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
-	available := map[string][]int{}
-	for provider, selections := range config.Credentials {
-		for index := range selections {
-			available[provider] = append(available[provider], index)
-		}
-	}
 	chains := map[simulationCandidate]*billing.PolicyVersions{}
-	simulation := catalog.SimulateRouting(catalog.RequestInput{
-		Policy:               config.Config,
-		AvailableCredentials: available,
-		// A balanced list draws for each request, so the simulation shows its credentials by weight,
-		// the one that most often comes first at the top.
-		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
-			selections := config.Credentials[string(provider)]
-			weight := func(index int) int {
-				if index < len(selections) && selections[index].Weight != nil {
-					return *selections[index].Weight
-				}
-				return 0
+	routing := keyRoutingInput(config, now, chains)
+	// A balanced list draws for each request, so the simulation shows its credentials by weight,
+	// the one that most often comes first at the top.
+	routing.OrderCredentials = func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
+		selections := config.Credentials[string(provider)]
+		weight := func(index int) int {
+			if index < len(selections) && selections[index].Weight != nil {
+				return *selections[index].Weight
 			}
-			ordered := slices.Clone(indexes)
-			slices.SortStableFunc(ordered, func(a, b int) int { return cmp.Compare(weight(b), weight(a)) })
-			return ordered
-		},
-		CredentialTarget: stogas.CredentialTarget(config, now),
-		CredentialKind: func(provider schemas.ModelProvider, index int) string {
-			return config.CredentialKind(string(provider), index)
-		},
-		CredentialOptions: stogas.CredentialAccountOptions(config),
-		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
-			selected, err := config.SimulatedPolicyForCredential(string(provider), index, now)
-			if err != nil {
-				public := stogas.PublicBillingErrorFor(err)
-				return catalog.RequestPolicy{}, errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
-			}
-			chains[simulationCandidate{provider, index}] = selected.Versions
-			return catalog.RequestPolicy{Config: selected.Config}, nil
-		},
-		CheckRoots: func(pairs []catalog.PlannedPair, _ bool) error {
-			ids, err := neededRoots(config, pairs)
-			if err == nil && input.EncryptionKeys != nil {
-				err = customerkey.MissingLabels(config.EncryptionKeys, *input.EncryptionKeys, ids...)
-			}
-			if err != nil {
-				public := stogas.PublicBillingErrorFor(err)
-				return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
-			}
-			return nil
-		},
-	}, route, input.Model, input.ServiceTier, input.ReasoningMode, input.Tools, input.ToolChoice)
+			return 0
+		}
+		ordered := slices.Clone(indexes)
+		slices.SortStableFunc(ordered, func(a, b int) int { return cmp.Compare(weight(b), weight(a)) })
+		return ordered
+	}
+	routing.CheckRoots = func(pairs []catalog.PlannedPair, _ bool) error {
+		ids, err := neededRoots(config, pairs)
+		if err == nil && input.EncryptionKeys != nil {
+			err = customerkey.MissingLabels(config.EncryptionKeys, *input.EncryptionKeys, ids...)
+		}
+		if err != nil {
+			return publicCatalogError(err)
+		}
+		return nil
+	}
+	simulation := catalog.SimulateRouting(routing, route, input.Model, input.ServiceTier, input.ReasoningMode, input.Tools, input.ToolChoice)
 	for _, removed := range simulation.Removed {
 		versions := config.Versions
 		if removed.Credential != nil {
@@ -395,6 +372,43 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	result.Fallbacks = simulation.Fallbacks
 	result.FallbacksOrigin, _ = originFor(simulation.FallbacksOrigin, first, input.Policy)
 	s.writeJSON(ctx, http.StatusOK, result)
+}
+
+// keyRoutingInput is the routing input of a key's simulated requests at now: its credentials in
+// assignment order, their kinds, targets and account options, and the policy that each credential
+// adds, whose chain it records in chains when chains is not nil.
+func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains map[simulationCandidate]*billing.PolicyVersions) catalog.RequestInput {
+	available := map[string][]int{}
+	for provider, selections := range config.Credentials {
+		for index := range selections {
+			available[provider] = append(available[provider], index)
+		}
+	}
+	return catalog.RequestInput{
+		Policy:               config.Config,
+		AvailableCredentials: available,
+		CredentialTarget:     stogas.CredentialTarget(config, now),
+		CredentialKind: func(provider schemas.ModelProvider, index int) string {
+			return config.CredentialKind(string(provider), index)
+		},
+		CredentialOptions: stogas.CredentialAccountOptions(config),
+		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
+			selected, err := config.SimulatedPolicyForCredential(string(provider), index, now)
+			if err != nil {
+				return catalog.RequestPolicy{}, publicCatalogError(err)
+			}
+			if chains != nil {
+				chains[simulationCandidate{provider, index}] = selected.Versions
+			}
+			return catalog.RequestPolicy{Config: selected.Config}, nil
+		},
+	}
+}
+
+// publicCatalogError gives routing a billing error with the public error that requests get.
+func publicCatalogError(err error) error {
+	public := stogas.PublicBillingErrorFor(err)
+	return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
 }
 
 // originFor names the policy that holds a setting. A key's viewer may not

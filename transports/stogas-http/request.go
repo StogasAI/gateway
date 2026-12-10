@@ -107,8 +107,8 @@ func validCredentialValue(value string) bool {
 
 func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	route, ok := catalog.RouteForPath(ctx.request.URL.Path)
-	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == byokCheckPath ||
-		isStoredByokPath(ctx.request.URL.Path) {
+	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == policyReachPath ||
+		ctx.request.URL.Path == byokCheckPath || isStoredByokPath(ctx.request.URL.Path) {
 		route, ok = catalog.RouteChat, true
 	}
 	if !ok {

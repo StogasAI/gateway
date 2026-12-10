@@ -118,44 +118,9 @@ type RoutingSimulation struct {
 // routing reads for the hosted tools that the request lists and lets the model
 // call.
 func SimulateRouting(input RequestInput, route Route, model, tier, mode string, tools []string, toolChoice json.RawMessage) *RoutingSimulation {
-	// A Messages request plans in its Responses form.
-	if route == RouteMessages {
-		input.messages, route = true, RouteResponses
-	}
-	trace := &routingTrace{}
-	input.now, input.policyBudget, input.trace = time.Now().UTC(), policy.NewCELBudget(), trace
 	activationMu.RLock()
 	defer activationMu.RUnlock()
-	fields := map[string]json.RawMessage{}
-	if model != "" {
-		fields["model"], _ = json.Marshal(model)
-	}
-	if tier != "" {
-		fields["service_tier"], _ = json.Marshal(tier)
-	}
-	if mode != "" {
-		fields["reasoning"], _ = json.Marshal(map[string]string{"mode": mode})
-	}
-	if len(tools) > 0 || len(toolChoice) > 0 {
-		declared := make([]map[string]string, len(tools))
-		for i, tool := range tools {
-			declared[i] = map[string]string{"type": tool}
-		}
-		body := map[string]json.RawMessage{"tool_choice": toolChoice}
-		body["tools"], _ = json.Marshal(declared)
-		if len(toolChoice) == 0 {
-			delete(body, "tool_choice")
-		}
-		// The types name no tool or server, so the simulated request lists no client tool or MCP
-		// server for policies, as it sends no system message and no text.
-		// Routing reads the tools that only OpenAI's own API takes from the body's field.
-		fields["tools"] = body["tools"]
-		tools := readRequestTools(route, body)
-		tools.facts = &requestFacts{clientTools: []string{}, mcpServers: []string{}, mcpTools: []string{}, mcpUnattended: []string{},
-			systemMessages: func() bool { return false }, estimatedTextTokens: func() int { return 0 }}
-		input.tools = &tools
-	}
-	plan, err := planRoutes(input, route, fields)
+	plan, trace, err := simulatedPlan(input, route, model, tier, mode, tools, toolChoice, time.Now().UTC())
 	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err}
 	// Credential policies and conditional rules set no criteria, so the key's
 	// policy holds the ones that every pair uses.
@@ -187,6 +152,82 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 		}
 	}
 	return result
+}
+
+// simulatedPlan plans, at now, a request that names only a model, a service tier, a reasoning mode
+// and its tools, and returns the trace of what routing removed. The caller holds activationMu for
+// reading.
+func simulatedPlan(input RequestInput, route Route, model, tier, mode string, tools []string, toolChoice json.RawMessage, now time.Time) (*requestPlan, *routingTrace, error) {
+	// A Messages request plans in its Responses form.
+	if route == RouteMessages {
+		input.messages, route = true, RouteResponses
+	}
+	trace := &routingTrace{}
+	input.now, input.policyBudget, input.trace = now, policy.NewCELBudget(), trace
+	fields := map[string]json.RawMessage{}
+	if model != "" {
+		fields["model"], _ = json.Marshal(model)
+	}
+	if tier != "" {
+		fields["service_tier"], _ = json.Marshal(tier)
+	}
+	if mode != "" {
+		fields["reasoning"], _ = json.Marshal(map[string]string{"mode": mode})
+	}
+	if len(tools) > 0 || len(toolChoice) > 0 {
+		declared := make([]map[string]string, len(tools))
+		for i, tool := range tools {
+			declared[i] = map[string]string{"type": tool}
+		}
+		body := map[string]json.RawMessage{"tool_choice": toolChoice}
+		body["tools"], _ = json.Marshal(declared)
+		if len(toolChoice) == 0 {
+			delete(body, "tool_choice")
+		}
+		// The types name no tool or server, so the simulated request lists no client tool or MCP
+		// server for policies, as it sends no system message and no text.
+		// Routing reads the tools that only OpenAI's own API takes from the body's field.
+		fields["tools"] = body["tools"]
+		tools := readRequestTools(route, body)
+		tools.facts = &requestFacts{clientTools: []string{}, mcpServers: []string{}, mcpTools: []string{}, mcpUnattended: []string{},
+			systemMessages: func() bool { return false }, estimatedTextTokens: func() int { return 0 }}
+		input.tools = &tools
+	}
+	plan, err := planRoutes(input, route, fields)
+	return plan, trace, err
+}
+
+// ReachableDeployments lists, sorted, the deployments that a request through each route reaches
+// when it names one of them and holds nothing else, as SimulateRouting sends it: those that keep a
+// pair once the key's credentials, their kinds, targets and account options, and its policies'
+// lists, rules, filters and deny periods have run. A request that holds more, such as tools or
+// files, can still leave a listed one out. One catalog state at one instant answers every route.
+func ReachableDeployments(input RequestInput, routes []Route) (map[Route][]string, error) {
+	activationMu.RLock()
+	defer activationMu.RUnlock()
+	now := time.Now().UTC()
+	snap := stateAt(now)
+	if snap == nil {
+		return nil, ErrCatalogUnavailable
+	}
+	var ids []string
+	for id, deployment := range snap.graph.Deployments {
+		if deploymentAvailableAt(deployment, now) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	reached := make(map[Route][]string, len(routes))
+	for _, route := range routes {
+		list := []string{}
+		for _, id := range ids {
+			if _, _, err := simulatedPlan(input, route, id, "", "", nil, nil, now); err == nil {
+				list = append(list, id)
+			}
+		}
+		reached[route] = list
+	}
+	return reached, nil
 }
 
 // routingTrace records why routing removed candidates. Requests route with a

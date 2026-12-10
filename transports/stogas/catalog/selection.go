@@ -420,8 +420,12 @@ func (s *snapshot) routingSelections(route Route, sel modelSelection, want varia
 		clear(best)
 		eligible = eligible[:0]
 		for _, id := range routeNode.DeploymentIDs {
+			if pinned && id != sel.deployment {
+				continue
+			}
 			compiled := s.graph.Deployments[id]
-			if !servesAt(compiled, routeNode, now) || !s.selects(sel, routeNode, id, compiled) ||
+			// The selection's names rule out most deployments before their dates need reading.
+			if !s.selects(sel, routeNode, id, compiled) || !servesAt(compiled, routeNode, now) ||
 				s.servedElsewhere(sel, route, bridging, id, compiled, throughResponses, now) {
 				continue
 			}

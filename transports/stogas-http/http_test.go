@@ -315,14 +315,14 @@ func TestReadinessClosesOnlyWhenDatabaseWaitsFillMemory(t *testing.T) {
 }
 
 func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testing.T) {
-	for _, path := range []string{"/v1/chat/completions", policyValidationPath, policySimulationPath} {
+	for _, path := range []string{"/v1/chat/completions", policyValidationPath, policySimulationPath, policyReachPath} {
 		t.Run(path, func(t *testing.T) {
 			server := &Server{memory: &requestMemoryAdmission{budget: minimumRequestWeightBytes}}
 			ctx := newTestRequest(t)
 			ctx.memory.release()
 			ctx.request.Method = http.MethodPost
 			testRequestURI(ctx, path)
-			field := map[string]string{policyValidationPath: "policySources", policySimulationPath: "policy"}[path]
+			field := map[string]string{policyValidationPath: "policySources", policySimulationPath: "policy", policyReachPath: "interfaces"}[path]
 			if field == "" {
 				field = "messages"
 			}
@@ -338,6 +338,9 @@ func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testi
 			case policySimulationPath:
 				ctx.credential = &apiCredential{Token: &billing.TokenCredential{}}
 				server.simulatePolicy(ctx)
+			case policyReachPath:
+				ctx.credential = &apiCredential{Token: &billing.TokenCredential{}}
+				server.reachPolicy(ctx)
 			default:
 				server.inference(ctx)
 			}

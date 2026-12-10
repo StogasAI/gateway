@@ -475,3 +475,93 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 		t.Fatalf("requests called %v, simulated %v", slices.Sorted(maps.Keys(called)), reached)
 	}
 }
+
+func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
+	loadTestCatalog(t)
+	compose := func(document string) *policy.Config {
+		t.Helper()
+		sources := make([]policy.ScopedSource, 2)
+		for index, text := range []string{`{}`, document} {
+			source, err := policy.CompileSource([]byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sources[index] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.KeyScope}[index], Value: source}
+		}
+		config, err := policy.ComposeSources(sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	byok := func(schemas.ModelProvider, int) string { return CredentialStored }
+	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
+	week := `[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]`
+	for _, test := range []struct {
+		name        string
+		credentials map[string][]int
+		policy      string
+		kind        func(schemas.ModelProvider, int) string
+		// held lists the account options that every credential holds.
+		held []string
+		// listed and absent name deployments that each interface lists or leaves out.
+		listed, absent map[Route][]string
+	}{
+		{name: "the providers that the key holds a credential for", credentials: map[string][]int{"openai": {0}},
+			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}, RouteChat: {"openai-gpt-5.6-sol", "openai-gpt-5-search-api-2025-10-14"}},
+			// The Search API takes only Chat Completions, and Azure holds no credential.
+			absent: map[Route][]string{RouteResponses: {"openai-gpt-5-search-api-2025-10-14", "azure-gpt-5.6-sol"}, RouteChat: {"azure-gpt-5.6-sol"}}},
+		{name: "deployments that only some accounts reach", credentials: map[string][]int{"anthropic": {0}}, held: []string{},
+			absent: map[Route][]string{RouteResponses: {"anthropic-claude-mythos-5"}}},
+		{name: "an account that holds the option", credentials: map[string][]int{"anthropic": {0}}, held: []string{"claude-mythos-access"},
+			listed: map[Route][]string{RouteResponses: {"anthropic-claude-mythos-5"}}},
+		{name: "a deployment that Stogas serves only with the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: managed,
+			absent: map[Route][]string{RouteChat: {"chutes-deepseek-v3.2"}}},
+		{name: "the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: byok,
+			listed: map[Route][]string{RouteChat: {"chutes-deepseek-v3.2"}}},
+		{name: "a policy's lists", credentials: map[string][]int{"azure": {0}, "openai": {0}}, policy: `{"routing":{"providers":{"deny":["openai"]}}}`,
+			listed: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}},
+		{name: "a deny period of a rule", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+			policy: `{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + week + `}}}}}`,
+			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := RequestInput{Policy: policyConfig(1), AvailableCredentials: test.credentials, CredentialKind: test.kind}
+			if test.policy != "" {
+				input.Policy = compose(test.policy)
+			}
+			if test.held != nil {
+				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
+			}
+			reached, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for route, list := range reached {
+				if !slices.IsSorted(list) {
+					t.Errorf("%s lists %v out of order", route, list)
+				}
+				// Each listed deployment is one that a request naming it reaches.
+				for _, id := range list {
+					if simulation := SimulateRouting(input, route, id, "", "", nil, nil); simulation.Err != nil {
+						t.Errorf("%s lists %s, which a request does not reach: %v", route, id, simulation.Err)
+					}
+				}
+			}
+			for route, ids := range test.listed {
+				for _, id := range ids {
+					if !slices.Contains(reached[route], id) {
+						t.Errorf("%s leaves out %s", route, id)
+					}
+				}
+			}
+			for route, ids := range test.absent {
+				for _, id := range ids {
+					if slices.Contains(reached[route], id) {
+						t.Errorf("%s lists %s", route, id)
+					}
+				}
+			}
+		})
+	}
+}
