@@ -5,6 +5,7 @@ import (
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
@@ -66,6 +67,13 @@ type requestMemoryAdmission struct {
 	streamStateFailures  atomic.Uint64
 	downstreamFailures   atomic.Uint64
 	confidentialFailures atomic.Uint64
+
+	// The requests refused because the budget was full, and the latest of
+	// them in Unix nanoseconds.
+	capacityRefusals    atomic.Uint64
+	lastCapacityRefusal atomic.Int64
+
+	share memoryShare
 }
 
 type requestMemoryLease struct {
@@ -81,6 +89,9 @@ type requestMemoryLease struct {
 	structure      int64
 	response       int64
 	responseFailed atomic.Bool
+	// owner is the organization whose request the lease serves, once the
+	// request names one. Only a request's own lease has one.
+	owner *memoryOwner
 }
 
 type requestMemoryDiagnostics struct {
@@ -103,6 +114,14 @@ type requestMemoryDiagnostics struct {
 	Saturated                           bool   `json:"saturated"`
 	StreamStateReservationFailures      uint64 `json:"streamStateReservationFailures"`
 	StreamStateReservedBytes            int64  `json:"streamStateReservedBytes"`
+
+	// CapacityRefusals counts the requests refused because the budget was
+	// full, and LastCapacityRefusedAt is the latest. Refusals that keep coming
+	// mean the gateway is short of memory for its traffic, which the monitor
+	// warns on.
+	CapacityRefusals      uint64                 `json:"capacityRefusals"`
+	LastCapacityRefusedAt *time.Time             `json:"lastCapacityRefusedAt,omitempty"`
+	Share                 memoryShareDiagnostics `json:"share"`
 }
 
 func requestMemoryWeight(bodyBytes int, structure int64) int64 {
@@ -272,11 +291,11 @@ func (l *requestMemoryLease) resize(bodyBytes int) bool {
 		return true
 	}
 	if delta > 0 {
-		if !l.admission.reserve(l.class, delta) {
+		if !l.take(delta, l.admission.budgetBytes()) {
 			return false
 		}
 	} else {
-		l.admission.release(l.class, -delta)
+		l.give(l.class, -delta)
 	}
 	l.weight = weight
 	l.bodyBytes = bodyBytes
@@ -303,7 +322,7 @@ func (l *requestMemoryLease) admitJSON(values int) error {
 		return errRequestMemoryCapacity
 	}
 	weight := max(requestMemoryWeight(l.bodyBytes, structure+l.response), l.retained)
-	if !l.admission.reserve(l.class, weight-l.weight) {
+	if !l.take(weight-l.weight, l.admission.budgetBytes()) {
 		return errRequestMemoryCapacity
 	}
 	l.structure, l.weight = structure, weight
@@ -330,7 +349,7 @@ func (l *requestMemoryLease) ReserveResponse(bytes, values int64) (ok bool) {
 		return false
 	}
 	weight := max(requestMemoryWeight(l.bodyBytes, l.structure+response), l.retained)
-	if !l.admission.reserve(l.class, weight-l.weight) {
+	if !l.take(weight-l.weight, l.admission.budgetBytes()) {
 		return false
 	}
 	l.response, l.weight = response, weight
@@ -387,10 +406,8 @@ func (l *requestMemoryLease) growWithin(bytes int, budget int64) bool {
 		if !l.parent.pin(l.class, delta) {
 			return false
 		}
-	} else {
-		if !l.admission.reserveWithin(l.class, delta, budget) {
-			return false
-		}
+	} else if !l.take(delta, budget) {
+		return false
 	}
 	l.weight += delta
 	return true
@@ -413,11 +430,49 @@ func (l *requestMemoryLease) shrink(bytes int) {
 	if l.parent != nil {
 		l.parent.unpin(l.class, delta)
 	} else {
-		l.admission.release(l.class, delta)
+		l.give(l.class, delta)
 	}
 }
 
 func (l *requestMemoryLease) release() { l.reclaim() }
+
+// take reserves bytes for the lease and counts them for its organization.
+// Callers hold l.mu.
+func (l *requestMemoryLease) take(bytes, budget int64) bool {
+	if !l.admission.reserveWithin(l.class, bytes, budget) {
+		return false
+	}
+	l.owner.add(bytes)
+	return true
+}
+
+// give returns bytes of the lease that class counts. Callers hold l.mu.
+func (l *requestMemoryLease) give(class memoryReservationClass, bytes int64) {
+	l.admission.release(class, bytes)
+	l.owner.add(-bytes)
+}
+
+// attach counts the lease for o from now on, unless it already counts for an
+// organization or holds nothing more.
+func (l *requestMemoryLease) attach(o *memoryOwner) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owner != nil || l.released.Load() && l.weight == 0 {
+		l.admission.detach(o)
+		return
+	}
+	l.owner = o
+	o.add(l.weight)
+}
+
+// settle ends the lease's count for its organization once the lease holds
+// nothing more. Callers hold l.mu.
+func (l *requestMemoryLease) settle() {
+	if o := l.owner; o != nil && l.weight == 0 && l.released.Load() {
+		l.owner = nil
+		l.admission.detach(o)
+	}
+}
 
 // reclaim releases the lease from any goroutine and returns the bytes it gave
 // back to admission. Its owner's later growth fails.
@@ -436,7 +491,8 @@ func (l *requestMemoryLease) reclaim() int64 {
 		l.parent.unpin(l.class, freed)
 		return 0
 	}
-	l.admission.release(l.class, freed)
+	l.give(l.class, freed)
+	l.settle()
 	return freed
 }
 
@@ -458,7 +514,8 @@ func (l *requestMemoryLease) unpin(class memoryReservationClass, bytes int64) {
 	l.retained -= bytes
 	if l.released.Load() {
 		l.weight -= bytes
-		l.admission.release(class, bytes)
+		l.give(class, bytes)
+		l.settle()
 	} else {
 		l.admission.reservedCounter(class).Add(-bytes)
 		l.admission.reservedCounter(l.class).Add(bytes)
@@ -492,7 +549,8 @@ func (l *requestMemoryLease) retainLocked(bytes int64) func() {
 			l.retained -= bytes
 			if l.released.Load() {
 				l.weight -= bytes
-				l.admission.release(l.class, bytes)
+				l.give(l.class, bytes)
+				l.settle()
 			}
 		})
 	}
@@ -562,6 +620,14 @@ func (a *requestMemoryAdmission) saturated() bool {
 	return a.reserved.Load() > a.budgetBytes()-minimumRequestWeightBytes
 }
 
+// refusedCapacity records a request refused because the budget was full.
+func (a *requestMemoryAdmission) refusedCapacity() {
+	if a != nil {
+		a.capacityRefusals.Add(1)
+		a.lastCapacityRefusal.Store(time.Now().UnixNano())
+	}
+}
+
 func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 	if a == nil {
 		return requestMemoryDiagnostics{
@@ -572,8 +638,16 @@ func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 			JSONValueReservationBytes:           requestJSONValueBytes,
 		}
 	}
+	var lastCapacityRefusal *time.Time
+	if at := a.lastCapacityRefusal.Load(); at != 0 {
+		refused := time.Unix(0, at).UTC()
+		lastCapacityRefusal = &refused
+	}
 	return requestMemoryDiagnostics{
 		BudgetBytes:                         a.budgetBytes(),
+		CapacityRefusals:                    a.capacityRefusals.Load(),
+		LastCapacityRefusedAt:               lastCapacityRefusal,
+		Share:                               a.shareDiagnostics(),
 		ConfidentialHeadroomBytes:           a.confidentialHeadroom,
 		ConfidentialReservedBytes:           a.confidentialReserved.Load(),
 		ConfidentialReservationFailures:     a.confidentialFailures.Load(),

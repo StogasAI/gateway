@@ -756,6 +756,7 @@ func (s *Server) writeBillingError(ctx *requestContext, err error) {
 }
 
 func (s *Server) writeRequestMemoryCapacity(ctx *requestContext) {
+	s.memory.refusedCapacity()
 	s.writeErrorResponse(ctx, capacityErrorResponse())
 }
 

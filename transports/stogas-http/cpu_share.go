@@ -439,9 +439,14 @@ func (s *schedulerDelay) read() time.Duration {
 }
 
 // enterShare gives a request its place among the requests that prepare, or
-// writes the refusal of a request that waited too long for its turn. It
+// writes the refusal of a request whose organization holds more than its part
+// of the guest's request memory or that waited too long for its turn. It
 // reports false after it has written the response.
 func (s *Server) enterShare(ctx *requestContext, organization string) (*shareTicket, bool) {
+	if !s.memory.admitOrganization(ctx.memory, organization) {
+		s.writeBillingError(ctx, billing.RateLimited(time.Second))
+		return nil, false
+	}
 	ticket, err := s.share.enter(organization, ctx.request.Context().Done())
 	if err != nil {
 		s.writeBillingError(ctx, billing.RateLimited(time.Second))
