@@ -7,7 +7,7 @@
  (channel
   (name 'guix)
   (url (or (getenv "STOGAS_GUIX_CHANNEL") "https://git.guix.gnu.org/guix.git"))
-  (commit "9d3015be4533203f75d9d173a1c4f7f157be664e")
+  (commit "96d2845b8c99e3eaea7b046b89e73587c86b35d3")
   (introduction
    (make-channel-introduction
     "9edb3f66fd807b096b48283debdcddccfea34bad"

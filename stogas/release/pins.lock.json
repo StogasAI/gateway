@@ -18,12 +18,12 @@
 			"narSha256": "0ks088b671b97qk9snyh3apbswriz0i6hx25bdjvk1hhwnjpi7vq"
 		},
 		"go": {
-			"version": "1.27.4",
-			"commit": "7b2881024c95a11ddb86663a616340aa3a88b67f",
-			"narSha256": "0s2r7j6fa4nwkrsqarbp5jwb0p87zh6cihidr46476my1989wy78"
+			"version": "1.27.5",
+			"commit": "f5502b774a978526436e7e00b1ddcdd37467d183",
+			"narSha256": "07gdd29zzn5haqwpa4l6vi40snx83gpgs1v9v7f2mvdsfhr101ng"
 		},
 		"linux": {
-			"version": "6.18.64"
+			"version": "6.18.67"
 		},
 		"ntpdRs": {
 			"version": "1.9.0",

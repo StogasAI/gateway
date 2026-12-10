@@ -2,6 +2,8 @@ module github.com/maximhq/bifrost/transports
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	cel.dev/cel-go v0.32.0
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.23.3
