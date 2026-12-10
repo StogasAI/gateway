@@ -296,6 +296,7 @@ func (s *Service) runSettlements() {
 				break
 			}
 			started = time.Now()
+			s.storeLogHead(f.ctx)
 			s.settle(f.ctx, batch)
 			f.mu.Lock()
 			f.settling = 0

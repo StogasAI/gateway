@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
@@ -19,6 +20,13 @@ import (
 // database, which passes it to analytics like the rows, and Control builds a row's proof from
 // them. A row's batch can close before the row reaches the database, or the row can fail to
 // settle; the batch keeps its leaf either way.
+//
+// A row must not reach the database before a signature over its leaf, or a gateway that stops
+// inside a batch would leave rows that nothing signs. Before each settlement call, the
+// settlement worker therefore stores the sealed batches and then a head: the open batch signed
+// as it stands, with the leaves that the database does not hold yet. A head is a batch with
+// fewer leaves, so the same check verifies it. The sealed batch replaces its heads, and Control
+// turns the heads of a boot that stopped into that boot's last batch.
 const (
 	maxLogBatchLeaves = 8192
 	// Sealed batches wait here while the database is unreachable, each with at most 683 KiB
@@ -41,20 +49,26 @@ type LogSigner interface {
 type LogBatchDiagnostics struct {
 	Signing bool `json:"signing"`
 	// Sequence is the number of the newest batch.
-	Sequence       uint32     `json:"sequence"`
-	OpenRows       int        `json:"openRows"`
-	PendingBatches int        `json:"pendingBatches"`
-	SignedRows     uint64     `json:"signedRows"`
-	UnsignedRows   uint64     `json:"unsignedRows"`
-	StoredBatches  uint64     `json:"storedBatches"`
-	DroppedBatches uint64     `json:"droppedBatches"`
-	LastFailedAt   *time.Time `json:"lastFailedAt,omitempty"`
+	Sequence       uint32 `json:"sequence"`
+	OpenRows       int    `json:"openRows"`
+	PendingBatches int    `json:"pendingBatches"`
+	SignedRows     uint64 `json:"signedRows"`
+	UnsignedRows   uint64 `json:"unsignedRows"`
+	StoredBatches  uint64 `json:"storedBatches"`
+	DroppedBatches uint64 `json:"droppedBatches"`
+	StoredHeads    uint64 `json:"storedHeads"`
+	// FailedHeads counts heads that did not reach the database. The logs of the settlement
+	// call that followed had no signature there until the next head or the sealed batch.
+	FailedHeads  uint64     `json:"failedHeads"`
+	LastFailedAt *time.Time `json:"lastFailedAt,omitempty"`
 }
 
 type openLogBatch struct {
 	sequence uint32
 	openedAt time.Time
 	leaves   [][64]byte
+	// stored is how many of the leaves the database holds under a signed head.
+	stored int
 }
 
 // pendingLogBatch is a signed batch with its leaves, as the database stores it.
@@ -63,13 +77,16 @@ type pendingLogBatch struct {
 }
 
 type logBatchState struct {
+	// flush is held by the one caller that stores batches and heads, so they reach the database
+	// in the order of their signatures: a batch's heads, then the sealed batch. Take it before mu.
+	flush  sync.Mutex
 	mu     sync.Mutex
 	signer LogSigner
 	// The newest batch's number. Numbers start at 1 and leave no gap: a batch opens only
 	// with the row whose leaf it holds first.
 	sequence uint32
 	open     *openLogBatch
-	// Sealed batches, oldest first. The worker stores the first; storing marks it.
+	// Sealed batches, oldest first. Storing the first marks it.
 	pending []*pendingLogBatch
 	storing *pendingLogBatch
 	closed  bool
@@ -212,7 +229,8 @@ func logBatchLine(signed []byte, leaves [][64]byte) string {
 }
 
 // runLogBatches seals the open batch at the end of each period, a UTC minute, and stores sealed
-// batches oldest first. After a failed call it waits before the next, as settlement does.
+// batches oldest first, as the settlement worker also does before each of its calls. After a
+// failed call it waits before the next, as settlement does.
 func (s *Service) runLogBatches(ctx context.Context, period time.Duration) {
 	b := &s.logBatches
 	defer close(b.done)
@@ -234,46 +252,144 @@ func (s *Service) runLogBatches(ctx context.Context, period time.Duration) {
 		case <-ctx.Done():
 			return
 		}
-		for retryAt == nil {
-			b.mu.Lock()
-			if len(b.pending) == 0 {
-				b.mu.Unlock()
-				break
-			}
-			batch := b.pending[0]
-			b.storing = batch
-			b.mu.Unlock()
-			err := s.storeLogBatch(ctx, batch.line)
-			if ctx.Err() != nil {
-				return
-			}
-			b.mu.Lock()
-			b.storing = nil
-			if err == nil || errors.Is(err, errLogBatchRefused) || contentError(err) {
-				if err == nil {
-					b.diag.StoredBatches++
-					delay = retryInitialDelay
-				} else {
-					b.failLocked()
-				}
-				if len(b.pending) > 0 && b.pending[0] == batch {
-					b.pending[0] = nil
-					b.pending = b.pending[1:]
-				}
-			} else {
-				retryAt = time.After(retry.Jitter(delay))
-				delay = min(retryMaxDelay, delay*2)
-			}
-			b.mu.Unlock()
+		if retryAt != nil {
+			continue
+		}
+		b.flush.Lock()
+		err := s.storeSealedBatches(ctx, s.db.pool)
+		b.flush.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			delay = retryInitialDelay
+		} else {
+			retryAt = time.After(retry.Jitter(delay))
+			delay = min(retryMaxDelay, delay*2)
 		}
 	}
 }
 
-func (s *Service) storeLogBatch(ctx context.Context, line string) error {
+// storeSealedBatches stores the sealed batches oldest first. A batch that the database refuses
+// is dropped; any other failure ends the call with that batch still first. The caller holds
+// b.flush.
+func (s *Service) storeSealedBatches(ctx context.Context, pool *pgxpool.Pool) error {
+	b := &s.logBatches
+	for {
+		b.mu.Lock()
+		if len(b.pending) == 0 {
+			b.mu.Unlock()
+			return nil
+		}
+		batch := b.pending[0]
+		b.storing = batch
+		b.mu.Unlock()
+		err := s.storeLogBatch(ctx, pool, batch.line)
+		refused := errors.Is(err, errLogBatchRefused) || contentError(err)
+		b.mu.Lock()
+		b.storing = nil
+		if err == nil || refused {
+			if err == nil {
+				b.diag.StoredBatches++
+			} else {
+				b.failLocked()
+			}
+			if len(b.pending) > 0 && b.pending[0] == batch {
+				b.pending[0] = nil
+				b.pending = b.pending[1:]
+			}
+		}
+		b.mu.Unlock()
+		if err != nil && !refused {
+			return err
+		}
+	}
+}
+
+// storeLogHead runs before a settlement call, whose logs all have their places by then. It
+// stores the sealed batches and then a head of the open batch, so the database holds a
+// signature over each of the call's logs before the log itself. It tries once: a failure
+// leaves the logs to the next head or to the sealed batch, because a log's proof must not
+// keep its hold from settling.
+func (s *Service) storeLogHead(ctx context.Context) {
+	b := &s.logBatches
+	b.mu.Lock()
+	idle := len(b.pending) == 0 && (b.open == nil || b.open.stored == len(b.open.leaves))
+	b.mu.Unlock()
+	if idle {
+		return
+	}
+	b.flush.Lock()
+	defer b.flush.Unlock()
+	if s.storeSealedBatches(ctx, s.db.settlement) != nil {
+		return
+	}
+	b.mu.Lock()
+	open, signer := b.open, b.signer
+	if open == nil || open.stored == len(open.leaves) {
+		b.mu.Unlock()
+		return
+	}
+	// Later rows append beyond this length, so the head's leaves stay as they are.
+	leaves, first := open.leaves[:len(open.leaves):len(open.leaves)], open.stored
+	b.mu.Unlock()
+
+	sealedAt := time.Now()
+	if sealedAt.UnixMilli() < open.openedAt.UnixMilli() {
+		sealedAt = open.openedAt
+	}
+	result, held := "", 0
+	signed, err := signer.SignLogBatch(open.sequence, open.openedAt, sealedAt, leaves)
+	if err == nil && (len(signed) < 2 || signed[len(signed)-1] != '}') {
+		err = errors.New("malformed signed log batch")
+	}
+	// The database answers `gap` when it holds fewer leaves than this gateway counted, such as
+	// after its heads were moved to analytics. The head then goes again with the missing leaves.
+	for attempt := 0; err == nil && attempt < 2; attempt++ {
+		result, held, err = s.callStoreLogHead(ctx, logHeadLine(signed, first, leaves[first:]))
+		if err != nil || result != "gap" || held < 0 || held >= first {
+			break
+		}
+		first = held
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch {
+	case err == nil && result == "stored":
+		b.diag.StoredHeads++
+		open.stored = len(leaves)
+		return
+	case err == nil && result == "gap" && held >= 0 && held < open.stored:
+		open.stored = held
+	}
+	b.diag.FailedHeads++
+	now := time.Now().UTC()
+	b.diag.LastFailedAt = &now
+}
+
+// logHeadLine is a signed head as the database stores it: the batch signed at its current
+// length, and its leaves from first on.
+func logHeadLine(signed []byte, first int, leaves [][64]byte) string {
+	line := logBatchLine(signed, leaves)
+	return fmt.Sprintf(`%s,"first_leaf":%d}`, line[:len(line)-1], first)
+}
+
+func (s *Service) callStoreLogHead(ctx context.Context, line string) (string, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, logBatchStoreTimeout)
 	defer cancel()
 	var result string
-	if err := s.db.pool.QueryRow(ctx, s.storeLogBatchQuery, line).Scan(&result); err != nil {
+	var held int32
+	if err := s.db.settlement.QueryRow(ctx, s.storeLogHeadQuery, line).Scan(&result, &held); err != nil {
+		return "", 0, fmt.Errorf("store gateway log head: %w", err)
+	}
+	return result, int(held), nil
+}
+
+func (s *Service) storeLogBatch(ctx context.Context, pool *pgxpool.Pool, line string) error {
+	ctx, cancel := context.WithTimeout(ctx, logBatchStoreTimeout)
+	defer cancel()
+	var result string
+	if err := pool.QueryRow(ctx, s.storeLogBatchQuery, line).Scan(&result); err != nil {
 		return fmt.Errorf("store gateway log batch: %w", err)
 	}
 	if result != "stored" {

@@ -3,12 +3,15 @@ package billing
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,12 +69,21 @@ type fakeSettlementDatabase struct {
 	keepAnswer func(requestID string) settlementReply
 	// storeAnswer answers store_gateway_log_batch; nil stores every batch.
 	storeAnswer func(line string) settlementReply
-	mu          sync.Mutex
-	calls       []settlementCall
+	// headAnswer answers store_gateway_log_head; nil, or a nil reply, keeps each head as the
+	// database does.
+	headAnswer func(line string) *settlementReply
+	mu         sync.Mutex
+	calls      []settlementCall
 	// kept holds each log sent to keep_failed_gateway_request_log by request ID.
 	kept map[string]string
 	// batches holds each line that store_gateway_log_batch stored, in order.
 	batches []string
+	// heads holds each head line that added leaves, in order, and held the number of leaves
+	// that the heads of each open batch cover.
+	heads []string
+	held  map[uint32]int
+	// order names each settlement call as it arrives and each stored batch and head.
+	order   []string
 	active  int
 	overlap bool
 }
@@ -104,6 +116,7 @@ func newFakeSettlementDatabase(t *testing.T, answer func(settlementCall) settlem
 		settleQuery:        "select request_id, result from settle_gateway_request_logs($1::json, $2::json)",
 		keepFailedLogQuery: "select * from keep_failed_gateway_request_log($1::uuid, $2::json)",
 		storeLogBatchQuery: "select * from store_gateway_log_batch($1::json)",
+		storeLogHeadQuery:  "select result, leaf_count from store_gateway_log_head($1::json)",
 	}
 	// Tests close batches themselves. The end of a UTC minute would close one early, and a test
 	// that fills a batch takes about a second under the race detector.
@@ -131,6 +144,7 @@ func (db *fakeSettlementDatabase) call(parameters [][]byte) settlementReply {
 	}
 	db.mu.Lock()
 	db.calls = append(db.calls, call)
+	db.order = append(db.order, "settle")
 	db.active++
 	db.overlap = db.overlap || db.active > 1
 	db.mu.Unlock()
@@ -168,11 +182,67 @@ func (db *fakeSettlementDatabase) store(parameters [][]byte) settlementReply {
 		reply = db.storeAnswer(line)
 	}
 	if reply.code == "" && !reply.drop && len(reply.rows) == 1 && reply.rows[0][0] == "stored" {
+		var batch struct {
+			Sequence uint32 `json:"sequence"`
+		}
+		_ = json.Unmarshal(parameters[0], &batch)
 		db.mu.Lock()
 		db.batches = append(db.batches, line)
+		db.order = append(db.order, "batch")
+		delete(db.held, batch.Sequence)
 		db.mu.Unlock()
 	}
 	return reply
+}
+
+// head keeps a head as store_gateway_log_head does: it must continue the leaves held for its
+// batch, and it adds those beyond them.
+func (db *fakeSettlementDatabase) head(parameters [][]byte) settlementReply {
+	if len(parameters) != 1 {
+		return settlementReply{code: "08P01"}
+	}
+	line := string(parameters[0])
+	if db.headAnswer != nil {
+		if reply := db.headAnswer(line); reply != nil {
+			return *reply
+		}
+	}
+	var head struct {
+		Sequence  uint32 `json:"sequence"`
+		FirstLeaf int    `json:"first_leaf"`
+		Leaves    string `json:"leaves"`
+	}
+	if err := json.Unmarshal(parameters[0], &head); err != nil {
+		return settlementReply{code: "22023"}
+	}
+	count := head.FirstLeaf + base64.RawURLEncoding.DecodedLen(len(head.Leaves))/64
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	held := db.held[head.Sequence]
+	if head.FirstLeaf > held {
+		return settlementReply{rows: [][2]string{{"gap", strconv.Itoa(held)}}}
+	}
+	if count > held {
+		if db.held == nil {
+			db.held = map[uint32]int{}
+		}
+		db.held[head.Sequence], held = count, count
+		db.heads = append(db.heads, line)
+		db.order = append(db.order, "head")
+	}
+	return settlementReply{rows: [][2]string{{"stored", strconv.Itoa(held)}}}
+}
+
+func (db *fakeSettlementDatabase) storedHeads() []string {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return slices.Clone(db.heads)
+}
+
+func (db *fakeSettlementDatabase) writes() []string {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return slices.Clone(db.order)
 }
 
 func (db *fakeSettlementDatabase) storedBatches() []string {
@@ -208,7 +278,11 @@ func (db *fakeSettlementDatabase) serve(conn net.Conn) {
 	storeColumns := &pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
 		{Name: []byte("store_gateway_log_batch"), DataTypeOID: 25, DataTypeSize: -1, TypeModifier: -1},
 	}}
-	// Prepared statements by name: settle, keep or store.
+	headColumns := &pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+		{Name: []byte("result"), DataTypeOID: 25, DataTypeSize: -1, TypeModifier: -1},
+		{Name: []byte("leaf_count"), DataTypeOID: 23, DataTypeSize: 4, TypeModifier: -1},
+	}}
+	// Prepared statements by name: settle, keep, store or head.
 	statements := map[string]string{}
 	var parameters [][]byte
 	var formats []int16
@@ -229,6 +303,8 @@ func (db *fakeSettlementDatabase) serve(conn net.Conn) {
 					statement = "keep"
 				} else if strings.Contains(message.Query, "store_gateway_log_batch") {
 					statement = "store"
+				} else if strings.Contains(message.Query, "store_gateway_log_head") {
+					statement = "head"
 				}
 				statements[message.Name] = statement
 				backend.Send(&pgproto3.ParseComplete{})
@@ -239,10 +315,10 @@ func (db *fakeSettlementDatabase) serve(conn net.Conn) {
 			}
 			statement := statements[message.Name]
 			if message.ObjectType == 'S' {
-				oids := map[string][]uint32{"settle": {114, 114}, "keep": {2950, 114}, "store": {114}}[statement]
+				oids := map[string][]uint32{"settle": {114, 114}, "keep": {2950, 114}, "store": {114}, "head": {114}}[statement]
 				backend.Send(&pgproto3.ParameterDescription{ParameterOIDs: oids})
 			}
-			backend.Send(map[string]*pgproto3.RowDescription{"settle": columns, "keep": keepColumns, "store": storeColumns}[statement])
+			backend.Send(map[string]*pgproto3.RowDescription{"settle": columns, "keep": keepColumns, "store": storeColumns, "head": headColumns}[statement])
 		case *pgproto3.Bind:
 			if failed {
 				continue
@@ -258,7 +334,7 @@ func (db *fakeSettlementDatabase) serve(conn net.Conn) {
 			if failed {
 				continue
 			}
-			answer := map[string]func([][]byte) settlementReply{"settle": db.call, "keep": db.keep, "store": db.store}[kind]
+			answer := map[string]func([][]byte) settlementReply{"settle": db.call, "keep": db.keep, "store": db.store, "head": db.head}[kind]
 			reply := answer(parameters)
 			if reply.drop {
 				return
@@ -269,6 +345,15 @@ func (db *fakeSettlementDatabase) serve(conn net.Conn) {
 				continue
 			}
 			for _, row := range reply.rows {
+				if kind == "head" {
+					count := []byte(row[1])
+					if len(formats) > 1 && formats[1] == 1 {
+						held, _ := strconv.Atoi(row[1])
+						count = binary.BigEndian.AppendUint32(nil, uint32(held))
+					}
+					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(row[0]), count}})
+					continue
+				}
 				if kind != "settle" {
 					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(row[0])}})
 					continue

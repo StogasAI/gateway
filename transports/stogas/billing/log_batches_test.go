@@ -544,6 +544,193 @@ func TestBatchesRetryFailedCallsAndDropRefusedOnes(t *testing.T) {
 	}
 }
 
+// headsAsBatch joins a batch's heads into the batch line that Control moves to analytics when
+// the boot stopped before it sealed: the newest head, with the leaves of all of them in order.
+func headsAsBatch(t *testing.T, heads ...string) []byte {
+	t.Helper()
+	var leaves []byte
+	var newest map[string]json.RawMessage
+	for _, line := range heads {
+		newest = map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(line), &newest); err != nil {
+			t.Fatal(err)
+		}
+		var first int
+		var added string
+		if json.Unmarshal(newest["first_leaf"], &first) != nil || json.Unmarshal(newest["leaves"], &added) != nil || first*64 != len(leaves) {
+			t.Fatalf("a head does not continue %d leaves: %s", len(leaves)/64, line)
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(added)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaves = append(leaves, raw...)
+	}
+	delete(newest, "first_leaf")
+	newest["leaves"], _ = json.Marshal(base64.RawURLEncoding.EncodeToString(leaves))
+	batch, err := json.Marshal(newest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return batch
+}
+
+// The database holds a signature over a log's leaf before the log: each settlement call
+// follows a head of the open batch with the leaves that the call adds. If the gateway stops
+// before the batch seals, the heads alone are a batch that proves every stored log.
+func TestEachSettlementCallFollowsASignedHeadOfItsLogs(t *testing.T) {
+	db := newFakeSettlementDatabase(t, settleAll)
+	service := db.service
+	signer := newBootLogSigner(t)
+	service.SetLogSigner(signer)
+	for range 2 {
+		authorization, event := settlementRequest(t, service)
+		event.NodeID = testLogNode
+		if err := service.FinalizeRequest(authorization, &event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if writes := db.writes(); !slices.Equal(writes, []string{"head", "settle", "head", "settle"}) {
+		t.Fatalf("the database received %v", writes)
+	}
+	heads := db.storedHeads()
+	stored := settledRows(t, db)
+	rows := make([][]byte, 0, len(stored))
+	for _, row := range stored {
+		rows = append(rows, row)
+	}
+	batch, err := batchtest.Verify(signer.public, signer.boot, headsAsBatch(t, heads...), rows...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.Sequence != 1 || batch.LeafCount != 2 {
+		t.Fatalf("the heads make the batch %+v", batch)
+	}
+	// The first head alone is the batch as it stood after the first log.
+	if first, err := batchtest.Verify(signer.public, signer.boot, headsAsBatch(t, heads[0])); err != nil || first.LeafCount != 1 {
+		t.Fatalf("the first head is %+v: %v", first, err)
+	}
+	// The sealed batch signs the same leaves and replaces its heads.
+	service.SealLogBatches()
+	drainSettlements(t, service)
+	lines := db.storedBatches()
+	if len(lines) != 1 {
+		t.Fatalf("the database stored %d batches", len(lines))
+	}
+	if _, err := batchtest.Verify(signer.public, signer.boot, []byte(lines[0]), rows...); err != nil {
+		t.Fatal(err)
+	}
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.StoredHeads != 2 || diagnostics.FailedHeads != 0 {
+		t.Fatalf("diagnostics are %+v", diagnostics)
+	}
+}
+
+// A head that fails, or that the database refuses, never keeps a log from settling. The next
+// head covers the leaves that the database still lacks, also after the database lost heads
+// that it held.
+func TestAFailedHeadLeavesItsLogsToTheNextHead(t *testing.T) {
+	db := newFakeSettlementDatabase(t, settleAll)
+	service := db.service
+	service.SetLogSigner(&countingLogSigner{})
+	var answer atomic.Pointer[settlementReply]
+	var calls atomic.Int32
+	db.headAnswer = func(string) *settlementReply {
+		calls.Add(1)
+		return answer.Load()
+	}
+	settle := func() {
+		t.Helper()
+		authorization, event := settlementRequest(t, service)
+		event.NodeID = testLogNode
+		if err := service.FinalizeRequest(authorization, &event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newestHead := func() (head struct {
+		FirstLeaf int    `json:"first_leaf"`
+		Leaves    string `json:"leaves"`
+	}) {
+		t.Helper()
+		heads := db.storedHeads()
+		if len(heads) == 0 {
+			t.Fatal("the database holds no head")
+		}
+		if err := json.Unmarshal([]byte(heads[len(heads)-1]), &head); err != nil {
+			t.Fatal(err)
+		}
+		return head
+	}
+	for _, reply := range []settlementReply{{code: "40001"}, {drop: true}, {code: "22023"}, {rows: [][2]string{{"unknown_boot", "0"}}}} {
+		answer.Store(&reply)
+		settle()
+	}
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.FailedHeads != 4 || diagnostics.StoredHeads != 0 ||
+		diagnostics.LastFailedAt == nil || len(db.storedHeads()) != 0 || len(db.recorded()) != 4 {
+		t.Fatalf("diagnostics are %+v after %d settlement calls", diagnostics, len(db.recorded()))
+	}
+	answer.Store(nil)
+	settle()
+	if head := newestHead(); head.FirstLeaf != 0 || len(head.Leaves) != (5*256+2)/3 {
+		t.Fatalf("the head after the failures starts at leaf %d with %d characters", head.FirstLeaf, len(head.Leaves))
+	}
+	// Control moved the heads to analytics, so the database holds none of the batch's leaves.
+	db.mu.Lock()
+	db.held = nil
+	db.mu.Unlock()
+	before := calls.Load()
+	settle()
+	if head := newestHead(); calls.Load() != before+2 || head.FirstLeaf != 0 || len(head.Leaves) != (6*256+2)/3 {
+		t.Fatalf("after %d calls the head starts at leaf %d with %d characters", calls.Load()-before, head.FirstLeaf, len(head.Leaves))
+	}
+	settle()
+	if head := newestHead(); head.FirstLeaf != 6 || len(head.Leaves) != (256+2)/3 {
+		t.Fatalf("the next head starts at leaf %d with %d characters", head.FirstLeaf, len(head.Leaves))
+	}
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.FailedHeads != 4 || diagnostics.StoredHeads != 3 {
+		t.Fatalf("diagnostics are %+v", diagnostics)
+	}
+}
+
+// A log whose batch sealed while the log waited settles after the sealed batch: the
+// settlement worker stores it before its call, without waiting for the batch worker's retry.
+func TestASealedBatchReachesTheDatabaseBeforeItsLogs(t *testing.T) {
+	release := make(chan struct{})
+	var first sync.Once
+	db := newFakeSettlementDatabase(t, func(call settlementCall) settlementReply {
+		first.Do(func() { <-release })
+		return settleAll(call)
+	})
+	service := db.service
+	service.SetLogSigner(&countingLogSigner{})
+	var stores atomic.Int32
+	db.storeAnswer = func(string) settlementReply {
+		if stores.Add(1) == 1 {
+			return settlementReply{code: "40001"}
+		}
+		return settlementReply{rows: [][2]string{{"stored"}}}
+	}
+	finalize := func() <-chan error {
+		authorization, event := settlementRequest(t, service)
+		event.NodeID = testLogNode
+		return finalizeAsync(service, authorization, event)
+	}
+	settling := finalize()
+	waitFor(t, func() bool { return len(db.recorded()) == 1 })
+	waiting := finalize()
+	waitFor(t, func() bool { return service.logBatchDiagnostics().SignedRows == 2 })
+	sealOpenBatch(service, time.Now())
+	waitFor(t, func() bool { return stores.Load() == 1 })
+	close(release)
+	for _, done := range []<-chan error{settling, waiting} {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if writes := db.writes(); !slices.Equal(writes, []string{"head", "settle", "batch", "settle"}) {
+		t.Fatalf("the database received %v", writes)
+	}
+}
+
 // While the database is unreachable, sealed batches wait up to maxPendingLogBatches. Beyond
 // that the oldest one that the worker is not storing is dropped.
 func TestPendingBatchesDropTheOldestThatIsNotBeingStored(t *testing.T) {
