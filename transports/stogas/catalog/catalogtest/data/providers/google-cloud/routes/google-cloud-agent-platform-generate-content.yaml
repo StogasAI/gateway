@@ -40,12 +40,28 @@ routes:
     repetitionPenalty: false
     seed: true
     logitBias: false
-  # Images and PDFs share the 3,000 parts of a request, and each file holds at most 3,000 pages.
+  # Every Gemini model page states the same limits. A request holds at most 500 MiB compressed, and
+  # an inline part at most 256 MB, while Google fetches at most 15 MiB from a public URL. Images and
+  # PDFs share the 3,000 parts of a request, and each file holds at most 3,000 pages. A request
+  # holds at most 1,000 audio files of about 8.4 hours together, and 10 videos of about 45 minutes
+  # with audio or an hour without.
   inputLimits:
+    requestBytes: 524288000
+    urlBytes: 15728640
     images:
       count: 3000
+      bytes: 256000000
     documents:
       count: 3000
+      bytes: 256000000
+    audio:
+      count: 1000
+      bytes: 256000000
+      seconds: 30240
+    video:
+      count: 10
+      bytes: 256000000
+      seconds: 2700
   documentFormats:
     extensions: [.pdf, .txt]
     mediaTypes: [application/pdf, text/plain]

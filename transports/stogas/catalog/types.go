@@ -332,10 +332,23 @@ type compiledDeploymentRoute struct {
 }
 
 // InputLimits holds each limit in bytes before encoding, or nil where the provider states none.
+// URLBytes is the largest file that the provider fetches from a URL.
 type InputLimits struct {
+	Audio        MediaLimits    `json:"audio"`
 	Documents    DocumentLimits `json:"documents"`
 	Images       ImageLimits    `json:"images"`
 	RequestBytes *int           `json:"requestBytes"`
+	URLBytes     *int           `json:"urlBytes"`
+	Video        MediaLimits    `json:"video"`
+}
+
+// MediaLimits are the limits on a request's audio or video, where Seconds is the longest that its
+// files hold together.
+type MediaLimits struct {
+	Bytes      *int `json:"bytes"`
+	Count      *int `json:"count"`
+	Seconds    *int `json:"seconds"`
+	TotalBytes *int `json:"totalBytes"`
 }
 
 type DocumentLimits struct {

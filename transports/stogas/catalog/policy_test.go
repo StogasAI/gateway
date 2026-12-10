@@ -498,8 +498,8 @@ func TestEveryCatalogFieldThatPoliciesNameReadsAValue(t *testing.T) {
 		}
 	}
 	if got, want := slices.Sorted(maps.Keys(unread)), []string{
-		"deployment.inputLimits.documents.pages", "deployment.inputLimits.images.bytes", "deployment.inputLimits.images.pixels",
-		"deployment.inputLimits.requestBytes", "deployment.pricing.reasoning_tokens.per_mill_tokens",
+		"deployment.inputLimits.audio.totalBytes", "deployment.inputLimits.documents.pages", "deployment.inputLimits.images.pixels",
+		"deployment.inputLimits.video.totalBytes", "deployment.pricing.reasoning_tokens.per_mill_tokens",
 	}; !slices.Equal(got, want) {
 		t.Fatalf("fields without a value %q, want %q", got, want)
 	}
