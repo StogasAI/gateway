@@ -492,3 +492,35 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 		}
 	}
 }
+
+// A sort expression can read the request beside a candidate's facts, so one policy orders
+// candidates differently for different requests. A rule with a condition cannot set the sort.
+func TestASortExpressionThatReadsTheRequestOrdersEachRequestItsOwnWay(t *testing.T) {
+	loadTestCatalog(t)
+	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1,"deployments":{"allow":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},
+		"sort":[{"by":"request.interface == 'responses' && provider.id == 'openai' ? 0 : 1"},{"by":"provider.id"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for route, want := range map[Route][]schemas.ModelProvider{
+		RouteResponses: {schemas.OpenAI, schemas.Azure},
+		RouteChat:      {schemas.Azure, schemas.OpenAI},
+	} {
+		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}}},
+			route, "gpt-5.6-sol", "", "", nil, nil)
+		var got []schemas.ModelProvider
+		for _, pair := range simulation.Pairs {
+			got = append(got, pair.Provider)
+		}
+		if simulation.Err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: order %v (%v), want %v", route, got, simulation.Err, want)
+		}
+	}
+	if _, err := policy.CompileSource([]byte(`{"rules":{"r":{"when":"request.interface == 'responses'","mode":"default","routing":{"sort":[{"providers":["openai"]}]}}}}`)); err == nil {
+		t.Fatal("a rule with a condition set the sort")
+	}
+}
