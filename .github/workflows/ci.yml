@@ -27,8 +27,12 @@ jobs:
     # unless a full call waits, and upstream core tests tell an immediate end from a wait by
     # elapsed time. One upstream core test counts the allocations of the whole process, to which
     # goroutines that other tests leave running add.
+    # Redaction tests that repeat a whole scan at every cut of a text, or until the scan budget
+    # runs out, run on one goroutine. They take about a second without the race detector and
+    # several minutes with it and coverage, which brought the package to Go's 10-minute limit.
     env:
       TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestSettlementBatchesRequestsThatFinishDuringACall)$'
+      SCAN_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans)$'
       CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +68,12 @@ jobs:
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -skip "$TIMING_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
+        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -skip "$TIMING_TESTS|$SCAN_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
+      - name: Run redaction scan tests without race detection
+        working-directory: transports
+        env:
+          CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
+        run: GOWORK=off go test -tags=stogas_gateway -shuffle=on -count=1 -run "$SCAN_TESTS" ./stogas/plugins/redaction
       # The race detector changes allocation; stop-the-world collection exposes short heap peaks.
       - name: Measure request preparation memory
         working-directory: transports
