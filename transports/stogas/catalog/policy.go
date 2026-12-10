@@ -69,9 +69,11 @@ type policyCredentialData struct {
 type policyRequestData struct {
 	BodyBytes   int      `json:"bodyBytes"`
 	ClientTools []string `json:"clientTools"`
-	HostedTools []string `json:"hostedTools"`
-	Interface   string   `json:"interface"`
-	MCPServers  []string `json:"mcpServers"`
+	// EstimatedTextTokens reads the request's text only when a policy asks.
+	EstimatedTextTokens func() int `json:"estimatedTextTokens"`
+	HostedTools         []string   `json:"hostedTools"`
+	Interface           string     `json:"interface"`
+	MCPServers          []string   `json:"mcpServers"`
 	// MCPServersWithoutApproval lists the servers that can run a call without the client's approval.
 	MCPServersWithoutApproval []string `json:"mcpServersWithoutApproval"`
 	MCPTools                  []string `json:"mcpTools"`
@@ -712,7 +714,7 @@ func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestD
 	}
 	if facts := r.policyFacts; facts != nil {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
-		data.MCPServersWithoutApproval = facts.mcpUnattended
+		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
 	}
 	return data
 }

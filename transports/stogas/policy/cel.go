@@ -533,7 +533,7 @@ func celNodeTypeName(path string) string { return "stogas.policy." + path }
 // a container reads it as false. A new field stays out until its values are
 // known to be the same for every candidate.
 var requestWideFacts = map[string]bool{
-	"bodyBytes": true, "clientTools": true, "hostedTools": true, "interface": true, "mcpServers": true,
+	"bodyBytes": true, "clientTools": true, "estimatedTextTokens": true, "hostedTools": true, "interface": true, "mcpServers": true,
 	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "storedInput": true,
 	"systemMessages": true, "time": true,
 }

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -225,5 +226,67 @@ func TestMessagesMCPToolsetsBecomeRemoteMCPTools(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: tool = %s\nwant %s", test.name, tools[1], test.want)
 		}
+	}
+}
+
+// Core carries the text of a plain text document in file_data, where file processing reads base64.
+// A text document of a message or a tool result reaches the Responses form as a text/plain data URL
+// instead: a text file that the request's checks read, and whose text the hold counts once, as it
+// counts the same text in a text block.
+func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
+	loadTestCatalog(t)
+	text := strings.Repeat("Quarterly revenue rose 4% ✓ ", 400)
+	body := func(content string) string {
+		return `{"model":"azure-claude-haiku-5-5","max_tokens":16,"messages":[{"role":"user","content":[` + content + `]},` +
+			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read","input":{}}]},` +
+			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + content + `]}]}]}`
+	}
+	documents := body(`{"type":"document","title":"q3.txt","source":{"type":"text","media_type":"text/plain","data":"` + text + `"}}`)
+	responses, _, err := messagesToResponses([]byte(documents), messagesFields(t, documents))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input any
+	if err := json.Unmarshal(responses["input"], &input); err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	var visit func(any)
+	visit = func(value any) {
+		switch value := value.(type) {
+		case []any:
+			for _, item := range value {
+				visit(item)
+			}
+		case map[string]any:
+			if value["type"] == "input_file" {
+				data, _ := value["file_data"].(string)
+				files = append(files, data)
+			}
+			for _, item := range value {
+				visit(item)
+			}
+		}
+	}
+	visit(input)
+	want := "data:text/plain;base64," + base64.StdEncoding.EncodeToString([]byte(text))
+	if len(files) != 2 || files[0] != want || files[1] != want {
+		t.Fatalf("the documents became %d files: %.120q", len(files), files)
+	}
+	hold := func(body string) int {
+		t.Helper()
+		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
+			AvailableCredentials: map[string][]int{"azure": {0}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		estimate, _ := resolved.EstimatedInputTokens()
+		return estimate
+	}
+	// Blocks of the two kinds differ in framing alone, by far less than 1%, where a count of the
+	// base64 form beside the text would add more than half again.
+	documentHold, textHold := hold(documents), hold(body(`{"type":"text","text":"`+text+`"}`))
+	if difference := documentHold - textHold; difference*100 > textHold || -difference*100 > textHold {
+		t.Fatalf("the documents hold %d tokens, and the same text in text blocks %d", documentHold, textHold)
 	}
 }

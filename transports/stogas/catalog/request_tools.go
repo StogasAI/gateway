@@ -92,6 +92,9 @@ type requestFacts struct {
 	// systemMessages reports whether the request sends a system or developer message, or
 	// instructions. Only policies that read it scan the messages.
 	systemMessages func() bool
+	// estimatedTextTokens is requestTextTokens of the request as sent, which only policies that
+	// read it count.
+	estimatedTextTokens func() int
 	// archive is the path of the request's first inline skill, such as
 	// tools[0].environment.skills[1]: a zip archive that the model reads in the container and no
 	// input check can.
@@ -105,6 +108,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		sends, _ := requestSendsSystemMessages(route, raw)
 		return sends
 	})
+	facts.estimatedTextTokens = sync.OnceValue(func() int { return requestTextTokens(raw, route) })
 	result := requestTools{facts: facts}
 	var tools []map[string]json.RawMessage
 	if list, err := rawjson.Array(raw["tools"]); err == nil {

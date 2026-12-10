@@ -30,6 +30,9 @@ func TestRoutingQueryUsesFactsAvailableBeforeInputProcessing(t *testing.T) {
 			{fmt.Sprintf("request.interface == '%s'", base.Route.Interface()), true},
 			{fmt.Sprintf("request.bodyBytes == %d", len(body)), true},
 			{fmt.Sprintf("request.bodyBytes < %d", len(body)), false},
+			// 25 bytes of text before redaction, which replaces the address.
+			{"request.estimatedTextTokens == 7", true},
+			{"request.estimatedTextTokens < 7", false},
 		} {
 			config := policyConfig(1)
 			config.Routing.Query, err = policy.CompileRouting(test.source, nil)

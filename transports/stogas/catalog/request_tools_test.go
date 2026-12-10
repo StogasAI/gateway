@@ -134,6 +134,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 	noShell := compile(`!('run_shell' in request.clientTools)`)
 	noClientTools := compile(`size(request.clientTools) == 0`)
 	noSystem := compile(`!request.systemMessages`)
+	short := compile(`request.estimatedTextTokens <= 1000`)
 	anthropic := map[string][]int{"anthropic": {0}}
 	const deployment = "anthropic-claude-fable-5-1"
 	for _, test := range []struct {
@@ -153,6 +154,8 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		{name: "a system message", config: noSystem,
 			body: `{"model":"` + deployment + `","input":[{"role":"system","content":"Be brief."},{"role":"user","content":"hi"}]}`, want: "model_unavailable"},
 		{name: "user messages alone", config: noSystem, body: `{"model":"` + deployment + `","input":[{"role":"user","content":"hi"}]}`, want: deployment},
+		{name: "4,000 bytes of text", config: short, body: `{"model":"` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `"}`, want: deployment},
+		{name: "4,001 bytes of text", config: short, body: `{"model":"` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `e"}`, want: "model_unavailable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
@@ -200,11 +203,14 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		})
 	}
 
-	// A simulation names no tool or server, and sends no system message.
-	simulation := SimulateRouting(RequestInput{AvailableCredentials: anthropic, Policy: compile(`size(request.clientTools) == 0 && !request.systemMessages`)},
-		RouteResponses, deployment, "", "", []string{"function"}, nil)
-	if simulation.Err != nil || len(simulation.Pairs) == 0 {
-		t.Fatalf("simulation %v with %d pairs", simulation.Err, len(simulation.Pairs))
+	// A simulation names no tool or server, and sends no system message and no text.
+	simulated := compile(`size(request.clientTools) == 0 && !request.systemMessages && request.estimatedTextTokens == 0`)
+	for _, tools := range [][]string{nil, {"function"}} {
+		simulation := SimulateRouting(RequestInput{AvailableCredentials: anthropic, Policy: simulated},
+			RouteResponses, deployment, "", "", tools, nil)
+		if simulation.Err != nil || len(simulation.Pairs) == 0 {
+			t.Fatalf("simulation with tools %v: %v with %d pairs", tools, simulation.Err, len(simulation.Pairs))
+		}
 	}
 }
 

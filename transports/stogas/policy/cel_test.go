@@ -275,6 +275,7 @@ func TestRequestWideExpressionsRunOnceForARequest(t *testing.T) {
 	}{
 		{`request.clientTools.exists(tool, tool.matches('^(run|exec)_'))`, true},
 		{`request.interface == 'responses' && request.bodyBytes > 10`, true},
+		{`request.estimatedTextTokens > 200000`, true},
 		{`request.store`, false},
 		{`request.interface == 'responses' && provider.id == 'openai'`, false},
 	} {
@@ -290,7 +291,8 @@ func TestRequestWideExpressionsRunOnceForARequest(t *testing.T) {
 		values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
 			"request.clientTools": {Type: "string_list", Strings: tools}, "request.interface": {Type: "string", String: "responses"},
 			"request.bodyBytes": {Type: "integer", Integer: big.NewInt(64)}, "request.store": {Type: "boolean", Boolean: true},
-			"provider.id": {Type: "string", String: "openai"},
+			"request.estimatedTextTokens": {Type: "integer", Integer: big.NewInt(16)},
+			"provider.id":                 {Type: "string", String: "openai"},
 		}}
 		_, _, first, err := condition.Evaluate(values, time.Time{})
 		if err != nil {

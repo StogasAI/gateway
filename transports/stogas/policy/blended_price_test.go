@@ -128,6 +128,13 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 	} {
 		check(item.source, item.want)
 	}
+	// A policy chooses the prompt size of a blend by the request's estimate.
+	long := `(request.estimatedTextTokens > 272000 ? blendedPrice(3, 1, 300000) : blendedPrice(3, 1))`
+	values["request.estimatedTextTokens"] = Value{Type: "integer", Integer: big.NewInt(300000)}
+	check(long+` == decimal('8')`, true)
+	values["request.estimatedTextTokens"] = Value{Type: "integer", Integer: big.NewInt(1000)}
+	check(long+` == decimal('3')`, true)
+	delete(values, "request.estimatedTextTokens")
 	// A repeating third must remain greater than its finite 36-digit truncation.
 	values["deployment.pricing.output_tokens.per_mill_tokens"] = decimal("0")
 	check(`blendedPrice(1, 2) > decimal('0.`+strings.Repeat("3", 36)+`')`, true)

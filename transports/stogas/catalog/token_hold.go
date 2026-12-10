@@ -170,6 +170,20 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	return stats
 }
 
+// requestTextTokens is request.estimatedTextTokens: the UTF-8 bytes of the text that the hold
+// counts, divided by four and rounded up, without encrypted content, provider framing or tool
+// prompts, which depend on the deployment. Four bytes a token is the common rule of thumb for
+// English, and it estimated the benchmark text best of the fixed formulas compared
+// (benchmarks/tokenizer/results/2026-10-04-pareto.json). A fixed formula keeps a policy's
+// threshold the same on every deployment and in every release.
+func requestTextTokens(rawData map[string]json.RawMessage, route Route) int {
+	size := 0
+	for _, text := range requestInputHoldStats(rawData, route).TextFields {
+		size += len(text)
+	}
+	return (size + 3) / 4
+}
+
 func inputHoldFraming(stats inputHoldStats) int {
 	tokens := stats.ToolPromptTokens + inputHoldBaseTokens +
 		inputHoldMessageTokens*stats.Messages +
@@ -397,9 +411,11 @@ func collectTextLike(raw json.RawMessage, stats *inputHoldStats) {
 }
 
 func collectTextObject(object map[string]json.RawMessage, stats *inputHoldStats) {
-	// An image part holds no text: imageHoldTokens covers what the model reads of it.
+	// An attachment holds no text: imageHoldTokens covers what the model reads of an image, the
+	// text of a text file that stays a file comes from file processing, and any other file or audio
+	// holds the deployment's whole input.
 	switch rawStringValue(object["type"]) {
-	case "image_url", "input_image", "computer_screenshot":
+	case "image_url", "input_image", "computer_screenshot", "file", "input_file", "input_audio":
 		return
 	}
 	for childKey, child := range object {

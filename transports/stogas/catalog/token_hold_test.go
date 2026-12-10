@@ -297,3 +297,69 @@ func TestClaudeToolHoldCoversRecordedCounts(t *testing.T) {
 		t.Fatalf("checked %d counts, want 56", checked)
 	}
 }
+
+// request.estimatedTextTokens counts the UTF-8 bytes of the text that the hold counts, four to a
+// token, rounded up. Attachments and encrypted content add nothing, because what a model reads of
+// them depends on the deployment.
+func TestEstimatedTextTokensCountTheRequestsTextAlone(t *testing.T) {
+	estimate := func(route Route, body string) int {
+		t.Helper()
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(body), &fields); err != nil {
+			t.Fatal(err)
+		}
+		return requestTextTokens(fields, route)
+	}
+	// 25 bytes: the globe is four.
+	if got := estimate(RouteResponses, `{"model":"m","input":"hello 🌍 contact a@b.co"}`); got != 7 {
+		t.Fatalf("25 bytes are %d tokens, want 7", got)
+	}
+	if got := estimate(RouteChat, `{"model":"m","messages":[{"role":"user","content":"hello 🌍 contact a@b.co"}]}`); got != 7 {
+		t.Fatalf("25 bytes in a message are %d tokens, want 7", got)
+	}
+	if got := estimate(RouteResponses, `{"model":"m"}`); got != 0 {
+		t.Fatalf("no text is %d tokens", got)
+	}
+	for _, test := range []struct {
+		name  string
+		route Route
+		text  func(string) string
+	}{
+		{"chat attachments", RouteChat, func(parts string) string {
+			return `{"model":"m","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":[{"type":"text","text":"Read this."}` + parts + `]}]}`
+		}},
+		{"responses attachments", RouteResponses, func(parts string) string {
+			return `{"model":"m","instructions":"Be brief.","input":[{"role":"user","content":[{"type":"input_text","text":"Read this."}` + parts + `]}]}`
+		}},
+		{"a tool result's attachments", RouteResponses, func(parts string) string {
+			return `{"model":"m","input":[{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"},` +
+				`{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"Read this."}` + parts + `]}]}`
+		}},
+	} {
+		parts := map[Route]string{
+			RouteChat: `,{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}` +
+				`,{"type":"file","file":{"filename":"notes.txt","file_data":"data:text/plain;base64,` + strings.Repeat("aGVsbG8g", 500) + `"}}` +
+				`,{"type":"input_audio","input_audio":{"data":"` + strings.Repeat("UklGRg==", 500) + `","format":"wav"}}`,
+			RouteResponses: `,{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}` +
+				`,{"type":"input_file","filename":"notes.txt","file_data":"data:text/plain;base64,` + strings.Repeat("aGVsbG8g", 500) + `"}`,
+		}[test.route]
+		if without, with := estimate(test.route, test.text("")), estimate(test.route, test.text(parts)); with != without || without == 0 {
+			t.Errorf("%s: %d tokens with attachments, %d without", test.name, with, without)
+		}
+	}
+	ciphertext := strings.Repeat("gAAAAA", 2000)
+	plain := `{"model":"m","input":[{"role":"user","content":"hi"}]}`
+	reasoned := `{"model":"m","input":[{"type":"reasoning","summary":[],"encrypted_content":"` + ciphertext + `"},{"role":"user","content":"hi"}]}`
+	if estimate(RouteResponses, reasoned) != estimate(RouteResponses, plain) {
+		t.Errorf("encrypted reasoning counts toward the estimate")
+	}
+	// Each further 4,000 bytes of text, in any script, adds 1,000 tokens.
+	for _, unit := range []string{"abcd", "🌍", "é€"} {
+		text := func(size int) string {
+			return `{"model":"m","input":"` + strings.Repeat(unit, size/len(unit)) + `"}`
+		}
+		if added := estimate(RouteResponses, text(8000)) - estimate(RouteResponses, text(4000)); added != 1000 {
+			t.Errorf("4,000 bytes of %q add %d tokens", unit, added)
+		}
+	}
+}

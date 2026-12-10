@@ -115,6 +115,7 @@
 	"provider.postQuantumTls": "boolean",
 	"request.bodyBytes": "integer",
 	"request.clientTools": "string_list",
+	"request.estimatedTextTokens": "integer",
 	"request.hostedTools": "string_list",
 	"request.interface": "string",
 	"request.mcpServers": "string_list",

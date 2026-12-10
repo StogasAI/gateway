@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -459,6 +460,30 @@ func checkMessagesKind(raw json.RawMessage, path string, kind messagesKind) erro
 	return nil
 }
 
+// messagesTextDocumentsAsBase64 gives each plain text document of a message or a tool result a
+// base64 text/plain source. Core would carry a text source's text in file_data, where file
+// processing reads base64. As a text/plain data URL, the document is a text file that text
+// extraction, input checks and the token hold read, and core sends Claude the same text source.
+func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBlock) {
+	for i := range blocks {
+		block := &blocks[i]
+		switch block.Type {
+		case anthropicprovider.AnthropicContentBlockTypeDocument:
+			if block.Source == nil {
+				continue
+			}
+			if source := block.Source.SourceObj; source != nil && source.Type == "text" && source.Data != nil {
+				encoded := base64.StdEncoding.EncodeToString([]byte(*source.Data))
+				source.Type, source.Data, source.MediaType = "base64", &encoded, schemas.Ptr("text/plain")
+			}
+		case anthropicprovider.AnthropicContentBlockTypeToolResult:
+			if block.Content != nil {
+				messagesTextDocumentsAsBase64(block.Content.ContentBlocks)
+			}
+		}
+	}
+}
+
 // messagesToResponses checks a Messages request and returns its Responses form, with the values
 // that core's conversion keeps on its context to write the client's own thinking, effort and
 // tools back into each hosting's body.
@@ -503,6 +528,9 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	// The route serves Claude alone, so core converts every request as Claude's, whatever the
 	// selector names: it keeps signed thinking in the place where the client sent it.
 	request.Model = "claude"
+	for m := range request.Messages {
+		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
+	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	converted := request.ToBifrostResponsesRequest(ctx)
 	responses := make(map[string]json.RawMessage, len(fields)+4)

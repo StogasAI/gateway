@@ -8,7 +8,8 @@ import (
 
 // BlendedPrice weighs input and output token prices at the rates that a prompt
 // of PromptTokens pays. The policy states the prompt size because request token
-// estimates are too rough to select a rate.
+// estimates are too rough to select a rate by themselves; a condition on
+// request.estimatedTextTokens can choose between sizes.
 type BlendedPrice struct {
 	InputWeight  int64
 	OutputWeight int64
