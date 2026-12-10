@@ -2375,7 +2375,12 @@ func TestTypesafeImagesHeaderOverride(t *testing.T) {
 // exactly as the asset's part names it, including characters Go and MIME quote
 // differently, such as a newline or a quote.
 func TestTypesafeMultipartBodyPartNames(t *testing.T) {
-	for _, name := range []string{"door", "door photo", `door"photo`, "door\nphoto", "café"} {
+	for _, name := range []string{"door\nphoto", "door\rphoto", "door\x00photo"} {
+		if _, _, err := typesafeMultipartBody([]byte(`{}`), []typesafeFilePart{{name: name, contentType: "image/png", data: []byte("x")}}); err == nil {
+			t.Errorf("%q: encoded a name that no reader parses back", name)
+		}
+	}
+	for _, name := range []string{"door", "door photo", `door"photo`, `door\photo`, "café"} {
 		body, contentType, err := typesafeMultipartBody([]byte(`{}`), []typesafeFilePart{{name: name, contentType: "image/png", data: []byte("x")}})
 		if err != nil {
 			t.Fatalf("%q: %v", name, err)
