@@ -221,6 +221,10 @@ type RequestSettings struct {
 	// HostedTools are the hosted tools that the request let the model call, whose data
 	// handling joined the deployment's.
 	HostedTools []string `json:"hosted_tools,omitempty"`
+	// Tools are the tools that the request offered (OfferedTools), and ToolCount counts them when
+	// the log names only the first.
+	Tools     []Tool  `json:"tools,omitempty"`
+	ToolCount *uint32 `json:"tool_count,omitempty"`
 	// PromptCaching is the lifetime of the cache entries that the gateway's cache marks asked
 	// for, because the request marked nothing to cache.
 	PromptCaching string `json:"prompt_caching,omitempty"`
@@ -282,6 +286,9 @@ func ChatRequestSettings(params *schemas.ChatParameters) RequestSettings {
 		formatType, _ := format["type"].(string)
 		settings.ResponseFormat = settingText(formatType)
 	}
+	var offered OfferedTools
+	offered.AddChatTools(params.Tools)
+	offered.Record(&settings)
 	if choice := params.ToolChoice; choice != nil {
 		if choice.ChatToolChoiceStruct != nil {
 			settings.ToolChoice = settingText(string(choice.ChatToolChoiceStruct.Type))
@@ -423,12 +430,14 @@ type EventMeter struct {
 
 type EventMeters map[string]EventMeter
 
-// The largest log the contract allows is about 88 KiB. Postgres checks its text,
-// with the hold binding, against 140 KiB. That text adds a space after each
-// colon and comma, which can make it half as long again, and writes a number
-// in exponent notation in full, up to 327 bytes for each decimal setting, so
-// 90 KiB is the most that stays within the check.
-const requestLogMaxEventBytes = 90 * 1024
+// The largest log the contract allows is about 117 KiB. Postgres checks its text,
+// with the hold binding, against 170 KiB. That text adds a space after each
+// colon and comma, which can make the other fields half as long again, and
+// writes a number in exponent notation in full, up to 327 bytes for each decimal
+// setting. The offered tools and the servers of MCP calls, about 29 KiB at most,
+// are long names with few separators and gain only a few spaces each. 118 KiB
+// is therefore the most that stays within the check.
+const requestLogMaxEventBytes = 118 * 1024
 
 // encodeRequestRow encodes a row as analytics stores it. It writes missing meters into the
 // event as the empty object that the row holds, so an export of the event matches the row.

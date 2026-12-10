@@ -533,6 +533,7 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 	if tool.Name != nil {
 		observed.mcpTool = *tool.Name
 	}
+	observed.mcpServer = *tool.ServerLabel
 	approved := *item.Type == schemas.ResponsesMessageTypeMCPCall && tool.ResponsesMCPApprovalResponse != nil &&
 		tool.ResponsesMCPApprovalResponse.ApprovalRequestID != ""
 	if *item.Type != schemas.ResponsesMessageTypeMCPListTools && !approved && !state.providerTools().mcp[*tool.ServerLabel] {

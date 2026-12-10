@@ -589,8 +589,9 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			ReasoningDisplay: setting, TaskBudgetTokens: &integer, Temperature: &number, TopP: &number, TopK: &integer, FrequencyPenalty: &number,
 			PresencePenalty: &number, RepetitionPenalty: &number, Seed: &integer, Logprobs: &flag, TopLogprobs: &integer, Verbosity: setting,
 			ResponseFormat: setting, Include: include, ToolChoice: setting, ParallelToolCalls: &flag, MaxToolCalls: &integer, Truncation: setting,
-			CyberAccessProgram: "daybreak_blue", HostedTools: []string{"web_search", "web_fetch"},
+			CyberAccessProgram: "daybreak_blue", HostedTools: []string{"web_search", "web_fetch"}, ToolCount: &count,
 		},
+		Authentication: "workload", WorkloadIdentityID: uuid.NewString(),
 		SessionID: quotes(MaxSessionIDBytes), TraceID: strings.Repeat("f", 32), Metadata: map[string]string{},
 		AppTitle: quotes(MaxMetadataValueBytes), AppURL: quotes(MaxMetadataValueBytes),
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
@@ -635,10 +636,13 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	}
 	for i := range MaxLoggedToolCalls {
 		event.Performance.ToolCalls = append(event.Performance.ToolCalls, ToolCall{
-			Type: "mcp_approval_request", Name: strings.Repeat("n", maxToolCallNameBytes), StartMS: &count, LatencyMS: &count,
+			Type: "mcp_approval_request", Name: strings.Repeat("n", maxToolCallNameBytes), Server: strings.Repeat("s", maxToolCallNameBytes), StartMS: &count, LatencyMS: &count,
 			CallID: fmt.Sprintf("%0*d", maxToolCallIDBytes, i),
 		})
 		event.Performance.AnsweredCalls = append(event.Performance.AnsweredCalls, fmt.Sprintf("%0*d", maxToolCallIDBytes, i))
+	}
+	for i := range MaxLoggedTools {
+		event.RequestSettings.Tools = append(event.RequestSettings.Tools, Tool{Type: strings.Repeat("t", maxToolTypeBytes), Name: fmt.Sprintf("%0*d", maxToolCallNameBytes, i)})
 	}
 	row, err := encodeRequestRow(&event)
 	if err != nil {

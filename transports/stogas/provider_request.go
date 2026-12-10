@@ -98,6 +98,10 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		// google-cloud/responses-tools). Their tools get flat names, which core turns back into the
 		// namespace and name in the reply through the map that the request carries.
 		anthropicWire := usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model)
+		var offered billing.OfferedTools
+		if responses.Params != nil {
+			offered.AddResponsesTools(responses.Params.Tools)
+		}
 		var err error
 		if anthropicWire || resolution.RunsMetaModel() {
 			responses, err = catalog.FlattenNamespaces(ctx, responses)
@@ -116,6 +120,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			body, bifrostErr = keepDefaultStrict(body, resolution.RawTools())
 		}
 		settings = billing.ResponsesRequestSettings(responses.Params)
+		offered.Record(&settings)
 	default:
 		return catalog.ErrUnsupportedRequest
 	}

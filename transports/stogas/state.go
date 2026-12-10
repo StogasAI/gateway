@@ -195,8 +195,10 @@ type providerResponsesItem struct {
 	itemType  schemas.ResponsesMessageType
 	name      string
 	namespace string
-	// mcpTool is the tool that an MCP call or approval request names, which the request log keeps.
+	// mcpTool is the tool that an MCP call or approval request names, and mcpServer the label of
+	// the server of an MCP item, which the request log keeps.
 	mcpTool           string
+	mcpServer         string
 	compactionPayload string
 	toolCallerPayload string
 	toolActionPayload string

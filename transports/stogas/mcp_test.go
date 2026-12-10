@@ -857,13 +857,14 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 		hostedCalls, clientCalls int
 		logged                   []string
 	}{
-		{"call", 1, 0, []string{"mcp_call read_wiki_structure"}},
-		{"call streamed", 1, 0, []string{"mcp_call read_wiki_structure"}},
+		{"call", 1, 0, []string{"mcp_call wiki/read_wiki_structure"}},
+		{"call streamed", 1, 0, []string{"mcp_call wiki/read_wiki_structure"}},
 		{"reply sent back", 0, 0, nil},
-		{"call beside a client tool", 1, 1, []string{"function_call get_weather", "mcp_call read_wiki_structure"}},
-		{"deferred call run", 0, 0, []string{"mcp_call "}},
+		{"call beside a client tool", 1, 1, []string{"function_call /get_weather", "mcp_call wiki/read_wiki_structure"}},
+		// A deferred call's result names only the call, as Claude writes it.
+		{"deferred call run", 0, 0, []string{"mcp_call /"}},
 		{"deferred result sent back", 0, 0, nil},
-		{"server refuses the credential", 2, 0, []string{"mcp_call read_wiki_structure", "mcp_call read_wiki_structure"}},
+		{"server refuses the credential", 2, 0, []string{"mcp_call wiki/read_wiki_structure", "mcp_call wiki/read_wiki_structure"}},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			recorded := exchange(t, capture, item.name)
@@ -876,7 +877,7 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 			}
 			var logged []string
 			for _, call := range state.loggedToolCalls() {
-				logged = append(logged, call.Type+" "+call.Name)
+				logged = append(logged, call.Type+" "+call.Server+"/"+call.Name)
 			}
 			if !slices.Equal(logged, item.logged) {
 				t.Fatalf("logged calls %q, want %q", logged, item.logged)

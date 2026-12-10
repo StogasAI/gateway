@@ -474,6 +474,8 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 	}
 }
 
+// A record keeps the settings and the names of the tools that a request offered, never its prompt,
+// instructions, schemas, stop sequences, metadata, user or cache key.
 func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 	for _, tc := range []struct {
 		name, route, body, want string
@@ -483,9 +485,10 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 			route: "chat/completions",
 			body: `{"model":"anthropic-claude-opus-4-7","messages":[{"role":"user","content":"secret prompt"}],
 				"reasoning_effort":"high","task_budget":{"type":"tokens","total":20000},"stop":["secret-stop"],
-				"tools":[{"type":"function","function":{"name":"secret_tool","parameters":{"type":"object"}}}],
+				"tools":[{"type":"function","function":{"name":"lookup","description":"secret description","parameters":{"type":"object","properties":{"secret":{"type":"string"}}}}}],
 				"tool_choice":"auto","metadata":{"secret":"value"},"user":"secret-user"}`,
-			want: `{"max_output_tokens":%d,"reasoning_effort":"high","task_budget_tokens":20000,"tool_choice":"auto"}`,
+			want: `{"max_output_tokens":%d,"reasoning_effort":"high","task_budget_tokens":20000,"tool_choice":"auto",
+				"tools":[{"type":"function","name":"lookup"}]}`,
 		},
 		{
 			name:  "responses to OpenAI keeps only the format and tool choice types",
@@ -494,20 +497,21 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 				"reasoning":{"effort":"low","summary":"auto"},"include":["reasoning.encrypted_content"],"truncation":"auto",
 				"text":{"verbosity":"low","format":{"type":"json_schema","name":"secret_schema","strict":true,
 					"schema":{"type":"object","properties":{"secret":{"type":"string"}},"required":["secret"],"additionalProperties":false}}},
-				"tools":[{"type":"function","name":"secret_tool","parameters":{"type":"object"}}],
-				"tool_choice":{"type":"function","name":"secret_tool"},"parallel_tool_calls":false,
+				"tools":[{"type":"function","name":"lookup","description":"secret description","parameters":{"type":"object"}}],
+				"tool_choice":{"type":"function","name":"lookup"},"parallel_tool_calls":false,
 				"prompt_cache_key":"secret-cache-key","metadata":{"secret":"value"}}`,
 			want: `{"max_output_tokens":64,"reasoning_effort":"low","reasoning_summary":"auto","verbosity":"low",
 				"response_format":"json_schema","include":["reasoning.encrypted_content"],"tool_choice":"function",
-				"parallel_tool_calls":false,"truncation":"auto"}`,
+				"parallel_tool_calls":false,"truncation":"auto","tools":[{"type":"function","name":"lookup"}]}`,
 		},
 		{
 			name:  "responses records the hosted tools that the request can use",
 			route: "responses",
 			body: `{"model":"provider:openai gpt-5.5","input":"secret prompt","max_output_tokens":64,
-				"tools":[{"type":"web_search"},{"type":"mcp","server_label":"secret","server_url":"https://mcp.example.com"}],
+				"tools":[{"type":"web_search"},{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com/secret-path"}],
 				"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`,
-			want: `{"max_output_tokens":64,"include":["reasoning.encrypted_content"],"tool_choice":"allowed_tools","hosted_tools":["web_search","mcp"]}`,
+			want: `{"max_output_tokens":64,"include":["reasoning.encrypted_content"],"tool_choice":"allowed_tools","hosted_tools":["web_search","mcp"],
+				"tools":[{"type":"web_search"},{"type":"mcp","name":"docs"}]}`,
 		},
 		{
 			name:  "responses to Anthropic reads extra parameters",
@@ -1337,6 +1341,82 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 	if got := state.RequestSettings.HostedTools; !slices.Equal(got, []string{"web_search"}) {
 		t.Fatalf("hosted tools = %v", got)
 	}
+}
+
+// Each request records the tools that it offered, once each in its order: functions of a namespace
+// under their own names, which their calls name even where a provider takes them flattened, an
+// MCP server under its label, and Claude's own tools under their dated types.
+func TestRequestRecordsOfferedTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for _, tc := range []struct {
+		name, path, body string
+		want             []billing.Tool
+	}{
+		{"chat", "/v1/chat/completions",
+			`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"tools":[` +
+				`{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}},{"type":"function","function":{"name":"save"}}]}`,
+			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
+		{"responses on OpenAI", "/v1/responses",
+			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + codexFunctionTools + `,{"type":"web_search"},` +
+				`{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}]}`,
+			[]billing.Tool{{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search"}, {Type: "web_search"}, {Type: "mcp", Name: "calendar"}}},
+		{"responses on Claude", "/v1/responses",
+			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + codexFunctionTools + `,` + anthropicBashTool +
+				`,{"type":"namespace","name":"mcp__wiki","tools":[{"type":"function","name":"search","parameters":{"type":"object"}}]}]}`,
+			[]billing.Tool{{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search"}, {Type: "bash_20250124", Name: "bash"}}},
+		{"responses with a custom tool", "/v1/responses",
+			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
+			[]billing.Tool{{Type: "custom", Name: "apply"}, {Type: "apply_patch"}}},
+		{"messages", "/v1/messages",
+			`{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
+				`{"name":"lookup","input_schema":{"type":"object"}},` + anthropicEditorTool + `]}`,
+			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "text_editor_20250728", Name: "str_replace_based_edit_tool"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := preparedForRecord(t, tc.path, tc.body)
+			if got := state.RequestSettings.Tools; !slices.Equal(got, tc.want) || state.RequestSettings.ToolCount != nil {
+				t.Fatalf("tools = %v, count = %v", got, state.RequestSettings.ToolCount)
+			}
+		})
+	}
+	t.Run("more than the record names", func(t *testing.T) {
+		tools := make([]string, billing.MaxLoggedTools+2)
+		for index := range tools {
+			tools[index] = fmt.Sprintf(`{"type":"function","name":"tool_%d","parameters":{"type":"object"}}`, index)
+		}
+		state := preparedForRecord(t, "/v1/responses", `{"model":"openai-gpt-5.6-sol","input":"hi","tools":[`+strings.Join(tools, ",")+`]}`)
+		got := state.RequestSettings.Tools
+		if len(got) != billing.MaxLoggedTools || got[0].Name != "tool_0" || got[len(got)-1].Name != fmt.Sprintf("tool_%d", billing.MaxLoggedTools-1) ||
+			state.RequestSettings.ToolCount == nil || *state.RequestSettings.ToolCount != billing.MaxLoggedTools+2 {
+			t.Fatalf("kept %d tools, count = %v", len(got), state.RequestSettings.ToolCount)
+		}
+	})
+}
+
+// preparedForRecord prepares a request for its provider as a gateway does before it calls one.
+func preparedForRecord(t *testing.T, path, body string) *State {
+	t.Helper()
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	if err := state.Adapter.ValidateRequest(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Adapter.SanitizeRequest(state); err != nil {
+		t.Fatal(err)
+	}
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.WireRequestType())
+	request, err := resolved.ToBifrost(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareProviderRequest(ctx, state, request); err != nil {
+		t.Fatal(err)
+	}
+	return state
 }
 
 // Anthropic's web search takes a region in its user location, which a Responses request and a

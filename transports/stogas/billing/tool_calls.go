@@ -1,8 +1,11 @@
 package billing
 
 import (
+	"math"
 	"strings"
 	"time"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // MaxLoggedToolCalls is how many tool calls, and how many answered calls, a request log keeps,
@@ -11,12 +14,13 @@ const MaxLoggedToolCalls = 32
 
 // ToolCall is one tool call of the response in its request log. The log keeps no arguments or
 // results: only the call's Responses item type, the name of the tool that a function, custom tool
-// or MCP call names, when the call started and how long it took on the request clock, and the ID
-// that the client's result names.
+// or MCP call names, the label of an MCP item's server, when the call started and how long it took
+// on the request clock, and the ID that the client's result names.
 type ToolCall struct {
 	Type string `json:"type"`
-	// Name is left out for a call that names no tool.
-	Name string `json:"name,omitempty"`
+	// Name is left out for a call that names no tool, and Server for one that names no server.
+	Name   string `json:"name,omitempty"`
+	Server string `json:"server,omitempty"`
 	// StartMS is null for a call that arrived in a whole response. LatencyMS is null also for a
 	// streamed call that never finished.
 	StartMS   *uint32 `json:"start_ms"`
@@ -30,6 +34,7 @@ type ToolCall struct {
 type ToolCallInput struct {
 	Type      string
 	Name      string
+	Server    string
 	CallID    string
 	StartedAt time.Time
 	DoneAt    time.Time
@@ -74,6 +79,7 @@ func requestToolCalls(calls []ToolCallInput, startedAt time.Time, totalMS uint32
 	for index, call := range calls {
 		logged[index].Type = call.Type
 		logged[index].Name = toolCallText(call.Name, maxToolCallNameBytes)
+		logged[index].Server = toolCallText(call.Server, maxToolCallNameBytes)
 		logged[index].CallID = toolCallText(call.CallID, maxToolCallIDBytes)
 		if call.StartedAt.IsZero() || call.StartedAt.Before(startedAt) {
 			continue
@@ -86,6 +92,79 @@ func requestToolCalls(calls []ToolCallInput, startedAt time.Time, totalMS uint32
 		}
 	}
 	return logged
+}
+
+// MaxLoggedTools is how many offered tools a request log names: OpenAI's limit of functions in a
+// request. Claude takes thousands when it searches them, so the log then counts the rest.
+const MaxLoggedTools = 128
+
+// maxToolTypeBytes keeps whole every tool type that a provider documents, such as
+// tool_search_tool_regex_20251119.
+const maxToolTypeBytes = 40
+
+// Tool is one tool that a request offered: its type as the request wrote it, and the name of a
+// tool that has one, or the label of an MCP server. The log keeps no descriptions or schemas.
+type Tool struct {
+	Type string `json:"type"`
+	Name string `json:"name,omitempty"`
+}
+
+// OfferedTools collects the tools of a request for its log, each once and in the request's order.
+// A name is cut as a call's name is, so that a call names the tool that it calls.
+type OfferedTools struct {
+	tools []Tool
+	seen  map[Tool]bool
+}
+
+func (o *OfferedTools) add(toolType, name string) {
+	tool := Tool{Type: toolCallText(toolType, maxToolTypeBytes), Name: toolCallText(name, maxToolCallNameBytes)}
+	if tool.Type == "" || o.seen[tool] {
+		return
+	}
+	if o.seen == nil {
+		o.seen = make(map[Tool]bool)
+	}
+	o.seen[tool] = true
+	if len(o.tools) < MaxLoggedTools {
+		o.tools = append(o.tools, tool)
+	}
+}
+
+// AddChatTools adds the tools of a Chat Completions request, which takes only functions.
+func (o *OfferedTools) AddChatTools(tools []schemas.ChatTool) {
+	for _, tool := range tools {
+		if tool.Function != nil {
+			o.add(string(tool.Type), tool.Function.Name)
+		}
+	}
+}
+
+// AddResponsesTools adds the tools of a Responses request: each function of a namespace under its
+// own name, as its calls name it, and an MCP server under its label.
+func (o *OfferedTools) AddResponsesTools(tools []schemas.ResponsesTool) {
+	for _, tool := range tools {
+		switch {
+		case tool.ResponsesToolNamespace != nil:
+			o.AddResponsesTools(tool.ResponsesToolNamespace.Tools)
+		case tool.ResponsesToolMCP != nil:
+			o.add(string(tool.Type), tool.ServerLabel)
+		case tool.Name != nil:
+			o.add(string(tool.Type), *tool.Name)
+		default:
+			o.add(string(tool.Type), "")
+		}
+	}
+}
+
+// Record writes the tools into a request's settings. The count is left out when the log names
+// every tool.
+func (o *OfferedTools) Record(settings *RequestSettings) {
+	settings.Tools = o.tools
+	settings.ToolCount = nil
+	if len(o.seen) > len(o.tools) {
+		count := uint32(min(len(o.seen), math.MaxUint32))
+		settings.ToolCount = &count
+	}
 }
 
 // requestAnsweredCalls keeps the IDs of the last results, which answer the latest calls.
