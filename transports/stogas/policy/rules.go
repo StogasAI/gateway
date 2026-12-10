@@ -29,18 +29,18 @@ type Rule struct {
 // exclusionKinds are the resources that a rule can exclude, under the names
 // that delegation gives them. A credential is chosen for each attempt, and
 // whoever manages members can give anyone a role, so neither can be listed.
-var exclusionKinds = map[string]Scope{"folders": FolderScope, "grants": GrantScope, "members": MemberScope, "keys": KeyScope}
+var exclusionKinds = map[string]Scope{"folders": FolderScope, "members": MemberScope, "keys": KeyScope}
 
 func parseExclusions(name string, raw json.RawMessage) (map[Resource]struct{}, error) {
 	var lists map[string][]string
 	if jsonv2.Unmarshal(raw, &lists) != nil || len(lists) == 0 {
-		return nil, configError("rule %q exclude requires lists of folders, grants, members or keys", name)
+		return nil, configError("rule %q exclude requires lists of folders, members or keys", name)
 	}
 	excluded := map[Resource]struct{}{}
 	for kind, ids := range lists {
 		scope, ok := exclusionKinds[kind]
 		if !ok || len(ids) == 0 {
-			return nil, configError("rule %q exclude requires lists of folders, grants, members or keys", name)
+			return nil, configError("rule %q exclude requires lists of folders, members or keys", name)
 		}
 		for _, id := range ids {
 			resource := Resource{scope, id}
@@ -69,25 +69,23 @@ func (r Rule) excludedBy(chain []ScopedSource) (Resource, bool) {
 
 // excludable reports whether a policy of scope can exclude a kind of resource.
 // A policy excludes only what lies under it, as it delegates: a folder holds
-// grants and keys, and a grant its keys. Members use keys of every folder and
-// grant, so each policy above them can list one.
-func excludable(scope, kind Scope) bool {
+// folders and keys, and a folder inside another only keys. Members use keys of
+// every folder, so each policy above them can list one.
+func excludable(scope Scope, nested bool, kind Scope) bool {
 	switch scope {
 	case OrganizationScope:
 		return true
 	case FolderScope:
-		return kind != FolderScope
-	case GrantScope:
-		return kind == MemberScope || kind == KeyScope
+		return kind != FolderScope || !nested
 	}
 	return false
 }
 
-func (s *Source) validateExclusions(scope Scope) error {
+func (s *Source) validateExclusions(scope Scope, nested bool) error {
 	for _, rule := range s.Rules {
 		for resource := range rule.Exclude {
-			if !excludable(scope, resource.Scope) {
-				return configError("%s policies cannot exclude %ss from a rule", scope, resource.Scope)
+			if !excludable(scope, nested, resource.Scope) {
+				return configError("%s policies cannot exclude %ss from a rule", scopeLabel(scope, nested), resource.Scope)
 			}
 		}
 	}
@@ -104,7 +102,7 @@ func applyExclusions(sources []ScopedSource) ([]ScopedSource, error) {
 		if entry.Value == nil || !entry.Value.excludes {
 			continue
 		}
-		if err := entry.Value.validateExclusions(entry.Scope); err != nil {
+		if err := entry.Value.validateExclusions(entry.Scope, nested(sources, i)); err != nil {
 			return nil, err
 		}
 		rules := slices.DeleteFunc(slices.Clone(entry.Value.Rules), func(rule Rule) bool {

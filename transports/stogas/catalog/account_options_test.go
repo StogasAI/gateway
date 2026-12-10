@@ -26,8 +26,8 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 			HostedToolWebFetch:  {DataHandling: HostedToolDataHandling{Certifications: []string{"soc2-type2"}}},
 		},
 	}
-	held := []HeldOption{{ID: "business-associate-agreement", Declared: true}, {ID: "zero-data-retention"}, {ID: "another-provider-option"}}
-	if got := deployment.AppliedOptions(held); !slices.Equal(got, []HeldOption{held[1], held[0]}) {
+	held := []string{"business-associate-agreement", "zero-data-retention", "another-provider-option"}
+	if got := deployment.AppliedOptions(held); !slices.Equal(got, []string{held[1], held[0]}) {
 		t.Fatalf("applied options %v, want the deployment's two in the provider's order", got)
 	}
 	// Two options of one group are two values of one setting, which no account has.
@@ -36,11 +36,11 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	grouped.AccountOptions = []AccountOption{zeroRetention, {ID: "modified-abuse-monitoring", Group: &retention, Routes: []string{"responses"},
 		DataHandling: AccountOptionDataHandling{TrainingUse: &no}}, agreement}
 	grouped.AccountOptions[0].Group = &retention
-	both := append(slices.Clone(held), HeldOption{ID: "modified-abuse-monitoring", Declared: true})
-	if got := grouped.AppliedOptions(both); !slices.Equal(got, []HeldOption{held[0]}) {
+	both := append(slices.Clone(held), "modified-abuse-monitoring")
+	if got := grouped.AppliedOptions(both); !slices.Equal(got, []string{held[0]}) {
 		t.Fatalf("applied options %v, want neither option of the group that the credential states twice", got)
 	}
-	if got := grouped.AppliedOptions(held); !slices.Equal(got, []HeldOption{held[1], held[0]}) {
+	if got := grouped.AppliedOptions(held); !slices.Equal(got, []string{held[1], held[0]}) {
 		t.Fatalf("applied options %v, want the one stated option of the group", got)
 	}
 	alone := deployment.EffectiveDataHandling(held, nil, false, false)
@@ -68,7 +68,7 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 		DataHandling: AccountOptionDataHandling{RetentionDays: days(30), SharedWith: []string{"anthropic"}}}
 	shared := Deployment{DataHandling: DataHandling{StorageLocation: "unknown", SharedWith: []string{"google", "anthropic"}, Certifications: []string{}},
 		AccountOptions: []AccountOption{program}}
-	enrolled := shared.EffectiveDataHandling([]HeldOption{{ID: program.ID, Declared: true}}, nil, false, false)
+	enrolled := shared.EffectiveDataHandling([]string{program.ID}, nil, false, false)
 	if !slices.Equal(enrolled.SharedWith, []string{"anthropic", "google"}) || *enrolled.RetentionDays != 30 {
 		t.Fatalf("an option that shares content: %+v", enrolled)
 	}
@@ -79,7 +79,7 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	// nothing, as for Mythos that Anthropic runs for Google Cloud.
 	hosted := Deployment{Hosting: "anthropic", DataHandling: DataHandling{StorageLocation: "US", SharedWith: []string{}, Certifications: []string{}},
 		AccountOptions: []AccountOption{program}}
-	if got := hosted.EffectiveDataHandling([]HeldOption{{ID: program.ID}}, nil, false, false); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
+	if got := hosted.EffectiveDataHandling([]string{program.ID}, nil, false, false); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
 		t.Fatalf("an option that shares content with the hosting: %+v", got)
 	}
 }
@@ -90,16 +90,16 @@ func TestADeploymentOpensToEachOptionThatItRequires(t *testing.T) {
 	deployment := Deployment{RequiredAccountOptions: []string{"cyber-verification-program", "life-sciences-verification-program"},
 		AccountOptions: []AccountOption{{ID: "cyber-verification-program", Name: "Cyber Verification Program"},
 			{ID: "life-sciences-verification-program", Name: "Life Sciences Verification Program"}}}
-	for _, held := range [][]HeldOption{
-		{{ID: "cyber-verification-program"}},
-		{{ID: "life-sciences-verification-program", Declared: true}},
-		{{ID: "cyber-verification-program"}, {ID: "life-sciences-verification-program"}},
+	for _, held := range [][]string{
+		{"cyber-verification-program"},
+		{"life-sciences-verification-program"},
+		{"cyber-verification-program", "life-sciences-verification-program"},
 	} {
 		if ids, names := deployment.missingOptions(held); len(ids) != 0 || len(names) != 0 {
 			t.Fatalf("a credential with %v misses %v", held, ids)
 		}
 	}
-	ids, names := deployment.missingOptions([]HeldOption{{ID: "zero-data-retention"}})
+	ids, names := deployment.missingOptions([]string{"zero-data-retention"})
 	if !slices.Equal(ids, deployment.RequiredAccountOptions) || !slices.Equal(names, []string{"Cyber Verification Program", "Life Sciences Verification Program"}) {
 		t.Fatalf("a credential without either misses %v named %v", ids, names)
 	}
@@ -109,7 +109,7 @@ func TestADeploymentOpensToEachOptionThatItRequires(t *testing.T) {
 // and the credential list orders only those that the sort leaves equal.
 func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 	loadTestCatalog(t)
-	held := [][]HeldOption{nil, {{ID: "zero-data-retention", Declared: true}}, nil}
+	held := [][]string{nil, {"zero-data-retention"}, nil}
 	order := func(document string) []int {
 		t.Helper()
 		source, err := policy.CompileSource([]byte(document))
@@ -121,7 +121,7 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
-			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption { return held[index] }},
+			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
 			RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
 		if simulation.Err != nil {
 			t.Fatal(simulation.Err)
@@ -144,7 +144,7 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 // differ in their options do not use up the request's pairs for a fourth that a sort ranks first.
 func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 	loadTestCatalog(t)
-	held := [][]HeldOption{nil, {{ID: "data-sharing"}}, {{ID: "data-sharing", Declared: true}}, {{ID: "zero-data-retention", Declared: true}}}
+	held := [][]string{nil, {"data-sharing"}, {"daybreak-cyber-access"}, {"zero-data-retention"}}
 	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"sort":[{"by":"deployment.dataHandling.retentionDays"}]}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
-		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption { return held[index] }},
+		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
 		RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
@@ -217,19 +217,19 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 		}
 		return config
 	}
-	// Three credentials of one provider: the provider reported the first one's option, the second
-	// holds none, and the third's owner declared two that together end zero data retention.
-	held := map[string][][]HeldOption{
+	// Three credentials of one provider: the first holds one option, the second holds none, and
+	// the third holds two that together end zero data retention.
+	held := map[string][][]string{
 		"openai": {
-			{{ID: "zero-data-retention"}},
+			{"zero-data-retention"},
 			nil,
-			{{ID: "data-sharing", Declared: true}, {ID: "zero-data-retention", Declared: true}},
+			{"data-sharing", "zero-data-retention"},
 		},
-		"anthropic": {{{ID: "business-associate-agreement", Declared: true}}, nil},
+		"anthropic": {{"business-associate-agreement"}, nil},
 	}
 	input := func(config *policy.Config) RequestInput {
 		return RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}, "anthropic": {0, 1}},
-			CredentialOptions: func(provider schemas.ModelProvider, index int, _ Deployment) []HeldOption {
+			CredentialOptions: func(provider schemas.ModelProvider, index int, _ Deployment) []string {
 				return held[string(provider)][index]
 			}}
 	}
@@ -243,9 +243,6 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 			model: "openai-gpt-5.6-sol", want: []int{0}},
 		{name: "an option that makes a fact worse", filter: "deployment.dataHandling.trainingUse == false", model: "openai-gpt-5.6-sol", want: []int{0, 1}},
 		{name: "a held option", filter: "'zero-data-retention' in credential.accountOptions", model: "openai-gpt-5.6-sol", want: []int{0, 2}},
-		{name: "an option that the provider reported",
-			filter: "'zero-data-retention' in credential.accountOptions && !('zero-data-retention' in credential.declaredAccountOptions)",
-			model:  "openai-gpt-5.6-sol", want: []int{0}},
 		{name: "a granted certification", filter: "'hipaa' in deployment.dataHandling.certifications", model: "anthropic-claude-sonnet-5-5", want: []int{0}},
 		// Anthropic's agreement leaves web fetch out, so a request that can call it loses the grant.
 		{name: "a grant that a tool blocks", filter: "'hipaa' in deployment.dataHandling.certifications", model: "anthropic-claude-sonnet-5-5",

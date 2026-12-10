@@ -120,11 +120,11 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 // sending content where no fact holds, as a remote MCP tool does. So does a Claude web tool at a
 // version that this build does not know, which no offer describes. unknown says that the request
 // reaches such a network or version.
-func (d Deployment) EffectiveDataHandling(options []HeldOption, tools []HostedTool, stores, unknown bool) DataHandling {
+func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, stores, unknown bool) DataHandling {
 	handling := d.DataHandling
 	var applied []AccountOption
 	for _, option := range d.AccountOptions {
-		if slices.ContainsFunc(options, func(held HeldOption) bool { return held.ID == option.ID }) {
+		if slices.Contains(options, option.ID) {
 			option.set(&handling, d.Hosting)
 			applied = append(applied, option)
 		}

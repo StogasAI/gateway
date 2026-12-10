@@ -14,36 +14,31 @@ import (
 // ProviderAttempt is one provider call. ProviderRequestID is the ID from the provider's response
 // headers, which its support asks for. ProviderResponseID is the ID of the provider's reply, which
 // the client also received. ProviderModel is the model that the provider reported serving.
-// ProviderInstanceID names the provider's machine that ran the call where the provider names one:
-// the Chutes instance, by which with the call's time Chutes's records find an encrypted call.
-// ProviderEncryptionKey is the SHA-256 of that instance's attested key, which the gateway
-// encrypted the call to. ProviderMeasurement is the SHA-256 of the registers of the measurement
-// in the provider's published list that the instance's attestation matched, which a reader can
-// compute from that list; the provider's name and version for it are labels that nothing checks.
+// ProviderAttestation holds what the gateway verified about the provider's machine before it sent
+// the call there, as facts that the provider's transport names, and is null for a provider whose
+// machines the gateway does not attest.
 // ReservedCapacity is true when the provider reported that capacity which the credential's account
 // reserved ran the call, which the account paid for ahead.
 type ProviderAttempt struct {
-	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
-	Provider                 NullableString `json:"provider"`
-	Status                   string         `json:"status"`
-	StatusCode               *int           `json:"status_code"`
-	ErrorCode                NullableString `json:"error_code"`
-	StartMS                  uint32         `json:"start_ms"`
-	LatencyMS                uint32         `json:"latency_ms"`
-	OutputObserved           bool           `json:"output_observed"`
-	ProviderRequestID        NullableString `json:"provider_request_id"`
-	ProviderResponseID       NullableString `json:"provider_response_id"`
-	ProviderModel            NullableString `json:"provider_model"`
-	ProviderInstanceID       NullableString `json:"provider_instance_id"`
-	ProviderEncryptionKey    NullableString `json:"provider_encryption_key_sha256"`
-	ProviderMeasurement      NullableString `json:"provider_measurement_sha256"`
-	FinishReason             NullableString `json:"finish_reason"`
-	Byok                     *string        `json:"byok"`
-	ReservedCapacity         bool           `json:"reserved_capacity"`
+	CatalogChainHash         NullableString    `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash NullableString    `json:"resolved_catalog_chain_hash"`
+	Provider                 NullableString    `json:"provider"`
+	Status                   string            `json:"status"`
+	StatusCode               *int              `json:"status_code"`
+	ErrorCode                NullableString    `json:"error_code"`
+	StartMS                  uint32            `json:"start_ms"`
+	LatencyMS                uint32            `json:"latency_ms"`
+	OutputObserved           bool              `json:"output_observed"`
+	ProviderRequestID        NullableString    `json:"provider_request_id"`
+	ProviderResponseID       NullableString    `json:"provider_response_id"`
+	ProviderModel            NullableString    `json:"provider_model"`
+	ProviderAttestation      map[string]string `json:"provider_attestation"`
+	FinishReason             NullableString    `json:"finish_reason"`
+	Byok                     *string           `json:"byok"`
+	ReservedCapacity         bool              `json:"reserved_capacity"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
 	// of the call, and an empty list when none did.
-	AccountOptions []HeldOption `json:"account_options"`
+	AccountOptions []string `json:"account_options"`
 	// DataHandling is what the catalog states of where the call sent and kept content: the
 	// deployment's facts with the credential's options, storage and the hosted tools that the
 	// request's content reached, or, for a whole reply, those that it called. Null for a call
@@ -103,7 +98,7 @@ type RequestEvent struct {
 	RequestCount   uint32      `json:"request_count"`
 	GatewayError   *EventError `json:"gateway_error"`
 	APIKeyID       string      `json:"api_key_id"`
-	GrantID        *string     `json:"grant_id"`
+	MemberFolderID *string     `json:"member_folder_id"`
 	MemberID       string      `json:"member_id"`
 	OrganizationID string      `json:"organization_id"`
 	// Interface is the API that the client called, spelled as route.acceptedInterfaces and

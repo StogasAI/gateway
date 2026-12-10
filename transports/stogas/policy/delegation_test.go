@@ -13,7 +13,7 @@ import (
 func TestDelegationChecksSectionsAndExactResourceIDs(t *testing.T) {
 	const id = "019a0100-0000-7000-8000-000000000001"
 	const other = "019a0100-0000-7000-8000-000000000002"
-	for _, scope := range []Scope{FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	for _, scope := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		t.Run(string(scope), func(t *testing.T) {
 			parent, _ := json.Marshal(map[string]any{"delegation": map[string]any{delegationTarget(scope): map[string]any{"default": false, "exceptions": map[string]any{id: []string{"routing.filter"}}}}})
 			entries := []InspectionSource{{Scope: OrganizationScope, Config: parent}}
@@ -44,6 +44,63 @@ func TestDelegationChecksSectionsAndExactResourceIDs(t *testing.T) {
 				t.Fatalf("exception leaked to another ID: %v", err)
 			}
 		})
+	}
+}
+
+// A folder's delegation.folders governs the folders inside it, never the folder
+// itself, and a folder inside another has no folders to govern.
+func TestAFolderGovernsTheFoldersInsideIt(t *testing.T) {
+	const outer = "019a0100-0000-7000-8000-000000000001"
+	const inner = "019a0100-0000-7000-8000-000000000002"
+	const filter, ascii = `{"routing":{"filter":"provider.id == 'openai'"}}`, `{"input":{"asciiOnly":true}}`
+	chain := func(outerPolicy, innerPolicy string) []InspectionSource {
+		return []InspectionSource{
+			{Scope: OrganizationScope, Config: json.RawMessage(`{}`)},
+			{Scope: FolderScope, ID: outer, Config: json.RawMessage(outerPolicy)},
+			{Scope: FolderScope, ID: inner, Config: json.RawMessage(innerPolicy)},
+			{Scope: KeyScope, Config: json.RawMessage(`{}`)},
+		}
+	}
+	const rule = `"delegation":{"folders":{"default":false,"exceptions":{"` + inner + `":["routing.filter"]}}}`
+	edit := &InspectionEdit{Scope: FolderScope, ID: inner, Previous: json.RawMessage(`{}`)}
+	result, err := InspectSources(chain(`{`+rule+`}`, filter), edit)
+	if err != nil {
+		t.Fatalf("permitted section: %v", err)
+	}
+	// The summary names what the inner folder may set, not the rule's default.
+	if got, _ := json.Marshal(result.Effective["delegation"].(map[string]any)["folders"]); string(got) != `["routing.filter"]` {
+		t.Fatalf("folders = %s", got)
+	}
+	if _, err := InspectSources(chain(`{`+rule+`}`, ascii), edit); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("withheld section: %v", err)
+	}
+	// The rule's default applies to no part of the outer folder's own policy.
+	own := &InspectionEdit{Scope: FolderScope, ID: outer, Previous: json.RawMessage(`{}`)}
+	if _, err := InspectSources(chain(`{"input":{"asciiOnly":true},`+rule+`}`, `{}`), own); err != nil {
+		t.Fatalf("the outer folder's own edit: %v", err)
+	}
+	if _, err := InspectSources(chain(`{}`, `{"delegation":{"folders":false}}`), nil); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "nested folder policies cannot delegate folder") {
+		t.Fatalf("an inner folder delegated folders: %v", err)
+	}
+	// The outer folder limits what the inner folder's policy gives requests.
+	compile := func(raw string) *Source {
+		source, err := CompileSource([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source
+	}
+	config, err := ComposeSources([]ScopedSource{
+		{Scope: OrganizationScope, Value: compile(`{}`)},
+		{Scope: FolderScope, ID: outer, Value: compile(`{` + rule + `}`)},
+		{Scope: FolderScope, ID: inner, Value: compile(`{"delegation":{"requests":["routing.filter","input.asciiOnly"]}}`)},
+		{Scope: KeyScope, Value: compile(`{}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Permission(config.RequestPermission) != permissionFilter {
+		t.Fatalf("request permission = %v", Permission(config.RequestPermission).sectionNames())
 	}
 }
 
@@ -161,8 +218,10 @@ func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
 }
 
 func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *testing.T) {
-	for _, owner := range []Scope{OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
-		for _, target := range []Scope{FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	// The last owner is a folder inside another folder.
+	const nestedFolder Scope = "nested folder"
+	for _, owner := range []Scope{OrganizationScope, FolderScope, nestedFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
+		for _, target := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
 			raw, _ := json.Marshal(map[string]any{"delegation": map[string]any{delegationTarget(target): false, "requests": []string{"routing.filter"}}})
 			source, err := CompileSource(raw)
 			if err != nil {
@@ -175,6 +234,8 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 			chain := []ScopedSource{{Scope: OrganizationScope, Value: empty}}
 			if owner == OrganizationScope {
 				chain[0].Value = source
+			} else if owner == nestedFolder {
+				chain = append(chain, ScopedSource{Scope: FolderScope, Value: empty}, ScopedSource{Scope: FolderScope, Value: source})
 			} else if owner != KeyScope {
 				chain = append(chain, ScopedSource{Scope: owner, Value: source})
 			}
@@ -184,7 +245,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 			}
 			chain = append(chain, ScopedSource{Scope: KeyScope, Value: key})
 			config, err := ComposeSources(chain)
-			allowed := owner == OrganizationScope || owner == FolderScope && (target == GrantScope || target == KeyScope) || owner == GrantScope && target == KeyScope
+			allowed := owner == OrganizationScope || owner == FolderScope && (target == FolderScope || target == KeyScope) || owner == nestedFolder && target == KeyScope
 			if (err == nil) != allowed {
 				t.Fatalf("%s -> %s: %v", owner, target, err)
 			}

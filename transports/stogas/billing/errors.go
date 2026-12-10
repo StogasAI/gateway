@@ -35,7 +35,7 @@ type LimitError struct {
 
 func (e *LimitError) Unwrap() error { return e.RequestError }
 
-// limitError names limit in refusal's message, as in `Grant token limit
+// limitError names limit in refusal's message, as in `Folder token limit
 // "daily" in rule "openai_budget" exceeded`.
 func limitError(refusal *RequestError, limit RefusedLimit) *LimitError {
 	name := ` "` + limit.Name + `"`
@@ -50,7 +50,6 @@ func limitError(refusal *RequestError, limit RefusedLimit) *LimitError {
 var (
 	ErrAPIKeyDisabled      = &RequestError{"key_disabled", "API key is disabled", 403}
 	ErrAPIKeyExpired       = &RequestError{"key_expired", "API key is expired", 403}
-	ErrGrantDisabled       = &RequestError{"grant_disabled", "Grant is disabled", 403}
 	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key", 401}
 	ErrAPIKeyOldSecret     = &RequestError{"key_secret_replaced", "This API key's secret was replaced. Copy the current secret from the dashboard.", 401}
 	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization to retry this request.", 402}
@@ -74,9 +73,9 @@ var (
 
 // Keep authorization and public history on one closed set of policy errors.
 var policyResultErrors = func() map[string]*RequestError {
-	errors := make(map[string]*RequestError, 42)
+	errors := make(map[string]*RequestError, 36)
 	for scope, label := range map[string]string{
-		"organization": "Organization", "folder": "Folder", "grant": "Grant",
+		"organization": "Organization", "folder": "Folder",
 		"role": "Role", "member": "Member", "credential": "Credential", "key": "API key",
 	} {
 		for _, reason := range []struct {
@@ -94,7 +93,7 @@ var policyResultErrors = func() map[string]*RequestError {
 			errors[code] = &RequestError{code, label + " " + reason.message, reason.status}
 		}
 	}
-	for _, err := range []*RequestError{ErrAPIKeyDisabled, ErrAPIKeyExpired, ErrGrantDisabled} {
+	for _, err := range []*RequestError{ErrAPIKeyDisabled, ErrAPIKeyExpired} {
 		errors[err.Code] = err
 	}
 	return errors

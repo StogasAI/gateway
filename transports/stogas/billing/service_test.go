@@ -33,8 +33,8 @@ func TestParseSignedAPIKey(t *testing.T) {
 	if claims.KeyID != keyID || claims.OrganizationID != organizationID || claims.ResponsibleID != userID {
 		t.Fatalf("claims = %#v", claims)
 	}
-	if claims.GrantID != nil {
-		t.Fatalf("grant = %#v", claims)
+	if claims.MemberFolderID != nil {
+		t.Fatalf("member folder = %#v", claims)
 	}
 	if claims.FormatVersion != apiKeyVersion {
 		t.Fatalf("FormatVersion = %d, want %d", claims.FormatVersion, apiKeyVersion)
@@ -73,14 +73,14 @@ func TestParseGrantSignedAPIKey(t *testing.T) {
 	keyID := "019de515-eabf-7c0e-89bd-400629a79580"
 	organizationID := "019de516-7df8-71d6-80e4-3c62090d4e94"
 	userID := "019de516-b10f-786f-97f8-b95c71dfe1b6"
-	grantID := "019de516-c9ac-79cf-b701-4cf1b21f0a8c"
-	rawKey := testSignedAPIKey(t, secret, keyID, organizationID, userID, grantID, apiKeyVersion)
+	memberFolderID := "019de516-c9ac-79cf-b701-4cf1b21f0a8c"
+	rawKey := testSignedAPIKey(t, secret, keyID, organizationID, userID, memberFolderID, apiKeyVersion)
 
 	claims, err := parseSignedAPIKey(rawKey, secret)
 	if err != nil {
 		t.Fatalf("parseSignedAPIKey returned error: %v", err)
 	}
-	if claims.GrantID == nil || *claims.GrantID != grantID {
+	if claims.MemberFolderID == nil || *claims.MemberFolderID != memberFolderID {
 		t.Fatalf("claims = %#v", claims)
 	}
 }
@@ -118,7 +118,7 @@ func TestParseSignedAPIKeyRejectsZeroIssuanceEntropy(t *testing.T) {
 	}
 }
 
-func testSignedAPIKey(t testing.TB, secret string, keyID string, organizationID string, userID string, grantID string, version uint32) string {
+func testSignedAPIKey(t testing.TB, secret string, keyID string, organizationID string, userID string, memberFolderID string, version uint32) string {
 	t.Helper()
 	payload := make([]byte, apiKeyPayloadBytes)
 	binary.BigEndian.PutUint32(payload[0:4], version)
@@ -128,9 +128,9 @@ func testSignedAPIKey(t testing.TB, secret string, keyID string, organizationID 
 	copy(payload[4:20], keyUUID[:])
 	copy(payload[20:36], organizationUUID[:])
 	copy(payload[36:52], userUUID[:])
-	if grantID != "" {
-		grantUUID := uuid.MustParse(grantID)
-		copy(payload[52:68], grantUUID[:])
+	if memberFolderID != "" {
+		folderUUID := uuid.MustParse(memberFolderID)
+		copy(payload[52:68], folderUUID[:])
 	}
 	for index := 68; index < apiKeyPayloadBytes; index++ {
 		payload[index] = byte(index - 67)
@@ -253,9 +253,9 @@ func TestRequestLogRejectsUnsupportedSchemaVersions(t *testing.T) {
 func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	startedAt := time.Now().Add(-25 * time.Millisecond)
 	ttftMS := uint32(8)
-	grantID := "019de515-eabf-7c0e-89bd-400629a79580"
+	memberFolderID := "019de515-eabf-7c0e-89bd-400629a79580"
 	event := mustNewRequestEvent(t, EventInput{
-		Authorization: &Authorization{AuthorizedBilledCostUSD: mustUSD("10"), GrantID: &grantID, RequestID: "request-1"},
+		Authorization: &Authorization{AuthorizedBilledCostUSD: mustUSD("10"), MemberFolderID: &memberFolderID, RequestID: "request-1"},
 		TTFTMS:        &ttftMS,
 		RequestType:   string(schemas.ChatCompletionStreamRequest),
 		Meters: EventMeters{
@@ -272,8 +272,8 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != ttftMS {
 		t.Fatalf("expected request TTFT, got %#v", event.Performance.TTFTMS)
 	}
-	if event.GrantID == nil || *event.GrantID != grantID {
-		t.Fatalf("expected grant attribution, got %#v", event.GrantID)
+	if event.MemberFolderID == nil || *event.MemberFolderID != memberFolderID {
+		t.Fatalf("expected member folder attribution, got %#v", event.MemberFolderID)
 	}
 	if event.Plugins.Redaction == nil ||
 		event.Plugins.Redaction.ItemsRedacted != 2 ||
@@ -557,7 +557,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	event := RequestEvent{
 		SchemaVersion: RequestLogSchemaVersion, RequestID: uuid.NewString(), CreatedAt: "2026-10-16T12:00:00.000Z", LastRequestAt: "2026-10-16T12:00:00.000Z",
 		RequestCount: count, GatewayError: &EventError{Code: "upstream_authentication_failed", Status: 599}, APIKeyID: uuid.NewString(),
-		GrantID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
+		MemberFolderID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
 		RequestSettings: RequestSettings{
 			MaxOutputTokens: &integer, ReasoningEnabled: &flag, ReasoningEffort: setting, ReasoningMaxTokens: &integer, ReasoningSummary: setting,
 			ReasoningDisplay: setting, TaskBudgetTokens: &integer, Temperature: &number, TopP: &number, TopK: &integer, FrequencyPenalty: &number,
@@ -595,10 +595,12 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Provider: NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", maxErrorCodeBytes)),
 			StartMS: count, LatencyMS: count,
 			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
-			ProviderModel: NullableString(quotes(maxProviderModelBytes)), ProviderInstanceID: NullableString(quotes(maxProviderInstanceIDBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
-			ProviderEncryptionKey: NullableString(strings.Repeat("f", 64)),
-			ProviderMeasurement:   NullableString(strings.Repeat("f", 64)),
-			Byok:                  new(uuid.NewString()),
+			ProviderModel: NullableString(quotes(maxProviderModelBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
+			ProviderAttestation: map[string]string{
+				strings.Repeat("a", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes), strings.Repeat("b", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
+				strings.Repeat("c", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
+			},
+			Byok: new(uuid.NewString()),
 		})
 	}
 	for i := range 40 {

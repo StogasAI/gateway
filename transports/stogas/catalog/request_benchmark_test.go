@@ -28,7 +28,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 	snap.graph.Deployments["openai-gpt-5.6-sol"] = &deployment
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	scopes := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.GrantScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope}
+	scopes := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope}
 	sources := make([]policy.ScopedSource, len(scopes))
 	for i, scope := range scopes {
 		literals := make([]string, 0, 143)

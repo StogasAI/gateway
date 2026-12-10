@@ -142,7 +142,7 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 	binding.DeploymentName, binding.Endpoint = "customer-mythos", "https://example.services.ai.azure.com"
 	binding.Hosting, binding.ModelFormat, binding.ModelName, binding.ModelVersion = "anthropic", "Anthropic", "claude-mythos-5", "1"
 	binding.ProcessingLocation, binding.StorageLocation = "unknown", "US"
-	credential := func(held ...billing.HeldOption) []billing.CredentialSelection {
+	credential := func(held ...string) []billing.CredentialSelection {
 		return []billing.CredentialSelection{{Mode: "stored", ID: "credential", Credential: &billing.CachedCredential{
 			ID: "credential", EncryptedSecret: "sealed", AccountOptions: held, Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}},
 		}}}
@@ -160,10 +160,10 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 		{name: "another provider without the option", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"anthropic": credential()},
 			code: catalog.ErrByokAccountOption.Code},
 		{name: "another provider with the option", model: "anthropic-claude-mythos-5",
-			credentials: map[string][]billing.CredentialSelection{"anthropic": credential(billing.HeldOption{ID: "claude-mythos-access", Declared: true})},
+			credentials: map[string][]billing.CredentialSelection{"anthropic": credential("claude-mythos-access")},
 			deployment:  "anthropic-claude-mythos-5"},
 		{name: "another provider with one of two options", model: "anthropic-claude-mythos-5-1",
-			credentials: map[string][]billing.CredentialSelection{"anthropic": credential(billing.HeldOption{ID: "life-sciences-verification-program", Declared: true})},
+			credentials: map[string][]billing.CredentialSelection{"anthropic": credential("life-sciences-verification-program")},
 			deployment:  "anthropic-claude-mythos-5-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

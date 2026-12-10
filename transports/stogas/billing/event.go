@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,7 +23,12 @@ const (
 	maxProviderRequestIDBytes  = 128
 	maxProviderResponseIDBytes = 256
 	maxProviderModelBytes      = 128
-	maxProviderInstanceIDBytes = 64
+	// A provider's transport names at most this many attestation facts for a call, each with a
+	// name and a value of at most these bytes that JSON writes as they are, so the largest record
+	// keeps a known size.
+	maxProviderAttestationFacts      = 3
+	maxProviderAttestationNameBytes  = 24
+	maxProviderAttestationValueBytes = 64
 )
 
 type EventInput struct {
@@ -68,7 +75,7 @@ type ProviderAttemptInput struct {
 	ResolvedCatalogChainHash string
 	Provider                 string
 	Byok                     string
-	AccountOptions           []HeldOption
+	AccountOptions           []string
 	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
 	DataHandling   json.RawMessage
 	StartedAt      time.Time
@@ -86,21 +93,14 @@ type ProviderAttemptInput struct {
 }
 
 // UpstreamRecord is what a provider said about one call, as far as it says it: the request ID
-// that its support uses to find the call, the model that served it and, where the provider names
-// one, the instance that ran it.
+// that its support uses to find the call and the model that served it. Attestation holds what the
+// gateway verified about the provider's machine before it sent the call there, as facts that the
+// provider's transport names, because providers attest their machines in different ways and no
+// set of fields fits them all. A provider whose machines the gateway does not attest has none.
 type UpstreamRecord struct {
-	RequestID string
-	Model     string
-	Instance  UpstreamInstance
-}
-
-// UpstreamInstance is the provider's machine that ran a call, the SHA-256 of that machine's
-// attested key, which the gateway encrypted the call to, and the SHA-256 of the registers of the
-// published measurement that its attestation matched.
-type UpstreamInstance struct {
-	ID                  string
-	EncryptionKeySHA256 string
-	MeasurementSHA256   string
+	RequestID   string
+	Model       string
+	Attestation map[string]string
 }
 
 func NewRequestEvent(input EventInput) (RequestEvent, error) {
@@ -178,7 +178,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		LastRequestAt:      createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
 		RequestCount:       1,
 		APIKeyID:           authorization.KeyID,
-		GrantID:            authorization.GrantID,
+		MemberFolderID:     authorization.MemberFolderID,
 		MemberID:           authorization.UserID,
 		OrganizationID:     authorization.OrganizationID,
 		Interface:          requestInterface,
@@ -290,13 +290,11 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			ProviderRequestID:        NullableString(boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes)),
 			ProviderResponseID:       NullableString(providerResponseID(observed.Response)),
 			ProviderModel:            NullableString(boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes)),
-			ProviderInstanceID:       NullableString(boundedTelemetryValue(observed.Upstream.Instance.ID, maxProviderInstanceIDBytes)),
-			ProviderEncryptionKey:    NullableString(observed.Upstream.Instance.EncryptionKeySHA256),
-			ProviderMeasurement:      NullableString(observed.Upstream.Instance.MeasurementSHA256),
+			ProviderAttestation:      providerAttestation(observed.Upstream.Attestation),
 			FinishReason:             NullableString(finishReason(observed.Response)),
 			ReservedCapacity:         observed.ReservedCapacity,
 			Byok:                     loggedCredentialID(observed.Byok),
-			AccountOptions:           append([]HeldOption{}, observed.AccountOptions...),
+			AccountOptions:           append([]string{}, observed.AccountOptions...),
 			DataHandling:             observed.DataHandling,
 		}
 	}
@@ -728,6 +726,24 @@ func providerResponseID(resp *schemas.BifrostResponse) string {
 
 // Provider names, reasons and request IDs are short printable ASCII. Other
 // values are dropped, which also keeps out NUL, which PostgreSQL JSON rejects.
+// providerAttestation keeps the facts of a transport that fit the record: the first names in
+// order, each with a value that a record can hold. A value is an identifier or a digest, so one
+// with a quotation mark or a backslash is no fact.
+func providerAttestation(facts map[string]string) map[string]string {
+	var kept map[string]string
+	for _, name := range slices.Sorted(maps.Keys(facts)) {
+		value := boundedTelemetryValue(facts[name], maxProviderAttestationValueBytes)
+		if value == "" || strings.ContainsAny(value, `"\`) || len(name) > maxProviderAttestationNameBytes || len(kept) == maxProviderAttestationFacts {
+			continue
+		}
+		if kept == nil {
+			kept = make(map[string]string, len(facts))
+		}
+		kept[name] = value
+	}
+	return kept
+}
+
 func boundedTelemetryValue(value string, maximum int) string {
 	value = strings.TrimSpace(value)
 	if len(value) > maximum {

@@ -96,9 +96,9 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
 				Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials, CredentialKind: kind,
-				CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []HeldOption {
+				CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string {
 					if tc.zeroRetention && index == 0 {
-						return []HeldOption{{ID: "zero-data-retention"}}
+						return []string{"zero-data-retention"}
 					}
 					return nil
 				},
@@ -223,8 +223,8 @@ func TestDataHandlingCountsContainersAndServersThatContentReaches(t *testing.T) 
 				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
-				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
-					return []HeldOption{{ID: "zero-data-retention"}}
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {
+					return []string{"zero-data-retention"}
 				},
 			})
 			if passes := err == nil; passes != test.passes {
@@ -264,8 +264,8 @@ func TestInferenceDataHandlingLeavesOutHostedTools(t *testing.T) {
 				Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
-				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
-					return []HeldOption{{ID: "zero-data-retention"}}
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {
+					return []string{"zero-data-retention"}
 				},
 			})
 			if passes := err == nil; passes != test.passes {
@@ -342,8 +342,8 @@ func TestCalledDataHandlingCountsOnlyWhatTheReplyCalled(t *testing.T) {
 				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: policyConfig(1),
 				AvailableCredentials: map[string][]int{provider: {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
-				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
-					return []HeldOption{{ID: "zero-data-retention"}}
+				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {
+					return []string{"zero-data-retention"}
 				},
 			})
 			if err != nil {

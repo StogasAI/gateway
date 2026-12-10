@@ -209,7 +209,7 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("e", 64)),
 			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
 			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
-			ProviderModel: billing.NullableString(quotes(128)), ProviderInstanceID: billing.NullableString(quotes(64)), ProviderEncryptionKey: billing.NullableString(strings.Repeat("f", 64)),
+			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 64), strings.Repeat("b", 24): strings.Repeat("f", 64), strings.Repeat("c", 24): strings.Repeat("f", 64)},
 			FinishReason: billing.NullableString(quotes(128)),
 		})
 	}

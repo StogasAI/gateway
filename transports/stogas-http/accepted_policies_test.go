@@ -126,7 +126,7 @@ func TestAcceptedChainRefusesAnyOtherPolicies(t *testing.T) {
 			return list
 		}),
 		"the same content at another scope": change(func(list billing.LoggedPolicyVersions) billing.LoggedPolicyVersions {
-			list[1].Scope = policy.GrantScope
+			list[1].Scope = policy.RoleScope
 			return list
 		}),
 		"policies in another order": change(func(list billing.LoggedPolicyVersions) billing.LoggedPolicyVersions {

@@ -59,13 +59,11 @@ type policyDataHandling struct {
 	StorageWithin    []string `json:"storageWithin"`
 }
 
-// policyCredentialData is the pair's credential as policies read it: its kind, the account options
-// that apply to the deployment, and those among them that the credential's owner declared, which
-// no provider confirmed.
+// policyCredentialData is the pair's credential as policies read it: its kind and the account
+// options that apply to the deployment.
 type policyCredentialData struct {
-	Kind                   string   `json:"kind"`
-	AccountOptions         []string `json:"accountOptions"`
-	DeclaredAccountOptions []string `json:"declaredAccountOptions"`
+	Kind           string   `json:"kind"`
+	AccountOptions []string `json:"accountOptions"`
 }
 
 type policyRequestData struct {
@@ -363,7 +361,7 @@ func routingRefusal(origins []routingOrigin) APIError {
 		return public
 	}
 	// Scopes read in the order that they compose, from the organization's policy to the request's.
-	order := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.GrantScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope, policy.RequestScope}
+	order := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope, policy.RequestScope}
 	var scopes []string
 	for _, scope := range order {
 		if slices.ContainsFunc(origins, func(origin routingOrigin) bool { return origin.scope == scope }) {
@@ -421,7 +419,7 @@ func (r *routingCandidates) add(candidate *ResolvedRequest, values *resolvedPoli
 // provider, and whether each group ties the one before it. Only policies and
 // the request order candidates: the required sort criteria, then the request's
 // provider order, then the deployments at the request's preferred tier, then
-// the default criteria. Only the organization, folder, grant, key and
+// the default criteria. Only the organization, folder, key and
 // request policies set criteria, never in a conditional rule, so every
 // candidate carries the same ones. Tied candidates keep their input order,
 // which keeps each deployment's credential order.
@@ -642,13 +640,7 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 	for i, tool := range candidate.tools.enabled {
 		hostedTools[i] = string(tool)
 	}
-	accountOptions, declaredOptions := []string{}, []string{}
-	for _, option := range candidate.accountOptions {
-		accountOptions = append(accountOptions, option.ID)
-		if option.Declared {
-			declaredOptions = append(declaredOptions, option.ID)
-		}
-	}
+	accountOptions := append([]string{}, candidate.accountOptions...)
 	return &resolvedPolicyValues{now: candidate.policyTime, budget: candidate.policyBudget, names: policyNames(deployment), pricing: deployment.Pricing, root: map[string]policyNode{
 		"author": {id: ids.author, fields: author},
 		"deployment": {
@@ -688,7 +680,7 @@ func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues,
 				WeightPrecision:    deployment.WeightPrecision,
 			},
 		},
-		"credential": {fields: policyCredentialData{Kind: candidate.credentialKind, AccountOptions: accountOptions, DeclaredAccountOptions: declaredOptions}},
+		"credential": {fields: policyCredentialData{Kind: candidate.credentialKind, AccountOptions: accountOptions}},
 		"model":      {id: ids.model, fields: model},
 		"provider":   {id: ids.provider, fields: provider},
 		"request":    {fields: candidate.policyRequestData(hostedTools)},

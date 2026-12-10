@@ -143,7 +143,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		RequestID:     input.RequestID, CreatedAt: stamp, LastRequestAt: stamp, RequestCount: 1,
 		PolicyVersions: input.PolicyVersions,
 		APIKeyID:       input.Claims.KeyID, OrganizationID: input.Claims.OrganizationID,
-		MemberID: input.Claims.ResponsibleID, GrantID: input.Claims.GrantID,
+		MemberID: input.Claims.ResponsibleID, MemberFolderID: input.Claims.MemberFolderID,
 		Metadata: map[string]string{}, Transport: input.Transport, KeyExchange: input.KeyExchange,
 		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
 		ReportOnlyRefusals: []ReportOnlyRefusal{},

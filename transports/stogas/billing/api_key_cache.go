@@ -66,9 +66,9 @@ func (c *verifiedAPIKeyCache) entryCount() int {
 
 func cloneAPIKeyClaims(claims APIKeyClaims) *APIKeyClaims {
 	copy := claims
-	if claims.GrantID != nil {
-		grantID := *claims.GrantID
-		copy.GrantID = &grantID
+	if claims.MemberFolderID != nil {
+		memberFolderID := *claims.MemberFolderID
+		copy.MemberFolderID = &memberFolderID
 	}
 	return &copy
 }

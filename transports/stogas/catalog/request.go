@@ -216,7 +216,7 @@ type RequestInput struct {
 	// CredentialOptions gives the account options that a credential holds for requests to a
 	// deployment. Nil means that no credential holds an option that changes a fact, and leaves
 	// the options that a deployment requires to the caller.
-	CredentialOptions    func(schemas.ModelProvider, int, Deployment) []HeldOption
+	CredentialOptions    func(schemas.ModelProvider, int, Deployment) []string
 	CompileRequestPolicy func([]byte) (*policy.Request, error)
 	// CheckCandidate prepares local credential prerequisites after metadata
 	// routing. An explicit fallback allowance permits another candidate only for
@@ -305,7 +305,7 @@ type ResolvedRequest struct {
 	// content.
 	tools hostedToolUse
 	// accountOptions are the account options of the pair's credential that apply to the deployment.
-	accountOptions []HeldOption
+	accountOptions []string
 	// credentialKind is the kind of the pair's credential (RequestInput.CredentialKind).
 	credentialKind string
 	// providerState is what the request keeps or reads in its provider account.
@@ -377,7 +377,7 @@ func (r *ResolvedRequest) ReachedHostedTools() []HostedTool {
 
 // AccountOptions lists, in the provider's order, the account options of the pair's credential
 // that apply to the deployment.
-func (r *ResolvedRequest) AccountOptions() []HeldOption {
+func (r *ResolvedRequest) AccountOptions() []string {
 	if r == nil {
 		return nil
 	}

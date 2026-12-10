@@ -84,7 +84,7 @@ func ApplyRequest(parent *Config, request *Request) (*Config, error) {
 		return nil, configError("request policies require compiled saved sources")
 	}
 	// The saved chain already leaves out the rules that it skips.
-	if err := source.validateExclusions(RequestScope); err != nil {
+	if err := source.validateExclusions(RequestScope, false); err != nil {
 		return nil, err
 	}
 	sources := append([]ScopedSource{}, parent.sources...)

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -45,20 +44,17 @@ type AccountOptionDataHandling struct {
 	SharedWith []string `json:"sharedWith,omitzero"`
 }
 
-// HeldOption is an account option that a credential holds.
-type HeldOption = billing.HeldOption
-
 const eligibleSuffix = "-eligible"
 
 // AppliedOptions returns, in the provider's order, the options among held that reach the
 // deployment. An account holds one option of a group at most, so a credential that states several of one group states no fact
 // that an account can have, and none of them applies.
-func (d Deployment) AppliedOptions(held []HeldOption) []HeldOption {
-	var applied []HeldOption
+func (d Deployment) AppliedOptions(held []string) []string {
+	var applied []string
 	var groups []*string
 	for _, option := range d.AccountOptions {
-		if i := slices.IndexFunc(held, func(h HeldOption) bool { return h.ID == option.ID }); i >= 0 {
-			applied = append(applied, HeldOption{ID: option.ID, Declared: held[i].Declared})
+		if slices.Contains(held, option.ID) {
+			applied = append(applied, option.ID)
 			groups = append(groups, option.Group)
 		}
 	}
@@ -88,8 +84,8 @@ func sameOptionNames(left, right compiledProvider) bool {
 // missingOptions names, as the provider does, the options that the deployment requires when
 // applied holds none of them. Each opens the deployment, as each of a provider's programs that
 // covers a model does, so a credential serves the deployment when it holds one.
-func (d Deployment) missingOptions(applied []HeldOption) (ids, names []string) {
-	if slices.ContainsFunc(applied, func(held HeldOption) bool { return slices.Contains(d.RequiredAccountOptions, held.ID) }) {
+func (d Deployment) missingOptions(applied []string) (ids, names []string) {
+	if slices.ContainsFunc(applied, func(held string) bool { return slices.Contains(d.RequiredAccountOptions, held) }) {
 		return nil, nil
 	}
 	for _, id := range d.RequiredAccountOptions {
@@ -103,16 +99,8 @@ func (d Deployment) missingOptions(applied []HeldOption) (ids, names []string) {
 }
 
 // optionsKey names a set of applied options, so that pairs with equal options share a candidate.
-func optionsKey(applied []HeldOption) string {
-	var key strings.Builder
-	for _, option := range applied {
-		key.WriteString(option.ID)
-		if option.Declared {
-			key.WriteByte('!')
-		}
-		key.WriteByte(' ')
-	}
-	return key.String()
+func optionsKey(applied []string) string {
+	return strings.Join(applied, " ")
 }
 
 // set writes the facts that the option sets over those of a deployment that hosting runs. The

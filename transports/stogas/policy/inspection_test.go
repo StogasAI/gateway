@@ -45,7 +45,7 @@ func TestInspectionMatchesExecutionCorpus(t *testing.T) {
 			var entries []InspectionSource
 			for i, source := range row.Sources {
 				if string(source) != "null" {
-					entries = append(entries, InspectionSource{Scope: []Scope{OrganizationScope, GrantScope, KeyScope}[i], ID: row.IDs[i], Config: source})
+					entries = append(entries, InspectionSource{Scope: []Scope{OrganizationScope, FolderScope, KeyScope}[i], ID: row.IDs[i], Config: source})
 				}
 			}
 			result, err := InspectSources(entries, nil)
@@ -66,7 +66,7 @@ func TestInspectionMatchesExecutionCorpus(t *testing.T) {
 
 func TestInspectionAtSavedResourceScopes(t *testing.T) {
 	root := InspectionSource{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"input":{"asciiOnly":true}}`)}
-	for _, scope := range []Scope{OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope} {
+	for _, scope := range []Scope{OrganizationScope, FolderScope, RoleScope, MemberScope, CredentialScope} {
 		t.Run(string(scope), func(t *testing.T) {
 			entries := []InspectionSource{root}
 			if scope != OrganizationScope {
@@ -725,7 +725,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 		{"plugins", "redaction", `{"presets":["email_address"]}`},
 	}
 	const when = "request.interface == 'chat_completions'"
-	scopes := []Scope{OrganizationScope, FolderScope, GrantScope, KeyScope}
+	scopes := []Scope{OrganizationScope, FolderScope, FolderScope, KeyScope}
 	rng := rand.New(rand.NewPCG(7, 11))
 	// How often each case was checked, so the generator keeps reaching them.
 	seen := map[string]int{}

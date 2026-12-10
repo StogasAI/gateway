@@ -47,9 +47,7 @@ type ProviderAttempt struct {
 	ProviderRequestID        billing.NullableString `json:"provider_request_id"`
 	ProviderResponseID       billing.NullableString `json:"provider_response_id"`
 	ProviderModel            billing.NullableString `json:"provider_model"`
-	ProviderInstanceID       billing.NullableString `json:"provider_instance_id"`
-	ProviderEncryptionKey    billing.NullableString `json:"provider_encryption_key_sha256"`
-	ProviderMeasurement      billing.NullableString `json:"provider_measurement_sha256"`
+	ProviderAttestation      map[string]string      `json:"provider_attestation"`
 	FinishReason             billing.NullableString `json:"finish_reason"`
 }
 
@@ -81,10 +79,8 @@ func Select(event *billing.RequestEvent) Metadata {
 			Provider: attempt.Provider, Status: attempt.Status, StatusCode: attempt.StatusCode, ErrorCode: attempt.ErrorCode,
 			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
-			ProviderModel: attempt.ProviderModel, ProviderInstanceID: attempt.ProviderInstanceID,
-			ProviderEncryptionKey: attempt.ProviderEncryptionKey,
-			ProviderMeasurement:   attempt.ProviderMeasurement,
-			FinishReason:          attempt.FinishReason,
+			ProviderModel: attempt.ProviderModel, ProviderAttestation: attempt.ProviderAttestation,
+			FinishReason: attempt.FinishReason,
 		}
 	}
 	return metadata

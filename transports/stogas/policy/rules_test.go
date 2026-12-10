@@ -325,10 +325,10 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
-			// The grant's required sort is broader than the key's empty one.
+			// The folder's required sort is broader than the key's empty one.
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: empty}}
 			if withRequired {
-				sources = append(sources, ScopedSource{Scope: GrantScope, Value: required})
+				sources = append(sources, ScopedSource{Scope: FolderScope, Value: required})
 				if reverse {
 					sources[1], sources[2] = sources[2], sources[1]
 				}
@@ -384,7 +384,7 @@ func TestRoutingOrderingsStack(t *testing.T) {
 	both := func(want, prefer string) string {
 		return `{"routing":{"sort":[{"by":"` + want + `"}]},"rules":{"d":{"mode":"default","routing":{"sort":[{"by":"` + prefer + `"}]}}}}`
 	}
-	scopes := []Scope{OrganizationScope, FolderScope, GrantScope, KeyScope}
+	scopes := []Scope{OrganizationScope, FolderScope, FolderScope, KeyScope}
 	for _, test := range []struct {
 		name     string
 		sources  [4]string
@@ -671,7 +671,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 }
 
-// Orderings come from one chain: organization, folder, grant, key and request.
+// Orderings come from one chain: organization, folders, key and request.
 // A credential policy applies to only some candidates, and role and member
 // policies apply beside the chain.
 func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
@@ -687,7 +687,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 				t.Fatalf("%s ordering accepted: %s: %v", scope, raw, err)
 			}
 		}
-		for _, scope := range []Scope{FolderScope, GrantScope, KeyScope} {
+		for _, scope := range []Scope{FolderScope, KeyScope} {
 			if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: scope, Value: ruleSource(t, raw)}}); err != nil {
 				t.Fatalf("%s ordering rejected: %s: %v", scope, raw, err)
 			}
@@ -814,7 +814,7 @@ func quoted(value string) string { return `"` + strings.ReplaceAll(value, `"`, `
 
 const (
 	excludedFolder = "018f6f3d-0000-7000-8000-00000000000f"
-	excludedGrant  = "018f6f3d-0000-7000-8000-000000000001"
+	excludedChild  = "018f6f3d-0000-7000-8000-000000000001"
 	excludedMember = "018f6f3d-0000-7000-8000-000000000002"
 	excludedKey    = "018f6f3d-0000-7000-8000-000000000003"
 	otherKey       = "018f6f3d-0000-7000-8000-000000000004"
@@ -822,14 +822,14 @@ const (
 
 func TestRulesSkipTheKeysThatTheyExclude(t *testing.T) {
 	org := ruleSource(t, `{"rules":{
-		"ascii":{"exclude":{"keys":["`+excludedKey+`"],"grants":["`+excludedGrant+`"]},"input":{"asciiOnly":true},"limits":{"daily":{"requests":5}}},
+		"ascii":{"exclude":{"keys":["`+excludedKey+`"],"folders":["`+excludedChild+`"]},"input":{"asciiOnly":true},"limits":{"daily":{"requests":5}}},
 		"members":{"exclude":{"members":["`+excludedMember+`"]},"when":"request.interface == 'chat_completions'","timeouts":{"outputIdleSeconds":30}},
 		"always":{"routing":{"retries":0}}}}`)
-	folder := ruleSource(t, `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}},"folder":{"exclude":{"keys":["`+excludedKey+`"],"grants":["`+excludedGrant+`"],"members":["`+excludedMember+`"]},"routing":{"fallbacks":0}}}}`)
+	folder := ruleSource(t, `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}},"folder":{"exclude":{"keys":["`+excludedKey+`"],"folders":["`+excludedChild+`"],"members":["`+excludedMember+`"]},"routing":{"fallbacks":0}}}}`)
 	key := ruleSource(t, `{}`)
-	chain := func(grant, member, id string) []ScopedSource {
+	chain := func(child, member, id string) []ScopedSource {
 		return []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: excludedFolder, Value: folder},
-			{Scope: GrantScope, ID: grant, Value: key}, {Scope: MemberScope, ID: member, Value: key}, {Scope: KeyScope, ID: id, Value: key}}
+			{Scope: FolderScope, ID: child, Value: key}, {Scope: MemberScope, ID: member, Value: key}, {Scope: KeyScope, ID: id, Value: key}}
 	}
 	values := ruleValues{"request.interface": {Type: "string", String: "chat_completions"}}
 	for _, test := range []struct {
@@ -842,7 +842,7 @@ func TestRulesSkipTheKeysThatTheyExclude(t *testing.T) {
 	}{
 		{"no listed resource", chain(otherKey, otherKey, otherKey), true, 30, 1, 0, 0},
 		{"listed key", chain(otherKey, otherKey, excludedKey), false, 30, 0, DefaultFallbacks, 2},
-		{"listed grant", chain(excludedGrant, otherKey, otherKey), false, 30, 0, DefaultFallbacks, 2},
+		{"listed nested folder", chain(excludedChild, otherKey, otherKey), false, 30, 0, DefaultFallbacks, 2},
 		{"listed member", chain(otherKey, excludedMember, otherKey), true, 0, 1, DefaultFallbacks, 2},
 		// An ID matches only the kind that lists it.
 		{"key ID as a member", chain(otherKey, excludedKey, otherKey), true, 30, 1, 0, 0},
@@ -920,12 +920,17 @@ func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 	if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","exclude":{"keys":["` + excludedKey + `"]},"routing":{"sort":[{"by":"provider.id"}]}}}}`)); !errors.Is(err, ErrInvalidConfig) {
 		t.Errorf("a default ordering took exclusions: %v", err)
 	}
-	kinds := map[Scope][]string{OrganizationScope: {"folders", "grants", "members", "keys"}, FolderScope: {"grants", "members", "keys"}, GrantScope: {"members", "keys"}}
+	// The last scope is a folder inside another folder, which holds only keys.
+	const nestedFolder Scope = "nested folder"
+	kinds := map[Scope][]string{OrganizationScope: {"folders", "members", "keys"}, FolderScope: {"folders", "members", "keys"}, nestedFolder: {"members", "keys"}}
 	empty := ruleSource(t, `{}`)
-	for _, scope := range []Scope{OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	for _, scope := range []Scope{OrganizationScope, FolderScope, nestedFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		for kind := range exclusionKinds {
 			source := ruleSource(t, rule(`{"`+kind+`":["`+excludedKey+`"]}`))
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: scope, Value: source}, {Scope: KeyScope, Value: empty}}
+			if scope == nestedFolder {
+				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: source}, {Scope: KeyScope, Value: empty}}
+			}
 			if scope == OrganizationScope || scope == KeyScope {
 				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: KeyScope, Value: empty}}
 				sources[map[Scope]int{OrganizationScope: 0, KeyScope: 1}[scope]].Value = source

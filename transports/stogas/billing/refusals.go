@@ -27,7 +27,7 @@ const (
 	// full rate that its limits allow.
 	refusalHoldBack = 25 * time.Millisecond
 	// A secret that PostgreSQL refused, because its key was deleted, left its
-	// grant or got a new secret, keeps its valid signature. This gateway refuses
+	// folder or got a new secret, keeps its valid signature. This gateway refuses
 	// the secret for a minute without asking PostgreSQL, so its holder cannot
 	// spend the organization's local request allowance.
 	refusedAPIKeyDuration = time.Minute

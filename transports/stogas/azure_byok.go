@@ -86,19 +86,16 @@ func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(s
 // account has that approval, so a deployment in the account shows that it holds one of the
 // options. Azure does not say which, so the credential counts all of them.
 // Routing asks only about the deployments that the account holds (CredentialTarget).
-func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) []billing.HeldOption {
-	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) []billing.HeldOption {
+func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) []string {
+	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) []string {
 		held := snapshot.AccountOptions(string(provider), index)
 		if provider != schemas.Azure || len(deployment.RequiredAccountOptions) == 0 || !snapshot.UsesBYOK(string(provider), index) {
 			return held
 		}
-		held = slices.DeleteFunc(slices.Clone(held), func(option billing.HeldOption) bool {
-			return slices.Contains(deployment.RequiredAccountOptions, option.ID)
+		held = slices.DeleteFunc(slices.Clone(held), func(id string) bool {
+			return slices.Contains(deployment.RequiredAccountOptions, id)
 		})
-		for _, id := range deployment.RequiredAccountOptions {
-			held = append(held, billing.HeldOption{ID: id})
-		}
-		return held
+		return append(held, deployment.RequiredAccountOptions...)
 	}
 }
 

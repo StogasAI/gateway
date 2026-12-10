@@ -384,7 +384,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 		var values []policy.ScopedSource
 		for j, s := range sources {
 			if s != nil {
-				values = append(values, policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.GrantScope, policy.KeyScope}[j], Value: s.value})
+				values = append(values, policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.KeyScope}[j], Value: s.value})
 			}
 		}
 		digest := policy.ChainDigest(values)

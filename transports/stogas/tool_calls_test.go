@@ -1,10 +1,13 @@
 package stogas
 
 import (
+	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
 func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
@@ -172,5 +175,30 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 	if len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "call_1" ||
 		calls[0].StartedAt.IsZero() || calls[0].DoneAt.Before(calls[0].StartedAt) {
 		t.Fatalf("logged calls = %+v, want the streamed function call", calls)
+	}
+}
+
+// A response with more calls than a log keeps records the first of them, on both interfaces, and
+// the end of a call that the log left out changes nothing.
+func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
+	const made = billing.MaxLoggedToolCalls + 8
+	responses := &State{}
+	at := time.Unix(1, 0)
+	for index := range made {
+		item := providerResponsesItem{id: fmt.Sprintf("fc_%d", index), callID: fmt.Sprintf("call_%d", index), itemType: schemas.ResponsesMessageTypeFunctionCall, name: "lookup"}
+		responses.observeResponsesToolCall(item, at)
+		// A stream names each item again when it ends.
+		responses.observeResponsesToolCall(item, at)
+		responses.finishResponsesToolCall(item, at.Add(time.Second))
+	}
+	chat := &State{chatToolCalls: map[uint16]providerChatToolCall{}}
+	for index := range made {
+		chat.chatToolCalls[uint16(index)] = providerChatToolCall{id: fmt.Sprintf("call_%d", index), name: "lookup", startedAt: at, doneAt: at}
+	}
+	for name, state := range map[string]*State{"responses": responses, "chat": chat} {
+		calls := state.loggedToolCalls()
+		if len(calls) != billing.MaxLoggedToolCalls || calls[0].CallID != "call_0" || calls[len(calls)-1].CallID != fmt.Sprintf("call_%d", billing.MaxLoggedToolCalls-1) {
+			t.Fatalf("%s: logged %d calls, want the first %d of %d in order", name, len(calls), billing.MaxLoggedToolCalls, made)
+		}
 	}
 }

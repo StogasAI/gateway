@@ -274,7 +274,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 					continue
 				}
 			}
-			var options []HeldOption
+			var options []string
 			if input.CredentialOptions != nil {
 				options = selection.deployment.AppliedOptions(input.CredentialOptions(selection.provider, index, selection.deployment))
 			}

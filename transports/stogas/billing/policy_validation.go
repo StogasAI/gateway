@@ -56,7 +56,7 @@ func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, 
 	if result != "ok" || claims == nil {
 		return nil, ErrGatewayUnavailable
 	}
-	if expected != nil && (claims.KeyID != expected.KeyID || claims.OrganizationID != expected.OrganizationID || claims.ResponsibleID != expected.ResponsibleID || derefString(claims.GrantID) != derefString(expected.GrantID)) {
+	if expected != nil && (claims.KeyID != expected.KeyID || claims.OrganizationID != expected.OrganizationID || claims.ResponsibleID != expected.ResponsibleID || derefString(claims.MemberFolderID) != derefString(expected.MemberFolderID)) {
 		return nil, ErrInvalidAPIKey
 	}
 	return claims, nil
@@ -76,7 +76,7 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 	if len(raw) < 2 || len(raw) > 36 {
 		return nil, policy.ErrInvalidConfig
 	}
-	order := map[policy.Scope]int{policy.OrganizationScope: 0, policy.FolderScope: 1, policy.GrantScope: 2, policy.RoleScope: 3, policy.MemberScope: 4, policy.CredentialScope: 5, policy.KeyScope: 6}
+	order := map[policy.Scope]int{policy.OrganizationScope: 0, policy.FolderScope: 1, policy.RoleScope: 2, policy.MemberScope: 3, policy.CredentialScope: 4, policy.KeyScope: 5}
 	prepared := append([]PolicyValidationSource(nil), raw...)
 	seen := map[PolicyValidationReference]bool{}
 	counts := map[policy.Scope]int{}
@@ -86,16 +86,20 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 		}
 		seen[entry.PolicyValidationReference] = true
 		counts[entry.Scope]++
-		if counts[entry.Scope] > 1 && entry.Scope != policy.RoleScope || counts[entry.Scope] > 30 {
+		// A chain holds one policy of a scope, except a folder with the folder that holds it, and
+		// a member's roles.
+		if limit := map[policy.Scope]int{policy.FolderScope: 2, policy.RoleScope: 30}[entry.Scope]; counts[entry.Scope] > max(limit, 1) {
 			return nil, policy.ErrInvalidConfig
 		}
 	}
 	if counts[policy.OrganizationScope] != 1 || counts[policy.KeyScope] != 1 {
 		return nil, policy.ErrInvalidConfig
 	}
-	sort.Slice(prepared, func(i, j int) bool {
+	// Folders keep the order they came in, the outer one first, because the outer folder's
+	// policy governs the inner one's.
+	sort.SliceStable(prepared, func(i, j int) bool {
 		if prepared[i].Scope == prepared[j].Scope {
-			return prepared[i].ID < prepared[j].ID
+			return prepared[i].Scope != policy.FolderScope && prepared[i].ID < prepared[j].ID
 		}
 		return order[prepared[i].Scope] < order[prepared[j].Scope]
 	})

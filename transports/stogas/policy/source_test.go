@@ -107,7 +107,7 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 				}
 				value, compileErr := CompileSource(document)
 				err = compileErr
-				sources = append(sources, ScopedSource{Scope: []Scope{OrganizationScope, GrantScope, KeyScope}[i], ID: row.IDs[i], Value: value})
+				sources = append(sources, ScopedSource{Scope: []Scope{OrganizationScope, FolderScope, KeyScope}[i], ID: row.IDs[i], Value: value})
 				if err != nil {
 					t.Fatal(err)
 				}

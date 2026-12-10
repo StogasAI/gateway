@@ -218,7 +218,7 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 					if err != nil {
 						b.Fatal(err)
 					}
-					sources[scope].Scope = []policy.Scope{policy.OrganizationScope, policy.GrantScope, policy.KeyScope}[scope]
+					sources[scope].Scope = []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.KeyScope}[scope]
 					sources[scope].Value, err = policy.CompileSource(raw)
 					if err != nil {
 						b.Fatal(err)

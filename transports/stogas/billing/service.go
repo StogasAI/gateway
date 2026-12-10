@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, grant_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, check_due"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, check_due"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -80,7 +80,7 @@ type authorizeRow struct {
 	HoldID                  *string
 	UserID                  *string
 	KeyID                   *string
-	GrantID                 *string
+	MemberFolderID          *string
 	OrganizationID          *string
 	AuthorizedBilledCostUSD *string
 	CreatedAt               *time.Time
@@ -103,7 +103,7 @@ type authorizeRow struct {
 
 func (r *authorizeRow) fields() []any {
 	return []any{
-		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.GrantID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
+		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.MemberFolderID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
 		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.CheckDue,
 	}
@@ -114,7 +114,7 @@ type Authorization struct {
 	holdID                  string
 	AuthorizedBilledCostUSD *money.USD
 	CreatedAt               time.Time
-	GrantID                 *string
+	MemberFolderID          *string
 	KeyID                   string
 	OrganizationID          string
 	ProductKey              string
@@ -666,7 +666,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		keyID := derefString(row.KeyID)
 		organizationID := derefString(row.OrganizationID)
 		userID := derefString(row.UserID)
-		grantID := row.GrantID
+		memberFolderID := row.MemberFolderID
 		if token != nil {
 			// A dashboard's hold names its member, and a workload's the key's responsible user.
 			if keyID != token.KeyID || token.WorkloadIdentityID == "" && userID != token.ActorUserID {
@@ -677,7 +677,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 				keyID != claims.KeyID ||
 				organizationID != claims.OrganizationID ||
 				userID != claims.ResponsibleID ||
-				!equalOptionalString(grantID, claims.GrantID) {
+				!equalOptionalString(memberFolderID, claims.MemberFolderID) {
 				return nil, ErrInvalidAPIKey
 			}
 		}
@@ -686,7 +686,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		if amountErr != nil {
 			return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, amountErr)
 		}
-		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, CreatedAt: derefTime(row.CreatedAt), GrantID: grantID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
+		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
 		if previous != nil {
 			authorization.releaseFinalization = previous.releaseFinalization
 			authorization.StartAt = previous.StartAt

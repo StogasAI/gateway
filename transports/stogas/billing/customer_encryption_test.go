@@ -438,7 +438,7 @@ func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
 
 func validationSources(raw []json.RawMessage) []PolicyValidationSource {
 	var result []PolicyValidationSource
-	for i, scope := range []policy.Scope{policy.OrganizationScope, policy.GrantScope, policy.KeyScope} {
+	for i, scope := range []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.KeyScope} {
 		if i >= len(raw) {
 			break
 		}

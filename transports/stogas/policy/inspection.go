@@ -960,13 +960,8 @@ func (e *InspectionEdit) covers(entry InspectionSource) bool {
 // add or change them. A move passes no previous policy, so the new parents
 // check every section.
 func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, sources []ScopedSource, edit *InspectionEdit) (map[string]any, []InspectionNote, error) {
-	// A key's chain can hold several roles, and each rule's exceptions name one.
-	ids := make(map[Scope][]string, len(entries))
-	for _, entry := range entries {
-		ids[entry.Scope] = append(ids[entry.Scope], entry.ID)
-	}
 	permissions := map[Scope]Permission{}
-	for _, scope := range []Scope{FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	for _, scope := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		permissions[scope] = allPermissions
 	}
 	var notes []InspectionNote
@@ -994,12 +989,18 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 				}
 			}
 		}
+		// A rule governs the policies after its own. A chain can hold several roles, and a
+		// folder inside the folder whose rule this is, and each exception names one.
 		for target, rule := range sources[i].Value.Delegation.saved() {
-			if len(ids[target]) == 0 {
-				permissions[target] &= rule.Permission("")
+			governed := false
+			for _, later := range entries[i+1:] {
+				if later.Scope == target {
+					permissions[target] &= rule.Permission(later.ID)
+					governed = true
+				}
 			}
-			for _, id := range ids[target] {
-				permissions[target] &= rule.Permission(id)
+			if !governed {
+				permissions[target] &= rule.Permission("")
 			}
 		}
 	}

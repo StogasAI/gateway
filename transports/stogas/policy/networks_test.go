@@ -311,7 +311,7 @@ func TestAllowListsTakeEveryKindOfNetwork(t *testing.T) {
 	} {
 		sources = append(sources, ScopedSource{Scope: OrganizationScope, Value: ruleSource(t, raw)})
 	}
-	sources[1].Scope, sources[2].Scope, sources[3].Scope = FolderScope, GrantScope, KeyScope
+	sources[1].Scope, sources[2].Scope, sources[3].Scope = FolderScope, FolderScope, KeyScope
 	composed, err := ComposeSources(sources)
 	if err != nil {
 		t.Fatal(err)

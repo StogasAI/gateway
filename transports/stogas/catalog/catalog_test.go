@@ -1215,13 +1215,7 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 			Method:               "POST",
 			Path:                 "/v1/responses",
 			Policy:               config,
-			CredentialOptions: func(schemas.ModelProvider, int, Deployment) []HeldOption {
-				held := make([]HeldOption, len(test.held))
-				for index, id := range test.held {
-					held[index] = HeldOption{ID: id, Declared: true}
-				}
-				return held
-			},
+			CredentialOptions:    func(schemas.ModelProvider, int, Deployment) []string { return test.held },
 		})
 		if test.code != "" {
 			if err == nil || PublicError(err).Code != test.code {

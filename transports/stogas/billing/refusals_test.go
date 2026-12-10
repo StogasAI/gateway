@@ -80,7 +80,7 @@ func TestKeyRefusalsRepeatDuringTheHoldBack(t *testing.T) {
 	claims := &APIKeyClaims{admissionKey: "api:secret"}
 	dashboard := &TokenCredential{ActorUserID: "actor", SessionID: "session"}
 	for _, want := range []*RequestError{
-		ErrOrganizationRestricted, ErrAPIKeyDisabled, ErrAPIKeyExpired, ErrGrantDisabled,
+		ErrOrganizationRestricted, ErrAPIKeyDisabled, ErrAPIKeyExpired, policyResultErrors["folder_disabled"],
 		policyResultErrors["organization_disabled"], policyResultErrors["member_expired"], ErrAPIKeyConfigSize,
 	} {
 		s := &Service{}

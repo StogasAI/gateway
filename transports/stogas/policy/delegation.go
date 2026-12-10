@@ -270,7 +270,6 @@ func (r *DelegationRule) Permission(id string) Permission {
 // of policies belonging to resources elsewhere in the organization.
 type Delegation struct {
 	Folders     *DelegationRule    `json:"folders"`
-	Grants      *DelegationRule    `json:"grants"`
 	Roles       *DelegationRule    `json:"roles"`
 	Members     *DelegationRule    `json:"members"`
 	Credentials *DelegationRule    `json:"credentials"`
@@ -283,23 +282,37 @@ func (d *Delegation) saved() map[Scope]*DelegationRule {
 		return nil
 	}
 	return map[Scope]*DelegationRule{
-		FolderScope: d.Folders, GrantScope: d.Grants, RoleScope: d.Roles,
+		FolderScope: d.Folders, RoleScope: d.Roles,
 		MemberScope: d.Members, CredentialScope: d.Credentials, KeyScope: d.Keys,
 	}
 }
 
-func (d *Delegation) validateScope(scope Scope) error {
+// validateScope refuses a delegation of resources that the policy's resource does not hold.
+// A folder holds folders and keys, and a folder inside another holds only keys.
+func (d *Delegation) validateScope(scope Scope, nested bool) error {
 	for target, rule := range d.saved() {
 		if rule == nil {
 			continue
 		}
-		if scope != OrganizationScope &&
-			!(scope == FolderScope && (target == GrantScope || target == KeyScope)) &&
-			!(scope == GrantScope && target == KeyScope) {
-			return configError("%s policies cannot delegate %s policy edits", scope, target)
+		if scope != OrganizationScope && !(scope == FolderScope && (target == KeyScope || target == FolderScope && !nested)) {
+			return configError("%s policies cannot delegate %s policy edits", scopeLabel(scope, nested), target)
 		}
 	}
 	return nil
+}
+
+// nested reports whether the entry at index is a folder inside the chain's other folder. A
+// chain lists a key's folders from the outer one inward.
+func nested(chain []ScopedSource, index int) bool {
+	return index > 0 && chain[index].Scope == FolderScope && chain[index-1].Scope == FolderScope
+}
+
+// scopeLabel names a policy's scope in a refusal of its content.
+func scopeLabel(scope Scope, nested bool) string {
+	if nested {
+		return "nested folder"
+	}
+	return string(scope)
 }
 
 func (d *SourceDocument) sections() Permission {

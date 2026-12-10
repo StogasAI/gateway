@@ -33,7 +33,7 @@ var policyName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
 // Source is immutable. Control owns limits and editing permissions; Config
 // contains the instructions the gateway enforces. A shared source never gains
-// defaults that depend on its organization/grant/key position.
+// defaults that depend on its organization/folder/key position.
 type Source struct {
 	Rules            []Rule
 	settings         Permission
@@ -62,8 +62,9 @@ type ordering struct {
 
 // Ordering scopes form one chain from the organization to the request. Role
 // and member policies apply beside it, and a credential policy applies to
-// only some candidates, so they cannot set one.
-var orderingRanks = map[Scope]int{OrganizationScope: 0, FolderScope: 1, GrantScope: 2, KeyScope: 3, RequestScope: 4}
+// only some candidates, so they cannot set one. A folder inside another ranks
+// one after the outer folder.
+var orderingRanks = map[Scope]int{OrganizationScope: 0, FolderScope: 1, KeyScope: 3, RequestScope: 4}
 
 // takeOrdering moves a default rule's ordering to its policy, so composition
 // places it without activating rules.
@@ -942,7 +943,6 @@ type Scope string
 const (
 	OrganizationScope Scope = "organization"
 	FolderScope       Scope = "folder"
-	GrantScope        Scope = "grant"
 	RoleScope         Scope = "role"
 	MemberScope       Scope = "member"
 	CredentialScope   Scope = "credential"
@@ -952,7 +952,7 @@ const (
 
 func (s Scope) Valid() bool {
 	switch s {
-	case OrganizationScope, FolderScope, GrantScope, RoleScope, MemberScope, CredentialScope, KeyScope:
+	case OrganizationScope, FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope:
 		return true
 	}
 	return false
@@ -1254,7 +1254,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				out.RequiredEncryptionKeys = append(out.RequiredEncryptionKeys, id)
 			}
 		}
-		if err := source.Delegation.validateScope(scope); err != nil {
+		if err := source.Delegation.validateScope(scope, nested(sources, index)); err != nil {
 			return nil, err
 		}
 		if scope == CredentialScope && source.deploymentWide() {
@@ -1264,6 +1264,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			rank, ok := orderingRanks[scope]
 			if !ok {
 				return nil, configError("%s policies cannot set routing.sort", scope)
+			}
+			if nested(sources, index) {
+				rank++
 			}
 			// Rule parts carry no ordering: compile moved each default
 			// ordering to its policy.

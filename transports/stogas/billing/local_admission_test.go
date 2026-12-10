@@ -307,11 +307,11 @@ func TestRefusedKeySpendsNoLocalAllowance(t *testing.T) {
 }
 
 func TestVerifiedAPIKeyCacheCopiesClaims(t *testing.T) {
-	expectedGrantID := "019de516-c9ac-79cf-b701-4cf1b21f0a8c"
-	grantID := expectedGrantID
+	expectedMemberFolderID := "019de516-c9ac-79cf-b701-4cf1b21f0a8c"
+	memberFolderID := expectedMemberFolderID
 	claims := &APIKeyClaims{
 		FormatVersion:  apiKeyVersion,
-		GrantID:        &grantID,
+		MemberFolderID: &memberFolderID,
 		KeyID:          "019de515-eabf-7c0e-89bd-400629a79580",
 		OrganizationID: "019de516-7df8-71d6-80e4-3c62090d4e94",
 		ResponsibleID:  "019de516-b10f-786f-97f8-b95c71dfe1b6",
@@ -320,16 +320,16 @@ func TestVerifiedAPIKeyCacheCopiesClaims(t *testing.T) {
 	cache := &service.apiKeys
 	cache.put("key", claims)
 	claims.KeyID = "changed"
-	*claims.GrantID = "changed"
+	*claims.MemberFolderID = "changed"
 
 	first, ok := cache.get("key")
-	if !ok || first.KeyID != "019de515-eabf-7c0e-89bd-400629a79580" || first.GrantID == nil || *first.GrantID != expectedGrantID {
+	if !ok || first.KeyID != "019de515-eabf-7c0e-89bd-400629a79580" || first.MemberFolderID == nil || *first.MemberFolderID != expectedMemberFolderID {
 		t.Fatalf("cached claims = %#v", first)
 	}
 	first.KeyID = "caller-change"
-	*first.GrantID = "caller-change"
+	*first.MemberFolderID = "caller-change"
 	second, ok := cache.get("key")
-	if !ok || second.KeyID != "019de515-eabf-7c0e-89bd-400629a79580" || second.GrantID == nil || *second.GrantID != expectedGrantID {
+	if !ok || second.KeyID != "019de515-eabf-7c0e-89bd-400629a79580" || second.MemberFolderID == nil || *second.MemberFolderID != expectedMemberFolderID {
 		t.Fatalf("caller mutated cached claims: %#v", second)
 	}
 	if diagnostics := service.localAdmissionDiagnostics(); diagnostics.APIKeyCacheEntries != 1 || diagnostics.APIKeyCacheHits != 2 || diagnostics.APIKeyCacheLookups != 2 {
@@ -558,15 +558,15 @@ func TestSharedPolicyDeclinesPreserveScopeStatus(t *testing.T) {
 		message string
 	}{
 		{"organization_rate_limited", 429, "Organization request rate limit exceeded"},
-		{"grant_rate_limited", 429, "Grant request rate limit exceeded"},
+		{"folder_rate_limited", 429, "Folder request rate limit exceeded"},
 		{"key_token_limit", 429, "API key token limit exceeded"},
 		{"organization_token_limit", 429, "Organization token limit exceeded"},
-		{"grant_token_limit", 429, "Grant token limit exceeded"},
+		{"folder_token_limit", 429, "Folder token limit exceeded"},
 		{"key_concurrency_limit", 429, "API key concurrent-request limit exceeded"},
 		{"organization_concurrency_limit", 429, "Organization concurrent-request limit exceeded"},
-		{"grant_concurrency_limit", 429, "Grant concurrent-request limit exceeded"},
+		{"folder_concurrency_limit", 429, "Folder concurrent-request limit exceeded"},
 		{"organization_spend_limit", 402, "Organization spend limit exceeded"},
-		{"grant_spend_limit", 402, "Grant spend limit exceeded"},
+		{"folder_spend_limit", 402, "Folder spend limit exceeded"},
 	} {
 		err := authorizationResultError(item.result, nil, RefusedLimit{})
 		if ErrorStatus(err) != item.status || err.Error() != item.message {

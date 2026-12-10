@@ -71,8 +71,7 @@ var namedFields = map[string]string{
 	"route.providerId":   "provider",
 	"request.model":      selectionKind,
 	// A credential holds account options by their current IDs, which policies can name by former ones.
-	"credential.accountOptions":         "accountOption",
-	"credential.declaredAccountOptions": "accountOption",
+	"credential.accountOptions": "accountOption",
 }
 
 // namedLists holds a catalog list with its names read by the Names of the catalog that a request

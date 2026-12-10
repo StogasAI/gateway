@@ -97,6 +97,23 @@ type Instance struct {
 	MeasurementSHA256   string
 }
 
+// Facts names what the record's provider_attestation holds for a call to the instance. An
+// instance that turned a call away before the call was encrypted to it has only its ID.
+func (i Instance) Facts() map[string]string {
+	facts := map[string]string{}
+	for name, value := range map[string]string{
+		"instance_id": i.ID, "encryption_key_sha256": i.EncryptionKeySHA256, "measurement_sha256": i.MeasurementSHA256,
+	} {
+		if value != "" {
+			facts[name] = value
+		}
+	}
+	if len(facts) == 0 {
+		return nil
+	}
+	return facts
+}
+
 // InvocationInstance returns the instance of the latest invocation. The transport publishes it
 // before dispatch; tickets and keys stay private.
 func InvocationInstance(ctx context.Context) Instance {

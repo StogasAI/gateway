@@ -213,13 +213,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				}
 			}
 			if test.held != nil {
-				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []HeldOption {
-					held := make([]HeldOption, len(test.held))
-					for index, id := range test.held {
-						held[index] = HeldOption{ID: id, Declared: true}
-					}
-					return held
-				}
+				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
 			}
 			if test.eligible != nil {
 				input.CredentialTarget = func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {

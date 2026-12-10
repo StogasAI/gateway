@@ -231,7 +231,7 @@ type providerAttemptObservation struct {
 	CatalogChainHash string
 	Provider         string
 	Byok             string
-	AccountOptions   []billing.HeldOption
+	AccountOptions   []string
 	// DataHandling is the data handling of the request on the attempt's deployment and credential.
 	DataHandling *catalog.DataHandling
 	StartedAt    time.Time
@@ -466,8 +466,8 @@ func (s *State) setLatestProviderAttemptUpstream(record billing.UpstreamRecord) 
 	if upstream.Model == "" {
 		upstream.Model = record.Model
 	}
-	if upstream.Instance.ID == "" {
-		upstream.Instance = record.Instance
+	if upstream.Attestation == nil {
+		upstream.Attestation = record.Attestation
 	}
 }
 

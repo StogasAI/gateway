@@ -61,10 +61,9 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 		ProviderAttempts: []billing.ProviderAttempt{{
 			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("d", 64)),
 			Provider: "chutes", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
-			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model", ProviderInstanceID: "instance",
-			ProviderEncryptionKey: billing.NullableString(strings.Repeat("f", 64)),
-			ProviderMeasurement:   billing.NullableString(strings.Repeat("9", 64)),
-			FinishReason:          "stop", Byok: &credential, AccountOptions: []billing.HeldOption{{}},
+			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model",
+			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha256": strings.Repeat("9", 64)},
+			FinishReason:        "stop", Byok: &credential, AccountOptions: []string{"option"},
 		}},
 		Performance: billing.RequestPerformance{TotalMS: 20, RateLimitWaitMS: 1, FirstOutputMS: &count, TTFTMS: &count,
 			ToolCalls: []billing.ToolCall{{Type: "function"}}, AnsweredCalls: []string{"call"}},

@@ -339,7 +339,7 @@ func (s *Service) fetchKeyConfig(
 	if row.Result != "ok" || row.KeyID == nil || *row.KeyID != expectedKeyID || row.Claims == nil {
 		return nil, ErrGatewayUnavailable
 	}
-	if claims != nil && (row.Claims == nil || row.Claims.KeyID != claims.KeyID || row.Claims.OrganizationID != claims.OrganizationID || row.Claims.ResponsibleID != claims.ResponsibleID || derefString(row.Claims.GrantID) != derefString(claims.GrantID)) {
+	if claims != nil && (row.Claims == nil || row.Claims.KeyID != claims.KeyID || row.Claims.OrganizationID != claims.OrganizationID || row.Claims.ResponsibleID != claims.ResponsibleID || derefString(row.Claims.MemberFolderID) != derefString(claims.MemberFolderID)) {
 		return nil, ErrInvalidAPIKey
 	}
 	snapshot, err := s.composeKeyConfig(row, pins, encryptionKeys)

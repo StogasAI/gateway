@@ -543,7 +543,7 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 		Locations:      activeState().places,
 		AccountOptions: []AccountOption{zeroRetention, sharing},
 	}
-	both := deployment.EffectiveDataHandling([]HeldOption{{ID: "zero-data-retention"}, {ID: "data-sharing"}}, nil, false, false)
+	both := deployment.EffectiveDataHandling([]string{"zero-data-retention", "data-sharing"}, nil, false, false)
 	if both.RetentionDays != nil || both.StorageLocation != "US" || both.ZeroDataRetention || !isTrue(both.TrainingUse) {
 		t.Fatalf("zero retention with data sharing: %+v", both)
 	}
@@ -557,7 +557,7 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 		HostedToolWebSearch:       {DataHandling: HostedToolDataHandling{Certifications: []string{}}},
 		HostedToolCodeInterpreter: {},
 	}
-	held := []HeldOption{{ID: "zero-data-retention"}, {ID: "business-associate-agreement"}}
+	held := []string{"zero-data-retention", "business-associate-agreement"}
 	for _, test := range []struct {
 		name   string
 		tools  []HostedTool
@@ -597,10 +597,10 @@ func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
 	checked := 0
 	tools := slices.Sorted(maps.Keys(served.HostedTools))
 	for options := range 1 << len(served.AccountOptions) {
-		var held []HeldOption
+		var held []string
 		for index, option := range served.AccountOptions {
 			if options&(1<<index) != 0 {
-				held = append(held, HeldOption{ID: option.ID})
+				held = append(held, option.ID)
 			}
 		}
 		for chosen := range 1 << len(tools) {

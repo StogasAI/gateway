@@ -268,7 +268,7 @@ func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 			t.Errorf("%s = %#v, want %#v", key, got, want)
 		}
 	}
-	for _, absent := range []string{"error.type", "stogas.trace_id", "stogas.session_id", "stogas.provider_attempts", "stogas.gateway_error", "stogas.grant_id", "stogas.app_title", "gen_ai.request.top_p", "gen_ai.input.messages"} {
+	for _, absent := range []string{"error.type", "stogas.trace_id", "stogas.session_id", "stogas.provider_attempts", "stogas.gateway_error", "stogas.member_folder_id", "stogas.app_title", "gen_ai.request.top_p", "gen_ai.input.messages"} {
 		if _, ok := root.attributes[absent]; ok {
 			t.Errorf("%s is present", absent)
 		}

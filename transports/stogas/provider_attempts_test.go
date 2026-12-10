@@ -6,6 +6,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -325,7 +326,7 @@ func TestUpstreamRecordReadsEachProvidersHeaders(t *testing.T) {
 		if test.headers["request-id"] == "req_3" {
 			resolution.Deployment.Upstream.ModelFormat = "Anthropic"
 		}
-		if got := readUpstreamRecord(ctx, resolution, reply); got != test.want {
+		if got := readUpstreamRecord(ctx, resolution, reply); !reflect.DeepEqual(got, test.want) {
 			t.Errorf("%s %v: record = %#v, want %#v", test.provider, test.headers, got, test.want)
 		}
 	}
@@ -434,7 +435,7 @@ func TestStreamUpstreamKeepsAzuresHeaderModelAndEarlierValues(t *testing.T) {
 		state.setProviderAttemptUpstream(index, test.earlier)
 		RecordStreamUpstream(test.ctx, state, azure)
 		attempts := state.providerAttemptInputs()
-		if len(attempts) != 1 || attempts[0].Upstream != test.want {
+		if len(attempts) != 1 || !reflect.DeepEqual(attempts[0].Upstream, test.want) {
 			t.Errorf("%s: record = %#v, want %#v", test.name, attempts, test.want)
 		}
 	}
@@ -589,7 +590,7 @@ func TestChutesSafeRetriesRetainEachInvocationInFinalEvent(t *testing.T) {
 	}{{"rate_limited", 429, 30, busy}, {"model_unavailable", 404, 20, gone}, {"success", 200, 30, ""}} {
 		got := event.ProviderAttempts[i]
 		if got.Provider != "chutes" || got.Status != want.status || got.StatusCode == nil || *got.StatusCode != want.code || got.LatencyMS != want.ms ||
-			string(got.ProviderInstanceID) != want.instance {
+			got.ProviderAttestation["instance_id"] != want.instance || len(got.ProviderAttestation) > 1 {
 			t.Fatalf("attempt %d = %#v, want %#v", i, got, want)
 		}
 		if i < 2 && got.ProviderResponseID != "" {

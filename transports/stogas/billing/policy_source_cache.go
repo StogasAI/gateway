@@ -87,8 +87,8 @@ func (c *keyConfigCache) pinSourcesForClaims(claims *APIKeyClaims, previous *Key
 		return result
 	}
 	identities := []string{"organization:" + claims.OrganizationID, "key:" + claims.KeyID}
-	if claims.GrantID != nil {
-		identities = append(identities, "grant:"+*claims.GrantID)
+	if claims.MemberFolderID != nil {
+		identities = append(identities, "folder:"+*claims.MemberFolderID)
 	}
 	if previous != nil && previous.Versions != nil {
 		for _, selections := range previous.Credentials {

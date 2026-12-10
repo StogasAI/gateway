@@ -68,7 +68,7 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
-	// Control let the member of a grant check policy text for the organization, so their check
+	// Control let the member of a folder check policy text for the organization, so their check
 	// reads nothing from the database.
 	var organizationID string
 	if credential.PolicyCheck != nil {

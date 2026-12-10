@@ -17,7 +17,6 @@ func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
 		{"organization_expired", 403},
 		{"folder_disabled", 403},
 		{"key_token_limit", 429},
-		{"grant_disabled", 403},
 		{"key_configuration_too_large", 400},
 		{"key_secret_replaced", 401},
 	} {
@@ -48,7 +47,7 @@ func TestLimitRefusalsNameTheirLimit(t *testing.T) {
 		limit   RefusedLimit
 		message string
 	}{
-		{"grant_token_limit", RefusedLimit{"daily", ""}, `Grant token limit "daily" exceeded`},
+		{"role_token_limit", RefusedLimit{"daily", ""}, `Role token limit "daily" exceeded`},
 		{"key_rate_limited", RefusedLimit{"rpm", "openai_budget"}, `API key request rate limit "rpm" in rule "openai_budget" exceeded`},
 		{"member_concurrency_limit", RefusedLimit{"parallel", ""}, `Member concurrent-request limit "parallel" exceeded`},
 		{"folder_spend_limit", RefusedLimit{"monthly", ""}, `Folder spend limit "monthly" exceeded`},

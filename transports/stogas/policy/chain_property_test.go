@@ -14,11 +14,11 @@ import (
 // The required settings of a chain combine without regard to which policy holds
 // which, and a policy that joins a chain can only narrow it. The first is why a
 // parent's later edit never depends on its children, and the second is why no
-// child, grant or key can widen what a parent requires. Orderings and default
+// folder or key can widen what a parent requires. Orderings and default
 // rules follow scope on purpose and have tests of their own (rules_test.go).
 func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 29))
-	scopes := []Scope{OrganizationScope, RoleScope, GrantScope, KeyScope}
+	scopes := []Scope{OrganizationScope, RoleScope, FolderScope, KeyScope}
 	for range 2_000 {
 		documents := make([]map[string]any, 1+rng.IntN(4))
 		for index := range documents {
@@ -61,7 +61,7 @@ func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
 // that a setting takes, as for modes, switches and the retry and fallback counts, no case is
 // left out, so this proves both laws for that setting. The test above covers settings together.
 func TestEachRequiredSettingCombinesByItsValuesAlone(t *testing.T) {
-	scopes := []Scope{OrganizationScope, RoleScope, GrantScope, KeyScope}
+	scopes := []Scope{OrganizationScope, RoleScope, FolderScope, KeyScope}
 	longest := make([]Scope, 36)
 	for index := range longest {
 		longest[index] = FolderScope

@@ -26,7 +26,7 @@ var errInvalidAPIKeyShape = errors.New("invalid API key")
 type APIKeyClaims struct {
 	KeyID          string
 	FormatVersion  uint32
-	GrantID        *string
+	MemberFolderID *string
 	OrganizationID string
 	ResponsibleID  string
 	// admissionKey names the verified secret for refusals. Rotation keeps the
@@ -70,14 +70,14 @@ func parseSignedAPIKey(rawKey string, apiKeyPepper string) (*APIKeyClaims, error
 		return nil, errInvalidAPIKeyShape
 	}
 
-	grantID, err := uuid.FromBytes(payload[52:68])
+	memberFolderID, err := uuid.FromBytes(payload[52:68])
 	if err != nil {
 		return nil, errInvalidAPIKeyShape
 	}
-	var grantIDString *string
-	if grantID != uuid.Nil {
-		value := grantID.String()
-		grantIDString = &value
+	var memberFolderIDString *string
+	if memberFolderID != uuid.Nil {
+		value := memberFolderID.String()
+		memberFolderIDString = &value
 	}
 	issuanceEntropyIsZero := true
 	for _, value := range payload[68:84] {
@@ -93,7 +93,7 @@ func parseSignedAPIKey(rawKey string, apiKeyPepper string) (*APIKeyClaims, error
 	return &APIKeyClaims{
 		KeyID:          keyID.String(),
 		FormatVersion:  formatVersion,
-		GrantID:        grantIDString,
+		MemberFolderID: memberFolderIDString,
 		OrganizationID: organizationID.String(),
 		ResponsibleID:  responsibleID.String(),
 	}, nil
