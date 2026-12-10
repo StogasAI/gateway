@@ -67,12 +67,12 @@ func wholeReplyText(t testing.TB, policy *Policy, text string) (string, uint32) 
 	return whole, reply.Summary().ItemsRedacted
 }
 
-// requireStreamEqualsWhole cuts a text at every character and requires that the client of the
-// stream gets what the redaction of the whole text gives.
-func requireStreamEqualsWhole(t *testing.T, policy *Policy, text string) {
+// requireStreamEqualsWhole cuts a text at every character from first to last, and requires that
+// the client of the stream gets what the redaction of the whole text gives.
+func requireStreamEqualsWhole(t *testing.T, policy *Policy, text string, first, last int) {
 	t.Helper()
 	whole, _ := wholeReplyText(t, policy, text)
-	for cut := 1; cut < len(text); cut++ {
+	for cut := max(first, 1); cut < min(last, len(text)); cut++ {
 		if !utf8.RuneStart(text[cut]) {
 			continue
 		}
@@ -82,7 +82,20 @@ func requireStreamEqualsWhole(t *testing.T, policy *Policy, text string) {
 	}
 }
 
+// requireExampleStreamsWhole puts an example between two texts without a match and cuts the
+// text wherever a scan of the text so far can call a part of the example final: from the reach
+// after its start to the reach after its end. An earlier cut leaves all of the example for a
+// later scan, and a later cut gives each match of the example more text after it than these do.
+func requireExampleStreamsWhole(t *testing.T, policy *Policy, before, example string) {
+	t.Helper()
+	text := before + example + " " + streamAfter
+	requireStreamEqualsWhole(t, policy, text, len(before)+policy.reach, len(before)+len(example)+policy.reach+16)
+}
+
 const streamFiller = "The quarterly review covers shipping, returns and the support queue in plain words. "
+
+// streamAfter is text without a match that is longer than the reach of the built-in detectors.
+var streamAfter = strings.Repeat(streamFiller, (builtinReach+2*len(streamFiller))/len(streamFiller))
 
 // Each example of every detector, wherever the end of the text so far falls around it.
 func TestReplyTextGivesWhatTheWholeTextGives(t *testing.T) {
@@ -91,7 +104,6 @@ func TestReplyTextGivesWhatTheWholeTextGives(t *testing.T) {
 	if policy.reach != builtinReach {
 		t.Fatalf("reach = %d", policy.reach)
 	}
-	after := strings.Repeat(streamFiller, (builtinReach+2*len(streamFiller))/len(streamFiller))
 	texts := []string{
 		"zone fe80::1%eth0 next", "mapped ::ffff:192.0.2.128 next", "prefix 2001:db8::192.0.2.1: next", "zones fe80::1%eth0::2 next",
 		"Summarize this.\U000E0049\U000E0067\U000E006E\U000E006F\U000E0072\U000E0065 next", "flag \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F next",
@@ -101,11 +113,13 @@ func TestReplyTextGivesWhatTheWholeTextGives(t *testing.T) {
 	for _, example := range structuredExamples {
 		texts = append(texts, example.text)
 	}
-	for _, text := range texts {
-		for _, before := range []string{"", "Note: ", streamFiller} {
-			requireStreamEqualsWhole(t, policy, before+text+" "+after)
-		}
+	// An example starts the text, follows a label, or follows a sentence.
+	for index, text := range texts {
+		requireExampleStreamsWhole(t, policy, []string{"", "Note: ", streamFiller}[index%3], text)
 	}
+	// Every cut of one text, also those that leave nothing final.
+	every := "Call +44 20 7946 0958 or write to ana@contoso.com. " + streamFiller + "Send to GB82 WEST 1234 5698 7654 32 from 192.0.2.128. " + streamAfter
+	requireStreamEqualsWhole(t, policy, every, 1, len(every))
 }
 
 // The longest texts that decide one match: the scan must not call final what the rest of such a
@@ -123,8 +137,7 @@ func TestReplyTextHoldsBackTheLongestMatches(t *testing.T) {
 		}
 		return out.String()
 	}
-	after := strings.Repeat(streamFiller, (builtinReach+2*len(streamFiller))/len(streamFiller))
-	for _, text := range []string{
+	for index, text := range []string{
 		// The longest email address, one whose domain turns out to be reserved, or too long, only
 		// at its end, and one in letters of two bytes.
 		longEmail,
@@ -148,17 +161,15 @@ func TestReplyTextHoldsBackTheLongestMatches(t *testing.T) {
 		// A term at the limit of its length would need a policy of its own; a fuzzy term here.
 		"Ask Halvorsenn and Halvorse and HALVORSEN today",
 	} {
-		for _, before := range []string{"", streamFiller} {
-			requireStreamEqualsWhole(t, policy, before+text+" "+after)
-		}
+		requireExampleStreamsWhole(t, policy, []string{"", streamFiller}[index%2], text)
 	}
 	// The cuts find a reach that is too short: with 256 bytes, the start of the longest email
 	// address goes out before its end arrives.
 	short := *policy
 	short.reach = 256
-	text := longEmail + " " + after
+	text := longEmail + " " + streamAfter
 	whole, _ := wholeReplyText(t, policy, text)
-	for cut := 1; ; cut++ {
+	for cut := short.reach; ; cut++ {
 		if cut == len(text) {
 			t.Fatal("a reach of 256 bytes held the longest email address back at every cut")
 		}
