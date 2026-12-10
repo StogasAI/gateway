@@ -590,14 +590,19 @@ func (s *snapshot) servedElsewhere(sel modelSelection, route Route, bridging boo
 	return bridging != translated
 }
 
+// chatMostTools is the most tools that OpenAI's and Azure's Chat Completions take in a request.
+// Both refuse more, which OpenAI's Responses API takes (capture openai/tool-count).
+const chatMostTools = 128
+
 // chatThroughResponses reports whether the OpenAI and Azure deployments that take both interfaces
 // serve a Chat Completions request through Responses: one that declares tools or asks for
-// summarized reasoning while the model reasons, or that carries OpenAI's encrypted reasoning, when
-// Responses carry it whole. OpenAI's Chat Completions refuse function tools while the newest models
-// reason, and only Responses return reasoning summaries and the encrypted reasoning that a tool turn
-// needs back, and take the latter back. A request that turns reasoning off has no reasoning to
-// summarize, and Chat Completions serve its tools as the client sent them. A request that Responses
-// cannot carry whole keeps Chat Completions, and its provider decides.
+// summarized reasoning while the model reasons, one that declares more tools than Chat Completions
+// take, or one that carries OpenAI's encrypted reasoning, when Responses carry it whole. OpenAI's
+// Chat Completions refuse function tools while the newest models reason, and only Responses return
+// reasoning summaries and the encrypted reasoning that a tool turn needs back, and take the latter
+// back. A request that turns reasoning off has no reasoning to summarize, and Chat Completions serve
+// its tools as the client sent them. A request that Responses cannot carry whole keeps Chat
+// Completions, and its provider decides.
 func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) bool {
 	reasoning, err := chatRawReasoning(raw)
 	if err != nil {
@@ -606,5 +611,6 @@ func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) bool
 	off := reasoning != nil && (reasoning.Effort != nil && *reasoning.Effort == "none" || reasoning.Enabled != nil && !*reasoning.Enabled)
 	summarized := reasoning != nil && reasoning.Display != nil && *reasoning.Display == "summarized"
 	tools := len(raw["tools"]) > 0 && !rawJSONNullOrEmptyArray(raw["tools"])
-	return (!off && (tools || summarized) || chatEncryptedReasoningHistory(raw["messages"])) && gap() == nil
+	listed, _ := rawjson.Array(raw["tools"])
+	return (!off && (tools || summarized) || len(listed) > chatMostTools || chatEncryptedReasoningHistory(raw["messages"])) && gap() == nil
 }

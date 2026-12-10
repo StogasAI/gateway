@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -118,21 +120,33 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 		// Claude's reasoning, which OpenAI's deployments leave out on either interface.
 		claudeHistory = `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hi.","reasoning_details":[{"index":0,"type":"reasoning.text","text":"Greet.","signature":"sig"},{"index":1,"type":"reasoning.encrypted","data":"redacted"}]},{"role":"user","content":"Go on."}]`
 	)
+	tools := func(count int) string {
+		list := make([]string, count)
+		for i := range list {
+			list[i] = `{"type":"function","function":{"name":"tool_` + strconv.Itoa(i) + `","parameters":{"type":"object"}}}`
+		}
+		return `"tools":[` + strings.Join(list, ",") + `]`
+	}
 	for name, test := range map[string]struct{ body, route string }{
-		"plain request":           {`"model":"provider:openai gpt-6-luna",` + user, "openai-chat-completions"},
-		"tools":                   {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-responses"},
-		"tools without reasoning": {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning_effort":"none"`, "openai-chat-completions"},
-		"tools, reasoning off":    {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"enabled":false}`, "openai-chat-completions"},
-		"tools, reasoning low":    {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"effort":"low"}`, "openai-responses"},
+		// Chat Completions take 128 tools at most (TestChatWithMoreToolsThanChatTakesGoesThroughResponses).
+		"128 tools without reasoning":                     {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(128) + `,"reasoning_effort":"none"`, "openai-chat-completions"},
+		"129 tools without reasoning":                     {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(129) + `,"reasoning_effort":"none"`, "openai-responses"},
+		"129 tools with stop sequences":                   {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(129) + `,"reasoning_effort":"none","stop":["END"]`, "openai-chat-completions"},
+		"129 tools without reasoning, Azure":              {`"model":"azure-gpt-5.6-sol",` + user + `,` + tools(129) + `,"reasoning_effort":"none"`, "azure-responses"},
+		"plain request":                                   {`"model":"provider:openai gpt-6-luna",` + user, "openai-chat-completions"},
+		"tools":                                           {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-responses"},
+		"tools without reasoning":                         {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning_effort":"none"`, "openai-chat-completions"},
+		"tools, reasoning off":                            {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"enabled":false}`, "openai-chat-completions"},
+		"tools, reasoning low":                            {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"effort":"low"}`, "openai-responses"},
 		"tools without reasoning, with reasoning history": {`"model":"provider:openai gpt-6-luna",` + history + `,` + chatBridgeTools + `,"reasoning_effort":"none"`, "openai-responses"},
-		"tools on Azure":            {`"model":"azure-gpt-5.6-sol",` + user + `,` + chatBridgeTools, "azure-responses"},
-		"reasoning history":         {`"model":"provider:openai gpt-6-luna",` + history, "openai-responses"},
-		"Claude reasoning history":  {`"model":"provider:openai gpt-6-luna",` + claudeHistory, "openai-chat-completions"},
-		"unbound reasoning history": {`"model":"provider:openai gpt-6-luna",` + unboundHistory, "openai-chat-completions"},
-		"empty tools":               {`"model":"provider:openai gpt-6-luna",` + user + `,"tools":[]`, "openai-chat-completions"},
-		"tools with a seed":         {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"seed":1`, "openai-responses"},
-		"tools with stop sequences": {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"stop":["END"]`, "openai-chat-completions"},
-		"tools on the Chat route":   {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-chat-completions"},
+		"tools on Azure":                                  {`"model":"azure-gpt-5.6-sol",` + user + `,` + chatBridgeTools, "azure-responses"},
+		"reasoning history":                               {`"model":"provider:openai gpt-6-luna",` + history, "openai-responses"},
+		"Claude reasoning history":                        {`"model":"provider:openai gpt-6-luna",` + claudeHistory, "openai-chat-completions"},
+		"unbound reasoning history":                       {`"model":"provider:openai gpt-6-luna",` + unboundHistory, "openai-chat-completions"},
+		"empty tools":                                     {`"model":"provider:openai gpt-6-luna",` + user + `,"tools":[]`, "openai-chat-completions"},
+		"tools with a seed":                               {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"seed":1`, "openai-responses"},
+		"tools with stop sequences":                       {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"stop":["END"]`, "openai-chat-completions"},
+		"tools on the Chat route":                         {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-chat-completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte("{" + test.body + "}")})
@@ -143,6 +157,39 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 				t.Fatalf("route = %s, want %s", resolution.Deployment.RouteID, test.route)
 			}
 		})
+	}
+}
+
+// Azure's Chat Completions took 128 tools without reasoning and refused 129, which OpenAI's
+// Responses API takes, as it took 1,000. The gateway sends Azure each recorded request on the
+// interface that takes it.
+func TestChatWithMoreToolsThanChatTakesGoesThroughResponses(t *testing.T) {
+	exchanges := providerCapture(t, "openai/tool-count")
+	if status := exchange(t, exchanges, "openai responses: 1000 tools").Response.Status; status != http.StatusOK {
+		t.Fatalf("Responses answered %d to 1,000 tools", status)
+	}
+	for _, name := range []string{"azure chat: 128 tools", "azure chat: 129 tools"} {
+		recorded := exchange(t, exchanges, name)
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(recorded.Request.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		body["model"] = json.RawMessage(`"azure-gpt-5.6-sol"`)
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: data})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := "azure-chat-completions"
+		if recorded.Response.Status != http.StatusOK {
+			want = "azure-responses"
+		}
+		if resolution.Deployment.RouteID != want {
+			t.Fatalf("%s: Azure answered %d, and the gateway chose %s, want %s", name, recorded.Response.Status, resolution.Deployment.RouteID, want)
+		}
 	}
 }
 
