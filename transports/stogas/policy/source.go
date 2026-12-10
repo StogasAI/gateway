@@ -1286,9 +1286,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			// requests.
 			held := Permission(*source.Delegation.Requests)
 			if scope != OrganizationScope {
-				for _, parent := range sources[:index] {
+				for j, parent := range sources[:index] {
 					if parent.Value != nil {
-						held &= parent.Value.Delegation.saved()[scope].Permission(entry.ID)
+						held &= parent.Value.Delegation.Permission(parent.Scope, nested(sources, j), scope, entry.ID)
 					}
 				}
 			}

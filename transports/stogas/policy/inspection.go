@@ -961,7 +961,7 @@ func (e *InspectionEdit) covers(entry InspectionSource) bool {
 // check every section.
 func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, sources []ScopedSource, edit *InspectionEdit) (map[string]any, []InspectionNote, error) {
 	permissions := map[Scope]Permission{}
-	for _, scope := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	for _, scope := range delegatedScopes {
 		permissions[scope] = allPermissions
 	}
 	var notes []InspectionNote
@@ -979,7 +979,7 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 				changed = changedSections(proposal, previous)
 			}
 			for j, parent := range sources[:i] {
-				allowed := parent.Value.Delegation.saved()[entry.Scope].Permission(entry.ID)
+				allowed := parent.Value.Delegation.Permission(parent.Scope, nested(sources, j), entry.Scope, entry.ID)
 				if blocked := changed &^ allowed; blocked != 0 {
 					return nil, nil, policyEditError{scope: entry.Scope, parent: entries[j].Scope, sections: blocked.sectionNames()}
 				}
@@ -989,18 +989,20 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 				}
 			}
 		}
-		// A rule governs the policies after its own. A chain can hold several roles, and a
-		// folder inside the folder whose rule this is, and each exception names one.
-		for target, rule := range sources[i].Value.Delegation.saved() {
-			governed := false
-			for _, later := range entries[i+1:] {
-				if later.Scope == target {
-					permissions[target] &= rule.Permission(later.ID)
-					governed = true
+		// A delegation governs the policies after its own. A chain can hold several roles, and a
+		// folder inside the folder whose delegation this is, and each exception names one.
+		if delegation := sources[i].Value.Delegation; delegation != nil {
+			for _, target := range delegatedScopes {
+				governed := false
+				for _, later := range entries[i+1:] {
+					if later.Scope == target {
+						permissions[target] &= delegation.Permission(sources[i].Scope, nested(sources, i), target, later.ID)
+						governed = true
+					}
 				}
-			}
-			if !governed {
-				permissions[target] &= rule.Permission("")
+				if !governed {
+					permissions[target] &= delegation.Permission(sources[i].Scope, nested(sources, i), target, "")
+				}
 			}
 		}
 	}

@@ -221,8 +221,13 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 	// The last owner is a folder inside another folder.
 	const nestedFolder Scope = "nested folder"
 	for _, owner := range []Scope{OrganizationScope, FolderScope, nestedFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
-		for _, target := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope} {
-			raw, _ := json.Marshal(map[string]any{"delegation": map[string]any{delegationTarget(target): false, "requests": []string{"routing.filter"}}})
+		// An empty target is delegation.resources, which every scope that holds resources may set.
+		for _, target := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope, ""} {
+			name := "resources"
+			if target != "" {
+				name = delegationTarget(target)
+			}
+			raw, _ := json.Marshal(map[string]any{"delegation": map[string]any{name: false, "requests": []string{"routing.filter"}}})
 			source, err := CompileSource(raw)
 			if err != nil {
 				t.Fatal(err)
@@ -245,7 +250,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 			}
 			chain = append(chain, ScopedSource{Scope: KeyScope, Value: key})
 			config, err := ComposeSources(chain)
-			allowed := owner == OrganizationScope || owner == FolderScope && (target == FolderScope || target == KeyScope) || owner == nestedFolder && target == KeyScope
+			allowed := owner == OrganizationScope || owner == FolderScope && (target == FolderScope || target == KeyScope || target == "") || owner == nestedFolder && (target == KeyScope || target == "")
 			if (err == nil) != allowed {
 				t.Fatalf("%s -> %s: %v", owner, target, err)
 			}
@@ -260,12 +265,111 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 		`{"delegation":{"keys":["unknown"]}}`,
 		`{"delegation":{"keys":["input","input"]}}`,
 		`{"delegation":{"keys":{"default":true,"exceptions":{}}}}`,
+		`{"delegation":{"keys":{"exceptions":{}}}}`,
+		`{"delegation":{"keys":{"default":true}}}`,
 		`{"delegation":{"keys":{"default":true,"exceptions":{"not-an-id":false}}}}`,
 		`{"delegation":{"keys":null}}`,
+		`{"delegation":{"resources":null}}`,
+		`{"delegation":{"resources":{"default":false,"exceptions":{"019a0100-0000-7000-8000-000000000001":true}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil {
 			t.Fatalf("accepted invalid permission: %s", raw)
 		}
+	}
+}
+
+// delegation.resources applies to every resource that the policy's resource holds, beside the
+// rule for each kind, and an exception decides alone for the resource that it names.
+func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
+	const keyID, otherKey = "019a0100-0000-7000-8000-000000000001", "019a0100-0000-7000-8000-000000000002"
+	const role, folder = "019a0100-0000-7000-8000-000000000003", "019a0100-0000-7000-8000-000000000004"
+	const export = `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}}`
+	const filter = `{"routing":{"filter":"provider.id == 'openai'"}}`
+	inspect := func(organization, folderPolicy string, edited Scope, id, config string) error {
+		entries := []InspectionSource{{Scope: OrganizationScope, Config: json.RawMessage(organization)}}
+		entries = append(entries, InspectionSource{Scope: FolderScope, ID: folder, Config: json.RawMessage(folderPolicy)})
+		if edited == FolderScope {
+			entries[1].Config = json.RawMessage(config)
+		} else {
+			entries = append(entries, InspectionSource{Scope: RoleScope, ID: role, Config: json.RawMessage(`{}`)}, InspectionSource{Scope: KeyScope, ID: keyID, Config: json.RawMessage(`{}`)})
+			entry := &entries[len(entries)-1]
+			if edited == RoleScope {
+				entry = &entries[len(entries)-2]
+			}
+			entry.ID, entry.Config = id, json.RawMessage(config)
+		}
+		_, err := InspectSources(entries, &InspectionEdit{Scope: edited, ID: id, Previous: json.RawMessage(`{}`)})
+		return err
+	}
+	const withheld = `{"delegation":{"resources":{"deny":["plugins.export"]}}}`
+	for _, edited := range []struct {
+		scope Scope
+		id    string
+	}{{FolderScope, folder}, {RoleScope, role}, {KeyScope, keyID}} {
+		if err := inspect(withheld, `{}`, edited.scope, edited.id, export); !errors.Is(err, ErrPolicyEditForbidden) {
+			t.Fatalf("%s saved the export that resources withholds: %v", edited.scope, err)
+		}
+		if err := inspect(withheld, `{}`, edited.scope, edited.id, filter); err != nil {
+			t.Fatalf("%s: %v", edited.scope, err)
+		}
+	}
+	// A kind's default narrows what resources allows, and never widens it.
+	if err := inspect(`{"delegation":{"resources":{"deny":["plugins.export"]},"keys":true}}`, `{}`, KeyScope, keyID, export); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("a kind's default widened resources: %v", err)
+	}
+	if err := inspect(`{"delegation":{"resources":{"deny":["plugins.export"]},"keys":["plugins"]}}`, `{}`, KeyScope, keyID, filter); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("a kind's default did not narrow resources: %v", err)
+	}
+	// An exception decides alone for its resource, and a rule without a default leaves the
+	// kind's other resources to resources.
+	excepted := `{"delegation":{"resources":{"deny":["plugins.export"]},"keys":{"exceptions":{"` + keyID + `":true}}}}`
+	if err := inspect(excepted, `{}`, KeyScope, keyID, export); err != nil {
+		t.Fatalf("the excepted key: %v", err)
+	}
+	if err := inspect(excepted, `{}`, KeyScope, otherKey, export); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("another key: %v", err)
+	}
+	// A folder's resources reach the keys inside it but no role, which the organization holds.
+	if err := inspect(`{}`, withheld, KeyScope, keyID, export); !errors.Is(err, ErrPolicyEditForbidden) {
+		t.Fatalf("a folder's resources missed its key: %v", err)
+	}
+	if err := inspect(`{}`, withheld, RoleScope, role, export); err != nil {
+		t.Fatalf("a folder's resources reached a role: %v", err)
+	}
+	// The combined delegation names what each kind below may save.
+	entries := []InspectionSource{
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"resources":["routing","plugins"],"keys":{"default":["routing"],"exceptions":{"` + otherKey + `":false}}}}`)},
+		{Scope: KeyScope, ID: keyID, Config: json.RawMessage(`{}`)},
+	}
+	inspection, err := InspectSources(entries, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := permissionSections["routing"] | permissionSections["plugins"]
+	combined, _ := json.Marshal(inspection.Effective["delegation"])
+	want, _ := json.Marshal(map[string]any{
+		"folders": both, "roles": both, "members": both, "credentials": both,
+		"keys": permissionSections["routing"], "requests": false,
+	})
+	if string(combined) != string(want) {
+		t.Fatalf("combined delegation %s, want %s", combined, want)
+	}
+	// Requests of a key get only what resources lets the key's policy save.
+	compose := func(organization string) *Config {
+		config, err := ComposeSources([]ScopedSource{
+			{Scope: OrganizationScope, Value: ruleSource(t, organization)},
+			{Scope: KeyScope, ID: keyID, Value: ruleSource(t, `{"delegation":{"requests":true}}`)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	if _, err := applyRequestJSON(compose(withheld), []byte(export)); !errors.Is(err, ErrRequestPolicyDenied) {
+		t.Fatalf("a key gave its requests the export that resources withholds: %v", err)
+	}
+	if _, err := applyRequestJSON(compose(excepted), []byte(export)); err != nil {
+		t.Fatalf("the excepted key's requests: %v", err)
 	}
 }
 

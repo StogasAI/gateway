@@ -218,15 +218,19 @@ func (r *DelegationRule) UnmarshalJSON(raw []byte) error {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&rule) != nil || rule.Default == nil || len(rule.Exceptions) == 0 {
-		return configError("delegation requires a default and named ID exceptions")
+	if decoder.Decode(&rule) != nil || len(rule.Exceptions) == 0 {
+		return configError("delegation rules require named ID exceptions")
 	}
 	for id := range rule.Exceptions {
 		if !policyEntityID.MatchString(id) {
 			return configError("delegation exceptions require lowercase UUIDv7 IDs")
 		}
 	}
-	r.Default, r.Exceptions = *rule.Default, rule.Exceptions
+	// Without a default, the kind's other resources get what delegation.resources allows.
+	r.Default, r.Exceptions = allPermissions, rule.Exceptions
+	if rule.Default != nil {
+		r.Default = *rule.Default
+	}
 	return nil
 }
 
@@ -255,20 +259,12 @@ func (p RequestPermission) MarshalJSON() ([]byte, error) {
 	return json.Marshal(Permission(p))
 }
 
-func (r *DelegationRule) Permission(id string) Permission {
-	if r == nil {
-		return allPermissions
-	}
-	if value, ok := r.Exceptions[id]; id != "" && ok {
-		return value
-	}
-	return r.Default
-}
-
 // Saved-policy delegation follows resource ownership. Membership and credential
 // assignments determine which restrictions apply, but never transfer ownership
 // of policies belonging to resources elsewhere in the organization.
 type Delegation struct {
+	// Resources applies to every resource below the policy, beside the rule for its kind.
+	Resources   *Permission        `json:"resources"`
 	Folders     *DelegationRule    `json:"folders"`
 	Roles       *DelegationRule    `json:"roles"`
 	Members     *DelegationRule    `json:"members"`
@@ -277,24 +273,73 @@ type Delegation struct {
 	Requests    *RequestPermission `json:"requests"`
 }
 
-func (d *Delegation) saved() map[Scope]*DelegationRule {
-	if d == nil {
-		return nil
+// delegatedScopes are the kinds of resource whose policies a parent's delegation governs.
+var delegatedScopes = []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope}
+
+func (d *Delegation) rule(scope Scope) *DelegationRule {
+	switch scope {
+	case FolderScope:
+		return d.Folders
+	case RoleScope:
+		return d.Roles
+	case MemberScope:
+		return d.Members
+	case CredentialScope:
+		return d.Credentials
+	case KeyScope:
+		return d.Keys
 	}
-	return map[Scope]*DelegationRule{
-		FolderScope: d.Folders, RoleScope: d.Roles,
-		MemberScope: d.Members, CredentialScope: d.Credentials, KeyScope: d.Keys,
+	return nil
+}
+
+// holds reports whether the resource of a policy at owner holds resources of the target kind.
+// The organization holds every kind, a folder the folders and keys inside it, and a folder
+// inside another only keys.
+func holds(owner Scope, nested bool, target Scope) bool {
+	return owner == OrganizationScope || owner == FolderScope && (target == KeyScope || target == FolderScope && !nested)
+}
+
+// Permission returns the sections that the delegation of a policy at owner lets the policy of
+// one resource of the target kind save: the exception that the rule for the kind names, or else
+// what both delegation.resources and that rule's default allow. Every section is allowed for a
+// resource that owner does not hold. An empty ID asks for the resources that no exception names.
+func (d *Delegation) Permission(owner Scope, nested bool, target Scope, id string) Permission {
+	if d == nil || !holds(owner, nested, target) {
+		return allPermissions
 	}
+	rule := d.rule(target)
+	if value, ok := rule.exception(id); ok {
+		return value
+	}
+	permission := allPermissions
+	if d.Resources != nil {
+		permission = *d.Resources
+	}
+	if rule != nil {
+		permission &= rule.Default
+	}
+	return permission
+}
+
+func (r *DelegationRule) exception(id string) (Permission, bool) {
+	if r == nil || id == "" {
+		return 0, false
+	}
+	value, ok := r.Exceptions[id]
+	return value, ok
 }
 
 // validateScope refuses a delegation of resources that the policy's resource does not hold.
 // A folder holds folders and keys, and a folder inside another holds only keys.
 func (d *Delegation) validateScope(scope Scope, nested bool) error {
-	for target, rule := range d.saved() {
-		if rule == nil {
-			continue
-		}
-		if scope != OrganizationScope && !(scope == FolderScope && (target == KeyScope || target == FolderScope && !nested)) {
+	if d == nil || scope == OrganizationScope {
+		return nil
+	}
+	if d.Resources != nil && scope != FolderScope {
+		return configError("%s policies cannot delegate policy edits of resources", scopeLabel(scope, nested))
+	}
+	for _, target := range delegatedScopes {
+		if d.rule(target) != nil && !holds(scope, nested, target) {
 			return configError("%s policies cannot delegate %s policy edits", scopeLabel(scope, nested), target)
 		}
 	}
