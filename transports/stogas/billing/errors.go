@@ -103,7 +103,7 @@ var policyResultErrors = func() map[string]*RequestError {
 // public errors, and refusalCodes holds those errors' codes.
 var databaseRefusals = func() map[string]*RequestError {
 	refusals := map[string]*RequestError{
-		"invalid_key": ErrInvalidAPIKey, "key_secret_replaced": ErrAPIKeyOldSecret,
+		"invalid_key": ErrInvalidAPIKey, unknownKeyResult: ErrInvalidAPIKey, "key_secret_replaced": ErrAPIKeyOldSecret,
 		"insufficient_balance": ErrInsufficientBalance, "organization_restricted": ErrOrganizationRestricted,
 		"byok_disabled": ErrByok,
 		"byok_required": ErrByokRequired, "byok_target_unavailable": ErrByokTarget,

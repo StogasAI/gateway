@@ -180,6 +180,37 @@ func TestRejectionLogsKeepFirstRequestsIndividualAndBoundDeliveryBatches(t *test
 	}
 }
 
+// A deleted key's rejections reach no settlement call and take no place in
+// the signed log. A key that PostgreSQL holds and refuses keeps its rows.
+func TestRejectionsOfKeysThatPostgreSQLDoesNotHoldAreNotRecorded(t *testing.T) {
+	db := newFakeSettlementDatabase(t, settleAll)
+	service := db.service
+	unknown, held := rejectionFixture(), rejectionFixture()
+	for _, input := range []*RejectionInput{&unknown, &held} {
+		input.Code, input.StatusCode = ErrInvalidAPIKey.Code, ErrInvalidAPIKey.statusCode
+	}
+	service.noteUnknownKey(unknownKeyResult, unknown.Claims.KeyID)
+	service.noteUnknownKey("invalid_key", held.Claims.KeyID)
+	if service.RecordRejection(unknown, nil) {
+		t.Fatal("a key that PostgreSQL does not hold kept a rejection row")
+	}
+	if !service.RecordRejection(held, nil) {
+		t.Fatal("a refused key that PostgreSQL holds kept no rejection row")
+	}
+	drainSettlements(t, service)
+	rows := rejectionRows(db)
+	if len(rows) != 1 || !strings.Contains(string(rows[0]), held.Claims.KeyID) {
+		t.Fatalf("settled rejections = %s", rows)
+	}
+	if got := service.Diagnostics().RejectionLogs; got.RecordedRequests != 1 || got.StoredRequests != 1 || got.DroppedRequests != 0 {
+		t.Fatalf("diagnostics: %+v", got)
+	}
+	// PostgreSQL answers for the key again when memory stops repeating its refusal.
+	if service.unknownKeys.get(unknown.Claims.KeyID, time.Now().Add(refusedAPIKeyDuration)) != nil {
+		t.Fatal("a key stayed unknown after its refusal ended")
+	}
+}
+
 func TestRejectionLogsNeverAcceptSuccessfulRequests(t *testing.T) {
 	service := &Service{}
 	input := rejectionFixture()

@@ -256,6 +256,7 @@ type Service struct {
 	organizationRates          organizationRates
 	apiKeys                    verifiedAPIKeyCache
 	refusals                   refusalCache
+	unknownKeys                refusalCache
 	rejectionLogs              rejectionLogBuffer
 	finalizations              finalizationState
 	logBatches                 logBatchState
@@ -657,6 +658,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	row := outcome.row
 	s.organizationRates.learn(snapshot.Claims.OrganizationID, row.RequestsPerSecond)
 
+	s.noteUnknownKey(row.Result, snapshot.Claims.KeyID)
 	if resultErr := authorizationResultError(row.Result, row.WaitMS, RefusedLimit{derefString(row.LimitName), derefString(row.LimitRule)}); resultErr != nil {
 		if !row.ConfigCurrent && derefString(row.KeyID) == snapshot.Claims.KeyID {
 			s.confirmKeyConfig(apiKeyHash, token, snapshot, false, started)

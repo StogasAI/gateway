@@ -92,6 +92,20 @@ func (s *Service) RecordRefusal(claims *APIKeyClaims, token *TokenCredential, co
 	s.refusals.record(key, nil, refusalHoldBack, time.Now())
 }
 
+// unknownKeyResult is PostgreSQL's answer for a key ID that it does not hold,
+// such as a deleted key's.
+const unknownKeyResult = "unknown_key"
+
+// noteUnknownKey remembers a key ID that PostgreSQL does not hold for as long
+// as memory repeats the refusal of its secret. No account can read a rejection
+// of such a key and settlement stores none, so its rejections take no place in
+// the signed log, where each would add a signed head and a stored batch.
+func (s *Service) noteUnknownKey(result, keyID string) {
+	if result == unknownKeyResult {
+		s.unknownKeys.record(keyID, ErrInvalidAPIKey, refusedAPIKeyDuration, time.Now())
+	}
+}
+
 type refusal struct {
 	until time.Time
 	// err is the refusal that memory repeats, or nil for the generic hold-back,

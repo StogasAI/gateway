@@ -192,6 +192,10 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 	if s == nil || input.Claims == nil || input.RequestID == "" || input.StatusCode < 400 || input.StatusCode > 599 {
 		return false, nil
 	}
+	// PostgreSQL holds no such key, so settlement would store nothing.
+	if s.unknownKeys.get(input.Claims.KeyID, time.Now()) != nil {
+		return false, nil
+	}
 	input.Code = NormalizeStogasErrorCode(input.Code, input.StatusCode)
 	b := &s.rejectionLogs
 	b.mu.Lock()
