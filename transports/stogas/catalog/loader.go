@@ -1104,20 +1104,12 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		if deployment.StogasManaged && route.DataHandling.IsolatedPromptCache {
 			return fmt.Errorf("%s isolates the prompt cache of Stogas's own account, which every customer shares", owner)
 		}
-		// A client can run the remote MCP server and fill every pass of a request, and the hold
-		// covers no full window for each pass, so the cost on Stogas's own account has no bound.
-		if _, offered := route.HostedTools[HostedToolMCP]; offered && deployment.StogasManaged {
-			return fmt.Errorf("%s offers remote MCP on Stogas's own account", owner)
-		}
-		// OpenAI bills images at the image model's prices, which no deployment holds, and no reply
-		// reports their cached part, so no request on Stogas's own account could pay for them.
-		if _, offered := route.HostedTools[HostedToolImageGeneration]; offered && deployment.StogasManaged {
-			return fmt.Errorf("%s offers image generation on Stogas's own account", owner)
-		}
-		// Google bills each query of Grounding with Google Maps, and no reply counts them, so no
-		// request on Stogas's own account could pay for them.
-		if _, offered := route.HostedTools[HostedToolGoogleMaps]; offered && deployment.StogasManaged {
-			return fmt.Errorf("%s offers Grounding with Google Maps on Stogas's own account", owner)
+		// Stogas's own account runs no hosted tool. Without the client's cap a hold covers ten calls
+		// and the provider gets no cap, so more calls would cost Stogas; a remote MCP server decides
+		// how large each result is; and no reply prices OpenAI's images or Google's Maps queries.
+		// Each tool there would need a cap that the gateway sends and a price for what it adds.
+		if len(route.HostedTools) > 0 && deployment.StogasManaged {
+			return fmt.Errorf("%s offers hosted tools on Stogas's own account", owner)
 		}
 		if !validSHA256Digest(route.ChainHash) {
 			return fmt.Errorf("%s has an invalid resolved chain", owner)

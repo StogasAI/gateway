@@ -647,17 +647,12 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
 				route.(map[string]any)["hostedTools"] = map[string]any{"mcp": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}}
 			}
-		}, "offers remote MCP on Stogas's own account"},
-		"Stogas's own account with image generation": {func(r testRelease) {
+		}, "offers hosted tools on Stogas's own account"},
+		"Stogas's own account with web search": {func(r testRelease) {
 			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
-				route.(map[string]any)["hostedTools"] = map[string]any{"image_generation": map[string]any{"dataHandling": map[string]any{}}}
+				route.(map[string]any)["hostedTools"] = map[string]any{"web_search": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}}
 			}
-		}, "offers image generation on Stogas's own account"},
-		"Stogas's own account with Grounding with Google Maps": {func(r testRelease) {
-			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
-				route.(map[string]any)["hostedTools"] = map[string]any{"google_maps": map[string]any{"dataHandling": map[string]any{}}}
-			}
-		}, "offers Grounding with Google Maps on Stogas's own account"},
+		}, "offers hosted tools on Stogas's own account"},
 		"a change that the root does not list": {func(r testRelease) {
 			r.parts[0]["schedule"] = []any{map[string]any{"start": "2027-01-01T00:00:00Z", "graph": map[string]any{}}}
 		}, "does not list"},
