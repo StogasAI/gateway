@@ -358,6 +358,7 @@ func FuzzNormalizeUpstreamStatus(f *testing.F) {
 		{status: 502, hasStatus: true, hasNested: true, nested: schemas.ProviderConnectionFailed},
 		{status: 400, hasStatus: true, hasNested: true, outer: "future", nested: "invalid_request_error"},
 		{hasNested: false, outer: "future"},
+		{status: 1 << 60, hasStatus: true, hasNested: true, code: "server_error"},
 	}
 	for _, seed := range seeds {
 		f.Add(seed.status, seed.hasStatus, seed.hasNested, seed.outer, seed.nested, seed.code, "provider message")
@@ -386,8 +387,9 @@ func FuzzNormalizeUpstreamStatus(f *testing.F) {
 			t.Fatalf("unsupported category %q", got)
 		}
 		if hasStatus {
-			if preserved := providerStatusCode(bifrostErr); preserved == nil || *preserved != status {
-				t.Fatalf("HTTP status was not preserved: got %v, want %d", pointerValue(preserved), status)
+			preserved := providerStatusCode(bifrostErr)
+			if valid := status >= 100 && status <= 999; valid != (preserved != nil) || valid && *preserved != status {
+				t.Fatalf("HTTP status %d was recorded as %v", status, pointerValue(preserved))
 			}
 		}
 		if bifrostErr.Error != nil {

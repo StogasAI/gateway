@@ -7,10 +7,14 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	verifier "github.com/StogasAI/stogas/go"
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -568,12 +572,13 @@ func TestEncodeRequestLogRejectsOversizedPayload(t *testing.T) {
 	}
 }
 
-// A log that does not fit makes the gateway refuse new requests, so the
-// largest log that clients and providers can cause must fit. Every field holds
-// its largest value, and strings are quotes, which JSON writes as two bytes
-// each. A request records fewer than 25 meters with today's catalog.
+// A log that does not fit, or that its batch's signature cannot cover, makes the gateway
+// refuse new requests, so the largest log that clients and providers can cause must fit and
+// sign. Every field holds its largest value, and strings are quotes, which JSON writes as two
+// bytes each. A request records fewer than 25 meters with today's catalog.
 func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	quotes := func(n int) string { return strings.Repeat(`"`, n) }
+	policyName := strings.Repeat("p", 48)
 	setting, usd, count := quotes(maxSettingBytes), "9"+strings.Repeat("9", money.Precision-money.Scale-1)+"."+strings.Repeat("9", money.Scale), uint32(1<<32-1)
 	integer, number, flag := maxExactJSONInteger, -1.2345678901234567e-300, true
 	include := make([]string, maxSettingValues)
@@ -582,27 +587,40 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	}
 	event := RequestEvent{
 		SchemaVersion: RequestLogSchemaVersion, RequestID: uuid.NewString(), CreatedAt: "2026-10-16T12:00:00.000Z", LastRequestAt: "2026-10-16T12:00:00.000Z",
-		RequestCount: count, GatewayError: &EventError{Code: "upstream_authentication_failed", Status: 599}, APIKeyID: uuid.NewString(),
+		RequestCount: count, APIKeyID: uuid.NewString(),
+		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, RefusedLimit: RefusedLimit{Name: policyName, Rule: policyName}},
 		MemberFolderID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
 		RequestSettings: RequestSettings{
 			MaxOutputTokens: &integer, ReasoningEnabled: &flag, ReasoningEffort: setting, ReasoningMaxTokens: &integer, ReasoningSummary: setting,
 			ReasoningDisplay: setting, TaskBudgetTokens: &integer, Temperature: &number, TopP: &number, TopK: &integer, FrequencyPenalty: &number,
 			PresencePenalty: &number, RepetitionPenalty: &number, Seed: &integer, Logprobs: &flag, TopLogprobs: &integer, Verbosity: setting,
 			ResponseFormat: setting, Include: include, ToolChoice: setting, ParallelToolCalls: &flag, MaxToolCalls: &integer, Truncation: setting,
-			CyberAccessProgram: "daybreak_blue", HostedTools: []string{"web_search", "web_fetch"}, ToolCount: &count,
+			CyberAccessProgram: "daybreak_blue", HostedTools: []string{"web_search", "web_fetch"}, ToolCount: &count, PromptCaching: "1h", ServiceTier: setting,
+			ProviderState: []string{"store", "previous_response_id", "conversation", "vector_store_ids", "container", "image_generation_call"},
 		},
 		Authentication: "workload", WorkloadIdentityID: uuid.NewString(),
 		SessionID: quotes(MaxSessionIDBytes), TraceID: strings.Repeat("f", 32), Metadata: map[string]string{},
 		AppTitle: quotes(MaxMetadataValueBytes), AppURL: quotes(MaxMetadataValueBytes),
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
-		Transport: policy.TransportAttestedTLS, ClientStopMS: &count, CatalogVersion: new(uint64(1<<64 - 1)),
+		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeMLKEM1024P384FrodoKEM1344X448, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
 		Performance: RequestPerformance{TotalMS: count, RateLimitWaitMS: count, FirstOutputMS: &count, TTFTMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
 		Plugins: plugins.Metrics{TextExtraction: &plugins.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
-			Redaction: &plugins.RedactionMetrics{ItemsRedacted: count, DurationUS: count}, Export: &plugins.ExportMetrics{DurationUS: count}},
+			Redaction: &plugins.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,
+				ResponseItemsRecorded: count, DurationUS: count, ResponseDurationUS: count},
+			Export: &plugins.ExportMetrics{DurationUS: count},
+			Classification: &plugins.ClassificationMetrics{Language: &plugins.LanguageMetrics{Input: "unknown", Output: "unknown"},
+				HiddenCharacters: &plugins.HiddenCharactersMetrics{Input: count, Output: count}, DurationUS: count},
+			Padding:         &plugins.PaddingMetrics{ResponseBytes: count, ProviderRequestBytes: count, FirstTokenDelayUS: &count},
+			ResponseHealing: &plugins.ResponseHealingMetrics{Repaired: count, DurationUS: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
-		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 64), Response: strings.Repeat("f", 64)},
+		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128)},
+	}
+	for range MaxReportOnlyRefusals {
+		event.ReportOnlyRefusals = append(event.ReportOnlyRefusals, ReportOnlyRefusal{
+			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", maxErrorCodeBytes),
+		})
 	}
 	for i := range customerkey.MaxRequestKeys {
 		event.EncryptionKeyIDs = append(event.EncryptionKeyIDs, fmt.Sprintf("%064x", i))
@@ -614,6 +632,25 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		*event.PolicyVersions = append(*event.PolicyVersions, LoggedPolicyVersion{
 			PolicyVersion: PolicyVersion{Scope: "credential", ID: uuid.NewString(), Revision: 1<<31 - 1}, SHA512: strings.Repeat("f", 128),
 		})
+	}
+	// Today's catalog names at most one company that a deployment shares content with, and a
+	// few account options. The log allows four companies and six options of 32 bytes each.
+	const companyCount, optionCount, nameBytes = 4, 6, 32
+	accountOptions := make([]string, optionCount)
+	for i := range accountOptions {
+		accountOptions[i] = fmt.Sprintf("%0*d", nameBytes, i)
+	}
+	companies := make([]string, companyCount)
+	for i := range companies {
+		companies[i] = fmt.Sprintf("%0*d", nameBytes, i)
+	}
+	dataHandling, err := json.Marshal(map[string]any{
+		"processingLocation": strings.Repeat("l", nameBytes), "storageLocation": strings.Repeat("l", nameBytes),
+		"endToEndEncrypted": true, "retentionDays": maxExactJSONInteger, "trainingUse": true, "zeroDataRetention": true, "tee": true,
+		"teeVerified": true, "isolatedPromptCache": true, "sharedWith": companies, "certifications": append(slices.Clone(policy.Certifications), "hipaa"),
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	for range 12 {
 		status := 599
@@ -627,7 +664,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 				strings.Repeat("a", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes), strings.Repeat("b", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 				strings.Repeat("c", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 			},
-			Byok: new(uuid.NewString()),
+			Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
 		})
 	}
 	for i := range 40 {
@@ -644,11 +681,74 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	for i := range MaxLoggedTools {
 		event.RequestSettings.Tools = append(event.RequestSettings.Tools, Tool{Type: strings.Repeat("t", maxToolTypeBytes), Name: fmt.Sprintf("%0*d", maxToolCallNameBytes, i)})
 	}
+	if empty := emptyFields(reflect.ValueOf(event), "event"); len(empty) > 0 {
+		t.Fatalf("the largest log leaves fields empty: %s", strings.Join(empty, ", "))
+	}
 	row, err := encodeRequestRow(&event)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := verifier.LogRowLeaf([]byte(row)); err != nil {
+		t.Fatalf("the largest log cannot be signed: %v", err)
+	}
 	t.Logf("largest request log: %d of %d bytes", len(withHoldParamsHash(row, strings.Repeat("h", 64))), requestLogMaxEventBytes)
+}
+
+// emptyFields names the fields of a value that hold nothing, so that no field that a later change
+// adds to the log stays out of the largest one.
+func emptyFields(value reflect.Value, path string) []string {
+	switch value.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if value.IsNil() {
+			return []string{path}
+		}
+		return emptyFields(value.Elem(), path)
+	case reflect.Struct:
+		var empty []string
+		for i := range value.NumField() {
+			if field := value.Type().Field(i); field.IsExported() {
+				empty = append(empty, emptyFields(value.Field(i), path+"."+field.Name)...)
+			}
+		}
+		return empty
+	case reflect.Slice, reflect.Map:
+		if value.Len() == 0 {
+			return []string{path}
+		}
+		if value.Kind() == reflect.Slice {
+			return emptyFields(value.Index(0), path+"[0]")
+		}
+		return nil
+	}
+	if value.IsZero() {
+		return []string{path}
+	}
+	return nil
+}
+
+// Go writes a float from 2^53 up to 10^21 as an integer that no record can hold, so a client's
+// sampling setting in that range would stop the gateway's signing.
+func TestRequestSettingsLeaveOutNumbersThatARecordCannotHold(t *testing.T) {
+	huge, negative, tiny, kept := 1e20, -float64(1<<53), 1e-300, 0.7
+	settings := ChatRequestSettings(&schemas.ChatParameters{
+		Temperature: &huge, TopP: &tiny, FrequencyPenalty: &negative, PresencePenalty: &kept,
+		ExtraParams: map[string]any{"repetition_penalty": math.Inf(1)},
+	})
+	if settings.Temperature != nil || settings.FrequencyPenalty != nil || settings.RepetitionPenalty != nil {
+		t.Fatalf("settings kept a number that a record cannot hold: %+v", settings)
+	}
+	if settings.TopP == nil || *settings.TopP != tiny || settings.PresencePenalty == nil || *settings.PresencePenalty != kept {
+		t.Fatalf("settings lost a number that a record can hold: %+v", settings)
+	}
+	event := testGatewayRequestEvent()
+	event.RequestSettings = settings
+	row, err := encodeRequestRow(&event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifier.LogRowLeaf([]byte(row)); err != nil {
+		t.Fatalf("the log cannot be signed: %v", err)
+	}
 }
 
 func TestRequestHoldExpiryOutlivesEverySupportedRoute(t *testing.T) {

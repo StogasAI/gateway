@@ -1,6 +1,8 @@
 package proof
 
 import (
+	"encoding/json"
+
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"strings"
@@ -32,8 +34,9 @@ type Metadata struct {
 	GatewayVersion       string               `json:"gateway_version"`
 }
 
-// ProviderAttempt is the record's provider attempt without the credential that made the call, the
-// facts of that credential's account and the call's data handling.
+// ProviderAttempt is the record's provider attempt without the credential that made the call and
+// the facts of that credential's account. The call's data handling stays: it states where the
+// caller's content went.
 type ProviderAttempt struct {
 	CatalogChainHash         billing.NullableString `json:"catalog_chain_hash"`
 	ResolvedCatalogChainHash billing.NullableString `json:"resolved_catalog_chain_hash"`
@@ -49,6 +52,7 @@ type ProviderAttempt struct {
 	ProviderModel            billing.NullableString `json:"provider_model"`
 	ProviderAttestation      map[string]string      `json:"provider_attestation"`
 	FinishReason             billing.NullableString `json:"finish_reason"`
+	DataHandling             json.RawMessage        `json:"data_handling"`
 }
 
 // Performance holds the record's times without its tool calls, which the response itself shows.
@@ -80,7 +84,7 @@ func Select(event *billing.RequestEvent) Metadata {
 			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
 			ProviderModel: attempt.ProviderModel, ProviderAttestation: attempt.ProviderAttestation,
-			FinishReason: attempt.FinishReason,
+			FinishReason: attempt.FinishReason, DataHandling: attempt.DataHandling,
 		}
 	}
 	return metadata

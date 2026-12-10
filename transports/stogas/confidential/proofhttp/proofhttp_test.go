@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/money"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const testCatalogDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -204,13 +206,26 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 		Performance: proof.Performance{TotalMS: count, RateLimitWaitMS: count, FirstOutputMS: &count, TTFTMS: &count},
 		Usage:       billing.RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: billing.EventMeters{}},
 	}
+	// The data handling that billing's TestLargestRequestLogFitsTheLimit allows a call.
+	companies := make([]string, 4)
+	for i := range companies {
+		companies[i] = fmt.Sprintf("%032d", i)
+	}
+	dataHandling, err := json.Marshal(map[string]any{
+		"processingLocation": strings.Repeat("l", 32), "storageLocation": strings.Repeat("l", 32), "endToEndEncrypted": true,
+		"retentionDays": 9007199254740991, "trainingUse": true, "zeroDataRetention": true, "tee": true, "teeVerified": true,
+		"isolatedPromptCache": true, "sharedWith": companies, "certifications": append(slices.Clone(policy.Certifications), "hipaa"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
 			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("e", 64)),
 			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
 			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
 			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 64), strings.Repeat("b", 24): strings.Repeat("f", 64), strings.Repeat("c", 24): strings.Repeat("f", 64)},
-			FinishReason: billing.NullableString(quotes(128)),
+			FinishReason: billing.NullableString(quotes(128)), DataHandling: dataHandling,
 		})
 	}
 	// A meter's rate and amount stay under the settlement ceiling of 10^12 dollars.
@@ -233,6 +248,7 @@ func testMetadata() proof.Metadata {
 		CatalogVersion: new(uint64(7)),
 		ProviderAttempts: []proof.ProviderAttempt{{
 			CatalogChainHash: testCatalogDigest, Provider: "openai", Status: "success", StartMS: 1, LatencyMS: 15,
+			DataHandling: json.RawMessage(`{"processingLocation":"US","storageLocation":"none","retentionDays":0,"trainingUse":false}`),
 		}},
 		Usage: billing.RequestUsage{
 			Meters: map[string]proof.Meter{

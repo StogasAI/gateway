@@ -11,7 +11,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 )
 
 const bridgedStreamBody = `{"model":"chutes-glm-5.2","input":"hi","stream":true}`
@@ -179,16 +178,13 @@ func testBridgedResponsesReceipt(t *testing.T, usageWithFinish bool) {
 	go sendBridgedChunks(stream, state, usageWithFinish)
 
 	body := readResponseBodyStream(t, reader)
-	proofPrefix := ": " + proofhttp.SSECommentPrefix
-	proofIndex := strings.Index(body, proofPrefix)
+	signed, proofJSON := streamReceipt(t, body)
 	terminalIndex := strings.Index(body, "event: response.completed\n")
-	if proofIndex < 0 || terminalIndex < 0 || proofIndex > terminalIndex ||
-		strings.LastIndex(body, "event: response.output_item.done\n") > proofIndex {
-		t.Fatalf("expected the receipt after the items and before response.completed, got %q", body)
+	if terminalIndex < 0 || !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
+		t.Fatalf("expected the receipt on response.completed, got %q", body)
 	}
-	proofEnd := strings.Index(body[proofIndex:], "\n\n")
 	var proofObject proof.Object
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body[proofIndex+len(proofPrefix):proofIndex+proofEnd])), &proofObject); err != nil {
+	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
 		t.Fatal(err)
 	}
 	var terminal struct {

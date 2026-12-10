@@ -4,7 +4,6 @@ package prooftest
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -48,7 +47,7 @@ func Digest(content []byte, excluded ...string) *[64]byte {
 // assembled response.
 func VerifyDigests(public []byte, object proof.Object, boot [32]byte, request, response *[64]byte) bool {
 	receipt := object.Receipt
-	if object.Salts == nil || receipt.Schema != "stogas.receipt.v2" || receipt.BootSHA256 != hex.EncodeToString(boot[:]) {
+	if object.Salts == nil || receipt.Schema != "stogas.receipt.v1" || receipt.BootSHA256 != hex.EncodeToString(boot[:]) {
 		return false
 	}
 	requestCommitment := commitment("request", object.Salts.Request, request)
@@ -73,7 +72,7 @@ func VerifyDigests(public []byte, object proof.Object, boot [32]byte, request, r
 		return false
 	}
 	digest := sha512.Sum512(canonical)
-	message := bytes.Join([][]byte{[]byte("stogas.receipt.v2\x00"), requestCommitment, responseCommitment, digest[:]}, nil)
+	message := bytes.Join([][]byte{[]byte("stogas.receipt.v1\x00"), requestCommitment, responseCommitment, digest[:]}, nil)
 	return reference.VerifySignature(public, message, signature) == nil
 }
 
@@ -82,6 +81,6 @@ func commitment(side, salt string, digest *[64]byte) []byte {
 	if err != nil || len(value) != 32 || salt != hex.EncodeToString(value) {
 		return nil
 	}
-	sum := sha256.Sum256(bytes.Join([][]byte{[]byte("stogas.receipt.v2.commitment\x00" + side + "\x00"), value, digest[:]}, nil))
+	sum := sha512.Sum512(bytes.Join([][]byte{[]byte("stogas.receipt.v1.commitment\x00" + side + "\x00"), value, digest[:]}, nil))
 	return sum[:]
 }

@@ -405,7 +405,9 @@ func providerStatusCode(bifrostErr *schemas.BifrostError) *int {
 		status := 200
 		return &status
 	}
-	if bifrostErr.StatusCode == nil {
+	// An HTTP status has three digits, so an upstream cannot write a number that a record
+	// cannot hold.
+	if bifrostErr.StatusCode == nil || *bifrostErr.StatusCode < 100 || *bifrostErr.StatusCode > 999 {
 		return nil
 	}
 	status := *bifrostErr.StatusCode

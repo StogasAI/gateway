@@ -265,7 +265,6 @@ type Service struct {
 	settleQuery                string
 	keepFailedLogQuery         string
 	storeLogBatchQuery         string
-	storeLogHeadQuery          string
 	byokCheckTargetQuery       string
 	claimByokCheckQuery        string
 	recordByokCheckQuery       string
@@ -319,10 +318,9 @@ func NewService(
 		closeRequestQuery:       db.functionQuery("close_gateway_request", "*", closeRequestArguments),
 		keyConfigQuery:          db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
 		toolQueries:             make(chan struct{}, poolConns/3),
-		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json"),
+		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result, log_head_leaves", "$1::json, $2::json, $3::json"),
 		keepFailedLogQuery:      db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
 		storeLogBatchQuery:      db.functionQuery("store_gateway_log_batch", "*", "$1::json"),
-		storeLogHeadQuery:       db.functionQuery("store_gateway_log_head", "result, leaf_count", "$1::json"),
 		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
 		claimByokCheckQuery:     db.functionQuery("gateway_claim_byok_check", "claimed, checked_at, started_at", "$1::text, $2::uuid"),
 		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at, azure_targets", "$1::text, $2::text, $3::uuid, $4::text, $5::timestamptz, $6::text, $7::boolean, $8::timestamptz, $9::jsonb, $10::jsonb, $11::jsonb"),
@@ -341,7 +339,6 @@ func NewService(
 		service.settleQuery,
 		service.keepFailedLogQuery,
 		service.storeLogBatchQuery,
-		service.storeLogHeadQuery,
 		service.byokCheckTargetQuery,
 		service.claimByokCheckQuery,
 		service.recordByokCheckQuery,

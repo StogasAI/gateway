@@ -37,10 +37,23 @@ func (s *Server) admissionReady() bool {
 // finalizationReady reports whether settlement takes new requests and whether
 // requests that wait only for the database leave room for one more.
 func (s *Server) finalizationReady() bool {
-	if s.runtime != nil && !s.runtime.Billing().FinalizationReady() {
-		return false
+	return s.finalizationRefusal() == ""
+}
+
+// finalizationRefusal names why finalizationReady is false, or is empty.
+func (s *Server) finalizationRefusal() string {
+	if s == nil {
+		return ""
 	}
-	return !s.memory.waitsForDatabase()
+	if s.runtime != nil {
+		if reason := s.runtime.Billing().FinalizationRefusal(); reason != "" {
+			return reason
+		}
+	}
+	if s.memory.waitsForDatabase() {
+		return "request_finalization_pending"
+	}
+	return ""
 }
 
 func (s *Server) readiness(ctx *requestContext) {
@@ -109,9 +122,9 @@ func (s *Server) diagnostics(ctx *requestContext) {
 		ready = ready && result.Ready
 		reasons = append(reasons, result.Reasons...)
 	}
-	if s != nil && !s.finalizationReady() {
+	if reason := s.finalizationRefusal(); reason != "" {
 		ready = false
-		reasons = append(reasons, "request_finalization_pending")
+		reasons = append(reasons, reason)
 	}
 	identity, _ := catalog.ActiveIdentity()
 	var maintenanceStatus any
@@ -685,10 +698,28 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					sendClientError(proofFailure)
 					return
 				}
-				recordReceipt(state, output)
-				sent, _ := reader.send(deliveryContext, frameSSEComment(proofhttp.SSECommentPrefix+string(output.JSON)))
-				if !sent {
+				// The stogas object travels in the stream's own events, where every client of
+				// the API reads it: one more chunk before [DONE], or the terminal event.
+				var signed []byte
+				if sendDone {
+					signed, err = streamProof.ReceiptChunk(output.JSON)
+				} else {
+					signed, err = proofhttp.TerminalEvent(pendingTerminal, output.JSON)
+				}
+				if err != nil {
+					proofFailure := responseProofFailure()
+					retainResponseFailure(state, proofFailure)
+					sendClientError(proofFailure)
 					return
+				}
+				recordReceipt(state, output)
+				if sendDone {
+					if sent, _ := reader.send(deliveryContext, signed); !sent {
+						return
+					}
+				} else {
+					clear(pendingTerminal)
+					pendingTerminal = signed
 				}
 			}
 			if len(pendingTerminal) > 0 {

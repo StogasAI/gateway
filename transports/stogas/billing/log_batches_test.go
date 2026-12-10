@@ -283,48 +283,74 @@ func TestStoredRowsAndTheirExportsAreLeavesOfASignedBatch(t *testing.T) {
 
 	diagnostics := service.logBatchDiagnostics()
 	if diagnostics.Signing || diagnostics.Sequence != 1 || diagnostics.SignedRows != uint64(len(rows)) ||
-		diagnostics.UnsignedRows != 0 || diagnostics.StoredBatches != 1 || diagnostics.DroppedBatches != 0 ||
+		diagnostics.RefusedRows != 0 || diagnostics.StoredBatches != 1 || diagnostics.DroppedBatches != 0 ||
 		diagnostics.PendingBatches != 0 || diagnostics.OpenRows != 0 {
 		t.Fatalf("diagnostics are %+v", diagnostics)
 	}
 }
 
-// A row stays unsigned, with a null place, when it names another node, when RFC 8785 cannot
-// hold it exactly, or after the gateway sealed its last batch. It still settles, and the next
-// row that can be signed takes the first place, so batch numbers leave no gap.
-func TestRowsThatCannotBeSignedSettleWithoutAPlace(t *testing.T) {
+// A signing gateway stores no row without a place in the log. A row that names another node,
+// or that RFC 8785 cannot write exactly, fails as an encoding failure, which also ends the
+// gateway's admission. A row that ends after the last batch sealed fails as closed.
+func TestRowsThatCannotTakeAPlaceAreNotStored(t *testing.T) {
 	db := newFakeSettlementDatabase(t, settleAll)
 	service := db.service
 	signer := newBootLogSigner(t)
 	service.SetLogSigner(signer)
-	finalize := func(change func(*RequestEvent)) RequestEvent {
-		t.Helper()
+	// A gateway that could not sign a row admits no request, so every request starts first.
+	type request struct {
+		authorization *Authorization
+		event         RequestEvent
+	}
+	var admitted []request
+	for range 4 {
 		authorization, event := settlementRequest(t, service)
 		event.NodeID = testLogNode
-		change(&event)
-		if err := service.FinalizeRequest(authorization, &event); err != nil {
-			t.Fatal(err)
-		}
-		return event
+		admitted = append(admitted, request{authorization, event})
+	}
+	finalize := func(change func(*RequestEvent)) (RequestEvent, error) {
+		t.Helper()
+		next := admitted[0]
+		admitted = admitted[1:]
+		change(&next.event)
+		return next.event, service.FinalizeRequest(next.authorization, &next.event)
+	}
+	signed, err := finalize(func(*RequestEvent) {})
+	if err != nil || signed.LogBatch == nil || *signed.LogBatch != (LogPosition{Sequence: 1}) {
+		t.Fatalf("the signed row took %+v: %v", signed.LogBatch, err)
+	}
+	if !service.FinalizationReady() {
+		t.Fatal("a signed row closed admission")
 	}
 	huge := uint64(math.MaxUint64)
-	unsigned := map[string]RequestEvent{
-		"another node's": finalize(func(event *RequestEvent) { event.NodeID = "other-anchor-01" }),
-		"an inexact":     finalize(func(event *RequestEvent) { event.CatalogVersion = &huge }),
+	refused := map[string]RequestEvent{}
+	for name, change := range map[string]func(*RequestEvent){
+		"another node's": func(event *RequestEvent) { event.NodeID = "other-anchor-01" },
+		"an inexact":     func(event *RequestEvent) { event.CatalogVersion = &huge },
+	} {
+		event, err := finalize(change)
+		var failure *SettlementError
+		if !errors.As(err, &failure) || failure.Reason != "encoding_failed" {
+			t.Fatalf("%s row finalized with %v", name, err)
+		}
+		refused[name] = event
 	}
-	signed := finalize(func(*RequestEvent) {})
+	if reason := service.FinalizationRefusal(); reason != "request_log_unencodable" {
+		t.Fatalf("the gateway refuses requests after a row that it could not sign with %q", reason)
+	}
 	service.SealLogBatches()
-	unsigned["a late"] = finalize(func(*RequestEvent) {})
+	late, err := finalize(func(*RequestEvent) {})
+	var failure *SettlementError
+	if !errors.As(err, &failure) || failure.Reason != "closed" {
+		t.Fatalf("a late row finalized with %v", err)
+	}
+	refused["a late"] = late
 	drainSettlements(t, service)
 
-	if signed.LogBatch == nil || *signed.LogBatch != (LogPosition{Sequence: 1}) {
-		t.Fatalf("the signed row took %+v", signed.LogBatch)
-	}
 	stored := settledRows(t, db)
-	for name, event := range unsigned {
-		row := stored[event.RequestID]
-		if event.LogBatch != nil || !strings.Contains(string(row), `"log_batch": null`) {
-			t.Errorf("%s row took %+v and settled as %s", name, event.LogBatch, row)
+	for name, event := range refused {
+		if _, found := stored[event.RequestID]; found || event.LogBatch != nil {
+			t.Errorf("%s row took %+v and was stored: %t", name, event.LogBatch, found)
 		}
 	}
 	lines := db.storedBatches()
@@ -334,7 +360,7 @@ func TestRowsThatCannotBeSignedSettleWithoutAPlace(t *testing.T) {
 	if _, err := batchtest.Verify(signer.public, signer.boot, []byte(lines[0]), stored[signed.RequestID]); err != nil {
 		t.Fatal(err)
 	}
-	if diagnostics := service.logBatchDiagnostics(); diagnostics.SignedRows != 1 || diagnostics.UnsignedRows != 3 {
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.SignedRows != 1 || diagnostics.RefusedRows != 3 || diagnostics.Failed {
 		t.Fatalf("diagnostics are %+v", diagnostics)
 	}
 }
@@ -468,32 +494,41 @@ func TestBatchesCloseNoEarlierThanTheyOpened(t *testing.T) {
 	}
 }
 
-// A batch that fails to sign is dropped, and the next row opens the next batch, so the
-// missing number shows the loss.
-func TestABatchThatFailsToSignIsDropped(t *testing.T) {
+// A batch that fails to sign is lost, and with it the signature over its rows. The gateway
+// then settles nothing more and takes no new requests.
+func TestABatchThatFailsToSignEndsSettlement(t *testing.T) {
 	db := newFakeSettlementDatabase(t, settleAll)
 	service := db.service
 	signer := &countingLogSigner{fail: true}
 	service.SetLogSigner(signer)
+	authorization, event := settlementRequest(t, service)
+	event.NodeID = testLogNode
 	placeTestRow(t, service)
 	sealOpenBatch(service, time.Now())
-	if diagnostics := service.logBatchDiagnostics(); diagnostics.DroppedBatches != 1 || diagnostics.PendingBatches != 0 || diagnostics.LastFailedAt == nil {
+	if diagnostics := service.logBatchDiagnostics(); !diagnostics.Failed || diagnostics.DroppedBatches != 1 ||
+		diagnostics.PendingBatches != 0 || diagnostics.LastFailedAt == nil {
 		t.Fatalf("diagnostics are %+v", diagnostics)
+	}
+	if reason := service.FinalizationRefusal(); reason != "request_log_unsigned" {
+		t.Fatalf("the gateway refuses requests with %q", reason)
+	}
+	if _, err := service.reserveFinalization(); !errors.Is(err, ErrGatewayUnavailable) {
+		t.Fatalf("a new request reserved with %v", err)
 	}
 	signer.mu.Lock()
 	signer.fail = false
 	signer.mu.Unlock()
-	if place := placeTestRow(t, service); place == nil || *place != (LogPosition{Sequence: 2}) {
-		t.Fatalf("the next row took %+v", place)
+	var failure *SettlementError
+	if err := service.FinalizeRequest(authorization, &event); !errors.As(err, &failure) || failure.Reason != "unsigned" {
+		t.Fatalf("a log settled with %v", err)
 	}
-	drainSettlements(t, service)
-	if sequences := storedSequences(t, db); !slices.Equal(sequences, []uint32{2}) {
-		t.Fatalf("stored batches %v", sequences)
+	if calls := db.recorded(); len(calls) != 0 {
+		t.Fatalf("the database received %d settlement calls", len(calls))
 	}
 }
 
-// After the last batch number, rows stay unsigned rather than reuse one.
-func TestRowsStayUnsignedAfterTheLastBatchNumber(t *testing.T) {
+// After the last batch number, a row fails rather than reuse one.
+func TestRowsFailAfterTheLastBatchNumber(t *testing.T) {
 	db := newFakeSettlementDatabase(t, settleAll)
 	service := db.service
 	service.SetLogSigner(&countingLogSigner{})
@@ -504,8 +539,10 @@ func TestRowsStayUnsignedAfterTheLastBatchNumber(t *testing.T) {
 		}
 	}
 	sealOpenBatch(service, time.Now())
-	if place := placeTestRow(t, service); place != nil {
-		t.Fatalf("a row took %+v after the last batch", *place)
+	event := testGatewayRequestEvent()
+	event.NodeID = testLogNode
+	if _, err := service.encodeSignedRow(&event); !errors.Is(err, errLogUnsigned) || event.LogBatch != nil {
+		t.Fatalf("a row took %+v after the last batch: %v", event.LogBatch, err)
 	}
 }
 
@@ -539,7 +576,7 @@ func TestBatchesRetryFailedCallsAndDropRefusedOnes(t *testing.T) {
 		t.Fatalf("stored batches %v", sequences)
 	}
 	if diagnostics := service.logBatchDiagnostics(); calls.Load() != 5 || diagnostics.StoredBatches != 1 ||
-		diagnostics.DroppedBatches != 2 || diagnostics.PendingBatches != 0 || diagnostics.LastFailedAt == nil {
+		diagnostics.DroppedBatches != 2 || diagnostics.PendingBatches != 0 || diagnostics.LastFailedAt == nil || !diagnostics.Failed {
 		t.Fatalf("%d calls, diagnostics %+v", calls.Load(), diagnostics)
 	}
 }
@@ -575,10 +612,11 @@ func headsAsBatch(t *testing.T, heads ...string) []byte {
 	return batch
 }
 
-// The database holds a signature over a log's leaf before the log: each settlement call
-// follows a head of the open batch with the leaves that the call adds. If the gateway stops
-// before the batch seals, the heads alone are a batch that proves every stored log.
-func TestEachSettlementCallFollowsASignedHeadOfItsLogs(t *testing.T) {
+// The database holds a signature over a log's leaf with the log: each settlement call carries
+// a head of the open batch with the leaves that the call adds, and the database stores both or
+// neither. If the gateway stops before the batch seals, the heads alone are a batch that
+// proves every stored log.
+func TestEachSettlementCallCarriesASignedHeadOfItsLogs(t *testing.T) {
 	db := newFakeSettlementDatabase(t, settleAll)
 	service := db.service
 	signer := newBootLogSigner(t)
@@ -592,6 +630,11 @@ func TestEachSettlementCallFollowsASignedHeadOfItsLogs(t *testing.T) {
 	}
 	if writes := db.writes(); !slices.Equal(writes, []string{"head", "settle", "head", "settle"}) {
 		t.Fatalf("the database received %v", writes)
+	}
+	for index, call := range db.recorded() {
+		if call.head == "" {
+			t.Fatalf("settlement call %d carried no head", index)
+		}
 	}
 	heads := db.storedHeads()
 	stored := settledRows(t, db)
@@ -620,23 +663,36 @@ func TestEachSettlementCallFollowsASignedHeadOfItsLogs(t *testing.T) {
 	if _, err := batchtest.Verify(signer.public, signer.boot, []byte(lines[0]), rows...); err != nil {
 		t.Fatal(err)
 	}
-	if diagnostics := service.logBatchDiagnostics(); diagnostics.StoredHeads != 2 || diagnostics.FailedHeads != 0 {
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.StoredHeads != 2 || diagnostics.Failed {
 		t.Fatalf("diagnostics are %+v", diagnostics)
 	}
 }
 
-// A head that fails, or that the database refuses, never keeps a log from settling. The next
-// head covers the leaves that the database still lacks, also after the database lost heads
-// that it held.
-func TestAFailedHeadLeavesItsLogsToTheNextHead(t *testing.T) {
-	db := newFakeSettlementDatabase(t, settleAll)
+// A settlement call that fails stores neither its logs nor its head, and the call that runs
+// again carries the head again. While another call holds the batch, the database answers
+// busy, and the call runs again. After the database lost heads that it held, the head goes
+// again with the leaves that are missing.
+func TestALogSettlesOnlyWithItsHead(t *testing.T) {
+	var failures atomic.Int32
+	db := newFakeSettlementDatabase(t, func(call settlementCall) settlementReply {
+		switch failures.Add(-1) {
+		case 1:
+			return settlementReply{code: "40001"}
+		case 0:
+			return settlementReply{drop: true}
+		}
+		return settleAll(call)
+	})
 	service := db.service
 	service.SetLogSigner(&countingLogSigner{})
-	var answer atomic.Pointer[settlementReply]
-	var calls atomic.Int32
-	db.headAnswer = func(string) *settlementReply {
-		calls.Add(1)
-		return answer.Load()
+	var busy atomic.Int32
+	var heads atomic.Int32
+	db.headAnswer = func(string) string {
+		heads.Add(1)
+		if busy.Add(-1) >= 0 {
+			return "busy"
+		}
+		return ""
 	}
 	settle := func() {
 		t.Helper()
@@ -660,39 +716,79 @@ func TestAFailedHeadLeavesItsLogsToTheNextHead(t *testing.T) {
 		}
 		return head
 	}
-	for _, reply := range []settlementReply{{code: "40001"}, {drop: true}, {code: "22023"}, {rows: [][2]string{{"unknown_boot", "0"}}}} {
-		answer.Store(&reply)
-		settle()
-	}
-	if diagnostics := service.logBatchDiagnostics(); diagnostics.FailedHeads != 4 || diagnostics.StoredHeads != 0 ||
-		diagnostics.LastFailedAt == nil || len(db.storedHeads()) != 0 || len(db.recorded()) != 4 {
-		t.Fatalf("diagnostics are %+v after %d settlement calls", diagnostics, len(db.recorded()))
-	}
-	answer.Store(nil)
+	// Two calls fail after the database took their head. The third stores the head and the log.
+	failures.Store(2)
 	settle()
-	if head := newestHead(); head.FirstLeaf != 0 || len(head.Leaves) != (5*256+2)/3 {
-		t.Fatalf("the head after the failures starts at leaf %d with %d characters", head.FirstLeaf, len(head.Leaves))
+	if stored := db.storedHeads(); len(stored) != 1 || len(db.recorded()) != 3 {
+		t.Fatalf("the database holds %d heads after %d settlement calls", len(stored), len(db.recorded()))
+	}
+	if head := newestHead(); head.FirstLeaf != 0 || len(head.Leaves) != (256+2)/3 {
+		t.Fatalf("the head starts at leaf %d with %d characters", head.FirstLeaf, len(head.Leaves))
+	}
+	// A busy batch settles nothing, and the call runs again.
+	busy.Store(2)
+	before := heads.Load()
+	settle()
+	if head := newestHead(); heads.Load() != before+3 || len(db.recorded()) != 4 || head.FirstLeaf != 1 {
+		t.Fatalf("after %d head answers and %d settlement calls the head starts at leaf %d",
+			heads.Load()-before, len(db.recorded()), head.FirstLeaf)
 	}
 	// Control moved the heads to analytics, so the database holds none of the batch's leaves.
 	db.mu.Lock()
 	db.held = nil
 	db.mu.Unlock()
-	before := calls.Load()
+	before = heads.Load()
 	settle()
-	if head := newestHead(); calls.Load() != before+2 || head.FirstLeaf != 0 || len(head.Leaves) != (6*256+2)/3 {
-		t.Fatalf("after %d calls the head starts at leaf %d with %d characters", calls.Load()-before, head.FirstLeaf, len(head.Leaves))
+	if head := newestHead(); heads.Load() != before+2 || head.FirstLeaf != 0 || len(head.Leaves) != (3*256+2)/3 {
+		t.Fatalf("after %d head answers the head starts at leaf %d with %d characters", heads.Load()-before, head.FirstLeaf, len(head.Leaves))
 	}
 	settle()
-	if head := newestHead(); head.FirstLeaf != 6 || len(head.Leaves) != (256+2)/3 {
+	if head := newestHead(); head.FirstLeaf != 3 || len(head.Leaves) != (256+2)/3 {
 		t.Fatalf("the next head starts at leaf %d with %d characters", head.FirstLeaf, len(head.Leaves))
 	}
-	if diagnostics := service.logBatchDiagnostics(); diagnostics.FailedHeads != 4 || diagnostics.StoredHeads != 3 {
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.StoredHeads != 4 || diagnostics.Failed {
 		t.Fatalf("diagnostics are %+v", diagnostics)
 	}
 }
 
+// A head that the database refuses for good ends settlement for the boot: the call's logs
+// are not stored, later logs fail without a call, and the gateway takes no new requests.
+func TestARefusedHeadEndsSettlement(t *testing.T) {
+	for _, answer := range []string{"unknown_boot", "invalid"} {
+		t.Run(answer, func(t *testing.T) {
+			db := newFakeSettlementDatabase(t, settleAll)
+			service := db.service
+			service.SetLogSigner(&countingLogSigner{})
+			var heads atomic.Int32
+			db.headAnswer = func(string) string {
+				heads.Add(1)
+				return answer
+			}
+			authorizations := make([]*Authorization, 2)
+			events := make([]RequestEvent, 2)
+			for index := range authorizations {
+				authorizations[index], events[index] = settlementRequest(t, service)
+				events[index].NodeID = testLogNode
+			}
+			for index := range authorizations {
+				var failure *SettlementError
+				if err := service.FinalizeRequest(authorizations[index], &events[index]); !errors.As(err, &failure) || failure.Reason != "unsigned" {
+					t.Fatalf("a log settled with %v", err)
+				}
+			}
+			if heads.Load() != 1 || len(db.recorded()) != 0 || len(db.storedHeads()) != 0 {
+				t.Fatalf("the database answered %d heads and ran %d settlement calls", heads.Load(), len(db.recorded()))
+			}
+			if diagnostics := service.logBatchDiagnostics(); !diagnostics.Failed || diagnostics.LastFailedAt == nil || service.FinalizationReady() {
+				t.Fatalf("diagnostics are %+v", diagnostics)
+			}
+		})
+	}
+}
+
 // A log whose batch sealed while the log waited settles after the sealed batch: the
-// settlement worker stores it before its call, without waiting for the batch worker's retry.
+// settlement worker stores it before its call, and a call whose batch cannot be stored yet
+// runs again.
 func TestASealedBatchReachesTheDatabaseBeforeItsLogs(t *testing.T) {
 	release := make(chan struct{})
 	var first sync.Once
@@ -719,7 +815,6 @@ func TestASealedBatchReachesTheDatabaseBeforeItsLogs(t *testing.T) {
 	waiting := finalize()
 	waitFor(t, func() bool { return service.logBatchDiagnostics().SignedRows == 2 })
 	sealOpenBatch(service, time.Now())
-	waitFor(t, func() bool { return stores.Load() == 1 })
 	close(release)
 	for _, done := range []<-chan error{settling, waiting} {
 		if err := <-done; err != nil {
@@ -789,7 +884,9 @@ func TestClosingCountsBatchesThatTheDatabaseNeverHeld(t *testing.T) {
 	if diagnostics := service.logBatchDiagnostics(); diagnostics.DroppedBatches != 2 || diagnostics.PendingBatches != 0 || diagnostics.StoredBatches != 0 {
 		t.Fatalf("diagnostics are %+v", diagnostics)
 	}
-	if place := placeTestRow(t, service); place != nil {
-		t.Fatalf("a row took %+v after closing", *place)
+	event := testGatewayRequestEvent()
+	event.NodeID = testLogNode
+	if _, err := service.encodeSignedRow(&event); !errors.Is(err, errLogClosed) || event.LogBatch != nil {
+		t.Fatalf("a row took %+v after closing: %v", event.LogBatch, err)
 	}
 }

@@ -188,7 +188,7 @@ type ReceiptCommitments struct {
 // definitions, identifiers or metadata. The request type records streaming, the
 // deployment chain records the service tier that ran, speed, region and reasoning
 // mode, and usage records caching. Clients choose these values, so the log leaves out a
-// value that is long, not printable ASCII, or an integer JavaScript would round.
+// value that is long, not printable ASCII, or a number JavaScript would round.
 type RequestSettings struct {
 	MaxOutputTokens    *int     `json:"max_output_tokens,omitempty"`
 	ReasoningEnabled   *bool    `json:"reasoning_enabled,omitempty"`
@@ -261,11 +261,11 @@ func ChatRequestSettings(params *schemas.ChatParameters) RequestSettings {
 	}
 	settings := RequestSettings{
 		MaxOutputTokens:   settingInt(params.MaxCompletionTokens),
-		Temperature:       settingValue(params.Temperature),
-		TopP:              settingValue(params.TopP),
+		Temperature:       settingFloat(params.Temperature),
+		TopP:              settingFloat(params.TopP),
 		TopK:              settingInt(params.TopK),
-		FrequencyPenalty:  settingValue(params.FrequencyPenalty),
-		PresencePenalty:   settingValue(params.PresencePenalty),
+		FrequencyPenalty:  settingFloat(params.FrequencyPenalty),
+		PresencePenalty:   settingFloat(params.PresencePenalty),
 		Seed:              settingInt(params.Seed),
 		Logprobs:          settingValue(params.LogProbs),
 		TopLogprobs:       settingInt(params.TopLogProbs),
@@ -306,10 +306,10 @@ func ResponsesRequestSettings(params *schemas.ResponsesParameters) RequestSettin
 	}
 	settings := RequestSettings{
 		MaxOutputTokens:   settingInt(params.MaxOutputTokens),
-		Temperature:       settingValue(params.Temperature),
-		TopP:              settingValue(params.TopP),
-		FrequencyPenalty:  settingValue(params.FrequencyPenalty),
-		PresencePenalty:   settingValue(params.PresencePenalty),
+		Temperature:       settingFloat(params.Temperature),
+		TopP:              settingFloat(params.TopP),
+		FrequencyPenalty:  settingFloat(params.FrequencyPenalty),
+		PresencePenalty:   settingFloat(params.PresencePenalty),
 		TopLogprobs:       settingInt(params.TopLogProbs),
 		Include:           settingTexts(params.Include),
 		ParallelToolCalls: settingValue(params.ParallelToolCalls),
@@ -360,7 +360,7 @@ func addExtraSettings(settings *RequestSettings, extra map[string]any) {
 		settings.TopK = topK
 	}
 	if penalty, ok := extra["repetition_penalty"].(float64); ok {
-		settings.RepetitionPenalty = &penalty
+		settings.RepetitionPenalty = settingFloat(&penalty)
 	}
 }
 
@@ -388,6 +388,16 @@ func settingValue[T any](value *T) *T {
 	}
 	copied := *value
 	return &copied
+}
+
+// settingFloat copies a sampling setting up to the integer that JavaScript reads exactly. Go
+// writes a larger float below 10^21 as an integer, which a record cannot hold, and no provider
+// samples with such a value.
+func settingFloat(value *float64) *float64 {
+	if value == nil || !(math.Abs(*value) <= maxExactJSONInteger) {
+		return nil
+	}
+	return settingValue(value)
 }
 
 func settingInt(value *int) *int {
@@ -430,14 +440,15 @@ type EventMeter struct {
 
 type EventMeters map[string]EventMeter
 
-// The largest log the contract allows is about 117 KiB. Postgres checks its text,
-// with the hold binding, against 170 KiB. That text adds a space after each
-// colon and comma, which can make the other fields half as long again, and
-// writes a number in exponent notation in full, up to 327 bytes for each decimal
-// setting. The offered tools and the servers of MCP calls, about 29 KiB at most,
-// are long names with few separators and gain only a few spaces each. 118 KiB
-// is therefore the most that stays within the check.
-const requestLogMaxEventBytes = 118 * 1024
+// The largest log that clients and providers can cause is about 134 KiB
+// (TestLargestRequestLogFitsTheLimit), and 144 KiB leaves room for catalogs that name
+// more companies and account options. Postgres checks its text, with the hold
+// binding, against 208 KiB. That text adds a space after each colon and comma, which
+// can make the other fields half as long again, and writes a number in exponent
+// notation in full, up to 327 bytes for each decimal setting. The offered tools and
+// the servers of MCP calls, about 28 KiB at most, are long names with few separators
+// and gain only a few spaces each.
+const requestLogMaxEventBytes = 144 * 1024
 
 // encodeRequestRow encodes a row as analytics stores it. It writes missing meters into the
 // event as the empty object that the row holds, so an export of the event matches the row.

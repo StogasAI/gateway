@@ -242,9 +242,6 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
 }
 
-// maxReportOnlyRefusals bounds the report-only rules that one request's log names.
-const maxReportOnlyRefusals = 32
-
 // reportOnlyRefusals returns the report-only rules of a candidate's policies that would have removed it,
 // each with the code of the refusal that its settings give. They run the checks that the
 // candidate's own policies passed, in the same order, with a CEL budget of their own, so a report
@@ -318,7 +315,7 @@ func evaluationCode(err error) string {
 // reportOnlyRefused returns the report-only rules that would have refused the request: those that would
 // have removed every candidate that the request's own policies left. A rule that only some
 // candidates' policies hold, such as a credential's, leaves the others to serve. Each keeps the
-// refusal of the first candidate, and the first maxReportOnlyRefusals are kept.
+// refusal of the first candidate, and the first billing.MaxReportOnlyRefusals are kept.
 func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusal {
 	if len(candidates) == 0 {
 		return nil
@@ -331,7 +328,7 @@ func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusa
 				return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
 			})
 		}
-		if every && len(refused) < maxReportOnlyRefusals {
+		if every && len(refused) < billing.MaxReportOnlyRefusals {
 			refused = append(refused, refusal)
 		}
 	}

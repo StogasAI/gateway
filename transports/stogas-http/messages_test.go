@@ -14,7 +14,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 )
 
 const (
@@ -182,14 +181,12 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 	}()
 
 	body := readResponseBodyStream(t, reader)
-	prefix := ": " + proofhttp.SSECommentPrefix
-	receiptAt, terminalAt := strings.Index(body, prefix), strings.Index(body, "event: message_stop\n")
-	if receiptAt < 0 || terminalAt < 0 || !strings.HasSuffix(body[:terminalAt], "\n\n") ||
-		strings.Contains(body[receiptAt:terminalAt-2], "\n\n") {
-		t.Fatalf("want the receipt right before message_stop, got %q", body)
+	signed, object := streamReceipt(t, body)
+	if !strings.HasPrefix(signed, `{"type":"message_stop","stogas":{`) || !strings.HasSuffix(body, "event: message_stop\ndata: "+signed+"\n\n") {
+		t.Fatalf("want the receipt on message_stop, got %q", body)
 	}
 	var receipt proof.Object
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body[receiptAt+len(prefix):terminalAt])), &receipt); err != nil {
+	if err := json.Unmarshal(object, &receipt); err != nil {
 		t.Fatal(err)
 	}
 	message := []byte(`{"id":"msg_1","type":"message","role":"assistant","model":"` + messagesModel + `",` +

@@ -158,10 +158,10 @@ func metadataHeader(ctx *requestContext) (bool, error) {
 		return false, nil
 	}
 	switch raw {
-	case "v2":
+	case "v1":
 		return true, nil
 	default:
-		return false, fmt.Errorf("%s must be v2", stogasHeaderMetadata)
+		return false, fmt.Errorf("%s must be v1", stogasHeaderMetadata)
 	}
 }
 

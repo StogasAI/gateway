@@ -1,6 +1,7 @@
 package proofhttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,8 +10,6 @@ import (
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 )
-
-const SSECommentPrefix = "stogas "
 
 type Service struct {
 	keys   *verifier.NodeKeys
@@ -113,7 +112,24 @@ type Stream struct {
 	err      error
 	metadata proof.Metadata
 	finished bool
+	// chunk holds what every chunk of a Chat Completions stream repeats, read from the first.
+	chunk     chatChunk
+	chunkRead bool
 }
+
+type chatChunk struct {
+	ID      string           `json:"id,omitempty"`
+	Object  string           `json:"object"`
+	Created int64            `json:"created,omitempty"`
+	Model   string           `json:"model,omitempty"`
+	Choices []struct{}       `json:"choices"`
+	Stogas  *json.RawMessage `json:"stogas,omitempty"`
+}
+
+var (
+	sseData     = []byte("data: ")
+	sseEventEnd = []byte("\n\n")
+)
 
 func (s *Service) NewStream(ctx context.Context, input Input) (*Stream, error) {
 	if s == nil {
@@ -129,11 +145,50 @@ func (s *Service) NewStream(ctx context.Context, input Input) (*Stream, error) {
 }
 
 // SentEvent reads one complete event as the caller receives it. A block of comments, such as
-// a keepalive or the receipt, changes nothing.
+// a keepalive, changes nothing.
 func (s *Stream) SentEvent(event []byte) {
-	if s != nil && !s.finished && s.err == nil {
-		s.err = s.content.Push(event)
+	if s == nil || s.finished || s.err != nil {
+		return
 	}
+	if !s.chunkRead {
+		s.chunkRead = true
+		if data, found := bytes.CutPrefix(event, sseData); found {
+			// A stream of another API, or the final [DONE], leaves the fields empty.
+			_ = json.Unmarshal(bytes.TrimSuffix(data, sseEventEnd), &s.chunk)
+		}
+	}
+	s.err = s.content.Push(event)
+}
+
+// ReceiptChunk is the event that carries a Chat Completions stream's stogas object: one more
+// chunk without choices, which the gateway sends before [DONE]. Clients of the API read such
+// a chunk as they read the one that carries usage.
+func (s *Stream) ReceiptChunk(object []byte) ([]byte, error) {
+	chunk := chatChunk{ID: s.chunk.ID, Object: "chat.completion.chunk", Created: s.chunk.Created, Model: s.chunk.Model, Choices: []struct{}{}}
+	chunk.Stogas = (*json.RawMessage)(&object)
+	encoded, err := json.Marshal(chunk)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Join([][]byte{sseData, encoded, sseEventEnd}, nil), nil
+}
+
+// TerminalEvent adds the stogas object to the terminal event of a Responses or Messages
+// stream, as the last field of the event's data.
+func TerminalEvent(event, object []byte) ([]byte, error) {
+	data, found := bytes.CutSuffix(event, []byte("}\n\n"))
+	if !found || len(data) == 0 || bytes.IndexByte(data, '{') < 0 {
+		return nil, errors.New("terminal event has no JSON object")
+	}
+	field := `,"stogas":`
+	if data[len(data)-1] == '{' {
+		field = field[1:]
+	}
+	signed := make([]byte, 0, len(data)+len(field)+len(object)+3)
+	signed = append(signed, data...)
+	signed = append(signed, field...)
+	signed = append(signed, object...)
+	return append(signed, "}\n\n"...), nil
 }
 
 // Close releases the response that the stream's events assembled to.

@@ -1613,8 +1613,8 @@ func TestAPIKeyTokenRejectsEmptyWhitespaceAndNonASCIICredentials(t *testing.T) {
 
 func TestReceiptHeaderRejectsRepeatedValues(t *testing.T) {
 	ctx := newTestRequest(t)
-	ctx.request.Header.Add(stogasHeaderMetadata, "v2")
-	ctx.request.Header.Add(stogasHeaderMetadata, "v2")
+	ctx.request.Header.Add(stogasHeaderMetadata, "v1")
+	ctx.request.Header.Add(stogasHeaderMetadata, "v1")
 	if _, err := metadataHeader(ctx); err == nil {
 		t.Fatal("repeated receipt header was accepted")
 	}
@@ -1781,7 +1781,7 @@ func TestPublicResponsePayloadRemovesExtraFields(t *testing.T) {
 	}
 }
 
-func TestReceiptHeaderAcceptsOnlyV2(t *testing.T) {
+func TestReceiptHeaderAcceptsOnlyV1(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		value string
@@ -1789,10 +1789,10 @@ func TestReceiptHeaderAcceptsOnlyV2(t *testing.T) {
 		valid bool
 	}{
 		{name: "absent", valid: true},
-		{name: "v2", value: "v2", want: true, valid: true},
-		{name: "whitespace", value: " v2 ", want: true, valid: true},
-		{name: "case", value: "V2"},
-		{name: "retired", value: "v1"},
+		{name: "v1", value: "v1", want: true, valid: true},
+		{name: "whitespace", value: " v1 ", want: true, valid: true},
+		{name: "case", value: "V1"},
+		{name: "newer", value: "v2"},
 		{name: "boolean", value: "true"},
 		{name: "field list", value: "provider,latency"},
 		{name: "number", value: "1"},
@@ -2604,21 +2604,18 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 
 	body := readResponseBodyStream(t, streamBodyReader)
 	requireSSEDataFrames(t, body, "chatcmpl_stream_proof")
-	proofPrefix := ": " + proofhttp.SSECommentPrefix
-	proofIndex := strings.Index(body, proofPrefix)
-	doneIndex := strings.Index(body, "data: [DONE]\n\n")
-	if proofIndex < 0 || doneIndex < 0 || proofIndex > doneIndex {
-		t.Fatalf("expected final proof before [DONE], got %q", body)
+	// The receipt travels in one more chunk without choices, right before [DONE].
+	chunk, proofJSON := streamReceipt(t, body)
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(chunk), &envelope); err != nil || !strings.HasSuffix(body, "data: "+chunk+"\n\ndata: [DONE]\n\n") ||
+		string(envelope["id"]) != `"chatcmpl_stream_proof"` || string(envelope["object"]) != `"chat.completion.chunk"` ||
+		string(envelope["choices"]) != "[]" || len(envelope) != 5 {
+		t.Fatalf("expected the receipt chunk right before [DONE], got %q", body)
 	}
-	proofEnd := strings.Index(body[proofIndex:], "\n\n")
-	if proofEnd < 0 {
-		t.Fatalf("expected complete final proof comment, got %q", body)
-	}
-	proofJSON := []byte(strings.TrimSpace(body[proofIndex+len(proofPrefix) : proofIndex+proofEnd]))
 
 	var proofObject proof.Object
 	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
-		t.Fatalf("failed to parse proof comment: %v", err)
+		t.Fatalf("failed to parse the stogas object: %v", err)
 	}
 	// Go's zero created and empty system_fingerprint set nothing, and null fields are left out.
 	completion := []byte(`{"id":"chatcmpl_stream_proof","object":"chat.completion","model":"gpt-5.5-2026-04-23","service_tier":"standard",` +
@@ -2627,6 +2624,23 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 		!prooftest.VerifyDigests(publicKey, proofObject, boot, prooftest.Digest(ctx.body, "encryption_keys"), streamDigest(t, body)) {
 		t.Fatalf("streaming proof did not verify: signature=%q body=%q", proofObject.Receipt.Signature, body)
 	}
+}
+
+// streamReceipt returns the data of the event that carries a stream's stogas object, and
+// that object.
+func streamReceipt(t *testing.T, body string) (data string, object []byte) {
+	t.Helper()
+	for event := range strings.SplitSeq(body, "\n\n") {
+		_, data, found := strings.Cut("\n"+event, "\ndata: ")
+		var fields struct {
+			Stogas json.RawMessage `json:"stogas"`
+		}
+		if found && json.Unmarshal([]byte(data), &fields) == nil && fields.Stogas != nil {
+			return data, fields.Stogas
+		}
+	}
+	t.Fatalf("stream carries no stogas object: %q", body)
+	return "", nil
 }
 
 // streamDigest reads a stream as it was sent, event by event as a client does, into the
@@ -2690,18 +2704,13 @@ func TestWriteSSEStreamEmitsReceiptBeforeResponsesTerminalEvent(t *testing.T) {
 	}()
 
 	body := readResponseBodyStream(t, streamBodyReader)
-	proofPrefix := ": " + proofhttp.SSECommentPrefix
-	proofIndex := strings.Index(body, proofPrefix)
+	signed, proofJSON := streamReceipt(t, body)
 	terminalIndex := strings.Index(body, "event: response.completed\n")
-	if proofIndex < 0 || terminalIndex < 0 || proofIndex > terminalIndex {
-		t.Fatalf("expected receipt before response.completed, got %q", body)
-	}
-	proofEnd := strings.Index(body[proofIndex:], "\n\n")
-	if proofEnd < 0 {
-		t.Fatalf("expected complete receipt comment, got %q", body)
+	if terminalIndex < 0 || !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
+		t.Fatalf("expected the receipt on response.completed, got %q", body)
 	}
 	var proofObject proof.Object
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body[proofIndex+len(proofPrefix):proofIndex+proofEnd])), &proofObject); err != nil {
+	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
 		t.Fatal(err)
 	}
 	var terminal struct {
@@ -2781,7 +2790,7 @@ func TestWriteSSEStreamDoesNotProofMalformedStream(t *testing.T) {
 			}()
 
 			body := readResponseBodyStream(t, streamBodyReader)
-			if strings.Contains(body, ": "+proofhttp.SSECommentPrefix) {
+			if strings.Contains(body, `"stogas":`) {
 				t.Fatalf("invalid stream received a confidential proof: %q", body)
 			}
 			if strings.Contains(body, "data: [DONE]\n\n") {
