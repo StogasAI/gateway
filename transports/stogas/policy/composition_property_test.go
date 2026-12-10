@@ -230,53 +230,58 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 	}
 }
 
-// Every policy setting states whom it covers and how two values combine. A new
-// section fails here until it joins this table, and the table must agree with
-// what composition enforces.
+// Every policy setting states whom it covers, which promise its value makes and
+// how two values combine. A new section fails here until it joins this table,
+// and the table must agree with what composition enforces.
 func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 	type declared struct {
 		// "candidate" settings may follow a rule that reads the candidate;
 		// "request" settings cover every candidate; "saved" ones only saved
 		// policies may set.
-		scope   string
+		scope string
+		// Every policy's value must stay true of the result. A "restriction"
+		// bounds what a request may do, so every bound holds and the narrowest
+		// applies. A "step" makes the gateway do work, so every step runs and the
+		// most work applies. An "order" ranks candidates; two orders cannot both
+		// hold, so scope decides.
+		kind    string
 		combine string
 	}
 	settings := map[string]declared{
-		"access.schedule":               {"candidate", "union of deny periods"},
-		"access.networks":               {"candidate", "allowed networks intersect and denied networks join"},
-		"access.countries":              {"candidate", "allowed countries intersect and denied countries join"},
-		"access.transports":             {"candidate", "allowed modes intersect and denied modes join"},
-		"access.keyExchanges":           {"candidate", "allowed key exchanges intersect and denied key exchanges join"},
-		"access.authentication":         {"candidate", "allowed methods intersect and denied methods join"},
-		"access.workloadIssuers":        {"candidate", "allowed issuers intersect and denied issuers join"},
-		"input.asciiOnly":               {"candidate", "any true requires ASCII"},
-		"input.mediaTypes":              {"candidate", "allowed types intersect and denied types join"},
-		"plugins.padding":               {"request", "each part that any policy turns on, and the longest interval"},
-		"limits":                        {"saved", "every limit applies"},
-		"plugins.redaction":             {"candidate", "union of presets and expressions"},
-		"plugins.encrypted":             {"candidate", "hides an export or redaction, which then combines as readable"},
-		"plugins.textExtraction.text":   {"candidate", "the strongest mode: always, then auto, then off"},
-		"plugins.textExtraction.office": {"candidate", "the strongest mode: always, then auto, then off"},
-		"plugins.textExtraction.pdf":    {"candidate", "the strongest mode: always, then auto, then off"},
-		"plugins.export":                {"candidate", "union of destinations"},
-		"plugins.promptCaching":         {"candidate", "the strongest mode: 12h, then 1h, then 5m, then off"},
-		"plugins.classification":        {"candidate", "union of classifiers"},
-		"routing.filter":                {"candidate", "every filter must match"},
-		"routing.authors":               {"candidate", "allowed IDs intersect and denied IDs join"},
-		"routing.models":                {"candidate", "allowed IDs intersect and denied IDs join"},
-		"routing.deployments":           {"candidate", "allowed IDs intersect and denied IDs join"},
-		"routing.routes":                {"candidate", "allowed IDs intersect and denied IDs join"},
-		"routing.providers":             {"candidate", "allowed IDs intersect and denied IDs join"},
-		"routing.retries":               {"candidate", "minimum"},
-		"timeouts.outputIdleSeconds":    {"candidate", "minimum"},
-		"routing.sort":                  {"request", "one ordering: broadest required, else closest default"},
-		"routing.affinity":              {"request", "one value: broadest required, else closest default"},
-		"routing.fallbacks":             {"request", "minimum"},
-		"routing.credentialFallbacks":   {"deployment", "minimum"},
-		"timeouts.totalSeconds":         {"request", "minimum"},
-		"delegation":                    {"saved", "permissions intersect"},
+		"access.schedule":               {"candidate", "restriction", "union of deny periods"},
+		"access.networks":               {"candidate", "restriction", "allowed networks intersect and denied networks join"},
+		"access.countries":              {"candidate", "restriction", "allowed countries intersect and denied countries join"},
+		"access.transports":             {"candidate", "restriction", "allowed modes intersect and denied modes join"},
+		"access.keyExchanges":           {"candidate", "restriction", "allowed key exchanges intersect and denied key exchanges join"},
+		"access.authentication":         {"candidate", "restriction", "allowed methods intersect and denied methods join"},
+		"access.workloadIssuers":        {"candidate", "restriction", "allowed issuers intersect and denied issuers join"},
+		"input.asciiOnly":               {"candidate", "restriction", "any true requires ASCII"},
+		"input.mediaTypes":              {"candidate", "restriction", "allowed types intersect and denied types join"},
+		"plugins.padding":               {"request", "step", "each part that any policy turns on, and the longest interval"},
+		"limits":                        {"saved", "restriction", "every limit applies"},
+		"plugins.redaction":             {"candidate", "step", "union of presets and expressions"},
+		"plugins.encrypted":             {"candidate", "step", "hides an export or redaction, which then combines as readable"},
+		"plugins.textExtraction.text":   {"candidate", "step", "the strongest mode: always, then auto, then off"},
+		"plugins.textExtraction.office": {"candidate", "step", "the strongest mode: always, then auto, then off"},
+		"plugins.textExtraction.pdf":    {"candidate", "step", "the strongest mode: always, then auto, then off"},
+		"plugins.export":                {"candidate", "step", "union of destinations"},
+		"plugins.promptCaching":         {"candidate", "step", "the strongest mode: 12h, then 1h, then 5m, then off"},
+		"plugins.classification":        {"candidate", "step", "union of classifiers"},
+		"routing.filter":                {"candidate", "restriction", "every filter must match"},
+		"routing.authors":               {"candidate", "restriction", "allowed IDs intersect and denied IDs join"},
+		"routing.models":                {"candidate", "restriction", "allowed IDs intersect and denied IDs join"},
+		"routing.deployments":           {"candidate", "restriction", "allowed IDs intersect and denied IDs join"},
+		"routing.routes":                {"candidate", "restriction", "allowed IDs intersect and denied IDs join"},
+		"routing.providers":             {"candidate", "restriction", "allowed IDs intersect and denied IDs join"},
+		"routing.retries":               {"candidate", "restriction", "minimum"},
+		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},
+		"routing.sort":                  {"request", "order", "one ordering: broadest required, else closest default"},
+		"routing.affinity":              {"request", "order", "one value: broadest required, else closest default"},
+		"routing.fallbacks":             {"request", "restriction", "minimum"},
+		"timeouts.totalSeconds":         {"request", "restriction", "minimum"},
+		"delegation":                    {"saved", "restriction", "permissions intersect"},
 	}
-	var covered, requestWide, deploymentWide, savedOnly Permission
+	var covered, requestWide, savedOnly Permission
 	for section, setting := range settings {
 		bit, ok := permissionSections[section]
 		if !ok || bit == 0 || bit&(bit-1) != 0 {
@@ -291,11 +296,19 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 			requestWide |= bit
 		case "saved":
 			savedOnly |= bit
-		case "deployment":
-			deploymentWide |= bit
 		case "candidate":
 		default:
 			t.Fatalf("%s has no scope", section)
+		}
+		switch setting.kind {
+		case "order":
+			// One request has one order of candidates.
+			if setting.scope != "request" {
+				t.Fatalf("%s orders candidates for one candidate", section)
+			}
+		case "restriction", "step":
+		default:
+			t.Fatalf("%s makes no promise", section)
 		}
 		if setting.combine == "" {
 			t.Fatalf("%s has no combination", section)
@@ -306,9 +319,6 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 	}
 	if requestWide != requestWidePermissions {
 		t.Fatalf("request-wide settings %b differ from what composition enforces, %b", requestWide, requestWidePermissions)
-	}
-	if requestWide|deploymentWide != deploymentWidePermissions {
-		t.Fatalf("settings that a credential policy cannot set %b differ from what composition enforces, %b", requestWide|deploymentWide, deploymentWidePermissions)
 	}
 	if savedOnly != allPermissions&^requestPermissions {
 		t.Fatalf("saved-only settings %b differ from what requests may not set, %b", savedOnly, allPermissions&^requestPermissions)

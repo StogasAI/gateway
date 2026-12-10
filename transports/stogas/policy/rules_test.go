@@ -703,7 +703,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors",
 		"routing.deployments", "routing.fallbacks", "routing.filter",
 		"routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
@@ -724,20 +724,10 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
 	}
-	// A deployment's credentials share its count of credential fallbacks.
-	for _, raw := range []string{
-		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"credentialFallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'openai' && credential.kind == 'stored'","routing":{"credentialFallbacks":2}}}}`,
-	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "routing.credentialFallbacks because its condition reads credential fields") {
-			t.Fatalf("credential-dependent credential fallbacks accepted: %s: %v", raw, err)
-		}
-	}
-	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"credentialFallbacks":1}}`)}}); err == nil {
-		t.Fatal("a credential policy set routing.credentialFallbacks")
+	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"fallbacks":1}}`)}}); err == nil {
+		t.Fatal("a credential policy set routing.fallbacks")
 	}
 	for _, raw := range []string{
-		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"credentialFallbacks":2}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","providers":{"allow":["openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
@@ -877,7 +867,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"limits":{"total":{"tokens":1}}}`, `{"input":{"asciiOnly":true}}`, `{"timeouts":{"totalSeconds":30}}`,
 		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
-		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"credentialFallbacks":0}}`,
+		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"fallbacks":0}}`,
 	} {
 		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
 		if err == nil || !strings.Contains(err.Error(), "mode report") {

@@ -994,7 +994,7 @@ func TestSharedPolicyGroupsPreserveInterleavedCredentialPreference(t *testing.T)
 				if resolved.policy != nil {
 					t.Fatal("inference retained the full policy graph")
 				}
-				if next, err := resolved.NextPair(nil); next != nil || err == nil {
+				if next, err := resolved.NextPair(nil, AccountFailure); next != nil || err == nil {
 					t.Fatalf("a fourth pair exceeded the request's three: %v %v", next, err)
 				}
 			})
@@ -1072,11 +1072,11 @@ func TestLocalPairFailuresUseTheirSlots(t *testing.T) {
 	if err != nil || resolved.CredentialIndex != 1 || resolved.Retries() != 2 {
 		t.Fatalf("resolution=%+v error=%v", resolved, err)
 	}
-	next, err := resolved.NextPair(nil)
+	next, err := resolved.NextPair(nil, AccountFailure)
 	if err != nil || next.CredentialIndex != 2 {
 		t.Fatalf("next=%+v error=%v", next, err)
 	}
-	if last, err := next.NextPair(nil); last != nil || PublicError(err).Code != "input_ascii_required" {
+	if last, err := next.NextPair(nil, AccountFailure); last != nil || PublicError(err).Code != "input_ascii_required" {
 		t.Fatalf("a fourth pair or the wrong first error: %+v %v", last, err)
 	}
 
@@ -1140,7 +1140,7 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		resolved, err := ResolveRequest(request)
 		for pair, want := range test.rules {
 			if pair > 0 {
-				resolved, err = resolved.NextPair(nil)
+				resolved, err = resolved.NextPair(nil, AccountFailure)
 			}
 			if err != nil {
 				t.Fatal(err)

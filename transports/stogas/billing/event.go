@@ -412,6 +412,18 @@ func providerStatusCode(bifrostErr *schemas.BifrostError) *int {
 	return &status
 }
 
+// AccountFailure reports a status of NormalizeUpstreamStatus that belongs to the provider
+// account rather than its deployment: the account's key, access, credit or rate limit, which
+// another account of the deployment can pass. Every other failure can meet any account of the
+// deployment, and so can one that a provider marks in no way this reads.
+func AccountFailure(status string) bool {
+	switch status {
+	case "authentication_error", "permission_error", "over_budget", "rate_limited":
+		return true
+	}
+	return false
+}
+
 func NormalizeUpstreamStatus(bifrostErr *schemas.BifrostError) string {
 	if bifrostErr == nil {
 		return "success"

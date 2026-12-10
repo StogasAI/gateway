@@ -256,11 +256,6 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
 			return nil, configError("rule %q cannot set routing.fallbacks, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}
-		// A deployment's credentials share its count of credential fallbacks, so
-		// a condition may read everything except the credential.
-		if rule.When != nil && rule.When.credential && rule.Value.settings&permissionCredentialFallbacks != 0 {
-			return nil, configError("rule %q cannot set routing.credentialFallbacks because its condition reads credential fields", name)
-		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
 			// root. Open only the active, selected request's encrypted plugins.
@@ -368,10 +363,6 @@ const pluginPermissions = pluginUnits | permissionEncryptedPlugins
 // One order, fallback count, total wait and padding of the reply apply to every
 // candidate of a request. Each call's output idle wait and retries come from its own pair.
 const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionTotalTimeout | permissionPadding
-
-// The count of credential fallbacks applies to every credential of a deployment,
-// so only a credential's own policy cannot set it.
-const deploymentWidePermissions = requestWidePermissions | permissionCredentialFallbacks
 
 // settingsMask turns sections into the kinds of setting that combine. Each
 // plugin is its own kind, encrypted or not.

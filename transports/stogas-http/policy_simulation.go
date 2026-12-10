@@ -34,8 +34,11 @@ type simulationPair struct {
 	Chain      string `json:"chain"`
 	Model      string `json:"model"`
 	Credential int    `json:"credential"`
-	Retries    int    `json:"retries"`
-	// ReplacedDefaults is set on each pair that the request tries, and lists
+	// Reached marks a pair that a request calls after some run of failures, within its
+	// fallbacks.
+	Reached bool `json:"reached"`
+	Retries int  `json:"retries"`
+	// ReplacedDefaults is set on each pair that a request reaches, and lists
 	// the settings of its matched default rules that a requirement replaces.
 	ReplacedDefaults []simulationReplacedDefault `json:"replacedDefaults,omitzero"`
 }
@@ -89,7 +92,6 @@ type simulationError struct {
 type policySimulation struct {
 	Draft           string                            `json:"draft,omitempty"`
 	Pairs           []simulationPair                  `json:"pairs"`
-	Tried           int                               `json:"tried"`
 	Fallbacks       int                               `json:"fallbacks"`
 	FallbacksOrigin *simulationOrigin                 `json:"fallbacksOrigin"`
 	Order           *simulationOrigin                 `json:"order"`
@@ -374,9 +376,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
-	for i, pair := range simulation.Pairs {
-		entry := simulationPair{Provider: pair.Provider, Deployment: pair.Deployment.ID, Chain: pair.Deployment.ChainHash, Model: pair.Deployment.ModelID, Credential: pair.Credential, Retries: pair.Retries}
-		if i < simulation.Tried {
+	for _, pair := range simulation.Pairs {
+		entry := simulationPair{Provider: pair.Provider, Deployment: pair.Deployment.ID, Chain: pair.Deployment.ChainHash, Model: pair.Deployment.ModelID, Credential: pair.Credential, Reached: pair.Reached, Retries: pair.Retries}
+		if pair.Reached {
 			chain := chains[simulationCandidate{pair.Provider, pair.Credential}]
 			entry.ReplacedDefaults = []simulationReplacedDefault{}
 			for _, replaced := range pair.ReplacedDefaults {
@@ -390,7 +392,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		result.Pairs = append(result.Pairs, entry)
 	}
 	first := chains[simulationCandidate{simulation.Pairs[0].Provider, simulation.Pairs[0].Credential}]
-	result.Tried, result.Fallbacks = simulation.Tried, simulation.Fallbacks
+	result.Fallbacks = simulation.Fallbacks
 	result.FallbacksOrigin, _ = originFor(simulation.FallbacksOrigin, first, input.Policy)
 	s.writeJSON(ctx, http.StatusOK, result)
 }

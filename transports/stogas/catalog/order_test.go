@@ -3,6 +3,9 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -43,7 +46,7 @@ func TestRoutingOrderPutsListedDeploymentsFirstWithinThePairSlots(t *testing.T) 
 				t.Fatalf("order is wrong: %+v", resolved)
 			}
 			if resolved != nil {
-				if next, _ := resolved.NextPair(nil); next != nil {
+				if next, _ := resolved.NextPair(nil, AccountFailure); next != nil {
 					t.Fatalf("the last pair left a slot: %+v", next)
 				}
 			}
@@ -51,95 +54,154 @@ func TestRoutingOrderPutsListedDeploymentsFirstWithinThePairSlots(t *testing.T) 
 	}
 }
 
-// routing.credentialFallbacks is how many fallbacks in a row call another
-// credential of one deployment. The deployment's later credentials follow the
-// other deployments, so a request with slots left still calls them.
-func TestCredentialFallbacksDecideWhenARequestMovesToTheNextDeployment(t *testing.T) {
+// A failure of the account passes to the next pair in routing order, which is the deployment's
+// next credential when the sort leaves its credentials together. Any other failure sets the
+// deployment's other credentials back until no other deployment is left.
+func TestTheFailureDecidesWhetherTheNextPairSharesTheDeployment(t *testing.T) {
 	loadTestCatalog(t)
 	type pair = credentialCandidate
 	openai, azure := schemas.OpenAI, schemas.Azure
+	account, deployment := AccountFailure, DeploymentFailure
+	both := map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}}
 	for _, test := range []struct {
 		name        string
 		credentials map[string][]int
-		count       int
-		want        []pair
+		// encrypted lists the OpenAI credentials that the customer encrypted, which a sort ranks
+		// after the others.
+		encrypted []int
+		causes    []FailureCause
+		want      []pair
 	}{
-		{"none: each deployment once", map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}}, 0, []pair{{openai, 4}, {azure, 3}, {openai, 2}}},
-		{"one: two credentials, then the next deployment", map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}}, 1, []pair{{openai, 4}, {openai, 2}, {azure, 3}}},
-		{"two: every credential of the deployment", map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}}, 2, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
-		{"no other deployment: the later credentials are still called", map[string][]int{"openai": {4, 2, 7}}, 0, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"accounts: the deployment's credentials in turn", both, nil, []FailureCause{account, account}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"an account, then the deployment", both, nil, []FailureCause{account, deployment}, []pair{{openai, 4}, {openai, 2}, {azure, 3}}},
+		{"the deployment, then an account", both, nil, []FailureCause{deployment, account}, []pair{{openai, 4}, {azure, 3}, {azure, 5}}},
+		{"deployments: each deployment, then the first again", both, nil, []FailureCause{deployment, deployment}, []pair{{openai, 4}, {azure, 3}, {openai, 2}}},
+		{"no other deployment: its credentials in turn", map[string][]int{"openai": {4, 2, 7}}, nil, []FailureCause{deployment, deployment}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"a sort that ranks credentials apart keeps its order", map[string][]int{"openai": {4, 2}, "azure": {3}}, []int{2}, []FailureCause{account, account},
+			[]pair{{openai, 4}, {azure, 3}, {openai, 2}}},
 	} {
 		config := policyConfig(3)
-		config.Routing.CredentialFallbacks = test.count
 		config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}
-		config.Routing.Query = orderedQuery(t, "", "openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
-		var checked []pair
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+		sorts := []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}}
+		if test.encrypted != nil {
+			sorts = append([]policy.Sort{{By: "credential.kind == 'encrypted' ? 1 : 0"}}, sorts...)
+		}
+		config.Routing.Query = mustRouting(t, "", sorts)
+		var called []pair
+		next, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: test.credentials,
+			CredentialKind: func(provider schemas.ModelProvider, index int) string {
+				if provider == openai && slices.Contains(test.encrypted, index) {
+					return "encrypted"
+				}
+				return CredentialStored
+			},
 			CheckCandidate: func(provider schemas.ModelProvider, index int, _ Deployment) error {
-				checked = append(checked, pair{provider, index})
-				return errors.New("credential unavailable")
+				called = append(called, pair{provider, index})
+				return nil
 			},
 		})
-		if err == nil || !reflect.DeepEqual(checked, test.want) {
-			t.Fatalf("%s: checked=%v error=%v", test.name, checked, err)
+		for _, cause := range test.causes {
+			if err != nil || next == nil {
+				break
+			}
+			next, err = next.NextPair(nil, cause)
+		}
+		if err != nil || !reflect.DeepEqual(called, test.want) {
+			t.Fatalf("%s: called=%v error=%v", test.name, called, err)
+		}
+		if last, _ := next.NextPair(nil, AccountFailure); last != nil {
+			t.Fatalf("%s: a fourth pair %+v", test.name, last)
 		}
 	}
 }
 
-// A rule gives one provider's deployments their own count, so a request stays
-// on the accounts of one provider and leaves another after its first failure.
-func TestARuleSetsCredentialFallbacksForOneProvider(t *testing.T) {
+// A tie fails a request only when some run of failures reaches a tied deployment.
+func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	loadTestCatalog(t)
-	type pair = credentialCandidate
-	openai, azure := schemas.OpenAI, schemas.Azure
 	for _, test := range []struct {
-		first string
-		want  []pair
+		pairs, listed int
+		ambiguous     bool
 	}{
-		{"openai", []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
-		{"azure", []pair{{azure, 3}, {openai, 4}, {openai, 2}}},
+		{1, 1, false},
+		// A failure of the first deployment reaches the tie, although a failure of its account does not.
+		{2, 1, true},
+		{2, 2, false},
+		{3, 2, true},
 	} {
-		second := "azure"
-		if test.first == "azure" {
-			second = "openai"
-		}
-		config := composedPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},
-			"sort":[{"deployments":["`+test.first+`-gpt-5.6-sol","`+second+`-gpt-5.6-sol"]}]},
-			"rules":{"accounts":{"when":"provider.id == 'openai'","routing":{"credentialFallbacks":2}}}}`)
-		var checked []pair
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
-			AvailableCredentials: map[string][]int{"openai": {4, 2, 7}, "azure": {3, 5}},
-			CheckCandidate: func(provider schemas.ModelProvider, index int, _ Deployment) error {
-				checked = append(checked, pair{provider, index})
-				return errors.New("credential unavailable")
-			},
-		})
-		if err == nil || !reflect.DeepEqual(checked, test.want) {
-			t.Fatalf("%s first: checked=%v error=%v", test.first, checked, err)
-		}
-	}
-}
-
-// A tie fails a request only when it holds a pair that the request calls, also
-// when that pair is a later credential that follows the other deployments.
-func TestATieCountsWhereALaterCredentialReachesIt(t *testing.T) {
-	loadTestCatalog(t)
-	for _, test := range []struct {
-		pairs, count int
-		ambiguous    bool
-	}{{1, 0, false}, {2, 0, true}, {2, 1, false}, {3, 1, true}} {
 		config := policyConfig(test.pairs)
-		config.Routing.CredentialFallbacks = test.count
-		config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "anthropic-claude-sonnet-4-6"}}
-		// The listed deployment comes first, and nothing orders the other two.
-		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol"}}})
+		config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "anthropic-claude-sonnet-4-6"}}
+		// The listed deployments come first, and nothing orders the others.
+		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}[:test.listed]}})
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}, "anthropic": {0}},
 		})
 		var public APIError
 		if got := errors.As(err, &public) && (public.Code == ErrDeploymentAmbiguous.Code || public.Code == ErrModelAmbiguous.Code); got != test.ambiguous {
-			t.Fatalf("pairs=%d credentialFallbacks=%d: error=%v", test.pairs, test.count, err)
+			t.Fatalf("pairs=%d listed=%d: error=%v", test.pairs, test.listed, err)
+		}
+	}
+}
+
+// reachable marks every pair that some run of failure causes takes, and no other, also where
+// planning stops at the first deployments that hold as many deployments as the request has
+// calls.
+func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	for trial := range 2000 {
+		// Up to five deployments with up to three credentials each, in a random routing order.
+		var choices []pairChoice
+		deployments := 1 + random.IntN(5)
+		candidates := make([]*ResolvedRequest, deployments)
+		for d := range candidates {
+			candidates[d] = &ResolvedRequest{Provider: schemas.OpenAI, Deployment: Deployment{ID: fmt.Sprintf("d%d", d)}}
+			for c := range 1 + random.IntN(3) {
+				choices = append(choices, pairChoice{candidates[d], c})
+			}
+		}
+		random.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
+		slots := 1 + random.IntN(3)
+		reached := reachable(choices, slots)
+		taken := map[pairChoice]bool{}
+		for run := range 1 << (slots - 1) {
+			plan := &requestPlan{choices: slices.Clone(choices), slots: slots, variants: &requestVariants{}}
+			cause := AccountFailure
+			for step := 0; plan.slots > 0 && len(plan.choices) > 0; step++ {
+				if cause == DeploymentFailure && !slices.Contains(plan.failed, plan.taken) {
+					plan.failed = append(plan.failed, plan.taken)
+				}
+				i := following(plan.choices, plan.failed)
+				choice := plan.choices[i]
+				// The first untried pair of a deployment that has not failed comes next, and any
+				// untried pair once every deployment has failed.
+				for _, earlier := range plan.choices[:i] {
+					if !slices.Contains(plan.failed, earlier.deployment()) {
+						t.Fatalf("trial %d: %v passed over %v", trial, choice, earlier)
+					}
+				}
+				taken[choice] = true
+				plan.choices, plan.slots, plan.taken = slices.Delete(plan.choices, i, i+1), plan.slots-1, choice.deployment()
+				cause = FailureCause(run >> step & 1)
+			}
+		}
+		if !maps.Equal(reached, taken) {
+			t.Fatalf("trial %d: reached %v, runs took %v", trial, reached, taken)
+		}
+		// The pairs up to the first that holds as many deployments as calls keep every
+		// reachable pair.
+		var prefix []pairChoice
+		var seen []deploymentKey
+		for _, choice := range choices {
+			prefix = append(prefix, choice)
+			if !slices.Contains(seen, choice.deployment()) {
+				seen = append(seen, choice.deployment())
+			}
+			if len(seen) >= slots {
+				break
+			}
+		}
+		if !maps.Equal(reachable(prefix, slots), reached) {
+			t.Fatalf("trial %d: the first pairs reach %v, all reach %v", trial, reachable(prefix, slots), reached)
 		}
 	}
 }
@@ -195,11 +257,11 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 		resolved, err := ResolveRequest(RequestInput{
 			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
-			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
+			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment) (FailureCause, error) {
 				if slices.Contains(test.waits, provider) {
-					return waiting
+					return AccountFailure, waiting
 				}
-				return nil
+				return AccountFailure, nil
 			},
 			CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 				checked = append(checked, provider)
@@ -208,10 +270,44 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 			PairSkipped: func(_ Deployment, err error) { skipped = append(skipped, err) },
 		})
 		for next := resolved; err == nil && next != nil; {
-			next, err = next.NextPair(nil)
+			next, err = next.NextPair(nil, AccountFailure)
 		}
 		if !errors.Is(err, ErrModelUnavailable) && !errors.Is(err, waiting) || !reflect.DeepEqual(checked, test.checked) || len(skipped) != test.skipped {
 			t.Fatalf("%d pairs waiting %v: checked=%v skipped=%v error=%v", test.pairs, test.waits, checked, skipped, err)
+		}
+	}
+}
+
+// A pair passed over for its wait sets its deployment back when the failure that started the
+// wait was the deployment's.
+func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
+	loadTestCatalog(t)
+	for _, test := range []struct {
+		cause FailureCause
+		want  []credentialCandidate
+	}{
+		{AccountFailure, []credentialCandidate{{schemas.OpenAI, 1}}},
+		{DeploymentFailure, []credentialCandidate{{schemas.Anthropic, 0}}},
+	} {
+		config := policyConfig(2)
+		config.Routing.Query = orderedQuery(t, "", "openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
+		var checked []credentialCandidate
+		_, err := ResolveRequest(RequestInput{
+			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"openai": {0, 1}, "anthropic": {0}},
+			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment) (FailureCause, error) {
+				if provider == schemas.OpenAI && index == 0 {
+					return test.cause, errors.New("waiting")
+				}
+				return AccountFailure, nil
+			},
+			CheckCandidate: func(provider schemas.ModelProvider, index int, _ Deployment) error {
+				checked = append(checked, credentialCandidate{provider, index})
+				return nil
+			},
+		})
+		if err != nil || !reflect.DeepEqual(checked, test.want) {
+			t.Fatalf("cause %d: checked=%v error=%v", test.cause, checked, err)
 		}
 	}
 }
@@ -441,7 +537,7 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 			// The cases are about the pairs that a request with fallbacks tries.
 			source := test.policy
 			if !strings.Contains(source, `"fallbacks"`) {
-				source = strings.Replace(source, `{"routing":{`, `{"routing":{"fallbacks":2,"credentialFallbacks":1,`, 1)
+				source = strings.Replace(source, `{"routing":{`, `{"routing":{"fallbacks":2,`, 1)
 			}
 			compiled, err := policy.CompileSource([]byte(source))
 			if err != nil {
@@ -489,17 +585,15 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 		{"credential kind, then a provider list", `"sort":[` + ownFirst + `,{"providers":["azure","openai"]}]`,
 			[]string{"azure stored", "openai stored", "azure encrypted", "openai encrypted"}},
 		{"a provider list, then credential kind", `"sort":[{"providers":["openai","azure"]},` + ownFirst + `]`,
-			[]string{"openai stored", "azure stored", "openai encrypted", "azure encrypted"}},
-		{"the same, staying on one deployment for a fallback", `"credentialFallbacks":1,"sort":[{"providers":["openai","azure"]},` + ownFirst + `]`,
 			[]string{"openai stored", "openai encrypted", "azure stored", "azure encrypted"}},
 		{"strings in alphabetical order", `"sort":[{"by":"credential.kind"},{"by":"provider.id"}]`,
 			[]string{"azure encrypted", "openai encrypted", "azure stored", "openai stored"}},
 		{"strings in reverse order", `"sort":[{"by":"provider.id","direction":"desc"},{"by":"credential.kind","direction":"desc"}]`,
-			[]string{"openai stored", "azure stored", "openai encrypted", "azure encrypted"}},
+			[]string{"openai stored", "openai encrypted", "azure stored", "azure encrypted"}},
 		{"price, then credential kind, then provider", `"sort":[{"by":"blendedPrice(3, 1)"},` + ownFirst + `,{"by":"provider.id"}]`,
 			[]string{"azure stored", "openai stored", "azure encrypted", "openai encrypted"}},
 		{"price, then provider: the credential lists order the rest", `"sort":[{"by":"blendedPrice(3, 1)"},{"by":"provider.id"}]`,
-			[]string{"azure stored", "openai encrypted", "azure encrypted", "openai stored"}},
+			[]string{"azure stored", "azure encrypted", "openai encrypted", "openai stored"}},
 	} {
 		source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"deployments":{"allow":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},` + test.routing + `}}`))
 		if err != nil {

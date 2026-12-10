@@ -40,7 +40,6 @@ const (
 	permissionCountries
 	permissionPromptCaching
 	permissionClassification
-	permissionCredentialFallbacks
 	permissionKeyExchanges
 	permissionPadding
 	permissionAuthentication
@@ -84,7 +83,7 @@ var permissionSections = map[string]Permission{
 	"plugins.textExtraction.pdf":    permissionPDFExtraction,
 	"plugins.redaction":             permissionRedaction,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks | permissionCredentialFallbacks,
+	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
@@ -95,7 +94,6 @@ var permissionSections = map[string]Permission{
 	"routing.providers":             permissionProviders,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
-	"routing.credentialFallbacks":   permissionCredentialFallbacks,
 	"delegation":                    permissionDelegation,
 }
 

@@ -180,17 +180,16 @@ type sourceBody struct {
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
-		Authors             *Lists  `json:"authors"`
-		Models              *Lists  `json:"models"`
-		Deployments         *Lists  `json:"deployments"`
-		Routes              *Lists  `json:"routes"`
-		Providers           *Lists  `json:"providers"`
-		Filter              *string `json:"filter"`
-		Sort                []Sort  `json:"sort"`
-		Affinity            *string `json:"affinity"`
-		Retries             *int    `json:"retries"`
-		Fallbacks           *int    `json:"fallbacks"`
-		CredentialFallbacks *int    `json:"credentialFallbacks"`
+		Authors     *Lists  `json:"authors"`
+		Models      *Lists  `json:"models"`
+		Deployments *Lists  `json:"deployments"`
+		Routes      *Lists  `json:"routes"`
+		Providers   *Lists  `json:"providers"`
+		Filter      *string `json:"filter"`
+		Sort        []Sort  `json:"sort"`
+		Affinity    *string `json:"affinity"`
+		Retries     *int    `json:"retries"`
+		Fallbacks   *int    `json:"fallbacks"`
 	} `json:"routing"`
 }
 
@@ -569,7 +568,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		return nil, err
 	}
 	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
-		Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
+		Routing: Routing{Fallbacks: DefaultFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
 
@@ -597,9 +596,6 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		if doc.Routing.Fallbacks != nil {
 			config.Routing.Fallbacks = *doc.Routing.Fallbacks
-		}
-		if doc.Routing.CredentialFallbacks != nil {
-			config.Routing.CredentialFallbacks = *doc.Routing.CredentialFallbacks
 		}
 		if affinity := doc.Routing.Affinity; affinity != nil {
 			if *affinity != AffinityConversation && *affinity != AffinityNone {
@@ -848,7 +844,7 @@ func (d *SourceDocument) OpenPlugins(organizationID string, key customerkey.Keys
 	if err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}, Plugins: plugins}
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}, Plugins: plugins}
 	return &Source{Config: config, Digest: d.digest, RequiredEncryptionKeyIDs: ids}, nil
 }
 
@@ -1253,7 +1249,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if len(sources) == 0 || sources[0].Scope != OrganizationScope {
 		return nil, configError("organization source is required")
 	}
-	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, RequestPermission: RequestPermission(requestPermissions), Routing: Routing{Fallbacks: DefaultFallbacks, CredentialFallbacks: DefaultCredentialFallbacks}}
+	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, RequestPermission: RequestPermission(requestPermissions), Routing: Routing{Fallbacks: DefaultFallbacks}}
 	if sources[0].Value == nil {
 		return nil, configError("organization source is required")
 	}
@@ -1272,7 +1268,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	// The broadest policy that requires an affinity decides it, else the closest default.
 	var requiredAffinity, defaultAffinity *placedAffinity
 	// The smallest value among the policies that set one applies.
-	var retries, fallbacks, credentialFallbacks *int
+	var retries, fallbacks *int
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
@@ -1291,8 +1287,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if err := source.Delegation.validateScope(scope, nested(sources, index)); err != nil {
 			return nil, err
 		}
-		if scope == CredentialScope && source.deploymentWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding")
+		if scope == CredentialScope && source.requestWide() {
+			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, timeouts.totalSeconds or plugins.padding")
 		}
 		if source.setsAffinity() {
 			rank, ok := orderingRanks[scope]
@@ -1422,9 +1418,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbacks != 0 && (fallbacks == nil || *fallbacks > config.Routing.Fallbacks) {
 			fallbacks = &config.Routing.Fallbacks
 		}
-		if set&permissionCredentialFallbacks != 0 && (credentialFallbacks == nil || *credentialFallbacks > config.Routing.CredentialFallbacks) {
-			credentialFallbacks = &config.Routing.CredentialFallbacks
-		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {
 			filters = append(filters, q.Filters...)
 		}
@@ -1461,9 +1454,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	}
 	if fallbacks != nil {
 		out.Routing.Fallbacks = *fallbacks
-	}
-	if credentialFallbacks != nil {
-		out.Routing.CredentialFallbacks = *credentialFallbacks
 	}
 	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
 		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
@@ -1538,12 +1528,12 @@ func (c *Config) placeSorts(required, defaults []placedOrdering) ([]Sort, error)
 }
 
 // A credential policy applies only to that credential's candidates, so its
-// order, fallback counts or total wait would differ from those of other
+// order, fallback count or total wait would differ from those of other
 // credentials.
-func (s *Source) deploymentWide() bool {
-	set := s.orders() || s.setsAffinity() || s.settings&deploymentWidePermissions != 0
+func (s *Source) requestWide() bool {
+	set := s.orders() || s.setsAffinity() || s.settings&requestWidePermissions != 0
 	for _, rule := range s.Rules {
-		set = set || rule.Value.settings&deploymentWidePermissions != 0
+		set = set || rule.Value.settings&requestWidePermissions != 0
 	}
 	return set
 }

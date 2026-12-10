@@ -247,11 +247,11 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			run.prepared = candidate
 			return nil
 		},
-		PairWaits: func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) error {
+		PairWaits: func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) (catalog.FailureCause, error) {
 			if key, ok := pairWaitKey(keyConfig, provider, index, deployment.ID); ok {
 				return s.pairWaits.refusal(key)
 			}
-			return nil
+			return catalog.AccountFailure, nil
 		},
 		// The run ranks a pair that the plan refused like a failed call, and
 		// the plan, when it refuses every pair, keeps the one the run would.

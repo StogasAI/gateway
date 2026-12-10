@@ -28,11 +28,9 @@ const (
 	MaxSorts        = 4
 	MaxRetries      = 3
 	MaxFallbacks    = 2
-	// Without a policy value a request makes one call: no retry, no fallback
-	// and no second credential of a deployment before the next deployment.
-	DefaultFallbacks           = 0
-	DefaultCredentialFallbacks = 0
-	MaxRequestTimeout          = time.Hour
+	// Without a policy value a request makes one call: no retry and no fallback.
+	DefaultFallbacks  = 0
+	MaxRequestTimeout = time.Hour
 	// Without a policy value only the total limit applies. Models reason for
 	// minutes without output, and expiry neither stops nor refunds the call.
 	DefaultOutputIdleTimeout = MaxRequestTimeout
@@ -256,22 +254,20 @@ func (t *Timeouts) OutputIdle() time.Duration {
 
 // The lists admit candidates by the catalog IDs of their author, model,
 // deployment, route and provider. Retries repeat a call to the same
-// deployment and credential. Fallbacks move to the next pair in routing
-// order, so a request calls at most three pairs. CredentialFallbacks is how
-// many of them in a row may call another credential of one deployment before
-// the order moves to the next deployment. Query sorts candidates, and Affinity
-// says which value its random() and balanced credential lists draw from.
-// Sorting never adds a deployment that lists, filters or credentials exclude.
+// deployment and credential. Fallbacks move to another pair, so a request
+// calls at most three pairs; what failed decides which pair follows. Query
+// sorts candidates, and Affinity says which value its random() and balanced
+// credential lists draw from. Sorting never adds a deployment that lists,
+// filters or credentials exclude.
 type Routing struct {
-	Authors             *Lists `json:"authors,omitempty"`
-	Models              *Lists `json:"models,omitempty"`
-	Deployments         *Lists `json:"deployments,omitempty"`
-	Routes              *Lists `json:"routes,omitempty"`
-	Providers           *Lists `json:"providers,omitempty"`
-	Fallbacks           int    `json:"fallbacks"`
-	CredentialFallbacks int    `json:"credentialFallbacks"`
-	Query               *Query `json:"query"`
-	Retries             int    `json:"retries"`
+	Authors     *Lists `json:"authors,omitempty"`
+	Models      *Lists `json:"models,omitempty"`
+	Deployments *Lists `json:"deployments,omitempty"`
+	Routes      *Lists `json:"routes,omitempty"`
+	Providers   *Lists `json:"providers,omitempty"`
+	Fallbacks   int    `json:"fallbacks"`
+	Query       *Query `json:"query"`
+	Retries     int    `json:"retries"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
 }
@@ -657,9 +653,6 @@ func (c *Config) validate() error {
 	}
 	if c.Routing.Fallbacks < 0 || c.Routing.Fallbacks > MaxFallbacks {
 		return configError("routing.fallbacks must be an integer from 0 to 2")
-	}
-	if c.Routing.CredentialFallbacks < 0 || c.Routing.CredentialFallbacks > MaxFallbacks {
-		return configError("routing.credentialFallbacks must be an integer from 0 to 2")
 	}
 	if a := c.Routing.Affinity; a != "" && a != AffinityConversation && a != AffinityNone {
 		return configError("routing.affinity must be conversation or none")

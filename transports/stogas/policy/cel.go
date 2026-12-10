@@ -115,9 +115,6 @@ type CELExpression struct {
 	// model, deployment, route, provider or credential. Request facts are the
 	// same for all.
 	candidate bool
-	// credential is set on those that read the credential, which differs
-	// between the pairs of one deployment.
-	credential bool
 	// shared is set on checked expressions that read only request facts that
 	// every candidate of a request reads alike (requestWideFacts), so a
 	// request evaluates them once.
@@ -211,7 +208,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		return nil, configError("CEL sort expression must return a boolean, integer, string, or exact decimal")
 	}
 	var validationErr error
-	candidate, credential := false, false
+	candidate := false
 	// requestReads counts the reads of the request, and wideReads those of
 	// them that read a fact that every candidate reads alike.
 	requestReads, wideReads := 0, 0
@@ -225,7 +222,6 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		if expression.Kind() == ast.IdentKind {
 			read := checked.NativeRep().GetType(expression.ID())
 			candidate = candidate || candidateCELType(read)
-			credential = credential || read.TypeName() == celNodeTypeName("credential")
 			if read.TypeName() == celNodeTypeName("request") {
 				requestReads++
 			}
@@ -310,7 +306,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err != nil {
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
-	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, credential: credential, shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
+	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
 		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes

@@ -266,7 +266,7 @@ func planFirstPair(input RequestInput, model string, variants *requestVariants) 
 	plan, err := planRequest(input, RouteChat, model, RoutingPreference{}, variants)
 	if err == nil {
 		plan.resolve = func(routingSelection, RequestPolicy) (*ResolvedRequest, error) { return &ResolvedRequest{}, nil }
-		_, err = plan.take(nil)
+		_, err = plan.take(nil, AccountFailure)
 	}
 	return err
 }

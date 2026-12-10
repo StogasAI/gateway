@@ -48,10 +48,11 @@ type dryRunCall struct {
 	Error      any                 `json:"error,omitempty"`
 }
 
-// dryRun answers with the body of each provider call that the request would make, in the order
-// that the run would try its pairs if each call failed. Each pair runs the steps of a call up to
-// its body, so policies, routing, redaction and the provider's conversion all apply. It places no
-// hold, applies no credential and calls no provider, so nothing is billed and no request is logged.
+// dryRun answers with the body of each provider call that the request can make: every pair that
+// its fallbacks reach after some run of failures, in routing order. Each pair runs the steps of a
+// call up to its body, so policies, routing, redaction and the provider's conversion all apply.
+// It places no hold, applies no credential and calls no provider, so nothing is billed and no
+// request is logged.
 //
 // A dry run passes the admission of a request up to its hold: the address and local request
 // allowances and the CPU share, like token counting and policy simulation, which also work
@@ -70,6 +71,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 	ctx.writer.Header().Set("Cache-Control", "no-store")
 	ctx.writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write([]byte(`{"object":"dry_run","calls":[`))
+	first.TakeEveryPair()
 	resolution, separator := first, ""
 	for resolution != nil {
 		err := run.accountPolicyMemory()
@@ -101,7 +103,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 			break
 		}
 		run.finishPreprocessing = s.beginWork(run.share, run.bodyBytes)
-		if resolution, err = run.plan.NextPair(err); err != nil {
+		if resolution, err = run.plan.NextPair(err, catalog.AccountFailure); err != nil {
 			resolution = nil
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -27,7 +28,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			sources[index] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.KeyScope}[index], Value: source}
 		}
 		// The cases are about requests with fallbacks, which a policy must set.
-		counts, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"credentialFallbacks":1}}`))
+		counts, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,7 +51,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		base              *policy.Config
 		credential        func(index int) (RequestPolicy, error)
 		eligible          func(index int, deployment string) bool
-		pairs, tried      int
+		pairs, reached    int
 		// first is the pair that a request tries first, when the case is about it.
 		first              string
 		removed, ambiguous []string
@@ -63,35 +64,35 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		// that a deployment requires unchecked.
 		held []string
 	}{
-		{name: "every pair beyond the fallbacks", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}}, pairs: 6, tried: 3},
+		{name: "every pair beyond the fallbacks", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}}, pairs: 6, reached: 3},
 		{name: "another interface", route: RouteResponses, model: "openai-gpt-5-search-api-2025-10-14", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"interface openai"}, code: "model_unavailable"},
 		// Deployments without Responses take Responses requests through Chat Completions.
 		{name: "Chat Completions for Responses", route: RouteResponses, model: "gpt-oss-120b", credentials: map[string][]int{"azure": {0}},
-			pairs: 2, tried: 2},
+			pairs: 2, reached: 2},
 		{name: "the Chat Completions route that the model field names", route: RouteResponses, model: "route:azure-chat-completions gpt-5.6-sol",
-			credentials: map[string][]int{"azure": {0}}, pairs: 5, tried: 3},
+			credentials: map[string][]int{"azure": {0}}, pairs: 5, reached: 3},
 		// A policy removes a deployment from its Responses route. It does not send the request
 		// through the deployment's Chat Completions route.
 		{name: "a routes list without the Responses route", route: RouteResponses, model: "azure-gpt-5.6-sol", credentials: map[string][]int{"azure": {0}},
 			base:    compose(`{}`, `{"routing":{"routes":{"allow":["azure-chat-completions"]}}}`),
 			removed: []string{"lists azure/azure-gpt-5.6-sol @1"}, code: "model_unavailable"},
 		{name: "a missing credential outranks another interface", model: "gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
-			removed: []string{"no_credential azure"}, pairs: 1, tried: 1},
+			removed: []string{"no_credential azure"}, pairs: 1, reached: 1},
 		{name: "exact deployment without a credential", model: "azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, code: "model_unavailable"},
 		// Fast ranks the deployments at Fast first, and a route without Fast serves at Standard.
 		{name: "service tier", model: "gpt-5.6-luna", tier: "fast", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			pairs: 5, tried: 3, first: "openai-gpt-5.6-luna-fast#0"},
+			pairs: 5, reached: 3, first: "openai-gpt-5.6-luna-fast#0"},
 		// Flex reaches only deployments at Flex.
 		{name: "Flex", model: "gpt-5.6-luna", tier: "flex", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			pairs: 2, tried: 2, first: "azure-gpt-5.6-luna-flex#0"},
+			pairs: 2, reached: 2, first: "azure-gpt-5.6-luna-flex#0"},
 		{name: "reasoning mode", route: RouteResponses, model: "gpt-5.5-2026-04-23", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			removed: []string{"reasoning_mode azure", "reasoning_mode openai"}, code: "reasoning_mode_unavailable"},
 		{name: "service tier in a reasoning mode", route: RouteResponses, model: "gpt-5.6-luna", tier: "fast", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			pairs: 5, tried: 3, first: "openai-gpt-5.6-luna-pro-fast#0"},
+			pairs: 5, reached: 3, first: "openai-gpt-5.6-luna-pro-fast#0"},
 		{name: "reasoning mode in every data zone", route: RouteResponses, model: "gpt-6-astra", mode: "pro", credentials: map[string][]int{"azure": {0}},
-			removed: []string{"no_credential openai"}, pairs: 4, tried: 3},
+			removed: []string{"no_credential openai"}, pairs: 4, reached: 3},
 		{name: "any model in a reasoning mode", route: RouteResponses, mode: "pro", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			removed: []string{"no_credential azure"}, code: "model_ambiguous"},
 		// A group holds a deployment that requires an account option for the credentials that hold it.
@@ -106,41 +107,41 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"account_option openai/openai-gpt-5.6-cyber#0 daybreak-cyber-access", "account_option openai/openai-gpt-5.6-cyber#1 daybreak-cyber-access",
 			}, code: "byok_target_unavailable"},
 		{name: "an exact deployment with its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
-			held: []string{"daybreak-cyber-access"}, pairs: 1, tried: 1},
+			held: []string{"daybreak-cyber-access"}, pairs: 1, reached: 1},
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
 			removed: []string{"no_credential openai"}, code: "deployment_ambiguous",
 			ambiguous: []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-apac", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-gpt-5.6-sol-us"}},
 		// The test default sorts by release date, so the newest model of a
 		// group leads and the older ones follow.
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
-			removed: []string{"no_credential azure"}, pairs: 4, tried: 3},
+			removed: []string{"no_credential azure"}, pairs: 4, reached: 3},
 		{name: "a deployments list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base: compose(`{}`, `{"routing":{"deployments":{"allow":["azure-gpt-5.6-sol-eu"]}}}`),
 			removed: []string{
 				"lists azure/azure-gpt-5.6-sol @1", "lists azure/azure-gpt-5.6-sol-apac @1", "lists azure/azure-gpt-5.6-sol-instant @1",
 				"lists azure/azure-gpt-5.6-sol-us @1", "lists openai/openai-gpt-5.6-sol @1",
-			}, pairs: 1, tried: 1},
+			}, pairs: 1, reached: 1},
 		{name: "a providers deny list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base: compose(`{}`, `{"routing":{"providers":{"deny":["azure"]}}}`),
 			removed: []string{
 				"lists azure/azure-gpt-5.6-sol @1", "lists azure/azure-gpt-5.6-sol-apac @1", "lists azure/azure-gpt-5.6-sol-eu @1",
 				"lists azure/azure-gpt-5.6-sol-instant @1", "lists azure/azure-gpt-5.6-sol-us @1",
-			}, pairs: 1, tried: 1},
+			}, pairs: 1, reached: 1},
 		{name: "credential targets", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0, 1}},
 			eligible: func(index int, deployment string) bool { return index == 1 || deployment == "azure-gpt-5.6-sol-us" },
 			removed: []string{
 				"credential_target azure/azure-gpt-5.6-sol#0", "credential_target azure/azure-gpt-5.6-sol-apac#0",
 				"credential_target azure/azure-gpt-5.6-sol-eu#0", "credential_target azure/azure-gpt-5.6-sol-instant#0", "no_credential openai",
-			}, pairs: 6, tried: 3},
+			}, pairs: 6, reached: 3},
 		// Stogas serves OpenAI only with your own credentials, and this Chutes deployment too.
 		{name: "Stogas's account beside your own", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
-			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, pairs: 6, tried: 3},
+			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, pairs: 6, reached: 3},
 		{name: "only Stogas's account", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, code: "model_unavailable"},
 		{name: "a deployment that Stogas serves both ways", model: "chutes-kimi-k3", credentials: map[string][]int{"chutes": {0, 1}},
-			managed: map[string][]int{"chutes": {0}}, pairs: 2, tried: 2},
+			managed: map[string][]int{"chutes": {0}}, pairs: 2, reached: 2},
 		{name: "a deployment that withdraws Stogas's account", model: "chutes-deepseek-v3.2", credentials: map[string][]int{"chutes": {0, 1}},
-			managed: map[string][]int{"chutes": {0}}, removed: []string{"credential_kind chutes/chutes-deepseek-v3.2#0"}, pairs: 1, tried: 1},
+			managed: map[string][]int{"chutes": {0}}, removed: []string{"credential_kind chutes/chutes-deepseek-v3.2#0"}, pairs: 1, reached: 1},
 		{name: "unusable credential", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(index int) (RequestPolicy, error) {
 				if index == 0 {
@@ -148,10 +149,10 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				}
 				return RequestPolicy{Config: policyConfig(3)}, nil
 			},
-			removed: []string{"credential openai/openai-gpt-5.6-sol#0 credential_expired"}, pairs: 1, tried: 1},
+			removed: []string{"credential openai/openai-gpt-5.6-sol#0 credential_expired"}, pairs: 1, reached: 1},
 		{name: "undecided condition", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base:    compose(`{"routing":{"sort":[{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]},"rules":{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}}`),
-			removed: []string{"condition openai/openai-gpt-5.6-sol#0 @0typed deployment.upstream.deploymentType == 'global_standard'"}, pairs: 5, tried: 3},
+			removed: []string{"condition openai/openai-gpt-5.6-sol#0 @0typed deployment.upstream.deploymentType == 'global_standard'"}, pairs: 5, reached: 3},
 		// A deny period removes only a pair that the filters keep, so a client that waits for the
 		// period to end is not refused for another reason then.
 		{name: "deny period of a rule", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
@@ -160,7 +161,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"filter azure/azure-gpt-5.6-sol-eu#0 @0 deployment.id != 'azure-gpt-5.6-sol-eu'",
 				"schedule azure/azure-gpt-5.6-sol#0 @1closed", "schedule azure/azure-gpt-5.6-sol-apac#0 @1closed",
 				"schedule azure/azure-gpt-5.6-sol-instant#0 @1closed", "schedule azure/azure-gpt-5.6-sol-us#0 @1closed",
-			}, pairs: 1, tried: 1},
+			}, pairs: 1, reached: 1},
 		{name: "deny period of the key", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			base:    compose(`{}`, `{"access":{"schedule":{"deny":`+week+`}}}`),
 			removed: []string{"schedule openai/openai-gpt-5.6-sol#0 @1"}, code: "schedule_denied"},
@@ -168,7 +169,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		// routes as a request from inside every network does.
 		{name: "networks", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}}, client: "198.51.100.9",
 			base:  compose(`{"access":{"networks":{"allow":["198.51.100.0/24"]}}}`, `{"rules":{"office":{"when":"provider.id == 'openai'","access":{"networks":{"allow":["198.51.100.0/28"]}}}}}`),
-			pairs: 1, tried: 1},
+			pairs: 1, reached: 1},
 		{name: "false and undecided filters", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base: compose(`{"routing":{"filter":"deployment.upstream.deploymentType == 'global_standard'"}}`),
 			removed: []string{
@@ -177,12 +178,12 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"filter azure/azure-gpt-5.6-sol-instant#0 @0 deployment.upstream.deploymentType == 'global_standard'",
 				"filter azure/azure-gpt-5.6-sol-us#0 @0 deployment.upstream.deploymentType == 'global_standard'",
 				"filter openai/openai-gpt-5.6-sol#0 @0 deployment.upstream.deploymentType == 'global_standard' unknown",
-			}, pairs: 1, tried: 1},
+			}, pairs: 1, reached: 1},
 		{name: "credentials beyond one policy's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3}},
-			removed: []string{"pair_limit openai/openai-gpt-5.6-sol#3"}, pairs: 3, tried: 3},
+			removed: []string{"pair_limit openai/openai-gpt-5.6-sol#3"}, pairs: 3, reached: 3},
 		{name: "credentials beyond a deployment's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3, 4}},
 			credential: func(int) (RequestPolicy, error) { return RequestPolicy{Config: policyConfig(3)}, nil },
-			removed:    []string{"pair_limit openai/openai-gpt-5.6-sol#3", "pair_limit openai/openai-gpt-5.6-sol#4"}, pairs: 3, tried: 3},
+			removed:    []string{"pair_limit openai/openai-gpt-5.6-sol#3", "pair_limit openai/openai-gpt-5.6-sol#4"}, pairs: 3, reached: 3},
 		{name: "credentials share their policy's removal", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(int) (RequestPolicy, error) { return RequestPolicy{Config: shared}, nil },
 			removed: []string{
@@ -241,23 +242,14 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 					t.Errorf("ambiguity error %q, want %q", message, named)
 				}
 			}
-			if len(simulation.Pairs) != test.pairs || simulation.Tried != test.tried || test.first != "" && describePairs(simulation.Pairs)[0] != test.first {
-				t.Errorf("pairs %v, tried %d", describePairs(simulation.Pairs), simulation.Tried)
+			if len(simulation.Pairs) != test.pairs || len(reachedPairs(simulation)) != test.reached || test.first != "" && describePairs(simulation.Pairs)[0] != test.first {
+				t.Errorf("pairs %v, reached %v", describePairs(simulation.Pairs), reachedPairs(simulation))
 			}
-			// A request tries the simulated pairs in order, or fails as simulated.
+			// Requests reach the simulated pairs, or fail as simulated.
 			if test.client != "" {
 				input.Client = policy.Client{Address: netip.MustParseAddr(test.client)}
 			}
-			attempts, err := requestAttempts(input, route, test.model, test.tier, test.mode)
-			if simulation.Err != nil {
-				if PublicError(err).Code != test.code || len(attempts) != 0 {
-					t.Fatalf("request attempts %v, error %v", attempts, err)
-				}
-				return
-			}
-			if want := describePairs(simulation.Pairs)[:simulation.Tried]; !reflect.DeepEqual(attempts, want) {
-				t.Fatalf("request attempts %v, simulated %v", attempts, want)
-			}
+			checkRequestPaths(t, simulation, input, route, test.model, test.tier, test.mode, test.code)
 		})
 	}
 }
@@ -274,7 +266,7 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 	}
 	input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}}}
 	simulation := SimulateRouting(input, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
-	if simulation.Err != nil || simulation.Tried != 2 || simulation.Fallbacks != 1 ||
+	if simulation.Err != nil || len(reachedPairs(simulation)) != 2 || simulation.Fallbacks != 1 ||
 		simulation.Order == nil || *simulation.Order != (policy.Origin{Rule: "newest"}) ||
 		len(simulation.Sort) != 1 || simulation.Sort[0].Sort.By != "deployment.id" || simulation.Sort[0].Origin != (policy.Origin{Rule: "newest"}) ||
 		simulation.FallbacksOrigin == nil || *simulation.FallbacksOrigin != (policy.Origin{}) {
@@ -284,10 +276,7 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 	if got := describePairs(simulation.Pairs); !reflect.DeepEqual(got, want) {
 		t.Fatalf("pairs %v", got)
 	}
-	attempts, _ := requestAttempts(input, RouteChat, "gpt-5.6-sol", "", "")
-	if !reflect.DeepEqual(attempts, want[:2]) {
-		t.Fatalf("request attempts %v", attempts)
-	}
+	checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "", "")
 	if simulation := SimulateRouting(RequestInput{Policy: policyConfig(3), AvailableCredentials: input.AvailableCredentials}, RouteChat, "gpt-5.6-sol", "", "", nil, nil); simulation.Order != nil || simulation.FallbacksOrigin != nil {
 		t.Fatalf("default settings have origins: %+v", simulation)
 	}
@@ -331,9 +320,9 @@ func TestRoutingSimulationGivesEachPairTheRetriesOfItsPolicy(t *testing.T) {
 	}
 }
 
-// Each pair that a request tries lists the defaults that a requirement replaces on it, from the
-// rules that match its deployment. The pairs that it never tries list nothing.
-func TestRoutingSimulationNamesTheDefaultsThatEachTriedPairReplaces(t *testing.T) {
+// Each pair that a request reaches lists the defaults that a requirement replaces on it, from
+// the rules that match its deployment. The pairs that no request reaches list nothing.
+func TestRoutingSimulationNamesTheDefaultsThatEachReachedPairReplaces(t *testing.T) {
 	loadTestCatalog(t)
 	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1,"sort":[{"by":"provider.id","direction":"desc"},{"by":"deployment.id"}]},"rules":{` +
 		`"base":{"mode":"default","plugins":{"redaction":{"presets":["email_address"]}}},` +
@@ -346,14 +335,14 @@ func TestRoutingSimulationNamesTheDefaultsThatEachTriedPairReplaces(t *testing.T
 		t.Fatal(err)
 	}
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
-	if simulation.Err != nil || simulation.Tried != 2 || len(simulation.Pairs) <= simulation.Tried {
-		t.Fatalf("pairs %v tried %d: %v", describePairs(simulation.Pairs), simulation.Tried, simulation.Err)
+	if reached := reachedPairs(simulation); simulation.Err != nil || len(reached) != 2 || len(simulation.Pairs) <= len(reached) {
+		t.Fatalf("pairs %v reached %v: %v", describePairs(simulation.Pairs), reached, simulation.Err)
 	}
 	replaced := []policy.ReplacedDefault{{Setting: "plugins.redaction", Default: policy.Origin{Rule: "base"}, By: policy.Origin{Rule: "azure_redaction"}}}
 	providers := map[schemas.ModelProvider]bool{}
-	for i, pair := range simulation.Pairs {
+	for _, pair := range simulation.Pairs {
 		var want []policy.ReplacedDefault
-		if i < simulation.Tried {
+		if pair.Reached {
 			providers[pair.Provider] = true
 			if pair.Provider == "azure" {
 				want = replaced
@@ -364,7 +353,7 @@ func TestRoutingSimulationNamesTheDefaultsThatEachTriedPairReplaces(t *testing.T
 		}
 	}
 	if !providers["azure"] || !providers["openai"] {
-		t.Fatalf("tried %v", describePairs(simulation.Pairs[:simulation.Tried]))
+		t.Fatalf("reached %v", reachedPairs(simulation))
 	}
 }
 
@@ -421,9 +410,23 @@ func describePairs(pairs []SimulatedPair) []string {
 	return described
 }
 
-// requestAttempts sends a text request with the simulation's inputs, fails
-// every pair it tries, and returns the pairs in order.
-func requestAttempts(input RequestInput, route Route, model, tier, mode string) ([]string, error) {
+// reachedPairs describes the simulated pairs that a request reaches, in routing order.
+func reachedPairs(simulation *RoutingSimulation) []string {
+	var reached []string
+	for _, pair := range simulation.Pairs {
+		if pair.Reached {
+			reached = append(reached, fmt.Sprintf("%s#%d", pair.Deployment.ID, pair.Credential))
+		}
+	}
+	return reached
+}
+
+// checkRequestPaths sends a text request with the simulation's inputs once for each run of
+// failure causes, and fails each pair that it calls with the run's next cause. Together the runs
+// call every reached pair and no other, and the run whose every failure is the account's calls
+// the pairs in routing order. A simulation that fails, fails every request with code.
+func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input RequestInput, route Route, model, tier, mode, code string) {
+	t.Helper()
 	body := map[string]any{"messages": []map[string]string{{"role": "user", "content": "hello"}}}
 	input.Path = "/v1/chat/completions"
 	if route == RouteResponses {
@@ -440,11 +443,35 @@ func requestAttempts(input RequestInput, route Route, model, tier, mode string) 
 	}
 	input.Body, _ = json.Marshal(body)
 	input.Method = "POST"
-	var attempts []string
-	input.CheckCandidate = func(_ schemas.ModelProvider, index int, deployment Deployment) error {
-		attempts = append(attempts, fmt.Sprintf("%s#%d", deployment.ID, index))
-		return errors.New("unusable credential")
+	called := map[string]bool{}
+	for run := range 1 << simulation.Fallbacks {
+		var path []string
+		input.CheckCandidate = func(_ schemas.ModelProvider, index int, deployment Deployment) error {
+			path = append(path, fmt.Sprintf("%s#%d", deployment.ID, index))
+			return nil
+		}
+		next, err := ResolveRequest(input)
+		if simulation.Err != nil {
+			if PublicError(err).Code != code || len(path) != 0 {
+				t.Fatalf("request paths %v, error %v", path, err)
+			}
+			return
+		}
+		for step := 0; err == nil && next != nil; step++ {
+			next, err = next.NextPair(nil, FailureCause(run>>step&1))
+		}
+		if !errors.Is(err, ErrModelUnavailable) || len(path) > 1+simulation.Fallbacks {
+			t.Fatalf("run %b: path %v, error %v", run, path, err)
+		}
+		if ordered := describePairs(simulation.Pairs); run == 0 && !slices.Equal(path, ordered[:min(len(ordered), 1+simulation.Fallbacks)]) {
+			t.Fatalf("failures of the account call %v, routing order %v", path, ordered)
+		}
+		for _, pair := range path {
+			called[pair] = true
+		}
 	}
-	_, err := ResolveRequest(input)
-	return attempts, err
+	reached := reachedPairs(simulation)
+	if len(called) != len(reached) || slices.ContainsFunc(reached, func(pair string) bool { return !called[pair] }) {
+		t.Fatalf("requests called %v, simulated %v", slices.Sorted(maps.Keys(called)), reached)
+	}
 }

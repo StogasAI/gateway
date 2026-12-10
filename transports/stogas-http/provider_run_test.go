@@ -72,8 +72,11 @@ func TestFailureActionFor(t *testing.T) {
 		headers map[string]string
 		memory  *requestMemoryLease
 		want    failureAction
+		// account marks a failure of the provider account, after which the next pair in routing
+		// order follows. Every other failure sets the deployment's other pairs back.
+		account bool
 	}{
-		{name: "rate limit", failure: failure(http.StatusTooManyRequests, ""), want: retryPair},
+		{name: "rate limit", failure: failure(http.StatusTooManyRequests, ""), want: retryPair, account: true},
 		{name: "conflict", failure: failure(http.StatusConflict, ""), want: retryPair},
 		{name: "overload that a 429 refuses", failure: overloadRefusal, want: retryPair},
 		{name: "never sent", failure: unsent, want: retryPair},
@@ -91,18 +94,18 @@ func TestFailureActionFor(t *testing.T) {
 		// The provider answered these, so it ran the request.
 		{name: "invalid response", failure: failure(http.StatusBadGateway, "upstream_protocol_error"), want: stopRun},
 		{name: "answer that core cannot read", failure: failure(0, ""), headers: answered, want: stopRun},
-		{name: "quota", failure: failure(http.StatusTooManyRequests, "insufficient_quota"), want: nextPair},
-		{name: "authentication", failure: failure(http.StatusUnauthorized, ""), want: nextPair},
-		{name: "permission", failure: failure(http.StatusForbidden, ""), want: nextPair},
+		{name: "quota", failure: failure(http.StatusTooManyRequests, "insufficient_quota"), want: nextPair, account: true},
+		{name: "authentication", failure: failure(http.StatusUnauthorized, ""), want: nextPair, account: true},
+		{name: "permission", failure: failure(http.StatusForbidden, ""), want: nextPair, account: true},
 		{name: "deployment gone", failure: failure(http.StatusNotFound, ""), want: nextPair},
 		{name: "model retired", failure: failure(http.StatusGone, ""), want: nextPair},
 		{name: "model decommissioned", failure: failure(http.StatusBadRequest, "model_decommissioned"), want: nextPair},
 		{name: "invalid request", failure: failure(http.StatusBadRequest, ""), want: nextPair},
 		// A refusal that no rule names reads as a provider error, which a retry or a fallback follows.
 		{name: "refusal with a status that no rule names", failure: failure(http.StatusTeapot, "new_provider_error"), want: retryPair},
-		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(http.StatusBadRequest, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: map[string]string{"x-should-retry": "false"}, want: nextPair},
-		{name: "account spend limit", failure: anthropicRefusal(http.StatusBadRequest, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair},
-		{name: "spend cap", failure: anthropicRefusal(http.StatusTooManyRequests, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair},
+		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(http.StatusBadRequest, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: map[string]string{"x-should-retry": "false"}, want: nextPair, account: true},
+		{name: "account spend limit", failure: anthropicRefusal(http.StatusBadRequest, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair, account: true},
+		{name: "spend cap", failure: anthropicRefusal(http.StatusTooManyRequests, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair, account: true},
 		{name: "context length", failure: failure(http.StatusBadRequest, "context_length_exceeded"), want: nextPair},
 		{name: "prompt longer than the deployment's window", failure: anthropicRefusal(http.StatusBadRequest, "prompt is too long: 215000 tokens > 200000 maximum"), want: nextPair},
 		{name: "body larger than the provider takes", failure: failure(http.StatusRequestEntityTooLarge, ""), want: nextPair},
@@ -111,7 +114,7 @@ func TestFailureActionFor(t *testing.T) {
 		// gone and a model that needs allowlisting (capture google-cloud/generate-content-files).
 		{name: "URL whose page Google cannot find", failure: googleRefusal(http.StatusNotFound, "NOT_FOUND", "Cannot fetch content from the provided URL. The URL could not be found. Please double-check the URL for any errors."), want: nextPair},
 		{name: "URL whose site does not answer Google", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond. Please try again later or use a different URL."), want: nextPair},
-		{name: "model that Google allows only on request", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", ""), want: nextPair},
+		{name: "model that Google allows only on request", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", ""), want: nextPair, account: true},
 		{name: "content filter", failure: failure(http.StatusBadRequest, "content_filter"), want: nextPair},
 		{name: "cancelled", failure: cancelled, want: stopRun},
 		{name: "our failure", failure: ours, want: stopRun},
@@ -119,14 +122,23 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "billed usage before a call that never reached its provider", failure: billedUnsent, want: stopRun},
 		{name: "response memory", failure: failure(http.StatusServiceUnavailable, ""), memory: failedResponse, want: stopRun},
 		{name: "provider asks for a retry", failure: failure(http.StatusBadRequest, ""), headers: map[string]string{"x-should-retry": "true"}, want: retryPair},
-		{name: "provider refuses a retry", failure: failure(http.StatusTooManyRequests, ""), headers: map[string]string{"X-Should-Retry": "false"}, want: nextPair},
-		{name: "provider refuses a retry of a credential", failure: failure(http.StatusUnauthorized, ""), headers: map[string]string{"x-should-retry": "false"}, want: nextPair},
+		{name: "provider refuses a retry", failure: failure(http.StatusTooManyRequests, ""), headers: map[string]string{"X-Should-Retry": "false"}, want: nextPair, account: true},
+		{name: "provider refuses a retry of a credential", failure: failure(http.StatusUnauthorized, ""), headers: map[string]string{"x-should-retry": "false"}, want: nextPair, account: true},
 		{name: "provider asks to retry billed usage", failure: billed, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
 		{name: "provider asks to retry our failure", failure: ours, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
 	} {
 		if got := failureActionFor(test.failure, retryAfterContext(test.headers), test.memory); got != test.want {
 			t.Errorf("%s: action = %d, want %d", test.name, got, test.want)
 		}
+		if got := failureCause(test.failure); (got == catalog.AccountFailure) != test.account {
+			t.Errorf("%s: cause = %d, want the account's: %v", test.name, got, test.account)
+		}
+	}
+	// Billing's refusal of a pair before its call rules out the pair alone, and any other local
+	// failure the deployment.
+	if localCause(billingFailure{errors.New("credential spend limit")}) != catalog.AccountFailure ||
+		localCause(errors.New("the adapter cannot convert the request")) != catalog.DeploymentFailure {
+		t.Fatal("local failures have the wrong cause")
 	}
 }
 

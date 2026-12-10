@@ -257,10 +257,10 @@ type RequestInput struct {
 	// non-cryptographic failures. Invalid encryption keys or content are terminal.
 	// It runs before any redaction or tokenization and must not place a hold.
 	CheckCandidate func(schemas.ModelProvider, int, Deployment) error
-	// PairWaits refuses a planned pair whose provider asked callers to wait.
-	// The plan asks only while another pair remains, and the refusal uses
-	// the pair's place, so the request's last pair still gets its call.
-	PairWaits func(schemas.ModelProvider, int, Deployment) error
+	// PairWaits refuses a planned pair whose provider asked callers to wait, with the cause of
+	// the failure that started the wait. The plan asks only while another pair remains, and
+	// the refusal uses the pair's place, so the request's last pair still gets its call.
+	PairWaits func(schemas.ModelProvider, int, Deployment) (FailureCause, error)
 	// PairSkipped receives, in order, each failure of a planned pair before
 	// its call: a credential check or preparation that refused it. The caller
 	// ranks these with its calls' failures.
@@ -722,12 +722,12 @@ func (r *ResolvedRequest) Retries() int {
 	return r.retries
 }
 
-// NextPair resolves the next deployment and credential pair. failure is the
-// local error that stopped this pair before its provider call, or nil after a
-// provider failure. With no pair left, it returns the request's first local
-// error, or a later one that ends sooner by waiting, or an error no other pair
-// can avoid.
-func (r *ResolvedRequest) NextPair(failure error) (*ResolvedRequest, error) {
+// NextPair resolves the deployment and credential pair that follows a failure of this pair.
+// failure is the local error that stopped this pair before its provider call, or nil after a
+// provider failure, and cause is what the failure rules out. With no pair left, it returns the
+// request's first local error, or a later one that ends sooner by waiting, or an error no other
+// pair can avoid.
+func (r *ResolvedRequest) NextPair(failure error, cause FailureCause) (*ResolvedRequest, error) {
 	if r == nil || r.plan == nil {
 		if failure == nil {
 			failure = ErrModelUnavailable
@@ -736,7 +736,16 @@ func (r *ResolvedRequest) NextPair(failure error) (*ResolvedRequest, error) {
 	}
 	activationMu.RLock()
 	defer activationMu.RUnlock()
-	return r.plan.take(failure)
+	return r.plan.take(failure, cause)
+}
+
+// TakeEveryPair lets NextPair hand out every pair that the request can reach, in routing order
+// when each failure is an AccountFailure, so that a dry run shows each body that the request
+// could send.
+func (r *ResolvedRequest) TakeEveryPair() {
+	if r != nil && r.plan != nil {
+		r.plan.slots = len(r.plan.choices)
+	}
 }
 
 // HasNextPair reports whether NextPair can still resolve another pair. Only
@@ -1497,7 +1506,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
-	return plan.take(nil)
+	return plan.take(nil, AccountFailure)
 }
 
 // foldStopSequences reads Claude's name for stop sequences as stop, which every deployment takes
@@ -1592,7 +1601,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
-	return plan.take(nil)
+	return plan.take(nil, AccountFailure)
 }
 
 func piiRedactionError(err error) error {

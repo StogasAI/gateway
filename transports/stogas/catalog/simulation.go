@@ -38,7 +38,7 @@ const (
 	RemovedSchedule = "schedule"
 	// A routing filter is false, or reads a fact the deployment does not state.
 	RemovedFilter = "filter"
-	// A request tries at most 1 + policy.MaxFallbacks credentials of a deployment.
+	// A request calls at most 1 + policy.MaxFallbacks credentials of a deployment.
 	RemovedPairLimit = "pair_limit"
 	// The request did not send an encryption key that the pair needs. Labels
 	// names the keys.
@@ -73,10 +73,13 @@ type SimulatedPair struct {
 	Provider   schemas.ModelProvider
 	Deployment Deployment
 	Credential int
+	// Reached reports a pair that a request calls after some run of failures, within its
+	// fallbacks.
+	Reached bool
 	// Retries is routing.retries in the pair's policy, which a request
 	// takes when it uses the pair.
 	Retries int
-	// ReplacedDefaults lists, for a pair that the request tries, the
+	// ReplacedDefaults lists, for a pair that a request reaches, the
 	// settings of its matched default rules that a requirement replaces.
 	ReplacedDefaults []policy.ReplacedDefault
 }
@@ -89,14 +92,14 @@ type SimulatedCriterion struct {
 }
 
 // RoutingSimulation shows how routing treats a request that names only a
-// model, a service tier, a reasoning mode and its tools. A request tries the
-// first Tried pairs in order.
+// model, a service tier, a reasoning mode and its tools. A request calls up to
+// 1 + Fallbacks of the reached pairs: the next in routing order after a failure
+// of the account, and the next of another deployment after any other failure.
 // Sort locates each criterion in the key's policy, which every pair shares,
 // even when routing fails; Order is the origin of the first criterion.
 // FallbacksOrigin locates the count in the first pair's policy.
 type RoutingSimulation struct {
 	Pairs           []SimulatedPair
-	Tried           int
 	Removed         []RemovedCandidate
 	Truncated       int
 	Sort            []SimulatedCriterion
@@ -167,12 +170,12 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	if err != nil {
 		return result
 	}
-	result.Tried, result.Fallbacks = min(plan.slots, len(plan.choices)), plan.slots-1
-	for i, choice := range plan.choices {
-		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index}
+	result.Fallbacks = plan.slots - 1
+	for _, choice := range plan.choices {
+		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index, Reached: trace.reached[choice]}
 		if config := choice.candidate.policy; config != nil {
 			pair.Retries = config.Routing.Retries
-			if i < result.Tried {
+			if pair.Reached {
 				pair.ReplacedDefaults = config.ReplacedDefaults()
 			}
 		}
@@ -192,6 +195,8 @@ type routingTrace struct {
 	removed   []RemovedCandidate
 	truncated int
 	ambiguous []string
+	// reached marks the pairs that a request can call.
+	reached map[pairChoice]bool
 	// Credentials with one policy share the removal of the group's first one.
 	groups map[pairGroup]RemovedCandidate
 }

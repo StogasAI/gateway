@@ -29,6 +29,9 @@ type pairKey struct{ credential, deployment string }
 type pairWait struct {
 	until  time.Time
 	answer catalog.APIError // what a request that the pair would serve gets
+	// cause is that of the failure that started the wait: a rate limit is the account's, and a
+	// lack of capacity the deployment's.
+	cause catalog.FailureCause
 }
 
 // maxPairWaits bounds the memory. A full table records no new wait until an
@@ -73,20 +76,20 @@ func (w *pairWaits) clear(key pairKey) {
 	delete(w.waiting, key)
 }
 
-// refusal is the error of a pair that still waits, or nil. It answers as the
-// provider's failure did, with what remains of the wait.
-func (w *pairWaits) refusal(key pairKey) error {
+// refusal is the error of a pair that still waits, or nil, with the cause of the failure that
+// started the wait. It answers as the provider's failure did, with what remains of the wait.
+func (w *pairWaits) refusal(key pairKey) (catalog.FailureCause, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	wait, ok := w.waiting[key]
 	if !ok {
-		return nil
+		return catalog.AccountFailure, nil
 	}
 	if !wait.until.After(time.Now()) {
 		delete(w.waiting, key)
-		return nil
+		return catalog.AccountFailure, nil
 	}
-	return errors.Join(waitingPair{wait.until}, wait.answer)
+	return wait.cause, errors.Join(waitingPair{wait.until}, wait.answer)
 }
 
 // recordWait records the bound pair's failed call when its provider asked for
@@ -107,7 +110,7 @@ func (r *providerRun) recordWait(f *runFailure, failure *schemas.BifrostError) {
 		code = "upstream_rate_limit_error"
 	}
 	status, errorType, code, message, _ := publicStableGatewayError(&schemas.BifrostError{Error: &schemas.ErrorField{Code: &code}})
-	r.server.pairWaits.set(key, pairWait{until: f.until, answer: catalog.APIError{
+	r.server.pairWaits.set(key, pairWait{until: f.until, cause: failureCause(failure), answer: catalog.APIError{
 		Code: code, StatusCode: status, Type: errorType, Message: message,
 	}})
 }

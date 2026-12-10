@@ -121,13 +121,73 @@ type pairChoice struct {
 	index     int
 }
 
-// requestPlan hands out the request's deployment and credential pairs in routing
-// order. Every pair uses one of 1 + routing.fallbacks slots, whether its provider
-// is called or its local preparation fails.
+// deploymentKey names a deployment of one provider.
+type deploymentKey struct {
+	provider   schemas.ModelProvider
+	deployment string
+}
+
+func (c pairChoice) deployment() deploymentKey {
+	return deploymentKey{c.candidate.Provider, c.candidate.Deployment.ID}
+}
+
+// FailureCause says what a failed pair rules out, which decides the pair that follows.
+type FailureCause uint8
+
+const (
+	// AccountFailure rules out the pair alone: its provider account refused the request for its
+	// key, access, credit or rate limit, or the gateway refused the pair before its call. The
+	// next pair in routing order follows, which is often the deployment's next credential.
+	AccountFailure FailureCause = iota
+	// DeploymentFailure is one that any account of the deployment would meet, such as a server
+	// error, a timeout or an input that the deployment refuses. The deployment's other pairs
+	// wait until no other deployment's pair is left.
+	DeploymentFailure
+)
+
+// following is the index of the pair that follows among choices: the first whose deployment
+// has not failed, else the first.
+func following(choices []pairChoice, failed []deploymentKey) int {
+	for i, choice := range choices {
+		if !slices.Contains(failed, choice.deployment()) {
+			return i
+		}
+	}
+	return 0
+}
+
+// reachable marks the pairs that a request of this many calls reaches after some run of
+// failures. Each failure has one of two causes, so a request of three calls follows one of
+// four paths.
+func reachable(choices []pairChoice, slots int) map[pairChoice]bool {
+	reached := make(map[pairChoice]bool, len(choices))
+	var walk func(left []pairChoice, failed []deploymentKey, slots int)
+	walk = func(left []pairChoice, failed []deploymentKey, slots int) {
+		if slots == 0 || len(left) == 0 {
+			return
+		}
+		i := following(left, failed)
+		reached[left[i]] = true
+		rest := slices.Delete(slices.Clone(left), i, i+1)
+		walk(rest, failed, slots-1)
+		walk(rest, append(slices.Clip(failed), left[i].deployment()), slots-1)
+	}
+	walk(choices, nil, slots)
+	return reached
+}
+
+// requestPlan hands out the request's deployment and credential pairs. Every pair uses one
+// of 1 + routing.fallbacks slots, whether its provider is called or its local preparation
+// fails, and the cause of each failure decides the pair that follows.
 type requestPlan struct {
 	input    RequestInput
 	variants *requestVariants
-	choices  []pairChoice
+	// choices are the pairs that the request can still reach, in routing order.
+	choices []pairChoice
+	// taken is the deployment of the pair handed out last, and failed lists those whose
+	// failure set their other pairs back.
+	taken    deploymentKey
+	failed   []deploymentKey
 	slots    int
 	firstErr error
 	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
@@ -546,69 +606,55 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	if config := candidates.filtered[0].policy; config != nil {
 		plan.slots = 1 + config.Routing.Fallbacks
 	}
-	// A deployment's pairs come in turns of run pairs: its pairs beyond a turn
-	// follow the first turn of every other deployment, so a request moves to
-	// the next deployment after run credentials of one, and calls the others
-	// only when no other deployment is left. A rule may give each deployment
-	// its own run, and the lowest among a deployment's candidates wins.
-	type turnPair struct {
+	// The pairs come in routing order: the sort orders the deployments, and a deployment's
+	// credential list orders its credentials, which the sort can also rank apart.
+	type orderedPair struct {
 		pairChoice
-		group, turn int
+		group int
 	}
-	type deploymentKey struct {
-		provider   schemas.ModelProvider
-		deployment string
-	}
-	runs := make(map[deploymentKey]int)
-	for _, candidate := range candidates.filtered {
-		run := 1 + policy.DefaultCredentialFallbacks
-		if candidate.policy != nil {
-			run = 1 + candidate.policy.Routing.CredentialFallbacks
-		}
-		key := deploymentKey{candidate.Provider, candidate.Deployment.ID}
-		if lowest, ok := runs[key]; !ok || run < lowest {
-			runs[key] = run
-		}
-	}
-	var pairs []turnPair
-	seen := make(map[deploymentKey]int)
-	first := 0
+	var pairs []orderedPair
+	var deployments []deploymentKey
 	for g, group := range ordered {
 		// Equal policies share routing work. Merge their credential choices
 		// back into the original preference order for this deployment.
 		start := len(pairs)
 		for _, candidate := range group {
 			for _, index := range credentials[candidate] {
-				pairs = append(pairs, turnPair{pairChoice: pairChoice{candidate, index}, group: g})
+				pairs = append(pairs, orderedPair{pairChoice{candidate, index}, g})
 			}
 		}
 		added := pairs[start:]
-		rank := func(pair turnPair) int {
+		rank := func(pair orderedPair) int {
 			return ranks[rankKey{pair.candidate.Provider, pair.candidate.Deployment.ID, pair.index}]
 		}
 		sort.SliceStable(added, func(i, j int) bool { return rank(added[i]) < rank(added[j]) })
-		key := deploymentKey{group[0].Provider, group[0].Deployment.ID}
-		for i := range added {
-			added[i].turn = seen[key] / runs[key]
-			seen[key]++
-			if added[i].turn == 0 {
-				first++
-			}
+		if key := (deploymentKey{group[0].Provider, group[0].Deployment.ID}); !slices.Contains(deployments, key) {
+			deployments = append(deployments, key)
 		}
-		// A simulation lists the pairs that the fallback count leaves untried.
-		if first >= plan.slots && trace == nil {
+		// Once the pairs hold as many deployments as the request has calls, every pair that a
+		// request can reach is among them: before each call, fewer deployments have failed and
+		// fewer pairs have been called than it takes to use up the pairs of the others. A
+		// simulation lists the pairs beyond.
+		if len(deployments) >= plan.slots && trace == nil {
 			break
 		}
 	}
-	sort.SliceStable(pairs, func(i, j int) bool { return pairs[i].turn < pairs[j].turn })
-	// A tie that reaches the tried pairs would let input order choose what
-	// the policies left open. Ties among untried deployments change nothing.
-	tried := make([]bool, len(ordered))
+	choices := make([]pairChoice, len(pairs))
 	for i, pair := range pairs {
-		plan.choices = append(plan.choices, pair.pairChoice)
-		if i < plan.slots {
+		choices[i] = pair.pairChoice
+	}
+	reached := reachable(choices, plan.slots)
+	// A tie that a request can reach would let input order choose what the
+	// policies left open. Ties among deployments that no request reaches change nothing.
+	tried := make([]bool, len(ordered))
+	for _, pair := range pairs {
+		if reached[pair.pairChoice] {
 			tried[pair.group] = true
+			plan.choices = append(plan.choices, pair.pairChoice)
 		}
+	}
+	if trace != nil {
+		trace.reached, plan.choices = reached, choices
 	}
 	for g := 1; g < len(ordered); g++ {
 		if !ties[g] {
@@ -628,15 +674,16 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		}
 		return nil, err
 	}
-	// The pairs that the request may try are checked together before any
+	// The pairs that the request can reach are checked together before any
 	// provider call, so a root that fails for another reason than its absence
-	// fails the request whichever tried pair needs it, and the caller learns
+	// fails the request whichever pair needs it, and the caller learns
 	// the roots of the whole plan.
 	if input.CheckRoots != nil {
-		tried := plan.choices[:min(len(plan.choices), plan.slots)]
-		pairs := make([]PlannedPair, len(tried))
-		for i, choice := range tried {
-			pairs[i] = PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy}
+		var pairs []PlannedPair
+		for _, choice := range choices {
+			if reached[choice] {
+				pairs = append(pairs, PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy})
+			}
 		}
 		if err := input.CheckRoots(pairs, true); err != nil {
 			return nil, err
@@ -645,24 +692,35 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	return plan, nil
 }
 
-// take resolves the next pair, recording failure as the previous pair's local
-// error. A pair that waits, or fails its credential check or body preparation,
-// uses its slot. With no pair left, take returns the error that fail kept.
-func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
+// take resolves the pair that follows a failure of the given cause, recording failure as the
+// previous pair's local error. A pair that waits, or fails its credential check or body
+// preparation, uses its slot. With no pair left, take returns the error that fail kept.
+func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest, error) {
 	if failure != nil && StopsPlan(failure) {
 		return nil, failure
 	}
 	p.fail(failure)
-	for p.slots > 0 && len(p.choices) > 0 {
-		choice := p.choices[0]
-		p.choices, p.slots = p.choices[1:], p.slots-1
+	for {
+		if cause == DeploymentFailure && p.taken != (deploymentKey{}) && !slices.Contains(p.failed, p.taken) {
+			p.failed = append(p.failed, p.taken)
+		}
+		if p.slots == 0 || len(p.choices) == 0 {
+			break
+		}
+		i := following(p.choices, p.failed)
+		choice := p.choices[i]
+		p.choices, p.slots = slices.Delete(p.choices, i, i+1), p.slots-1
+		p.taken = choice.deployment()
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
-			if err := p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment); err != nil {
+			var err error
+			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment); err != nil {
 				p.skip(candidate.Deployment, err)
 				continue
 			}
 		}
+		// A credential that cannot serve says nothing about the deployment.
+		cause = AccountFailure
 		if p.input.CheckCandidate != nil {
 			if err := p.input.CheckCandidate(candidate.Provider, choice.index, candidate.Deployment); err != nil {
 				if StopsPlan(err) {
@@ -684,7 +742,9 @@ func (p *requestPlan) take(failure error) (*ResolvedRequest, error) {
 		if StopsPlan(err) {
 			return nil, err
 		}
+		// The deployment cannot take the request as its policies leave it.
 		p.skip(candidate.Deployment, err)
+		cause = DeploymentFailure
 	}
 	switch {
 	case p.firstErr != nil:

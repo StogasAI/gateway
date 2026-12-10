@@ -227,19 +227,20 @@ func (r *providerRun) bindFrom(first *catalog.ResolvedRequest) bool {
 	}
 	r.local = err
 	r.noteLocal(err, r.attempted.number, r.attempted.Resolution.Deployment.ID)
-	return !stopsRequest(err) && r.advance(err)
+	return !stopsRequest(err) && r.advance(err, localCause(err))
 }
 
 // advance binds the next pair that prepares. failure is the local error that
-// stopped the previous pair, or nil after a provider failure.
-func (r *providerRun) advance(failure error) bool {
+// stopped the previous pair, or nil after a provider failure, and cause is what
+// the failure rules out.
+func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 	for {
 		if err := r.waitError(); err != nil {
 			r.local = err
 			return false
 		}
 		r.finishPreprocessing = r.server.beginWork(r.share, r.bodyBytes)
-		resolution, err := r.plan.NextPair(failure)
+		resolution, err := r.plan.NextPair(failure, cause)
 		if err == nil {
 			err = r.accountPolicyMemory()
 		}
@@ -262,8 +263,28 @@ func (r *providerRun) advance(failure error) bool {
 		if resolution == nil || stopsRequest(err) {
 			return false
 		}
-		failure = err
+		failure, cause = err, localCause(err)
 	}
+}
+
+// localCause is what a pair's failure before its provider call rules out. A refusal of the
+// pair's credential, hold or limits rules out the pair alone. The pair's preparation fails for
+// what the deployment takes, as does a call that never reached the provider.
+func localCause(err error) catalog.FailureCause {
+	var refusal billingFailure
+	if errors.As(err, &refusal) {
+		return catalog.AccountFailure
+	}
+	return catalog.DeploymentFailure
+}
+
+// failureCause is what a failed provider call rules out: its account for a failure of the
+// account's key, access, credit or rate limit, and otherwise its deployment.
+func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
+	if billing.AccountFailure(billing.NormalizeUpstreamStatus(failure)) {
+		return catalog.AccountFailure
+	}
+	return catalog.DeploymentFailure
 }
 
 // accountPolicyMemory charges the policy content that resolving pairs loaded.
@@ -327,7 +348,7 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 // after the returned wait, a call on the next pair, or the end of the run.
 func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.BifrostContext) (time.Duration, bool) {
 	if !r.failed(failure, attempt) {
-		return 0, r.advance(r.local)
+		return 0, r.advance(r.local, failureCause(failure))
 	}
 	if err := r.waitError(); err != nil {
 		r.local = err
@@ -341,7 +362,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		r.retries++
 		return wait, true
 	case stepAdvance:
-		return 0, r.advance(nil)
+		return 0, r.advance(nil, failureCause(failure))
 	default:
 		return 0, false
 	}
