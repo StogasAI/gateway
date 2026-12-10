@@ -93,6 +93,26 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		}
 		thinking := true
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
+	case "chutes-qwen4-35b-a3b":
+		// Qwen4's encoder knows only low, high and xhigh with the switch on, and the switch off
+		// without an effort (encoding_qwen4.py and capture chutes/tee-reasoning-controls).
+		if requested == "none" {
+			thinking := false
+			return chutesReasoningControl{Thinking: &thinking}, true
+		}
+		if requested != "low" && requested != "high" && requested != "xhigh" {
+			return chutesReasoningControl{}, false
+		}
+		thinking := true
+		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
+	case "chutes-inkling-2-mini":
+		// Inkling's chat template reads only the effort and always reasons, less at a lower effort
+		// (capture chutes/tee-reasoning-controls).
+		switch requested {
+		case "minimal", "low", "medium", "high", "max":
+			return chutesReasoningControl{Effort: requested}, true
+		}
+		return chutesReasoningControl{}, false
 	case "chutes-kimi-k3", "chutes-glm-5.3-flash-uncensored":
 		if requested != "low" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
@@ -129,6 +149,7 @@ func chutesReasoningEnabledWireControl(deploymentID string, enabled bool) (chute
 		}
 		return chutesReasoningControl{Thinking: &enabled}, true
 	case "chutes-deepseek-v3.2",
+		"chutes-gemma-4-26b-a4b",
 		"chutes-gemma-4-31b",
 		"chutes-gemma-4-31b-it-heretic",
 		"chutes-glm-5.1",

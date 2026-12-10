@@ -381,7 +381,27 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored", requested: "none", wantEffort: "low", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored", requested: "xhigh", wantEffort: "max", wantThinking: true},
+		{model: "gemma-4-26b-a4b", requested: "none", wantThinking: false},
+		{model: "gemma-4-26b-a4b", requested: "high", wantThinking: true},
+		{model: "qwen4-35b-a3b", requested: "none", wantThinking: false},
+		{model: "qwen4-35b-a3b", requested: "medium", wantEffort: "high", wantThinking: true},
+		{model: "qwen4-35b-a3b", requested: "max", wantEffort: "xhigh", wantThinking: true},
 	})
+	// Inkling 2 Mini always reasons and takes an effort without the template switch, so a request
+	// to stop reasoning gets its lowest effort.
+	for field, want := range map[string]string{
+		`"reasoning":{"effort":"none"}`:   "minimal",
+		`"reasoning":{"enabled":false}`:   "minimal",
+		`"reasoning":{"effort":"xhigh"}`:  "max",
+		`"reasoning":{"enabled":true}`:    "medium",
+		`"reasoning":{"max_tokens":1024}`: "",
+	} {
+		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("inkling-2-mini", field))
+		encoded, _ := json.Marshal(body)
+		if got := rawString(body["reasoning_effort"]); (want != "" && got != want) || got == "" || strings.Contains(string(encoded), "chat_template_kwargs") || strings.Contains(string(encoded), `"reasoning":`) {
+			t.Errorf("inkling-2-mini with %s: reasoning_effort = %q, want %q without a template switch: %s", field, got, want, encoded)
+		}
+	}
 	// Ergo always reasons and takes no control, so none reaches it.
 	for _, field := range []string{`"reasoning":{"effort":"none"}`, `"reasoning":{"effort":"high"}`, `"reasoning":{"enabled":false}`} {
 		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("deployment:chutes-ergo", field))
