@@ -1522,6 +1522,18 @@ func activeCatalogRecords(t *testing.T, kind string) json.RawMessage {
 	return data
 }
 
+// freePricing reports whether every rate of a deployment's pricing is zero.
+func freePricing(pricing catalog.Pricing) bool {
+	for _, rates := range pricing {
+		for _, rate := range rates {
+			if value, err := strconv.ParseFloat(rate, 64); err != nil || value != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) {
 	catalogtest.UseFallback(t)
 	type matrixDeployment struct {
@@ -1605,7 +1617,10 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 				if err := state.Adapter.EstimateHold(state); err != nil {
 					t.Fatalf("%s/%s: estimate hold: %v", deploymentID, interfaceName, err)
 				}
-				if state.Hold.EstimatedUpstreamCostUSD == "" || state.Hold.EstimatedUpstreamCostUSD == billing.ZeroChargeUSD {
+				// A deployment that a dated period makes free, such as during a launch offer, holds and
+				// charges nothing.
+				free := freePricing(resolution.Deployment.Pricing)
+				if state.Hold.EstimatedUpstreamCostUSD == "" || state.Hold.EstimatedUpstreamCostUSD == billing.ZeroChargeUSD && !free {
 					t.Fatalf("%s/%s: token hold is empty", deploymentID, interfaceName)
 				}
 
@@ -1714,7 +1729,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 						if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 							t.Fatalf("calculate final price: %v", err)
 						}
-						if state.UpstreamCostUSD == billing.ZeroChargeUSD {
+						if state.UpstreamCostUSD == billing.ZeroChargeUSD && !free {
 							t.Fatalf("final token price is zero: meters=%#v", state.FinalMeters)
 						}
 						if findMeterEstimate(state.FinalMeters, scenario.meter) == nil {

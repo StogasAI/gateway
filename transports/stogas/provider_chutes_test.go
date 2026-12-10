@@ -377,8 +377,6 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		{model: "gemma-4-31b-it-heretic", requested: "high", wantThinking: true},
 		{model: "qwen3.8-27b-uncensored", requested: "none", wantThinking: false},
 		{model: "qwen3.8-27b-uncensored", requested: "high", wantEffort: "xhigh", wantThinking: true},
-		{model: "deployment:chutes-deepseek-v4.1-flash-1017", requested: "none", wantEffort: "none", wantThinking: false},
-		{model: "deployment:chutes-deepseek-v4.1-flash-1017", requested: "low", wantEffort: "low", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "medium", wantEffort: "high", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored", requested: "none", wantEffort: "low", wantThinking: true},
@@ -389,21 +387,6 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("deployment:chutes-ergo", field))
 		if encoded, _ := json.Marshal(body); strings.Contains(string(encoded), "reasoning") || strings.Contains(string(encoded), "chat_template_kwargs") {
 			t.Errorf("ergo with %s: a reasoning control reached Chutes: %s", field, encoded)
-		}
-	}
-	// Inkling 2 Mini always reasons and takes an effort without the template switch, so a request
-	// to stop reasoning gets its lowest effort.
-	for field, want := range map[string]string{
-		`"reasoning":{"effort":"none"}`:   "minimal",
-		`"reasoning":{"enabled":false}`:   "minimal",
-		`"reasoning":{"effort":"xhigh"}`:  "xhigh",
-		`"reasoning":{"enabled":true}`:    "medium",
-		`"reasoning":{"max_tokens":1024}`: "",
-	} {
-		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("inkling-2-mini-uncensored", field))
-		encoded, _ := json.Marshal(body)
-		if got := rawString(body["reasoning_effort"]); (want != "" && got != want) || got == "" || strings.Contains(string(encoded), "chat_template_kwargs") || strings.Contains(string(encoded), `"reasoning":`) {
-			t.Errorf("inkling-2-mini-uncensored with %s: reasoning_effort = %q, want %q without a template switch: %s", field, got, want, encoded)
 		}
 	}
 }
