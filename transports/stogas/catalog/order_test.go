@@ -441,3 +441,54 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 		})
 	}
 }
+
+// A sort criterion can read a credential's kind beside deployment and provider facts, in any
+// order. A criterion that ranks credentials apart orders the pairs across deployments, and the
+// key's credential list orders only the credentials that every criterion leaves equal.
+func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
+	loadTestCatalog(t)
+	// Each provider's credential list, in the order that the key assigns.
+	kinds := map[schemas.ModelProvider][]string{
+		schemas.OpenAI: {"encrypted", CredentialStored},
+		schemas.Azure:  {CredentialStored, "encrypted"},
+	}
+	const ownFirst = `{"by":"credential.kind == 'encrypted' ? 1 : 0"}`
+	for _, test := range []struct {
+		name, routing string
+		want          []string
+	}{
+		{"credential kind, then a provider list", `"sort":[` + ownFirst + `,{"providers":["azure","openai"]}]`,
+			[]string{"azure stored", "openai stored", "azure encrypted", "openai encrypted"}},
+		{"a provider list, then credential kind", `"sort":[{"providers":["openai","azure"]},` + ownFirst + `]`,
+			[]string{"openai stored", "azure stored", "openai encrypted", "azure encrypted"}},
+		{"the same, staying on one deployment for a fallback", `"credentialFallbacks":1,"sort":[{"providers":["openai","azure"]},` + ownFirst + `]`,
+			[]string{"openai stored", "openai encrypted", "azure stored", "azure encrypted"}},
+		{"strings in alphabetical order", `"sort":[{"by":"credential.kind"},{"by":"provider.id"}]`,
+			[]string{"azure encrypted", "openai encrypted", "azure stored", "openai stored"}},
+		{"strings in reverse order", `"sort":[{"by":"provider.id","direction":"desc"},{"by":"credential.kind","direction":"desc"}]`,
+			[]string{"openai stored", "azure stored", "openai encrypted", "azure encrypted"}},
+		{"price, then credential kind, then provider", `"sort":[{"by":"blendedPrice(3, 1)"},` + ownFirst + `,{"by":"provider.id"}]`,
+			[]string{"azure stored", "openai stored", "azure encrypted", "openai encrypted"}},
+		{"price, then provider: the credential lists order the rest", `"sort":[{"by":"blendedPrice(3, 1)"},{"by":"provider.id"}]`,
+			[]string{"azure stored", "openai encrypted", "azure encrypted", "openai stored"}},
+	} {
+		source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"deployments":{"allow":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},` + test.routing + `}}`))
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
+			CredentialKind: func(provider schemas.ModelProvider, index int) string { return kinds[provider][index] }},
+			RouteResponses, "gpt-5.6-sol", "", "", nil, nil)
+		var got []string
+		for _, pair := range simulation.Pairs {
+			got = append(got, string(pair.Provider)+" "+kinds[pair.Provider][pair.Credential])
+		}
+		if simulation.Err != nil || !slices.Equal(got, test.want) {
+			t.Fatalf("%s: order %v (%v), want %v", test.name, got, simulation.Err, test.want)
+		}
+	}
+}
