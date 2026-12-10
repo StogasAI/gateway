@@ -25,10 +25,11 @@ jobs:
     # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must
     # finish within the gateway's own deadline, settlement calls start a settlement interval apart
     # unless a full call waits, and upstream core tests tell an immediate end from a wait by
-    # elapsed time.
+    # elapsed time. One upstream core test counts the allocations of the whole process, to which
+    # goroutines that other tests leave running add.
     env:
       TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestSettlementBatchesRequestsThatFinishDuringACall)$'
-      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
+      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +81,7 @@ jobs:
         run: GOWORK=off go test -tags=stogas_gateway -p 1 -shuffle=on -count=1 -run "$TIMING_TESTS" ./stogas ./stogas/billing
       - name: Run core timing tests alone
         working-directory: core
-        run: GOWORK=off go test -p 1 -shuffle=on -count=1 -run "$CORE_TIMING_TESTS" ./providers/azure ./providers/openai
+        run: GOWORK=off go test -p 1 -shuffle=on -count=1 -run "$CORE_TIMING_TESTS" . ./providers/azure ./providers/openai
       # Coverage shows which statements the tests run, not what they check, so it gates nothing.
       - name: Report coverage
         if: ${{ !cancelled() }}
