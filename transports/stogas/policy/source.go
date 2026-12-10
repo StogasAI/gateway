@@ -2,6 +2,7 @@ package policy
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -35,10 +36,12 @@ var policyName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 // contains the instructions the gateway enforces. A shared source never gains
 // defaults that depend on its organization/folder/key position.
 type Source struct {
-	Rules            []Rule
-	settings         Permission
-	defaultSettings  bool
-	defaultOrdering  *ordering
+	Rules           []Rule
+	settings        Permission
+	defaultSettings bool
+	defaultOrdering *ordering
+	// defaultAffinity is the routing.affinity of the policy's default rule.
+	defaultAffinity  *affinityRule
 	encryptedPlugins *SourceDocument
 	// RequiredEncryptionKeyIDs names the roots of the plugins that opening
 	// this source decrypted.
@@ -60,6 +63,12 @@ type ordering struct {
 	rule string
 }
 
+// affinityRule is a default rule's routing.affinity, which composition places as it places
+// a default ordering.
+type affinityRule struct {
+	value, rule string
+}
+
 // Ordering scopes form one chain from the organization to the request. Role
 // and member policies apply beside it, and a credential policy applies to
 // only some candidates, so they cannot set one. A folder inside another ranks
@@ -78,6 +87,15 @@ func (s *Source) takeOrdering(rule string) *ordering {
 		}
 	}
 	s.settings &^= permissionSort
+	return taken
+}
+
+// takeAffinity moves a default rule's routing.affinity to its policy, as takeOrdering moves its
+// ordering.
+func (s *Source) takeAffinity(rule string) *affinityRule {
+	taken := &affinityRule{value: s.Config.Routing.Affinity, rule: rule}
+	s.Config.Routing.Affinity = ""
+	s.settings &^= permissionAffinity
 	return taken
 }
 
@@ -169,6 +187,7 @@ type sourceBody struct {
 		Providers           *Lists  `json:"providers"`
 		Filter              *string `json:"filter"`
 		Sort                []Sort  `json:"sort"`
+		Affinity            *string `json:"affinity"`
 		Retries             *int    `json:"retries"`
 		Fallbacks           *int    `json:"fallbacks"`
 		CredentialFallbacks *int    `json:"credentialFallbacks"`
@@ -582,6 +601,12 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		if doc.Routing.CredentialFallbacks != nil {
 			config.Routing.CredentialFallbacks = *doc.Routing.CredentialFallbacks
 		}
+		if affinity := doc.Routing.Affinity; affinity != nil {
+			if *affinity != AffinityConversation && *affinity != AffinityNone {
+				return nil, configError("routing.affinity must be conversation or none")
+			}
+			config.Routing.Affinity = *affinity
+		}
 	}
 
 	if err := config.validate(); err != nil {
@@ -606,6 +631,12 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	}
 	for _, rule := range source.Rules {
 		source.excludes = source.excludes || rule.Exclude != nil
+		if rule.Value.settings&permissionAffinity != 0 {
+			if source.defaultAffinity != nil {
+				return nil, configError("set a default routing.affinity in one rule with mode default and no when")
+			}
+			source.defaultAffinity = rule.Value.takeAffinity(rule.Name)
+		}
 		if rule.Value.settings&permissionSort == 0 {
 			continue
 		}
@@ -1106,10 +1137,11 @@ type replaceableSetting struct {
 
 // replaceableSettings names each kind of setting that a requirement replaces,
 // in name order. Orderings are never replaced: a default ordering orders the
-// ties that the others leave.
+// ties that the others leave. A default affinity is moved to its policy, so no
+// activated rule holds one.
 var replaceableSettings = func() []replaceableSetting {
 	var settings []replaceableSetting
-	kinds := requestPermissions &^ permissionSort &^ permissionEncryptedPlugins
+	kinds := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncryptedPlugins
 	for name, kind := range permissionSections {
 		if !sectionGroups[name] && kind&(kind-1) == 0 && kind&kinds == kind {
 			settings = append(settings, replaceableSetting{name, kind})
@@ -1237,6 +1269,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	// Required orderings apply from the broadest scope to the request, then
 	// defaults from the request to the broadest scope.
 	var required, defaults []placedOrdering
+	// The broadest policy that requires an affinity decides it, else the closest default.
+	var requiredAffinity, defaultAffinity *placedAffinity
 	// The smallest value among the policies that set one applies.
 	var retries, fallbacks, credentialFallbacks *int
 	seenPlugins := map[*Plugins]bool{}
@@ -1258,7 +1292,22 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.deploymentWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding")
+			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.credentialFallbacks, timeouts.totalSeconds or plugins.padding")
+		}
+		if source.setsAffinity() {
+			rank, ok := orderingRanks[scope]
+			if !ok {
+				return nil, configError("%s policies cannot set routing.affinity", scope)
+			}
+			if nested(sources, index) {
+				rank++
+			}
+			if source.settings&permissionAffinity != 0 && (requiredAffinity == nil || rank < requiredAffinity.rank) {
+				requiredAffinity = &placedAffinity{source.Config.Routing.Affinity, Origin{Source: index}, rank}
+			}
+			if rule := source.defaultAffinity; rule != nil && (defaultAffinity == nil || rank > defaultAffinity.rank) {
+				defaultAffinity = &placedAffinity{rule.value, Origin{Source: index, Rule: rule.rule}, rank}
+			}
 		}
 		if source.orders() {
 			rank, ok := orderingRanks[scope]
@@ -1416,6 +1465,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if credentialFallbacks != nil {
 		out.Routing.CredentialFallbacks = *credentialFallbacks
 	}
+	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
+		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
+	}
 	sorts, err := out.placeSorts(required, defaults)
 	if err != nil {
 		return nil, err
@@ -1431,6 +1483,17 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 
 func (s *Source) orders() bool {
 	return s.settings&permissionSort != 0 || s.defaultOrdering != nil
+}
+
+func (s *Source) setsAffinity() bool {
+	return s.settings&permissionAffinity != 0 || s.defaultAffinity != nil
+}
+
+// placedAffinity is one policy's routing.affinity with its origin and chain rank.
+type placedAffinity struct {
+	value  string
+	origin Origin
+	rank   int
 }
 
 // placedOrdering is one policy's ordering with its origin and chain rank.
@@ -1478,7 +1541,7 @@ func (c *Config) placeSorts(required, defaults []placedOrdering) ([]Sort, error)
 // order, fallback counts or total wait would differ from those of other
 // credentials.
 func (s *Source) deploymentWide() bool {
-	set := s.orders() || s.settings&deploymentWidePermissions != 0
+	set := s.orders() || s.setsAffinity() || s.settings&deploymentWidePermissions != 0
 	for _, rule := range s.Rules {
 		set = set || rule.Value.settings&deploymentWidePermissions != 0
 	}

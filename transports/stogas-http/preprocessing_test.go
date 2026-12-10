@@ -163,40 +163,52 @@ func TestJSONDecodeDiagnosticsIncludeRejectedRequests(t *testing.T) {
 	}
 }
 
-// Requests that share a prompt cache key, or else a session, share one order. Every other request
-// draws by its own ID, so the same body sent again draws again.
-func TestTheOrderSeedFollowsTheCacheKeyThenTheSessionThenTheRequestID(t *testing.T) {
-	seed := func(body, requestID string, header http.Header) uint64 {
+// Where policies keep conversations together, requests that share a session, or else a prompt
+// cache key, share one order. Every other request draws by its own ID, so the same body sent again
+// draws again, and routing.affinity none draws every request by its ID.
+func TestTheOrderSeedFollowsTheSessionThenTheCacheKeyThenTheRequestID(t *testing.T) {
+	seed := func(body, requestID string, header http.Header, conversation bool) uint64 {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(body), &fields); err != nil {
 			t.Fatal(err)
 		}
-		return orderSeed(fields, header, func() string { return requestID })()
+		return orderSeed(fields, header, func() string { return requestID })(conversation)
 	}
 	session := http.Header{"X-Session-Id": {"s1"}}
+	other := http.Header{"X-Session-Id": {"s2"}}
 	for _, test := range []struct {
-		name        string
-		left, right string
-		header      http.Header
-		same        bool
+		name                  string
+		left, right           string
+		leftHeader, rightHead http.Header
+		conversation, same    bool
 	}{
-		{"one prompt cache key", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"b","prompt_cache_key":"k"}`, session, true},
-		{"one session", `{"input":"a"}`, `{"input":"b"}`, session, true},
-		{"one body sent twice", `{"input":"a"}`, `{"input":"a"}`, nil, false},
-		{"two prompt cache keys", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"a","prompt_cache_key":"j"}`, session, false},
+		{"one prompt cache key", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"b","prompt_cache_key":"k"}`, nil, nil, true, true},
+		{"one session", `{"input":"a"}`, `{"input":"b"}`, session, session, true, true},
+		{"one session with two prompt cache keys", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"a","prompt_cache_key":"j"}`, session, session, true, true},
+		{"two sessions with one prompt cache key", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"a","prompt_cache_key":"k"}`, session, other, true, false},
+		{"one body sent twice", `{"input":"a"}`, `{"input":"a"}`, nil, nil, true, false},
+		{"one session without affinity", `{"input":"a","prompt_cache_key":"k"}`, `{"input":"b","prompt_cache_key":"k"}`, session, session, false, false},
 	} {
-		if same := seed(test.left, "request-1", test.header) == seed(test.right, "request-2", test.header); same != test.same {
+		left := seed(test.left, "request-1", test.leftHeader, test.conversation)
+		if same := left == seed(test.right, "request-2", test.rightHead, test.conversation); same != test.same {
 			t.Errorf("%s: same seed %t, want %t", test.name, same, test.same)
 		}
 	}
-	id := sha256.Sum256([]byte("request-1"))
-	if got := seed(`{"input":"a"}`, "request-1", nil); got != binary.BigEndian.Uint64(id[:8]) {
-		t.Fatalf("request ID seed %d", got)
-	}
-	// Gateways of two releases serve one conversation during a rollout, and releases before
-	// deterministic orders drew a cache's credentials from SHA-256 of the key or session alone.
-	key := sha256.Sum256([]byte("k"))
-	if got := seed(`{"input":"a","prompt_cache_key":"k"}`, "request-1", nil); got != binary.BigEndian.Uint64(key[:8]) {
-		t.Fatalf("prompt cache key seed %d", got)
+	// The record holds the request ID and the session, so a reader can repeat those draws, and a
+	// key or session alone hashes as releases before deterministic orders drew from it.
+	for _, test := range []struct {
+		body, want   string
+		header       http.Header
+		conversation bool
+	}{
+		{`{"input":"a"}`, "request-1", nil, true},
+		{`{"input":"a","prompt_cache_key":"k"}`, "k", nil, true},
+		{`{"input":"a","prompt_cache_key":"k"}`, "s1", session, true},
+		{`{"input":"a","prompt_cache_key":"k"}`, "request-1", session, false},
+	} {
+		sum := sha256.Sum256([]byte(test.want))
+		if got := seed(test.body, "request-1", test.header, test.conversation); got != binary.BigEndian.Uint64(sum[:8]) {
+			t.Errorf("seed of %s (conversation %t) is not the hash of %q", test.body, test.conversation, test.want)
+		}
 	}
 }

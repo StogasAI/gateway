@@ -270,6 +270,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.retries":               {"candidate", "minimum"},
 		"timeouts.outputIdleSeconds":    {"candidate", "minimum"},
 		"routing.sort":                  {"request", "one ordering: broadest required, else closest default"},
+		"routing.affinity":              {"request", "one value: broadest required, else closest default"},
 		"routing.fallbacks":             {"request", "minimum"},
 		"routing.credentialFallbacks":   {"deployment", "minimum"},
 		"timeouts.totalSeconds":         {"request", "minimum"},

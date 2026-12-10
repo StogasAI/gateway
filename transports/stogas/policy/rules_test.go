@@ -474,6 +474,81 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 	}
 }
 
+// routing.affinity is what random() and balanced credential lists draw from, so it combines like
+// the ordering: the broadest policy that requires one decides, else the closest default.
+func TestRoutingAffinityTakesTheBroadestRequirementElseTheClosestDefault(t *testing.T) {
+	required := func(value string) string { return `{"routing":{"affinity":"` + value + `"}}` }
+	preferred := func(value string) string {
+		return `{"rules":{"spread":{"mode":"default","routing":{"affinity":"` + value + `"}}}}`
+	}
+	scopes := []Scope{OrganizationScope, FolderScope, KeyScope, RequestScope}
+	for _, test := range []struct {
+		name    string
+		sources [4]string
+		want    string
+		origin  *Origin
+	}{
+		{"none set", [4]string{`{}`, "", `{}`, ""}, "", nil},
+		{"the broadest requirement", [4]string{required("none"), "", required("conversation"), ""}, "none", &Origin{Source: 0}},
+		{"a requirement over a closer default", [4]string{preferred("none"), "", required("conversation"), ""}, "conversation", &Origin{Source: 1}},
+		{"the closest default", [4]string{preferred("none"), preferred("conversation"), `{}`, ""}, "conversation", &Origin{Source: 1, Rule: "spread"}},
+		{"a request's requirement over saved defaults", [4]string{preferred("conversation"), "", preferred("conversation"), required("none")}, "none", &Origin{Source: 2}},
+		{"a request's requirement under a saved one", [4]string{`{}`, required("conversation"), "", required("none")}, "conversation", &Origin{Source: 1}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var sources []ScopedSource
+			for i, raw := range test.sources {
+				if raw != "" {
+					sources = append(sources, ScopedSource{Scope: scopes[i], Value: ruleSource(t, raw)})
+				}
+			}
+			combined, err := ComposeSources(sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			active, err := combined.Activate(ruleValues{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, config := range []*Config{combined, active} {
+				if config.Routing.Affinity != test.want || (config.affinityOrigin == nil) != (test.origin == nil) || test.origin != nil && *config.affinityOrigin != *test.origin {
+					t.Fatalf("affinity %q from %+v", config.Routing.Affinity, config.affinityOrigin)
+				}
+				if config.Routing.Conversation() != (test.want != AffinityNone) {
+					t.Fatalf("affinity %q reads as conversation %t", test.want, config.Routing.Conversation())
+				}
+			}
+		})
+	}
+	// A member has several roles and a credential policy applies only to its own candidates, so
+	// neither has one place in the chain.
+	for _, scope := range []Scope{RoleScope, MemberScope, CredentialScope} {
+		for _, raw := range []string{required("none"), preferred("none")} {
+			_, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: scope, Value: ruleSource(t, raw)}})
+			if err == nil || !strings.Contains(err.Error(), "routing.affinity") {
+				t.Fatalf("%s policy set routing.affinity: %s: %v", scope, raw, err)
+			}
+		}
+	}
+	for _, raw := range []string{
+		`{"routing":{"affinity":"session"}}`,
+		`{"routing":{"affinity":""}}`,
+		`{"rules":{"r":{"routing":{"affinity":"none"}}}}`,
+		`{"rules":{"r":{"mode":"default","when":"request.interface == 'chat_completions'","routing":{"affinity":"none"}}}}`,
+		`{"rules":{"r":{"mode":"default","exclude":{"keys":["01900000-0000-7000-8000-000000000001"]},"routing":{"affinity":"none"}}}}`,
+		`{"rules":{"a":{"mode":"default","routing":{"affinity":"none"}},"b":{"mode":"default","routing":{"affinity":"conversation"}}}}`,
+	} {
+		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "routing.affinity") {
+			t.Fatalf("invalid affinity accepted: %s: %v", raw, err)
+		}
+	}
+	// A default rule's affinity moves to its policy, and the rule keeps its other settings.
+	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"affinity":"none","fallbacks":1}}}}`)
+	if source.defaultAffinity == nil || source.defaultAffinity.value != AffinityNone || source.Rules[0].Value.setsAffinity() || source.Rules[0].Value.settings&permissionFallbacks == 0 {
+		t.Fatalf("default affinity did not move to its policy: %+v", source)
+	}
+}
+
 // A routing simulation names the policy, and the rule, behind each decision.
 func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 	org := ruleSource(t, `{"routing":{"providers":{"allow":["openai","anthropic"]},"filter":"provider.id != 'blocked'","fallbacks":2},"rules":{"order":{"mode":"default","routing":{"sort":[{"by":"provider.id"}]}}}}`)
@@ -621,7 +696,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		kinds |= setting.kind
 		names = append(names, setting.name)
 	}
-	if want := requestPermissions &^ permissionSort &^ permissionEncryptedPlugins; kinds != want {
+	if want := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncryptedPlugins; kinds != want {
 		t.Fatalf("named kinds %b, want %b", kinds, want)
 	}
 	if want := []string{

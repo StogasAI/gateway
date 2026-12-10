@@ -1170,7 +1170,7 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 	}
 	asked := 0
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
-		OrderCredentials: func(provider schemas.ModelProvider, indexes []int) []int {
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
 			if provider != schemas.OpenAI || !slices.Equal(indexes, []int{0, 1, 2}) {
 				t.Fatalf("drew %s %v", provider, indexes)
 			}

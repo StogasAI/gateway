@@ -67,11 +67,13 @@ type Config struct {
 	hasRules               bool
 	// copiedBytes is the size of the sources that composition copied without
 	// the rules that the chain skips.
-	copiedBytes            int64
-	activated              bool
-	requiredSettings       Permission
-	sortOrigins            []Origin
-	requiredSorts          int
+	copiedBytes      int64
+	activated        bool
+	requiredSettings Permission
+	sortOrigins      []Origin
+	requiredSorts    int
+	// affinityOrigin names the policy, and for a default its rule, that set Routing.Affinity.
+	affinityOrigin         *Origin
 	RequiredEncryptionKeys []string   `json:"-"`
 	PluginSources          []*Plugins `json:"-"`
 	// pluginPolicies holds, for each plugin section, the position of its policy.
@@ -257,7 +259,8 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // deployment and credential. Fallbacks move to the next pair in routing
 // order, so a request calls at most three pairs. CredentialFallbacks is how
 // many of them in a row may call another credential of one deployment before
-// the order moves to the next deployment. Query sorts candidates.
+// the order moves to the next deployment. Query sorts candidates, and Affinity
+// says which value its random() and balanced credential lists draw from.
 // Sorting never adds a deployment that lists, filters or credentials exclude.
 type Routing struct {
 	Authors             *Lists `json:"authors,omitempty"`
@@ -269,7 +272,20 @@ type Routing struct {
 	CredentialFallbacks int    `json:"credentialFallbacks"`
 	Query               *Query `json:"query"`
 	Retries             int    `json:"retries"`
+	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
+	Affinity string `json:"affinity,omitempty"`
 }
+
+// Routing affinities. A conversation draws from its session ID, else its prompt cache key,
+// so its requests keep to one deployment and account, where the provider keeps their prompt
+// cache. None draws from each request's own ID, so every request spreads by weight.
+const (
+	AffinityConversation = "conversation"
+	AffinityNone         = "none"
+)
+
+// Conversation reports whether the requests of one conversation share their draw.
+func (r *Routing) Conversation() bool { return r.Affinity != AffinityNone }
 
 // routingList is one kind of catalog ID that routing lists take, with the
 // permission that sets it.
@@ -644,6 +660,9 @@ func (c *Config) validate() error {
 	}
 	if c.Routing.CredentialFallbacks < 0 || c.Routing.CredentialFallbacks > MaxFallbacks {
 		return configError("routing.credentialFallbacks must be an integer from 0 to 2")
+	}
+	if a := c.Routing.Affinity; a != "" && a != AffinityConversation && a != AffinityNone {
+		return configError("routing.affinity must be conversation or none")
 	}
 	if c.Timeouts != nil {
 		for _, field := range []struct {

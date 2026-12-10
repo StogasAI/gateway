@@ -34,23 +34,37 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 }
 
 // orderSeed returns the value that a request's weighted orders follow: random() in a routing sort
-// and a balanced credential list. It is SHA-256 of the request's prompt cache key, else of its
-// session ID, else of the request's own ID. Requests that share a key or session keep to one
-// deployment and account, where the provider keeps their prompt cache. Every other request draws
-// by its ID, which its record holds, so anyone who reads the record can repeat the draw, and a
-// request that a client sends again after a rate limit draws again instead of reaching the same
-// account. It hashes only when an order needs it.
-func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID func() string) func() uint64 {
-	return sync.OnceValue(func() uint64 {
-		var affinity string
-		if json.Unmarshal(fields["prompt_cache_key"], &affinity) != nil || affinity == "" {
-			if affinity, _ = stogas.RequestSessionID(fields, header); affinity == "" {
-				affinity = requestID()
-			}
-		}
-		sum := sha256.Sum256([]byte(affinity))
+// and a balanced credential list. Where the request's policies keep conversations together, it is
+// SHA-256 of the request's session ID, else of its prompt cache key, else of the request's own ID,
+// so the requests of one conversation keep to one deployment and account, where the provider keeps
+// their prompt cache. A session is one conversation or agent run, while a client may share one
+// prompt cache key among many, as OpenAI suggests a key for each customer or user, so the session
+// decides where both are sent. Every other request draws by its ID, which its record holds, so
+// anyone who reads the record can repeat the draw, and a request that a client sends again after a
+// rate limit draws again instead of reaching the same account. It hashes only when an order needs
+// it.
+func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID func() string) func(conversation bool) uint64 {
+	hash := func(value string) uint64 {
+		sum := sha256.Sum256([]byte(value))
 		return binary.BigEndian.Uint64(sum[:8])
+	}
+	own := sync.OnceValue(func() uint64 { return hash(requestID()) })
+	shared := sync.OnceValue(func() uint64 {
+		if session, _ := stogas.RequestSessionID(fields, header); session != "" {
+			return hash(session)
+		}
+		var key string
+		if json.Unmarshal(fields["prompt_cache_key"], &key) == nil && key != "" {
+			return hash(key)
+		}
+		return own()
 	})
+	return func(conversation bool) uint64 {
+		if conversation {
+			return shared()
+		}
+		return own()
+	}
 }
 
 // startRun resolves the request's pairs and binds the first one that
@@ -185,7 +199,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,
-		OrderCredentials: func(provider schemas.ModelProvider, indexes []int) []int {
+		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int {
 			return keyConfig.DrawCredentials(string(provider), indexes, seed)
 		},
 		CredentialTarget: stogas.CredentialTarget(keyConfig, startedAt),

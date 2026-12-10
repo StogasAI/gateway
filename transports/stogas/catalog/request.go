@@ -227,12 +227,13 @@ type RequestInput struct {
 	// Nil leaves provider eligibility to the caller; an empty map denies all.
 	AvailableCredentials map[string][]int
 	// OrderSeed gives the value that the request's weighted orders follow, which the same request
-	// always gets: random() in a routing sort and a balanced credential list. Nil, as in a
-	// simulation, orders random() by weight.
-	OrderSeed func() uint64
+	// always gets: random() in a routing sort and a balanced credential list. conversation is
+	// whether the request's policies keep the requests of one conversation together
+	// (routing.affinity). Nil, as in a simulation, orders random() by weight.
+	OrderSeed func(conversation bool) uint64
 	// OrderCredentials orders the available indexes of a provider, which a balanced list ranks by
-	// OrderSeed. Nil keeps the preference order.
-	OrderCredentials func(provider schemas.ModelProvider, indexes []int) []int
+	// the request's seed. Nil keeps the preference order.
+	OrderCredentials func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int
 	// CredentialTarget reads a credential's cached target metadata without secrets: whether its
 	// target serves the deployment, and the place where the target keeps data at rest when it
 	// states one, as an Azure resource keeps it in its geography, or "". That place narrows the

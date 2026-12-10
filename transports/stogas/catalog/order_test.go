@@ -289,7 +289,7 @@ func TestWeightedRandomSortSplitsFirstAttemptsByWeight(t *testing.T) {
 		var checked []string
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}},
-			OrderSeed:            func() uint64 { return uint64(run) },
+			OrderSeed:            func(bool) uint64 { return uint64(run) },
 			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
 				checked = append(checked, deployment.ID)
 				return errors.New("credential unavailable")
@@ -306,6 +306,35 @@ func TestWeightedRandomSortSplitsFirstAttemptsByWeight(t *testing.T) {
 	// Expect 3000 of 4000; the band is about six standard deviations.
 	if got := first["openai-gpt-5.6-sol"]; got < 2830 || got > 3170 {
 		t.Fatalf("weight 3 of 4 came first %d of %d times", got, runs)
+	}
+}
+
+// The policy's routing.affinity decides which value a request draws from, once, for random() and
+// for every provider's balanced credential list alike.
+func TestTheAffinityChoosesTheSeedOfEveryDraw(t *testing.T) {
+	loadTestCatalog(t)
+	for _, affinity := range []string{"", policy.AffinityConversation, policy.AffinityNone} {
+		config := policyConfig(3)
+		config.Routing.Affinity = affinity
+		config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}
+		config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "random()"}})
+		var asked []bool
+		var drawn []uint64
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
+			OrderSeed: func(conversation bool) uint64 {
+				asked = append(asked, conversation)
+				return 7
+			},
+			OrderCredentials: func(_ schemas.ModelProvider, indexes []int, seed func() uint64) []int {
+				drawn = append(drawn, seed())
+				return indexes
+			},
+			CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { return errors.New("credential unavailable") },
+		})
+		if err == nil || !slices.Equal(asked, []bool{affinity != policy.AffinityNone}) || !slices.Equal(drawn, []uint64{7, 7}) {
+			t.Fatalf("affinity %q asked %v and drew %v: %v", affinity, asked, drawn, err)
+		}
 	}
 }
 

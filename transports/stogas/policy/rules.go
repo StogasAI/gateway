@@ -248,6 +248,11 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		if rule.Value.settings&permissionSort != 0 && rule.Exclude != nil {
 			return nil, configError("rule %q cannot set routing.sort with exclude", name)
 		}
+		// The affinity is what random() in the ordering draws from, so it is set where the
+		// ordering is.
+		if rule.Value.settings&permissionAffinity != 0 && (!rule.Default || rule.When != nil || rule.Exclude != nil) {
+			return nil, configError("rule %q can set routing.affinity only with mode default, no when and no exclude", name)
+		}
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
 			return nil, configError("rule %q cannot set routing.fallbacks, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}
@@ -362,7 +367,7 @@ const pluginPermissions = pluginUnits | permissionEncryptedPlugins
 
 // One order, fallback count, total wait and padding of the reply apply to every
 // candidate of a request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionFallbacks | permissionTotalTimeout | permissionPadding
+const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionTotalTimeout | permissionPadding
 
 // The count of credential fallbacks applies to every credential of a deployment,
 // so only a credential's own policy cannot set it.

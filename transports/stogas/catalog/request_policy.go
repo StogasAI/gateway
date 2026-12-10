@@ -152,7 +152,8 @@ func StopsPlan(err error) bool {
 func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	const maxPairs = 1 + policy.MaxFallbacks
 	trace := input.trace
-	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections, seed: input.OrderSeed}
+	seed := variants.orderSeed(input.OrderSeed)
+	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections, seed: seed}
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
 	// ranks orders each deployment's credentials, which a balanced list ranks once for each
 	// provider.
@@ -242,7 +243,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		if input.OrderCredentials != nil {
 			drawn, found := draws[selection.provider]
 			if !found {
-				drawn = input.OrderCredentials(selection.provider, indexes)
+				drawn = input.OrderCredentials(selection.provider, indexes, seed)
 				draws[selection.provider] = drawn
 			}
 			indexes = drawn
@@ -726,6 +727,42 @@ func retriesSooner(err, other error) bool {
 	return !errors.As(other, &otherWait) || wait.RetryAfter() < otherWait.RetryAfter()
 }
 
+// orderSeed returns the value that the request's weighted orders draw from, which its policies'
+// routing.affinity chooses, or nil where the input gives no seed. No credential's policy sets the
+// affinity, so the saved policies above the credentials and the request's own decide it once.
+func (v *requestVariants) orderSeed(seed func(conversation bool) uint64) func() uint64 {
+	if seed == nil {
+		return nil
+	}
+	return sync.OnceValue(func() uint64 {
+		value := v.base
+		// A request policy that its saved policies refuse fails the request when its first
+		// pair reads the policy, so the draw keeps conversations together until then.
+		config, err := v.applyRequest(value)
+		return seed(err != nil || config.Config == nil || config.Config.Routing.Conversation())
+	})
+}
+
+// applyRequest adds the request's own policy to one candidate's saved policies.
+func (v *requestVariants) applyRequest(value RequestPolicy) (RequestPolicy, error) {
+	if v.requestPolicy == nil {
+		return value, nil
+	}
+	original := value.Config
+	if applied, ok := v.applied[original]; ok {
+		value.Config = applied.value.Config
+		return value, applied.err
+	}
+	var err error
+	value.Config, err = policy.ApplyRequest(value.Config, v.requestPolicy)
+	err = requestPolicyError(err)
+	if v.applied == nil {
+		v.applied = make(map[*policy.Config]requestPolicyResult)
+	}
+	v.applied[original] = requestPolicyResult{value, err}
+	return value, err
+}
+
 func (v *requestVariants) policyFor(provider schemas.ModelProvider, index int) (RequestPolicy, error) {
 	key := credentialCandidate{provider, index}
 	if v.load == nil {
@@ -739,18 +776,8 @@ func (v *requestVariants) policyFor(provider schemas.ModelProvider, index int) (
 	if v.load != nil {
 		value, err = v.load(provider, index)
 	}
-	if err == nil && v.requestPolicy != nil {
-		original := value.Config
-		if applied, ok := v.applied[original]; ok {
-			value.Config, err = applied.value.Config, applied.err
-		} else {
-			value.Config, err = policy.ApplyRequest(value.Config, v.requestPolicy)
-			err = requestPolicyError(err)
-			if v.applied == nil {
-				v.applied = make(map[*policy.Config]requestPolicyResult)
-			}
-			v.applied[original] = requestPolicyResult{value, err}
-		}
+	if err == nil {
+		value, err = v.applyRequest(value)
 	}
 	if v.policies == nil {
 		v.policies = make(map[credentialCandidate]requestPolicyResult)

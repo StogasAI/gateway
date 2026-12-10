@@ -370,6 +370,13 @@ func (v *Inspector) Finish() (*Inspection, error) {
 			routing["sortFrom"] = from
 		}
 	}
+	if origin := compiled.affinityOrigin; origin != nil {
+		from := map[string]any{"policy": inspectionReference(entries[origin.Source])}
+		if origin.Rule != "" {
+			from["rule"] = origin.Rule
+		}
+		routing["affinity"], routing["affinityFrom"] = compiled.Routing.Affinity, from
+	}
 	var limits, opaque, rules []map[string]any
 	// A rule that the chain skips requires and replaces nothing.
 	applied := compiled.sources
@@ -389,8 +396,10 @@ func (v *Inspector) Finish() (*Inspection, error) {
 				delete(config, "exclude")
 			}
 			// A default ordering joins routing.sort, whose sortFrom names its
-			// rule, so the rule lists only its other settings, if it has any.
-			if ordering := sources[i].Value.defaultOrdering; ordering != nil && ordering.rule == rule.Name {
+			// rule, and a default affinity routing.affinity, whose affinityFrom
+			// names it, so the rule lists only its other settings, if it has any.
+			ordering, affinity := sources[i].Value.defaultOrdering, sources[i].Value.defaultAffinity
+			if ordering != nil && ordering.rule == rule.Name || affinity != nil && affinity.rule == rule.Name {
 				if config = withoutOrdering(config); len(ruleSettings(config)) == 0 {
 					continue
 				}
@@ -750,7 +759,8 @@ func requirements(sources []ScopedSource) []requirement {
 // setting of the same kind replaces, as request activation decides it: every
 // policy's own settings and every required rule apply on the requests they
 // match, and a default yields each kind that they set. Orderings are never
-// replaced: a default ordering orders the ties that the others leave. Each
+// replaced: a default ordering orders the ties that the others leave. The
+// affinity's origin is in affinityFrom, which names the policy that decided. Each
 // replaced setting names one requirement, so the result grows with the
 // defaults alone.
 func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, required []requirement) map[ruleKey][]replacement {
@@ -768,7 +778,8 @@ func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, requi
 			key := ruleKey{i, rule.Name}
 			for _, setting := range ruleSettings(documents[i].rules[rule.Name].fields) {
 				kind := settingsMask(sectionPermission(setting))
-				if kind&permissionSort != 0 {
+				// A default ordering or affinity names its rule in sortFrom or affinityFrom.
+				if kind&(permissionSort|permissionAffinity) != 0 {
 					continue
 				}
 				found := reaches[kind]
@@ -803,14 +814,17 @@ func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, requi
 	return out
 }
 
-// withoutOrdering copies a rule's fields without routing.sort, and without
-// routing when nothing else remains in it.
+// withoutOrdering copies a rule's fields without routing.sort and
+// routing.affinity, and without routing when nothing else remains in it. A
+// default rule sets each of them only without when, so it moves both to its
+// policy.
 func withoutOrdering(fields map[string]json.RawMessage) map[string]json.RawMessage {
 	var routing map[string]json.RawMessage
 	if json.Unmarshal(fields["routing"], &routing) != nil {
 		return fields
 	}
 	delete(routing, "sort")
+	delete(routing, "affinity")
 	out := maps.Clone(fields)
 	if len(routing) == 0 {
 		delete(out, "routing")
@@ -857,7 +871,7 @@ func replacedNotes(entries []InspectionSource, documents []*SourceDocument, sour
 			}
 			for _, setting := range ruleSettings(documents[i].rules[rule.Name].fields) {
 				kind := settingsMask(sectionPermission(setting))
-				if kind&permissionSort == 0 && !slices.Contains(kinds[kind], setting) {
+				if kind&(permissionSort|permissionAffinity) == 0 && !slices.Contains(kinds[kind], setting) {
 					kinds[kind] = append(kinds[kind], setting)
 				}
 			}
