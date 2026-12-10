@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -45,7 +46,6 @@ var (
 	ErrUnsupportedMethod        = APIError{Code: "method_not_allowed", StatusCode: http.StatusMethodNotAllowed, Type: ErrorTypeInvalidRequest, Message: "Method is not supported for this route"}
 	ErrUnsupportedRequest       = APIError{Code: "unsupported_request", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Unsupported request type"}
 	ErrParameterTooLarge        = APIError{Code: "parameter_limit_exceeded", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Parameter exceeds catalog limit"}
-	ErrOutputLimitTooSmall      = APIError{Code: "parameter_limit_exceeded", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Output token limit is below the provider minimum"}
 	ErrProviderSelection        = APIError{Code: "provider_not_allowed", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested provider"}
 	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested service_tier"}
 	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested reasoning.mode"}
@@ -1594,13 +1594,15 @@ type ruledOut struct {
 // typed message decoding or tokenization.
 func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() error, fields ...string) ([]routingSelection, []ruledOut, error) {
 	var requested *int
-	for _, field := range fields {
-		if value, ok := raw[field]; ok {
-			count, valid := rawInteger(value)
-			if !valid {
-				return nil, nil, ErrInvalidJSON
+	var field string
+	for _, name := range fields {
+		if value, ok := raw[name]; ok {
+			field = outputLimitName(name, messages)
+			limit, err := readOutputLimit(value, field)
+			if err != nil {
+				return nil, nil, err
 			}
-			requested = &count
+			requested = &limit
 			break
 		}
 	}
@@ -1629,6 +1631,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	var removed []ruledOut
 	for _, selection := range selections {
 		outputLimit, err := effectiveOutputTokenLimit(requested, selection.deployment.MaxOutputTokens)
+		if least := leastOutputLimit(selection, route); err == nil && requested != nil && *requested < least {
+			err = outputLimitError(field, "must be at least "+strconv.Itoa(least))
+		}
 		if err == nil && selection.deployment.bridges(route) {
 			if err = bridgeGap(); err != nil && route == RouteResponses && selection.deployment.runsGemini() {
 				err = geminiGap()
@@ -1974,10 +1979,65 @@ func effectiveOutputTokenLimit(requested *int, max int) (int, error) {
 	if requested == nil {
 		return max, nil
 	}
-	if *requested < 0 {
-		return 0, ErrParameterTooLarge
-	}
 	return min(*requested, max), nil
+}
+
+// readOutputLimit reads the output limit that the client set in field, its own name for the
+// limit. Routing has dropped a null limit as unset.
+func readOutputLimit(raw json.RawMessage, field string) (int, error) {
+	limit, ok := rawInteger(raw)
+	switch beyond := rawIntegerBeyondRange(raw); {
+	case !ok && beyond > 0:
+		return 0, outputLimitError(field, "must be at most "+strconv.Itoa(math.MaxInt))
+	case !ok && beyond == 0:
+		return 0, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: field + " must be an integer", Param: field}
+	case limit < 0 || beyond < 0:
+		return 0, outputLimitError(field, "cannot be negative")
+	}
+	return limit, nil
+}
+
+// leastOutputLimit is the smallest output limit that a deployment takes for a request on route.
+// OpenAI, Azure OpenAI and Google, for Meta's models, refuse a Responses limit below 16 (capture
+// google-cloud/responses-limits). A limit of 0 leaves no room for an answer: OpenAI and Bedrock
+// refuse it, Google answers it without output, and Chutes takes it for no limit. Claude takes 0 to
+// only fill the cache, which its adapter checks, because the policy of each pair decides whether
+// the gateway marks the cache.
+func leastOutputLimit(selection routingSelection, route Route) int {
+	switch {
+	case UsesClaudeWire(selection.provider, selection.deployment.ModelID):
+		return 0
+	case selection.deployment.WireRoute(route) == RouteResponses:
+		return openaiprovider.MinMaxCompletionTokens
+	}
+	return 1
+}
+
+// outputLimitName is the client's name for the output limit field of its request: a Messages
+// request names max_tokens what its Responses form names max_output_tokens.
+func outputLimitName(field string, messages bool) string {
+	if messages && field == "max_output_tokens" {
+		return "max_tokens"
+	}
+	return field
+}
+
+// outputLimitError refuses the output limit that field names.
+func outputLimitError(field, message string) APIError {
+	return APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: ErrorTypeInvalidRequest, Message: field + " " + message, Param: field}
+}
+
+// OutputLimitTooSmall refuses the request's output limit for being below minimum, in the name
+// that the client gave the limit.
+func (r *ResolvedRequest) OutputLimitTooSmall(minimum int) error {
+	field := "max_output_tokens"
+	if r.Route == RouteChat {
+		field = "max_completion_tokens"
+		if _, ok := r.RawBody()[field]; !ok {
+			field = "max_tokens"
+		}
+	}
+	return outputLimitError(outputLimitName(field, r.Messages), "must be at least "+strconv.Itoa(minimum))
 }
 
 func routeForInput(input RequestInput) (Route, bool, bool) {
@@ -2556,4 +2616,20 @@ func rawInteger(raw json.RawMessage) (int, bool) {
 		return 0, false
 	}
 	return value, true
+}
+
+// rawIntegerBeyondRange gives the sign of raw when it is a JSON integer that an int cannot hold:
+// 1 above math.MaxInt, -1 below math.MinInt, and 0 for every other value.
+func rawIntegerBeyondRange(raw json.RawMessage) int {
+	text := string(bytes.TrimSpace(raw))
+	if strings.Trim(strings.TrimPrefix(text, "-"), "0123456789") != "" {
+		return 0
+	}
+	if _, err := strconv.Atoi(text); !errors.Is(err, strconv.ErrRange) {
+		return 0
+	}
+	if strings.HasPrefix(text, "-") {
+		return -1
+	}
+	return 1
 }

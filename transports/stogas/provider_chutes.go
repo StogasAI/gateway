@@ -184,11 +184,6 @@ func validateChutesChatPolicy(state *State) error {
 	if err := validateNumber(raw, "repetition_penalty"); err != nil {
 		return err
 	}
-	for _, name := range []string{"max_completion_tokens", "max_tokens"} {
-		if err := validateIntegerRange(raw, name, 1, state.Resolution.Deployment.MaxOutputTokens); err != nil {
-			return err
-		}
-	}
 	reasoning, _ := rawObject(raw["reasoning"])
 	for name := range reasoning {
 		// A token budget reaches a Chutes model as its nearest effort.

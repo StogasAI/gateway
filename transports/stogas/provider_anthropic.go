@@ -290,7 +290,7 @@ func validateAnthropicOutputTokenLimit(state *State) error {
 	if anthropicRawRequestContainsCacheControl(state.Resolution.Route, state.Resolution.RawBody()) || gatewayPromptCache(state) != "" {
 		return nil
 	}
-	return catalog.ErrOutputLimitTooSmall
+	return state.Resolution.OutputLimitTooSmall(1)
 }
 
 func validateAnthropicChatCompletionPolicy(state *State) error {

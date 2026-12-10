@@ -1036,26 +1036,43 @@ func TestZeroOutputTokensRequireAllowedAnthropicCacheControl(t *testing.T) {
 		name string
 		path string
 		body string
+		want string
 	}{
 		{
 			name: "chat no cache_control",
 			path: "/v1/chat/completions",
 			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":0}`,
+			want: "max_completion_tokens must be at least 1",
+		},
+		{
+			name: "chat alias no cache_control",
+			path: "/v1/chat/completions",
+			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"max_tokens":0}`,
+			want: "max_tokens must be at least 1",
 		},
 		{
 			name: "chat schema property named cache_control",
 			path: "/v1/chat/completions",
 			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}}],"max_completion_tokens":0}`,
+			want: "max_completion_tokens must be at least 1",
 		},
 		{
 			name: "responses no cache_control",
 			path: "/v1/responses",
 			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":0}`,
+			want: "max_output_tokens must be at least 1",
 		},
 		{
 			name: "responses schema property named cache_control",
 			path: "/v1/responses",
 			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}],"max_output_tokens":0}`,
+			want: "max_output_tokens must be at least 1",
+		},
+		{
+			name: "messages no cache_control",
+			path: "/v1/messages",
+			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"max_tokens":0}`,
+			want: "max_tokens must be at least 1",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1072,8 +1089,9 @@ func TestZeroOutputTokensRequireAllowedAnthropicCacheControl(t *testing.T) {
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
 			err = state.Adapter.ValidateRequest(state)
-			if !errors.Is(err, catalog.ErrOutputLimitTooSmall) {
-				t.Fatalf("expected zero output cap rejection, got %v", err)
+			var apiErr catalog.APIError
+			if !errors.As(err, &apiErr) || apiErr.Message != tc.want || apiErr.Code != "parameter_limit_exceeded" {
+				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -429,9 +430,16 @@ func checkMessagesKind(raw json.RawMessage, path string, kind messagesKind) erro
 			return messagesError(path, "Input should be a valid string")
 		}
 	case messagesInteger:
-		if _, ok := rawInteger(raw); !ok {
-			return messagesError(path, "Input should be a valid integer")
+		if _, ok := rawInteger(raw); ok {
+			break
 		}
+		switch rawIntegerBeyondRange(raw) {
+		case 1:
+			return messagesError(path, "Input should be less than or equal to "+strconv.Itoa(math.MaxInt))
+		case -1:
+			return messagesError(path, "Input should be greater than or equal to "+strconv.Itoa(math.MinInt))
+		}
+		return messagesError(path, "Input should be a valid integer")
 	case messagesNumber:
 		var value float64
 		if sonic.Unmarshal(raw, &value) != nil {

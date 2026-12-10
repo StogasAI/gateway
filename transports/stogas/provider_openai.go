@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
-	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -53,7 +52,6 @@ type openAIAdapterContext struct {
 	// client called. Empty means Route.
 	WireRoute            openAIAdapterRoute
 	Deployment           openAIAdapterDeployment
-	OutputTokenLimit     int
 	HasWebSearchOptions  bool
 	SearchContextSize    string
 	ToolsParseFailed     bool
@@ -70,7 +68,6 @@ type openAIAdapterContext struct {
 var (
 	errOpenAIUnsupportedTool         = errors.New("unsupported provider tool")
 	errOpenAIUnsupportedInput        = errors.New("unsupported input modality")
-	errOpenAIOutputTokenLimitTooLow  = errors.New("output token limit below provider minimum")
 	errOpenAIInvalidProviderToolSpec = errors.New("invalid provider tool specification")
 )
 
@@ -540,7 +537,6 @@ func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployme
 			Pricing:            pricing,
 			ReasoningSupported: deployment.ReasoningSupported,
 		},
-		OutputTokenLimit:      resolution.OutputTokenLimit(),
 		HasWebSearchOptions:   resolution.HasWebSearchOptions(),
 		SearchContextSize:     resolution.SearchContextSize(),
 		ToolsParseFailed:      resolution.ToolsParseFailed(),
@@ -561,17 +557,12 @@ func openAIGuardrailError(err error) error {
 		return catalog.ErrUnsupportedTool
 	case errors.Is(err, errOpenAIUnsupportedInput):
 		return invalidRequest("We cannot bill this input modality")
-	case errors.Is(err, errOpenAIOutputTokenLimitTooLow):
-		return catalog.ErrOutputLimitTooSmall
 	default:
 		return err
 	}
 }
 
 func validateOpenAIGuardrails(req openAIAdapterContext) error {
-	if err := validateOutputTokenMinimum(req); err != nil {
-		return err
-	}
 	switch req.Route {
 	case openAIAdapterRouteChat:
 		if err := validateChatNoHostedTools(req); err != nil {
@@ -710,20 +701,6 @@ func openAIFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
 		meters = append(meters, openAIChatSearchModelFinalMeters(req)...)
 	}
 	return meters
-}
-
-// validateOutputTokenMinimum applies the provider's own minimum instead of
-// raising a smaller limit: OpenAI and Azure OpenAI accept any positive Chat
-// limit but refuse a Responses limit below 16 (live checks, October 28, 2026).
-func validateOutputTokenMinimum(req openAIAdapterContext) error {
-	minimum := 1
-	if req.Route == openAIAdapterRouteResponses {
-		minimum = openaiprovider.MinMaxCompletionTokens
-	}
-	if req.OutputTokenLimit < minimum {
-		return errOpenAIOutputTokenLimitTooLow
-	}
-	return nil
 }
 
 func validateChatNoHostedTools(req openAIAdapterContext) error {

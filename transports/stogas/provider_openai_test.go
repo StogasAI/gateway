@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math/big"
 	"strconv"
 	"strings"
@@ -77,7 +76,7 @@ func TestValidateToolsRejectsOpenAINativeToolsAndBadShapes(t *testing.T) {
 		})
 	}
 
-	if err := validateOpenAIGuardrails(openAIAdapterContext{Route: openAIAdapterRouteChat, OutputTokenLimit: 16, ToolsParseFailed: true}); !errors.Is(err, errOpenAIInvalidProviderToolSpec) {
+	if err := validateOpenAIGuardrails(openAIAdapterContext{Route: openAIAdapterRouteChat, ToolsParseFailed: true}); !errors.Is(err, errOpenAIInvalidProviderToolSpec) {
 		t.Fatalf("expected malformed tools to fail closed, got %v", err)
 	}
 
@@ -101,24 +100,6 @@ func TestValidateResponsesGuardrailsAcceptRemoteMCP(t *testing.T) {
 	}
 	if err := validateOpenAIGuardrails(toolAdapterContext(t, openAIAdapterRouteChat, `{"tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp"}]}`)); !errors.Is(err, errOpenAIUnsupportedTool) {
 		t.Fatalf("expected remote MCP on chat completions to fail closed, got %v", err)
-	}
-}
-
-func TestOpenAIGuardrailAppliesProviderOutputMinimums(t *testing.T) {
-	for _, item := range []struct {
-		route openAIAdapterRoute
-		limit int
-		ok    bool
-	}{
-		{openAIAdapterRouteChat, 0, false},
-		{openAIAdapterRouteChat, 1, true},
-		{openAIAdapterRouteResponses, 15, false},
-		{openAIAdapterRouteResponses, 16, true},
-	} {
-		err := validateOpenAIGuardrails(openAIAdapterContext{Route: item.route, OutputTokenLimit: item.limit})
-		if item.ok && err != nil || !item.ok && !errors.Is(err, errOpenAIOutputTokenLimitTooLow) {
-			t.Fatalf("route %v, limit %d: got %v", item.route, item.limit, err)
-		}
 	}
 }
 
@@ -168,73 +149,6 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 	}
 }
 
-// OpenAI and Azure OpenAI refuse Responses limits below 16; Claude accepts any
-// positive limit.
-func TestResponsesOutputMinimumFollowsTheProvider(t *testing.T) {
-	for _, item := range []struct {
-		model string
-		limit int
-		ok    bool
-	}{
-		{"provider:openai gpt-5.5", 15, false},
-		{"provider:openai gpt-5.5", 16, true},
-		{"azure-gpt-5.6-sol", 15, false},
-		{"azure-gpt-5.6-sol", 16, true},
-		{"anthropic-claude-opus-4-8", 1, true},
-	} {
-		body := fmt.Sprintf(`{"model":%q,"input":"hi","max_output_tokens":%d}`, item.model, item.limit)
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
-		if err != nil {
-			t.Fatalf("%s: ResolveRequest returned error: %v", body, err)
-		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		err = state.Adapter.ValidateRequest(state)
-		if item.ok && err != nil || !item.ok && !errors.Is(err, catalog.ErrOutputLimitTooSmall) {
-			t.Fatalf("%s: got %v", body, err)
-		}
-		if item.ok && resolution.OutputTokenLimit() != item.limit {
-			t.Fatalf("%s: output limit = %d", body, resolution.OutputTokenLimit())
-		}
-	}
-}
-
-func TestOpenAIAdapterRejectsZeroOutputCaps(t *testing.T) {
-	for _, item := range []struct {
-		name string
-		path string
-		body string
-	}{
-		{
-			name: "chat max_completion_tokens",
-			path: "/v1/chat/completions",
-			body: `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":0}`,
-		},
-		{
-			name: "responses max_output_tokens",
-			path: "/v1/responses",
-			body: `{"model":"provider:openai gpt-5.5","input":"hi","max_output_tokens":0}`,
-		},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   item.path,
-				Body:   []byte(item.body),
-			})
-			if err != nil {
-				t.Fatalf("ResolveRequest returned error before adapter validation: %v", err)
-			}
-			if resolution.OutputTokenLimit() != 0 {
-				t.Fatalf("expected catalog to preserve zero output cap, got %d", resolution.OutputTokenLimit())
-			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); !errors.Is(err, catalog.ErrOutputLimitTooSmall) {
-				t.Fatalf("expected OpenAI adapter to reject zero output cap, got %v", err)
-			}
-		})
-	}
-}
-
 func TestValidateRequestAllowsTextResponsesInput(t *testing.T) {
 	for _, item := range []struct {
 		name  string
@@ -255,7 +169,6 @@ func TestValidateRequestAllowsTextResponsesInput(t *testing.T) {
 func TestValidateRequestAllowsWebSearchOptionsOnlyForChatSearchModels(t *testing.T) {
 	err := validateOpenAIGuardrails(openAIAdapterContext{
 		Route:               openAIAdapterRouteChat,
-		OutputTokenLimit:    16,
 		HasWebSearchOptions: true,
 		Deployment:          openAIAdapterDeployment{Model: "gpt-5.5"},
 	})
@@ -265,7 +178,6 @@ func TestValidateRequestAllowsWebSearchOptionsOnlyForChatSearchModels(t *testing
 
 	err = validateOpenAIGuardrails(openAIAdapterContext{
 		Route:               openAIAdapterRouteChat,
-		OutputTokenLimit:    16,
 		HasWebSearchOptions: true,
 		Deployment:          openAIAdapterDeployment{Model: "gpt-5-search-api"},
 	})
@@ -776,7 +688,7 @@ func toolAdapterContext(t *testing.T, route openAIAdapterRoute, body string) ope
 			toolTypes = append(toolTypes, toolType)
 		}
 	}
-	return openAIAdapterContext{Route: route, OutputTokenLimit: 16, RawTools: tools, ToolTypes: toolTypes}
+	return openAIAdapterContext{Route: route, RawTools: tools, ToolTypes: toolTypes}
 }
 
 func rawAdapterContext(t *testing.T, route openAIAdapterRoute, body string) openAIAdapterContext {
@@ -785,7 +697,7 @@ func rawAdapterContext(t *testing.T, route openAIAdapterRoute, body string) open
 	if err := sonic.Unmarshal([]byte(body), &raw); err != nil {
 		t.Fatalf("invalid test JSON: %v", err)
 	}
-	return openAIAdapterContext{Route: route, OutputTokenLimit: 16, RawBody: raw}
+	return openAIAdapterContext{Route: route, RawBody: raw}
 }
 
 func rawJSON(t *testing.T, body string) map[string]json.RawMessage {

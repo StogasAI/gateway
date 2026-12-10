@@ -429,7 +429,7 @@ func TestMuseTakesBackItsReasoningThroughChatCompletions(t *testing.T) {
 // TestMuseStatesTheLimitsThatGoogleTakes replays the recorded output limits of each Muse model on
 // Agent Platform (capture google-cloud/responses-limits). A request without a limit goes out
 // without one, as Google took it. The gateway refuses before it holds funds a limit under 16, as
-// Google does, and one above the deployment's.
+// Google does, and sends a limit above the deployment's as no limit.
 func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-limits")
@@ -447,20 +447,24 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if status, message := museRefusal(t, under); status != "invalid_request" || !strings.Contains(message, ">= 16") {
 				t.Fatalf("Google refused a limit of 15 as %s with %q", status, message)
 			}
-			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, under)); err == nil {
-				t.Error("the gateway took a limit of 15")
+			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, under)); err == nil || err.Error() != "max_output_tokens must be at least 16" {
+				t.Errorf("the gateway answered a limit of 15 with %v", err)
 			}
 			// Google takes more output than Meta's own API allows, and the deployment states so.
 			if above, found := recorded[muse.model+" max_output_tokens above the limit of Meta's API"]; found {
 				museSendsAsTaken(t, above)
 			}
 			// The context window holds the input and the output, so Google refuses a limit as large
-			// as the window. The gateway sends one within the deployment's limit as it is.
+			// as the window. The gateway sends one within the deployment's limit as it is, and one
+			// above it as no limit.
 			window := exchange(t, recorded, muse.model+" max_output_tokens at the context window")
 			state, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, window))
-			if served := state != nil && state.Resolution.Deployment.MaxOutputTokens >= state.Resolution.Deployment.ContextWindowTokens; !served {
-				if err == nil {
-					t.Fatal("the gateway took a limit above the deployment's")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if deployment := state.Resolution.Deployment; deployment.MaxOutputTokens < deployment.ContextWindowTokens {
+				if sent, _ := museSent(t, "/v1/responses", museClientRequest(t, window)); decodedJSON(t, json.RawMessage(sent))["max_output_tokens"] != nil {
+					t.Errorf("a limit above the deployment's went out as %s", sent)
 				}
 				return
 			}

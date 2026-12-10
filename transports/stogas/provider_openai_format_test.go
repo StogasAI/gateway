@@ -291,8 +291,8 @@ func TestAWSChatSendsOnlyEffortsThatBedrockTook(t *testing.T) {
 // TestAWSChatHoldsWhatKimiGenerates replays Kimi's recorded replies to an output limit of 12 under
 // either name (capture aws/chat-completions-output-limits). Kimi keeps reasoning and answer within
 // the limit and counts both in completion_tokens, so the hold is the client's limit and billing
-// counts every generated token. Bedrock refuses a limit of 0 or above the model's maximum, which
-// the catalog states and the gateway refuses first.
+// counts every generated token. Bedrock refuses a limit of 0, which the gateway refuses first, and
+// one above the model's maximum, which the catalog states and the gateway sends as no limit.
 func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-output-limits")
@@ -328,8 +328,8 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	if !strings.Contains(string(above.Response.Body), "("+strconv.Itoa(1048576)+")") {
 		t.Fatalf("Bedrock stated another maximum: %s", above.Response.Body)
 	}
-	if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, "max_tokens of 0"))); err == nil {
-		t.Fatal("the gateway took max_tokens of 0")
+	if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, "max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
+		t.Fatalf("the gateway answered max_tokens of 0 with %v", err)
 	}
 	// A limit above the maximum is no limit, so the request goes out without the value that
 	// Bedrock refuses.
@@ -758,8 +758,8 @@ func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 			if deployment := state.Resolution.Deployment; deployment.ContextWindowTokens != want || deployment.MaxOutputTokens != want {
 				t.Fatalf("the catalog states a context of %d and an output limit of %d tokens, want %d", deployment.ContextWindowTokens, deployment.MaxOutputTokens, want)
 			}
-			if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil {
-				t.Error("the gateway took max_tokens of 0, which Bedrock refused")
+			if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
+				t.Errorf("the gateway answered max_tokens of 0, which Bedrock refused, with %v", err)
 			}
 			// A limit above the maximum is no limit, so the request goes out without the value
 			// that Bedrock refuses.

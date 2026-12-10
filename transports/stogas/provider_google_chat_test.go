@@ -195,7 +195,8 @@ func TestGoogleChatStreamsReasoningApartFromTheAnswer(t *testing.T) {
 // below the model's context window, refused one that equals it, which leaves the prompt no room,
 // and refused a larger one with the limit that the deployment states, so the hold of a request
 // without a limit covers whatever Google lets the model write, and such a request goes out without
-// one. The gateway refuses before it holds funds a limit above the deployment's or of 0.
+// one. The gateway refuses a limit of 0 before it holds funds, and sends one above the deployment's
+// as no limit.
 func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/chat-completions-limits")
@@ -236,8 +237,8 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
 				t.Fatal("a request without a limit went out with one")
 			}
-			if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil {
-				t.Error("the gateway took max_tokens of 0")
+			if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
+				t.Errorf("the gateway answered max_tokens of 0 with %v", err)
 			}
 			// A limit above the maximum is no limit, so the request goes out without the value
 			// that Google refuses.
