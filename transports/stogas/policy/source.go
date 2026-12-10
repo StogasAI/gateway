@@ -1242,7 +1242,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
-	var countries, transportLists, keyExchangeLists []*Lists
+	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists []*Lists
 	var catalogLists [len(routingLists)][]*Lists
 	for index, entry := range sources {
 		scope, source := entry.Scope, entry.Value
@@ -1354,6 +1354,12 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if allowed&permissionKeyExchanges != 0 && config.Access != nil && config.Access.KeyExchanges != nil {
 			keyExchangeLists = append(keyExchangeLists, config.Access.KeyExchanges)
 		}
+		if allowed&permissionAuthentication != 0 && config.Access != nil && config.Access.Authentication != nil {
+			authenticationLists = append(authenticationLists, config.Access.Authentication)
+		}
+		if allowed&permissionWorkloadIssuers != 0 && config.Access != nil && config.Access.WorkloadIssuers != nil {
+			issuerLists = append(issuerLists, config.Access.WorkloadIssuers)
+		}
 		// A candidate must be in every allow list of a kind and in no deny list.
 		for kind, list := range routingLists {
 			if lists := *list.lists(&config.Routing); lists != nil && allowed&list.permission != 0 {
@@ -1390,7 +1396,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 		*list.lists(&out.Routing) = combined
 	}
-	if networks != nil || countries != nil || transportLists != nil || keyExchangeLists != nil {
+	if networks != nil || countries != nil || transportLists != nil || keyExchangeLists != nil || authenticationLists != nil || issuerLists != nil {
 		if out.Access == nil {
 			out.Access = &Access{}
 		}
@@ -1398,6 +1404,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.Access.Countries = combineLists(countries)
 		out.Access.Transports = combineLists(transportLists)
 		out.Access.KeyExchanges = combineLists(keyExchangeLists)
+		out.Access.Authentication = combineLists(authenticationLists)
+		out.Access.WorkloadIssuers = combineLists(issuerLists)
 	}
 	if retries != nil {
 		out.Routing.Retries = *retries

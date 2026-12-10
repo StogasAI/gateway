@@ -445,8 +445,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 					continue
 				}
 			}
-			// It also routes as a client over every connection mode and with
-			// every key exchange.
+			// It also routes as a client over every connection mode, with every
+			// key exchange and with every way of proving the key.
 			if trace == nil && value.Config.TransportDenied(input.Transport) {
 				keep(selection, TransportDenied(input.Transport))
 				continue
@@ -454,6 +454,12 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			if trace == nil && value.Config.KeyExchangeDenied(input.KeyExchange) {
 				keep(selection, KeyExchangeDenied(input.KeyExchange))
 				continue
+			}
+			if trace == nil {
+				if refusal, refused := AuthenticationRefusal(value.Config, input.Authentication, input.WorkloadIssuer); refused {
+					keep(selection, refusal)
+					continue
+				}
 			}
 			candidate := withCredential
 			candidate.CredentialIndex, candidate.policy = index, value.Config

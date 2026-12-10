@@ -316,7 +316,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
 	}
-	if access := compiled.Access; access != nil && (access.Schedule != nil || access.Networks != nil || access.Countries != nil || access.Transports != nil || access.KeyExchanges != nil) {
+	if access := compiled.Access; access != nil && (access.Schedule != nil || access.Networks != nil || access.Countries != nil || access.Transports != nil || access.KeyExchanges != nil || access.Authentication != nil || access.WorkloadIssuers != nil) {
 		shown := map[string]any{}
 		if access.Schedule != nil {
 			shown["schedule"] = access.Schedule.Effective()
@@ -332,6 +332,12 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		}
 		if access.KeyExchanges != nil {
 			shown["keyExchanges"] = access.KeyExchanges
+		}
+		if access.Authentication != nil {
+			shown["authentication"] = access.Authentication
+		}
+		if access.WorkloadIssuers != nil {
+			shown["workloadIssuers"] = access.WorkloadIssuers
 		}
 		effective["access"] = shown
 	}
@@ -613,6 +619,12 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	}
 	if compiled.Access != nil && compiled.Access.KeyExchanges != nil {
 		add("access.keyExchanges", permissionKeyExchanges, true, func(c *Config) bool { return c.Access != nil && c.Access.KeyExchanges != nil })
+	}
+	if compiled.Access != nil && compiled.Access.Authentication != nil {
+		add("access.authentication", permissionAuthentication, true, func(c *Config) bool { return c.Access != nil && c.Access.Authentication != nil })
+	}
+	if compiled.Access != nil && compiled.Access.WorkloadIssuers != nil {
+		add("access.workloadIssuers", permissionWorkloadIssuers, true, func(c *Config) bool { return c.Access != nil && c.Access.WorkloadIssuers != nil })
 	}
 	if compiled.Input != nil && compiled.Input.ASCIIOnly {
 		add("input.asciiOnly", permissionASCIIOnly, true, func(c *Config) bool { return c.Input != nil && c.Input.ASCIIOnly })

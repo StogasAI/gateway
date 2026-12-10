@@ -235,14 +235,15 @@ func TestParseWorkloadCredential(t *testing.T) {
 	keyID, identityID := mustUUIDV7(t), mustUUIDV7(t)
 	claims := func(change func(*workloadTokenClaims)) string {
 		value := workloadTokenClaims{
-			Audience:  workloadTokenAudience,
-			ExpiresAt: now.Add(time.Hour).Unix(),
-			IssuedAt:  now.Unix(),
-			Identity:  identityID,
-			Issuer:    inferenceTokenIssuer,
-			JWTID:     mustUUIDV7(t),
-			Scope:     inferenceTokenScope,
-			Subject:   keyID,
+			Audience:       workloadTokenAudience,
+			ExpiresAt:      now.Add(time.Hour).Unix(),
+			IssuedAt:       now.Unix(),
+			Identity:       identityID,
+			IdentityIssuer: "https://token.actions.githubusercontent.com",
+			Issuer:         inferenceTokenIssuer,
+			JWTID:          mustUUIDV7(t),
+			Scope:          inferenceTokenScope,
+			Subject:        keyID,
 		}
 		if change != nil {
 			change(&value)
@@ -255,11 +256,18 @@ func TestParseWorkloadCredential(t *testing.T) {
 		t.Fatalf("valid workload credential was rejected: %v", err)
 	}
 	if credential.KeyID != keyID || credential.WorkloadIdentityID != identityID ||
-		credential.ActorUserID != "" || credential.SessionID != "" {
+		credential.WorkloadIssuer != "https://token.actions.githubusercontent.com" ||
+		credential.ActorUserID != "" || credential.SessionID != "" || credential.Authentication() != "workload" {
 		t.Fatalf("unexpected credential: %#v", credential)
 	}
 	if !IsWorkloadCredential(claims(nil)) || IsDashboardCredential(claims(nil)) {
 		t.Fatal("the prefix does not name a workload credential")
+	}
+	// The longest issuer gives the longest credential that a request sends.
+	longest := claims(func(c *workloadTokenClaims) { c.IdentityIssuer = "https://" + strings.Repeat("a", 504) })
+	t.Logf("longest workload credential: %d bytes", len(longest))
+	if len(longest) > MaxCredentialLength {
+		t.Fatalf("the longest workload credential has %d bytes", len(longest))
 	}
 
 	refused := map[string]string{
@@ -270,7 +278,9 @@ func TestParseWorkloadCredential(t *testing.T) {
 		"another scope":      claims(func(c *workloadTokenClaims) { c.Scope = "byok-check" }),
 		"identity not v7":    claims(func(c *workloadTokenClaims) { c.Identity = uuid.NewString() }),
 		"key not v7":         claims(func(c *workloadTokenClaims) { c.Subject = uuid.NewString() }),
-		"another signer":     workloadCredentialPrefix + signDashboardToken(t, newInferenceTokenTestKey(t), workloadTokenClaims{Audience: workloadTokenAudience, ExpiresAt: now.Add(time.Hour).Unix(), IssuedAt: now.Unix(), Identity: identityID, Issuer: inferenceTokenIssuer, JWTID: mustUUIDV7(t), Scope: inferenceTokenScope, Subject: keyID}),
+		// Policies can limit workloads by the issuer, so a token names it.
+		"no issuer":      claims(func(c *workloadTokenClaims) { c.IdentityIssuer = "" }),
+		"another signer": workloadCredentialPrefix + signDashboardToken(t, newInferenceTokenTestKey(t), workloadTokenClaims{Audience: workloadTokenAudience, ExpiresAt: now.Add(time.Hour).Unix(), IssuedAt: now.Unix(), Identity: identityID, IdentityIssuer: "https://gitlab.com", Issuer: inferenceTokenIssuer, JWTID: mustUUIDV7(t), Scope: inferenceTokenScope, Subject: keyID}),
 		// A dashboard token's claims carry a session, which a workload's never do.
 		"dashboard claims": workloadCredentialPrefix + signDashboardToken(t, privateKey, dashboardTokenClaims{Audience: workloadTokenAudience, ExpiresAt: now.Add(time.Hour).Unix(), IssuedAt: now.Unix(), Issuer: inferenceTokenIssuer, JWTID: mustUUIDV7(t), Scope: inferenceTokenScope, SessionID: mustUUIDV7(t), Subject: keyID}),
 		// The dashboard prefix takes a key ID and a session token, never a workload's token.

@@ -292,12 +292,12 @@ func TestRejectionLogsBoundMemoryAndDiscardUntrustedLabels(t *testing.T) {
 	service := db.service
 	input := rejectionFixture()
 	input.CreatedAt = time.Now().Add(time.Hour).Truncate(rejectionLogWindow)
-	input.Code, input.RequestType = "secret-provider-message", "secret-client-path"
+	input.Code, input.RequestType = "untrusted-provider-message", "untrusted-client-path"
 	service.RecordRejection(input, nil)
 	service.rejectionLogs.mu.Lock()
 	for _, row := range service.rejectionLogs.groups {
 		encoded, _ := json.Marshal(row)
-		if strings.Contains(string(encoded), "secret") || row.Interface != "responses" || row.Stream || row.GatewayError == nil || row.GatewayError.Code != "insufficient_balance" {
+		if strings.Contains(string(encoded), "untrusted") || row.Interface != "responses" || row.Stream || row.GatewayError == nil || row.GatewayError.Code != "insufficient_balance" {
 			t.Errorf("untrusted labels escaped: %s", encoded)
 		}
 	}
@@ -445,6 +445,48 @@ func TestRejectionGroupsKeepDifferentPolicyVersionsSeparate(t *testing.T) {
 	defer s.rejectionLogs.mu.Unlock()
 	if len(s.rejectionLogs.groups) != 2 {
 		t.Fatal("different saved policies were counted as one rejection group")
+	}
+}
+
+// A rejection's row says how the request proved its key, and names the member
+// whose dashboard session sent it, as the row of an admitted request does, so
+// requests that differ in either never share a count.
+func TestRejectionGroupsKeepEachWayOfProvingTheKeyApart(t *testing.T) {
+	s := newFakeSettlementDatabase(t, settleAll).service
+	input := rejectionFixture()
+	input.CreatedAt = time.Now().Add(time.Hour).Truncate(rejectionLogWindow)
+	identity, other := uuid.Must(uuid.NewV7()).String(), uuid.Must(uuid.NewV7()).String()
+	actor, colleague := uuid.Must(uuid.NewV7()).String(), uuid.Must(uuid.NewV7()).String()
+	session := uuid.Must(uuid.NewV7()).String()
+	for _, token := range []*TokenCredential{
+		nil, nil,
+		{KeyID: input.Claims.KeyID, WorkloadIdentityID: identity, WorkloadIssuer: "https://gitlab.com"},
+		{KeyID: input.Claims.KeyID, WorkloadIdentityID: identity, WorkloadIssuer: "https://gitlab.com"},
+		{KeyID: input.Claims.KeyID, WorkloadIdentityID: other, WorkloadIssuer: "https://gitlab.com"},
+		{KeyID: input.Claims.KeyID, ActorUserID: actor, SessionID: session},
+		{KeyID: input.Claims.KeyID, ActorUserID: colleague, SessionID: session},
+	} {
+		copy := input
+		copy.RequestID, copy.Token = uuid.Must(uuid.NewV7()).String(), token
+		s.RecordRejection(copy, nil)
+	}
+	type row struct{ member, authentication, identity string }
+	got := map[row]int{}
+	s.rejectionLogs.mu.Lock()
+	for _, group := range s.rejectionLogs.groups {
+		got[row{group.MemberID, group.Authentication, group.WorkloadIdentityID}]++
+	}
+	s.rejectionLogs.mu.Unlock()
+	owner := input.Claims.ResponsibleID
+	want := map[row]int{
+		{owner, "secret", ""}:         1,
+		{owner, "workload", identity}: 1,
+		{owner, "workload", other}:    1,
+		{actor, "dashboard", ""}:      1,
+		{colleague, "dashboard", ""}:  1,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("rejection groups %v, want %v", got, want)
 	}
 }
 

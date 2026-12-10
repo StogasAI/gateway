@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const (
@@ -38,6 +39,10 @@ const (
 	p384MaxSignatureSize = 104
 )
 
+// MaxCredentialLength is the longest credential that a request may send: a workload's token
+// whose identity names the longest issuer, with its composite signature, is about 7.4 KB.
+const MaxCredentialLength = 8 << 10
+
 type inferenceTokenKey struct {
 	mldsa *mldsa.PublicKey
 	ecdsa *ecdsa.PublicKey
@@ -52,7 +57,39 @@ type TokenCredential struct {
 	ActorUserID        string
 	SessionID          string
 	WorkloadIdentityID string
-	Claims             *APIKeyClaims
+	// WorkloadIssuer is the issuer whose token the workload identity matched, which never changes
+	// for an identity.
+	WorkloadIssuer string
+	Claims         *APIKeyClaims
+}
+
+// Authentication names how a request proved that it may use its key. A request without a
+// token used the key's secret.
+func (c *TokenCredential) Authentication() string {
+	switch {
+	case c == nil:
+		return policy.AuthenticationSecret
+	case c.WorkloadIdentityID != "":
+		return policy.AuthenticationWorkload
+	}
+	return policy.AuthenticationDashboard
+}
+
+// workloadIdentity names the workload identity that the token acts for, or is empty.
+func (c *TokenCredential) workloadIdentity() string {
+	if c == nil {
+		return ""
+	}
+	return c.WorkloadIdentityID
+}
+
+// member names who sent a request of the key that claims describe: a dashboard session's
+// member, or else the key's owner, as the request's hold names them.
+func (c *TokenCredential) member(claims *APIKeyClaims) string {
+	if c.Authentication() == policy.AuthenticationDashboard {
+		return c.ActorUserID
+	}
+	return claims.ResponsibleID
 }
 
 // authority is what the database checks for the credential: a dashboard session's member and
@@ -177,18 +214,19 @@ func parseDashboardCredential(
 }
 
 type workloadTokenClaims struct {
-	Audience  string `json:"aud"`
-	ExpiresAt int64  `json:"exp"`
-	IssuedAt  int64  `json:"iat"`
-	Identity  string `json:"identity"`
-	Issuer    string `json:"iss"`
-	JWTID     string `json:"jti"`
-	Scope     string `json:"scope"`
-	Subject   string `json:"sub"`
+	Audience       string `json:"aud"`
+	ExpiresAt      int64  `json:"exp"`
+	IssuedAt       int64  `json:"iat"`
+	Identity       string `json:"identity"`
+	IdentityIssuer string `json:"identity_issuer"`
+	Issuer         string `json:"iss"`
+	JWTID          string `json:"jti"`
+	Scope          string `json:"scope"`
+	Subject        string `json:"sub"`
 }
 
-// parseWorkloadCredential reads the token that Control issued a workload for one service key,
-// after it matched the workload's platform token with one of the key's workload identities.
+// parseWorkloadCredential reads the token that Control issued a workload for one key, after it
+// matched the workload's platform token with one of the key's workload identities.
 func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
 	if !strings.HasPrefix(raw, workloadCredentialPrefix) {
 		return nil, ErrInvalidAPIKey
@@ -212,6 +250,7 @@ func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.
 		claims.Scope != inferenceTokenScope ||
 		keyErr != nil || keyID.Version() != 7 ||
 		identityErr != nil || identityID.Version() != 7 ||
+		claims.IdentityIssuer == "" ||
 		jwtIDErr != nil || jwtID == uuid.Nil ||
 		claims.ExpiresAt <= claims.IssuedAt ||
 		expiresAt.Sub(issuedAt) > workloadTokenMaxLifetime ||
@@ -219,7 +258,7 @@ func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.
 		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
 		return nil, ErrInvalidAPIKey
 	}
-	return &TokenCredential{KeyID: keyID.String(), WorkloadIdentityID: identityID.String()}, nil
+	return &TokenCredential{KeyID: keyID.String(), WorkloadIdentityID: identityID.String(), WorkloadIssuer: claims.IdentityIssuer}, nil
 }
 
 // verifySignedToken checks a JWT that Control signed with its composite key and returns its

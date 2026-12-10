@@ -302,6 +302,9 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	if config.KeyExchangeDenied(input.KeyExchange) {
 		return KeyExchangeDenied(input.KeyExchange).Code
 	}
+	if refusal, refused := AuthenticationRefusal(config, input.Authentication, input.WorkloadIssuer); refused {
+		return refusal.Code
+	}
 	return ""
 }
 

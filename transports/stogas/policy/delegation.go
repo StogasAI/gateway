@@ -43,20 +43,28 @@ const (
 	permissionCredentialFallbacks
 	permissionKeyExchanges
 	permissionPadding
-	allPermissions     = permissionPadding | (permissionPadding - 1)
+	permissionAuthentication
+	permissionWorkloadIssuers
+	allPermissions     = permissionWorkloadIssuers | (permissionWorkloadIssuers - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
 // routingListUnits are the lists of each kind of catalog ID.
 const routingListUnits = permissionAuthors | permissionModels | permissionDeployments | permissionRoutes | permissionProviders
 
+// accessUnits are the settings of access, which decide whether a request may
+// use the key at all.
+const accessUnits = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges | permissionAuthentication | permissionWorkloadIssuers
+
 var permissionSections = map[string]Permission{
-	"access":                        permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges,
+	"access":                        accessUnits,
 	"access.schedule":               permissionSchedule,
 	"access.networks":               permissionNetworks,
 	"access.countries":              permissionCountries,
 	"access.transports":             permissionTransports,
 	"access.keyExchanges":           permissionKeyExchanges,
+	"access.authentication":         permissionAuthentication,
+	"access.workloadIssuers":        permissionWorkloadIssuers,
 	"input":                         permissionASCIIOnly | permissionMediaTypes,
 	"input.asciiOnly":               permissionASCIIOnly,
 	"input.mediaTypes":              permissionMediaTypes,

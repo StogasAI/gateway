@@ -86,8 +86,7 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 	if s.runtime == nil || s.runtime.Billing() == nil {
 		return
 	}
-	dashboard := ctx.tokenCredential
-	s.runtime.Billing().RecordRefusal(claims, dashboard, code)
+	s.runtime.Billing().RecordRefusal(claims, ctx.tokenCredential, code)
 	if claims == nil || ctx.dryRun {
 		return
 	}
@@ -109,8 +108,8 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 		PolicyVersions: ctx.policyVersions, Claims: claims, RequestID: requestID, RequestType: requestType,
 		Interface: route.Interface(), Code: code,
 		StatusCode: status, Limit: limit, CreatedAt: startedAt, NodeID: s.nodeID(), GatewayVersion: stogas.GatewayVersion,
-		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), EncryptionKeyIDs: ctx.encryptionKeyIDs,
-		TraceID: traceID,
+		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), Token: ctx.tokenCredential,
+		EncryptionKeyIDs: ctx.encryptionKeyIDs, TraceID: traceID,
 	}, export)
 	export = nil
 }

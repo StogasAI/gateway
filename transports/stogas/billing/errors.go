@@ -135,6 +135,7 @@ func NormalizeStogasErrorCode(code string, status int) string {
 		"gateway_unavailable", "input_ascii_required", "insufficient_balance", "internal_error",
 		"invalid_api_key", "invalid_json", "invalid_request", "key_configuration_changed", "key_configuration_too_large", "key_secret_replaced", "policy_work_limit_exceeded",
 		"method_not_allowed", "network_denied", "organization_restricted", "platform_rate_limited", "transport_denied", "key_exchange_denied",
+		"authentication_denied", "workload_issuer_denied",
 		"policy_chain_mismatch",
 		"policy_not_accepted",
 		"model_ambiguous", "model_retired", "model_unavailable", "output_timeout", "parameter_limit_exceeded", "permission_denied",

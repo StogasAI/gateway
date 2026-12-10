@@ -141,6 +141,35 @@ func KeyExchangeDenied(keyExchange string) APIError {
 	return APIError{Code: "key_exchange_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: message}
 }
 
+// authenticationNames spell each way that a request proves its key as errors do.
+var authenticationNames = map[string]string{
+	policy.AuthenticationSecret: "the key's secret", policy.AuthenticationWorkload: "a workload identity", policy.AuthenticationDashboard: "a dashboard session",
+}
+
+// AuthenticationDenied refuses a request that proved its key in a way that a policy does not
+// admit.
+func AuthenticationDenied(authentication string) APIError {
+	return APIError{Code: "authentication_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed with " + authenticationNames[authentication]}
+}
+
+// WorkloadIssuerDenied refuses a request from a workload identity whose issuer a policy does not
+// admit.
+func WorkloadIssuerDenied(issuer string) APIError {
+	return APIError{Code: "workload_issuer_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed with a workload identity of the issuer " + issuer}
+}
+
+// AuthenticationRefusal returns the refusal that the policies give the way a request proved its
+// key, or false when they admit it. Only a workload identity has an issuer.
+func AuthenticationRefusal(config *policy.Config, authentication, issuer string) (APIError, bool) {
+	if config.AuthenticationDenied(authentication) {
+		return AuthenticationDenied(authentication), true
+	}
+	if authentication == policy.AuthenticationWorkload && config.WorkloadIssuerDenied(issuer) {
+		return WorkloadIssuerDenied(issuer), true
+	}
+	return APIError{}, false
+}
+
 func PublicError(err error) APIError {
 	if err == nil {
 		return APIError{}
@@ -185,7 +214,11 @@ type RequestInput struct {
 	Transport string
 	// KeyExchange is the key exchange of that connection, or of the session
 	// of an end-to-end encrypted request.
-	KeyExchange         string
+	KeyExchange string
+	// Authentication is how the request proved that it may use its key, and
+	// WorkloadIssuer the issuer of its workload identity when it used one.
+	Authentication      string
+	WorkloadIssuer      string
 	Policy              *policy.Config
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)

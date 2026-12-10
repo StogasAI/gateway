@@ -326,6 +326,12 @@ type Access struct {
 	// KeyExchanges limits requests by the key exchange of their connection or
 	// encrypted session, as Transports limits them by its mode.
 	KeyExchanges *Lists `json:"keyExchanges,omitempty"`
+	// Authentication limits requests by how they proved that they may use the
+	// key: its secret, a workload identity or a dashboard session.
+	Authentication *Lists `json:"authentication,omitempty"`
+	// WorkloadIssuers limits the requests that a workload identity proved by
+	// the issuer of the identity's tokens, such as one tenant's.
+	WorkloadIssuers *Lists `json:"workloadIssuers,omitempty"`
 }
 
 // Schedule limits requests by the time of the week. A request must fall in a
@@ -687,8 +693,8 @@ func (a *Access) validate() error {
 	if a == nil {
 		return nil
 	}
-	if a.Schedule == nil && a.Networks == nil && a.Countries == nil && a.Transports == nil && a.KeyExchanges == nil {
-		return configError("access requires schedule, networks, countries, transports or keyExchanges")
+	if a.Schedule == nil && a.Networks == nil && a.Countries == nil && a.Transports == nil && a.KeyExchanges == nil && a.Authentication == nil && a.WorkloadIssuers == nil {
+		return configError("access requires schedule, networks, countries, transports, keyExchanges, authentication or workloadIssuers")
 	}
 	if err := a.Networks.validate(); err != nil {
 		return err
@@ -712,6 +718,14 @@ func (a *Access) validate() error {
 	if err := a.KeyExchanges.validate("access.keyExchanges", "key exchange", strings.Join(keyExchanges[:len(keyExchanges)-1], ", ")+" or "+keyExchanges[len(keyExchanges)-1], func(name string) bool {
 		return slices.Contains(keyExchanges, name)
 	}); err != nil {
+		return err
+	}
+	if err := a.Authentication.validate("access.authentication", "method", "secret, workload or dashboard", func(method string) bool {
+		return slices.Contains(authentications, method)
+	}); err != nil {
+		return err
+	}
+	if err := a.WorkloadIssuers.validate("access.workloadIssuers", "issuer", "an https URL without a query or fragment", workloadIssuer); err != nil {
 		return err
 	}
 	return a.Schedule.validate()

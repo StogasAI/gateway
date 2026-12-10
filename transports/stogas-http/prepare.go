@@ -155,6 +155,12 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeCatalogError(ctx, catalog.KeyExchangeDenied(keyExchange))
 		return nil
 	}
+	authentication, issuer := credential.authentication()
+	if refusal, refused := catalog.AuthenticationRefusal(keyConfig.Config, authentication, issuer); refused {
+		run.releasePlan()
+		s.writeCatalogError(ctx, refusal)
+		return nil
+	}
 	// The plan's root check covers every pair the request may try, so its
 	// roots are the ones the request needs.
 	var roots []string
@@ -174,6 +180,8 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Client:               client,
 		Transport:            transport,
 		KeyExchange:          keyExchange,
+		Authentication:       authentication,
+		WorkloadIssuer:       issuer,
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,

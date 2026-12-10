@@ -8,6 +8,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"net/http"
 )
 
@@ -24,14 +25,19 @@ type apiCredential struct {
 	Raw         string
 }
 
+// authentication names how the request proved that it may use its key, and the issuer of its
+// workload identity when it used one.
+func (c apiCredential) authentication() (method, issuer string) {
+	if c.Token == nil {
+		return policy.AuthenticationSecret, ""
+	}
+	return c.Token.Authentication(), c.Token.WorkloadIssuer
+}
+
 var (
 	errMalformedAPIKeyHeader   = errors.New("malformed API key header")
 	errConflictingAPIKeyHeader = errors.New("conflicting API key headers")
 )
-
-// With its composite signature, a dashboard or workload credential is about 4.9 KB, the longest
-// valid value.
-const maximumCredentialLength = 8 << 10
 
 // authorizationToken reads "Bearer <key>", or a bare key as the other key
 // headers carry it. Any other scheme is malformed.
@@ -88,7 +94,7 @@ func apiKeyToken(ctx *requestContext, route catalog.Route) (string, error) {
 }
 
 func validCredentialValue(value string) bool {
-	if len(value) == 0 || len(value) > maximumCredentialLength {
+	if len(value) == 0 || len(value) > billing.MaxCredentialLength {
 		return false
 	}
 	for index := range len(value) {

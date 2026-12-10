@@ -354,8 +354,7 @@ type ReportOnlyRule struct {
 
 // reportSettings are what a report-only rule can set: the settings that refuse a request by
 // themselves.
-const reportSettings = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges |
-	permissionFilter | routingListUnits
+const reportSettings = accessUnits | permissionFilter | routingListUnits
 
 // pluginPermissions are every plugin section, the permission to encrypt one
 // among them.

@@ -101,6 +101,11 @@ type RequestEvent struct {
 	MemberFolderID *string     `json:"member_folder_id"`
 	MemberID       string      `json:"member_id"`
 	OrganizationID string      `json:"organization_id"`
+	// Authentication is how the request proved that it may use its key: with its secret, a
+	// workload identity or a dashboard session. WorkloadIdentityID names the workload identity,
+	// or is empty.
+	Authentication     string `json:"authentication"`
+	WorkloadIdentityID string `json:"workload_identity_id"`
 	// Interface is the API that the client called, spelled as route.acceptedInterfaces and
 	// policies spell it.
 	Interface string `json:"interface"`

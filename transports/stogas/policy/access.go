@@ -2,6 +2,7 @@ package policy
 
 import (
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,9 +40,41 @@ var keyExchanges = []string{
 	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344X448,
 }
 
+// How a request proved that it may use its key: the key's secret, the token of
+// one of the key's workload identities, or the token of a member's dashboard
+// session, which the Playground sends. Request logs name the same methods.
+const (
+	AuthenticationSecret    = "secret"
+	AuthenticationWorkload  = "workload"
+	AuthenticationDashboard = "dashboard"
+)
+
+var authentications = []string{AuthenticationSecret, AuthenticationWorkload, AuthenticationDashboard}
+
+// maxIssuerLength is the longest issuer that a workload identity takes.
+const maxIssuerLength = 512
+
+// workloadIssuer reports whether value is an issuer that a workload identity
+// can name: an https URL of printable ASCII without credentials, a query or a
+// fragment, which tokens state exactly as written. Control's identities follow
+// the same rule.
+func workloadIssuer(value string) bool {
+	rest, ok := strings.CutPrefix(value, "https://")
+	if !ok || len(value) > maxIssuerLength || rest == "" || rest[0] == '/' {
+		return false
+	}
+	for i := range len(rest) {
+		if c := rest[i]; c <= ' ' || c > '~' || c == '?' || c == '#' || c == '@' {
+			return false
+		}
+	}
+	parsed, err := url.Parse(value)
+	return err == nil && parsed.Host != ""
+}
+
 // Lists admits a value that allow, when present, lists and that deny does not.
-// Countries, connection modes, key exchanges and each kind of catalog ID use
-// them. A composed
+// Countries, connection modes, key exchanges, authentication methods, workload
+// issuers and each kind of catalog ID use them. A composed
 // config holds the values that every policy allows, so an empty allow list
 // admits none, and the values that any policy denies.
 type Lists struct {
@@ -173,6 +206,18 @@ func (c *Config) TransportDenied(transport string) bool {
 // exchange protects.
 func (c *Config) KeyExchangeDenied(keyExchange string) bool {
 	return c != nil && c.Access != nil && !c.Access.KeyExchanges.admits(keyExchange)
+}
+
+// AuthenticationDenied reports whether the policies refuse requests that
+// proved their key this way.
+func (c *Config) AuthenticationDenied(authentication string) bool {
+	return c != nil && c.Access != nil && !c.Access.Authentication.admits(authentication)
+}
+
+// WorkloadIssuerDenied reports whether the policies refuse a workload whose
+// identity trusts tokens of the issuer. Other methods have no issuer.
+func (c *Config) WorkloadIssuerDenied(issuer string) bool {
+	return c != nil && c.Access != nil && !c.Access.WorkloadIssuers.admits(issuer)
 }
 
 func (n *Networks) validate() error {

@@ -625,7 +625,8 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		t.Fatalf("named kinds %b, want %b", kinds, want)
 	}
 	if want := []string{
-		"access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports", "input.asciiOnly", "input.mediaTypes",
+		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
+		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors", "routing.credentialFallbacks",
 		"routing.deployments", "routing.fallbacks", "routing.filter",

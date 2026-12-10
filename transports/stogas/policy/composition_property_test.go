@@ -247,6 +247,8 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"access.countries":              {"candidate", "allowed countries intersect and denied countries join"},
 		"access.transports":             {"candidate", "allowed modes intersect and denied modes join"},
 		"access.keyExchanges":           {"candidate", "allowed key exchanges intersect and denied key exchanges join"},
+		"access.authentication":         {"candidate", "allowed methods intersect and denied methods join"},
+		"access.workloadIssuers":        {"candidate", "allowed issuers intersect and denied issuers join"},
 		"input.asciiOnly":               {"candidate", "any true requires ASCII"},
 		"input.mediaTypes":              {"candidate", "allowed types intersect and denied types join"},
 		"plugins.padding":               {"request", "each part that any policy turns on, and the longest interval"},

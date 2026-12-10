@@ -215,11 +215,20 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 	keyExchanges := func(when string) string {
 		return `{"hybrid":{"when":"` + when + `","access":{"keyExchanges":{"deny":["secp384r1"]}}}}`
 	}
+	// It proved the key with its secret, which the list does not admit.
+	authentication := func(when string) string {
+		return `{"keyless":{"when":"` + when + `","access":{"authentication":{"deny":["secret"]}}}}`
+	}
+	// A workload's request names GitHub's issuer, which the list does not admit. The key's secret
+	// has no issuer.
+	issuers := func(when string) string {
+		return `{"tenant":{"when":"` + when + `","access":{"workloadIssuers":{"allow":["https://gitlab.example.com"]}}}}`
+	}
 	// The catalog states an Azure deployment type and no OpenAI deployment type.
 	undecided := `{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}`
 	for _, test := range []struct {
 		name, rules, order, want, code, serves string
-		credentials                            bool
+		credentials, workload                  bool
 	}{
 		{name: "deny period leaves another provider", rules: denied("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol"},
 		{name: "deny period leaves another credential", rules: denied("provider.id == 'openai'"), want: "openai-gpt-5.6-sol", credentials: true},
@@ -232,6 +241,13 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 		{name: "connection modes on every candidate", rules: transports("provider.id != 'blocked'"), order: "azure", code: "transport_denied"},
 		{name: "key exchanges leave another provider", rules: keyExchanges("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol"},
 		{name: "key exchanges on every candidate", rules: keyExchanges("provider.id != 'blocked'"), order: "azure", code: "key_exchange_denied"},
+		{name: "methods leave another provider", rules: authentication("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol"},
+		{name: "methods leave another credential", rules: authentication("provider.id == 'openai'"), want: "openai-gpt-5.6-sol", credentials: true},
+		{name: "methods on every candidate", rules: authentication("provider.id != 'blocked'"), order: "azure", code: "authentication_denied"},
+		{name: "methods admit a workload", rules: authentication("provider.id != 'blocked'"), order: "azure", want: "azure-gpt-5.6-sol", workload: true},
+		{name: "issuers leave another provider", rules: issuers("provider.id == 'azure'"), order: "azure", want: "openai-gpt-5.6-sol", workload: true},
+		{name: "issuers on every candidate", rules: issuers("provider.id != 'blocked'"), order: "azure", code: "workload_issuer_denied", workload: true},
+		{name: "issuers leave the key's secret alone", rules: issuers("provider.id != 'blocked'"), order: "azure", want: "azure-gpt-5.6-sol"},
 		{name: "undecided condition leaves another provider", rules: undecided, order: "openai", want: "azure-gpt-5.6-sol"},
 		{name: "undecided condition leaves another credential", rules: undecided, want: "openai-gpt-5.6-sol", credentials: true},
 		{name: "undecided condition on every candidate", rules: `{"geo":{"when":"deployment.upstream.inferenceGeo == 'us'","input":{"asciiOnly":true}}}`, order: "azure", code: "invalid_request"},
@@ -242,7 +258,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 			preferred := map[string]string{"azure": `"azure","openai"`, "openai": `"openai","azure"`}[test.order]
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret,
 				Policy: compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
 					if test.serves != "" {
@@ -250,6 +266,9 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 					}
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
+			}
+			if test.workload {
+				input.Authentication, input.WorkloadIssuer = policy.AuthenticationWorkload, "https://token.actions.githubusercontent.com"
 			}
 			if test.credentials {
 				input.Body = []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
@@ -300,6 +319,8 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		{name: "countries", rule: `"access":{"countries":{"allow":["US"]}}`, code: "country_denied"},
 		{name: "connection modes", rule: `"access":{"transports":{"allow":["e2ee"]}}`, code: "transport_denied"},
 		{name: "key exchanges", rule: `"access":{"keyExchanges":{"allow":["x25519mlkem768","mlkem1024-p384"]}}`, code: "key_exchange_denied"},
+		{name: "methods", rule: `"access":{"authentication":{"allow":["workload"]}}`, code: "authentication_denied"},
+		{name: "issuers of a request without a workload", rule: `"access":{"workloadIssuers":{"allow":["https://gitlab.example.com"]}}`},
 		{name: "filter on every candidate", rule: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable"},
 		{name: "filter on one provider", rule: `"routing":{"filter":"provider.id == 'openai'"}`},
 		{name: "lists on every candidate", rule: `"routing":{"providers":{"deny":["azure","openai"]}}`, code: "model_unavailable"},
@@ -310,7 +331,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1,
+				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret,
 				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"

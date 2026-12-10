@@ -282,6 +282,32 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	}
 }
 
+// A request's row says how it proved its key, and which workload identity it used.
+func TestRequestEventsNameHowTheRequestProvedItsKey(t *testing.T) {
+	startedAt := time.Now().Add(-25 * time.Millisecond)
+	identity := "019de515-eabf-7c0e-89bd-400629a79581"
+	for _, test := range []struct {
+		token                    *TokenCredential
+		authentication, workload string
+	}{
+		{nil, "secret", ""},
+		{&TokenCredential{KeyID: "key", WorkloadIdentityID: identity, WorkloadIssuer: "https://gitlab.com"}, "workload", identity},
+		{&TokenCredential{KeyID: "key", ActorUserID: "member", SessionID: "session"}, "dashboard", ""},
+	} {
+		event := mustNewRequestEvent(t, EventInput{
+			Authorization: &Authorization{AuthorizedBilledCostUSD: mustUSD("10"), RequestID: "request-1"},
+			RequestType:   string(schemas.ChatCompletionRequest),
+			Token:         test.token,
+			StartedAt:     startedAt,
+		})
+		raw, _ := json.Marshal(event)
+		if event.Authentication != test.authentication || event.WorkloadIdentityID != test.workload ||
+			!strings.Contains(string(raw), `"authentication":"`+test.authentication+`","workload_identity_id":"`+test.workload+`"`) {
+			t.Errorf("%s: row %s", test.authentication, raw)
+		}
+	}
+}
+
 // A request that no report-only rule would have refused logs an empty list, and the request's own
 // policy has no ID, as in policy_versions.
 func TestRequestEventsLogReportOnlyRefusals(t *testing.T) {

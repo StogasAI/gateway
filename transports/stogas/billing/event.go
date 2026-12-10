@@ -64,8 +64,10 @@ type EventInput struct {
 	AgentName        string
 	Transport        string
 	KeyExchange      string
-	StartedAt        time.Time
-	ToolCalls        []ToolCallInput
+	// Token is what the request carried in place of the key's secret, or nil.
+	Token     *TokenCredential
+	StartedAt time.Time
+	ToolCalls []ToolCallInput
 	// AnsweredCallIDs are the IDs that the input's results name after the latest model turn.
 	AnsweredCallIDs []string
 }
@@ -181,6 +183,8 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		MemberFolderID:     authorization.MemberFolderID,
 		MemberID:           authorization.UserID,
 		OrganizationID:     authorization.OrganizationID,
+		Authentication:     input.Token.Authentication(),
+		WorkloadIdentityID: input.Token.workloadIdentity(),
 		Interface:          requestInterface,
 		Stream:             stream,
 		RequestSettings:    input.RequestSettings,

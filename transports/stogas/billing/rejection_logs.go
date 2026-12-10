@@ -52,6 +52,8 @@ type RejectionInput struct {
 	GatewayVersion string
 	Transport      string
 	KeyExchange    string
+	// Token is what the request carried in place of the key's secret, or nil.
+	Token *TokenCredential
 	// EncryptionKeyIDs are the roots the request needs, or, when it lacks one,
 	// those it lacks.
 	EncryptionKeyIDs []string
@@ -68,11 +70,13 @@ type windowed struct {
 
 type rejectionLogKey struct {
 	keyID, requestInterface, code, transport, keyExchange string
-	limit                                                 RefusedLimit
-	stream                                                bool
-	status                                                int
-	window                                                int64
-	versions, roots                                       [32]byte
+	// A group's row names one member and one way of proving the key.
+	member, authentication, workloadIdentity string
+	limit                                    RefusedLimit
+	stream                                   bool
+	status                                   int
+	window                                   int64
+	versions, roots                          [32]byte
 }
 
 type RejectionLogDiagnostics struct {
@@ -143,7 +147,8 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		RequestID:     input.RequestID, CreatedAt: stamp, LastRequestAt: stamp, RequestCount: 1,
 		PolicyVersions: input.PolicyVersions,
 		APIKeyID:       input.Claims.KeyID, OrganizationID: input.Claims.OrganizationID,
-		MemberID: input.Claims.ResponsibleID, MemberFolderID: input.Claims.MemberFolderID,
+		MemberID: input.Token.member(input.Claims), MemberFolderID: input.Claims.MemberFolderID,
+		Authentication: input.Token.Authentication(), WorkloadIdentityID: input.Token.workloadIdentity(),
 		Metadata: map[string]string{}, Transport: input.Transport, KeyExchange: input.KeyExchange,
 		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
 		ReportOnlyRefusals: []ReportOnlyRefusal{},
@@ -225,7 +230,11 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 		roots = sha256.Sum256([]byte(strings.Join(input.EncryptionKeyIDs, ",")))
 	}
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
-	key := rejectionLogKey{input.Claims.KeyID, requestInterface, input.Code, input.Transport, input.KeyExchange, input.Limit, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots}
+	key := rejectionLogKey{
+		input.Claims.KeyID, requestInterface, input.Code, input.Transport, input.KeyExchange,
+		input.Token.member(input.Claims), input.Token.Authentication(), input.Token.workloadIdentity(),
+		input.Limit, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots,
+	}
 	stamp := at.Format("2006-01-02T15:04:05.000Z")
 	group := b.groups[key]
 	if group == nil {
