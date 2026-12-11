@@ -66,6 +66,40 @@ func TestNewRequestContextAlwaysGeneratesRequestID(t *testing.T) {
 	}
 }
 
+func TestProofKeyHeaderGivesTheRequestItsSaltsAndLeavesTheRequest(t *testing.T) {
+	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+	ctx := newTestRequest(t)
+	ctx.request.Header.Set(stogasHeaderProofKey, key)
+	bifrostCtx, state, cancel, err := newRequestContext(ctx, time.Now(), testResolution(), apiCredential{Raw: "sk-test"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	want, err := verifier.ProofSalts(key, state.RequestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if salts := proofSalts(bifrostCtx); salts == nil || *salts != want || !wantsCommitments(bifrostCtx) || wantsMetadata(bifrostCtx) {
+		t.Fatalf("salts %x do not come from the key and the request's ID", salts)
+	}
+	if ctx.request.Header.Get(stogasHeaderProofKey) != "" {
+		t.Fatal("the proof key stayed in the request's headers")
+	}
+	for _, values := range [][]string{{key + "="}, {key[:42]}, {key + "A"}, {strings.Replace(key, "-", "+", 1) + "+"}, {key, key}, {""}} {
+		ctx := newTestRequest(t)
+		for _, value := range values {
+			ctx.request.Header.Add(stogasHeaderProofKey, value)
+		}
+		_, _, cancel, err := newRequestContext(ctx, time.Now(), testResolution(), apiCredential{Raw: "sk-test"}, "")
+		if cancel != nil {
+			cancel()
+		}
+		if err == nil || err.Error() != "Stogas-Proof-Key must be one key of 32 bytes in unpadded base64url" {
+			t.Fatalf("%q: %v", values, err)
+		}
+	}
+}
+
 // A close of a hold that the database may have made keeps the request's
 // memory after the request ends, until the close ends.
 func TestNewRequestContextKeepsTheRequestsMemoryForACloseOfItsHold(t *testing.T) {
@@ -1821,8 +1855,9 @@ func TestReceiptRequestDigestRefusesNumbersAReceiptCannotHold(t *testing.T) {
 		ctx := newTestRequest(t)
 		testRequestBody(ctx, test.body)
 		_, err := ctx.receiptRequestDigest()
-		refusal, ok := receiptContentError(err)
-		if !ok || refusal.StatusCode != http.StatusBadRequest || refusal.Type != catalog.ErrorTypeInvalidRequest || !strings.HasPrefix(refusal.Message, test.message) {
+		refusal, ok := receiptContentError(err, stogasHeaderProofKey)
+		if !ok || refusal.StatusCode != http.StatusBadRequest || refusal.Type != catalog.ErrorTypeInvalidRequest || !strings.HasPrefix(refusal.Message, test.message) ||
+			!strings.HasSuffix(refusal.Message, "send the request without Stogas-Proof-Key.") {
 			t.Fatalf("%s: refusal = %#v, %v (from %v)", test.body, refusal, ok, err)
 		}
 	}
@@ -1831,7 +1866,7 @@ func TestReceiptRequestDigestRefusesNumbersAReceiptCannotHold(t *testing.T) {
 	if _, err := ctx.receiptRequestDigest(); err != nil {
 		t.Fatalf("a receipt refused numbers that it holds: %v", err)
 	}
-	if _, ok := receiptContentError(errors.New("signer unavailable")); ok {
+	if _, ok := receiptContentError(errors.New("signer unavailable"), stogasHeaderMetadata); ok {
 		t.Fatal("a failure that is not the request's was reported as the request's")
 	}
 }

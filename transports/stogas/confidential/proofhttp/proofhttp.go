@@ -3,6 +3,7 @@ package proofhttp
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -19,7 +20,9 @@ type Service struct {
 
 type Input = proof.Input
 type Output struct {
-	// JSON is the bag that the caller receives, salts included.
+	// Commitments commit the request and the response, in that order, for the request's record.
+	Commitments [2][64]byte
+	// JSON is the bag that the caller receives, salts included, or nil without a receipt.
 	JSON []byte
 	// Export is the bag for logs and exports, which never hold the salts.
 	Export []byte
@@ -65,10 +68,22 @@ func (s *Service) Build(ctx context.Context, input Input) (*Output, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.output(input.Metadata, verifier.ContentDigest(*input.RequestDigest), response)
+	return s.output(input.Metadata, verifier.ContentDigest(*input.RequestDigest), response, input.Receipt, input.Salts)
 }
 
-func (s *Service) output(metadata proof.Metadata, request, response verifier.ContentDigest) (*Output, error) {
+// output signs the receipt that the request asked for, or only commits its content under the
+// salts of its proof key.
+func (s *Service) output(metadata proof.Metadata, request, response verifier.ContentDigest, receipt bool, salts *[2][32]byte) (*Output, error) {
+	if !receipt {
+		if salts == nil {
+			return nil, errors.New("content commitments need a receipt or a proof key")
+		}
+		commitments, err := verifier.Commitments(salts, request, response)
+		if err != nil {
+			return nil, err
+		}
+		return &Output{Commitments: commitments}, nil
+	}
 	if s.nodeID == "" || !proof.ValidMetadata(metadata) {
 		return nil, errors.New("receipt metadata or identity is invalid")
 	}
@@ -77,7 +92,7 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 	if err != nil {
 		return nil, err
 	}
-	signed, err := s.keys.SignReceipt(s.boot, request, response, unsigned)
+	signed, err := s.keys.SignReceipt(s.boot, request, response, salts, unsigned)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +104,14 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 		return nil, err
 	}
 	object.Receipt = parts.Receipt
+	var commitments [2][64]byte
+	for index, encoded := range []string{parts.Receipt.RequestCommitment, parts.Receipt.ResponseCommitment} {
+		decoded, err := hex.DecodeString(encoded)
+		if err != nil || len(decoded) != len(commitments[index]) {
+			return nil, errors.New("receipt commitment is invalid")
+		}
+		copy(commitments[index][:], decoded)
+	}
 	export, err := json.Marshal(object)
 	if err != nil {
 		return nil, err
@@ -101,7 +124,7 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 	if len(encoded) > proof.MaxObjectBytes {
 		return nil, errors.New("response metadata exceeds its encoded size limit")
 	}
-	return &Output{JSON: encoded, Export: export, Object: object}, nil
+	return &Output{Commitments: commitments, JSON: encoded, Export: export, Object: object}, nil
 }
 
 // Stream belongs to one response writer. It retains digests and the response that the
@@ -111,6 +134,8 @@ type Stream struct {
 	content  *verifier.StreamContent
 	err      error
 	metadata proof.Metadata
+	receipt  bool
+	salts    *[2][32]byte
 	finished bool
 	// chunk holds what every chunk of a Chat Completions stream repeats, read from the first.
 	chunk     chatChunk
@@ -141,7 +166,7 @@ func (s *Service) NewStream(ctx context.Context, input Input) (*Stream, error) {
 	if s.nodeID == "" || s.keys == nil || input.RequestDigest == nil {
 		return nil, errors.New("receipt context is incomplete")
 	}
-	return &Stream{request: verifier.ContentDigest(*input.RequestDigest), content: verifier.NewStreamContent(), metadata: input.Metadata}, nil
+	return &Stream{request: verifier.ContentDigest(*input.RequestDigest), content: verifier.NewStreamContent(), metadata: input.Metadata, receipt: input.Receipt, salts: input.Salts}, nil
 }
 
 // SentEvent reads one complete event as the caller receives it. A block of comments, such as
@@ -221,7 +246,7 @@ func (s *Service) FinishStream(ctx context.Context, stream *Stream) (*Output, er
 	if err != nil {
 		return nil, err
 	}
-	return s.output(stream.metadata, stream.request, response)
+	return s.output(stream.metadata, stream.request, response, stream.receipt, stream.salts)
 }
 
 // Close is called after all admitted requests finish.

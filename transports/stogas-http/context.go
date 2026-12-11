@@ -2,10 +2,12 @@ package stogashttp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	verifier "github.com/StogasAI/stogas/go"
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
@@ -17,9 +19,11 @@ import (
 type stogasContextKey string
 
 const (
-	stogasMetadataKey stogasContextKey = "stogas.metadata"
+	stogasMetadataKey   stogasContextKey = "stogas.metadata"
+	stogasProofSaltsKey stogasContextKey = "stogas.proof-salts"
 
 	stogasHeaderMetadata = "Stogas-Metadata"
+	stogasHeaderProofKey = "Stogas-Proof-Key"
 )
 
 func inferenceRequestID(ctx *requestContext) (string, error) {
@@ -102,6 +106,14 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	if metadata {
 		bifrostCtx.SetValue(stogasMetadataKey, true)
 	}
+	salts, err := proofKeyHeader(ctx, requestID)
+	if err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	if salts != nil {
+		bifrostCtx.SetValue(stogasProofSaltsKey, salts)
+	}
 
 	wait := newResponseDeadline(startedAt, total)
 	ctx.responseWait = wait
@@ -171,4 +183,42 @@ func wantsMetadata(ctx *schemas.BifrostContext) bool {
 	}
 	value, _ := ctx.Value(stogasMetadataKey).(bool)
 	return value
+}
+
+// proofKeyHeader derives the request's salts from the client's proof key, so that the
+// commitments in the request's record prove its content to the key's holder without a
+// receipt. The key goes no further than this call, and its header leaves the request.
+func proofKeyHeader(ctx *requestContext, requestID string) (*[2][32]byte, error) {
+	values := ctx.request.Header.Values(stogasHeaderProofKey)
+	if len(values) == 0 {
+		return nil, nil
+	}
+	ctx.request.Header.Del(stogasHeaderProofKey)
+	refused := fmt.Errorf("%s must be one key of 32 bytes in unpadded base64url", stogasHeaderProofKey)
+	if len(values) > 1 {
+		return nil, refused
+	}
+	salts, err := verifier.ProofSalts(values[0], requestID)
+	if errors.Is(err, verifier.ErrProofKey) {
+		return nil, refused
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &salts, nil
+}
+
+// proofSalts are the salts that the request's proof key gives it, or nil without one.
+func proofSalts(ctx *schemas.BifrostContext) *[2][32]byte {
+	if ctx == nil {
+		return nil
+	}
+	salts, _ := ctx.Value(stogasProofSaltsKey).(*[2][32]byte)
+	return salts
+}
+
+// wantsCommitments reports whether the request's record commits its content: for its
+// receipt, or for the holder of its proof key.
+func wantsCommitments(ctx *schemas.BifrostContext) bool {
+	return wantsMetadata(ctx) || proofSalts(ctx) != nil
 }

@@ -692,34 +692,36 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				streamProof.SetMetadata(stogas.FinalMetadata(state))
 				output, err := s.proofs.FinishStream(request, streamProof)
-				if err != nil || output == nil || len(output.JSON) == 0 {
+				if err != nil || output == nil || (wantsMetadata(request) && len(output.JSON) == 0) {
 					proofFailure := responseProofFailure()
 					retainResponseFailure(state, proofFailure)
 					sendClientError(proofFailure)
 					return
 				}
+				recordCommitments(state, output)
 				// The stogas object travels in the stream's own events, where every client of
 				// the API reads it: one more chunk before [DONE], or the terminal event.
-				var signed []byte
-				if sendDone {
-					signed, err = streamProof.ReceiptChunk(output.JSON)
-				} else {
-					signed, err = proofhttp.TerminalEvent(pendingTerminal, output.JSON)
-				}
-				if err != nil {
-					proofFailure := responseProofFailure()
-					retainResponseFailure(state, proofFailure)
-					sendClientError(proofFailure)
-					return
-				}
-				recordReceipt(state, output)
-				if sendDone {
-					if sent, _ := reader.send(deliveryContext, signed); !sent {
+				if output.JSON != nil {
+					var signed []byte
+					if sendDone {
+						signed, err = streamProof.ReceiptChunk(output.JSON)
+					} else {
+						signed, err = proofhttp.TerminalEvent(pendingTerminal, output.JSON)
+					}
+					if err != nil {
+						proofFailure := responseProofFailure()
+						retainResponseFailure(state, proofFailure)
+						sendClientError(proofFailure)
 						return
 					}
-				} else {
-					clear(pendingTerminal)
-					pendingTerminal = signed
+					if sendDone {
+						if sent, _ := reader.send(deliveryContext, signed); !sent {
+							return
+						}
+					} else {
+						clear(pendingTerminal)
+						pendingTerminal = signed
+					}
 				}
 			}
 			if len(pendingTerminal) > 0 {

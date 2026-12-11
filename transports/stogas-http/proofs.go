@@ -2,7 +2,7 @@ package stogashttp
 
 import (
 	"bytes"
-	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 
@@ -60,17 +60,21 @@ func retainResponseFailure(state *stogas.State, failure *schemas.BifrostError) {
 	state.FinalEvent = nil
 }
 
-// recordReceipt keeps a receipt with the request's export, and its commitments
-// with the request's log row, which the boot's key also signs. Neither holds the
-// salts.
-func recordReceipt(state *stogas.State, output *proofhttp.Output) {
+// recordCommitments keeps a receipt with the request's export, and the content's
+// commitments with the request's log row, which the boot's key also signs. Neither
+// holds the salts.
+func recordCommitments(state *stogas.State, output *proofhttp.Output) {
 	if state == nil {
 		return
 	}
-	state.Export.Metadata(output.Export)
+	if output.JSON != nil {
+		state.Export.Metadata(output.Export)
+	}
 	if state.FinalEvent != nil {
-		receipt := output.Object.Receipt
-		state.FinalEvent.ReceiptCommitments = &billing.ReceiptCommitments{Request: receipt.RequestCommitment, Response: receipt.ResponseCommitment}
+		state.FinalEvent.ReceiptCommitments = &billing.ReceiptCommitments{
+			Request:  hex.EncodeToString(output.Commitments[0][:]),
+			Response: hex.EncodeToString(output.Commitments[1][:]),
+		}
 	}
 }
 
@@ -91,7 +95,7 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 	if state != nil {
 		state.Export.Response(data)
 	}
-	if wantsMetadata(bifrostCtx) {
+	if wantsCommitments(bifrostCtx) {
 		if s.proofs == nil {
 			retainResponseFailure(state, responseProofFailure())
 			s.writeProofError(ctx)
@@ -109,13 +113,15 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 			s.writeProofError(ctx)
 			return
 		}
-		recordReceipt(state, output)
-		data, err = appendStogasReceipt(data, output.JSON)
-		defer clear(data)
-		if err != nil {
-			retainResponseFailure(state, responseProofFailure())
-			s.writeProofError(ctx)
-			return
+		recordCommitments(state, output)
+		if output.JSON != nil {
+			data, err = appendStogasReceipt(data, output.JSON)
+			defer clear(data)
+			if err != nil {
+				retainResponseFailure(state, responseProofFailure())
+				s.writeProofError(ctx)
+				return
+			}
 		}
 	}
 	s.writeResponse(ctx, statusCode, "application/json", data)
@@ -132,7 +138,7 @@ func (s *Server) nodeID() string {
 }
 
 func (s *Server) newStreamProof(requestCtx *requestContext, ctx *schemas.BifrostContext, state *stogas.State) (*proofhttp.Stream, error) {
-	if !wantsMetadata(ctx) {
+	if !wantsCommitments(ctx) {
 		return nil, nil
 	}
 	if s.proofs == nil {
@@ -145,7 +151,7 @@ func (s *Server) newStreamProof(requestCtx *requestContext, ctx *schemas.Bifrost
 	return s.proofs.NewStream(ctx, input)
 }
 
-func (s *Server) proofInput(ctx *requestContext, bifrostCtx context.Context, state *stogas.State, responseJSON []byte) (proofhttp.Input, error) {
+func (s *Server) proofInput(ctx *requestContext, bifrostCtx *schemas.BifrostContext, state *stogas.State, responseJSON []byte) (proofhttp.Input, error) {
 	if state == nil || state.Resolution == nil {
 		return proofhttp.Input{}, catalog.ErrUnsupportedRequest
 	}
@@ -157,6 +163,8 @@ func (s *Server) proofInput(ctx *requestContext, bifrostCtx context.Context, sta
 		RequestDigest: digest,
 		ResponseBody:  responseJSON,
 		Metadata:      stogas.FinalMetadata(state),
+		Receipt:       wantsMetadata(bifrostCtx),
+		Salts:         proofSalts(bifrostCtx),
 	}, nil
 }
 
@@ -180,19 +188,32 @@ func (s *Server) writeProofError(ctx *requestContext) {
 	s.writeBifrostError(ctx, responseProofFailure())
 }
 
-// receiptContentError explains why a request that asks for a receipt cannot
-// have one. The gateway admits every other request a receipt can hold.
-func receiptContentError(err error) (catalog.APIError, bool) {
+// receiptContentError explains why a request that asks for commitments to its
+// content cannot have them. The gateway admits every other request that they can
+// hold. Headers names the headers that asked for them.
+func receiptContentError(err error, headers string) (catalog.APIError, bool) {
 	refusal := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: catalog.ErrorTypeInvalidRequest}
 	switch {
 	case errors.Is(err, verifier.ErrInexactInteger):
-		refusal.Message = "Your request has an integer beyond -9007199254740991 to 9007199254740991, which a receipt cannot hold exactly. Send it as a string, or send the request without Stogas-Metadata."
+		refusal.Message = "Your request has an integer beyond -9007199254740991 to 9007199254740991, which its commitment cannot hold exactly. Send it as a string, or send the request without " + headers + "."
 	case errors.Is(err, verifier.ErrReceiptContent):
-		refusal.Message = "Your request has a number beyond -1.7976931348623157e308 to 1.7976931348623157e308, which a receipt cannot hold. Send it as a string, or send the request without Stogas-Metadata."
+		refusal.Message = "Your request has a number beyond -1.7976931348623157e308 to 1.7976931348623157e308, which its commitment cannot hold. Send it as a string, or send the request without " + headers + "."
 	default:
 		return catalog.APIError{}, false
 	}
 	return refusal, true
+}
+
+// commitmentHeaders names the headers that asked for the request's commitments.
+func commitmentHeaders(ctx *schemas.BifrostContext) string {
+	switch {
+	case wantsMetadata(ctx) && proofSalts(ctx) != nil:
+		return stogasHeaderMetadata + " and " + stogasHeaderProofKey
+	case proofSalts(ctx) != nil:
+		return stogasHeaderProofKey
+	default:
+		return stogasHeaderMetadata
+	}
 }
 
 // receiptRequestDigest commits to the received request once, as RFC 8785 JSON without

@@ -315,14 +315,14 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.dryRun(ctx, run, first)
 		return nil
 	}
-	// The receipt commits to the received request, which the run releases
+	// The commitments cover the received request, which the run releases
 	// with its plan.
-	if wantsMetadata(run.request) {
+	if wantsCommitments(run.request) {
 		if _, err := ctx.receiptRequestDigest(); err != nil {
 			run.finishPreprocessing()
 			run.cancel()
 			run.releasePlan()
-			if refusal, ok := receiptContentError(err); ok {
+			if refusal, ok := receiptContentError(err, commitmentHeaders(run.request)); ok {
 				s.writeCatalogError(ctx, refusal)
 			} else {
 				s.writeProofError(ctx)

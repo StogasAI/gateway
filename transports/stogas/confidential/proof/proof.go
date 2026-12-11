@@ -95,6 +95,11 @@ type Input struct {
 	RequestDigest *[64]byte
 	ResponseBody  []byte
 	Metadata      Metadata
+	// Receipt asks for a signed receipt. Without it the content is only committed, for the
+	// request's record.
+	Receipt bool
+	// Salts are the salts that the client's proof key gives the request, or nil for fresh ones.
+	Salts *[2][32]byte
 }
 
 // Receipt is the gateway's signature over salted commitments to the request and the

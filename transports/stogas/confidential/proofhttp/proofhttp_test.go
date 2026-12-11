@@ -73,7 +73,7 @@ func requestDigest(t *testing.T, body []byte) *[64]byte {
 func TestReceiptSignsContentAndFinalMetadata(t *testing.T) {
 	service, boot, public := receiptService(t)
 	request := []byte(`{ "request" : true, "encryption_keys" : {"vault":"secret"} }`)
-	input := Input{RequestDigest: requestDigest(t, request), ResponseBody: []byte(`{"response":true}`), Metadata: testMetadata()}
+	input := Input{RequestDigest: requestDigest(t, request), ResponseBody: []byte(`{"response":true}`), Metadata: testMetadata(), Receipt: true}
 	output, err := service.Build(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)
@@ -98,10 +98,47 @@ func TestReceiptSignsContentAndFinalMetadata(t *testing.T) {
 	}
 }
 
+func TestProofKeySaltsCommitContentWithOrWithoutAReceipt(t *testing.T) {
+	service, boot, public := receiptService(t)
+	// The key is the bytes 0 to 31.
+	salts, err := verifier.ProofSalts("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "01a2624f-4401-720f-ad6e-f2c93855ba3f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := []byte(`{"request":true}`)
+	response := []byte(`{"response":true}`)
+	responseDigest, err := verifier.ResponseDigest(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := verifier.Commitments(&salts, verifier.ContentDigest(*requestDigest(t, request)), responseDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without a receipt, the request's record alone carries the commitments.
+	input := Input{RequestDigest: requestDigest(t, request), ResponseBody: response, Metadata: testMetadata(), Salts: &salts}
+	output, err := service.Build(context.Background(), input)
+	if err != nil || output.Commitments != want || output.JSON != nil || output.Export != nil {
+		t.Fatalf("commitments %x, receipt %s: %v", output.Commitments, output.JSON, err)
+	}
+	// With one, the receipt signs the same commitments and returns the salts that the key gives.
+	input.Receipt = true
+	signed, err := service.Build(context.Background(), input)
+	if err != nil || signed.Commitments != want || *signed.Object.Salts != (proof.Salts{Request: fmt.Sprintf("%x", salts[0]), Response: fmt.Sprintf("%x", salts[1])}) {
+		t.Fatalf("receipt commitments or salts differ from the key's: %v", err)
+	}
+	if !prooftest.VerifyReceipt(public, signed.Object, boot, request, response) {
+		t.Fatal("receipt under a proof key's salts does not verify")
+	}
+	if _, err := service.Build(context.Background(), Input{RequestDigest: requestDigest(t, request), ResponseBody: response, Metadata: testMetadata()}); err == nil {
+		t.Fatal("committed content without a receipt or a proof key")
+	}
+}
+
 func TestStreamSignsTheAssembledResponseAndFinalMetadataOnce(t *testing.T) {
 	service, boot, public := receiptService(t)
 	request := []byte(`{"stream":true}`)
-	stream, err := service.NewStream(context.Background(), Input{RequestDigest: requestDigest(t, request), Metadata: testMetadata()})
+	stream, err := service.NewStream(context.Background(), Input{RequestDigest: requestDigest(t, request), Metadata: testMetadata(), Receipt: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +165,7 @@ func TestStreamSignsTheAssembledResponseAndFinalMetadataOnce(t *testing.T) {
 	if _, err := service.FinishStream(context.Background(), stream); err == nil {
 		t.Fatal("stream finalized twice")
 	}
-	broken, err := service.NewStream(context.Background(), Input{RequestDigest: requestDigest(t, request), Metadata: testMetadata()})
+	broken, err := service.NewStream(context.Background(), Input{RequestDigest: requestDigest(t, request), Metadata: testMetadata(), Receipt: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +200,7 @@ func TestReceiptRejectsWrongIdentityAndInvalidOrCancelledWork(t *testing.T) {
 	if _, err := service.NewStream(ctx, Input{}); err == nil {
 		t.Fatal("cancelled stream created")
 	}
-	if _, err := service.Build(context.Background(), Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`)}); err == nil {
+	if _, err := service.Build(context.Background(), Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Receipt: true}); err == nil {
 		t.Fatal("invalid metadata accepted")
 	}
 	if _, err := (&Service{}).NewStream(context.Background(), Input{}); err == nil {
@@ -177,7 +214,7 @@ func TestReceiptRejectsWrongIdentityAndInvalidOrCancelledWork(t *testing.T) {
 
 func TestReceiptLeavesRoomForMetadataAndStillBoundsTheCompleteResponseBag(t *testing.T) {
 	service, boot, public := receiptService(t)
-	input := Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Metadata: testMetadata()}
+	input := Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Metadata: testMetadata(), Receipt: true}
 	input.Metadata.ProviderAttempts[0].ProviderModel = billing.NullableString(strings.Repeat("x", 7*1024))
 	output, err := service.Build(t.Context(), input)
 	if err != nil {
@@ -233,7 +270,7 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	for i := range 64 {
 		metadata.Usage.Meters[fmt.Sprintf("%064d", i)] = billing.EventMeter{Quantity: "18446744073709551615", RateKey: &rate, RateUSD: &metered, USD: &metered}
 	}
-	output, err := service.Build(t.Context(), Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Metadata: metadata})
+	output, err := service.Build(t.Context(), Input{RequestDigest: requestDigest(t, []byte(`{}`)), ResponseBody: []byte(`{}`), Metadata: metadata, Receipt: true})
 	if err != nil {
 		t.Fatal(err)
 	}
