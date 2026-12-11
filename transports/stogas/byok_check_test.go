@@ -478,8 +478,8 @@ func TestCheckByokDiscoversAnAzureAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	organizationID := "0196f0f4-0000-7000-8000-000000000001"
-	app := `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v6","tenantId":"00000000-0000-4000-8000-000000000001"}`
-	federatedApp := `{"clientId":"00000000-0000-4000-8000-000000000002","schema":"stogas.azure-byok.v6","tenantId":"00000000-0000-4000-8000-000000000001"}`
+	app := `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
+	federatedApp := `{"clientId":"00000000-0000-4000-8000-000000000002","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
 	startedAt := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
 	target := func(accountID, plaintext string) *billing.ByokCheckTarget {
 		return &billing.ByokCheckTarget{

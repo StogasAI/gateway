@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	azureByokSchema        = "stogas.azure-byok.v6"
+	azureByokSchema        = "stogas.azure-byok.v1"
 	azureDeploymentNameMax = 256
 	azureDataScope         = "https://ai.azure.com/.default"
 )

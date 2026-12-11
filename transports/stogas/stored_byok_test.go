@@ -41,7 +41,7 @@ func storedTestGrant(provider, scope string) *billing.StoredByokGrant {
 }
 
 const (
-	storedTestApp = `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v6","tenantId":"00000000-0000-4000-8000-000000000001"}`
+	storedTestApp = `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
 	// An account that no test serves, for requests that the gateway refuses before it reads Azure.
 	storedTestAccount = "/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/stogas/providers/microsoft.cognitiveservices/accounts/stogas-east"
 )
