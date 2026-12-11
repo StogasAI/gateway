@@ -72,15 +72,20 @@ func (GeminiAdapter) ValidateRawResponsesToolType(state *State, tool map[string]
 			return validateGeminiBuiltInTool(hosted, tool)
 		}
 	}
-	return invalidRequest("Only function and namespace tools, web_search, web_fetch, code_interpreter, enterprise_web_search and google_maps are supported for Gemini on Google Cloud")
+	return invalidRequest("Only function and namespace tools, web_search, web_fetch, code_interpreter, enterprise_web_search, google_maps and vertex_ai_search are supported for Gemini on Google Cloud")
 }
 
 // validateGeminiBuiltInTool refuses the options of a hosted tool, because Google Search, URL
 // context and code execution take none that the request's format can state
-// (capture google-cloud/generate-content-built-in-tools), and the gateway sends Google's own two
-// tools as their type alone. OpenAI's code interpreter needs a container, so the automatic one
-// without files passes.
+// (capture google-cloud/generate-content-built-in-tools), and the gateway sends Web Grounding for
+// Enterprise and Grounding with Google Maps as their type alone. OpenAI's code interpreter needs a
+// container, so the automatic one without files passes. A data store tool names its source, which
+// Google checks.
 func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.RawMessage) error {
+	if hosted == catalog.HostedToolVertexAISearch {
+		_, err := geminiVertexAISearchOf(tool)
+		return err
+	}
 	for key, value := range tool {
 		switch {
 		case key == "type":
@@ -94,6 +99,74 @@ func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.R
 		}
 	}
 	return nil
+}
+
+// geminiVertexAISearch is Google's vertexAiSearch object: the data store or the search app that
+// Gemini reads, a filter on its documents, and how many documents a search returns.
+type geminiVertexAISearch struct {
+	Datastore  string `json:"datastore,omitempty"`
+	Engine     string `json:"engine,omitempty"`
+	Filter     string `json:"filter,omitempty"`
+	MaxResults int    `json:"maxResults,omitempty"`
+}
+
+// geminiVertexAISearchOf reads a vertex_ai_search tool. It names one source by its resource name,
+// a data store or a search app, which Google takes as alternatives and checks itself
+// (capture google-cloud/generate-content-data-store).
+func geminiVertexAISearchOf(tool map[string]json.RawMessage) (geminiVertexAISearch, error) {
+	const name = string(catalog.HostedToolVertexAISearch)
+	var search geminiVertexAISearch
+	for key, value := range tool {
+		var err error
+		switch key {
+		case "type":
+		case "datastore":
+			err = sonic.Unmarshal(value, &search.Datastore)
+		case "engine":
+			err = sonic.Unmarshal(value, &search.Engine)
+		case "filter":
+			err = sonic.Unmarshal(value, &search.Filter)
+		case "max_results":
+			if err = sonic.Unmarshal(value, &search.MaxResults); err == nil && search.MaxResults < 1 {
+				return search, invalidRequest(name + ".max_results must be a whole number of 1 or more")
+			}
+		default:
+			return search, invalidRequest(name + "." + key + " is not supported for Gemini on Google Cloud")
+		}
+		if err != nil {
+			return search, invalidRequest(name + "." + key + " has the wrong type")
+		}
+	}
+	if (search.Datastore == "") == (search.Engine == "") {
+		return search, invalidRequest(name + " needs datastore or engine, the resource name of a data store or of a search app, and not both")
+	}
+	return search, nil
+}
+
+// geminiRetrievalTools returns Google's retrieval tool for each vertex_ai_search tool of the
+// request, in the request's order.
+func geminiRetrievalTools(state *State) ([]json.RawMessage, error) {
+	var tools []json.RawMessage
+	for _, tool := range state.Resolution.RawTools() {
+		if hosted, ok := catalog.HostedToolOf(tool); !ok || hosted != catalog.HostedToolVertexAISearch {
+			continue
+		}
+		search, err := geminiVertexAISearchOf(tool)
+		if err != nil {
+			return nil, err
+		}
+		body, err := sonic.Marshal(map[string]any{catalog.GeminiRetrievalTool: map[string]any{"vertexAiSearch": search}})
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, body)
+	}
+	return tools, nil
+}
+
+// geminiGroundsWithDataStore reports whether the request sends a data store to Gemini.
+func geminiGroundsWithDataStore(state *State) bool {
+	return slices.Contains(geminiBuiltInTools(state), catalog.GeminiRetrievalTool)
 }
 
 // geminiBuiltInTools names the tools of generateContent that run the hosted tools which the
@@ -139,6 +212,11 @@ func geminiBuiltInToolHoldMeters(state *State, pricing catalog.Pricing) []billin
 		switch name {
 		case "googleSearch", "enterpriseWebSearch":
 			meters = billing.AppendCallMeterCost(meters, pricing, geminiSearchMeter(state), geminiBuiltInToolCallsHeld, true)
+		// Google bills a request that it grounds with a data store once, however many data stores
+		// and searches it takes, and no tokens for what it retrieved
+		// (capture google-cloud/generate-content-data-store).
+		case catalog.GeminiRetrievalTool:
+			meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleVertexAISearchCalls, 1, true)
 		// Google charges no tokens for what Maps gives the model.
 		case "googleMaps":
 		default:
@@ -170,8 +248,10 @@ func (a GeminiAdapter) EstimateHold(state *State) error {
 	return nil
 }
 
-// CalculateUpstreamCost charges each search that Google reports. What the other tools read is in
-// the input tokens.
+// CalculateUpstreamCost charges each search that Google reports, and once a request that Google
+// ran with a data store. Google's price list charges each such request, and no reply says whether
+// Google counted one in which Gemini searched nothing, so every one that reports usage is charged.
+// What the other tools read is in the input tokens.
 func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	if state == nil {
 		return nil
@@ -179,6 +259,9 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	var meters []billing.MeterEstimate
 	if searches := actualWebSearchCalls(state); searches > 0 {
 		meters = billing.AppendCallMeterCost(nil, effectivePricingForState(state), geminiSearchMeter(state), searches, false)
+	}
+	if geminiGroundsWithDataStore(state) && hasMeasuredUsage(state.Signals) {
+		meters = billing.AppendCallMeterCost(meters, effectivePricingForState(state), catalog.MeterGoogleVertexAISearchCalls, 1, false)
 	}
 	upstreamCostUSD, err := calculateBaseUpstreamCost(state, meters)
 	if err != nil {
@@ -369,6 +452,14 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 				}
 			}
 			for _, name := range names {
+				if name == catalog.GeminiRetrievalTool {
+					retrieval, retrievalErr := geminiRetrievalTools(state)
+					if retrievalErr != nil {
+						return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, retrievalErr)
+					}
+					tools = append(tools, retrieval...)
+					continue
+				}
 				tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
 			}
 			set("tools", tools)

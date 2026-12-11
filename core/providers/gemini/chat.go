@@ -861,6 +861,13 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 			// to show with its title and link.
 			case chunk.Maps != nil:
 				uri, title = chunk.Maps.URI, chunk.Maps.Title
+			// A document that Gemini read in a data store. Google gives a URI for a web page or a
+			// stored file, and only the document's resource name for one that was written in.
+			case chunk.RetrievedContext != nil:
+				uri, title = chunk.RetrievedContext.URI, chunk.RetrievedContext.Title
+				if uri == "" {
+					uri = chunk.RetrievedContext.DocumentName
+				}
 			}
 			if uri == "" {
 				continue

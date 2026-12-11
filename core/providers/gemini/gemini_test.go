@@ -5585,7 +5585,7 @@ func TestGroundingMetadataToChatAnnotations(t *testing.T) {
 		GroundingChunks: []*gemini.GroundingChunk{
 			{Web: &gemini.GroundingChunkWeb{URI: "https://example.com/spain", Title: "uefa.com"}},
 			{Web: &gemini.GroundingChunkWeb{URI: "https://example.com/final", Title: "wikipedia.org"}},
-			{RetrievedContext: &gemini.GroundingChunkRetrievedContext{URI: "ctx://ignored"}}, // no Web — skipped
+			{RetrievedContext: &gemini.GroundingChunkRetrievedContext{DocumentName: "projects/1/documents/final", Title: "Final report"}}, // a data store document without a URI
 		},
 		GroundingSupports: []*gemini.GroundingSupport{
 			{
@@ -5594,7 +5594,7 @@ func TestGroundingMetadataToChatAnnotations(t *testing.T) {
 			},
 			{
 				Segment:               &gemini.Segment{StartIndex: 35, EndIndex: 80, Text: "beating England 2-1 in the final"},
-				GroundingChunkIndices: []int32{0, 1, 2, 99}, // 2 has no Web, 99 out of range
+				GroundingChunkIndices: []int32{0, 1, 2, 99}, // 2 is a data store document, 99 out of range
 			},
 			{
 				GroundingChunkIndices: []int32{1}, // no segment — skipped
@@ -5625,7 +5625,7 @@ func TestGroundingMetadataToChatAnnotations(t *testing.T) {
 		require.NotNil(t, message.ChatAssistantMessage)
 
 		annotations := message.ChatAssistantMessage.Annotations
-		require.Len(t, annotations, 3, "one annotation per valid (support, chunk) pair")
+		require.Len(t, annotations, 4, "one annotation per valid (support, chunk) pair")
 		for _, annotation := range annotations {
 			assert.Equal(t, "url_citation", annotation.Type)
 		}
@@ -5641,6 +5641,9 @@ func TestGroundingMetadataToChatAnnotations(t *testing.T) {
 		assert.Equal(t, "https://example.com/spain", *annotations[1].URLCitation.URL)
 		assert.Equal(t, "https://example.com/final", *annotations[2].URLCitation.URL)
 		assert.Equal(t, "wikipedia.org", annotations[2].URLCitation.Title)
+		// A data store document without a URI is cited by its resource name.
+		assert.Equal(t, "projects/1/documents/final", *annotations[3].URLCitation.URL)
+		assert.Equal(t, "Final report", annotations[3].URLCitation.Title)
 	})
 
 	t.Run("stream emits annotations on the finish-reason chunk", func(t *testing.T) {
@@ -5652,7 +5655,7 @@ func TestGroundingMetadataToChatAnnotations(t *testing.T) {
 		bifrostResp := chunks[0]
 		require.Len(t, bifrostResp.Choices, 1)
 		delta := bifrostResp.Choices[0].ChatStreamResponseChoice.Delta
-		require.Len(t, delta.Annotations, 3)
+		require.Len(t, delta.Annotations, 4)
 		assert.Equal(t, "url_citation", delta.Annotations[0].Type)
 		assert.Equal(t, "https://example.com/spain", *delta.Annotations[0].URLCitation.URL)
 	})

@@ -145,7 +145,10 @@ const (
 	MeterGoogleSearchCalls = "google_search_calls"
 	// MeterGoogleEnterpriseWebSearchCalls counts the searches that Web Grounding for Enterprise
 	// runs for a request, which Google bills each.
-	MeterGoogleEnterpriseWebSearchCalls                   = "google_enterprise_web_search_calls"
+	MeterGoogleEnterpriseWebSearchCalls = "google_enterprise_web_search_calls"
+	// MeterGoogleVertexAISearchCalls counts the requests that Gemini grounds with a data store of
+	// Agent Search, which Google bills each.
+	MeterGoogleVertexAISearchCalls                        = "google_vertex_ai_search_calls"
 	meterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
 	meterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
 	meterOpenAIResponsesWebSearchCalls                    = "openai_responses_web_search_calls"
@@ -172,6 +175,7 @@ var callPricingMeters = map[string]bool{
 	meterAnthropicWebSearchCalls:                          true,
 	MeterGoogleSearchCalls:                                true,
 	MeterGoogleEnterpriseWebSearchCalls:                   true,
+	MeterGoogleVertexAISearchCalls:                        true,
 	meterOpenAIChatCompletionSearchModelCalls:             true,
 	meterOpenAIResponsesWebSearchCalls:                    true,
 	meterOpenAIResponsesWebSearchPreviewCalls:             true,

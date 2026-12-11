@@ -1355,6 +1355,125 @@ func TestGeminiRunsGooglesGroundingTools(t *testing.T) {
 	}
 }
 
+// TestGeminiGroundsWithADataStore sends each vertex_ai_search tool as Google's retrieval tool, as
+// Agent Platform took it: a data store, a result limit, a second data store and a search app. It
+// bills one call for a request whatever it searched, which the hold covers, and gives the client
+// each document that Gemini read as a citation, by its resource name where Google gives no URI.
+func TestGeminiGroundsWithADataStore(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/generate-content-data-store")
+	const (
+		collection = "projects/{project}/locations/global/collections/default_collection"
+		height     = "How tall is the Tamsin Point lighthouse? Use the data store."
+		both       = "How tall is the Tamsin Point lighthouse, and how long is Marrowick Bridge? Use the data stores."
+		harbor     = `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store"}`
+		bridge     = `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store-b"}`
+	)
+	for _, test := range []struct {
+		name, exchange, question, tools string
+	}{
+		{"a data store", "a data store", height, harbor},
+		{"a function", "a function beside a data store", height, geminiResponsesFunction + "," + harbor},
+		{"a result limit", "a data store with a result limit", height, `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store","max_results":1}`},
+		{"two data stores", "two data stores", both, harbor + "," + bridge},
+		{"a search app", "a search app", both, `{"type":"vertex_ai_search","engine":"` + collection + `/engines/stogas-contract-app"}`},
+		{"no search", "a request that searches nothing", "What is 2+2? Answer with the number only, and look nothing up.", harbor},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			took := exchange(t, recorded, test.exchange)
+			client := geminiToolsRequest(test.question, test.tools, "")
+			if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
+				t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
+			}
+			var report struct {
+				Candidates []struct {
+					GroundingMetadata struct {
+						GroundingChunks []struct {
+							RetrievedContext struct {
+								DocumentName string `json:"documentName"`
+								URI          string `json:"uri"`
+							} `json:"retrievedContext"`
+						} `json:"groundingChunks"`
+						GroundingSupports []struct {
+							GroundingChunkIndices []int `json:"groundingChunkIndices"`
+						} `json:"groundingSupports"`
+					} `json:"groundingMetadata"`
+				} `json:"candidates"`
+			}
+			if err := json.Unmarshal(took.Response.Body, &report); err != nil {
+				t.Fatal(err)
+			}
+			state, err := resolveGoogleState(t, geminiResponsesPath, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			reply := geminiChatReply(t, took)
+			if err := ingestReportedUsage(state, reply.Usage); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleVertexAISearchCalls)
+			billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleVertexAISearchCalls))
+			if held == nil || held.Quantity != "1" || billed != "1" {
+				t.Fatalf("held %#v and billed %q requests, want one of each", held, billed)
+			}
+			if findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil || findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls) != nil {
+				t.Fatalf("Google Search is on the bill: hold %#v, final %#v", state.Hold.Meters, state.FinalMeters)
+			}
+			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
+				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+			}
+			var cited []string
+			for _, annotation := range reply.Choices[0].Message.Annotations {
+				cited = append(cited, *annotation.URLCitation.URL)
+			}
+			grounding := report.Candidates[0].GroundingMetadata
+			for _, support := range grounding.GroundingSupports {
+				for _, index := range support.GroundingChunkIndices {
+					document := grounding.GroundingChunks[index].RetrievedContext
+					if document.URI != "" || document.DocumentName == "" || !slices.Contains(cited, document.DocumentName) {
+						t.Fatalf("the reply cites %v and leaves out the document %+v", cited, document)
+					}
+				}
+			}
+			if test.name == "no search" && len(cited) != 0 {
+				t.Fatalf("a reply that searched nothing cites %v", cited)
+			}
+		})
+	}
+	for name, test := range map[string]struct{ tools, message string }{
+		"no source":          {`{"type":"vertex_ai_search"}`, "vertex_ai_search needs datastore or engine"},
+		"both sources":       {`{"type":"vertex_ai_search","datastore":"a","engine":"b"}`, "vertex_ai_search needs datastore or engine"},
+		"a source twice":     {harbor + "," + harbor, "tools[1] names the data store of another vertex_ai_search tool"},
+		"no results":         {`{"type":"vertex_ai_search","datastore":"a","max_results":0}`, "vertex_ai_search.max_results must be a whole number of 1 or more"},
+		"a source of a kind": {`{"type":"vertex_ai_search","datastore":7}`, "vertex_ai_search.datastore has the wrong type"},
+		"another option":     {`{"type":"vertex_ai_search","datastore":"a","ranking":"x"}`, "vertex_ai_search.ranking is not supported for Gemini on Google Cloud"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, test.tools, ""))
+			if err == nil || !strings.Contains(err.Error(), test.message) {
+				t.Fatalf("error %v, want %q", err, test.message)
+			}
+		})
+	}
+	// A reply without usage, such as an error, charged nothing.
+	state, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, harbor, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+		t.Fatal(err)
+	}
+	if billed := findMeterEstimate(state.FinalMeters, catalog.MeterGoogleVertexAISearchCalls); billed != nil {
+		t.Fatalf("a request without a reply is billed %#v", billed)
+	}
+}
+
 // TestGeminiBillsItsOwnTools settles recorded replies: each search that Google lists at the price of
 // one, and what URL context and code execution gave the model as input tokens, which Google counts
 // apart from the prompt. The hold covers each cost.

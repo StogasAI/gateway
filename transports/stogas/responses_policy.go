@@ -310,6 +310,7 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 	seenNamespaces := make(map[string]bool)
 	seenHostedTypes := make(map[schemas.ResponsesToolType]bool, len(rawTools))
 	seenServers := make(map[string]bool)
+	seenSources := make(map[string]bool)
 	// deferred is the first tool that defers its loading to a tool search.
 	deferred := ""
 	for index, rawTool := range rawTools {
@@ -358,6 +359,14 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 				return nil, invalidRequest(fmt.Sprintf("tools[%d].type duplicates another %s tool", index, toolType))
 			}
 			seenHostedTypes[toolType] = true
+		case catalog.ResponsesToolTypeVertexAISearch:
+			// Google takes several data stores, each as a tool of its own
+			// (capture google-cloud/generate-content-data-store).
+			source := rawString(rawTool["datastore"]) + rawString(rawTool["engine"])
+			if seenSources[source] {
+				return nil, invalidRequest(fmt.Sprintf("tools[%d] names the data store of another %s tool", index, toolType))
+			}
+			seenSources[source] = true
 		case schemas.ResponsesToolTypeMCP:
 			// A response names each MCP server by its label, so labels must differ.
 			if seenServers[name] {
@@ -390,9 +399,9 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 		case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
 		case schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration:
 		case catalog.AnthropicBashToolType, catalog.AnthropicTextEditorToolType:
-		case catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps:
+		case catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps, catalog.ResponsesToolTypeVertexAISearch:
 		default:
-			return nil, invalidRequest("Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, web_fetch, enterprise_web_search, google_maps, and priced hosted web search tools are supported")
+			return nil, invalidRequest("Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, web_fetch, enterprise_web_search, google_maps, vertex_ai_search, and priced hosted web search tools are supported")
 		}
 	}
 	return tools, nil

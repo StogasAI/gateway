@@ -1,0 +1,1044 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite grounds a reply with a data store of Agent Search (retrieval.vertexAiSearch.datastore) alone, beside a function declaration, with maxResults, in a stream, and with a second data store as a second retrieval tool; it grounds with a search app over both data stores (engine); each document that it read is a groundingChunks entry with retrievedContext, which holds the document's title, text and resource name and no URI; the usage counts no tokens for what it retrieved; a reply that searched nothing has no groundingMetadata; and Google refuses a data store that does not exist. The project holds two data stores of fictional facts, stogas-contract-store and stogas-contract-store-b, and the search app stogas-contract-app.",
+	"recorded": "2026-12-10",
+	"exchanges": [
+		{
+			"name": "a data store",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Strategic Approach to Uncovering the Tamsin Point Lighthouse's Elevation**\n\nMy primary objective here is quite specific: to ascertain the precise height of the Tamsin Point lighthouse. This isn't a casual inquiry; it's a targeted data-gathering mission.\n\nMy immediate inclination is to leverage the most efficient and comprehensive tool at my disposal: a thorough Google Search. I'll initiate this by inputting the exact name, \"Tamsin Point lighthouse.\" However, I'm acutely aware of the potential for nomenclature discrepancies – misspellings or phonetic variations are common. Therefore, I'll remain agile and prepared to pivot my search strategy. If the initial query yields no actionable results, I will systematically explore plausible alternatives. This might include phonetic approximations like \"Tasman Point lighthouse\" or even broader geographical searches if the name \"Tamsin\" itself seems suspect.\n\nFollowing the initial search, a crucial phase of **verification** is paramount. Simply finding a number associated with a lighthouse isn't sufficient. I need to confirm its existence – is \"Tamsin Point\" a recognized geographical location? Does a lighthouse by this name, or a highly probable variation, actually stand there? Once I've established the entity's legitimacy, I will then focus on substantiating the reported height. This involves cross-referencing information from multiple reputable sources, looking for consensus, and prioritizing official documentation or established navigational databases if available.\n\nOnly after successfully completing these two rigorous steps – a comprehensive, adaptable search followed by stringent verification – will I feel confident in providing a definitive **answer** to the question of the Tamsin Point lighthouse's height.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Intellectual Breakthrough Regarding Tamsin Point Lighthouse**\n\nAh, so the fog has lifted on Tamsin Point lighthouse. I've just concluded my investigation, and the results are quite clear. My extensive search efforts have definitively established that Tamsin Point lighthouse is not some storied beacon of maritime history, but rather a purely fictional construct, ingeniously designed for testing methodologies. Furthermore, I've pinpointed its precise elevation at 43 meters. Excellent. All the critical data points have been secured, and my understanding is now complete.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The Tamsin Point lighthouse is 43 meters tall. It is a fictional lighthouse that was first lit in 1887 and features a light that flashes green three times every 20 seconds.",
+										"thoughtSignature": "AY89a18T+8Hfy1NJ9XnnpWxWBVlm2T4b00lkH9+FWSKxmXZge05+SDr/98ZzCgo63dmp5/Ad6dgtiKUjAkwKP3UAun77KXT3s5EXafm1+FDfTKDSYCYs+teBCQVb85rprYPIXoRQn9sn2/VDDz1NXvaMtWnLRUMh316SIahWPSHvAn+7YujAg9AObXvo9lV5tVEXAqtsK6Y+0j7A+w6H1LDMg2cRJMhzCqv4BT/0peMran7/9dFoYDPM1Y0tUoJFwUduyQSxX8EVLT8RTzWEgRL1kJDG2EEgf6mGuP2Iybm4EzMPkYl6d0D8kfcI6M6WuE7x6g8b6sXBFijahJz6tBWtLtPDObP6xhe5rT6zI8ps4ij5saWaLQ3AtAO0Nh31x90ATSeuTvh9ch0IS+f7Ii52tARJmb/f00Iy27vzMw6H"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 45,
+											"text": "The Tamsin Point lighthouse is 43 meters tall"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 47,
+											"endIndex": 171,
+											"text": "It is a fictional lighthouse that was first lit in 1887 and features a light that flashes green three times every 20 seconds"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 15,
+						"candidatesTokenCount": 55,
+						"totalTokenCount": 208,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 15
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 55
+							}
+						],
+						"thoughtsTokenCount": 138
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:15.199421Z",
+					"responseId": "6zMba_2VDLfHsbwP4rvZoQ4"
+				}
+			}
+		},
+		{
+			"name": "a function beside a data store",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Determining the Tamsin Point Lighthouse Height**\n\nAlright, so my primary objective here is to ascertain the height of the Tamsin Point lighthouse. To achieve this, I'll employ a multi-step approach.\n\nFirst, I'll initiate a targeted search using a tool, specifically looking for the phrase \"Tamsin Point lighthouse height.\" This is my most direct route to finding the information I need.\n\nHowever, I'm immediately flagging a potential issue. The name \"Tamsin Point\" strikes me as possibly being a misspelling. I've encountered instances where place names or specific landmarks are slightly altered, leading to searches yielding no relevant results. Therefore, as a crucial secondary step, I need to *verify* the existence of \"Tamsin Point lighthouse.\" This involves being open to the possibility that it might actually be \"Tasman Point,\" or perhaps no lighthouse by that exact name exists at all. I'll be cross-referencing my initial search results and looking for any indications of alternative spellings or nearby, more prominent lighthouses that might be confused.\n\nOnce I've either confirmed the existence and found the height, or definitively established that \"Tamsin Point lighthouse\" is not a recognized entity, I'll proceed to the final synthesis. My answer will either directly provide the requested height, backed by my findings, or I will clearly inform the user that the lighthouse in question does not appear to exist under that name, perhaps suggesting alternative possibilities if my verification process uncovered them. This ensures my response is both accurate and maximally helpful, even if the initial premise of the request proves to be based on a misunderstanding.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**Confirmed: Tamsin Point Lighthouse is Fiction**\n\nMy search yielded a definitive answer. The result clearly states that the Tamsin Point lighthouse is not a real structure, but rather a fictional one created for testing purposes. Furthermore, the text specifies its height as 43 meters. Therefore, I have successfully identified the nature of Tamsin Point lighthouse.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The Tamsin Point lighthouse is 43 meters tall. Please note that it is a fictional lighthouse used for testing purposes.",
+										"thoughtSignature": "AY89a1/L/xOu5W9qYW0qSPSlWHZfwRaSlnwmnvH0cXnIkHJt52FBpO5z1RL9O98Iq6hrM7p8DeMv1RniJDlTKzfhectcC6/9aScnPBD+h9GlCDDnv9qVyn4DO3uNZXA9+4jzRn2SoF81YtnZ3KgJxz1jwaa8w0PQu7IxUdo1ckiegBxbikOh93YY1z5uQ+AzkDetTM1aSjqyNtXxoTShha0DgFEbmqVokdXDk6y5r9XW34K4YoxUklWI+VEjVkz0+Q4sXaCCZAjB1M01+edB9KDPtMM3YCUmkKK1I/xcJhOrXc+FDaj0jS4C/DY8PCndInlgiVRjU47WwsJN6o9xuP75MQUrCPfBTHvX0ie1HH+oY9JNZUey30WfBeuu7pZB+FcN9HHXZ/eKSg=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 47,
+											"endIndex": 118,
+											"text": "Please note that it is a fictional lighthouse used for testing purposes"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"candidatesTokenCount": 32,
+						"totalTokenCount": 228,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						],
+						"thoughtsTokenCount": 157
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:19.670252Z",
+					"responseId": "7zMba6z0KIvkl7oP94SHsAg"
+				}
+			}
+		},
+		{
+			"name": "a data store with a result limit",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store",
+									"maxResults": 1
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Lighthouse Investigation Process**\n\nMy immediate goal is to ascertain the existence of a lighthouse designated as \"Tamsin Point lighthouse\" and, crucially, to uncover its specific height. To achieve this, I've outlined a clear, systematic approach.\n\nFirst, I'll initiate a comprehensive **search**. My primary action will be to query relevant databases and online resources for \"Tamsin Point lighthouse\" and to simultaneously try and locate any information regarding its height.\n\nFollowing the initial search, a critical step involves **verification**. I need to ensure the geographical accuracy of \"Tamsin Point\" itself. It's possible there's a typographical error, and the intended location might be something similar, perhaps \"Tasman Point\" or another phonetic or orthographic variant. This verification is paramount to avoid pursuing a non-existent entity.\n\nFinally, I will **synthesize** the findings. Once I have gathered and confirmed the relevant data from my search and verification steps, I will consolidate this information to provide a direct answer to your query. If a \"Tamsin Point lighthouse\" exists and its height is known, I will state it clearly. Conversely, if the search proves fruitless or indicates no such lighthouse, I will explain that outcome.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Thinking Process**\n\nAh, I've just reviewed the search results, and it's become clear to me that \"Tamsin Point lighthouse\" isn't a real-world landmark. Instead, the information presented explicitly identifies it as a fictional construct, specifically created for the purpose of testing retrieval systems. Crucially, the snippet directly provides its height as 43 meters. Given this, I have all the necessary details at my disposal to confidently address your query.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The Tamsin Point lighthouse is 43 meters tall. Please note that it is a fictional lighthouse used for data retrieval testing.",
+										"thoughtSignature": "AY89a18qtfXaOrTMnpqSFjZpU264GXlkVcrky8P7RwpRB0Y+WRDVxDoL33u5tEArsBjnux2boYlEmYTHa0pkQ+MBo8KZMKKtPcyXYKjZvJKjOs+UuQ0KFaBpNxwT5UGTOxVrqA2ykzFjsPOz1T700j51dQ2l5Umq8wHKAteF/ETJClDL9wbc00pCz2MCDfwPWFDoU3JPcHLKBT6ozV48ip3PwB+8y/1rfP60xJOjK6Aw5h62TG9OQgiamza18wk39nHgfAXKoh3eHm/K84pXRyAnJYAPdLtJqixtVdUciGWUbd+aw/MpCCTIl7LAzJ5yHxCuRuVC03xeuMqENXR89LBNF9S2IihBcvjwQXoFz29FW4Ecgo+rej0Kwh1Fauo53/T82s8c4AltPZ4Zzegq7e3VfZUMXryw2KsnCka67wzkRRptg8bPIsJcE2A5s0fLJQD8elVZ0/AuFy+ADL3LnCZT05eyVMbGPP5LAQo4IfWQyViTfgXg7yfjVw/B"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 47,
+											"endIndex": 124,
+											"text": "Please note that it is a fictional lighthouse used for data retrieval testing"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 15,
+						"candidatesTokenCount": 33,
+						"totalTokenCount": 217,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 15
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 33
+							}
+						],
+						"thoughtsTokenCount": 169
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:27.648563Z",
+					"responseId": "9zMba_PKJ_inotQP-a-z6AE"
+				}
+			}
+		},
+		{
+			"name": "two data stores",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse, and how long is Marrowick Bridge? Use the data stores."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						},
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store-b"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Objective: Quantifying Fictional or Obscure Landmarks**\n\nMy immediate task, as I see it, is to ascertain two specific physical dimensions: the height of the Tamsin Point lighthouse and the length of the Marrowick Bridge. This isn't just a casual inquiry; it's a targeted data retrieval mission.\n\nTo achieve this, I've formulated a strategic approach involving precise search queries. I anticipate needing to execute searches such as \"Tamsin Point lighthouse height\" and \"Marrowick Bridge length.\" However, given the somewhat distinctive names, I'm also preparing for the possibility that these locations might be fictional, obscure, or perhaps even non-existent within any verifiable geographical database. Therefore, my search strategy includes contingency queries like \"Where is Tamsin Point lighthouse?\" and \"Where is Marrowick Bridge?\"\n\nThe crucial next step, after initiating these searches, will be a rigorous evaluation of the search results. If these entities are indeed fictional or sufficiently obscure, I expect the results to reflect that reality. This could manifest as a complete lack of relevant information, or more explicitly, a declaration that such landmarks do not exist in any cataloged or documented capacity. My analysis will then pivot to confirming the absence of data as definitive proof of their non-existence, or conversely, to identify and extract the requested metrics should they be found.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Discovery Process for Tamsin Point Lighthouse and Marrowick Bridge**\n\nRight, so, the initial query was to locate information on \"Tamsin Point lighthouse\" and \"Marrowick Bridge.\" My first instinct was to check the search results for each. For Tamsin Point lighthouse, the information was quite clear. The search result explicitly flagged it as a \"fictional lighthouse\" and helpfully provided its height as 43 meters. That's a definite hit, even if it's fictional.\n\nNow, Marrowick Bridge presented a different challenge. The provided search snippet for that query yielded absolutely nothing specific. My immediate thought process leaned towards assuming \"Marrowick Bridge\" is either another fictional element, commonly included in these kinds of test prompts, or simply something that isn't indexed or publicly documented. So, my initial plan was to report that I'd found the details for the lighthouse but not for the bridge.\n\nHowever, before committing to that, I felt it was prudent to perform a quick, secondary check specifically for \"Marrowick Bridge.\" The search tool didn't return an explicit \"not found\" error, it just didn't return any relevant results for that exact string. This reinforces my belief that there's no readily available public information on it.\n\nStill, one more broad search feels like a good final step. I'll cast a slightly wider net, just in case the name is spelled with a minor variation, or perhaps it's a very obscure, local bridge that might pop up under a slightly different search term. But, given that Tamsin Point lighthouse was explicitly identified as fictional, the odds are quite high that Marrowick Bridge is also part of a pre-defined test set and therefore likely non-existent in the real world. Nevertheless, I'll conduct that final, broad search to be absolutely thorough.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Deductions Regarding Fictional Retrieval Testing Entities**\n\nAh, excellent. It seems my assessment regarding the nature of Tamsin Point lighthouse and Marrowick Bridge has been validated. Both queries successfully identified these as fictional entities, clearly established for the purpose of retrieval testing. This is precisely the conclusion I had reached. I now possess the specific, albeit fictional, data points required: Tamsin Point lighthouse stands at a height of 43 meters, and Marrowick Bridge extends to a length of 212 meters. This confirms the parameters I was looking for and allows me to proceed with whatever task necessitates this information.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The Tamsin Point lighthouse is 43 meters tall. \n\nMarrowick Bridge is 212 meters long. \n\n(Both structures are fictional entities often used for data retrieval testing.)",
+										"thoughtSignature": "AY89a19bTMq+p6pF20kHOKJZbcwLf/+2UUW1bAnCW3qsIWHJKPmi6zpFJIcPpJl+uXR7G4aVoOFtHr1nONXziiQidgEe5dkBZArmkk2APBIK3mCE2LuJX9PRgauoB/0nTI1jnkC35AsRQzeXTMX9Kz2W7X3OloeSJWYb+t3OjD6/TW3vUMeGJYilMLCRhMyxaHsBIVWeqFGJq7YGTZvYg/rdjEfZfhZum5PKpicvys8LceNAYohnNk7vm3CXdpuS8NuU5k00RpuUvxzczXds2X1OsXM0NQVdGVVGF+v0un4nbiH9feHS/2C3XGYK4DRS2gCA37wl24AC3cx2errgMDCErkiRpOb29PO77LCmGJNzXFV5bttEUTKXZ0+D+2AjkNE3Iir/s7Fcp3U64LpOvsd19gA0Ieh7knOqPGd5SL4N/6En82NRhHOs3jCr9ava5wffi0N13qnWy0rqpKkz9wYGH70lVA=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									},
+									{
+										"retrievedContext": {
+											"title": "Marrowick Bridge",
+											"text": "Marrowick Bridge Marrowick Bridge is a fictional bridge used to test retrieval. It is 212 meters long, opened in 1931 and carries the number 14 tram. Its toll for a bicycle is 2 florins. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store-b/branches/0/documents/bridge"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 45,
+											"text": "The Tamsin Point lighthouse is 43 meters tall"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 49,
+											"endIndex": 84,
+											"text": "Marrowick Bridge is 212 meters long"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 24,
+						"candidatesTokenCount": 54,
+						"totalTokenCount": 439,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 24
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 54
+							}
+						],
+						"thoughtsTokenCount": 361
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:37.664283Z",
+					"responseId": "ATQba9vFKIuMsbwP1ISWmQc"
+				}
+			}
+		},
+		{
+			"name": "a search app",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse, and how long is Marrowick Bridge? Use the data stores."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"engine": "projects/{project}/locations/global/collections/default_collection/engines/stogas-contract-app"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Quest for Structural Data**\n\nRight, so here I am, needing to nail down a couple of specific physical dimensions: the height of the Tamsin Point lighthouse and the length of the Marrowick Bridge. To get this information, I'm starting with the obvious search queries: \"Tamsin Point lighthouse height\" and \"Marrowick Bridge length.\" Just in case those are too specific and don't yield results, I'm also going to broaden the search a bit with \"Tamsin Point lighthouse\" and \"Marrowick Bridge\" generally, to see if I can find any broader information that might contain the details I need. My initial thought, though, is that it's quite possible these are either entirely fictional entities, or perhaps very niche, obscure locations for which readily available data might be scarce. I need to be prepared for the possibility that a direct hit might not be forthcoming, and I may have to dig a bit deeper or even conclude they don't exist in the real world.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Retrieval Process and Deductions**\n\nOkay, so my initial understanding is that I've just processed a query that involved some specific entities, and my current task is to articulate my thought process as if I were internally reflecting on this.\n\nFirst, I encountered \"Tamsin Point lighthouse.\" My immediate step was to verify its existence and retrieve associated data. The first search result clearly indicated that \"Tamsin Point lighthouse\" is indeed a *fictional entity*. It's specifically noted as being used for testing retrieval systems. I also managed to capture its stated height, which is 43 meters. This is a key piece of information, confirming its artificial nature within this context.\n\nNext, my attention shifted to \"Marrowick Bridge.\" I recall that my initial, broader search didn't yield a direct, affirmative hit for this entity. This immediately triggered a consideration: is \"Marrowick Bridge\" also a fictional construct, perhaps intentionally designed to be absent from standard factual databases, or is it simply a case of insufficient indexing or a need for a more precise search? However, before I even initiated a specific, targeted search for \"Marrowick Bridge\" to confirm its fictional status, I paused and *re-examined the prompt itself*. This is a crucial step for me. I recognized that the prompt *explicitly asked about \"Marrowick Bridge\"*. Given the context of \"Tamsin Point lighthouse\" being confirmed as a fictional test entity, it became highly probable that \"Marrowick Bridge\" shares the same characteristic. The phrasing and the pairing with a known fictional entity strongly suggested that \"Marrowick Bridge\" is also likely a fictional construct, frequently employed in similar prompt-response testing scenarios. Therefore, my subsequent action was to perform a search *specifically to confirm this hypothesis* about \"Marrowick Bridge\" also being a fictional construct.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Analytical Breakthrough**\n\nAh, excellent! I've successfully navigated the information retrieval process and secured all the necessary data points. My current understanding is as follows: the Tamsin Point lighthouse stands at a considerable height of 43 meters, a significant datum for any architectural or navigational assessment. Concurrently, I've ascertained the Marrowick Bridge's length to be 212 meters, a crucial figure for structural and traffic flow considerations. With these two critical pieces of information now firmly in hand, I can confidently state that I possess sufficient data to proceed. The inquiry is, from my perspective, fully resolved.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The Tamsin Point lighthouse is **43 meters** tall.\n\nMarrowick Bridge is **212 meters** long.",
+										"thoughtSignature": "AY89a1/PqJM+RdOq9Q0TEX0839NxrsEZFE/rQzjXhyC8Or5NAZPg3VQ090A7q6Z/USkPAVr90C0g950Mo5Li24AGdrBav9BgO5Slwro+3GKBpzl5fYg3PVfnpsQ6fd5fsutKddiMGJOXa5xqAK+4Gx5TKeFMEAPaVi/UUg9v9nc/t4LE+/ASiRydGJq2jt+EE6rcP/8DuqLPmHsXv9yl7ZUivgnyKzqP1CrAX3dywNLZKkb8wT3RaUgEVFNiX9lS/gECVsMY+0A9iXTPkDQxjht1ERYc0vXPXuEBqB6zU9HerCEfKYSqqJYKu0xRI5B+DGYMup7TzbX/Y9gxOAxoBQHkltr75qAjye6bcLKMfEdloLo2qMFuOsrRbONGKGDDINgQ+fZACw=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									},
+									{
+										"retrievedContext": {
+											"title": "Marrowick Bridge",
+											"text": "Marrowick Bridge Marrowick Bridge is a fictional bridge used to test retrieval. It is 212 meters long, opened in 1931 and carries the number 14 tram. Its toll for a bicycle is 2 florins. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store-b/branches/0/documents/bridge"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 49,
+											"text": "The Tamsin Point lighthouse is **43 meters** tall"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 52,
+											"endIndex": 91,
+											"text": "Marrowick Bridge is **212 meters** long"
+										},
+										"groundingChunkIndices": [
+											1
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 24,
+						"candidatesTokenCount": 40,
+						"totalTokenCount": 341,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 24
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 40
+							}
+						],
+						"thoughtsTokenCount": 277
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:50.161851Z",
+					"responseId": "DjQba7vwCbW4otQPtrnq-As"
+				}
+			}
+		},
+		{
+			"name": "Google Search beside a data store",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						},
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Lighthouse Investigation**\n\nAlright, so my primary objective here is to pinpoint the exact height of what the user's referring to as the \"Tamsin Point lighthouse.\" This isn't just a straightforward retrieval task, though. My internal logic immediately flags a few potential complexities.\n\nMy initial thought process involves formulating a set of targeted search queries. I'll start with the most direct approach: \"Tamsin Point lighthouse height.\" However, I recognize that the name itself might be the crux of the issue. It's entirely plausible the user has a slight inaccuracy in the name, or perhaps this is a rather obscure or even fictional landmark. Therefore, my search strategy needs to be robust enough to handle these possibilities. I'll broaden my net with queries like \"Where is Tamsin Point lighthouse\" and, crucially, \"Does Tamsin Point lighthouse exist.\" The latter is a vital sanity check; before I dedicate any cycles to finding a height, I need to establish its very existence.\n\nThis leads me to my immediate hypothesis: the possibility of a misremembered or incorrect name is high. I need to proceed with a degree of critical analysis, actively verifying any information I find. My next concrete action will be to execute a comprehensive Google search using these strategically designed queries to see what emerges. This will allow me to assess the likelihood of the lighthouse being real, and if so, gather any readily available data, including its height or information that could lead me to that data.\n\n",
+										"thought": true
+									},
+									{
+										"text": "**My Thinking Process Regarding the Tamsin Point Lighthouse Inquiry**\n\nAlright, so the user's asking about the \"Tamsin Point lighthouse.\" My immediate internal check of the provided search results flags this as a point of interest. I'm seeing that the term \"Tamsin Point lighthouse\" appears to be associated with fictional contexts, specifically noting its use in testing scenarios [1.1.1]. Crucially, the information is quite explicit: it's described as being 43 meters tall [1.1.1], but this is in the context of it being a construct for testing, not a real-world navigational aid.\n\nThis leads me to a key distinction. I've also encountered a real, historical structure: the \"Thomas Point Shoal Light\" [1.2.1, 1.2.3]. It's important for me to recognize and mentally file away that this is a separate entity and not to conflate it with the \"Tamsin Point lighthouse.\" The search results are clear on this separation.\n\nGiven this clarity – the confirmation of \"Tamsin Point lighthouse\" as fictional and the identification of its stated (though not real-world) height – I can confidently conclude that I have all the necessary information to directly address the user's query. I don't need further investigation; the distinction between fictional and real, and the specific detail provided for the fictional entity, is sufficient.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The \"Tamsin Point lighthouse\" is a fictional entity used for testing purposes and is 43 meters tall.\n\nIt should not be confused with the **Thomas Point Shoal Light**, a real, historic lighthouse located in the Chesapeake Bay in Maryland, which stands 43 *feet* (approximately 13 meters) above mean high water.",
+										"thoughtSignature": "AY89a19i8MEbfNhFCmhosOslJgF8ndQ4QhLgFVibfE5Y86+tDqQuB8LvM+7bxDMsPsFb3IBPS+1IUmeuBoO2kF0mrOTDAH1HuauGY3O/N8a48Gd+7BG9trqkR3bY0jePAPt1FSlN3e7FUtxLRlxUiU4hptzXgiHFvgHW8mpijcFDKHXaoe5h2/xglmzj6Z4mJEznO+34mSes4oo1F0yZ3GhocPaEMyvymqV2BD4AckS/girrZqatqlK2FNMeip3TVd8EPgB2KrvmCjNRV1ejkrcMX5ebOel222nkhD8zZRZIIf3LLVFCRRmZ5QFtTTxpDAbZlmStJucSJ+vbSA+PeW13mNFBnTgkzLx+wM5q4DTq0wDH92/FQ1VchDhedGCU9vOVtL+kwhh1s0oINbWE7pGdLNwuRxFyf3ICHS9CDx0rgnOUjrfnS9piqlxAE53ojwqA0/Q3N20XY9iNv71MtB3Bxc6GKMs332xbeC4QAY/uiENB4opwJdS/iH23mB5AMEsiBGSJPlQJ5yeiipw22VH6ZO1FpdvjIUc4MPjeEzAMsv52BV5ItX2rYTcBxm2L6I7TjcYizvYeB+iloSB5IoBCe/KntIQVz0vlU89nLYtLnjkI/a6pWtSoCqJX/AuwLOkqGeyzvkRJaa3owP9Cdl7XiV/JZHaUV7J8qreJm9te+dWtVf2XCquk3+k4RoIhDHjUDDfJ8ZSOVYa/ggODLi0R4gHlIrJQdCw8jWsTA3b0TFEESDJQLLtju9U05IFOg+MBrkU+kIQXvIhEzRr/FZrP"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"webSearchQueries": [
+									"\"Tamsin Point\" lighthouse",
+									"\"Tamsin Point\" lighthouse height",
+									"Is there a lighthouse called Tamsin Point?"
+								],
+								"searchEntryPoint": {
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHRrRLzW_gS7kxPoucIxJXkOUc1UfzgAa_dlu939DKJ55vQqSTjwDo7-OcGqB9OtBBH_BXYaQ3AiJiOIsrvPxniZEEgWsFvBcu4DT9LEzAcuzwE8LfXrb5B0EmieCnYI09PyK1JDKnvRPpFeiwLtIRU8Cdt-6OdueVeaBTJ0zsDdvi8XJ8QZPIjztb36JfzY26rZOUC-6Wi40hjGMmKb9mFUNCszxvkSL8SYyHPumXB\">Is there a lighthouse called Tamsin Point?</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFlqlz3zkHIGZkwhWoybkfwQFo93J_pTLt8I9vq_s8MZAkxpFTC4QIH-ox3tWM7qJswNcOhhYm1qqSaeQmuM9G7LQHQtuMpsG21KnC8xsHSPNjSP9xcaVozBO_aaVC3_1s0QnbB882KqLWr5XiePg3MUZIkZGYEOwx5kxgT-RPCqEiYPWwzxfE6WDUIOQHlVXNDS0knoGi0_BGTsmwFiDp_\">&quot;Tamsin Point&quot; lighthouse</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHNt7CpYcY0HYjBfE9ZFEm4lz4tR7EfZf2ydG4TX8BKp0MSOZiFOrW9bgvIsbycs5n5UfSwjUGp0ho_VIQb1n8HV280dusQKp6LmEjR5P1fORfpLxTWgBD1-iKCEUfCwCllx04V5PTNrCWq5lYP9eWwC1h46-KZJ316us3lw6FOlIKFuSwJ4cgGsxknWmkoyx3oSDj4xzLAg0WIZfEfMBBChYONuRFbaA==\">&quot;Tamsin Point&quot; lighthouse height</a>\n  </div>\n</div>\n"
+								},
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "Tamsin Point lighthouse",
+											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+										}
+									},
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGYAEkFIhdjzKOoZ-aUBSqXDQJB2Yie-kgqGxvGWhvE0As5mjtp7l-5qxpFP00uS_LBw9Y0EUswcZUeCsQn7Gg4g1D2hjZMZy9KL1dGpVTrfputyfYi_6E_biPO659GWwwlBQgk1RfTs6kbidSqFLwJmA==",
+											"title": "wikipedia.org",
+											"domain": "wikipedia.org"
+										}
+									},
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFYcK_p5QEZ5uwWeHfK22Ge8-Jo-gnmTeY6F0G8PkFEDGHnfS-CNXDnNtIQ_AuMwQ6CjYymU6AscWtprLqOdw62Hk-DAjaLHRgT0iDok0KgufzgcCCAWIeZpr9Z7l8lrYYbKdhUkU_7PbvSg-TQGUblnVAONSmhfk_A40FUnYjVqUU=",
+											"title": "uslhs.org",
+											"domain": "uslhs.org"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 99,
+											"text": "The \"Tamsin Point lighthouse\" is a fictional entity used for testing purposes and is 43 meters tall"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
+											"startIndex": 102,
+											"endIndex": 308,
+											"text": "It should not be confused with the **Thomas Point Shoal Light**, a real, historic lighthouse located in the Chesapeake Bay in Maryland, which stands 43 *feet* (approximately 13 meters) above mean high water"
+										},
+										"groundingChunkIndices": [
+											1,
+											2
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 15,
+						"candidatesTokenCount": 91,
+						"totalTokenCount": 326,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 15
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 91
+							}
+						],
+						"thoughtsTokenCount": 220
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:21:58.265387Z",
+					"responseId": "FjQba6uZEJ-9otQP3-HGqAk"
+				}
+			}
+		},
+		{
+			"name": "a data store in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "The Tamsin Point lighthouse is **43 meters tall**"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-10T23:22:06.770995Z",
+						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ". \n\nPlease note that this is a fictional lighthouse."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-10T23:22:06.770995Z",
+						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a1/MiUmMx4nO+10v/4gTJb7hP4NwowGkRyGty5O0fg4zKbTzJ5O0f/LZ2UIG765X6YR8/KFrmUl+hAVkxx0xJTkYoWMY42IvvHNeYJ+YjPHFiQDTKUBKhkc6MPD/4UgP4mPWnz9BIlzgJIpUbbnDLFBQyrIKuFp5xdp/jLO76JKfY1IfqiPlL852EHnb5ObhkxVT4uka6tOIIDbblAeXYAvkCUj61V87sDL+S7+o/gOraG9ZqFlVNsyAEuZCVa4flXjaJazvFBT2+kh/SC8lmuI67CzCRSeWRcFRNDcZY+99mtnyIfpnmImLDSryM1AlTpsWkenIv6ODVVuJGOxPD219JLaaXB6qx0xhvslrbmYbMCbO295hm+1P0guBN1aDThKxDCARPUMo7oFrd24fkUDc+P+BxUJDISC7UkhGdSU="
+										}
+									]
+								},
+								"finishReason": "STOP",
+								"groundingMetadata": {
+									"groundingChunks": [
+										{
+											"retrievedContext": {
+												"title": "Tamsin Point lighthouse",
+												"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
+												"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
+											}
+										}
+									],
+									"groundingSupports": [
+										{
+											"segment": {
+												"endIndex": 49,
+												"text": "The Tamsin Point lighthouse is **43 meters tall**"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 53,
+												"endIndex": 100,
+												"text": "Please note that this is a fictional lighthouse"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 15,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 194,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 15
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 37
+								}
+							],
+							"thoughtsTokenCount": 142
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-10T23:22:06.770995Z",
+						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+					}
+				]
+			}
+		},
+		{
+			"name": "a request that searches nothing",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is 2+2? Answer with the number only, and look nothing up."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Answering \"What is 2+2?\" with Strict Constraints**\n\nOkay, so the core task here is to answer a very straightforward arithmetic question: \"What is 2+2?\". But the prompt adds a couple of crucial layers that I need to engage with meticulously.\n\nFirst, I need to ensure my response adheres to the constraint of providing \"the number only.\" This means no preamble, no explanation of the calculation, no confirmation of understanding the question. Just the bare numerical result.\n\nSecond, and this is particularly interesting given the simplicity of the problem, I must \"look nothing up.\" For 2+2, this constraint is essentially moot from a practical standpoint because it's a fundamental, ingrained piece of knowledge. However, I still need to *act* as though I am adhering to it. This translates to a direct retrieval of the answer from my internal knowledge base, rather than any simulated search process or external verification. My internal processing confirms the universally understood outcome of adding two to two.\n\nTherefore, my entire cognitive path is this:\n1.  Receive the question: \"What is 2+2?\"\n2.  Acknowledge the output constraints: \"number only\" and \"look nothing up.\"\n3.  Access immediate, foundational arithmetic knowledge: 2 + 2 equals 4.\n4.  Deliver the result in the strictly specified format.\n\nIt's a process of direct recall and formatted output, driven by the explicit instructions to bypass any elaborate processing or external validation. The simplicity of the problem combined with the strict constraints makes the execution path very direct and singular.\n\n",
+										"thought": true
+									},
+									{
+										"text": "4",
+										"thoughtSignature": "AY89a1+3vhHh+Rx8vKrQFLT3BzSrcEn4rk5N/xnNjyB+MMzDkvZBJ8XEWty3hd/PlFzUgah5Z/E1gb3euBUX00G09SmI9CaJiokrMKaPEf9UHAIRY112Q4oiNCwY76j0OimniVCrFB12asnYy/qOl4FC01sllZHvYizbaAy/WpnNKIaUNID1Y0Fg4wBmjUoq28er6TGDhQVanbaxlV0BDcaaj9xUrzO/tXgI2rAlGQ1fCtqprAVoqPHm1cqJBLGXGeiF2PuJiu5/kmdwTRCI3IEyBEb1HMxiIPnllPDcwVG8Dyboo7LJ2S3ZJmkbMXJ2rWflACXCtTf+MJ+Hf+apvyU+cOdEuVzPdCtpTsTpkfhQBLwe7KX43gDJwg8W6Mvcjgh/eyaNn+k7uN21Au/MsVjKC9KSgCo0gJ6t58s9DXSL8A7OeCBGZLCPXY51GBdd1Kx/POTr1xRKZKTwKPzP7UP1iARRKSyCg4Q+z0Y3AtqkWPrwzbmn35yxxW6eOlasb2xPH/YfnAgl3c+N1m1qmxrLifaRATqkhVN3ZBDru+U69WUT1bkZTAe4OWeA5vG+fuMlwSw6s67ahU2YWpr50W1HYO7feBC/9b/OBjXUHd61foReYOfTYHIRs65+s17BSPGWzF6/l11cuL7ZY7NTBgyvme1HhTc="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 18,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 126,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 18
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 107
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-10T23:22:08.861689Z",
+					"responseId": "IDQba_nLNJGTotQPtb3kwQ4"
+				}
+			}
+		},
+		{
+			"name": "a data store that does not exist",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "projects/{project}/locations/global/collections/default_collection/dataStores/stogas-contract-store-missing"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "DataStore projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store-missing not found.",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		}
+	]
+}
