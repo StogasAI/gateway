@@ -423,8 +423,8 @@ func (r *routingCandidates) add(candidate *ResolvedRequest, values *resolvedPoli
 // provider order, then the deployments at the request's preferred tier, then
 // the default criteria. Only the organization, folder, key and
 // request policies set criteria, never in a conditional rule, so every
-// candidate carries the same ones. Tied candidates keep their input order,
-// which keeps each deployment's credential order.
+// candidate carries the same ones. Tied deployments of one model follow their
+// IDs, and tied candidates of one deployment keep its credential order.
 func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedRequest, []bool, error) {
 	filtered, values := r.filtered, r.values
 	if len(filtered) == 0 {
@@ -470,6 +470,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 	if err != nil {
 		return nil, nil, policyEvaluationError(err, filtered[0].policy, nil, r.selections)
 	}
+	orderTiedDeployments(filtered, indexes, ties)
 	groups := make([][]*ResolvedRequest, 0, len(filtered))
 	groupTies := make([]bool, 0, len(filtered))
 	for i, index := range indexes {
@@ -499,24 +500,44 @@ func namedIDs(ids []string) string {
 	return named
 }
 
-// ambiguousError names what tied groups differ in: their models when they
-// span several, otherwise their deployments. It names the first few in ID
-// order and counts the rest, and returns every ID for a simulation.
+// orderTiedDeployments orders each run of tied candidates that serve one model by deployment ID,
+// then provider, so equal deployments of a model keep reaching one deployment and its provider's
+// prompt cache. A stable sort keeps each deployment's credential order. A run that spans models
+// stays tied, because only policies choose a model.
+func orderTiedDeployments(filtered []*ResolvedRequest, indexes []int, ties []bool) {
+	for start, end := 0, 0; start < len(indexes); start = end {
+		end = start + 1
+		for end < len(indexes) && ties[end] {
+			end++
+		}
+		run := indexes[start:end]
+		model := filtered[run[0]].Deployment.ModelID
+		if len(run) == 1 || slices.ContainsFunc(run, func(index int) bool { return filtered[index].Deployment.ModelID != model }) {
+			continue
+		}
+		sort.SliceStable(run, func(i, j int) bool {
+			a, b := filtered[run[i]], filtered[run[j]]
+			if a.Deployment.ID != b.Deployment.ID {
+				return a.Deployment.ID < b.Deployment.ID
+			}
+			return a.Provider < b.Provider
+		})
+		for i := start + 1; i < end; i++ {
+			a, b := filtered[indexes[i-1]], filtered[indexes[i]]
+			ties[i] = a.Deployment.ID == b.Deployment.ID && a.Provider == b.Provider
+		}
+	}
+}
+
+// ambiguousError names the models of tied groups, which only a run that spans models leaves. It
+// names the first few in ID order and counts the rest, and returns every ID for a simulation.
 func ambiguousError(groups [][]*ResolvedRequest) (APIError, []string) {
-	models, deployments := map[string]bool{}, map[string]bool{}
+	models := map[string]bool{}
 	for _, group := range groups {
 		models[group[0].Deployment.ModelID] = true
-		deployments[group[0].Deployment.ID] = true
 	}
-	base, set := ErrDeploymentAmbiguous, deployments
-	if len(models) > 1 {
-		base, set = ErrModelAmbiguous, models
-	}
-	ids := make([]string, 0, len(set))
-	for id := range set {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	ids := slices.Sorted(maps.Keys(models))
+	base := ErrModelAmbiguous
 	base.Message = fmt.Sprintf(base.Message, namedIDs(ids))
 	return base, ids
 }

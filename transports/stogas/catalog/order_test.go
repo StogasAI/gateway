@@ -116,7 +116,7 @@ func TestTheFailureDecidesWhetherTheNextPairSharesTheDeployment(t *testing.T) {
 	}
 }
 
-// A tie fails a request only when some run of failures reaches a tied deployment.
+// A tie between models fails a request only when some run of failures reaches it.
 func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	loadTestCatalog(t)
 	for _, test := range []struct {
@@ -137,9 +137,34 @@ func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}, "anthropic": {0}},
 		})
 		var public APIError
-		if got := errors.As(err, &public) && (public.Code == ErrDeploymentAmbiguous.Code || public.Code == ErrModelAmbiguous.Code); got != test.ambiguous {
+		if got := errors.As(err, &public) && public.Code == ErrModelAmbiguous.Code; got != test.ambiguous {
 			t.Fatalf("pairs=%d listed=%d: error=%v", test.pairs, test.listed, err)
 		}
+	}
+}
+
+// Deployments of one model that every criterion leaves equal follow their IDs, whatever order the
+// catalog lists them in, and each keeps its credential order. A tie that spans models stays, and
+// so do the ranks that criteria set.
+func TestTiedDeploymentsOfOneModelFollowTheirIDs(t *testing.T) {
+	candidate := func(model, deployment string) *ResolvedRequest {
+		return &ResolvedRequest{Provider: schemas.Azure, Deployment: Deployment{ID: deployment, ModelID: model}}
+	}
+	first, c, b0, b1, a := candidate("m", "m-z"), candidate("m", "m-c"), candidate("m", "m-b"), candidate("m", "m-b"), candidate("m", "m-a")
+	other, mixed := candidate("n", "n-b"), candidate("m", "m-a")
+	filtered := []*ResolvedRequest{first, c, b0, b1, a, other, mixed}
+	indexes := []int{0, 1, 2, 3, 4, 5, 6}
+	// The first candidate ranks alone, the next four tie on one model, and the last two tie
+	// across models.
+	ties := []bool{false, false, true, true, true, false, true}
+	orderTiedDeployments(filtered, indexes, ties)
+	got := make([]*ResolvedRequest, len(indexes))
+	for i, index := range indexes {
+		got[i] = filtered[index]
+	}
+	want := []*ResolvedRequest{first, a, b0, b1, c, other, mixed}
+	if !slices.Equal(got, want) || !slices.Equal(ties, []bool{false, false, false, true, false, false, true}) {
+		t.Fatalf("order %v, ties %v", indexes, ties)
 	}
 }
 
@@ -434,8 +459,8 @@ func TestTheAffinityChoosesTheSeedOfEveryDraw(t *testing.T) {
 	}
 }
 
-// Only policy criteria order candidates. A tie that reaches the tried pairs
-// fails the request and names the tied models or deployments.
+// Only policy criteria choose a model. A tie between models that reaches the tried pairs fails the
+// request and names the tied models, and tied deployments of one model follow their IDs.
 func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 	loadTestCatalog(t)
 	anthropic := map[string][]int{"anthropic": {0}}
@@ -526,11 +551,11 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 		},
 		{
 			// Claude Sonnet 4.6 runs worldwide and in the US.
-			name:        "deployments of one model tie",
+			name:        "tied deployments of one model follow their IDs",
 			body:        `{"model":"claude-sonnet-4-6","input":"hello"}`,
 			credentials: anthropic,
 			policy:      `{"routing":{"sort":[{"by":"model.releaseDate"}]}}`,
-			code:        ErrDeploymentAmbiguous.Code,
+			deployment:  "anthropic-claude-sonnet-4-6",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

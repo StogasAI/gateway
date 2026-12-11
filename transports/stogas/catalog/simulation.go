@@ -108,8 +108,7 @@ type RoutingSimulation struct {
 	Order           *policy.Origin
 	Fallbacks       int
 	FallbacksOrigin *policy.Origin
-	// Ambiguous lists the tied models of a model_ambiguous request, or the
-	// tied deployments of a deployment_ambiguous one.
+	// Ambiguous lists the tied models of a model_ambiguous request.
 	Ambiguous []string
 	Err       error
 }

@@ -644,8 +644,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		choices[i] = pair.pairChoice
 	}
 	reached := reachable(choices, plan.slots)
-	// A tie that a request can reach would let input order choose what the
-	// policies left open. Ties among deployments that no request reaches change nothing.
+	// A tie between models that a request can reach would let input order choose a model that no
+	// policy chose. Ties that no request reaches change nothing.
 	tried := make([]bool, len(ordered))
 	for _, pair := range pairs {
 		if reached[pair.pairChoice] {
