@@ -1000,6 +1000,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 func TestSessionHTTPBufferedMetadataReceiptsAndOuterQueryRejection(t *testing.T) {
 	service, publicKey, boot := testProofService(t)
 	var calls atomic.Int32
+	var requestID atomic.Pointer[string]
 	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
 		calls.Add(1)
 		if !ctx.encrypted || ctx.request.Header.Get("Authorization") != "Bearer secret" {
@@ -1018,6 +1019,7 @@ func TestSessionHTTPBufferedMetadataReceiptsAndOuterQueryRejection(t *testing.T)
 			t.Error("request identity or metadata selection lost")
 		}
 		state.FinalEvent = servedEvent(state.RequestID)
+		requestID.Store(&state.RequestID)
 		ctx.writer.Header().Set("Retry-After", "1")
 		ctx.writer.Header().Set("X-Internal-Note", "private")
 		(&Server{proofs: service}).writeInferenceJSON(ctx, bifrostCtx, state, 429, map[string]any{"error": "limited"})
@@ -1051,8 +1053,8 @@ func TestSessionHTTPBufferedMetadataReceiptsAndOuterQueryRejection(t *testing.T)
 	if err = json.Unmarshal(plain, &result); err != nil {
 		t.Fatal(err)
 	}
-	if inner.Status != 429 || inner.Headers["Retry-After"] != "1" {
-		t.Fatal("lost inner status or retry guidance", inner)
+	if inner.Status != 429 || inner.Headers["Retry-After"] != "1" || inner.Headers["X-Request-ID"] != *requestID.Load() || inner.Headers["X-Internal-Note"] != "" {
+		t.Fatal("lost inner status, retry guidance or request ID, or sent a private header", inner)
 	}
 	if !prooftest.VerifyReceipt(publicKey, result.Receipt, boot, body, plain) {
 		t.Fatal("binary E2EE receipt does not cover original content")
