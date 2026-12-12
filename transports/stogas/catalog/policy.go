@@ -246,7 +246,9 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 // each with the code of the refusal that its settings give. They run the checks that the
 // candidate's own policies passed, in the same order, with a CEL budget of their own, so a report
 // rule never changes what the request's policies decide. A condition that is unknown or fails
-// removes the candidate, as a required rule's would.
+// removes the candidate, as a required rule's would. A rule whose expression uses up what is left
+// of its policy's allowance lists with the work limit, and the rules after it whose expressions
+// then cannot run do not list, so the record names the rule to change.
 func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) []billing.ReportOnlyRefusal {
 	reported := *values
 	reported.budget = budget
@@ -256,6 +258,8 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 		if rule.When != nil {
 			known, matched, _, err := rule.When.Evaluate(&reported, reported.now)
 			switch {
+			case policy.Unstarted(err):
+				continue
 			case err != nil:
 				code = evaluationCode(err)
 			case !known:
@@ -282,6 +286,9 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	}
 	if config.Routing.Query != nil {
 		failed, _, err := config.Routing.Query.FirstFailure(values)
+		if policy.Unstarted(err) {
+			return ""
+		}
 		if err != nil {
 			return evaluationCode(err)
 		}

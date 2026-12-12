@@ -11,6 +11,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
+	celcost "cel.dev/cel-go/common/cost"
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/overloads"
 	"cel.dev/cel-go/common/types"
@@ -21,12 +22,15 @@ import (
 
 const (
 	MaxCELBytes = 16 << 10
-	MaxCELCost  = 10_000
 	// MaxPolicyCELCost is what one policy's expressions may cost in one
 	// request. A unit takes about 200 ns, so a policy evaluates for 20 ms at
 	// most, which a policy of the largest size needs on a model with about 37
 	// candidates when every comparison in it reads the candidate.
 	MaxPolicyCELCost = 100_000
+	// celCostModel is the revision of cel-go's cost rules that charges every
+	// expression. It is pinned so that a newer cel-go cannot change which
+	// requests a saved policy passes; move it when the new units are measured.
+	celCostModel = 1
 	// MaxRequestCELCost is what all policies of one request may cost together:
 	// the allowances of the longest chain, 36 saved policies and the request's
 	// own, so no chain can reach it. A key can use thousands of credentials,
@@ -40,7 +44,19 @@ var ErrPolicyWorkLimit = errors.New("policy evaluation exceeded the work limit")
 
 // WorkLimitError holds the policy whose expressions used up its allowance, or
 // none when the request's policies used up theirs together.
-type WorkLimitError struct{ work *policyWork }
+type WorkLimitError struct {
+	work *policyWork
+	// unstarted is set when the expression did not run, because another one
+	// had used the allowance up.
+	unstarted bool
+}
+
+// Unstarted reports whether err is the work limit of an expression that did
+// not run, so that a report names only the rule that used the allowance up.
+func Unstarted(err error) bool {
+	var limit *WorkLimitError
+	return errors.As(err, &limit) && limit.unstarted
+}
 
 func (e *WorkLimitError) Error() string { return ErrPolicyWorkLimit.Error() }
 func (e *WorkLimitError) Unwrap() error { return ErrPolicyWorkLimit }
@@ -54,19 +70,33 @@ type policyWork struct{ _ byte }
 // candidates, so no policy can use up another's and a chain of policies that
 // each pass alone always passes. Policies of equal content compile once and
 // share one allowance. Only the policies of many credentials can use up the
-// request's total. Programs have a separate per-expression stop, so one
-// evaluation can exceed its policy's remaining allowance only by that bounded
-// amount.
+// request's total. An evaluation stops at the step that passes what its policy
+// and the request have left, so no expression has a bound of its own: one
+// that runs once for a request, over a list as long as the client chose, may
+// use all of it.
 type CELBudget struct {
 	spent map[*policyWork]uint64
 	total uint64
 	// results holds the value of each expression that every candidate of the
 	// request evaluates alike, which therefore runs and is charged once.
 	results map[*CELExpression]ref.Val
+	// stopped holds the expression that met the limit of each policy's
+	// allowance first, and under nil that of the request's total.
+	stopped map[*policyWork]*CELExpression
 }
 
 func NewCELBudget() *CELBudget {
-	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val)}
+	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val), stopped: make(map[*policyWork]*CELExpression)}
+}
+
+// limit is the work limit that an expression meets on a policy's allowance,
+// or on the request's total for no policy. The first expression to meet it is
+// the one that used it up, for every candidate, and the others did not run.
+func (b *CELBudget) limit(expression *CELExpression, work *policyWork) *WorkLimitError {
+	if _, found := b.stopped[work]; !found {
+		b.stopped[work] = expression
+	}
+	return &WorkLimitError{work: work, unstarted: b.stopped[work] != expression}
 }
 
 // charge takes cost from a policy's allowance, or fails when the allowance
@@ -78,7 +108,7 @@ func (b *CELBudget) charge(work *policyWork, cost uint64) error {
 	spent := b.spent[work]
 	if cost > MaxPolicyCELCost-spent {
 		b.spent[work] = MaxPolicyCELCost
-		return &WorkLimitError{work}
+		return &WorkLimitError{work: work}
 	}
 	if cost > MaxRequestCELCost-b.total {
 		b.total = MaxRequestCELCost
@@ -316,7 +346,42 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 }
 
 func celProgram(environment *cel.Env, checked *cel.Ast) (cel.Program, error) {
-	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.CostLimit(MaxCELCost))
+	// An evaluation outside a request has no allowance, so it stops at one.
+	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.CostLimit(MaxPolicyCELCost))
+}
+
+// celCostTracker counts as the programs' own trackers do. An evaluation in a
+// request takes a copy with what is left of the allowance as its limit, which
+// a program fixes when it is built.
+var celCostTracker = sync.OnceValues(func() (*celcost.Tracker, error) {
+	return celcost.NewTracker(nil, celcost.ModelVersion(celCostModel))
+})
+
+// run evaluates a program and returns what it cost. In a request it stops at
+// the step that passes what the policy and the request have left.
+func (b *CELBudget) run(program cel.Program, work *policyWork, activation interpreter.Activation) (ref.Val, uint64, error) {
+	if b == nil {
+		result, details, err := program.Eval(activation)
+		if details == nil || details.ActualCost() == nil {
+			return result, 0, err
+		}
+		return result, *details.ActualCost(), err
+	}
+	shared, err := celCostTracker()
+	if err != nil {
+		return nil, 0, err
+	}
+	frame, err := interpreter.NewExecutionFrame(activation)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer frame.Close()
+	tracker, _ := shared.Clone()
+	left := min(MaxPolicyCELCost-b.spent[work], MaxRequestCELCost-b.total)
+	tracker.Limit = &left
+	frame.SetCostTracker(tracker)
+	result, _, err := program.Eval(frame)
+	return result, tracker.ActualCost(), err
 }
 
 func randomCall(expression ast.Expr) bool {
@@ -347,10 +412,10 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 	budget := celBudget(values)
 	if budget != nil {
 		if budget.spent[e.work] >= MaxPolicyCELCost {
-			return nil, 0, &WorkLimitError{e.work}
+			return nil, 0, budget.limit(e, e.work)
 		}
 		if budget.total >= MaxRequestCELCost {
-			return nil, 0, &WorkLimitError{}
+			return nil, 0, budget.limit(e, nil)
 		}
 	}
 	// A stored result costs what a constant does.
@@ -361,19 +426,17 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 	if e.named != nil {
 		program = e.named.program(program, policyNames(values))
 	}
-	result, details, err := program.Eval(celPolicyActivation{values: values, now: now})
-	var cost uint64
-	if details != nil && details.ActualCost() != nil {
-		cost = *details.ActualCost()
-	}
+	result, cost, err := budget.run(program, e.work, celPolicyActivation{values: values, now: now})
 	// Constant expressions still consume one evaluation in the policy's budget.
 	cost = max(cost, 1)
 	if err := budget.charge(e.work, cost); err != nil {
-		return nil, cost, err
+		var limit *WorkLimitError
+		errors.As(err, &limit)
+		return nil, cost, budget.limit(e, limit.work)
 	}
 	var cancelled interpreter.EvalCancelledError
 	if errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded {
-		return nil, cost, &WorkLimitError{e.work}
+		return nil, cost, &WorkLimitError{work: e.work}
 	}
 	if e.shared && budget != nil && err == nil && !types.IsUnknown(result) {
 		budget.results[e] = result
@@ -401,6 +464,7 @@ func newCELEnvironment() (*cel.Env, error) {
 		cel.ParserRecursionLimit(64),
 		cel.ASTValidators(cel.ValidateComprehensionNestingLimit(2), cel.ValidateRegexProgramSizeLimit(4096)),
 		cel.HomogeneousAggregateLiterals(),
+		cel.CostModelVersion(celCostModel),
 		cel.Function("decimal", cel.Overload("policy_decimal_string", []*cel.Type{cel.StringType}, decimalCELType,
 			cel.UnaryBinding(func(value ref.Val) ref.Val {
 				decimal, ok := DecimalValue(string(value.(types.String)))

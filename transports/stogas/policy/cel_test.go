@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -170,6 +171,37 @@ func BenchmarkCELConditions(b *testing.B) {
 	}
 }
 
+// An expression in a request may spend what its policy has left and stops at
+// the step that passes it. The expression that met the limit keeps that
+// result for every candidate, and the policy's other expressions do not run.
+func TestAnEvaluationStopsAtWhatItsPolicyHasLeft(t *testing.T) {
+	source := ruleSource(t, `{"rules":{
+		"first":{"when":"'a' in request.clientTools","input":{"asciiOnly":true}},
+		"second":{"when":"request.clientTools.exists(tool, tool == 'b')","input":{"asciiOnly":true}},
+		"third":{"when":"'c' in request.clientTools","input":{"asciiOnly":true}}}}`)
+	values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
+		"request.clientTools": {Type: "string_list", Strings: make([]string, 60_000)},
+	}}
+	evaluate := func(rule int) (uint64, error) {
+		_, _, cost, err := source.Rules[rule].When.Evaluate(values, time.Time{})
+		return cost, err
+	}
+	if cost, err := evaluate(0); err != nil || cost <= 60_000 {
+		t.Fatalf("an expression within the allowance: cost %d, %v", cost, err)
+	}
+	spent := values.budget.spent[source.work]
+	cost, err := evaluate(1)
+	if !errors.Is(err, ErrPolicyWorkLimit) || Unstarted(err) || cost <= MaxPolicyCELCost-spent || cost > MaxPolicyCELCost-spent+8 {
+		t.Fatalf("an expression past the allowance: cost %d after %d, %v", cost, spent, err)
+	}
+	if cost, err := evaluate(2); !Unstarted(err) || cost != 0 {
+		t.Fatalf("an expression after the allowance: cost %d, %v", cost, err)
+	}
+	if cost, err := evaluate(1); !errors.Is(err, ErrPolicyWorkLimit) || Unstarted(err) || cost != 0 {
+		t.Fatalf("the expression that met the limit, for the next candidate: cost %d, %v", cost, err)
+	}
+}
+
 func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
 	program, err := CompileCEL(`deployment.inputModalities.all(a, deployment.inputModalities.all(b, a == b))`)
 	if err != nil {
@@ -177,7 +209,7 @@ func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
 	}
 	values := testValues{"deployment.inputModalities": {Type: "string_list", Strings: make([]string, 500)}}
 	_, _, cost, err := program.Evaluate(values, time.Time{})
-	if err == nil || cost <= MaxCELCost {
+	if err == nil || cost <= MaxPolicyCELCost {
 		t.Fatalf("unbounded evaluation: cost=%d err=%v", cost, err)
 	}
 	program, err = CompileCEL(`model.id == "expected"`)

@@ -330,6 +330,7 @@ func TestMCPServerNamesNeverNameAServerThatAnotherReaderWouldNotReach(t *testing
 // A client chooses how many tools a request lists and how long their names are, so a rule that
 // reads each one costs what the request makes it cost. The policy's allowance meters that work:
 // past it the request is refused, and a list that the rule could not finish reading never passes.
+// A rule may use the whole allowance, so lists of the sizes that clients send pass.
 func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 	loadTestCatalog(t)
 	const deployment = "anthropic-claude-fable-5-1"
@@ -345,13 +346,14 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 	for _, test := range []struct {
 		name, filter, body, want string
 	}{
-		{"membership in a short list", `!('run_shell' in request.clientTools)`, functions(100, short), deployment},
-		{"membership in a long list", `!('run_shell' in request.clientTools)`, functions(20_000, short), "policy_work_limit_exceeded"},
-		{"a pattern on each name of a short list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(100, short), deployment},
+		{"membership in a long list", `!('run_shell' in request.clientTools)`, functions(20_000, short), deployment},
+		{"the count of a long list", `size(request.clientTools) < 50000`, functions(20_000, short), deployment},
+		{"a prefix on each name of a long list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(10_000, short), deployment},
+		{"a prefix on each name of a longer list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(40_000, short), "policy_work_limit_exceeded"},
+		{"a pattern on each name of a list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(2_000, short), deployment},
 		{"a pattern on each name of a long list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(20_000, short), "policy_work_limit_exceeded"},
 		{"a pattern on long names", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(100, long), "policy_work_limit_exceeded"},
-		{"a prefix on each name of a long list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(20_000, short), "policy_work_limit_exceeded"},
-		{"the count of a long list", `size(request.clientTools) < 50000`, functions(20_000, short), deployment},
+		{"each name against every other", `request.clientTools.all(tool, request.clientTools.exists(other, other == tool))`, functions(1_000, short), "policy_work_limit_exceeded"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			document, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": test.filter}})

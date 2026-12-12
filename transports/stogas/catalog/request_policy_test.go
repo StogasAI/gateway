@@ -407,9 +407,10 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 			want: []string{"organization/org/no_azure/model_unavailable"}},
 		// The rule's expression costs more than a policy may spend. The request's own policies keep
 		// their allowance, so the request runs and the record names the rule. The rules checked
-		// before and after it still give their own results.
+		// before it give their own results. An expression after it cannot run, so its rule does
+		// not list, although it alone would have removed every candidate.
 		{name: "an expression past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
-			org:  `{"routing":{"filter":"size(request.clientTools) < 50000"},"rules":{"costly":{"mode":"reportOnly","routing":{"filter":"` + costly + `"}},"a_first":{` + e2ee + `},"z_later":{"mode":"reportOnly","routing":{"filter":"provider.id != 'blocked'"}}}}`,
+			org:  `{"routing":{"filter":"size(request.clientTools) < 50000"},"rules":{"costly":{"mode":"reportOnly","routing":{"filter":"` + costly + `"}},"a_first":{` + e2ee + `},"z_later":{"mode":"reportOnly","routing":{"filter":"provider.id == 'blocked'"}}}}`,
 			want: []string{"organization/org/a_first/transport_denied", "organization/org/costly/policy_work_limit_exceeded"}},
 		{name: "a condition past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
 			org:  `{"rules":{"costly":{"mode":"reportOnly","when":"` + costly + `","access":{"countries":{"deny":["US"]}}}}}`,
