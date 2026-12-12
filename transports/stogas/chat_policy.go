@@ -479,7 +479,8 @@ func RequestSessionID(body map[string]json.RawMessage, header http.Header) (stri
 		}
 	}
 	for _, name := range []string{"Session-Id", "X-Claude-Code-Session-Id"} {
-		if values := header.Values(name); len(values) == 1 && validSessionID(values[0]) {
+		// An empty header names no session, so the next header can.
+		if values := header.Values(name); len(values) == 1 && values[0] != "" && validSessionID(values[0]) {
 			return values[0], nil
 		}
 	}

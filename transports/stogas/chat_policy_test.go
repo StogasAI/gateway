@@ -1565,6 +1565,7 @@ func TestRequestSessionIDPrefersTheBodyThenXSessionID(t *testing.T) {
 		{name: "header too long", body: `{}`, headers: map[string][]string{"X-Session-Id": {long + "e"}}, err: "X-Session-Id must be up to 256 bytes"},
 		{name: "invalid Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {long + "e"}}},
 		{name: "repeated Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {"a", "b"}}},
+		{name: "empty Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {""}, "X-Claude-Code-Session-Id": {"cc-session"}}, want: "cc-session"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
