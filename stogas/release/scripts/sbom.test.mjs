@@ -76,9 +76,35 @@ test('the bill of materials lists the pinned sources, crates and built Go module
 	assert.deepEqual(result.components.find(({ name }) => name === 'github.com/google/uuid').hashes, [
 		{ alg: 'SHA-256', content: '348bda24330eb231c0f27d630212d2833ac0cf2d4782bfa136b6f9edefbde05d' }
 	]);
-	assert.equal(result.metadata.component.purl, `pkg:github/StogasAI/gateway@${release.commit}`);
-	// Python's uuid.uuid5(uuid.NAMESPACE_URL, 'pkg:github/StogasAI/gateway@v1.2.3').
-	assert.equal(result.serialNumber, 'urn:uuid:0d3a489d-abdf-580e-a014-111455599fb7');
+	// A crate version's `+` is escaped as package URLs require.
+	assert.ok(
+		result.components.some(({ purl, version }) => version.includes('+') && purl.includes('%2B'))
+	);
+	assert.ok(result.components.every(({ purl }) => !purl.includes('+')));
+	const gateway = `pkg:github/stogasai/gateway@${release.commit}`;
+	// Who wrote the file, who produced the gateway, from what and with which tool.
+	assert.deepEqual(result.metadata, {
+		timestamp: '2026-09-21T14:13:20.000Z',
+		lifecycles: [{ phase: 'pre-build' }],
+		tools: {
+			components: [{ type: 'application', name: 'Stogas Gateway release tools', version: 'v1.2.3' }]
+		},
+		authors: [{ name: 'Stogas LLC' }],
+		manufacturer: { name: 'Stogas LLC' },
+		supplier: { name: 'Stogas LLC' },
+		component: {
+			type: 'application',
+			'bom-ref': gateway,
+			manufacturer: { name: 'Stogas LLC' },
+			name: 'stogas-gateway',
+			version: 'v1.2.3',
+			licenses: [{ expression: 'Apache-2.0' }],
+			purl: gateway
+		}
+	});
+	assert.deepEqual(result.compositions, [{ aggregate: 'incomplete', dependencies: [gateway] }]);
+	// Python's uuid.uuid5(uuid.NAMESPACE_URL, 'pkg:github/stogasai/gateway@v1.2.3').
+	assert.equal(result.serialNumber, 'urn:uuid:da481772-8e3f-5ee6-8748-93673cbf5984');
 	assert.deepEqual(result.dependencies[0].dependsOn, Object.keys(scopes));
 });
 

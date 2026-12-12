@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // Writes the CycloneDX bill of materials of a release from its captured source, so the same tag
-// gives the same bytes.
+// gives the same bytes. Its fields are those of the 2026 minimum elements that CISA and its
+// partners published. The captured source states no producer or license of a pinned source, a
+// crate or a Go module, so the file has neither.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// The company's full name: the author of this file and the producer of the gateway.
+const PRODUCER = 'Stogas LLC';
 
 const IMAGE = 'required';
 // CycloneDX names a component that the build uses and the image does not contain "excluded".
@@ -31,7 +36,7 @@ const SOURCES = {
 		scope: IMAGE
 	},
 	ntpdRs: { purl: 'pkg:github/pendulum-project/ntpd-rs', scope: IMAGE },
-	stogasVerifier: { purl: 'pkg:github/StogasAI/stogas', scope: IMAGE },
+	stogasVerifier: { purl: 'pkg:github/stogasai/stogas', scope: IMAGE },
 	svsm: { purl: 'pkg:github/coconut-svsm/svsm', scope: BUILD_TOOL },
 	systemd: {
 		purl: 'pkg:github/systemd/systemd',
@@ -112,7 +117,7 @@ export function bom(sourceRoot, { tag, commit, time }) {
 			if (field('source')?.startsWith('git+')) continue;
 			const checksum = field('checksum');
 			add(
-				`pkg:cargo/${field('name')}@${field('version')}`,
+				`pkg:cargo/${field('name')}@${encodeURIComponent(field('version'))}`,
 				field('name'),
 				field('version'),
 				LOCKS[lock],
@@ -153,28 +158,42 @@ export function bom(sourceRoot, { tag, commit, time }) {
 		});
 	}
 
-	const gateway = `pkg:github/StogasAI/gateway@${commit}`;
+	// A package URL names a GitHub owner and repository in lower case.
+	const gateway = `pkg:github/stogasai/gateway@${commit}`;
 	const sorted = [...components.keys()].sort();
 	return {
 		bomFormat: 'CycloneDX',
 		specVersion: '1.6',
 		// GitHub attests no CycloneDX file without a serial number. One that names the release
 		// stays the same when the tag is built again.
-		serialNumber: `urn:uuid:${urlUuid(`pkg:github/StogasAI/gateway@${tag}`)}`,
+		serialNumber: `urn:uuid:${urlUuid(`pkg:github/stogasai/gateway@${tag}`)}`,
 		version: 1,
 		metadata: {
 			timestamp: new Date(time * 1000).toISOString(),
-			supplier: { name: 'Stogas' },
+			// The file is written from the source, before the build.
+			lifecycles: [{ phase: 'pre-build' }],
+			tools: {
+				components: [{ type: 'application', name: 'Stogas Gateway release tools', version: tag }]
+			},
+			// The file's author. CycloneDX names an organization here, and tools that check for
+			// an author read `authors`.
+			authors: [{ name: PRODUCER }],
+			manufacturer: { name: PRODUCER },
+			supplier: { name: PRODUCER },
 			component: {
 				type: 'application',
 				'bom-ref': gateway,
+				manufacturer: { name: PRODUCER },
 				name: 'stogas-gateway',
 				version: tag,
+				licenses: [{ expression: 'Apache-2.0' }],
 				purl: gateway
 			}
 		},
 		components: sorted.map((purl) => components.get(purl)),
-		dependencies: [{ ref: gateway, dependsOn: sorted }]
+		dependencies: [{ ref: gateway, dependsOn: sorted }],
+		// Guix supplies more than this file lists, as the Guix component says.
+		compositions: [{ aggregate: 'incomplete', dependencies: [gateway] }]
 	};
 }
 
