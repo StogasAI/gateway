@@ -1287,12 +1287,12 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	shutdowns.Wait()
 
 	// Rejection counts end with the requests, so every row now has its place in
-	// the signed log, and the boot's key signs the last batch before the
-	// confidential runtime erases it. The counts' exports leave before the
-	// exporter closes, and the drain below stores the rows and batches.
+	// the signed log, and the boot's key signs the last head of each batch before
+	// the confidential runtime erases it. The counts' exports leave before the
+	// exporter closes, and the drain below stores the rows with those heads.
 	if s.runtime != nil {
 		s.runtime.Billing().CloseRejectionLogs()
-		s.runtime.Billing().SealLogBatches()
+		s.runtime.Billing().SignLastLogHeads()
 	}
 	if s.secure != nil {
 		closed := make(chan struct{})

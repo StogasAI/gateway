@@ -139,7 +139,7 @@ func (s *Service) reserveFinalization() (func(), error) {
 }
 
 // FinalizationRefusal names why settlement takes no new requests, or is empty when it takes
-// them: request_log_unsigned after the gateway lost a batch or a head, request_log_unencodable
+// them: request_log_unsigned after a head could not be signed or stored, request_log_unencodable
 // after a log that it could not encode or sign, and request_finalization_pending while it closes.
 // The first two last until the gateway restarts, so the readiness probe names them.
 func (s *Service) FinalizationRefusal() string {
@@ -388,7 +388,7 @@ func dequeue(queue []*settlement, n int) []*settlement {
 // operator, as settlement keeps a log it refuses; a rejection has no hold and
 // is dropped. Any other failure runs the same call again, which is safe:
 // settlement deletes each hold it settles, so a repeated log finds no hold.
-// Once the request log has lost a signature, no log settles: each hold stays
+// Once a head cannot be signed or stored, no log settles: each hold stays
 // until Control closes it without a charge.
 func (s *Service) settle(ctx context.Context, batch []*settlement) {
 	logs, rejections := settlementArrays(batch)
@@ -486,70 +486,73 @@ func settlementArrays(batch []*settlement) (string, string) {
 }
 
 // callSettlement returns each result by request ID. The database answers every
-// log and only the rejections it refused. The call carries the signed head of
-// the open log batch when its logs need one, and the database stores both or
-// neither.
+// log and only the rejections it refused. The call carries a signed head of
+// each log batch whose leaves the database has no signature over, and the
+// database stores heads and logs together or neither. When more batches wait
+// than one call carries, their heads go first in calls of their own.
 func (s *Service) callSettlement(ctx context.Context, logs string, rejections string) (map[string]string, error) {
-	b := &s.logBatches
-	b.flush.Lock()
-	defer b.flush.Unlock()
-	head, err := s.signLogHead(ctx)
-	if err != nil {
-		return nil, err
-	}
 	for {
-		results, status, held, err := s.querySettlement(ctx, logs, rejections, head)
+		heads, more, err := s.signLogHeads()
 		if err != nil {
 			return nil, err
 		}
-		again, err := s.logHeadStored(head, status, held)
+		callLogs, callRejections := logs, rejections
+		if more {
+			callLogs, callRejections = "[]", "[]"
+		}
+		results, refusal, err := s.querySettlement(ctx, callLogs, callRejections, heads)
 		if err != nil {
 			return nil, err
 		}
-		if !again {
+		if err := s.logHeadsStored(heads, refusal); err != nil {
+			return nil, err
+		}
+		if !more {
 			return results, nil
 		}
 	}
 }
 
-// querySettlement runs one settlement call. status is empty unless the database
-// did not store the head, and held is then the number of the batch's leaves
-// that it holds.
-func (s *Service) querySettlement(ctx context.Context, logs string, rejections string, head *logHead) (map[string]string, string, int, error) {
+// querySettlement runs one settlement call. refusal is empty unless the
+// database refused the heads, and with them the whole call.
+func (s *Service) querySettlement(ctx context.Context, logs string, rejections string, heads []*logHead) (map[string]string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, settlementCallTimeout)
 	defer cancel()
-	var line *string
-	if head != nil {
-		text := head.line()
-		line = &text
+	var lines *string
+	if len(heads) > 0 {
+		text := []byte{'['}
+		for index, head := range heads {
+			if index > 0 {
+				text = append(text, ',')
+			}
+			text = append(text, head.line()...)
+		}
+		joined := string(append(text, ']'))
+		lines = &joined
 	}
-	rows, err := s.db.settlement.Query(ctx, s.settleQuery, logs, rejections, line)
+	rows, err := s.db.settlement.Query(ctx, s.settleQuery, logs, rejections, lines)
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("settle gateway request logs: %w", err)
+		return nil, "", fmt.Errorf("settle gateway request logs: %w", err)
 	}
 	defer rows.Close()
 	results := map[string]string{}
-	status, held := "", 0
+	refusal := ""
 	for rows.Next() {
 		var requestID *string
 		var result string
-		var leaves *int32
-		if err := rows.Scan(&requestID, &result, &leaves); err != nil {
-			return nil, "", 0, fmt.Errorf("settle gateway request logs: %w", err)
+		if err := rows.Scan(&requestID, &result); err != nil {
+			return nil, "", fmt.Errorf("settle gateway request logs: %w", err)
 		}
 		if requestID != nil {
 			results[*requestID] = result
 		} else if after, found := strings.CutPrefix(result, "log_head_"); found {
-			status = after
-			if leaves != nil {
-				held = int(*leaves)
-			}
+			refusal = after
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, "", 0, fmt.Errorf("settle gateway request logs: %w", err)
+		return nil, "", fmt.Errorf("settle gateway request logs: %w", err)
 	}
-	return results, status, held, nil
+	return results, refusal, nil
 }
 
 func (s *Service) resolveSettlements(batch []*settlement, results map[string]string) {
@@ -701,7 +704,7 @@ func (s *Service) DrainFinalizations(ctx context.Context) error {
 		idle := len(f.logs)+len(f.rejections)+f.settling == 0 && f.closing.Load() == 0
 		f.mu.Unlock()
 		if idle && !blocked(rejections) {
-			return s.drainLogBatches(ctx)
+			return nil
 		}
 		select {
 		case <-ticker.C:
