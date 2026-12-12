@@ -668,6 +668,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap_complete"
+version = "4.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a35200383f20018d41c14d1ab19c1727c697f544492143f7d93aa39f0187848"
+dependencies = [
+ "clap",
+]
+
+[[package]]
 name = "clap_derive"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3912,11 +3921,13 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
  "clap",
+ "clap_complete",
  "futures-util",
  "gethostname",
  "getrandom 0.4.4",
  "hex",
  "http",
+ "httpdate",
  "keyring-core",
  "qrcode",
  "rpassword",
@@ -4180,7 +4191,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
