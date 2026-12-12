@@ -134,7 +134,7 @@ func (r *ReplyRedaction) Event(event *schemas.BifrostResponsesStreamResponse, en
 	if r != nil && r.messages {
 		return r.messagesEvent(encoded)
 	}
-	if r == nil || event == nil || event.Delta != nil || event.OutputIndex != nil && r.sealed[*event.OutputIndex] {
+	if r == nil || event == nil || event.Delta != nil || event.ShellOutputDelta != nil || event.OutputIndex != nil && r.sealed[*event.OutputIndex] {
 		return encoded, nil
 	}
 	view := replyViewRepeat
@@ -177,10 +177,12 @@ const (
 	chatTextTranscript
 )
 
-// responsesReplyText names one text of a streamed Responses reply.
+// responsesReplyText names one text of a streamed Responses reply. A command of a hosted shell
+// writes two texts, and stderr names the second.
 type responsesReplyText struct {
 	event                           schemas.ResponsesStreamResponseType
 	output, content, summary, shell int
+	stderr                          bool
 }
 
 // messagesReplyText names one text of a streamed Messages reply: the text of a content block,
@@ -689,7 +691,14 @@ func replyDeltas(chunk *schemas.BifrostStreamChunk, visit func(key any, delta *s
 			return *value
 		}
 		arguments := event.Type == schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta || event.Type == schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta
-		add(responsesReplyText{event: event.Type, output: index(event.OutputIndex), content: index(event.ContentIndex), summary: index(event.SummaryIndex), shell: index(event.CommandIndex)}, event.Delta, arguments)
+		key := responsesReplyText{event: event.Type, output: index(event.OutputIndex), content: index(event.ContentIndex), summary: index(event.SummaryIndex), shell: index(event.CommandIndex)}
+		add(key, event.Delta, arguments)
+		// The delta of a hosted shell's output is an object of two texts.
+		if shell := event.ShellOutputDelta; shell != nil {
+			add(key, shell.Stdout, false)
+			key.stderr = true
+			add(key, shell.Stderr, false)
+		}
 	}
 }
 

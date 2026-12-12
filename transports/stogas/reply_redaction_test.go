@@ -107,6 +107,14 @@ func responsesDelta(eventType schemas.ResponsesStreamResponseType, output, conte
 	}}
 }
 
+// shellDelta is what a command of a hosted shell's call wrote, as a Responses stream gives it.
+func shellDelta(output, command int, stdout, stderr *string) *schemas.BifrostStreamChunk {
+	return &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
+		Type: schemas.ResponsesStreamResponseTypeShellCallOutputContentDelta, OutputIndex: &output, CommandIndex: &command,
+		ShellOutputDelta: &schemas.ResponsesShellCallOutputDelta{Stdout: stdout, Stderr: stderr},
+	}}
+}
+
 func TestReplyRedactionChangesAStreamedResponsesReply(t *testing.T) {
 	t.Parallel()
 	reply := replyRedactionFor(t, redaction.ActionReplace, "I am a@corp.io")
@@ -163,6 +171,39 @@ func TestReplyRedactionChangesAStreamedResponsesReply(t *testing.T) {
 	}
 	if metrics := reply.state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 1 || metrics.ItemsRestored != 2 {
 		t.Errorf("metrics=%+v", metrics)
+	}
+}
+
+// A hosted shell streams what a command wrote as an object of two texts, and each is changed
+// whole as any other text of the reply.
+func TestReplyRedactionChangesAStreamedShellOutput(t *testing.T) {
+	t.Parallel()
+	chunks := func() []*schemas.BifrostStreamChunk {
+		return []*schemas.BifrostStreamChunk{
+			shellDelta(0, 0, schemas.Ptr("Call +44 20 "), schemas.Ptr("dial +44 20 7123")),
+			shellDelta(0, 1, schemas.Ptr("other command 4567"), nil),
+			shellDelta(0, 0, schemas.Ptr("7123 4567"), schemas.Ptr(" 4567 failed")),
+		}
+	}
+	replaced := chunks()
+	reply := replyRedactionFor(t, redaction.ActionReplace, "hello")
+	if err := reply.Stream(replaced, true); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][2]string{{"Call <PHONE_NUMBER>", "dial <PHONE_NUMBER> failed"}, {"other command 4567", ""}, {"", ""}} {
+		delta := replaced[i].BifrostResponsesStreamResponse.ShellOutputDelta
+		if got := [2]string{stringValue(delta.Stdout), stringValue(delta.Stderr)}; got != want {
+			t.Errorf("delta %d = %q, want %q", i, got, want)
+		}
+	}
+	// The event of a delta is not read again alone, where a value that spans deltas has no match.
+	encoded := []byte(`{"delta":{"stdout":"+44 20 7123 4567"}}`)
+	if out, err := reply.Event(replaced[0].BifrostResponsesStreamResponse, encoded); err != nil || string(out) != string(encoded) {
+		t.Errorf("a delta was read twice: %s err=%v", out, err)
+	}
+	var refused *redaction.RefusedError
+	if err := replyRedactionFor(t, redaction.ActionRefuse, "hello").Stream(chunks(), true); !errors.As(err, &refused) {
+		t.Fatalf("a value that spans the deltas of a shell's output was not refused: %v", err)
 	}
 }
 
@@ -583,6 +624,9 @@ func TestReplyRedactionStreamsWhatTheWholeReplyHolds(t *testing.T) {
 				responsesDelta(schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, 3, 0, `{"to":"<EMAIL_ADDRESS`),
 				responsesDelta(schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, 3, 0, `_1>","n":"+44 20 7123 4567"}`),
 				itemDone(3, nil),
+				shellDelta(5, 0, schemas.Ptr("ran for +44 20 "), schemas.Ptr("failed for +44 20 7123")),
+				shellDelta(5, 0, schemas.Ptr("7123 4567"), schemas.Ptr(" 4567")),
+				itemDone(5, nil),
 				responsesDelta(schemas.ResponsesStreamResponseTypeOutputTextDelta, 4, 0, "Last +44 20 7123 4567 <EMAIL_ADD"),
 			)
 		}},
