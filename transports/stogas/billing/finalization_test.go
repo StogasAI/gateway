@@ -76,7 +76,7 @@ type fakeSettlementDatabase struct {
 	// kept holds each log sent to keep_failed_gateway_request_log by request ID.
 	kept map[string]string
 	// heads holds each head line of the calls that the database committed, in order.
-	heads []string
+	heads   []string
 	active  int
 	overlap bool
 }
