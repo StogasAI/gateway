@@ -937,17 +937,13 @@ func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
 			}
 		})
 	}
-	// A function tool stays with the provider that the request ranks first, on the first of its
-	// tied deployments by ID.
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
+	// A function tool leaves the provider that the request ranks first, whose deployments tie.
+	_, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST", Path: "/v1/responses",
 		Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[{"type":"function","name":"look","parameters":{"type":"object"}}],"provider":{"order":["azure","openai"]}}`),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolved.Provider != schemas.Azure || resolved.Deployment.ID != "azure-gpt-5.6-sol" {
-		t.Fatalf("a function tool did not stay with Azure: %s %s", resolved.Provider, resolved.Deployment.ID)
+	if err == nil || !strings.Contains(err.Error(), "Deployments azure-gpt-5.6-sol,") {
+		t.Fatalf("a function tool did not stay with Azure: %v", err)
 	}
 }
 

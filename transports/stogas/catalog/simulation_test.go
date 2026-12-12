@@ -109,9 +109,9 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			}, code: "byok_target_unavailable"},
 		{name: "an exact deployment with its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
 			held: []string{"daybreak-cyber-access"}, pairs: 1, reached: 1},
-		// Deployments of one model that no criterion orders follow their IDs.
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
-			removed: []string{"no_credential openai"}, pairs: 5, reached: 3, first: "azure-gpt-5.6-sol#0"},
+			removed: []string{"no_credential openai"}, code: "deployment_ambiguous",
+			ambiguous: []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-apac", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-gpt-5.6-sol-us"}},
 		// The test default sorts by release date, so the newest model of a
 		// group leads and the older ones follow.
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
