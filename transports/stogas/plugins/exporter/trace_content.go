@@ -15,7 +15,9 @@ import (
 // JSON values into the text and never decode them, so a body of any shape
 // takes little memory beside the trace. A part or item that the conventions
 // have no type for stays as the caller or the provider wrote it, which their
-// schemas allow for any object with a type.
+// schemas allow for any object with a type. A part that they do have a type
+// for keeps the other members of the object that it came from (others), so
+// the messages hold everything that the bodies held.
 
 type fields = map[string]json.RawMessage
 
@@ -124,7 +126,7 @@ func (p *protobuf) contentAttributes(requestInterface, reason string, bodies *tr
 	if request := members(bodies.request); request != nil {
 		if instructions := inner(request["instructions"]); len(instructions) > 0 {
 			list := p.beginList("gen_ai.system_instructions")
-			p.textPart("text", instructions)
+			p.textPart("text", instructions, nil)
 			p.endList(list)
 		}
 		list := p.beginList("gen_ai.input.messages")
@@ -132,12 +134,12 @@ func (p *protobuf) contentAttributes(requestInterface, reason string, bodies *tr
 		case !responses:
 			for _, message := range elements(request["messages"]) {
 				if message := members(message); message != nil {
-					p.chatMessage(message, nil)
+					p.chatMessage(message, nil, nil)
 				}
 			}
 		case len(inner(input)) > 0:
 			p.put(`{"role":"user","parts":[`)
-			p.textPart("text", inner(input))
+			p.textPart("text", inner(input), nil)
 			p.put("]}")
 		default:
 			p.responsesMessages(elements(input), nil)
@@ -165,7 +167,7 @@ func (p *protobuf) contentAttributes(requestInterface, reason string, bodies *tr
 		for _, choice := range elements(members(bodies.response)["choices"]) {
 			choice := members(choice)
 			if message := members(choice["message"]); message != nil {
-				p.chatMessage(message, choiceFinish(choice["finish_reason"], finish))
+				p.chatMessage(message, choiceFinish(choice["finish_reason"], finish), choice)
 			}
 		}
 	}
@@ -198,18 +200,69 @@ func (p *protobuf) beginMessage(role, name, finish []byte) {
 	p.put(`,"parts":[`)
 }
 
+// withoutContent are the members of an object that no part repeats: what the
+// object is, which the part names in the conventions' words, and its ID, state
+// and position, which hold no content.
+var withoutContent = [...]string{"type", "role", "status", "index", "id", "object"}
+
+// others writes the members of the object that a part or message came from,
+// after the part's own: every member that the part did not read, under its own
+// name and in the order of the names, so that a trace repeats its bytes. The
+// citations of a text, the signature of reasoning and the audio of a message
+// reach a trace this way, and so does a member that a provider adds later. The
+// conventions' schemas take other members on every message and part. An empty
+// member says nothing and is left out. read names the members that the part
+// read and the names that it wrote itself.
+func (p *protobuf) others(source fields, read ...string) {
+	var keys []string
+	for key, value := range source {
+		if slices.Contains(read, key) || slices.Contains(withoutContent[:], key) {
+			continue
+		}
+		switch string(bytes.TrimSpace(value)) {
+		case "", "null", `""`, "[]", "{}":
+			continue
+		}
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		p.put(",")
+		p.data = append(p.data, quote(key)...)
+		p.put(":")
+		p.data = append(p.data, source[key]...)
+	}
+}
+
+// with is the object's members and those of shared that it lacks.
+func with(object, shared fields) fields {
+	if len(shared) == 0 {
+		return object
+	}
+	joined := make(fields, len(object)+len(shared))
+	for key, value := range shared {
+		joined[key] = value
+	}
+	for key, value := range object {
+		joined[key] = value
+	}
+	return joined
+}
+
 // textPart writes a part that holds text under "content": text, reasoning or
-// a refusal.
-func (p *protobuf) textPart(kind string, content []byte) {
+// a refusal. source is the object that held the text under the read name.
+func (p *protobuf) textPart(kind string, content []byte, source fields, read ...string) {
 	p.next()
 	p.put(`{"type":"` + kind + `","content":"`)
 	p.data = append(p.data, content...)
-	p.put(`"}`)
+	p.put(`"`)
+	p.others(source, append(read, "content")...)
+	p.put("}")
 }
 
 // toolCall writes a call of a client tool. A function's arguments arrive as
 // JSON text, and a trace tool reads them as the value itself.
-func (p *protobuf) toolCall(id, name, arguments []byte, parse bool) {
+func (p *protobuf) toolCall(id, name, arguments []byte, parse bool, source fields, read ...string) {
 	p.next()
 	p.put(`{"type":"tool_call","id":`)
 	p.value(id)
@@ -225,15 +278,17 @@ func (p *protobuf) toolCall(id, name, arguments []byte, parse bool) {
 	} else {
 		p.value(arguments)
 	}
+	p.others(source, append(read, "name", "arguments")...)
 	p.put("}")
 }
 
-func (p *protobuf) toolResponse(id, response []byte) {
+func (p *protobuf) toolResponse(id, response []byte, source fields, read ...string) {
 	p.next()
 	p.put(`{"type":"tool_call_response","id":`)
 	p.value(id)
 	p.put(`,"response":`)
 	p.value(response)
+	p.others(source, append(read, "response")...)
 	p.put("}")
 }
 
@@ -241,8 +296,9 @@ func (p *protobuf) toolResponse(id, response []byte) {
 // which the capture replaced by its media type, size and SHA-256, or a
 // provider file ID. The conventions require a modality: the part's own, such
 // as document for a file, unless inline data names another. It reports false
-// for a part that names none.
-func (p *protobuf) attachment(data, fileID []byte, modality string) bool {
+// for a part that names none. source is the part, with the members of the
+// object that held the data, and read the names of the data and the file ID.
+func (p *protobuf) attachment(data, fileID []byte, modality string, source fields, read ...string) bool {
 	description := members(data)
 	switch {
 	case inner(data) != nil:
@@ -269,92 +325,233 @@ func (p *protobuf) attachment(data, fileID []byte, modality string) bool {
 	default:
 		return false
 	}
-	p.put(`,"modality":"` + modality + `"}`)
+	p.put(`,"modality":"` + modality + `"`)
+	p.others(source, append(read, "uri", "size", "sha256", "mime_type", "file_id", "modality")...)
+	p.put("}")
 	return true
 }
 
 // contentParts writes the content of a message of either interface: text, or
-// a list of typed parts.
-func (p *protobuf) contentParts(content []byte) {
+// a list of typed parts. shared holds the members of a Responses item that its
+// message cannot hold, because one message holds the items of a whole turn, so
+// each part of the item keeps them.
+func (p *protobuf) contentParts(content []byte, shared fields) {
 	if text := inner(content); len(text) > 0 {
-		p.textPart("text", text)
+		p.textPart("text", text, shared)
 		return
 	}
 	for _, raw := range elements(content) {
-		part := members(raw)
+		part := with(members(raw), shared)
 		kind := word(part["type"])
 		written := false
 		switch kind {
 		case "text", "input_text", "output_text":
-			p.textPart("text", inner(part["text"]))
+			p.textPart("text", inner(part["text"]), part, "text")
 			written = true
 		case "image_url":
-			written = p.attachment(members(part["image_url"])["url"], nil, "image")
+			image := members(part["image_url"])
+			written = p.attachment(image["url"], nil, "image", with(image, part), "url", "image_url")
 		case "input_audio":
-			written = p.attachment(members(part["input_audio"])["data"], nil, "audio")
+			audio := members(part["input_audio"])
+			written = p.attachment(audio["data"], nil, "audio", with(audio, part), "data", "input_audio")
 		case "file":
 			file := members(part["file"])
-			written = p.attachment(file["file_data"], file["file_id"], "document")
+			written = p.attachment(file["file_data"], file["file_id"], "document", with(file, part), "file_data", "file")
 		case "input_image":
-			written = p.attachment(part["image_url"], part["file_id"], "image")
+			written = p.attachment(part["image_url"], part["file_id"], "image", part, "image_url")
 		case "input_file":
-			data := part["file_data"]
+			data, name := part["file_data"], "file_data"
 			if data == nil {
-				data = part["file_url"]
+				data, name = part["file_url"], "file_url"
 			}
-			written = p.attachment(data, part["file_id"], "document")
+			written = p.attachment(data, part["file_id"], "document", part, name)
 		case "refusal":
-			p.textPart("refusal", inner(part["refusal"]))
+			p.textPart("refusal", inner(part["refusal"]), part, "refusal")
 			written = true
 		}
 		if !written && kind != "" {
 			p.next()
-			p.value(raw)
+			if len(shared) > 0 {
+				p.object(part)
+			} else {
+				p.value(raw)
+			}
 		}
 	}
 }
 
-func (p *protobuf) chatMessage(message fields, finish []byte) {
+// chatMessage writes a Chat Completions message. choice is the choice that
+// holds a reply's message, whose other members, such as log probabilities,
+// the message keeps.
+func (p *protobuf) chatMessage(message fields, finish []byte, choice fields) {
 	role := message["role"]
 	if inner(role) == nil {
 		role = []byte(`"assistant"`)
 	}
+	source := message
+	if len(choice) > 0 {
+		source = make(fields, len(message)+len(choice))
+		for key, value := range choice {
+			if key != "message" && key != "delta" {
+				source[key] = value
+			}
+		}
+		for key, value := range message {
+			source[key] = value
+		}
+	}
 	p.beginMessage(role, message["name"], finish)
 	if word(role) == "tool" {
-		p.toolResponse(message["tool_call_id"], message["content"])
-		p.put("]}")
+		p.toolResponse(message["tool_call_id"], message["content"], nil)
+	} else {
+		// Core writes a reply's reasoning under both names.
+		reasoning := inner(message["reasoning"])
+		if len(reasoning) == 0 {
+			reasoning = inner(message["reasoning_content"])
+		}
+		if len(reasoning) > 0 {
+			p.textPart("reasoning", reasoning, nil)
+		}
+		p.contentParts(message["content"], nil)
+		if refusal := inner(message["refusal"]); len(refusal) > 0 {
+			p.textPart("refusal", refusal, nil)
+		}
+		for _, call := range elements(message["tool_calls"]) {
+			call := members(call)
+			function := members(call["function"])
+			p.toolCall(call["id"], function["name"], function["arguments"], true, with(function, call), "function")
+		}
+	}
+	p.put("]")
+	p.others(source, "name", "content", "refusal", "reasoning", "reasoning_content", "tool_calls", "tool_call_id",
+		"finish_reason", "parts")
+	p.put("}")
+}
+
+// joined is a value that the deltas of a stream build up: text, an object
+// whose members each build up, a list whose elements build up by their index,
+// or the last value of any other kind.
+type joined struct {
+	kind    byte
+	text    []byte
+	members map[string]*joined
+	indexed map[string]*joined
+	listed  []json.RawMessage
+	raw     json.RawMessage
+}
+
+// joinedText are the members whose strings arrive in pieces. Any other string,
+// such as an ID, a name or a type, arrives whole, and some providers repeat it
+// in every chunk, so its last value stands.
+var joinedText = [...]string{"content", "reasoning", "reasoning_content", "refusal", "arguments", "transcript", "data", "text", "summary"}
+
+// add joins one delta of the value, which its object holds under key.
+func (j *joined) add(key string, delta []byte) {
+	kind := byte('r')
+	switch {
+	case len(delta) == 0 || string(delta) == "null":
 		return
+	case delta[0] == '"':
+		kind = 's'
+	case delta[0] == '{':
+		kind = 'o'
+	case delta[0] == '[':
+		kind = 'l'
 	}
-	// Core writes a reply's reasoning under both names.
-	reasoning := inner(message["reasoning"])
-	if len(reasoning) == 0 {
-		reasoning = inner(message["reasoning_content"])
+	if j.kind != kind {
+		*j = joined{kind: kind}
 	}
-	if len(reasoning) > 0 {
-		p.textPart("reasoning", reasoning)
+	switch kind {
+	case 's':
+		if piece := inner(delta); slices.Contains(joinedText[:], key) {
+			j.text = append(j.text, piece...)
+		} else if len(piece) > 0 || j.text == nil {
+			j.text = append(j.text[:0], piece...)
+		}
+	case 'o':
+		if j.members == nil {
+			j.members = map[string]*joined{}
+		}
+		for name, value := range members(delta) {
+			member := j.members[name]
+			if member == nil {
+				member = &joined{}
+				j.members[name] = member
+			}
+			member.add(name, value)
+		}
+	case 'l':
+		for _, element := range elements(delta) {
+			index := members(element)["index"]
+			if index == nil {
+				j.listed = append(j.listed, element)
+				continue
+			}
+			if j.indexed == nil {
+				j.indexed = map[string]*joined{}
+			}
+			current := j.indexed[string(index)]
+			if current == nil {
+				current = &joined{}
+				j.indexed[string(index)] = current
+			}
+			current.add("", element)
+		}
+	default:
+		j.raw = delta
 	}
-	p.contentParts(message["content"])
-	if refusal := inner(message["refusal"]); len(refusal) > 0 {
-		p.textPart("refusal", refusal)
+}
+
+// value is the joined value as JSON, and nil for one that no delta gave.
+func (j *joined) value() json.RawMessage {
+	switch j.kind {
+	case 's':
+		return slices.Concat([]byte{'"'}, j.text, []byte{'"'})
+	case 'o':
+		names := make([]string, 0, len(j.members))
+		for name := range j.members {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		object := []byte{'{'}
+		for _, name := range names {
+			value := j.members[name].value()
+			if value == nil {
+				continue
+			}
+			if len(object) > 1 {
+				object = append(object, ',')
+			}
+			object = append(append(append(object, quote(name)...), ':'), value...)
+		}
+		return append(object, '}')
+	case 'l':
+		list := []byte{'['}
+		for _, index := range sortedIndexes(j.indexed) {
+			if len(list) > 1 {
+				list = append(list, ',')
+			}
+			list = append(list, j.indexed[index].value()...)
+		}
+		for _, element := range j.listed {
+			if len(list) > 1 {
+				list = append(list, ',')
+			}
+			list = append(list, element...)
+		}
+		return append(list, ']')
+	case 'r':
+		return j.raw
 	}
-	for _, call := range elements(message["tool_calls"]) {
-		call := members(call)
-		function := members(call["function"])
-		p.toolCall(call["id"], function["name"], function["arguments"], true)
-	}
-	p.put("]}")
+	return nil
 }
 
 // chatStream joins the deltas of each choice into the message that a reply
-// without a stream would hold. Text deltas are JSON strings, whose escaped
-// text joins into one string as it is.
+// without a stream would hold, with every member of the deltas and of the
+// choice. Text deltas are JSON strings, whose escaped text joins into one
+// string as it is.
 func (p *protobuf) chatStream(events [][]byte, finish []byte) {
-	type call struct{ id, name, arguments []byte }
-	type choice struct {
-		role, finish                []byte
-		content, reasoning, refusal []byte
-		calls                       map[string]*call
-	}
+	type choice struct{ message, rest joined }
 	choices := map[string]*choice{}
 	for _, event := range events {
 		for _, raw := range elements(members(event)["choices"]) {
@@ -362,59 +559,33 @@ func (p *protobuf) chatStream(events [][]byte, finish []byte) {
 			index := string(source["index"])
 			current := choices[index]
 			if current == nil {
-				current = &choice{role: []byte(`"assistant"`), calls: map[string]*call{}}
+				current = &choice{}
 				choices[index] = current
 			}
-			if reason := source["finish_reason"]; len(inner(reason)) > 0 {
-				current.finish = reason
-			}
-			delta := members(source["delta"])
-			if role := delta["role"]; len(inner(role)) > 0 {
-				current.role = role
-			}
-			current.content = append(current.content, inner(delta["content"])...)
-			if reasoning := inner(delta["reasoning"]); len(reasoning) > 0 {
-				current.reasoning = append(current.reasoning, reasoning...)
-			} else {
-				current.reasoning = append(current.reasoning, inner(delta["reasoning_content"])...)
-			}
-			current.refusal = append(current.refusal, inner(delta["refusal"])...)
-			for _, raw := range elements(delta["tool_calls"]) {
-				source := members(raw)
-				function := members(source["function"])
-				index := string(source["index"])
-				started := current.calls[index]
-				if started == nil {
-					started = &call{arguments: []byte{'"'}}
-					current.calls[index] = started
+			for name, value := range source {
+				if name == "delta" {
+					current.message.add("", value)
+				} else {
+					if current.rest.kind == 0 {
+						current.rest = joined{kind: 'o', members: map[string]*joined{}}
+					}
+					member := current.rest.members[name]
+					if member == nil {
+						member = &joined{}
+						current.rest.members[name] = member
+					}
+					member.add(name, value)
 				}
-				if id := source["id"]; len(inner(id)) > 0 {
-					started.id = id
-				}
-				if name := function["name"]; len(inner(name)) > 0 {
-					started.name = name
-				}
-				started.arguments = append(started.arguments, inner(function["arguments"])...)
 			}
 		}
 	}
 	for _, index := range sortedIndexes(choices) {
 		current := choices[index]
-		p.beginMessage(current.role, nil, choiceFinish(current.finish, finish))
-		if len(current.reasoning) > 0 {
-			p.textPart("reasoning", current.reasoning)
+		message, rest := members(current.message.value()), members(current.rest.value())
+		if message == nil {
+			message = fields{}
 		}
-		if len(current.content) > 0 {
-			p.textPart("text", current.content)
-		}
-		if len(current.refusal) > 0 {
-			p.textPart("refusal", current.refusal)
-		}
-		for _, index := range sortedIndexes(current.calls) {
-			started := current.calls[index]
-			p.toolCall(started.id, started.name, append(started.arguments, '"'), true)
-		}
-		p.put("]}")
+		p.chatMessage(message, choiceFinish(rest["finish_reason"], finish), rest)
 	}
 }
 
@@ -474,7 +645,16 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 		}
 		switch {
 		case kind == "message":
-			p.contentParts(item["content"])
+			var shared fields
+			for key, value := range item {
+				if key != "content" && !slices.Contains(withoutContent[:], key) {
+					if shared == nil {
+						shared = fields{}
+					}
+					shared[key] = value
+				}
+			}
+			p.contentParts(item["content"], shared)
 		case kind == "reasoning":
 			p.next()
 			p.put(`{"type":"reasoning","content":"`)
@@ -489,7 +669,9 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 					}
 				}
 			}
-			p.put(`"}`)
+			p.put(`"`)
+			p.others(item, "summary", "content")
+			p.put("}")
 		case client && strings.HasSuffix(kind, "_call"):
 			// A function's arguments are JSON text. OpenAI's other client tools
 			// take text or an object under their own key, and name the tool by
@@ -498,19 +680,19 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 			if len(inner(name)) == 0 {
 				name = quote(strings.TrimSuffix(kind, "_call"))
 			}
-			arguments, parse := item["arguments"], true
+			arguments, parse, from := item["arguments"], true, "arguments"
 			for _, key := range [...]string{"input", "action", "actions", "operation"} {
 				if arguments == nil {
-					arguments, parse = item[key], false
+					arguments, parse, from = item[key], false, key
 				}
 			}
-			p.toolCall(item["call_id"], name, arguments, parse)
+			p.toolCall(item["call_id"], name, arguments, parse, item, "call_id", from)
 		case client && strings.HasSuffix(kind, "_output"):
-			response := item["output"]
+			response, rest := item["output"], item
 			if response == nil {
-				response = p.without(item, "type", "id", "call_id", "execution")
+				response, rest = p.without(item, "type", "id", "call_id", "execution"), nil
 			}
-			p.toolResponse(item["call_id"], response)
+			p.toolResponse(item["call_id"], response, rest, "output", "call_id")
 		case strings.HasSuffix(kind, "_call"):
 			p.serverToolPart("server_tool_call", strings.TrimSuffix(kind, "_call"), item)
 		case strings.HasSuffix(kind, "_output"):
@@ -701,11 +883,13 @@ func (p *protobuf) claudeMessage(message fields, finish []byte) {
 // claudeStream joins the events of Claude's stream into the message that a
 // reply without a stream would hold. Each block starts whole apart from its
 // text, thinking, tool input or compaction summary, whose deltas join as
-// escaped text.
+// escaped text, and its signature and citations, which arrive in deltas of
+// their own.
 func (p *protobuf) claudeStream(events [][]byte, finish []byte) {
 	type block struct {
 		fields      fields
 		text, input []byte
+		citations   [][]byte
 	}
 	var role, stopReason []byte
 	started := false
@@ -737,6 +921,12 @@ func (p *protobuf) claudeStream(events [][]byte, finish []byte) {
 				}
 			case "input_json_delta":
 				current.input = append(current.input, inner(delta["partial_json"])...)
+			case "signature_delta":
+				current.fields["signature"] = delta["signature"]
+			case "citations_delta":
+				if citation := delta["citation"]; citation != nil {
+					current.citations = append(current.citations, citation)
+				}
 			}
 		case "message_delta":
 			if reason := members(event["delta"])["stop_reason"]; len(inner(reason)) > 0 {
@@ -753,6 +943,9 @@ func (p *protobuf) claudeStream(events [][]byte, finish []byte) {
 		key := map[string]string{"text": "text", "thinking": "thinking", "compaction": "content"}[word(current.fields["type"])]
 		if key != "" && len(current.text) > 0 {
 			current.fields[key] = slices.Concat([]byte{'"'}, inner(current.fields[key]), current.text, []byte{'"'})
+		}
+		if len(current.citations) > 0 {
+			current.fields["citations"] = slices.Concat([]byte{'['}, bytes.Join(current.citations, []byte{','}), []byte{']'})
 		}
 		// The deltas of an input join into its JSON text, which a stream that
 		// stopped early leaves incomplete, as text.
@@ -781,11 +974,11 @@ func (p *protobuf) claudeTurn(role, stopReason []byte, blocks []fields, finish [
 	for _, block := range blocks {
 		switch kind := word(block["type"]); {
 		case kind == "text":
-			p.textPart("text", inner(block["text"]))
+			p.textPart("text", inner(block["text"]), block, "text")
 		case kind == "thinking":
-			p.textPart("reasoning", inner(block["thinking"]))
+			p.textPart("reasoning", inner(block["thinking"]), block, "thinking")
 		case kind == "tool_use":
-			p.toolCall(block["id"], block["name"], block["input"], false)
+			p.toolCall(block["id"], block["name"], block["input"], false, block, "input")
 		case kind == "server_tool_use":
 			p.serverToolPart("server_tool_call", word(block["name"]), block)
 		case strings.HasSuffix(kind, "_tool_result"):

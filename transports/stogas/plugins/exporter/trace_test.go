@@ -570,11 +570,11 @@ func TestTraceExportConvertsChatCompletionsContent(t *testing.T) {
 			{"role":"system","parts":[{"type":"text","content":"Answer briefly. <b>&</b>"}]},
 			{"role":"user","name":"ada","parts":[
 				{"type":"text","content":"What is in these?"},
-				{"type":"uri","modality":"image","uri":"https://example.com/cat.png"},
+				{"type":"uri","modality":"image","uri":"https://example.com/cat.png","detail":"low"},
 				{"type":"blob","modality":"image","mime_type":"image/png","size":3,"sha256":"ab"},
-				{"type":"blob","modality":"audio","mime_type":"audio/wav","size":9,"sha256":"cd"},
+				{"type":"blob","modality":"audio","mime_type":"audio/wav","size":9,"sha256":"cd","format":"wav"},
 				{"type":"file","modality":"document","file_id":"file-1"},
-				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef"},
+				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef","filename":"a.pdf"},
 				{"type":"future_part","value":1}]},
 			{"role":"assistant","parts":[
 				{"type":"reasoning","content":"Look at each."},
@@ -666,10 +666,10 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 				{"type":"text","content":"What is this?"},
 				{"type":"uri","modality":"image","uri":"https://example.com/cat.png"},
 				{"type":"file","modality":"image","file_id":"file-1"},
-				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef"},
+				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef","filename":"a.pdf"},
 				{"type":"uri","modality":"document","uri":"https://example.com/a.pdf"}]},
 			{"role":"assistant","parts":[
-				{"type":"reasoning","content":"First.\n\nSecond."},
+				{"type":"reasoning","content":"First.\n\nSecond.","encrypted_content":"opaque"},
 				{"type":"text","content":"A cat."},
 				{"type":"tool_call","id":"call_1","name":"lookup","arguments":{"q":"cat"}},
 				{"type":"server_tool_call","id":"ws_1","name":"web_search","server_tool_call":{"type":"web_search","status":"completed"}}]},
@@ -743,7 +743,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: []byte(`{"id":"resp_1","status":"completed","output":` + hosted + `}`)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
 			{"type":"server_tool_call","id":"sh_1","name":"shell","server_tool_call":{"type":"shell","call_id":"call_7","action":{"commands":["ls"]},"environment":{"type":"container_reference","container_id":"cntr_1"},"status":"completed"}},
 			{"type":"server_tool_call_response","server_tool_call_response":{"type":"shell","call_id":"call_7","output":[{"stdout":"a.txt","stderr":""}]}},
-			{"type":"tool_call","id":"call_8","name":"shell","arguments":{"commands":["ls"]}},
+			{"type":"tool_call","id":"call_8","name":"shell","arguments":{"commands":["ls"]},"environment":{"type":"local"}},
 			{"type":"tool_call","id":"call_9","name":"computer","arguments":[{"type":"click","x":1,"y":2}]}]}]`)
 	}
 }
@@ -765,7 +765,7 @@ func TestTraceExportConvertsMessagesContent(t *testing.T) {
 			{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://example.com","title":"Cats"}]},
 			{"type":"tool_use","id":"toolu_1","name":"lookup","input":{"id":1}}]`
 		wantOutput := `[{"role":"assistant","finish_reason":"tool_call","parts":[
-			{"type":"reasoning","content":"Think."},
+			{"type":"reasoning","content":"Think.","signature":"sig"},
 			{"type":"redacted_thinking","data":"opaque"},
 			{"type":"text","content":"Checking."},
 			{"type":"server_tool_call","id":"srvtoolu_1","name":"web_search","server_tool_call":{"type":"web_search","name":"web_search","input":{"query":"cats"}}},
@@ -805,7 +805,7 @@ func TestTraceExportConvertsMessagesContent(t *testing.T) {
 		// record's finish reason.
 		cut := append(events[:16:16], []byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`))
 		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: cut}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"tool_call","parts":[
-			{"type":"reasoning","content":"Think."},
+			{"type":"reasoning","content":"Think.","signature":"sig"},
 			{"type":"redacted_thinking","data":"opaque"},
 			{"type":"text","content":"Checking."},
 			{"type":"server_tool_call","id":"srvtoolu_1","name":"web_search","server_tool_call":{"type":"web_search","name":"web_search","input":{"query":"cats"}}},
@@ -942,5 +942,55 @@ func TestTraceExportDropsWithoutMemory(t *testing.T) {
 	c.Finish("id", "success", traceEvent())
 	if d := e.Diagnostics(); d.MemoryDropped != 3 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 || c.held() {
 		t.Fatalf("unexpected diagnostics: %+v", d)
+	}
+}
+
+// A part keeps the members of its object that the conventions have no name for, and a message
+// those of its choice, whole or streamed, so a trace holds what the reply held.
+func TestTraceExportKeepsMembersThatTheConventionsDoNotName(t *testing.T) {
+	for _, v := range []conventions{conventions141, conventions01} {
+		event := traceEvent()
+		event.Interface, _ = billing.RequestShape(string(schemas.ChatCompletionRequest))
+		event.ProviderAttempts[1].FinishReason = "stop"
+		citation := `{"type":"url_citation","url_citation":{"url":"https://example.com","title":"Cats","start_index":0,"end_index":4}}`
+		wantChat := `[{"role":"assistant","finish_reason":"stop","parts":[{"type":"text","content":"Cats."}],
+			"annotations":[` + citation + `],"audio":{"id":"audio_1","transcript":"Cats."},
+			"logprobs":{"content":[{"token":"Cats","logprob":-0.1},{"token":".","logprob":-0.2}]},"matched_stop":"."}]`
+		whole := `{"choices":[{"index":0,"finish_reason":"stop","matched_stop":".","logprobs":{"content":[{"token":"Cats","logprob":-0.1},{"token":".","logprob":-0.2}]},
+			"message":{"role":"assistant","content":"Cats.","refusal":null,"tool_calls":[],"annotations":[` + citation + `],"audio":{"id":"audio_1","transcript":"Cats."}}}]}`
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: []byte(whole)}), "gen_ai.output.messages", wantChat)
+		// Text arrives in pieces, and an ID or a name whole, which a provider may repeat.
+		stream := [][]byte{
+			[]byte(`{"choices":[{"index":0,"delta":{"role":"assistant","content":"Ca","audio":{"id":"audio_1","transcript":"Ca"}},"logprobs":{"content":[{"token":"Cats","logprob":-0.1}]},"finish_reason":null}]}`),
+			[]byte(`{"choices":[{"index":0,"delta":{"role":"assistant","content":"ts.","audio":{"id":"audio_1","transcript":"ts."},"annotations":[` + citation + `]},"logprobs":{"content":[{"token":".","logprob":-0.2}]},"finish_reason":null}]}`),
+			[]byte(`{"choices":[{"index":0,"delta":{},"finish_reason":"stop","matched_stop":"."}]}`),
+		}
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: stream}), "gen_ai.output.messages", wantChat)
+		repeated := [][]byte{
+			[]byte(`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"q\":"},"extra_content":{"signature":"sig"}}]}}]}`),
+			[]byte(`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"1}"}}]},"finish_reason":"tool_calls"}]}`),
+		}
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: repeated}), "gen_ai.output.messages",
+			`[{"role":"assistant","finish_reason":"tool_call","parts":[{"type":"tool_call","id":"call_1","name":"lookup","arguments":{"q":1},"extra_content":{"signature":"sig"}}]}]`)
+
+		event.Interface, _ = billing.RequestShape(string(schemas.ResponsesRequest))
+		output := `{"output":[{"type":"message","id":"msg_1","status":"completed","role":"assistant","phase":"commentary","content":[
+			{"type":"output_text","text":"Cats.","annotations":[{"type":"url_citation","url":"https://example.com","title":"Cats"}],"logprobs":[]},
+			{"type":"future_part","value":1}]}]}`
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: []byte(output)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+			{"type":"text","content":"Cats.","annotations":[{"type":"url_citation","url":"https://example.com","title":"Cats"}],"phase":"commentary"},
+			{"type":"future_part","value":1,"phase":"commentary"}]}]`)
+
+		// Claude's citations arrive in deltas of their own.
+		event.Interface = "messages"
+		cited := [][]byte{
+			[]byte(`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"stop_reason":null}}`),
+			[]byte(`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"","citations":[]}}`),
+			[]byte(`{"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://example.com","title":"Cats","cited_text":"Cats are"}}}`),
+			[]byte(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Cats."}}`),
+			[]byte(`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`),
+		}
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: cited}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+			{"type":"text","content":"Cats.","citations":[{"type":"web_search_result_location","url":"https://example.com","title":"Cats","cited_text":"Cats are"}]}]}]`)
 	}
 }
