@@ -471,3 +471,23 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 		t.Fatalf("summary=%+v err=%v", reply.Summary(), err)
 	}
 }
+
+// A provider refuses angle brackets in a message's name, so a placeholder there has none, with
+// its number when the redaction restores, and the same value in the text keeps the brackets that
+// a reply is restored by.
+func TestAMessageNameHoldsItsPlaceholderWithoutBrackets(t *testing.T) {
+	t.Parallel()
+	const body = `{"messages":[{"role":"user","name":"team:n@corp.io","content":"Write to n@corp.io"}]}`
+	for action, want := range map[Action]string{
+		ActionReplace: `[{"role":"user","name":"team:EMAIL_ADDRESS","content":"Write to <EMAIL_ADDRESS>"}]`,
+		ActionRestore: `[{"role":"user","name":"team:EMAIL_ADDRESS_1","content":"Write to <EMAIL_ADDRESS_1>"}]`,
+	} {
+		fields, _, err := redactFields(t, partsPolicy(t, Options{Patterns: emails, Action: action}), SurfaceChat, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(fields["messages"]); got != want {
+			t.Errorf("action %d: %s, want %s", action, got, want)
+		}
+	}
+}

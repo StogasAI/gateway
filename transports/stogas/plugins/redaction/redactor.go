@@ -131,6 +131,9 @@ type Redactor struct {
 	// where a restored value must stay inside its JSON string.
 	reply         bool
 	argumentsJSON bool
+	// bare marks the name of a message, where a placeholder is written without its angle
+	// brackets, because providers refuse them in a name.
+	bare bool
 	// jsonOutput marks a reply whose text is a JSON document, because its request asked for
 	// JSON output.
 	jsonOutput bool
@@ -337,6 +340,9 @@ func (r *Redactor) redactBytes(text []byte) ([]byte, bool, error) {
 				return nil, false, err
 			}
 			placeholders[i] = numbered
+		}
+		if r.bare {
+			placeholders[i] = placeholders[i][1 : len(placeholders[i])-1]
 		}
 		outputSize += len(placeholders[i]) - (found.end - found.start)
 	}

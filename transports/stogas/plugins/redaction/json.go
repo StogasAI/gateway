@@ -421,13 +421,14 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		if context == jsonContextReasoningDetail && (key == jsonKeySignature || key == jsonKeyData) && source[position] == '"' {
 			valueAllowed = false
 		}
+		// The name of a Chat Completions message says who speaks, which the client writes as it
+		// writes the message's text.
+		speaker := key == jsonKeyName && context == jsonContextChatMessage && !r.reply && source[position] == '"'
 		switch key {
 		case jsonKeySkipScalar, jsonKeyType, jsonKeyName:
 			// Protocol identifiers are not prompt text. If a tool schema uses one
 			// of these names for an object or array, its nested descriptions still
-			// need redaction. The name of a Chat Completions message says who speaks,
-			// which the client writes as it writes the message's text.
-			speaker := key == jsonKeyName && context == jsonContextChatMessage && !r.reply
+			// need redaction.
 			if !speaker && source[position] != '{' && source[position] != '[' {
 				valueAllowed = false
 			}
@@ -458,8 +459,9 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 				context == jsonContextSearchAction && key == jsonKeySources) {
 			r.part = PartToolResults
 		}
+		r.bare = speaker
 		position, err = r.walkJSONValue(source, position, valueAllowed, replacements, depth, valueContext)
-		r.argumentsJSON, r.part = argumentsJSON, part
+		r.argumentsJSON, r.part, r.bare = argumentsJSON, part, false
 		if context == jsonContextChatMessage {
 			r.keepPlaceholders = keepPlaceholders
 		}
