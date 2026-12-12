@@ -1407,6 +1407,10 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The documents are content in the customer's project that the gateway never reads.
+			if read := state.Resolution.ProviderState(); !slices.Equal(read.Fields, []string{"vertex_ai_search"}) || read.Reads != read.DataStore || read.DataStore == "" {
+				t.Fatalf("provider state %+v, want a data store that the request reads", read)
+			}
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatal(err)
 			}
@@ -1460,6 +1464,11 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 				t.Fatalf("error %v, want %q", err, test.message)
 			}
 		})
+	}
+	// Chat Completions takes only function tools, so no request reaches a data store through it.
+	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
+	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Only function tools are supported") {
+		t.Fatalf("Chat Completions took a data store: %v", err)
 	}
 	// A reply without usage, such as an error, charged nothing.
 	state, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, harbor, ""))

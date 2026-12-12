@@ -234,8 +234,9 @@ type RequestSettings struct {
 	// ProviderState names the fields that kept or read state in the customer's provider account:
 	// store when the provider got store: true, previous_response_id, conversation,
 	// vector_store_ids when a file search read vector stores, container when the request let code
-	// interpreter or a hosted shell run in one, and image_generation_call when the input sent back
-	// a generated image by its ID.
+	// interpreter or a hosted shell run in one, image_generation_call when the input sent back a
+	// generated image by its ID, and vertex_ai_search when Agent Search read a data store or a
+	// search app.
 	ProviderState []string `json:"provider_state,omitempty"`
 }
 

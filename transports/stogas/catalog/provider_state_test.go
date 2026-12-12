@@ -188,6 +188,111 @@ func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
 	}
 }
 
+// Agent Search reads documents in the customer's own Google Cloud project, which the gateway never
+// sees. Only Gemini searches them, only through a customer's credential and only where one
+// credential can serve the request, and a policy that checks every input refuses them.
+func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
+	var whole map[string]any
+	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
+		t.Fatal(err)
+	}
+	deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)["google-cloud-gemini-3.8-flash"].(map[string]any)
+	route := deployment["routes"].(map[string]any)["google-cloud-agent-platform-generate-content"].(map[string]any)
+	route["hostedTools"] = map[string]any{
+		"code_interpreter": map[string]any{"dataHandling": map[string]any{}},
+		"vertex_ai_search": map[string]any{
+			"dataHandling": map[string]any{"processingLocation": "unknown"},
+			"pricing":      map[string]any{MeterGoogleVertexAISearchCalls: map[string]any{"per_1k_calls": "2.5"}},
+		},
+	}
+	changed, err := json.Marshal(whole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := snapshotFromCatalogBytes(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stogas serves the deployment with its own account too, so its credentials reach it.
+	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
+	active.Store(snap)
+	t.Cleanup(func() { loadTestCatalog(t) })
+	const (
+		store  = `{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`
+		app    = `{"type":"vertex_ai_search","engine":"projects/p/locations/global/collections/default_collection/engines/b"}`
+		lookup = `{"type":"function","name":"lookup"}`
+		code   = `{"type":"code_interpreter","container":{"type":"auto"}}`
+	)
+	searched := []string{string(HostedToolVertexAISearch)}
+	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
+	for _, tc := range []struct {
+		name, model, tools, more, policy string
+		credentials                      []int
+		kind                             func(schemas.ModelProvider, int) string
+		reads, wantErr                   string
+	}{
+		{name: "a data store", tools: lookup + "," + store, reads: "tools[1].datastore"},
+		{name: "a search app", tools: app, reads: "tools[0].engine"},
+		{name: "two sources", tools: app + "," + store, reads: "tools[0].engine"},
+		// Gemini's sandbox keeps nothing, so only the data store counts.
+		{name: "a data store beside code execution", tools: code + "," + store, reads: "tools[1].datastore"},
+		{name: "a policy that allows stored input", tools: store, policy: `{"routing":{"filter":"request.storedInput && !request.store"}}`, reads: "tools[0].datastore"},
+		{name: "Stogas credentials", tools: lookup + "," + store, kind: managed,
+			wantErr: "tools[1].datastore needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Remove the tool."},
+		{name: "two customer credentials", tools: store, credentials: []int{0, 1},
+			wantErr: "tools[0].datastore names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
+		{name: "a policy that checks input", tools: app, policy: `{"input":{"asciiOnly":true}}`,
+			wantErr: "tools[0].engine names content that your provider account holds, which input.asciiOnly cannot check. Remove the tool."},
+		{name: "a policy that refuses stored input", tools: store, policy: `{"routing":{"filter":"!request.storedInput"}}`,
+			wantErr: "The routing lists and filters of the organization policy leave no deployment for this request."},
+		// Gemini keeps no reply, and the refusal names the field that it cannot take.
+		{name: "a stored reply", tools: store, more: `,"store":true`,
+			wantErr: "store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
+		{name: "another provider's model", model: "anthropic-claude-sonnet-5-5", tools: store,
+			wantErr: "No deployment for this request runs vertex_ai_search. Remove the tool or choose another model."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := policyConfig(1)
+			if tc.policy != "" {
+				config = composedPolicy(t, tc.policy)
+			}
+			model, credentials, kind := tc.model, tc.credentials, tc.kind
+			if model == "" {
+				model = "gemini-3.8-flash"
+			}
+			if credentials == nil {
+				credentials = []int{0}
+			}
+			if kind == nil {
+				kind = func(schemas.ModelProvider, int) string { return CredentialStored }
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body:   []byte(`{"model":"` + model + `","input":"hi","tools":[` + tc.tools + `]` + tc.more + `}`),
+				Method: "POST", Path: "/v1/responses", Policy: config,
+				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): credentials, "anthropic": {0}},
+				CredentialKind:       kind,
+			})
+			if tc.wantErr != "" {
+				if public := PublicError(err); public.StatusCode != 400 || !strings.Contains(public.Message, tc.wantErr) {
+					t.Fatalf("want %q: %+v", tc.wantErr, public)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := resolved.ProviderState()
+			if !slices.Equal(state.Fields, searched) || state.Reads != tc.reads || state.Keeps || state.Store || state.Held != "" || state.Container != "" {
+				t.Fatalf("provider state %+v, want a search of %s", state, tc.reads)
+			}
+			// Google bills no tokens for what it retrieved, so the hold covers only the input.
+			if resolved.InputTokenLimit() == resolved.Deployment.MaxInputTokens {
+				t.Fatalf("the hold covers the whole input limit %d", resolved.InputTokenLimit())
+			}
+		})
+	}
+}
+
 // A container keeps request content, and an MCP server gets it, only where content reaches them:
 // tool_choice none leaves a container that no file or skill fills, and a server that no call in
 // the input runs, out of the request's data handling.
