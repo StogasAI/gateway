@@ -111,14 +111,14 @@ func credentialTarget(deployment catalog.Deployment) billing.UpstreamTarget {
 
 // BindAccount gives a pair the tag of the provider account that its credential reaches
 // (billing.KeyConfigSnapshot.AccountTag), which binds the encrypted reasoning that the pair returns
-// and takes back. An Azure pair reaches the deployment that the cached credential selects for it,
-// of which the database allows one, until its hold chooses the live one (BindHeldAccount).
+// and takes back. An Azure pair reaches the deployment that serves it in the cached credential, of
+// which the database gives one, until its hold chooses the live one (BindHeldAccount).
 func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) {
 	provider, index, endpoint := string(resolution.Provider), resolution.CredentialIndex, ""
 	if provider == "azure" && snapshot.UsesBYOK(provider, index) {
 		if credential := snapshot.Credentials[provider][index].Credential; credential != nil {
-			// The cache holds the one deployment that the owner selected for the target, which the
-			// hold also takes, so the body names it before the hold. An invalid name fails there.
+			// The cache holds the one deployment that serves the target, which the hold also takes
+			// unless it changed since, so the body names it before the hold. An invalid name fails there.
 			if bindings := credential.AzureBindingLookup()(credentialTarget(resolution.Deployment)); len(bindings) > 0 {
 				endpoint = bindings[0].Endpoint
 				_ = resolution.SetWireModel(bindings[0].DeploymentName)
@@ -129,9 +129,9 @@ func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.Resolv
 }
 
 // BindHeldAccount binds an Azure pair to the deployment that its hold chose and reports whether
-// that changed the body. After its owner selects another deployment, the cache can name the
-// previous one for up to the cache's lifetime; a deployment in another resource also leaves out the
-// encrypted reasoning that the pair kept for the previous one.
+// that changed the body. After a check finds another deployment serving, or the owner turns one
+// off, the cache can name the previous one for up to the cache's lifetime; a deployment in another
+// resource also leaves out the encrypted reasoning that the pair kept for the previous one.
 func BindHeldAccount(snapshot *billing.KeyConfigSnapshot, state *State, wireModel string) bool {
 	if state.Authorization == nil || state.Authorization.AzureBinding == nil {
 		return false

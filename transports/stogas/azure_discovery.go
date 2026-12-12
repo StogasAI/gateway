@@ -57,7 +57,7 @@ var (
 	azureAccountIDPattern = regexp.MustCompile(`^/subscriptions/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/resourcegroups/[-\w.()\p{L}\p{N}]{0,89}[-\w()\p{L}\p{N}]/providers/microsoft\.cognitiveservices/accounts/[a-z0-9][a-z0-9-]{1,63}$`)
 	azureAccountProblems  = map[string]string{
 		"endpoint":  "Azure lists no endpoint on this account’s custom subdomain, so requests cannot sign in.",
-		"network":   "This account admits only selected networks or private endpoints. Allow access from all networks to use it.",
+		"network":   "This account admits only private endpoints, or selected networks without an IP address. Allow access from all networks or from the gateway's IP address to use it.",
 		"subdomain": "This account has no custom subdomain, which Entra sign-in needs. Add one to use the account.",
 	}
 	azureGeographyLocations = map[string]string{
@@ -527,9 +527,12 @@ func azureAccountChildOf(object map[string]json.RawMessage, ok bool, accountID s
 // azureAccountEndpoints finds the hosts that requests sign in to: the account's custom subdomain,
 // or the host that Azure generates for an Azure OpenAI account created without one. A Foundry
 // account without one lists a Foundry host named after the account that does not resolve, and
-// regional hosts that refuse Entra sign-in. Gateways connect from public addresses that we do not
-// publish, so Azure answers 403 after sign-in when an account admits only selected networks,
-// private endpoints, or a network security perimeter. It returns a problem when there is none.
+// regional hosts that refuse Entra sign-in. Gateways connect from one public address, which the
+// documentation publishes, so Azure answers 403 after sign-in when an account admits only private
+// endpoints or a network security perimeter, or selected networks that leave the address out. An
+// account that admits selected networks serves when its firewall lists addresses: a gateway does
+// not know the address that its requests leave from, so requests show whether the list holds it.
+// It returns a problem when there is none.
 func azureAccountEndpoints(kind string, properties map[string]json.RawMessage, endpoints []armEntry) (foundry, openAI, problem string) {
 	publicAccess, _ := armString(properties, "publicNetworkAccess")
 	if publicAccess = strings.ToLower(trimJS(publicAccess)); publicAccess == "" {
@@ -540,7 +543,9 @@ func azureAccountEndpoints(kind string, properties map[string]json.RawMessage, e
 	if defaultAction = strings.ToLower(trimJS(defaultAction)); defaultAction == "" {
 		defaultAction = "allow"
 	}
-	if publicAccess != "enabled" || defaultAction != "allow" {
+	var addresses []json.RawMessage
+	_ = json.Unmarshal(acls["ipRules"], &addresses)
+	if publicAccess != "enabled" || defaultAction != "allow" && (defaultAction != "deny" || len(addresses) == 0) {
 		return "", "", "network"
 	}
 	subdomain, _ := armString(properties, "customSubDomainName")
@@ -1021,11 +1026,17 @@ func (c *azureDiscoveryContext) deploymentBindings(values []json.RawMessage) ([]
 // deployment has that name.
 func (c *azureDiscoveryContext) instantBindings(values []json.RawMessage, names map[string]bool, allowed map[string]bool) ([]azureDiscoveredBinding, error) {
 	bindings := []azureDiscoveredBinding{}
+	seen := map[string]bool{}
 	for _, value := range values {
 		name, resourceID, err := azureAccountChild(value, c.accountID, "projects")
 		if err != nil {
 			return nil, err
 		}
+		// A page that repeats a project does not make its targets twice, which the save would refuse.
+		if seen[resourceID] {
+			continue
+		}
+		seen[resourceID] = true
 		object, _ := armObject(value)
 		location, locationOK := armRequiredString(object, "location")
 		properties, propertiesOK := armObject(object["properties"])

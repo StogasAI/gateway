@@ -28,8 +28,9 @@ import (
 )
 
 // Gateways check every credential and record the result: a member has a customer-encrypted one
-// checked, which only a gateway can open, and gateways claim the checks of stored ones once they are
-// due, after Control's probe of each new secret. A check makes the cheapest read that the provider
+// checked, which only a gateway can open, Control has a stored one checked, and a request runs the
+// check of the credential that it uses once that check is due (due_checks.go). A check makes the
+// cheapest read that the provider
 // answers for the credential. A 2xx answer accepts it, a 4xx answer other than 408, 409, 425 and
 // 429 rejects it, and anything else leaves it unverified. An Azure credential's check signs in to
 // Entra anew and discovers the account's targets.
