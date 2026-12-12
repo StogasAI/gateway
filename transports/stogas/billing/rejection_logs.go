@@ -52,6 +52,7 @@ type RejectionInput struct {
 	GatewayVersion string
 	Transport      string
 	KeyExchange    string
+	ClientCountry  string
 	// Token is what the request carried in place of the key's secret, or nil.
 	Token *TokenCredential
 	// EncryptionKeyIDs are the roots the request needs, or, when it lacks one,
@@ -69,7 +70,7 @@ type windowed struct {
 }
 
 type rejectionLogKey struct {
-	keyID, requestInterface, code, transport, keyExchange string
+	keyID, requestInterface, code, transport, keyExchange, clientCountry string
 	// A group's row names one member and one way of proving the key.
 	member, authentication, workloadIdentity string
 	limit                                    RefusedLimit
@@ -150,6 +151,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		MemberID: input.Token.member(input.Claims), MemberFolderID: input.Claims.MemberFolderID,
 		Authentication: input.Token.Authentication(), WorkloadIdentityID: input.Token.workloadIdentity(),
 		Metadata: map[string]string{}, Transport: input.Transport, KeyExchange: input.KeyExchange,
+		ClientCountry:      input.ClientCountry,
 		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
 		ReportOnlyRefusals: []ReportOnlyRefusal{},
 		GatewayError:       &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.Limit},
@@ -231,7 +233,7 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 	}
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
 	key := rejectionLogKey{
-		input.Claims.KeyID, requestInterface, input.Code, input.Transport, input.KeyExchange,
+		input.Claims.KeyID, requestInterface, input.Code, input.Transport, input.KeyExchange, input.ClientCountry,
 		input.Token.member(input.Claims), input.Token.Authentication(), input.Token.workloadIdentity(),
 		input.Limit, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots,
 	}

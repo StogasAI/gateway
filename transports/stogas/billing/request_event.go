@@ -128,7 +128,10 @@ type RequestEvent struct {
 	AgentName     string `json:"agent_name"`
 	Transport     string `json:"transport"`
 	// KeyExchange names the key exchange of the connection or encrypted session.
-	KeyExchange        string                `json:"key_exchange"`
+	KeyExchange string `json:"key_exchange"`
+	// ClientCountry is the catalog's country of the client's address, or unknown. Records hold no
+	// address: a country does not identify a person, and a signed record cannot be erased.
+	ClientCountry      string                `json:"client_country"`
 	ClientStopMS       *uint32               `json:"client_stop_ms"`
 	CatalogVersion     *uint64               `json:"catalog_version"`
 	PolicyVersions     *LoggedPolicyVersions `json:"policy_versions"`

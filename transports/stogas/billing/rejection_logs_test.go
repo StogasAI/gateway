@@ -17,7 +17,7 @@ func rejectionFixture() RejectionInput {
 	return RejectionInput{
 		Claims:    &APIKeyClaims{KeyID: uuid.Must(uuid.NewV7()).String(), OrganizationID: uuid.Must(uuid.NewV7()).String(), ResponsibleID: uuid.Must(uuid.NewV7()).String()},
 		RequestID: uuid.Must(uuid.NewV7()).String(), RequestType: "chat_completion",
-		Code: "insufficient_balance", StatusCode: 402, CreatedAt: time.Now().UTC().Truncate(time.Second), GatewayVersion: "dev",
+		Code: "insufficient_balance", StatusCode: 402, CreatedAt: time.Now().UTC().Truncate(time.Second), GatewayVersion: "dev", ClientCountry: "US",
 	}
 }
 
@@ -66,10 +66,15 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 	missing.RequestID = uuid.Must(uuid.NewV7()).String()
 	missing.EncryptionKeyIDs = []string{strings.Repeat("a", 64)}
 	service.RecordRejection(missing, nil)
+	// A client in another country groups apart, so each row's country holds for all of its requests.
+	abroad := input
+	abroad.RequestID = uuid.Must(uuid.NewV7()).String()
+	abroad.ClientCountry = "DE"
+	service.RecordRejection(abroad, nil)
 	drainSettlements(t, service)
 	rows := rejectionRows(db)
-	if len(rows) != rejectionLogIndividualLimit+5 {
-		t.Fatalf("stored %d rows, want first individual rejections, repeats, and four other groups", len(rows))
+	if len(rows) != rejectionLogIndividualLimit+6 {
+		t.Fatalf("stored %d rows, want first individual rejections, repeats, and five other groups", len(rows))
 	}
 	var total uint32
 	for _, raw := range rows {
@@ -89,6 +94,9 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		if !strings.Contains(string(raw), wantTrace) || !strings.Contains(string(raw), wantKeys) || !strings.Contains(string(raw), `"report_only_refusals":[]`) {
 			t.Fatalf("rejection row %s lacks %s, %s or report refusals", raw, wantTrace, wantKeys)
 		}
+		if want := map[bool]string{true: "DE", false: "US"}[row.RequestID == abroad.RequestID]; row.ClientCountry != want {
+			t.Fatalf("rejection row %s names the country %q, want %q", raw, row.ClientCountry, want)
+		}
 		total += row.RequestCount
 		if row.RequestCount == 100-rejectionLogIndividualLimit {
 			if row.CreatedAt < input.CreatedAt.Format("2006-01-02T15:04:05.000Z") || row.LastRequestAt > input.CreatedAt.Add(99*time.Millisecond).Format("2006-01-02T15:04:05.000Z") || row.CreatedAt > row.LastRequestAt {
@@ -99,10 +107,10 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 			t.Fatalf("rejection became billable: %+v", row)
 		}
 	}
-	if total != 104 {
-		t.Fatalf("count = %d, want 104", total)
+	if total != 105 {
+		t.Fatalf("count = %d, want 105", total)
 	}
-	if got := service.Diagnostics().RejectionLogs; got.RecordedRequests != 104 || got.StoredRequests != 104 || got.PendingGroups != 0 || got.DroppedRequests != 0 || got.OldestPendingAt != nil {
+	if got := service.Diagnostics().RejectionLogs; got.RecordedRequests != 105 || got.StoredRequests != 105 || got.PendingGroups != 0 || got.DroppedRequests != 0 || got.OldestPendingAt != nil {
 		t.Fatalf("diagnostics: %+v", got)
 	}
 }

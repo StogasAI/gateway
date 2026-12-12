@@ -335,3 +335,22 @@ func TestAllowListsTakeEveryKindOfNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordsNameOnlyCountriesOfTheCatalog(t *testing.T) {
+	for name, test := range map[string]struct {
+		client Client
+		want   string
+	}{
+		"a country":              {Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "DE"}, "DE"},
+		"Kosovo":                 {Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "XK"}, "XK"},
+		"an address in none":     {Client{Address: netip.MustParseAddr("203.0.113.5")}, "unknown"},
+		"an onion client":        {onionClient, "unknown"},
+		"no address":             {Client{}, "unknown"},
+		"a code of no country":   {Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "EU"}, "unknown"},
+		"a code in another case": {Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "de"}, "unknown"},
+	} {
+		if got := test.client.RecordedCountry(); got != test.want {
+			t.Errorf("%s: %q, want %q", name, got, test.want)
+		}
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/location"
 )
 
 // How the client reached the gateway: ordinary TLS, TLS with the gateway's
@@ -133,6 +135,18 @@ type Client struct {
 	// The gateway takes requests only once every list has loaded, so each fact
 	// is known.
 	TorExit, VPN, Hosting bool
+}
+
+// RecordedCountry is the client's country as a request record names it: a
+// country of the catalog, or location.Unknown for the clients that no entry of
+// access.countries holds, which are an onion client, an address that the
+// country list places nowhere and a code that this gateway's catalog lacks.
+// A record so names only locations of the catalog.
+func (c Client) RecordedCountry() string {
+	if countryCode(c.Country) {
+		return c.Country
+	}
+	return location.Unknown
 }
 
 // Refusal says why the access lists of a policy refuse a client.

@@ -311,6 +311,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		})
 		return nil
 	}
+	run.state.ClientCountry = client.RecordedCountry()
 	if ctx.dryRun {
 		s.dryRun(ctx, run, first)
 		return nil

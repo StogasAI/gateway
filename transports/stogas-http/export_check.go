@@ -9,6 +9,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 )
@@ -127,7 +128,8 @@ func (s *Server) testExport(ctx *requestContext) {
 			RequestID:     id, CreatedAt: stamp, LastRequestAt: stamp, RequestCount: 1,
 			MemberID: credential.ExportTest.ActorUserID, OrganizationID: organizationID,
 			Interface: catalog.RouteChat.Interface(), Transport: ctx.transport(), KeyExchange: ctx.keyExchange(),
-			Metadata: map[string]string{}, EncryptionKeyIDs: []string{},
+			ClientCountry: location.Unknown,
+			Metadata:      map[string]string{}, EncryptionKeyIDs: []string{},
 			ReportOnlyRefusals: []billing.ReportOnlyRefusal{}, ProviderAttempts: []billing.ProviderAttempt{},
 			Usage: billing.RequestUsage{Meters: billing.EventMeters{}, UpstreamCostUSD: zero, BilledCostUSD: zero,
 				CacheReadSavingsUSD: &zero, CacheWriteOverheadUSD: &zero},

@@ -78,6 +78,7 @@ type State struct {
 	Agent                  Agent
 	Transport              string
 	KeyExchange            string
+	ClientCountry          string // as records name it (policy.Client.RecordedCountry)
 	ReportOnlyRefusals     []billing.ReportOnlyRefusal
 	Response               *schemas.BifrostResponse
 	BifrostError           *schemas.BifrostError

@@ -64,6 +64,7 @@ type EventInput struct {
 	AgentName        string
 	Transport        string
 	KeyExchange      string
+	ClientCountry    string
 	// Token is what the request carried in place of the key's secret, or nil.
 	Token     *TokenCredential
 	StartedAt time.Time
@@ -199,6 +200,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		AgentName:          input.AgentName,
 		Transport:          input.Transport,
 		KeyExchange:        input.KeyExchange,
+		ClientCountry:      input.ClientCountry,
 		ClientStopMS:       clientStopMS,
 		CatalogVersion:     catalogVersion(input.CatalogVersion),
 		ProviderAttempts:   providerAttempts,
