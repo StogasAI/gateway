@@ -1,11 +1,13 @@
 package exportconfig
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -401,5 +403,42 @@ func TestFormatNamesAKnownShape(t *testing.T) {
 	combined, err := Combine(&Config{Destinations: []Destination{record, latest}}, &Config{Destinations: []Destination{trace, trace}})
 	if err != nil || len(combined.Destinations) != 3 || record.Identity() == trace.Identity() || trace.Identity() == latest.Identity() {
 		t.Fatalf("combined = %+v, %v", combined, err)
+	}
+}
+
+// A signing secret is the Standard Webhooks form of 24 to 64 random bytes, signs only JSON
+// records, and makes a receiver of its own: two secrets get two records.
+func TestSigningSecretValidation(t *testing.T) {
+	secret := func(bytes int) string {
+		return SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, bytes))
+	}
+	for name, tc := range map[string]struct {
+		destination Destination
+		valid       bool
+	}{
+		"32 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(32)}, true},
+		"24 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(24)}, true},
+		"64 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(64)}, true},
+		"23 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(23)}, false},
+		"65 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(65)}, false},
+		"no prefix":        {Destination{URL: "https://a.example/", SigningSecret: strings.TrimPrefix(secret(32), SigningSecretPrefix)}, false},
+		"not Base64":       {Destination{URL: "https://a.example/", SigningSecret: SigningSecretPrefix + "not base64!"}, false},
+		"OTLP":             {Destination{URL: "https://a.example/", SigningSecret: secret(32), Format: FormatOTLPGenAI01}, false},
+		"signature header": {Destination{URL: "https://a.example/", Headers: map[string]string{"Webhook-Signature": "v1,forged"}}, false},
+		"id header":        {Destination{URL: "https://a.example/", Headers: map[string]string{"webhook-id": "1"}}, false},
+	} {
+		if err := tc.destination.Validate(); (err == nil) != tc.valid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	one := Destination{URL: "https://a.example/", SigningSecret: secret(32)}
+	other := one
+	other.SigningSecret = SigningSecretPrefix + base64.StdEncoding.EncodeToString([]byte("another secret of 24 bytes!!"))
+	if one.SameReceiver(other) || !one.SameReceiver(one) {
+		t.Fatal("a signing secret is part of the receiver")
+	}
+	combined, err := Combine(&Config{Destinations: []Destination{one}}, &Config{Destinations: []Destination{other, one}})
+	if err != nil || len(combined.Destinations) != 2 {
+		t.Fatalf("combined %+v: %v", combined, err)
 	}
 }

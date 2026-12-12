@@ -147,3 +147,56 @@ func TestPolicyCheckGrantAdmission(t *testing.T) {
 		t.Fatalf("an unsigned grant was not refused as invalid: %v", err)
 	}
 }
+
+// An export test takes only its own grant, so a member's policy check, which any member of any
+// organization gets, never makes a gateway send to an address. Each organization's tests have one
+// small allowance on a gateway, whoever sends them.
+func TestExportTestGrantIsItsOwnKindAndRate(t *testing.T) {
+	key := newInferenceTokenTestKey(t)
+	now := time.Now()
+	service := &Service{inferenceTokenPublicKey: key.public}
+	sign := func(prefix string, change func(*policyCheckGrantClaims)) string {
+		claims := policyCheckTestClaims(t, now)
+		change(&claims)
+		return prefix + signDashboardToken(t, key, claims)
+	}
+	organization := mustUUIDV7(t)
+	export := func(c *policyCheckGrantClaims) {
+		c.Audience, c.Scope, c.Organization = exportTestGrantAudience, exportTestGrantScope, organization
+	}
+	grant, err := service.ParseExportTestGrant(sign(exportTestGrantPrefix, export))
+	if err != nil || grant.OrganizationID != organization {
+		t.Fatalf("export test grant: %+v, %v", grant, err)
+	}
+	for name, raw := range map[string]string{
+		"a policy check grant":                 sign(policyCheckGrantPrefix, func(*policyCheckGrantClaims) {}),
+		"a policy check under the test prefix": sign(exportTestGrantPrefix, func(*policyCheckGrantClaims) {}),
+		"the policy check's scope": sign(exportTestGrantPrefix, func(c *policyCheckGrantClaims) {
+			export(c)
+			c.Scope = policyCheckGrantScope
+		}),
+	} {
+		if _, err := service.ParseExportTestGrant(raw); !errors.Is(err, ErrPolicyCheckGrant) {
+			t.Fatalf("%s sent a test: %v", name, err)
+		}
+	}
+	if _, err := service.ParsePolicyCheckGrant(sign(policyCheckGrantPrefix, export)); !errors.Is(err, ErrPolicyCheckGrant) {
+		t.Fatalf("an export test grant checked a policy: %v", err)
+	}
+	// Another member of the organization spends the same allowance.
+	for range int(exportTestLimit.burst) - 1 {
+		if _, err := service.ParseExportTestGrant(sign(exportTestGrantPrefix, export)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := service.ParseExportTestGrant(sign(exportTestGrantPrefix, export)); !errors.Is(err, ErrRateLimit) {
+		t.Fatalf("tests past the organization's allowance: %v", err)
+	}
+	other := func(c *policyCheckGrantClaims) {
+		export(c)
+		c.Organization = mustUUIDV7(t)
+	}
+	if _, err := service.ParseExportTestGrant(sign(exportTestGrantPrefix, other)); err != nil {
+		t.Fatalf("another organization's test: %v", err)
+	}
+}

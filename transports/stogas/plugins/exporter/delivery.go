@@ -2,12 +2,16 @@ package exporter
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
@@ -144,15 +148,16 @@ type attempt struct {
 	retryAfter                          *time.Duration
 }
 
-func (c deliveryClient) send(ctx context.Context, d destination, r *record) attempt {
+// request builds one attempt's POST of the record in the destination's form.
+// A signed destination gets the Standard Webhooks headers: the record's ID,
+// the attempt's time, and the HMAC-SHA256 of both and the body as sent, so a
+// retry signs again and its receiver's time check passes.
+func (c deliveryClient) request(ctx context.Context, d destination, r *record) (*http.Request, bool) {
 	form := d.form()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, &deliveryBody{record: r, form: form})
 	if err != nil || (!c.local && req.URL.Scheme != "https") {
-		return attempt{}
+		return nil, false
 	}
-	r.mu.Lock()
-	req.ContentLength = r.payloads[form].size
-	r.mu.Unlock()
 	// The key lets receivers drop retried duplicates and lets net/http replay a
 	// request whose reused connection closed before the receiver saw it.
 	req.GetBody = func() (io.ReadCloser, error) { return &deliveryBody{record: r, form: form}, nil }
@@ -164,6 +169,30 @@ func (c deliveryClient) send(ctx context.Context, d destination, r *record) atte
 		req.Header.Set("Content-Type", "application/x-protobuf")
 	}
 	req.Header.Set("Idempotency-Key", r.requestID)
+	key := d.SigningKey()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	req.ContentLength = r.payloads[form].size
+	if key != nil && !r.released {
+		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(r.requestID + "." + timestamp + "."))
+		for _, part := range r.payloads[form].parts {
+			mac.Write(part)
+		}
+		// The specification names the headers in lower case, which HTTP/2 sends anyway.
+		req.Header["webhook-id"] = []string{r.requestID}
+		req.Header["webhook-timestamp"] = []string{timestamp}
+		req.Header["webhook-signature"] = []string{"v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))}
+	}
+	return req, true
+}
+
+func (c deliveryClient) send(ctx context.Context, d destination, r *record) attempt {
+	req, ok := c.request(ctx, d, r)
+	if !ok {
+		return attempt{}
+	}
 	response, err := c.client.Do(req)
 	if errors.Is(err, errConnectionMemory) {
 		return attempt{memoryDropped: true}

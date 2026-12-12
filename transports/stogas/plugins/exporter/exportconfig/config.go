@@ -4,6 +4,7 @@ package exportconfig
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,10 @@ const (
 	FormatOTLPGenAI01 = "otlp-genai-0.1"
 )
 
+// SigningSecretPrefix starts a signing secret, as the Standard Webhooks specification writes one:
+// the prefix, then the Base64 of 24 to 64 random bytes.
+const SigningSecretPrefix = "whsec_"
+
 // SampleBySession places a request by its session, so that a destination gets every request of a
 // session or none of them.
 const SampleBySession = "session"
@@ -51,14 +56,32 @@ type Config struct {
 // no path is appended. Headers authenticate export delivery, never inference.
 // Format empty posts the record as JSON. Sample nil sends every record, and
 // Content nil sends each of them with its request and response bodies.
-// SampleBy empty places each request by itself.
+// SampleBy empty places each request by itself. SigningSecret signs each JSON
+// record as the Standard Webhooks specification says, so that a receiver can
+// check a record without a secret that travels with it; OTLP receivers
+// authenticate by headers and take none.
 type Destination struct {
-	URL      string            `json:"url"`
-	Headers  map[string]string `json:"headers,omitempty"`
-	Format   string            `json:"format,omitempty"`
-	Content  *Content          `json:"content,omitempty"`
-	Sample   *Sample           `json:"sample,omitempty"`
-	SampleBy string            `json:"sampleBy,omitempty"`
+	URL           string            `json:"url"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	SigningSecret string            `json:"signingSecret,omitempty"`
+	Format        string            `json:"format,omitempty"`
+	Content       *Content          `json:"content,omitempty"`
+	Sample        *Sample           `json:"sample,omitempty"`
+	SampleBy      string            `json:"sampleBy,omitempty"`
+}
+
+// SigningKey is the key of the destination's signatures, nil without a signing
+// secret or for one that validation would refuse.
+func (d Destination) SigningKey() []byte {
+	encoded, ok := strings.CutPrefix(d.SigningSecret, SigningSecretPrefix)
+	if !ok {
+		return nil
+	}
+	key, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(key) < 24 || len(key) > 64 {
+		return nil
+	}
+	return key
 }
 
 // Outcomes are how a request ended, as its record and Analytics name it.
@@ -248,7 +271,7 @@ func (d Destination) Position(requestID, sessionID string) float64 {
 }
 
 // SameReceiver reports whether two destinations post to one receiver: the same
-// URL, headers and format. Such destinations differ only in how they sample.
+// URL, headers, signing secret and format. Such destinations differ only in how they sample.
 func (d Destination) SameReceiver(other Destination) bool {
 	d.SampleBy, other.SampleBy = "", ""
 	return d.Identity() == other.Identity()
@@ -290,7 +313,9 @@ func (d *Destination) Validate() error {
 			return ErrConfig
 		}
 		switch key {
-		case "host", "connection", "content-length", "content-type", "content-encoding", "transfer-encoding", "trailer", "te", "upgrade", "proxy-authorization", "proxy-connection", "accept-encoding", "idempotency-key":
+		case "host", "connection", "content-length", "content-type", "content-encoding", "transfer-encoding", "trailer", "te", "upgrade", "proxy-authorization", "proxy-connection", "accept-encoding", "idempotency-key",
+			// The gateway writes these three for a signed record.
+			"webhook-id", "webhook-timestamp", "webhook-signature":
 			return ErrConfig
 		}
 		seen[key] = true
@@ -300,6 +325,9 @@ func (d *Destination) Validate() error {
 		return ErrConfig
 	}
 	if d.Format != "" && d.Format != FormatOTLPGenAI141 && d.Format != FormatOTLPGenAI01 {
+		return ErrConfig
+	}
+	if d.SigningSecret != "" && (d.Format != "" || d.SigningKey() == nil) {
 		return ErrConfig
 	}
 	if d.SampleBy != "" && d.SampleBy != SampleBySession {
@@ -318,8 +346,8 @@ func (d *Destination) Validate() error {
 	return nil
 }
 
-// Combine unions independent required destinations. The same URL, headers and
-// format name one receiver, which gets one record: two would share an Idempotency-Key.
+// Combine unions independent required destinations. The same URL, headers,
+// signing secret and format name one receiver, which gets one record: two would share an Idempotency-Key.
 // It gets that record if any duplicate does, and with bodies if a duplicate
 // that gets the record sends them. Duplicates that sample alike read the same
 // position, so the highest rate of each outcome says exactly that, for records

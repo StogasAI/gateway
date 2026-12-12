@@ -449,3 +449,62 @@ func validationSources(raw []json.RawMessage) []PolicyValidationSource {
 	}
 	return result
 }
+
+// A test of a policy's export reaches the destinations of the policy and of each rule that the
+// sent keys open, and names the rules whose export stayed closed.
+func TestPolicyExportsListsTheDestinationsThatSentKeysOpen(t *testing.T) {
+	const org = "test-organization"
+	root := make([]byte, 32)
+	for i := range root {
+		root[i] = byte(i + 7)
+	}
+	keys, err := customerkey.ParseKeys(map[string]string{"exports": base64.RawURLEncoding.EncodeToString(root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(keys.Clear)
+	sealed := sealTestEnvelope(t, root, keys["exports"].ID(), org, "plugins/export", `{"destinations":[{"url":"https://private.example/a"},{"url":"https://private.example/b","format":"otlp-genai-0.1"}]}`)
+	source, _ := json.Marshal(map[string]any{
+		"plugins": map[string]any{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://open.example/"}}}},
+		"rules": map[string]any{
+			"open":   map[string]any{"when": `provider.id == "openai"`, "plugins": map[string]any{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://rule.example/"}}}}},
+			"sealed": map[string]any{"when": `provider.id == "azure"`, "plugins": map[string]any{"export": map[string]any{"encrypted": json.RawMessage(sealed)}}},
+			"plain":  map[string]any{"when": `provider.id == "aws"`, "plugins": map[string]any{"textExtraction": map[string]any{"text": "always"}}},
+		},
+	})
+	s := &Service{}
+	list := func(sent customerkey.Keys) (map[string]string, []string) {
+		t.Helper()
+		destinations, closed, err := s.PolicyExports(source, org, sent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		urls := map[string]string{}
+		for _, d := range destinations {
+			urls[fmt.Sprintf("%s/%d", d.Rule, d.Index)] = d.Destination.URL
+		}
+		if len(urls) != len(destinations) {
+			t.Fatalf("two destinations share a place: %+v", destinations)
+		}
+		return urls, closed
+	}
+	urls, closed := list(nil)
+	if !reflect.DeepEqual(urls, map[string]string{"/0": "https://open.example/", "open/0": "https://rule.example/"}) || !reflect.DeepEqual(closed, []string{"sealed"}) {
+		t.Fatalf("without the key: %v, closed %v", urls, closed)
+	}
+	urls, closed = list(keys)
+	if !reflect.DeepEqual(urls, map[string]string{"/0": "https://open.example/", "open/0": "https://rule.example/", "sealed/0": "https://private.example/a", "sealed/1": "https://private.example/b"}) || closed != nil {
+		t.Fatalf("with the key: %v, closed %v", urls, closed)
+	}
+	// The policy's own encrypted export is named with no rule.
+	own, _ := json.Marshal(map[string]any{"plugins": map[string]any{"export": map[string]any{"encrypted": json.RawMessage(sealed)}}})
+	if destinations, closed, err := s.PolicyExports(own, org, nil); err != nil || len(destinations) != 0 || !reflect.DeepEqual(closed, []string{""}) {
+		t.Fatalf("the policy's own export: %+v, closed %v, %v", destinations, closed, err)
+	}
+	if _, _, err := s.PolicyExports(json.RawMessage(`{"plugins":{"export":{"destinations":[{"url":"ftp://x"}]}}}`), org, nil); err == nil {
+		t.Fatal("an invalid policy was tested")
+	}
+	if s.keyConfigs.bytes != 0 {
+		t.Fatalf("a test kept %d bytes of policy", s.keyConfigs.bytes)
+	}
+}

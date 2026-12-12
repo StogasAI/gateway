@@ -12,7 +12,16 @@ const (
 	policyCheckGrantAudience    = "stogas-policy-check"
 	policyCheckGrantScope       = "policy-check"
 	policyCheckGrantMaxLifetime = 5 * time.Minute
+	exportTestGrantPrefix       = "stogas_export_test_v1."
+	exportTestGrantAudience     = "stogas-export-test"
+	exportTestGrantScope        = "export-test"
 )
+
+// A gateway sends an organization's test records at up to one every six
+// seconds, five at once, so that a member who corrects a destination can try
+// again at once while nobody makes gateways send to addresses of their choice
+// at a useful rate. Control limits how many grants each member gets as well.
+var exportTestLimit = localRequestLimit{ratePerSecond: 1.0 / 6, burst: 5}
 
 var ErrPolicyCheckGrant = &RequestError{"invalid_check_grant", "The policy check grant is invalid or expired. Run the check again.", 401}
 
@@ -40,10 +49,17 @@ func IsPolicyCheckGrant(raw string) bool {
 }
 
 func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, now time.Time) (*PolicyCheckGrant, error) {
-	if !IsPolicyCheckGrant(raw) || publicKey == nil {
+	return parseMemberGrant(raw, policyCheckGrantPrefix, policyCheckGrantAudience, policyCheckGrantScope, publicKey, now)
+}
+
+// parseMemberGrant verifies a grant that Control signed for a member of an organization, of the
+// kind that the prefix, audience and scope name.
+func parseMemberGrant(raw, prefix, audience, scope string, publicKey *inferenceTokenKey, now time.Time) (*PolicyCheckGrant, error) {
+	token, ok := strings.CutPrefix(raw, prefix)
+	if !ok || publicKey == nil {
 		return nil, ErrPolicyCheckGrant
 	}
-	payload, err := verifySignedToken(strings.TrimPrefix(raw, policyCheckGrantPrefix), publicKey)
+	payload, err := verifySignedToken(token, publicKey)
 	if err != nil {
 		return nil, ErrPolicyCheckGrant
 	}
@@ -58,8 +74,8 @@ func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, now time.Ti
 	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
 	now = now.UTC()
 	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != policyCheckGrantAudience ||
-		claims.Scope != policyCheckGrantScope ||
+		claims.Audience != audience ||
+		claims.Scope != scope ||
 		subjectErr != nil || subject == uuid.Nil || subject.String() != claims.Subject ||
 		organizationErr != nil || organization == uuid.Nil || organization.String() != claims.Organization ||
 		jwtIDErr != nil || jwtID == uuid.Nil ||
@@ -88,4 +104,22 @@ func (s *Service) ParsePolicyCheckGrant(raw string) (*PolicyCheckGrant, error) {
 
 func (g *PolicyCheckGrant) admissionKey() string {
 	return "policy-check:" + g.ActorUserID + ":" + g.OrganizationID
+}
+
+// ParseExportTestGrant verifies a grant that Control signed for a member who may send test records
+// in an active organization, and admits the test at the organization's rate of them. An API key
+// never sends one: a test posts to a URL that the request names, which no leaked key should do.
+func (s *Service) ParseExportTestGrant(raw string) (*PolicyCheckGrant, error) {
+	if s == nil {
+		return nil, ErrPolicyCheckGrant
+	}
+	now := time.Now()
+	grant, err := parseMemberGrant(raw, exportTestGrantPrefix, exportTestGrantAudience, exportTestGrantScope, s.inferenceTokenPublicKey, now)
+	if err != nil {
+		return nil, err
+	}
+	if retryAfter := s.credentialRequests.allow("export-test:"+grant.OrganizationID, now, exportTestLimit); retryAfter > 0 {
+		return nil, &retryAfterError{ErrRateLimit, retryAfter}
+	}
+	return grant, nil
 }
