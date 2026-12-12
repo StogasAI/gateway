@@ -53,9 +53,11 @@ type LanguageMetrics struct {
 }
 
 // HiddenCharactersMetrics counts the hidden characters of the input text and the output text.
+// Output is absent for a request without output text, such as one that failed before a reply, so
+// a count of zero says that the output was read and held none.
 type HiddenCharactersMetrics struct {
-	Input  uint32 `json:"input"`
-	Output uint32 `json:"output"`
+	Input  uint32  `json:"input"`
+	Output *uint32 `json:"output,omitempty"`
 }
 
 type TextExtractionMetrics struct {

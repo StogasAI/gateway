@@ -142,6 +142,13 @@ func TestClassificationOfResponses(t *testing.T) {
 			t.Fatalf("image classification %s, want %s", got, want)
 		}
 	}
+
+	// A request without output text, such as one that failed before a reply, has no count of its
+	// output, so a count of zero says that the output held no hidden character.
+	failed := classifiedState(t, "/v1/responses", `["hidden_characters","language"]`, body)
+	if got, want := classificationJSON(t, failed), `{"language":{"input":"de"},"hidden_characters":{"input":0}}`; got != want {
+		t.Fatalf("classification without a reply %s, want %s", got, want)
+	}
 }
 
 func TestNoClassifiersLeaveNoSection(t *testing.T) {

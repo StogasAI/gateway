@@ -18,6 +18,8 @@ type replyClassification struct {
 	// source is the text that the last piece continued. A piece of another text starts a new
 	// line of the sample and a new run of hidden characters.
 	source textSource
+	// counted says that the hidden characters of some output text were counted.
+	counted bool
 }
 
 func (c *replyClassification) read(source textSource, text string, sample, count bool) {
@@ -34,6 +36,7 @@ func (c *replyClassification) read(source textSource, text string, sample, count
 	}
 	if count {
 		c.hidden.Write(text)
+		c.counted = true
 	}
 }
 
@@ -130,9 +133,9 @@ func (s *State) pluginMetrics() plugins.Metrics {
 		case policy.ClassifierLanguage:
 			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.reply.sample.Language()}
 		case policy.ClassifierHiddenCharacters:
-			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{
-				Input:  uint32(min(hidden, math.MaxUint32)),
-				Output: uint32(min(s.reply.hidden.Count(), math.MaxUint32)),
+			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
+			if s.reply.counted {
+				result.HiddenCharacters.Output = new(uint32(min(s.reply.hidden.Count(), math.MaxUint32)))
 			}
 		}
 	}
