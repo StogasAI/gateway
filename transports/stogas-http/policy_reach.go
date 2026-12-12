@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const policyReachPath = "/v1/policies/reach"
@@ -90,13 +91,32 @@ func (s *Server) reachPolicy(ctx *requestContext) {
 	defer ticket.leave()
 	defer ticket.chargeSince(time.Now())
 	now := time.Now().UTC()
+	// The Playground sends its requests as it sends this one: from the same client, in the same
+	// encrypted session and with the same dashboard token. So the key's access lists refuse them
+	// exactly when they refuse this request.
+	client, transport, keyExchange := s.client(ctx), ctx.transport(), ctx.keyExchange()
+	authentication, issuer := credential.authentication()
+	var refused error
 	if config.Config.DeniedAt(now) {
-		public := catalog.PublicError(catalog.ErrScheduleDenied)
+		refused = catalog.ErrScheduleDenied
+	} else if refusal := config.Config.ClientRefusal(client); refusal != policy.Admitted {
+		refused = catalog.ClientDenied(client, refusal)
+	} else if config.Config.TransportDenied(transport) {
+		refused = catalog.TransportDenied(transport)
+	} else if config.Config.KeyExchangeDenied(keyExchange) {
+		refused = catalog.KeyExchangeDenied(keyExchange)
+	} else if refusal, denied := catalog.AuthenticationRefusal(config.Config, authentication, issuer); denied {
+		refused = refusal
+	}
+	if refused != nil {
+		public := catalog.PublicError(refused)
 		result.Error = &simulationError{Code: public.Code, Message: public.Message}
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
 	routing := keyRoutingInput(config, now, nil)
+	routing.Client, routing.Transport, routing.KeyExchange = client, transport, keyExchange
+	routing.Authentication, routing.WorkloadIssuer = authentication, issuer
 	routing.CheckRoots = func(pairs []catalog.PlannedPair, _ bool) error {
 		ids, err := neededRoots(config, pairs)
 		if err == nil {

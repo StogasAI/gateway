@@ -184,6 +184,9 @@ type RequestInput struct {
 	now          time.Time
 	policyBudget *policy.CELBudget
 	trace        *routingTrace
+	// callerRequests, set by a simulation of the requests that its caller sends next, makes access
+	// lists apply to Client, Transport, KeyExchange and Authentication as they apply to a request.
+	callerRequests bool
 	// tools, set by a simulation, are the tools that its request lists. A simulated request has
 	// no body to read them from.
 	tools *requestTools

@@ -201,8 +201,10 @@ func simulatedPlan(input RequestInput, route Route, model, tier, mode string, to
 // ReachableDeployments lists, sorted, the deployments that a request through each route reaches
 // when it names one of them and holds nothing else, as SimulateRouting sends it: those that keep a
 // pair once the key's credentials, their kinds, targets and account options, and its policies'
-// lists, rules, filters and deny periods have run. A request that holds more, such as tools or
-// files, can still leave a listed one out. One catalog state at one instant answers every route.
+// lists, rules, filters and deny periods have run. The requests are the caller's own, so the
+// access lists of each credential's policies apply to the input's client, connection and
+// authentication. A request that holds more, such as tools or files, can still leave a listed one
+// out. One catalog state at one instant answers every route.
 // Labels lists, sorted, the registered customer keys that input.CheckRoots lacks and that a
 // deployment left out needs, so that sending them would reach it.
 func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route][]string, labels []string, err error) {
@@ -213,10 +215,20 @@ func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route
 	if snap == nil {
 		return nil, nil, ErrCatalogUnavailable
 	}
+	input.callerRequests = true
 	var ids []string
-	for id, deployment := range snap.graph.Deployments {
-		if deploymentAvailableAt(deployment, now) {
-			ids = append(ids, id)
+	listed := map[string]bool{}
+	for _, routeNode := range snap.graph.Routes {
+		// A provider without a credential of the key has no pair to plan, which is most of
+		// the catalog for most keys.
+		if input.AvailableCredentials != nil && len(input.AvailableCredentials[routeNode.ProviderID]) == 0 {
+			continue
+		}
+		for _, id := range routeNode.DeploymentIDs {
+			if !listed[id] && deploymentAvailableAt(snap.graph.Deployments[id], now) {
+				listed[id] = true
+				ids = append(ids, id)
+			}
 		}
 	}
 	slices.Sort(ids)
