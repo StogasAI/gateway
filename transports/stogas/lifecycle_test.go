@@ -2431,6 +2431,43 @@ func TestTTFTIsNarrowerThanProviderOutputObservation(t *testing.T) {
 	}
 }
 
+// The action of a hosted tool's call starts TTFT with what the model wrote, such as a search's
+// query. The kind of the action, the results of a search and the server that the request named
+// are output that the model did not write.
+func TestTTFTStartsAtWhatTheModelWroteInAToolAction(t *testing.T) {
+	item := func(kind schemas.ResponsesMessageType, action schemas.ResponsesToolMessageActionStruct) *schemas.BifrostResponsesStreamResponse {
+		return &schemas.BifrostResponsesStreamResponse{
+			Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
+			Item: &schemas.ResponsesMessage{Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{Action: &action}},
+		}
+	}
+	search := func(action schemas.ResponsesWebSearchToolCallAction) *schemas.BifrostResponsesStreamResponse {
+		return item(schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &action})
+	}
+	approval := func(action schemas.ResponsesMCPApprovalRequestAction) *schemas.BifrostResponsesStreamResponse {
+		return item(schemas.ResponsesMessageTypeMCPApprovalRequest, schemas.ResponsesToolMessageActionStruct{ResponsesMCPApprovalRequestAction: &action})
+	}
+	for name, test := range map[string]struct {
+		event *schemas.BifrostResponsesStreamResponse
+		token bool
+	}{
+		"a search without a query": {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "search"})},
+		"the sources of a search": {event: search(schemas.ResponsesWebSearchToolCallAction{
+			Type: "search", Sources: []schemas.ResponsesWebSearchToolCallActionSearchSource{{Type: "url", URL: "https://example.com"}},
+		})},
+		"a search's query":          {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "search", Query: schemas.Ptr("weather")}), token: true},
+		"a page to open":            {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "open_page", URL: schemas.Ptr("https://example.com")}), token: true},
+		"the server of an MCP tool": {event: approval(schemas.ResponsesMCPApprovalRequestAction{ID: "mcpr_1", Type: "mcp_approval_request", ServerLabel: "docs"})},
+		"the MCP tool to approve":   {event: approval(schemas.ResponsesMCPApprovalRequestAction{ServerLabel: "docs", Name: "search"}), token: true},
+	} {
+		state := &State{StartedAt: time.Now().UTC().Add(-20 * time.Millisecond)}
+		state.ObserveResponsesStreamOutput(test.event)
+		if !state.ProviderOutputObserved || (state.TTFTMS != nil) != test.token {
+			t.Errorf("%s: observed %v, TTFT %v, want TTFT %v", name, state.ProviderOutputObserved, state.TTFTMS != nil, test.token)
+		}
+	}
+}
+
 func TestTTFTRejectsFutureClockAndSaturates(t *testing.T) {
 	future := &State{StartedAt: time.Now().UTC().Add(time.Second)}
 	future.observeTTFT()

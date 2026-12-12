@@ -745,6 +745,16 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 			sendStreamError(failure)
 		}
+		// observeOutput notes the output of a provider chunk whose events the client got.
+		observeOutput := func(provider *schemas.BifrostStreamChunk) {
+			switch {
+			case provider == nil:
+			case provider.BifrostChatResponse != nil:
+				state.ObserveChatStreamOutput(provider.BifrostChatResponse)
+			case provider.BifrostResponsesStreamResponse != nil:
+				state.ObserveResponsesStreamOutput(provider.BifrostResponsesStreamResponse)
+			}
+		}
 		// deliver sends the events of one provider chunk and reports whether the stream has
 		// ended. terminal marks the chunk that ends the provider's stream.
 		deliver := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk, terminal bool) bool {
@@ -797,6 +807,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				responseBytes += len(frame)
 				if terminal && index == len(events)-1 && !sendDone && streamProof != nil {
+					// The terminal event leaves with the signed record, so the record takes
+					// the output that the client first gets in this event before it is made.
+					if delivered || clientConnected {
+						observeOutput(provider)
+					}
 					finishSuccess(frame)
 					return true
 				}
@@ -831,11 +846,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				delivered = true
 			}
 			if delivered {
-				if provider.BifrostChatResponse != nil {
-					state.ObserveChatStreamOutput(provider.BifrostChatResponse)
-				} else if provider.BifrostResponsesStreamResponse != nil {
-					state.ObserveResponsesStreamOutput(provider.BifrostResponsesStreamResponse)
-				}
+				observeOutput(provider)
 			}
 			if terminal {
 				finishSuccess(nil)

@@ -201,6 +201,46 @@ func testBridgedResponsesReceipt(t *testing.T, usageWithFinish bool) {
 	}
 }
 
+// A provider can send its whole reply in the chunk that ends its stream. The terminal event of
+// a signed stream leaves with the record, so the record takes that output before it is signed,
+// as the record of a stream without a receipt does.
+func TestWriteSSEStreamRecordsTheOutputOfTheChunkThatEndsASignedStream(t *testing.T) {
+	for _, signed := range []bool{false, true} {
+		service, _, _ := testProofService(t)
+		ctx := newTestRequest(t)
+		testRequestBody(ctx, bridgedStreamBody)
+		bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+		bifrostCtx.SetValue(stogasMetadataKey, signed)
+		stream := make(chan *schemas.BifrostStreamChunk)
+		state := bridgedTestState(t, "/v1/responses", bridgedStreamBody)
+		state.RequestID = "018f4f70-7c88-7b9a-baf8-31a93d2cf615"
+		state.NodeID = strings.Repeat("5", 64)
+		state.FinalEvent = servedEvent(state.RequestID)
+		reader := startTestStream(&Server{proofs: service}, ctx, bifrostCtx, state, stream, cancel, nil)
+		go func() {
+			stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+				ID: "chatcmpl-bridged", Object: "chat.completion.chunk", Created: 1_700_000_000, Model: state.Resolution.Model,
+				Choices: []schemas.BifrostResponseChoice{{
+					FinishReason: schemas.Ptr("stop"),
+					ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{
+						Role: schemas.Ptr(string(schemas.ChatMessageRoleAssistant)), Content: schemas.Ptr("Hello"),
+					}},
+				}},
+				Usage: &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 4, TotalTokens: 7},
+			}}
+			close(stream)
+		}()
+		body := readResponseBodyStream(t, reader)
+		reader.Close()
+		if !strings.Contains(body, "event: response.completed\n") || strings.Contains(body, `"stogas"`) != signed {
+			t.Fatalf("signed %v: the stream ended as %q", signed, body)
+		}
+		if state.TTFTMS == nil || !state.ProviderOutputObserved {
+			t.Errorf("signed %v: the record lacks the output of the chunk that ended the stream: ttft %v, observed %v", signed, state.TTFTMS, state.ProviderOutputObserved)
+		}
+	}
+}
+
 func TestUnaryBridgedReplyReachesTheClientAsResponses(t *testing.T) {
 	state := bridgedTestState(t, "/v1/responses", `{"model":"chutes-glm-5.2","input":"hi"}`)
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())

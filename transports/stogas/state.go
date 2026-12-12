@@ -1088,6 +1088,10 @@ func responsesPatchHasText(patch *schemas.ResponsesApplyPatchCall) bool {
 	return patch != nil && patch.Operation != nil && (patch.Operation.Path != "" || nonEmptyString(patch.Operation.Diff))
 }
 
+// responsesToolActionHasToken reports whether a call's action holds what the model wrote: the
+// arguments of the action. The kind of a search, fetch or shell action is one of a fixed few, the
+// sources of a search are its results, and the request names the server of an MCP tool, so none of
+// them is generated output.
 func responsesToolActionHasToken(action *schemas.ResponsesToolMessageActionStruct) bool {
 	if action == nil {
 		return false
@@ -1099,15 +1103,15 @@ func responsesToolActionHasToken(action *schemas.ResponsesToolMessageActionStruc
 		return true
 	}
 	if search := action.ResponsesWebSearchToolCallAction; search != nil &&
-		(search.Type != "" || nonEmptyString(search.URL) || nonEmptyString(search.Query) || len(search.Queries) > 0 ||
-			len(search.Sources) > 0 || nonEmptyString(search.Pattern) || len(search.ImageQueries) > 0) {
+		(nonEmptyString(search.URL) || nonEmptyString(search.Query) || len(search.Queries) > 0 ||
+			nonEmptyString(search.Pattern) || len(search.ImageQueries) > 0) {
 		return true
 	}
-	if fetch := action.ResponsesWebFetchToolCallAction; fetch != nil && (fetch.Type != "" || fetch.URL != "") {
+	if fetch := action.ResponsesWebFetchToolCallAction; fetch != nil && fetch.URL != "" {
 		return true
 	}
 	if shell := action.ResponsesLocalShellToolCallAction; shell != nil &&
-		(shell.Type != "" || len(shell.Command) > 0 || len(shell.Env) > 0 || shell.TimeoutMS != nil ||
+		(len(shell.Command) > 0 || len(shell.Env) > 0 || shell.TimeoutMS != nil ||
 			shell.User != nil || shell.WorkingDirectory != nil) {
 		return true
 	}
@@ -1115,7 +1119,7 @@ func responsesToolActionHasToken(action *schemas.ResponsesToolMessageActionStruc
 		return true
 	}
 	if approval := action.ResponsesMCPApprovalRequestAction; approval != nil {
-		return approval.Name != "" || approval.ServerLabel != "" || approval.Arguments != ""
+		return approval.Name != "" || approval.Arguments != ""
 	}
 	return false
 }
