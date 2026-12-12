@@ -628,8 +628,13 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", maxErrorCodeBytes),
 		})
 	}
+	// A log lists at most customerkey.MaxRequestKeys roots, needed and missing together.
 	for i := range customerkey.MaxRequestKeys {
-		event.EncryptionKeyIDs = append(event.EncryptionKeyIDs, fmt.Sprintf("%064x", i))
+		if i%2 == 0 {
+			event.EncryptionKeyIDs = append(event.EncryptionKeyIDs, fmt.Sprintf("%064x", i))
+		} else {
+			event.MissingEncryptionKeyIDs = append(event.MissingEncryptionKeyIDs, fmt.Sprintf("%064x", i))
+		}
 	}
 	for i := range MaxMetadataEntries {
 		event.Metadata[quotes(MaxMetadataKeyBytes-2)+fmt.Sprintf("%02d", i)] = quotes(MaxMetadataValueBytes)

@@ -55,9 +55,10 @@ type RejectionInput struct {
 	ClientCountry  string
 	// Token is what the request carried in place of the key's secret, or nil.
 	Token *TokenCredential
-	// EncryptionKeyIDs are the roots the request needs, or, when it lacks one,
-	// those it lacks.
-	EncryptionKeyIDs []string
+	// EncryptionKeyIDs are the roots the request needs, and
+	// MissingEncryptionKeyIDs those that it did not send and whose pairs left
+	// its plan for that.
+	EncryptionKeyIDs, MissingEncryptionKeyIDs []string
 	// TraceID goes only to the rejection's own row, never to a count, so
 	// groups never split by trace.
 	TraceID string
@@ -151,11 +152,12 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		MemberID: input.Token.member(input.Claims), MemberFolderID: input.Claims.MemberFolderID,
 		Authentication: input.Token.Authentication(), WorkloadIdentityID: input.Token.workloadIdentity(),
 		Metadata: map[string]string{}, Transport: input.Transport, KeyExchange: input.KeyExchange,
-		ClientCountry:      input.ClientCountry,
-		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
-		ReportOnlyRefusals: []ReportOnlyRefusal{},
-		GatewayError:       &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.Limit},
-		ProviderAttempts:   []ProviderAttempt{},
+		ClientCountry:           input.ClientCountry,
+		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
+		MissingEncryptionKeyIDs: encryptionKeyIDs(input.MissingEncryptionKeyIDs),
+		ReportOnlyRefusals:      []ReportOnlyRefusal{},
+		GatewayError:            &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.Limit},
+		ProviderAttempts:        []ProviderAttempt{},
 		Usage: RequestUsage{Meters: EventMeters{}, UpstreamCostUSD: ZeroChargeUSD, BilledCostUSD: ZeroChargeUSD,
 			CacheReadSavingsUSD: &zero, CacheWriteOverheadUSD: &zero},
 		NodeID: input.NodeID, GatewayVersion: input.GatewayVersion,
@@ -228,8 +230,8 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 		versions = sha256.Sum256(raw)
 	}
 	var roots [32]byte
-	if len(input.EncryptionKeyIDs) > 0 {
-		roots = sha256.Sum256([]byte(strings.Join(input.EncryptionKeyIDs, ",")))
+	if len(input.EncryptionKeyIDs)+len(input.MissingEncryptionKeyIDs) > 0 {
+		roots = sha256.Sum256([]byte(strings.Join(input.EncryptionKeyIDs, ",") + ";" + strings.Join(input.MissingEncryptionKeyIDs, ",")))
 	}
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
 	key := rejectionLogKey{

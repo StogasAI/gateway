@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,8 +20,8 @@ import (
 )
 
 // neededRoots returns the distinct roots that pairs need, sorted. The log lists
-// the roots that a request needs or lacks, so pairs that need more than
-// customerkey.MaxRequestKeys fail the request.
+// the roots that a request needs and those it lacks, so pairs that need more
+// than customerkey.MaxRequestKeys fail the request.
 func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPair) ([]string, error) {
 	var ids []string
 	for _, pair := range pairs {
@@ -176,8 +177,13 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		return nil
 	}
 	// The plan's root check covers every pair the request may try, so its
-	// roots are the ones the request needs.
-	var roots []string
+	// roots are the ones the request needs. The checks before the plan find
+	// the pairs that leave it for a root that the request did not send.
+	var roots, lacking []string
+	rootsError := func(err error) error {
+		public := stogas.PublicBillingErrorFor(err)
+		return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+	}
 	bodyCapacity := cap(ctx.body)
 	seed := orderSeed(fields, ctx.request.Header, func() string {
 		// A failure to make the ID fails the request when its context is made.
@@ -226,10 +232,14 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 					roots = ids
 				}
 				err = credential.EncryptionKeys.Missing(keyConfig.EncryptionKeys, ids...)
+				// A pair that lacks a root leaves the plan without failing the request, so
+				// the lacking roots are kept here.
+				if missing := (*customerkey.MissingError)(nil); errors.As(err, &missing) {
+					lacking = append(lacking, missing.IDs...)
+				}
 			}
 			if err != nil {
-				public := stogas.PublicBillingErrorFor(err)
-				return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+				return rootsError(err)
 			}
 			return nil
 		},
@@ -279,12 +289,24 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		err = run.accountPolicyMemory()
 	}
 	// The log names the roots that the plan needs, also when the request
-	// fails after planning. Planning that fails earlier names none, and a
-	// request refused for missing roots names those.
-	ctx.encryptionKeyIDs = roots
+	// fails after planning, and the roots whose absence left a pair out of
+	// the plan, also when another pair serves the request: a client that
+	// forgot a key otherwise runs on another credential without a trace.
+	// Planning that fails earlier names no needed root. The log lists at
+	// most customerkey.MaxRequestKeys roots, so a request with more fails
+	// and names none.
 	if missing := (*customerkey.MissingError)(nil); errors.As(err, &missing) {
-		ctx.encryptionKeyIDs = missing.IDs
+		lacking = append(lacking, missing.IDs...)
 	}
+	lacking = customerkey.SortedIDs(lacking)
+	roots = slices.DeleteFunc(roots, func(id string) bool { return slices.Contains(lacking, id) })
+	if len(roots)+len(lacking) > customerkey.MaxRequestKeys {
+		roots, lacking = nil, nil
+		if err == nil {
+			err = rootsError(billing.ErrRequestKeys)
+		}
+	}
+	ctx.encryptionKeyIDs, ctx.missingEncryptionKeyIDs = roots, lacking
 	if err != nil {
 		run.finishPreprocessing()
 		run.plan = first

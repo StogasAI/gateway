@@ -88,6 +88,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	state.MetadataHeader = ctx.request.Header.Values(stogas.MetadataHeader)
 	state.App = stogas.RequestApp(ctx.request.Header)
 	state.EncryptionKeyIDs = ctx.encryptionKeyIDs
+	state.MissingEncryptionKeyIDs = ctx.missingEncryptionKeyIDs
 	state.Transport = ctx.transport()
 	state.KeyExchange = ctx.keyExchange()
 	state.ReportOnlyRefusals = resolution.ReportOnlyRefusals()

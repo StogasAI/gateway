@@ -129,7 +129,7 @@ func (s *Server) testExport(ctx *requestContext) {
 			MemberID: credential.ExportTest.ActorUserID, OrganizationID: organizationID,
 			Interface: catalog.RouteChat.Interface(), Transport: ctx.transport(), KeyExchange: ctx.keyExchange(),
 			ClientCountry: location.Unknown,
-			Metadata:      map[string]string{}, EncryptionKeyIDs: []string{},
+			Metadata:      map[string]string{}, EncryptionKeyIDs: []string{}, MissingEncryptionKeyIDs: []string{},
 			ReportOnlyRefusals: []billing.ReportOnlyRefusal{}, ProviderAttempts: []billing.ProviderAttempt{},
 			Usage: billing.RequestUsage{Meters: billing.EventMeters{}, UpstreamCostUSD: zero, BilledCostUSD: zero,
 				CacheReadSavingsUSD: &zero, CacheWriteOverheadUSD: &zero},

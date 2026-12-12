@@ -67,6 +67,9 @@ type State struct {
 	// EncryptionKeyIDs are the roots the request needs, sorted: those of
 	// every pair it may try.
 	EncryptionKeyIDs []string
+	// MissingEncryptionKeyIDs are the roots that the request did not send,
+	// sorted, each of which left a pair out of its plan.
+	MissingEncryptionKeyIDs []string
 	// MetadataHeader holds the values of the request's metadata header, which body validation
 	// reads with the body's metadata.
 	MetadataHeader []string

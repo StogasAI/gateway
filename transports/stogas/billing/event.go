@@ -56,15 +56,18 @@ type EventInput struct {
 	SessionID        string
 	TraceID          string
 	EncryptionKeyIDs []string
-	Metadata         map[string]string
-	AppTitle         string
-	AppURL           string
-	AgentID          string
-	ParentAgentID    string
-	AgentName        string
-	Transport        string
-	KeyExchange      string
-	ClientCountry    string
+	// MissingEncryptionKeyIDs are the roots that the request did not send, each of which left a
+	// credential or its policies out of the request's plan.
+	MissingEncryptionKeyIDs []string
+	Metadata                map[string]string
+	AppTitle                string
+	AppURL                  string
+	AgentID                 string
+	ParentAgentID           string
+	AgentName               string
+	Transport               string
+	KeyExchange             string
+	ClientCountry           string
 	// Token is what the request carried in place of the key's secret, or nil.
 	Token     *TokenCredential
 	StartedAt time.Time
@@ -173,38 +176,39 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	}
 	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
 	return RequestEvent{
-		SchemaVersion:      RequestLogSchemaVersion,
-		PolicyVersions:     input.PolicyVersions,
-		ReportOnlyRefusals: reportOnlyRefusals(input.ReportOnlyRefusals),
-		RequestID:          authorization.RequestID,
-		CreatedAt:          createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		LastRequestAt:      createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		RequestCount:       1,
-		APIKeyID:           authorization.KeyID,
-		MemberFolderID:     authorization.MemberFolderID,
-		MemberID:           authorization.UserID,
-		OrganizationID:     authorization.OrganizationID,
-		Authentication:     input.Token.Authentication(),
-		WorkloadIdentityID: input.Token.workloadIdentity(),
-		Interface:          requestInterface,
-		Stream:             stream,
-		RequestSettings:    input.RequestSettings,
-		SessionID:          input.SessionID,
-		TraceID:            input.TraceID,
-		EncryptionKeyIDs:   encryptionKeyIDs(input.EncryptionKeyIDs),
-		Metadata:           requestMetadata(input.Metadata),
-		AppTitle:           input.AppTitle,
-		AppURL:             input.AppURL,
-		AgentID:            input.AgentID,
-		ParentAgentID:      input.ParentAgentID,
-		AgentName:          input.AgentName,
-		Transport:          input.Transport,
-		KeyExchange:        input.KeyExchange,
-		ClientCountry:      input.ClientCountry,
-		ClientStopMS:       clientStopMS,
-		CatalogVersion:     catalogVersion(input.CatalogVersion),
-		ProviderAttempts:   providerAttempts,
-		NodeID:             strings.ToLower(strings.TrimSpace(input.NodeID)),
+		SchemaVersion:           RequestLogSchemaVersion,
+		PolicyVersions:          input.PolicyVersions,
+		ReportOnlyRefusals:      reportOnlyRefusals(input.ReportOnlyRefusals),
+		RequestID:               authorization.RequestID,
+		CreatedAt:               createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		LastRequestAt:           createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		RequestCount:            1,
+		APIKeyID:                authorization.KeyID,
+		MemberFolderID:          authorization.MemberFolderID,
+		MemberID:                authorization.UserID,
+		OrganizationID:          authorization.OrganizationID,
+		Authentication:          input.Token.Authentication(),
+		WorkloadIdentityID:      input.Token.workloadIdentity(),
+		Interface:               requestInterface,
+		Stream:                  stream,
+		RequestSettings:         input.RequestSettings,
+		SessionID:               input.SessionID,
+		TraceID:                 input.TraceID,
+		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
+		MissingEncryptionKeyIDs: encryptionKeyIDs(input.MissingEncryptionKeyIDs),
+		Metadata:                requestMetadata(input.Metadata),
+		AppTitle:                input.AppTitle,
+		AppURL:                  input.AppURL,
+		AgentID:                 input.AgentID,
+		ParentAgentID:           input.ParentAgentID,
+		AgentName:               input.AgentName,
+		Transport:               input.Transport,
+		KeyExchange:             input.KeyExchange,
+		ClientCountry:           input.ClientCountry,
+		ClientStopMS:            clientStopMS,
+		CatalogVersion:          catalogVersion(input.CatalogVersion),
+		ProviderAttempts:        providerAttempts,
+		NodeID:                  strings.ToLower(strings.TrimSpace(input.NodeID)),
 		Performance: RequestPerformance{
 			TotalMS:         totalTimeMS,
 			RateLimitWaitMS: requestRateLimitWait(input.RateLimitWait, providerAttempts, totalTimeMS),
@@ -233,8 +237,6 @@ func requestMetadata(metadata map[string]string) map[string]string {
 	return metadata
 }
 
-// encryptionKeyIDs keeps a log's roots a list, which JSON writes as [] when
-// the request needs none.
 func reportOnlyRefusals(refusals []ReportOnlyRefusal) []ReportOnlyRefusal {
 	if refusals == nil {
 		return []ReportOnlyRefusal{}
@@ -242,6 +244,8 @@ func reportOnlyRefusals(refusals []ReportOnlyRefusal) []ReportOnlyRefusal {
 	return refusals
 }
 
+// encryptionKeyIDs keeps a log's roots a list, which JSON writes as [] when
+// the request has none.
 func encryptionKeyIDs(ids []string) []string {
 	if ids == nil {
 		return []string{}
