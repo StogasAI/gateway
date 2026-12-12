@@ -438,13 +438,20 @@ func sortedIndexes[V any](values map[string]V) []string {
 // in a row, and they become the parts of one assistant message. A call that
 // the client runs, such as a function or a shell command, has a call ID, which
 // its output item answers in a tool message. A call without one, such as a web
-// search, ran at the provider.
+// search, ran at the provider, and so did a shell call in a container of the
+// provider, which has a call ID for the output that the provider writes.
 func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 	assistant := false
+	hosted := map[string]bool{}
 	for _, raw := range items {
 		item := members(raw)
 		kind := word(item["type"])
-		client := len(inner(item["call_id"])) > 0 && word(item["execution"]) != "server"
+		callID := string(inner(item["call_id"]))
+		if kind == "shell_call" && word(members(item["environment"])["type"]) == "container_reference" {
+			hosted[callID] = true
+		}
+		client := callID != "" && word(item["execution"]) != "server" &&
+			!(hosted[callID] && (kind == "shell_call" || kind == "shell_call_output"))
 		// An approval answers the model as a client tool's output does.
 		answer := client && strings.HasSuffix(kind, "_output") || kind == "mcp_approval_response"
 		role := []byte(`"assistant"`)
@@ -492,7 +499,7 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 				name = quote(strings.TrimSuffix(kind, "_call"))
 			}
 			arguments, parse := item["arguments"], true
-			for _, key := range [...]string{"input", "action", "operation"} {
+			for _, key := range [...]string{"input", "action", "actions", "operation"} {
 				if arguments == nil {
 					arguments, parse = item[key], false
 				}
@@ -507,7 +514,8 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 		case strings.HasSuffix(kind, "_call"):
 			p.serverToolPart("server_tool_call", strings.TrimSuffix(kind, "_call"), item)
 		case strings.HasSuffix(kind, "_output"):
-			p.serverToolPart("server_tool_call_response", strings.TrimSuffix(kind, "_output"), item)
+			// The output of a hosted shell's call is a shell_call_output.
+			p.serverToolPart("server_tool_call_response", strings.TrimSuffix(strings.TrimSuffix(kind, "_output"), "_call"), item)
 		default:
 			p.next()
 			p.value(raw)
@@ -579,10 +587,11 @@ func (p *protobuf) without(item fields, keys ...string) []byte {
 }
 
 // responsesStreamItems reads the output of a Responses stream from the event
-// that ends it, which holds the whole response, or else the items that had
-// finished when the stream stopped.
+// that ends it, which holds the whole response. A stream that stopped before
+// that event gives the items that had finished, and each item that had only
+// started with the text that its deltas had brought. Text deltas are JSON
+// strings, whose escaped text joins into one string as it is.
 func responsesStreamItems(events [][]byte) []json.RawMessage {
-	var finished []json.RawMessage
 	for i := len(events) - 1; i >= 0; i-- {
 		event := members(events[i])
 		switch word(event["type"]) {
@@ -590,14 +599,89 @@ func responsesStreamItems(events [][]byte) []json.RawMessage {
 			if output, err := rawjson.Array(members(event["response"])["output"]); err == nil {
 				return output
 			}
-		case "response.output_item.done":
-			if item := event["item"]; item != nil {
-				finished = append(finished, item)
-			}
 		}
 	}
-	slices.Reverse(finished)
-	return finished
+	type started struct {
+		item, done                                   json.RawMessage
+		text, refusal, summary, reasoning, arguments []byte
+	}
+	items := map[string]*started{}
+	for _, raw := range events {
+		event := members(raw)
+		index := string(event["output_index"])
+		if index == "" {
+			continue
+		}
+		current := items[index]
+		if current == nil {
+			current = &started{}
+			items[index] = current
+		}
+		delta := inner(event["delta"])
+		switch word(event["type"]) {
+		case "response.output_item.added":
+			current.item = event["item"]
+		case "response.output_item.done":
+			current.done = event["item"]
+		case "response.output_text.delta":
+			current.text = append(current.text, delta...)
+		case "response.refusal.delta":
+			current.refusal = append(current.refusal, delta...)
+		case "response.reasoning_summary_text.delta":
+			current.summary = append(current.summary, delta...)
+		case "response.reasoning_text.delta":
+			current.reasoning = append(current.reasoning, delta...)
+		case "response.function_call_arguments.delta", "response.mcp_call_arguments.delta", "response.custom_tool_call_input.delta":
+			current.arguments = append(current.arguments, delta...)
+		}
+	}
+	text := func(prefix string, text []byte) []byte {
+		return slices.Concat([]byte(prefix), text, []byte(`"}`))
+	}
+	list := func(parts ...[]byte) json.RawMessage {
+		parts = slices.DeleteFunc(parts, func(part []byte) bool { return part == nil })
+		return slices.Concat([]byte{'['}, bytes.Join(parts, []byte{','}), []byte{']'})
+	}
+	output := make([]json.RawMessage, 0, len(items))
+	for _, index := range sortedIndexes(items) {
+		current := items[index]
+		if current.done != nil {
+			output = append(output, current.done)
+			continue
+		}
+		item := members(current.item)
+		if item == nil {
+			continue
+		}
+		switch kind := word(item["type"]); {
+		case kind == "message" && len(current.text)+len(current.refusal) > 0:
+			var content, refusal []byte
+			if len(current.text) > 0 {
+				content = text(`{"type":"output_text","text":"`, current.text)
+			}
+			if len(current.refusal) > 0 {
+				refusal = text(`{"type":"refusal","refusal":"`, current.refusal)
+			}
+			item["content"] = list(content, refusal)
+		case kind == "reasoning":
+			if len(current.summary) > 0 {
+				item["summary"] = list(text(`{"type":"summary_text","text":"`, current.summary))
+			}
+			if len(current.reasoning) > 0 {
+				item["content"] = list(text(`{"type":"reasoning_text","text":"`, current.reasoning))
+			}
+		case kind == "custom_tool_call" && len(current.arguments) > 0:
+			item["input"] = slices.Concat([]byte{'"'}, current.arguments, []byte{'"'})
+		case len(current.arguments) > 0:
+			item["arguments"] = slices.Concat([]byte{'"'}, current.arguments, []byte{'"'})
+		}
+		partial, err := json.Marshal(item)
+		if err != nil {
+			continue
+		}
+		output = append(output, partial)
+	}
+	return output
 }
 
 // claudeMessage writes Claude's reply to a Messages request as one output

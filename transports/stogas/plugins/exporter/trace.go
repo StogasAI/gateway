@@ -419,14 +419,15 @@ func requestFailure(record, served map[string]any) string {
 
 // attemptFailure is the attempt's status when the call ended in an error. A
 // call that the caller ended is no error, and nor is a reply that a content
-// filter stopped or that refused, which has a finish reason: a provider that
-// refused the request with an error reply gives none.
+// filter stopped or that refused: its record has the status code 200, which
+// only a reply without an error gets. A Responses reply that refuses has no
+// finish reason, so the finish reason does not tell the two apart.
 func attemptFailure(attempt map[string]any) string {
 	switch status := text(attempt["status"]); status {
 	case "success", "unknown", "cancelled":
 		return ""
 	case "content_filter":
-		if text(attempt["finish_reason"]) != "" {
+		if text(attempt["status_code"]) == "200" {
 			return ""
 		}
 		return status

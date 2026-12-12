@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -429,10 +430,17 @@ func TestTraceExportMarksFailuresAndRejections(t *testing.T) {
 
 	// A reply that a content filter stopped and a caller that stopped end a request without an error.
 	filtered := traceEvent()
-	filtered.ProviderAttempts = []billing.ProviderAttempt{{Provider: "aws", Status: "content_filter", FinishReason: "content_filter"}}
+	filtered.ProviderAttempts = []billing.ProviderAttempt{{Provider: "aws", Status: "content_filter", StatusCode: pointer(200), FinishReason: "content_filter"}}
 	if root := encodeTrace(t, conventions141, filtered, `{}`, Trace{}, nil).spans[0]; root.statusCode != 0 || root.attributes["error.type"] != nil ||
 		!reflect.DeepEqual(root.attributes["gen_ai.response.finish_reasons"], []any{"content_filter"}) || root.attributes["gen_ai.provider.name"] != "aws.bedrock" {
 		t.Fatalf("unexpected filtered reply: %+v", root)
+	}
+	// A Responses reply that refuses has no finish reason, and it is no error either.
+	declined := traceEvent()
+	declined.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "content_filter", StatusCode: pointer(200)}}
+	if spans := encodeTrace(t, conventions141, declined, `{}`, Trace{}, nil).spans; spans[0].statusCode != 0 || spans[0].attributes["error.type"] != nil ||
+		spans[1].statusCode != 0 || spans[1].attributes["error.type"] != nil {
+		t.Fatalf("a reply that refused is an error: %+v", spans)
 	}
 	stopped := traceEvent()
 	stopped.ClientStopMS = pointer(uint32(300))
@@ -700,14 +708,43 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done.","annotations":[]},{"type":"refusal","refusal":"No more."}]}`,
 			`{"type":"function_call","call_id":"call_4","name":"lookup","arguments":"{}"}`,
 		}
-		events := [][]byte{[]byte(`{"type":"response.created","response":{"output":[]}}`), []byte(`{"type":"response.output_text.delta","delta":"Do"}`)}
-		for _, item := range items {
-			events = append(events, []byte(`{"type":"response.output_item.done","item":`+item+`}`))
+		events := [][]byte{[]byte(`{"type":"response.created","response":{"output":[]}}`), []byte(`{"type":"response.output_text.delta","output_index":1,"delta":"Do"}`)}
+		for index, item := range items {
+			events = append(events, []byte(`{"type":"response.output_item.done","output_index":`+strconv.Itoa(index)+`,"item":`+item+`}`))
 		}
 		ended := append(events[:len(events):len(events)], []byte(`{"type":"response.completed","response":{"status":"completed","output":`+output+`}}`))
 		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: ended}), "gen_ai.output.messages", wantOutput)
 		// A stream that stopped before that event keeps the items that had finished.
 		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: events}), "gen_ai.output.messages", wantOutput)
+		// An item that had only started keeps the text that its deltas had brought.
+		started := [][]byte{
+			[]byte(`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_2","summary":[]}}`),
+			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":0,"delta":"Thi"}`),
+			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":0,"summary_index":0,"delta":"nk."}`),
+			[]byte(`{"type":"response.output_item.done","output_index":0,"item":` + items[0] + `}`),
+			[]byte(`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","role":"assistant","content":[]}}`),
+			[]byte(`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Do"}`),
+			[]byte(`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"ne \"so"}`),
+			[]byte(`{"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","call_id":"call_4","name":"lookup","arguments":""}}`),
+			[]byte(`{"type":"response.function_call_arguments.delta","output_index":2,"delta":"{\"q\":"}`),
+			[]byte(`{"type":"response.output_item.added","output_index":3,"item":{"type":"reasoning","id":"rs_3","summary":[]}}`),
+			[]byte(`{"type":"response.reasoning_text.delta","output_index":3,"content_index":0,"delta":"More."}`),
+		}
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: started}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+			{"type":"reasoning","content":"Think."},{"type":"text","content":"Done \"so"},
+			{"type":"tool_call","id":"call_4","name":"lookup","arguments":"{\"q\":"},{"type":"reasoning","content":"More."}]}]`)
+		// The provider runs a shell call in its own container and writes the output, and a
+		// computer call can hold several actions.
+		hosted := `[
+			{"type":"shell_call","id":"sh_1","call_id":"call_7","action":{"commands":["ls"]},"environment":{"type":"container_reference","container_id":"cntr_1"},"status":"completed"},
+			{"type":"shell_call_output","id":"sho_1","call_id":"call_7","output":[{"stdout":"a.txt","stderr":""}]},
+			{"type":"shell_call","id":"sh_2","call_id":"call_8","action":{"commands":["ls"]},"environment":{"type":"local"},"status":"completed"},
+			{"type":"computer_call","id":"cu_1","call_id":"call_9","actions":[{"type":"click","x":1,"y":2}],"status":"completed"}]`
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: []byte(`{"id":"resp_1","status":"completed","output":` + hosted + `}`)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+			{"type":"server_tool_call","id":"sh_1","name":"shell","server_tool_call":{"type":"shell","call_id":"call_7","action":{"commands":["ls"]},"environment":{"type":"container_reference","container_id":"cntr_1"},"status":"completed"}},
+			{"type":"server_tool_call_response","server_tool_call_response":{"type":"shell","call_id":"call_7","output":[{"stdout":"a.txt","stderr":""}]}},
+			{"type":"tool_call","id":"call_8","name":"shell","arguments":{"commands":["ls"]}},
+			{"type":"tool_call","id":"call_9","name":"computer","arguments":[{"type":"click","x":1,"y":2}]}]}]`)
 	}
 }
 
