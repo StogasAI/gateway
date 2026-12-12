@@ -667,7 +667,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
 		})
 	}
-	for i := range 40 {
+	for i := range MaxEventMeters {
 		rate := strings.Repeat("r", 64)
 		event.Usage.Meters[fmt.Sprintf("%064d", i)] = EventMeter{Quantity: "18446744073709551615", RateKey: &rate, RateUSD: &usd, USD: &usd}
 	}

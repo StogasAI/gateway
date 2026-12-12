@@ -440,6 +440,11 @@ type EventMeter struct {
 
 type EventMeters map[string]EventMeter
 
+// MaxEventMeters is the most meters that one log holds. A gateway's own meter names and the
+// rate keys of one deployment in the catalog make the keys, never a client or a provider, and no
+// deployment comes near this number. The largest log is measured with this many.
+const MaxEventMeters = 64
+
 // The largest log that clients and providers can cause is about 134 KiB
 // (TestLargestRequestLogFitsTheLimit), and 144 KiB leaves room for catalogs that name
 // more companies and account options. Postgres checks its text, with the hold

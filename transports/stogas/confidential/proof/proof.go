@@ -151,7 +151,7 @@ func ValidMetadata(metadata Metadata) bool {
 }
 
 func validUsage(usage billing.RequestUsage) bool {
-	if len(usage.Meters) > 64 || !isUSD(usage.UpstreamCostUSD) || !isUSD(usage.BilledCostUSD) ||
+	if !isUSD(usage.UpstreamCostUSD) || !isUSD(usage.BilledCostUSD) ||
 		usage.CacheReadSavingsUSD != nil && !isUSD(*usage.CacheReadSavingsUSD) ||
 		usage.CacheWriteOverheadUSD != nil && !isUSD(*usage.CacheWriteOverheadUSD) {
 		return false

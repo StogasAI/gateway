@@ -793,6 +793,9 @@ func IsInformationalMeter(key string) bool {
 }
 
 func ValidateMeters(pricing EventMeters) (EventMeters, error) {
+	if len(pricing) > MaxEventMeters {
+		return nil, fmt.Errorf("more than %d meters", MaxEventMeters)
+	}
 	cloned := make(EventMeters, len(pricing))
 	for key, meter := range pricing {
 		if key == "" || strings.TrimSpace(key) != key {
