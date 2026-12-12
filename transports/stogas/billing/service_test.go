@@ -344,9 +344,11 @@ func TestRequestEventsLogReportOnlyRefusals(t *testing.T) {
 	}
 }
 
-func TestBilledRequestCostUsesFullManagedCostAndCeilingTwoPercentForBYOK(t *testing.T) {
-	managed := &Authorization{UpstreamByok: "stogas"}
-	byok := &Authorization{UpstreamByok: "0198f4cc-6c25-8000-8000-000000000001"}
+func TestBilledRequestCostUsesFullManagedCostAndCeilingFeeForBYOK(t *testing.T) {
+	managed := &Authorization{UpstreamByok: "stogas", ByokFeeBPS: 200}
+	byok := &Authorization{UpstreamByok: "0198f4cc-6c25-8000-8000-000000000001", ByokFeeBPS: 200}
+	discounted := &Authorization{UpstreamByok: byok.UpstreamByok, ByokFeeBPS: 50}
+	free := &Authorization{UpstreamByok: byok.UpstreamByok}
 	for _, tc := range []struct {
 		name          string
 		authorization *Authorization
@@ -359,6 +361,9 @@ func TestBilledRequestCostUsesFullManagedCostAndCeilingTwoPercentForBYOK(t *test
 		{name: "BYOK exact", authorization: byok, upstream: "100", want: "2"},
 		{name: "BYOK rounds up", authorization: byok, upstream: "101", want: "2.02"},
 		{name: "BYOK larger", authorization: byok, upstream: "999", want: "19.98"},
+		{name: "BYOK at the organization's own fee", authorization: discounted, upstream: "51", want: "0.255"},
+		{name: "BYOK own fee rounds up", authorization: discounted, upstream: "0.000000000000000000000000000000000001", want: "0.000000000000000000000000000000000001"},
+		{name: "BYOK without a fee", authorization: free, upstream: "101", want: "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := calculateBilledCostUSD(tc.authorization, mustUSDTest(t, tc.upstream)).String(); got != tc.want {
@@ -382,7 +387,7 @@ func TestNewRequestEventKeepsCacheEconomicsIndependentFromCustomerBilling(t *tes
 		},
 		{
 			name:           "BYOK",
-			authorization:  &Authorization{UpstreamByok: "0198f4cc-6c25-8000-8000-000000000001"},
+			authorization:  &Authorization{UpstreamByok: "0198f4cc-6c25-8000-8000-000000000001", ByokFeeBPS: 200},
 			wantBilledCost: "2.02",
 		},
 	} {

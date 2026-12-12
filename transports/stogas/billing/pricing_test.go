@@ -71,7 +71,7 @@ func TestBYOKFeePreservesSmallestUSDAtLargeAmounts(t *testing.T) {
 	for _, raw := range []string{"1.000000000000000000000000000000000001", "999999999999.000000000000000000000000000000000001", maximumUSD} {
 		amount := mustUSDTest(t, raw)
 		for _, byok := range []string{"stogas", "stored-key", "passthrough-key"} {
-			got := calculateBilledCostUSD(&Authorization{UpstreamByok: byok}, amount)
+			got := calculateBilledCostUSD(&Authorization{UpstreamByok: byok, ByokFeeBPS: 200}, amount)
 			want := new(money.USD).Set(amount)
 			if byok != "stogas" {
 				want.MulRatioCeil(amount, big.NewInt(2), 100)

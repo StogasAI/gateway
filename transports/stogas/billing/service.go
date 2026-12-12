@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, check_due"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, check_due, byok_fee_bps"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -99,13 +99,15 @@ type authorizeRow struct {
 	LimitName, LimitRule *string
 	// CheckDue says that the customer credential's check is due.
 	CheckDue bool
+	// ByokFeeBPS is the organization's BYOK fee in basis points, with an authorized request.
+	ByokFeeBPS *int32
 }
 
 func (r *authorizeRow) fields() []any {
 	return []any{
 		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.MemberFolderID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
-		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.CheckDue,
+		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.CheckDue, &r.ByokFeeBPS,
 	}
 }
 
@@ -113,16 +115,19 @@ type Authorization struct {
 	releaseFinalization     func()
 	holdID                  string
 	AuthorizedBilledCostUSD *money.USD
-	CreatedAt               time.Time
-	MemberFolderID          *string
-	KeyID                   string
-	OrganizationID          string
-	ProductKey              string
-	ProviderKey             string
-	RequestID               string
-	UserID                  string
-	UpstreamByok            string
-	UpstreamByokSecret      string
+	// ByokFeeBPS is the organization's BYOK fee in basis points as the hold keeps it: a request
+	// on a customer credential bills this share of its provider cost, which the settlement checks.
+	ByokFeeBPS         int64
+	CreatedAt          time.Time
+	MemberFolderID     *string
+	KeyID              string
+	OrganizationID     string
+	ProductKey         string
+	ProviderKey        string
+	RequestID          string
+	UserID             string
+	UpstreamByok       string
+	UpstreamByokSecret string
 	// UpstreamByokEnvelope is a customer credential's secret as the credential stores it, so a
 	// check records only while the credential holds the secret that it used, UpstreamByokStored
 	// says that Stogas stores it, and UpstreamByokTarget is an AWS or Google Cloud credential's
@@ -684,7 +689,10 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		if amountErr != nil {
 			return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, amountErr)
 		}
-		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
+		if row.ByokFeeBPS == nil || *row.ByokFeeBPS < 0 || *row.ByokFeeBPS > 10_000 {
+			return nil, fmt.Errorf("%w: authorization states no BYOK fee", ErrGatewayUnavailable)
+		}
+		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, ByokFeeBPS: int64(*row.ByokFeeBPS), CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
 		if previous != nil {
 			authorization.releaseFinalization = previous.releaseFinalization
 			authorization.StartAt = previous.StartAt

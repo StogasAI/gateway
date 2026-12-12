@@ -376,7 +376,7 @@ func calculateBilledCostUSD(authorization *Authorization, upstreamCostUSD *money
 	if loggedCredentialID(authorization.UpstreamByok) == nil {
 		return new(money.USD).Set(upstreamCostUSD)
 	}
-	return new(money.USD).MulRatioCeil(upstreamCostUSD, big.NewInt(2), 100)
+	return new(money.USD).MulRatioCeil(upstreamCostUSD, big.NewInt(authorization.ByokFeeBPS), 10_000)
 }
 
 // RequestShape reads a client request type as the interface that route.acceptedInterfaces and
