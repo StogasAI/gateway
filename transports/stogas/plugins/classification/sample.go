@@ -109,7 +109,11 @@ func (s *Sample) read(b byte) {
 		}
 	case lineFence:
 		if b == s.runByte {
-			s.line = append(s.line, b)
+			// A run of three opens or closes a fence, whose line is skipped, so the line keeps
+			// only a shorter run, however long a run the text holds.
+			if s.run < 2 {
+				s.line = append(s.line, b)
+			}
 			s.run++
 			return
 		}

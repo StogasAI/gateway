@@ -172,6 +172,22 @@ func TestSampleStopsAtItsSizeOnACharacterBoundary(t *testing.T) {
 	}
 }
 
+// A request can open a fence with a run of megabytes. The sample counts the run and keeps none
+// of it, so its memory stays the same however long the run is.
+func TestSampleKeepsNoLongRunOfFenceCharacters(t *testing.T) {
+	run := strings.Repeat("`", 1<<20)
+	var sample Sample
+	sample.Write(run)
+	if cap(sample.line) > 16 {
+		t.Fatalf("the sample kept %d bytes of a line of fence characters", cap(sample.line))
+	}
+	// Only a run as long closes the fence.
+	sample.Write("\ncode\n" + run[1:] + "\nstill code\n" + run + "\nprose")
+	if got := sample.Text(); got != "prose" {
+		t.Fatalf("sample = %q, want the prose after the fence", got)
+	}
+}
+
 func BenchmarkDetectLanguage(b *testing.B) {
 	text := strings.Repeat("Kannst du mir bitte erklären, wie ich in Python eine Liste nach einem Schlüssel sortiere? ", 8)[:SampleBytes]
 	b.SetBytes(SampleBytes)
