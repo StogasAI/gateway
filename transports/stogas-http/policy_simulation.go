@@ -90,17 +90,20 @@ type simulationError struct {
 // labels of the encryption keys it sends would try, and what removed every
 // other candidate.
 type policySimulation struct {
-	Draft           string                            `json:"draft,omitempty"`
-	Pairs           []simulationPair                  `json:"pairs"`
-	Fallbacks       int                               `json:"fallbacks"`
-	FallbacksOrigin *simulationOrigin                 `json:"fallbacksOrigin"`
-	Order           *simulationOrigin                 `json:"order"`
-	Sort            []simulationCriterion             `json:"sort"`
-	Removed         []simulationRemoval               `json:"removed"`
-	Truncated       int                               `json:"truncated"`
-	Ambiguous       []string                          `json:"ambiguous"`
-	Credentials     map[string][]simulationCredential `json:"credentials"`
-	Error           *simulationError                  `json:"error"`
+	Draft           string            `json:"draft,omitempty"`
+	Pairs           []simulationPair  `json:"pairs"`
+	Fallbacks       int               `json:"fallbacks"`
+	FallbacksOrigin *simulationOrigin `json:"fallbacksOrigin"`
+	// FallbackOrder is the routing.fallbackOrder that applies, failure when no policy sets one.
+	FallbackOrder       string                            `json:"fallbackOrder"`
+	FallbackOrderOrigin *simulationOrigin                 `json:"fallbackOrderOrigin"`
+	Order               *simulationOrigin                 `json:"order"`
+	Sort                []simulationCriterion             `json:"sort"`
+	Removed             []simulationRemoval               `json:"removed"`
+	Truncated           int                               `json:"truncated"`
+	Ambiguous           []string                          `json:"ambiguous"`
+	Credentials         map[string][]simulationCredential `json:"credentials"`
+	Error               *simulationError                  `json:"error"`
 }
 
 // simulationCriterion is one routing.sort criterion that the key's policies
@@ -228,7 +231,8 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeBillingError(ctx, err)
 		return
 	}
-	result := policySimulation{Pairs: []simulationPair{}, Removed: []simulationRemoval{}, Sort: []simulationCriterion{}, Ambiguous: []string{}, Credentials: map[string][]simulationCredential{}}
+	result := policySimulation{Pairs: []simulationPair{}, Removed: []simulationRemoval{}, Sort: []simulationCriterion{}, Ambiguous: []string{}, Credentials: map[string][]simulationCredential{},
+		FallbackOrder: policy.FallbackOrderFailure}
 	if input.Policy != nil {
 		result.Draft = "not_applicable"
 		if applied {
@@ -371,6 +375,8 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	first := chains[simulationCandidate{simulation.Pairs[0].Provider, simulation.Pairs[0].Credential}]
 	result.Fallbacks = simulation.Fallbacks
 	result.FallbacksOrigin, _ = originFor(simulation.FallbacksOrigin, first, input.Policy)
+	result.FallbackOrder = simulation.FallbackOrder
+	result.FallbackOrderOrigin, _ = originFor(simulation.FallbackOrderOrigin, first, input.Policy)
 	s.writeJSON(ctx, http.StatusOK, result)
 }
 

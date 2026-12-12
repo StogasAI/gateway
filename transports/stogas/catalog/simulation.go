@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -95,19 +96,23 @@ type SimulatedCriterion struct {
 
 // RoutingSimulation shows how routing treats a request that names only a
 // model, a service tier, a reasoning mode and its tools. A request calls up to
-// 1 + Fallbacks of the reached pairs: the next in routing order after a failure
-// of the account, and the next of another deployment after any other failure.
+// 1 + Fallbacks of the reached pairs. FallbackOrder says which: "" or failure
+// for the next in routing order after a failure of the account and the next of
+// another deployment after any other failure, credentials for always the
+// former, and deployments for always the latter.
 // Sort locates each criterion in the key's policy, which every pair shares,
 // even when routing fails; Order is the origin of the first criterion.
-// FallbacksOrigin locates the count in the first pair's policy.
+// FallbacksOrigin and FallbackOrderOrigin locate the two in the first pair's policy.
 type RoutingSimulation struct {
-	Pairs           []SimulatedPair
-	Removed         []RemovedCandidate
-	Truncated       int
-	Sort            []SimulatedCriterion
-	Order           *policy.Origin
-	Fallbacks       int
-	FallbacksOrigin *policy.Origin
+	Pairs               []SimulatedPair
+	Removed             []RemovedCandidate
+	Truncated           int
+	Sort                []SimulatedCriterion
+	Order               *policy.Origin
+	Fallbacks           int
+	FallbacksOrigin     *policy.Origin
+	FallbackOrder       string
+	FallbackOrderOrigin *policy.Origin
 	// Ambiguous lists the tied models of a model_ambiguous request, or the
 	// tied deployments of a deployment_ambiguous one.
 	Ambiguous []string
@@ -123,7 +128,7 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	activationMu.RLock()
 	defer activationMu.RUnlock()
 	plan, trace, err := simulatedPlan(input, route, model, tier, mode, tools, toolChoice, time.Now().UTC())
-	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err}
+	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err, FallbackOrder: policy.FallbackOrderFailure}
 	// Credential policies and conditional rules set no criteria, so the key's
 	// policy holds the ones that every pair uses.
 	if config := input.Policy; config != nil && config.Routing.Query != nil {
@@ -137,7 +142,7 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	if err != nil {
 		return result
 	}
-	result.Fallbacks = plan.slots - 1
+	result.Fallbacks, result.FallbackOrder = plan.slots-1, cmp.Or(plan.order, policy.FallbackOrderFailure)
 	for _, choice := range plan.choices {
 		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index, Reached: trace.reached[choice]}
 		if config := choice.candidate.policy; config != nil {
@@ -151,6 +156,9 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	if config := plan.choices[0].candidate.policy; config != nil {
 		if origin, ok := config.FallbacksOrigin(); ok {
 			result.FallbacksOrigin = &origin
+		}
+		if origin, ok := config.FallbackOrderOrigin(); ok {
+			result.FallbackOrderOrigin = &origin
 		}
 	}
 	return result

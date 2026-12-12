@@ -173,6 +173,7 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"routing":{"retries":-1}}`, `{"routing":{"retries":4}}`, `{"routing":{"retries":1.5}}`, `{"routing":{"retries":null}}`,
 		`{"routing":{"fallbacks":-1}}`, `{"routing":{"fallbacks":3}}`, `{"routing":{"fallbacks":null}}`,
 		`{"routing":{"fallbacks":{"maxPreDispatchCandidates":2}}}`,
+		`{"routing":{"fallbackOrder":"account"}}`, `{"routing":{"fallbackOrder":""}}`, `{"routing":{"fallbackOrder":null}}`, `{"routing":{"fallbackOrder":1}}`,
 		`{"routing":{"sort":[{"deployments":[]}]}}`, `{"routing":{"sort":[{"deployments":["deployment","deployment"]}]}}`,
 		`{"routing":{"sort":[{"deployments":["provider/model"]}]}}`, `{"routing":{"sort":[{"deployments":"deployment"}]}}`,
 		`{"routing":{"sort":[{"by":"provider.id","direction":"up"}]}}`,

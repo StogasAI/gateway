@@ -278,6 +278,31 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 		t.Fatalf("pairs %v", got)
 	}
 	checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "", "")
+	if simulation.FallbackOrder != policy.FallbackOrderFailure || simulation.FallbackOrderOrigin != nil {
+		t.Fatalf("no policy sets a fallback order, and the simulation gives %q from %+v", simulation.FallbackOrder, simulation.FallbackOrderOrigin)
+	}
+	// A fixed order reaches one path: the first deployment's two credentials, or the first
+	// credential of the first two deployments.
+	for order, want := range map[string][]string{
+		policy.FallbackOrderCredentials: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-us#1"},
+		policy.FallbackOrderDeployments: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-instant#0"},
+	} {
+		key, err := policy.CompileSource([]byte(`{"routing":{"fallbackOrder":"` + order + `"}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: org}, {Scope: policy.KeyScope, Value: key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0, 1}}}
+		simulation := SimulateRouting(input, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
+		if got := reachedPairs(simulation); simulation.Err != nil || !reflect.DeepEqual(got, want) ||
+			simulation.FallbackOrder != order || simulation.FallbackOrderOrigin == nil || *simulation.FallbackOrderOrigin != (policy.Origin{Source: 1}) {
+			t.Fatalf("%s: reached %v, order %q from %+v, error %v", order, got, simulation.FallbackOrder, simulation.FallbackOrderOrigin, simulation.Err)
+		}
+		checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "", "")
+	}
 	if simulation := SimulateRouting(RequestInput{Policy: policyConfig(3), AvailableCredentials: input.AvailableCredentials}, RouteChat, "gpt-5.6-sol", "", "", nil, nil); simulation.Order != nil || simulation.FallbacksOrigin != nil {
 		t.Fatalf("default settings have origins: %+v", simulation)
 	}
@@ -464,7 +489,9 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 		if !errors.Is(err, ErrModelUnavailable) || len(path) > 1+simulation.Fallbacks {
 			t.Fatalf("run %b: path %v, error %v", run, path, err)
 		}
-		if ordered := describePairs(simulation.Pairs); run == 0 && !slices.Equal(path, ordered[:min(len(ordered), 1+simulation.Fallbacks)]) {
+		// Failures of the account follow the routing order, unless the policies fix deployments first.
+		if ordered := describePairs(simulation.Pairs); run == 0 && simulation.FallbackOrder != policy.FallbackOrderDeployments &&
+			!slices.Equal(path, ordered[:min(len(ordered), 1+simulation.Fallbacks)]) {
 			t.Fatalf("failures of the account call %v, routing order %v", path, ordered)
 		}
 		for _, pair := range path {

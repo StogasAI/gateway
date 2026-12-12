@@ -69,18 +69,27 @@ func TestTheFailureDecidesWhetherTheNextPairSharesTheDeployment(t *testing.T) {
 		// encrypted lists the OpenAI credentials that the customer encrypted, which a sort ranks
 		// after the others.
 		encrypted []int
-		causes    []FailureCause
-		want      []pair
+		// order is the routing.fallbackOrder, which leaves the causes no say when it is fixed.
+		order  string
+		causes []FailureCause
+		want   []pair
 	}{
-		{"accounts: the deployment's credentials in turn", both, nil, []FailureCause{account, account}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
-		{"an account, then the deployment", both, nil, []FailureCause{account, deployment}, []pair{{openai, 4}, {openai, 2}, {azure, 3}}},
-		{"the deployment, then an account", both, nil, []FailureCause{deployment, account}, []pair{{openai, 4}, {azure, 3}, {azure, 5}}},
-		{"deployments: each deployment, then the first again", both, nil, []FailureCause{deployment, deployment}, []pair{{openai, 4}, {azure, 3}, {openai, 2}}},
-		{"no other deployment: its credentials in turn", map[string][]int{"openai": {4, 2, 7}}, nil, []FailureCause{deployment, deployment}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
-		{"a sort that ranks credentials apart keeps its order", map[string][]int{"openai": {4, 2}, "azure": {3}}, []int{2}, []FailureCause{account, account},
+		{"accounts: the deployment's credentials in turn", both, nil, "", []FailureCause{account, account}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"an account, then the deployment", both, nil, "", []FailureCause{account, deployment}, []pair{{openai, 4}, {openai, 2}, {azure, 3}}},
+		{"the deployment, then an account", both, nil, policy.FallbackOrderFailure, []FailureCause{deployment, account}, []pair{{openai, 4}, {azure, 3}, {azure, 5}}},
+		{"deployments: each deployment, then the first again", both, nil, "", []FailureCause{deployment, deployment}, []pair{{openai, 4}, {azure, 3}, {openai, 2}}},
+		{"no other deployment: its credentials in turn", map[string][]int{"openai": {4, 2, 7}}, nil, "", []FailureCause{deployment, deployment}, []pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"credentials first: a deployment failure still calls its next credential", both, nil, policy.FallbackOrderCredentials, []FailureCause{deployment, deployment},
+			[]pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"deployments first: an account failure still calls another deployment", both, nil, policy.FallbackOrderDeployments, []FailureCause{account, account},
+			[]pair{{openai, 4}, {azure, 3}, {openai, 2}}},
+		{"deployments first with one deployment: its credentials in turn", map[string][]int{"openai": {4, 2, 7}}, nil, policy.FallbackOrderDeployments, []FailureCause{account, account},
+			[]pair{{openai, 4}, {openai, 2}, {openai, 7}}},
+		{"a sort that ranks credentials apart keeps its order", map[string][]int{"openai": {4, 2}, "azure": {3}}, []int{2}, "", []FailureCause{account, account},
 			[]pair{{openai, 4}, {azure, 3}, {openai, 2}}},
 	} {
 		config := policyConfig(3)
+		config.Routing.FallbackOrder = test.order
 		config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}
 		sorts := []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}}
 		if test.encrypted != nil {
@@ -161,13 +170,14 @@ func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 		}
 		random.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
 		slots := 1 + random.IntN(3)
-		reached := reachable(choices, slots)
+		order := []string{"", policy.FallbackOrderFailure, policy.FallbackOrderCredentials, policy.FallbackOrderDeployments}[trial%4]
+		reached := reachable(choices, slots, order)
 		taken := map[pairChoice]bool{}
 		for run := range 1 << (slots - 1) {
-			plan := &requestPlan{choices: slices.Clone(choices), slots: slots, variants: &requestVariants{}}
+			plan := &requestPlan{choices: slices.Clone(choices), slots: slots, order: order, variants: &requestVariants{}}
 			cause := AccountFailure
 			for step := 0; plan.slots > 0 && len(plan.choices) > 0; step++ {
-				if cause == DeploymentFailure && !slices.Contains(plan.failed, plan.taken) {
+				if setsBack(order, cause) && !slices.Contains(plan.failed, plan.taken) {
 					plan.failed = append(plan.failed, plan.taken)
 				}
 				i := following(plan.choices, plan.failed)
@@ -187,6 +197,34 @@ func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 		if !maps.Equal(reached, taken) {
 			t.Fatalf("trial %d: reached %v, runs took %v", trial, reached, taken)
 		}
+		// A fixed order leaves one path: the first pairs in routing order, or the first pair of
+		// each deployment and then the rest in routing order.
+		switch order {
+		case policy.FallbackOrderCredentials:
+			for i, choice := range choices {
+				if reached[choice] != (i < slots) {
+					t.Fatalf("trial %d: credentials first reaches %v of %v", trial, reached, choices)
+				}
+			}
+		case policy.FallbackOrderDeployments:
+			var want []pairChoice
+			var seen []deploymentKey
+			for _, choice := range choices {
+				if !slices.Contains(seen, choice.deployment()) {
+					seen, want = append(seen, choice.deployment()), append(want, choice)
+				}
+			}
+			for _, choice := range choices {
+				if !slices.Contains(want, choice) {
+					want = append(want, choice)
+				}
+			}
+			for i, choice := range want {
+				if reached[choice] != (i < slots) {
+					t.Fatalf("trial %d: deployments first reaches %v, want the first %d of %v", trial, reached, slots, want)
+				}
+			}
+		}
 		// The pairs up to the first that holds as many deployments as calls keep every
 		// reachable pair.
 		var prefix []pairChoice
@@ -200,8 +238,8 @@ func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 				break
 			}
 		}
-		if !maps.Equal(reachable(prefix, slots), reached) {
-			t.Fatalf("trial %d: the first pairs reach %v, all reach %v", trial, reachable(prefix, slots), reached)
+		if !maps.Equal(reachable(prefix, slots, order), reached) {
+			t.Fatalf("trial %d: the first pairs reach %v, all reach %v", trial, reachable(prefix, slots, order), reached)
 		}
 	}
 }

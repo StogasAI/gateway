@@ -156,11 +156,24 @@ func following(choices []pairChoice, failed []deploymentKey) int {
 	return 0
 }
 
+// setsBack reports whether a failure of this cause makes the failed deployment's other pairs
+// wait, under the fallback order that the request's policies set (routing.fallbackOrder).
+func setsBack(order string, cause FailureCause) bool {
+	switch order {
+	case policy.FallbackOrderCredentials:
+		return false
+	case policy.FallbackOrderDeployments:
+		return true
+	}
+	return cause == DeploymentFailure
+}
+
 // reachable marks the pairs that a request of this many calls reaches after some run of
-// failures. Each failure has one of two causes, so a request of three calls follows one of
-// four paths.
-func reachable(choices []pairChoice, slots int) map[pairChoice]bool {
+// failures. Where what failed decides the order, each failure has one of two causes, so a
+// request of three calls follows one of four paths; a fixed order leaves one path.
+func reachable(choices []pairChoice, slots int, order string) map[pairChoice]bool {
 	reached := make(map[pairChoice]bool, len(choices))
+	keeps, moves := !setsBack(order, AccountFailure), setsBack(order, DeploymentFailure)
 	var walk func(left []pairChoice, failed []deploymentKey, slots int)
 	walk = func(left []pairChoice, failed []deploymentKey, slots int) {
 		if slots == 0 || len(left) == 0 {
@@ -169,8 +182,12 @@ func reachable(choices []pairChoice, slots int) map[pairChoice]bool {
 		i := following(left, failed)
 		reached[left[i]] = true
 		rest := slices.Delete(slices.Clone(left), i, i+1)
-		walk(rest, failed, slots-1)
-		walk(rest, append(slices.Clip(failed), left[i].deployment()), slots-1)
+		if keeps {
+			walk(rest, failed, slots-1)
+		}
+		if moves {
+			walk(rest, append(slices.Clip(failed), left[i].deployment()), slots-1)
+		}
 	}
 	walk(choices, nil, slots)
 	return reached
@@ -186,9 +203,11 @@ type requestPlan struct {
 	choices []pairChoice
 	// taken is the deployment of the pair handed out last, and failed lists those whose
 	// failure set their other pairs back.
-	taken    deploymentKey
-	failed   []deploymentKey
-	slots    int
+	taken  deploymentKey
+	failed []deploymentKey
+	slots  int
+	// order is the routing.fallbackOrder of the request's policies.
+	order    string
 	firstErr error
 	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
 	// reports are the report-only rules that would have refused the request.
@@ -599,10 +618,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	if err != nil {
 		return nil, err
 	}
-	// The fallback count cannot differ between candidates, so any one carries it.
+	// The fallback count and order cannot differ between candidates, so any one carries them.
 	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered)}
 	if config := candidates.filtered[0].policy; config != nil {
-		plan.slots = 1 + config.Routing.Fallbacks
+		plan.slots, plan.order = 1+config.Routing.Fallbacks, config.Routing.FallbackOrder
 	}
 	// The pairs come in routing order: the sort orders the deployments, and a deployment's
 	// credential list orders its credentials, which the sort can also rank apart.
@@ -641,7 +660,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	for i, pair := range pairs {
 		choices[i] = pair.pairChoice
 	}
-	reached := reachable(choices, plan.slots)
+	reached := reachable(choices, plan.slots, plan.order)
 	// A tie that a request can reach would let input order choose what the
 	// policies left open. Ties among deployments that no request reaches change nothing.
 	tried := make([]bool, len(ordered))
@@ -699,7 +718,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 	}
 	p.fail(failure)
 	for {
-		if cause == DeploymentFailure && p.taken != (deploymentKey{}) && !slices.Contains(p.failed, p.taken) {
+		if setsBack(p.order, cause) && p.taken != (deploymentKey{}) && !slices.Contains(p.failed, p.taken) {
 			p.failed = append(p.failed, p.taken)
 		}
 		if p.slots == 0 || len(p.choices) == 0 {

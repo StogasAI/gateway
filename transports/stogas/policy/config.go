@@ -270,6 +270,8 @@ type Routing struct {
 	Retries     int    `json:"retries"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
+	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
+	FallbackOrder string `json:"fallbackOrder,omitempty"`
 }
 
 // Routing affinities. A conversation draws from its session ID, else its prompt cache key,
@@ -282,6 +284,24 @@ const (
 
 // Conversation reports whether the requests of one conversation share their draw.
 func (r *Routing) Conversation() bool { return r.Affinity != AffinityNone }
+
+// Fallback orders: which pair a fallback calls after a pair fails. The routing order ranks the
+// pairs either way, and an order only decides whether the failed deployment's other pairs wait.
+const (
+	// FallbackOrderFailure lets what failed decide: after a failure of the provider account the
+	// next pair in routing order follows, and after any other failure the deployment's other
+	// pairs wait until no other deployment's pair is left.
+	FallbackOrderFailure = "failure"
+	// FallbackOrderCredentials always calls the next pair in routing order, which is the
+	// deployment's next credential where the sort leaves a deployment's credentials together.
+	FallbackOrderCredentials = "credentials"
+	// FallbackOrderDeployments always makes the failed deployment's other pairs wait.
+	FallbackOrderDeployments = "deployments"
+)
+
+func validFallbackOrder(value string) bool {
+	return value == FallbackOrderFailure || value == FallbackOrderCredentials || value == FallbackOrderDeployments
+}
 
 // routingList is one kind of catalog ID that routing lists take, with the
 // permission that sets it.
@@ -656,6 +676,9 @@ func (c *Config) validate() error {
 	}
 	if a := c.Routing.Affinity; a != "" && a != AffinityConversation && a != AffinityNone {
 		return configError("routing.affinity must be conversation or none")
+	}
+	if o := c.Routing.FallbackOrder; o != "" && !validFallbackOrder(o) {
+		return configError("routing.fallbackOrder must be failure, credentials or deployments")
 	}
 	if c.Timeouts != nil {
 		for _, field := range []struct {

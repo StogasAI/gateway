@@ -190,6 +190,8 @@ type sourceBody struct {
 		Affinity    *string `json:"affinity"`
 		Retries     *int    `json:"retries"`
 		Fallbacks   *int    `json:"fallbacks"`
+		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
+		FallbackOrder *string `json:"fallbackOrder"`
 	} `json:"routing"`
 }
 
@@ -602,6 +604,12 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 				return nil, configError("routing.affinity must be conversation or none")
 			}
 			config.Routing.Affinity = *affinity
+		}
+		if order := doc.Routing.FallbackOrder; order != nil {
+			if !validFallbackOrder(*order) {
+				return nil, configError("routing.fallbackOrder must be failure, credentials or deployments")
+			}
+			config.Routing.FallbackOrder = *order
 		}
 	}
 
@@ -1111,6 +1119,17 @@ func (c *Config) FallbacksOrigin() (Origin, bool) {
 	return Origin{}, false
 }
 
+// FallbackOrderOrigin locates the policy that sets the composed fallback order: the broadest
+// that sets one.
+func (c *Config) FallbackOrderOrigin() (Origin, bool) {
+	for i, entry := range c.sources {
+		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionFallbackOrder != 0 {
+			return c.origin(i), true
+		}
+	}
+	return Origin{}, false
+}
+
 // ReplacedDefault is a setting of a matched default rule that a requirement of
 // the same kind replaces on one activated request and deployment.
 type ReplacedDefault struct {
@@ -1269,6 +1288,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	var requiredAffinity, defaultAffinity *placedAffinity
 	// The smallest value among the policies that set one applies.
 	var retries, fallbacks *int
+	// The broadest policy that sets a fallback order decides it. The three orders have no
+	// strictest one to prefer, and a parent's choice must hold under every child.
+	var fallbackOrder string
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
@@ -1288,7 +1310,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, timeouts.totalSeconds or plugins.padding")
+			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding")
 		}
 		if source.setsAffinity() {
 			rank, ok := orderingRanks[scope]
@@ -1418,6 +1440,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbacks != 0 && (fallbacks == nil || *fallbacks > config.Routing.Fallbacks) {
 			fallbacks = &config.Routing.Fallbacks
 		}
+		if set&permissionFallbackOrder != 0 && fallbackOrder == "" {
+			fallbackOrder = config.Routing.FallbackOrder
+		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {
 			filters = append(filters, q.Filters...)
 		}
@@ -1455,6 +1480,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if fallbacks != nil {
 		out.Routing.Fallbacks = *fallbacks
 	}
+	out.Routing.FallbackOrder = fallbackOrder
 	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
 		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
 	}

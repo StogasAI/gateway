@@ -45,7 +45,8 @@ const (
 	permissionAuthentication
 	permissionWorkloadIssuers
 	permissionAffinity
-	allPermissions     = permissionAffinity | (permissionAffinity - 1)
+	permissionFallbackOrder
+	allPermissions     = permissionFallbackOrder | (permissionFallbackOrder - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -83,7 +84,7 @@ var permissionSections = map[string]Permission{
 	"plugins.textExtraction.pdf":    permissionPDFExtraction,
 	"plugins.redaction":             permissionRedaction,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks,
+	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks | permissionFallbackOrder,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
@@ -94,6 +95,7 @@ var permissionSections = map[string]Permission{
 	"routing.providers":             permissionProviders,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
+	"routing.fallbackOrder":         permissionFallbackOrder,
 	"delegation":                    permissionDelegation,
 }
 

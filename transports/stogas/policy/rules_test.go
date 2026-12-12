@@ -704,7 +704,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors",
-		"routing.deployments", "routing.fallbacks", "routing.filter",
+		"routing.deployments", "routing.fallbackOrder", "routing.fallbacks", "routing.filter",
 		"routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
@@ -719,6 +719,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"blendedPrice(3, 1) < decimal('5')","routing":{"fallbacks":1}}}}`,
 		`{"rules":{"r":{"when":"'claude-opus' in model.groupIds","timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"fallbacks":0}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'azure'","routing":{"fallbackOrder":"credentials"}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "author, model, deployment, route, provider or credential fields") {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
@@ -726,6 +727,9 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"fallbacks":1}}`)}}); err == nil {
 		t.Fatal("a credential policy set routing.fallbacks")
+	}
+	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"fallbackOrder":"deployments"}}`)}}); err == nil {
+		t.Fatal("a credential policy set routing.fallbackOrder")
 	}
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
@@ -1078,5 +1082,44 @@ func TestChangingExclusionsNeedsTheRuleSectionsPermission(t *testing.T) {
 		if err := inspect(`["input"]`, folder(change[1]), folder(change[0])); err != nil {
 			t.Fatalf("a permitted section's exclusions could not change: %v", err)
 		}
+	}
+}
+
+// The three fallback orders have no strictest one, so the broadest policy that sets one decides
+// it for every policy below, and a request sets one only where no saved policy does and its key
+// delegates the setting.
+func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
+	source := func(order string) *Source {
+		if order == "" {
+			return ruleSource(t, `{"routing":{"retries":1}}`)
+		}
+		return ruleSource(t, `{"routing":{"fallbackOrder":"`+order+`"}}`)
+	}
+	for _, test := range []struct{ organization, folder, key, want string }{
+		{"", "", "", ""},
+		{"", "", FallbackOrderDeployments, FallbackOrderDeployments},
+		{"", FallbackOrderCredentials, FallbackOrderDeployments, FallbackOrderCredentials},
+		{FallbackOrderFailure, FallbackOrderCredentials, FallbackOrderDeployments, FallbackOrderFailure},
+		{FallbackOrderDeployments, "", FallbackOrderCredentials, FallbackOrderDeployments},
+	} {
+		config, err := ComposeSources([]ScopedSource{
+			{Scope: OrganizationScope, Value: source(test.organization)},
+			{Scope: FolderScope, Value: source(test.folder)},
+			{Scope: KeyScope, Value: source(test.key)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := config.Routing.FallbackOrder; got != test.want {
+			t.Fatalf("organization %q, folder %q, key %q: order %q, want %q", test.organization, test.folder, test.key, got, test.want)
+		}
+		origin, set := config.FallbackOrderOrigin()
+		if wantSource := slices.IndexFunc([]string{test.organization, test.folder, test.key}, func(order string) bool { return order != "" }); set != (wantSource >= 0) || set && origin.Source != wantSource {
+			t.Fatalf("organization %q, folder %q, key %q: origin %+v, set %v", test.organization, test.folder, test.key, origin, set)
+		}
+	}
+	// A rule may set the order when its condition reads the request alone.
+	if _, err := CompileSource([]byte(`{"rules":{"long":{"when":"request.interface == 'responses'","routing":{"fallbackOrder":"deployments"}}}}`)); err != nil {
+		t.Fatal(err)
 	}
 }
