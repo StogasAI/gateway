@@ -36,7 +36,7 @@ const (
 	azureDiscoveryMaxProjects    = 2_048
 	azureMaxAccounts             = 512
 	azureDiscoveryMaxBindings    = 20_000
-	// A discovery finishes within the 30-second claim that it holds for the fleet.
+	// A discovery finishes well within the lease of the check that runs it (byok_check_lease).
 	azureDiscoveryTimeout = 25 * time.Second
 	azureInstantLocation  = "westus3"
 

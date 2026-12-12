@@ -216,11 +216,16 @@ func parseAzureByokCredential(raw string) (azureByokCredential, error) {
 	return credential, nil
 }
 
-// servingBinding is a binding as it serves a deployment. A catalog no-storage guarantee makes
-// the account's placement inapplicable, so the binding stores nothing either.
+// servingBinding is a binding as it serves a deployment. ARM records only where the account is,
+// which says where Microsoft keeps content under terms that commit to a retention. The record's
+// own storage place therefore stands in three cases: a no-storage guarantee, which makes the
+// account's place inapplicable; terms that leave retention open, as a preview's, Flex's and
+// Instant's do, since they commit to no place either; and a company that also receives the
+// content, as Anthropic does for Claude, and keeps it under its own terms.
 func servingBinding(binding billing.AzureBinding, deployment catalog.Deployment) billing.AzureBinding {
-	if deployment.DataHandling.StorageLocation == "none" {
-		binding.StorageLocation = "none"
+	handling := deployment.DataHandling
+	if handling.StorageLocation == "none" || handling.RetentionDays == nil || len(handling.SharedWith) > 0 {
+		binding.StorageLocation = handling.StorageLocation
 	}
 	return binding
 }

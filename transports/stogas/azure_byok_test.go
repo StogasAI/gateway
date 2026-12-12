@@ -53,6 +53,7 @@ func azureTestResolution() *catalog.ResolvedRequest {
 			ModelID: "gpt-5.6-sol",
 			DataHandling: catalog.DataHandling{
 				ProcessingLocation: "world",
+				RetentionDays:      new(int),
 				StorageLocation:    "unknown",
 			},
 			Hosting:   "microsoft",
@@ -484,6 +485,32 @@ func TestAzureDirectKeyAcceptsNarrowerDiscoveredLocations(t *testing.T) {
 	}, resolution)
 	if err != nil || deploymentName != binding.DeploymentName {
 		t.Fatalf("narrower Azure binding was rejected: deployment=%q err=%v", deploymentName, err)
+	}
+}
+
+// The account's place states where Microsoft keeps content only under terms that commit to a
+// retention. A preview, Flex or Instant record leaves retention and storage open, and Claude's
+// content also goes to Anthropic, so a policy that requires a storage place must not pass on the
+// account's region there.
+func TestAzureAccountPlaceLeavesOpenStorageTermsUnknown(t *testing.T) {
+	binding := azureTestBinding()
+	resolution := azureTestResolution()
+	if served := servingBinding(binding, resolution.Deployment); served.StorageLocation != "US" {
+		t.Fatalf("a record that commits to a retention must store in the account's place, got %q", served.StorageLocation)
+	}
+	resolution.Deployment.DataHandling.RetentionDays = nil
+	if served := servingBinding(binding, resolution.Deployment); served.StorageLocation != "unknown" || !validAzureBinding(served, resolution.Deployment) {
+		t.Fatalf("open retention terms took the account's storage place: %#v", served)
+	}
+	thirty := 30
+	resolution.Deployment.DataHandling.RetentionDays = &thirty
+	resolution.Deployment.DataHandling.SharedWith = []string{"anthropic"}
+	if served := servingBinding(binding, resolution.Deployment); served.StorageLocation != "unknown" {
+		t.Fatalf("content that another company keeps took the account's storage place: %#v", served)
+	}
+	resolution.Deployment.DataHandling.StorageLocation = "US"
+	if served := servingBinding(binding, resolution.Deployment); served.StorageLocation != "US" {
+		t.Fatalf("the record's own storage place must stand, got %q", served.StorageLocation)
 	}
 }
 
