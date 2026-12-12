@@ -422,11 +422,13 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 			valueAllowed = false
 		}
 		switch key {
-		case jsonKeySkipScalar, jsonKeyType:
+		case jsonKeySkipScalar, jsonKeyType, jsonKeyName:
 			// Protocol identifiers are not prompt text. If a tool schema uses one
 			// of these names for an object or array, its nested descriptions still
-			// need redaction.
-			if source[position] != '{' && source[position] != '[' {
+			// need redaction. The name of a Chat Completions message says who speaks,
+			// which the client writes as it writes the message's text.
+			speaker := key == jsonKeyName && context == jsonContextChatMessage && !r.reply
+			if !speaker && source[position] != '{' && source[position] != '[' {
 				valueAllowed = false
 			}
 		}
@@ -806,6 +808,7 @@ type jsonKeyKind uint8
 const (
 	jsonKeyOther jsonKeyKind = iota
 	jsonKeySkipScalar
+	jsonKeyName
 	jsonKeyToolSetting
 	jsonKeyEncryptedContent
 	jsonKeySignature
@@ -868,7 +871,7 @@ func classifyJSONKey(encoded []byte, escaped bool) (jsonKeyKind, error) {
 		return jsonKeySources, nil
 	case "arguments":
 		return jsonKeyArguments, nil
-	case "outputs", "results", "error":
+	case "outputs", "results", "error", "web_fetch_document":
 		return jsonKeyCallResult, nil
 	case "choices":
 		return jsonKeyChoices, nil
@@ -915,8 +918,10 @@ func classifyJSONKey(encoded []byte, escaped bool) (jsonKeyKind, error) {
 		return jsonKeyToolSetting, nil
 	case "id", "item_id", "call_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
 		"request_id", "session_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
-		"model", "name", "namespace", "role", "server_label", "approval_request_id":
+		"model", "namespace", "role", "server_label", "approval_request_id":
 		return jsonKeySkipScalar, nil
+	case "name":
+		return jsonKeyName, nil
 	default:
 		return jsonKeyOther, nil
 	}

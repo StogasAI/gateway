@@ -40,7 +40,7 @@ func TestRequestPartsSelectWhatARedactionReads(t *testing.T) {
 	const chat = `{"messages":[
 		{"role":"system","content":"sys s@corp.io"},
 		{"role":"developer","content":"dev d@corp.io"},
-		{"role":"user","content":[{"type":"text","text":"user u@corp.io"}]},
+		{"role":"user","name":"n@corp.io","content":[{"type":"text","text":"user u@corp.io"}]},
 		{"role":"assistant","content":"model a@corp.io","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{\"to\":\"call@corp.io\"}"}}]},
 		{"role":"tool","tool_call_id":"c","content":"result r@corp.io"},
 		{"role":"critic","content":"other o@corp.io"}],
@@ -55,6 +55,8 @@ func TestRequestPartsSelectWhatARedactionReads(t *testing.T) {
 		{"type":"mcp_list_tools","id":"l","server_label":"crm","tools":[{"name":"find","description":"listed w@corp.io"}]},
 		{"type":"mcp_call","id":"m","server_label":"crm","name":"find","arguments":"{\"q\":\"asked q@corp.io\"}","output":"found m@corp.io","error":null},
 		{"type":"code_interpreter_call","id":"k","code":"print('code k@corp.io')","outputs":[{"type":"logs","logs":"ran x@corp.io"}]},
+		{"type":"web_fetch_call","id":"wf","action":{"type":"fetch","url":"https://example.com/v@corp.io"},"web_fetch_result_type":"web_fetch_result",
+			"web_fetch_document":{"type":"document","title":"Page","text":"page g@corp.io"}},
 		{"type":"future_item","text":"other o@corp.io"}],
 		"tools":[{"type":"function","name":"f","description":"mail t@corp.io"}],
 		"text":{"format":{"type":"json_schema","name":"n","schema":{"description":"fmt f@corp.io"}}}}`
@@ -66,15 +68,16 @@ func TestRequestPartsSelectWhatARedactionReads(t *testing.T) {
 		redacted []string
 	}{
 		{"chat system", SurfaceChat, chat, PartSystem, []string{"s@corp.io", "d@corp.io", "o@corp.io"}},
-		{"chat user", SurfaceChat, chat, PartUser, []string{"u@corp.io", "p@corp.io", "o@corp.io"}},
+		// A message's name says who speaks, and it is text of its message.
+		{"chat user", SurfaceChat, chat, PartUser, []string{"n@corp.io", "u@corp.io", "p@corp.io", "o@corp.io"}},
 		{"chat assistant", SurfaceChat, chat, PartAssistant, []string{"a@corp.io", "call@corp.io", "o@corp.io"}},
 		{"chat tool results", SurfaceChat, chat, PartToolResults, []string{"r@corp.io", "o@corp.io"}},
 		{"chat tools", SurfaceChat, chat, PartTools, []string{"t@corp.io", "o@corp.io"}},
 		{"responses system", SurfaceResponses, responses, PartSystem, []string{"s@corp.io", "o@corp.io"}},
 		{"responses user", SurfaceResponses, responses, PartUser, []string{"u@corp.io", "o@corp.io"}},
-		{"responses assistant", SurfaceResponses, responses, PartAssistant, []string{"a@corp.io", "call@corp.io", "z@corp.io", "q@corp.io", "k@corp.io", "o@corp.io"}},
+		{"responses assistant", SurfaceResponses, responses, PartAssistant, []string{"a@corp.io", "call@corp.io", "z@corp.io", "q@corp.io", "k@corp.io", "v@corp.io", "o@corp.io"}},
 		// A call that the provider ran holds its result, which is a tool result.
-		{"responses tool results", SurfaceResponses, responses, PartToolResults, []string{"r@corp.io", "w@corp.io", "m@corp.io", "x@corp.io", "o@corp.io"}},
+		{"responses tool results", SurfaceResponses, responses, PartToolResults, []string{"r@corp.io", "w@corp.io", "m@corp.io", "x@corp.io", "g@corp.io", "o@corp.io"}},
 		{"responses tools", SurfaceResponses, responses, PartTools, []string{"t@corp.io", "f@corp.io", "o@corp.io"}},
 	}
 	for _, test := range cases {

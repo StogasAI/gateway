@@ -317,18 +317,20 @@ func TestJSONFieldScopeAndSignedObjects(t *testing.T) {
 	if err := redactor.RedactRequestFields(raw, SurfaceChat, nil); err != nil {
 		t.Fatal(err)
 	}
-	if redactor.Summary().ItemsRedacted != 3 {
-		t.Fatalf("items_redacted = %d, want 3", redactor.Summary().ItemsRedacted)
+	if redactor.Summary().ItemsRedacted != 4 {
+		t.Fatalf("items_redacted = %d, want 4", redactor.Summary().ItemsRedacted)
 	}
 	messages := string(raw["messages"])
 	if strings.Count(messages, "EMAIL_ADDRESS") != 2 || strings.Count(messages, "signed@corp.io") != 2 {
 		t.Fatalf("unexpected messages redaction: %s", messages)
 	}
-	if strings.Count(messages, githubToken) != 2 {
-		t.Fatalf("protocol id or name changed: %s", messages)
+	// A message's name says who speaks, which the client writes as it writes the text. An ID and
+	// the name of a function are identifiers of the protocol.
+	if strings.Count(messages, githubToken) != 1 || !strings.Contains(messages, `"id":"`+githubToken+`"`) {
+		t.Fatalf("a protocol id changed, or a message's name stayed: %s", messages)
 	}
-	if !strings.Contains(string(raw["tools"]), "EMAIL_ADDRESS") {
-		t.Fatalf("tool description was not redacted: %s", raw["tools"])
+	if !strings.Contains(string(raw["tools"]), "EMAIL_ADDRESS") || !strings.Contains(string(raw["tools"]), githubToken) {
+		t.Fatalf("tool description was not redacted, or the function's name changed: %s", raw["tools"])
 	}
 	if string(raw["model"]) != `"alice@corp.io"` || !bytes.Contains(raw["metadata"], []byte("metadata@corp.io")) {
 		t.Fatal("a field outside the text surface changed")
