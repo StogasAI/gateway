@@ -49,6 +49,13 @@ const (
 	// reuse.
 	maxIdleConns  = exportconfig.MaxDestinations * maxConnsPerHost
 	shutdownDrain = 5 * time.Second
+	// A trace receiver gets the records that finish within the OpenTelemetry
+	// Collector batch processor's default timeout of the first in one request,
+	// because receivers such as Langfuse Cloud count requests, from 1,000 a
+	// minute. A request stays within the size that Activity streams send, a
+	// fifth of Langfuse Cloud's limit.
+	batchDelay = 200 * time.Millisecond
+	batchBytes = 1_000_000
 	// Go 1.27 measured about 13 KiB per delivery waiting for an HTTP/1.1
 	// connection and 19 KiB per HTTP/2 stream, mostly goroutine stacks.
 	deliveryStateBytes = 20 << 10
@@ -110,33 +117,46 @@ func (c *chargedConn) Close() error {
 	return c.Conn.Close()
 }
 
+// entry is a record in the form that a delivery sends it.
+type entry struct {
+	record *record
+	form   form
+}
+
 // HTTP transports may still read a request body after Do returns. Every read
-// takes the record lock, so releasing the record erases the payload safely.
+// takes the record's lock, so releasing a record erases its payload safely,
+// and a body whose record is released fails rather than send part of it.
 type deliveryBody struct {
-	record       *record
-	form         form
-	part, offset int
+	entries             []entry
+	entry, part, offset int
 }
 
 func (b *deliveryBody) Read(dst []byte) (int, error) {
-	r := b.record
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released {
-		return 0, errRecordReleased
-	}
-	parts := r.payloads[b.form].parts
 	n := 0
-	for b.part < len(parts) && n < len(dst) {
-		copied := copy(dst[n:], parts[b.part][b.offset:])
-		n += copied
-		b.offset += copied
-		if b.offset == len(parts[b.part]) {
-			b.part++
-			b.offset = 0
+	for b.entry < len(b.entries) && n < len(dst) {
+		e := b.entries[b.entry]
+		e.record.mu.Lock()
+		if e.record.released {
+			e.record.mu.Unlock()
+			return n, errRecordReleased
+		}
+		parts := e.record.payloads[e.form].parts
+		for b.part < len(parts) && n < len(dst) {
+			copied := copy(dst[n:], parts[b.part][b.offset:])
+			n += copied
+			b.offset += copied
+			if b.offset == len(parts[b.part]) {
+				b.part++
+				b.offset = 0
+			}
+		}
+		e.record.mu.Unlock()
+		if b.part == len(parts) {
+			b.entry++
+			b.part = 0
 		}
 	}
-	if n == 0 && b.part == len(parts) {
+	if n == 0 && b.entry == len(b.entries) {
 		return 0, io.EOF
 	}
 	return n, nil
@@ -148,65 +168,85 @@ type attempt struct {
 	retryAfter                          *time.Duration
 }
 
-// request builds one attempt's POST of the record in the destination's form.
-// A signed destination gets the Standard Webhooks headers: the record's ID,
-// the attempt's time, and the HMAC-SHA256 of both and the body as sent, so a
-// retry signs again and its receiver's time check passes.
-func (c deliveryClient) request(ctx context.Context, d destination, r *record) (*http.Request, bool) {
-	form := d.form()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, &deliveryBody{record: r, form: form})
+// request builds one attempt's POST of the records that are not released,
+// each in its form, and returns them. Only a trace receiver gets several:
+// concatenated OTLP export requests are one export request of all their
+// spans. A signed destination gets the Standard Webhooks headers: the record's
+// ID, the attempt's time, and the HMAC-SHA256 of both and the body as sent, so
+// a retry signs again and its receiver's time check passes.
+func (c deliveryClient) request(ctx context.Context, d destination, entries []entry) (*http.Request, []entry) {
+	live := make([]entry, 0, len(entries))
+	var size int64
+	for _, e := range entries {
+		e.record.mu.Lock()
+		if !e.record.released {
+			live = append(live, e)
+			size += e.record.payloads[e.form].size
+		}
+		e.record.mu.Unlock()
+	}
+	if len(live) == 0 {
+		return nil, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, &deliveryBody{entries: live})
 	if err != nil || (!c.local && req.URL.Scheme != "https") {
-		return nil, false
+		return nil, nil
 	}
 	// The key lets receivers drop retried duplicates and lets net/http replay a
 	// request whose reused connection closed before the receiver saw it.
-	req.GetBody = func() (io.ReadCloser, error) { return &deliveryBody{record: r, form: form}, nil }
+	req.GetBody = func() (io.ReadCloser, error) { return &deliveryBody{entries: live}, nil }
 	for key, value := range d.Headers {
 		req.Header.Set(key, value)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if form >= formTrace141 {
+	if d.Format != "" {
 		req.Header.Set("Content-Type", "application/x-protobuf")
 	}
-	req.Header.Set("Idempotency-Key", r.requestID)
-	key := d.SigningKey()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	req.ContentLength = r.payloads[form].size
-	if key != nil && !r.released {
+	first := live[0].record
+	req.Header.Set("Idempotency-Key", first.requestID)
+	req.ContentLength = size
+	// Signed destinations take JSON, which goes one record at a time.
+	if key := d.SigningKey(); key != nil {
+		first.mu.Lock()
+		defer first.mu.Unlock()
+		if first.released {
+			return nil, nil
+		}
 		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(r.requestID + "." + timestamp + "."))
-		for _, part := range r.payloads[form].parts {
+		mac.Write([]byte(first.requestID + "." + timestamp + "."))
+		for _, part := range first.payloads[live[0].form].parts {
 			mac.Write(part)
 		}
 		// The specification names the headers in lower case, which HTTP/2 sends anyway.
-		req.Header["webhook-id"] = []string{r.requestID}
+		req.Header["webhook-id"] = []string{first.requestID}
 		req.Header["webhook-timestamp"] = []string{timestamp}
 		req.Header["webhook-signature"] = []string{"v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))}
 	}
-	return req, true
+	return req, live
 }
 
-func (c deliveryClient) send(ctx context.Context, d destination, r *record) attempt {
-	req, ok := c.request(ctx, d, r)
-	if !ok {
-		return attempt{}
+// send posts the entries that are not released and returns them with the
+// attempt's result.
+func (c deliveryClient) send(ctx context.Context, d destination, entries []entry) (attempt, []entry) {
+	req, sent := c.request(ctx, d, entries)
+	if req == nil {
+		return attempt{}, nil
 	}
 	response, err := c.client.Do(req)
 	if errors.Is(err, errConnectionMemory) {
-		return attempt{memoryDropped: true}
+		return attempt{memoryDropped: true}, sent
 	}
 	if err != nil {
-		return attempt{retryable: ctx.Err() == nil}
+		return attempt{retryable: ctx.Err() == nil}, sent
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, responseLimit))
 	switch response.StatusCode {
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return attempt{retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}
+		return attempt{retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
 	}
-	return attempt{delivered: response.StatusCode >= 200 && response.StatusCode < 300}
+	return attempt{delivered: response.StatusCode >= 200 && response.StatusCode < 300}, sent
 }
 
 // retryAfter is the wait that a destination asks for, nil without one.

@@ -524,7 +524,7 @@ func TestHTTPEarlyRejectionReleasesRequestBody(t *testing.T) {
 				body := []byte(strings.Repeat("x", 2<<20))
 				r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", reservation: &reservation{engine: e, lease: &testLease{}}}
 				r.payloads[formJSONContent] = payload{parts: [][]byte{body}, size: int64(len(body))}
-				result := e.client.send(context.Background(), destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}, r)
+				result, _ := e.client.send(context.Background(), destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}, []entry{{r, formJSONContent}})
 				// The last delivery can erase the payload while the transport still reads.
 				r.release()
 				if result.delivered || result.retryable {

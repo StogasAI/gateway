@@ -47,9 +47,18 @@ type Engine struct {
 	mu                                        sync.Mutex
 	closed                                    bool
 	records                                   list.List
+	batches                                   map[[32]byte]*batch
 	deliveries                                sync.WaitGroup
 	bytes, pending                            atomic.Int64
 	delivered, retried, failed, memoryDropped atomic.Uint64
+}
+
+// batch is the records that one trace receiver gets in one request.
+type batch struct {
+	destination destination
+	entries     []entry
+	bytes       int64
+	timer       *time.Timer
 }
 type reservation struct {
 	engine *Engine
@@ -211,7 +220,7 @@ func New(ctx context.Context, options Options) *Engine {
 	if options.NewLease == nil {
 		panic("exporter requires shared memory admission")
 	}
-	e := &Engine{options: options, client: newDeliveryClient(options.Local, options.NewLease)}
+	e := &Engine{options: options, client: newDeliveryClient(options.Local, options.NewLease), batches: map[[32]byte]*batch{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
 }
@@ -511,17 +520,88 @@ func (e *Engine) start(r *record, destinations []destination) {
 	r.element = e.records.PushBack(r)
 	e.pending.Add(int64(len(destinations)))
 	e.deliveries.Add(len(destinations))
+	var full []*batch
+	for _, d := range destinations {
+		if d.Format != "" {
+			full = append(full, e.batch(r, d)...)
+		}
+	}
 	e.mu.Unlock()
 	for _, d := range destinations {
-		go e.deliver(r, d)
+		if d.Format == "" {
+			go e.deliver(r.ctx, d, []entry{{r, d.form()}})
+		}
+	}
+	for _, b := range full {
+		go e.deliverBatch(b)
 	}
 }
 
-func (e *Engine) deliver(r *record, d destination) {
+// batch adds the record to its trace receiver's batch, which goes when it
+// holds batchBytes or batchDelay after its first record, and returns the
+// batches that are full. A record of batchBytes or more goes alone. The
+// caller holds e.mu.
+func (e *Engine) batch(r *record, d destination) []*batch {
+	receiver := d.Destination
+	receiver.SampleBy = ""
+	key := receiver.Identity()
+	size := r.payloads[d.form()].size
+	var full []*batch
+	b := e.batches[key]
+	if b != nil && b.bytes+size > batchBytes {
+		full = append(full, e.take(key, b))
+		b = nil
+	}
+	if b == nil {
+		b = &batch{destination: d}
+		e.batches[key] = b
+		b.timer = time.AfterFunc(batchDelay, func() {
+			e.mu.Lock()
+			due := e.batches[key] == b
+			if due {
+				e.take(key, b)
+			}
+			e.mu.Unlock()
+			if due {
+				e.deliverBatch(b)
+			}
+		})
+	}
+	b.entries = append(b.entries, entry{r, d.form()})
+	b.bytes += size
+	if b.bytes >= batchBytes {
+		full = append(full, e.take(key, b))
+	}
+	return full
+}
+
+// take removes a batch that is about to go. The caller holds e.mu.
+func (e *Engine) take(key [32]byte, b *batch) *batch {
+	delete(e.batches, key)
+	b.timer.Stop()
+	return b
+}
+
+// deliverBatch sends a batch until its earliest record's lifetime ends. A
+// record that reclaim takes leaves the batch, and the others still go.
+func (e *Engine) deliverBatch(b *batch) {
+	deadline, _ := b.entries[0].record.ctx.Deadline()
+	for _, en := range b.entries[1:] {
+		if end, _ := en.record.ctx.Deadline(); end.Before(deadline) {
+			deadline = end
+		}
+	}
+	ctx, cancel := context.WithDeadline(e.ctx, deadline)
+	defer cancel()
+	e.deliver(ctx, b.destination, b.entries)
+}
+
+func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	var result attempt
-	defer func() { e.finishDelivery(r, result) }()
+	var sent []entry
+	defer func() { e.finishDeliveries(entries, sent, result) }()
 	for attempts := 1; ; attempts++ {
-		result = e.client.send(r.ctx, d, r)
+		result, sent = e.client.send(ctx, d, entries)
 		if result.delivered || !result.retryable || attempts == maxAttempts {
 			return
 		}
@@ -529,17 +609,31 @@ func (e *Engine) deliver(r *record, d destination) {
 		if result.retryAfter != nil {
 			delay = *result.retryAfter
 		}
-		if deadline, _ := r.ctx.Deadline(); time.Until(deadline) <= delay {
+		if deadline, _ := ctx.Deadline(); time.Until(deadline) <= delay {
 			return
 		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-timer.C:
-			e.retried.Add(1)
-		case <-r.ctx.Done():
+			e.retried.Add(uint64(len(sent)))
+		case <-ctx.Done():
 			timer.Stop()
 			return
 		}
+	}
+}
+
+// finishDeliveries ends a delivery of each entry. An entry that the last
+// attempt left out was released, so reclaim took it.
+func (e *Engine) finishDeliveries(entries, sent []entry, result attempt) {
+	for _, en := range entries {
+		outcome := result
+		if len(sent) > 0 && sent[0].record == en.record {
+			sent = sent[1:]
+		} else {
+			outcome = attempt{}
+		}
+		e.finishDelivery(en.record, outcome)
 	}
 }
 
@@ -602,6 +696,10 @@ func (e *Engine) Close() {
 	}
 	e.mu.Lock()
 	e.closed = true
+	for key, b := range e.batches {
+		e.take(key, b)
+		go e.deliverBatch(b)
+	}
 	e.mu.Unlock()
 	drained := make(chan struct{})
 	go func() { e.deliveries.Wait(); close(drained) }()

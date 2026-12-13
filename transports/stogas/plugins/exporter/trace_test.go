@@ -258,6 +258,8 @@ func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 		"gen_ai.response.finish_reasons": []any{"tool_call"}, "gen_ai.response.id": "chatcmpl-1", "gen_ai.response.model": "gpt-5.6-sol-2026-05-01",
 		"gen_ai.response.time_to_first_chunk": 0.25, "gen_ai.usage.input_tokens": int64(120), "gen_ai.usage.cache_read.input_tokens": int64(100),
 		"gen_ai.usage.cache_creation.input_tokens": int64(8), "gen_ai.usage.output_tokens": int64(60), "gen_ai.usage.reasoning.output_tokens": int64(20),
+		// The provider's cost, which trace tools read. A BYOK fee is ours, so it stays apart.
+		"gen_ai.usage.cost": 0.01,
 		// Every other field of the record, named by its path.
 		"stogas.request_id": "req_trace", "stogas.organization_id": "org_1", "stogas.metadata.team": "search", "stogas.stream": true,
 		"stogas.request_settings.hosted_tools": []any{"web_search"}, "stogas.usage.billed_cost_usd": "0.0123",
@@ -924,6 +926,96 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 	defer mu.Unlock()
 	if root := decodeTrace(t, got["/v1/traces"].body).spans[0]; root.parentID != testParentID || root.name != "chat gpt-5.6-sol" || root.attributes["error.type"] != "insufficient_balance" {
 		t.Fatalf("unexpected rejection span: %+v", root)
+	}
+}
+
+// A trace receiver gets the records that finish together in one request,
+// whose resource spans are each record's trace, while a JSON receiver still
+// gets one request for each record. A batch goes when it holds batchBytes,
+// and a record that reclaim takes while it waits leaves its batch.
+func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
+	type delivery struct {
+		key  string
+		body []byte
+	}
+	var mu sync.Mutex
+	got := map[string][]delivery{}
+	receiver := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got[r.URL.Path] = append(got[r.URL.Path], delivery{r.Header.Get("Idempotency-Key"), body})
+		mu.Unlock()
+	}))
+	defer receiver.Close()
+	e := New(context.Background(), testOptions(true, 4*batchBytes))
+	defer e.Close()
+	none := exportconfig.Content{}
+	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
+		{URL: receiver.URL + "/json", Content: &none},
+		{URL: receiver.URL + "/v1/traces", Format: exportconfig.FormatOTLPGenAI141, Content: &none},
+	}}
+	ids := []string{"req_a", "req_b", "req_c"}
+	for _, id := range ids {
+		event := traceEvent()
+		event.RequestID = id
+		e.Start(config, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+	}
+	await(t, func() bool { return e.Diagnostics().Delivered == 6 })
+	mu.Lock()
+	plain, traces := got["/json"], got["/v1/traces"]
+	mu.Unlock()
+	if len(plain) != 3 || len(traces) != 1 || traces[0].key != "req_a" {
+		t.Fatalf("got %d JSON and %d trace requests", len(plain), len(traces))
+	}
+	batch := decodeTrace(t, traces[0].body)
+	var traced []any
+	for _, span := range batch.spans {
+		if span.parentID == "" {
+			traced = append(traced, span.attributes["stogas.request_id"])
+		}
+	}
+	if batch.resourceSpansCount != 3 || !reflect.DeepEqual(traced, []any{"req_a", "req_b", "req_c"}) {
+		t.Fatalf("one request holds %d traces of %v", batch.resourceSpansCount, traced)
+	}
+
+	// A batch goes as soon as it holds batchBytes, so records that each hold
+	// more go one at a time without waiting.
+	large := &exportconfig.Config{Destinations: config.Destinations[1:]}
+	event := traceEvent()
+	event.RequestID, event.Metadata = "req_large", map[string]string{"note": strings.Repeat("x", batchBytes)}
+	e.Start(large, "req_large", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_large", "success", event)
+	await(t, func() bool { return e.Diagnostics().Delivered == 7 })
+	mu.Lock()
+	requests := len(got["/v1/traces"])
+	mu.Unlock()
+	if requests != 2 {
+		t.Fatalf("got %d trace requests", requests)
+	}
+
+	// Reclaim takes the oldest record that waits, and the others still go.
+	for _, id := range []string{"req_d", "req_e"} {
+		event := traceEvent()
+		event.RequestID = id
+		e.Start(large, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+	}
+	if e.Reclaim(1) == 0 {
+		t.Fatal("reclaim freed nothing")
+	}
+	await(t, func() bool { return e.Diagnostics().Delivered == 8 && e.Diagnostics().MemoryDropped == 1 })
+	mu.Lock()
+	last := decodeTrace(t, got["/v1/traces"][2].body)
+	mu.Unlock()
+	if last.resourceSpansCount != 1 || last.spans[0].attributes["stogas.request_id"] != "req_e" || e.Diagnostics().ReservedBytes != 0 {
+		t.Fatalf("the batch after reclaim holds %d traces, the first of %v", last.resourceSpansCount, last.spans[0].attributes["stogas.request_id"])
+	}
+
+	// Closing sends a batch that waits.
+	event = traceEvent()
+	event.RequestID = "req_closing"
+	e.Start(large, "req_closing", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_closing", "success", event)
+	e.Close()
+	if e.Diagnostics().Delivered != 9 || e.Diagnostics().PendingDeliveries != 0 {
+		t.Fatalf("close left %d deliveries and delivered %d", e.Diagnostics().PendingDeliveries, e.Diagnostics().Delivered)
 	}
 }
 

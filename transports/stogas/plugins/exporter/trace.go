@@ -328,6 +328,12 @@ func (p *protobuf) genAIAttributes(record, served map[string]any, model, failure
 			p.attribute(9, "gen_ai.usage."+meter[0], json.Number(strconv.FormatInt(quantity, 10)))
 		}
 	}
+	// The conventions define no cost. Trace tools read this attribute, which
+	// Cloudflare AI Gateway also sends, as the provider's cost of the call,
+	// which a BYOK request has as well.
+	if cost, err := strconv.ParseFloat(text(usage["upstream_cost_usd"]), 64); err == nil {
+		p.attribute(9, "gen_ai.usage.cost", cost)
+	}
 }
 
 // traceOperation names every text generation interface "chat", as the

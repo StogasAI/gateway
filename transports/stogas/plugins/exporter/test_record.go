@@ -145,8 +145,8 @@ next:
 const testErrorMemory = "memory"
 
 func (c deliveryClient) test(ctx context.Context, d destination, r *record) TestResult {
-	req, ok := c.request(ctx, d, r)
-	if !ok {
+	req, _ := c.request(ctx, d, []entry{{r, d.form()}})
+	if req == nil {
 		return TestResult{Error: TestErrorAddress}
 	}
 	// A handshake can end after the attempt's time, on the connection's own goroutine.
