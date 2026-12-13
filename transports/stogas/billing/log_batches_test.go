@@ -578,6 +578,17 @@ func TestAHeadThatFailsToSignEndsSettlement(t *testing.T) {
 	if calls := db.recorded(); len(calls) != 0 {
 		t.Fatalf("the database received %d settlement calls", len(calls))
 	}
+	// The request in flight takes no place, since no head can cover it, and its refusal is not
+	// a log that the gateway failed to encode.
+	if events[1].LogBatch != nil {
+		t.Fatalf("a row took %+v after signing ended", events[1].LogBatch)
+	}
+	if diagnostics := service.logBatchDiagnostics(); diagnostics.UnsentRows != 1 || diagnostics.RefusedRows != 1 {
+		t.Fatalf("diagnostics are %+v", diagnostics)
+	}
+	if reason := service.FinalizationRefusal(); reason != "request_log_unsigned" || service.finalizations.encodingFailed.Load() {
+		t.Fatalf("the gateway refuses requests with %q", reason)
+	}
 }
 
 // After the last batch number, a row fails rather than reuse one.

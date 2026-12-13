@@ -117,6 +117,9 @@ var errLogClosed = errors.New("the request log is closed")
 // errLogUnsigned ends a settlement call whose logs the database cannot hold a signature over.
 var errLogUnsigned = errors.New("the request log has no signature")
 
+// errLogFailed refuses a row once no head can be signed or stored for the rest of the boot.
+var errLogFailed = fmt.Errorf("%w: signing ended for this boot", errLogUnsigned)
+
 // SetLogSigner makes the gateway sign its request log rows. Call it before serving.
 func (s *Service) SetLogSigner(signer LogSigner) {
 	b := &s.logBatches
@@ -127,9 +130,10 @@ func (s *Service) SetLogSigner(signer LogSigner) {
 
 // encodeSignedRow encodes a row as analytics stores it. With a signer, the row first takes the
 // next place in the open batch, and its leaf joins the batch. A row that cannot take a place
-// fails: after the gateway signed its last heads (errLogClosed), when it names another node,
-// after the last batch number, or when RFC 8785 cannot write it exactly, such as with an
-// integer beyond 2^53.
+// fails: after the gateway signed its last heads (errLogClosed), after a head failed
+// (errLogFailed), since no head can then cover the row, when it names another node, after the
+// last batch number, or when RFC 8785 cannot write it exactly, such as with an integer beyond
+// 2^53.
 func (s *Service) encodeSignedRow(event *RequestEvent) (string, error) {
 	b := &s.logBatches
 	b.mu.Lock()
@@ -141,6 +145,10 @@ func (s *Service) encodeSignedRow(event *RequestEvent) (string, error) {
 	if b.closed {
 		b.diag.RefusedRows++
 		return "", errLogClosed
+	}
+	if b.failed {
+		b.diag.RefusedRows++
+		return "", errLogFailed
 	}
 	// Both times carry the monotonic clock, so a step of the wall clock changes no span.
 	now := time.Now()

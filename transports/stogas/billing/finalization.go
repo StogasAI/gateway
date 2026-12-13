@@ -193,6 +193,9 @@ func (s *Service) FinalizeRequest(authorization *Authorization, event *RequestEv
 	if errors.Is(err, errLogClosed) {
 		return &SettlementError{Reason: "closed"}
 	}
+	if errors.Is(err, errLogFailed) {
+		return &SettlementError{Reason: "unsigned"}
+	}
 	if err != nil {
 		s.finalizations.encodingFailed.Store(true)
 		return &SettlementError{Reason: "encoding_failed"}
