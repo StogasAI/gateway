@@ -229,6 +229,10 @@ func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
 	if call := reply.Output[len(reply.Output)-1].ResponsesToolMessage; call == nil || *call.Name != "find" || call.Namespace == nil || *call.Namespace != "crm" {
 		t.Fatalf("output = %+v", reply.Output)
 	}
+	// The request log names the call's namespace and the tool's own name.
+	if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Name != "find" || calls[0].Namespace != "crm" {
+		t.Fatalf("logged calls %+v", calls)
+	}
 
 	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedNamespaceTools+`}`)
 	s.send(callDelta(0, "call_1", "crm__find", `{"id":"a1"}`), "", false)

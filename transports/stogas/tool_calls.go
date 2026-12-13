@@ -14,11 +14,13 @@ import (
 // their stream events. A response that arrives whole has no times.
 
 // observedToolCall is a tool call of the response. name is the tool that a function, custom tool
-// or MCP call names, and server the label of an MCP item's server. callID is the ID that the
-// client's result names, which is empty for a call that the provider runs.
+// or MCP call names, namespace the namespace of a function or custom tool in one, and server the
+// label of an MCP item's server. callID is the ID that the client's result names, which is empty
+// for a call that the provider runs.
 type observedToolCall struct {
 	itemType  string
 	name      string
+	namespace string
 	server    string
 	callID    string
 	startedAt time.Time
@@ -71,7 +73,10 @@ func (s *State) observeResponsesToolCall(item providerResponsesItem, at time.Tim
 		s.toolCallPositions = make(map[string]int)
 	}
 	s.toolCallPositions[item.id] = len(s.toolCalls)
-	s.toolCalls = append(s.toolCalls, observedToolCall{itemType: string(item.itemType), name: cmp.Or(item.name, item.mcpTool), server: item.mcpServer, callID: callID, startedAt: at})
+	s.toolCalls = append(s.toolCalls, observedToolCall{
+		itemType: string(item.itemType), name: cmp.Or(item.name, item.mcpTool), namespace: item.namespace,
+		server: item.mcpServer, callID: callID, startedAt: at,
+	})
 }
 
 // finishResponsesToolCall ends a streamed call when the stream marks its item done.
@@ -90,17 +95,31 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 		return nil
 	}
 	var calls []billing.ToolCallInput
+	// A bridged deployment takes the tools of a namespace under flat names, and its calls name
+	// them so. The log names them as the client sees them: by namespace and name.
+	var aliases map[string]schemas.NamespaceToolAlias
+	if s.Resolution != nil {
+		aliases = s.Resolution.NamespaceToolAliases()
+	}
 	for index := range min(len(s.chatToolCalls), billing.MaxLoggedToolCalls) {
 		call, ok := s.chatToolCalls[uint16(index)]
 		if !ok {
 			break
 		}
+		name, namespace := call.name, ""
+		if alias, ok := aliases[call.name]; ok {
+			name, namespace = alias.Name, alias.Namespace
+		}
 		calls = append(calls, billing.ToolCallInput{
-			Type: string(schemas.ResponsesMessageTypeFunctionCall), Name: call.name, CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
+			Type: string(schemas.ResponsesMessageTypeFunctionCall), Name: name, Namespace: namespace,
+			CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}
 	for _, call := range s.toolCalls {
-		calls = append(calls, billing.ToolCallInput{Type: call.itemType, Name: call.name, Server: call.server, CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt})
+		calls = append(calls, billing.ToolCallInput{
+			Type: call.itemType, Name: call.name, Namespace: call.namespace, Server: call.server,
+			CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt,
+		})
 	}
 	return calls
 }

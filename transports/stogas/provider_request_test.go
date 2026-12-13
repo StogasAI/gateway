@@ -1334,8 +1334,9 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 }
 
 // Each request records the tools that it offered, once each in its order: functions of a namespace
-// under their own names, which their calls name even where a provider takes them flattened, an
-// MCP server under its label, and Claude's own tools under their dated types.
+// under their own names and the namespace's, as their calls name them even where a provider takes
+// them flattened, so a function of a namespace stays apart from a top-level one of the same name,
+// an MCP server under its label, and Claude's own tools under their dated types.
 func TestRequestRecordsOfferedTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, tc := range []struct {
@@ -1349,11 +1350,17 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 		{"responses on OpenAI", "/v1/responses",
 			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + codexFunctionTools + `,{"type":"web_search"},` +
 				`{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}]}`,
-			[]billing.Tool{{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search"}, {Type: "web_search"}, {Type: "mcp", Name: "calendar"}}},
+			[]billing.Tool{
+				{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search", Namespace: "mcp__docs"}, {Type: "web_search"},
+				{Type: "mcp", Name: "calendar"},
+			}},
 		{"responses on Claude", "/v1/responses",
 			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + codexFunctionTools + `,` + anthropicBashTool +
 				`,{"type":"namespace","name":"mcp__wiki","tools":[{"type":"function","name":"search","parameters":{"type":"object"}}]}]}`,
-			[]billing.Tool{{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search"}, {Type: "bash_20250124", Name: "bash"}}},
+			[]billing.Tool{
+				{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search", Namespace: "mcp__docs"},
+				{Type: "bash_20250124", Name: "bash"}, {Type: "function", Name: "search", Namespace: "mcp__wiki"},
+			}},
 		{"responses with a custom tool", "/v1/responses",
 			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
 			[]billing.Tool{{Type: "custom", Name: "apply"}, {Type: "apply_patch"}}},

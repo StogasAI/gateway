@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -14,13 +15,16 @@ const MaxLoggedToolCalls = 32
 
 // ToolCall is one tool call of the response in its request log. The log keeps no arguments or
 // results: only the call's Responses item type, the name of the tool that a function, custom tool
-// or MCP call names, the label of an MCP item's server, when the call started and how long it took
-// on the request clock, and the ID that the client's result names.
+// or MCP call names, the namespace of a function or custom tool in one, the label of an MCP item's
+// server, when the call started and how long it took on the request clock, and the ID that the
+// client's result names.
 type ToolCall struct {
 	Type string `json:"type"`
-	// Name is left out for a call that names no tool, and Server for one that names no server.
-	Name   string `json:"name,omitempty"`
-	Server string `json:"server,omitempty"`
+	// Name is left out for a call that names no tool, Namespace for one outside a namespace, and
+	// Server for one that names no server.
+	Name      string `json:"name,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Server    string `json:"server,omitempty"`
 	// StartMS is null for a call that arrived in a whole response. LatencyMS is null also for a
 	// streamed call that never finished.
 	StartMS   *uint32 `json:"start_ms"`
@@ -34,6 +38,7 @@ type ToolCall struct {
 type ToolCallInput struct {
 	Type      string
 	Name      string
+	Namespace string
 	Server    string
 	CallID    string
 	StartedAt time.Time
@@ -79,6 +84,7 @@ func requestToolCalls(calls []ToolCallInput, startedAt time.Time, totalMS uint32
 	for index, call := range calls {
 		logged[index].Type = call.Type
 		logged[index].Name = toolCallText(call.Name, maxToolCallNameBytes)
+		logged[index].Namespace = toolCallText(call.Namespace, maxToolCallNameBytes)
 		logged[index].Server = toolCallText(call.Server, maxToolCallNameBytes)
 		logged[index].CallID = toolCallText(call.CallID, maxToolCallIDBytes)
 		if call.StartedAt.IsZero() || call.StartedAt.Before(startedAt) {
@@ -102,22 +108,29 @@ const MaxLoggedTools = 128
 // tool_search_tool_regex_20251119.
 const maxToolTypeBytes = 40
 
-// Tool is one tool that a request offered: its type as the request wrote it, and the name of a
-// tool that has one, or the label of an MCP server. The log keeps no descriptions or schemas.
+// Tool is one tool that a request offered: its type as the request wrote it, the name of a tool
+// that has one, or the label of an MCP server, and the namespace that holds a function or custom
+// tool. The log keeps no descriptions or schemas.
 type Tool struct {
-	Type string `json:"type"`
-	Name string `json:"name,omitempty"`
+	Type      string `json:"type"`
+	Name      string `json:"name,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
 }
 
 // OfferedTools collects the tools of a request for its log, each once and in the request's order.
-// A name is cut as a call's name is, so that a call names the tool that it calls.
+// A name is cut as a call's name is, so that a call names the tool that it calls. Two namespaces
+// can each hold a tool of one name, and both stay in the log.
 type OfferedTools struct {
 	tools []Tool
 	seen  map[Tool]bool
 }
 
-func (o *OfferedTools) add(toolType, name string) {
-	tool := Tool{Type: toolCallText(toolType, maxToolTypeBytes), Name: toolCallText(name, maxToolCallNameBytes)}
+func (o *OfferedTools) add(toolType, namespace, name string) {
+	tool := Tool{
+		Type:      toolCallText(toolType, maxToolTypeBytes),
+		Name:      toolCallText(name, maxToolCallNameBytes),
+		Namespace: toolCallText(namespace, maxToolCallNameBytes),
+	}
 	if tool.Type == "" || o.seen[tool] {
 		return
 	}
@@ -134,24 +147,34 @@ func (o *OfferedTools) add(toolType, name string) {
 func (o *OfferedTools) AddChatTools(tools []schemas.ChatTool) {
 	for _, tool := range tools {
 		if tool.Function != nil {
-			o.add(string(tool.Type), tool.Function.Name)
+			o.add(string(tool.Type), "", tool.Function.Name)
 		}
 	}
 }
 
-// AddResponsesTools adds the tools of a Responses request: each function of a namespace under its
-// own name, as its calls name it, and an MCP server under its label.
+// AddResponsesTools adds the tools of a Responses request: each tool of a namespace under its own
+// name and its namespace's, as its calls name it, and an MCP server under its label.
 func (o *OfferedTools) AddResponsesTools(tools []schemas.ResponsesTool) {
+	o.addResponsesTools(tools, "")
+}
+
+func (o *OfferedTools) addResponsesTools(tools []schemas.ResponsesTool, namespace string) {
 	for _, tool := range tools {
 		switch {
 		case tool.ResponsesToolNamespace != nil:
-			o.AddResponsesTools(tool.ResponsesToolNamespace.Tools)
+			// OpenAI's models take the tools of the functions namespace as top-level tools, and
+			// their calls name no namespace.
+			if tool.Name != nil && *tool.Name != providerUtils.DefaultToolNamespace {
+				o.addResponsesTools(tool.ResponsesToolNamespace.Tools, *tool.Name)
+			} else {
+				o.addResponsesTools(tool.ResponsesToolNamespace.Tools, "")
+			}
 		case tool.ResponsesToolMCP != nil:
-			o.add(string(tool.Type), tool.ServerLabel)
+			o.add(string(tool.Type), "", tool.ServerLabel)
 		case tool.Name != nil:
-			o.add(string(tool.Type), *tool.Name)
+			o.add(string(tool.Type), namespace, *tool.Name)
 		default:
-			o.add(string(tool.Type), "")
+			o.add(string(tool.Type), "", "")
 		}
 	}
 }

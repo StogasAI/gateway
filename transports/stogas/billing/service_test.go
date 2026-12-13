@@ -684,13 +684,16 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	}
 	for i := range MaxLoggedToolCalls {
 		event.Performance.ToolCalls = append(event.Performance.ToolCalls, ToolCall{
-			Type: "mcp_approval_request", Name: strings.Repeat("n", maxToolCallNameBytes), Server: strings.Repeat("s", maxToolCallNameBytes), StartMS: &count, LatencyMS: &count,
+			Type: "mcp_approval_request", Name: strings.Repeat("n", maxToolCallNameBytes), Namespace: strings.Repeat("c", maxToolCallNameBytes),
+			Server: strings.Repeat("s", maxToolCallNameBytes), StartMS: &count, LatencyMS: &count,
 			CallID: fmt.Sprintf("%0*d", maxToolCallIDBytes, i),
 		})
 		event.Performance.AnsweredCalls = append(event.Performance.AnsweredCalls, fmt.Sprintf("%0*d", maxToolCallIDBytes, i))
 	}
 	for i := range MaxLoggedTools {
-		event.RequestSettings.Tools = append(event.RequestSettings.Tools, Tool{Type: strings.Repeat("t", maxToolTypeBytes), Name: fmt.Sprintf("%0*d", maxToolCallNameBytes, i)})
+		event.RequestSettings.Tools = append(event.RequestSettings.Tools, Tool{
+			Type: strings.Repeat("t", maxToolTypeBytes), Name: fmt.Sprintf("%0*d", maxToolCallNameBytes, i), Namespace: strings.Repeat("c", maxToolCallNameBytes),
+		})
 	}
 	if empty := emptyFields(reflect.ValueOf(event), "event"); len(empty) > 0 {
 		t.Fatalf("the largest log leaves fields empty: %s", strings.Join(empty, ", "))
