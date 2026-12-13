@@ -986,6 +986,7 @@ func TestProviderExecutionReportsStayWithinAuthorizedClass(t *testing.T) {
 		provider      schemas.ModelProvider
 		modelFormat   string
 		hosting       string
+		routeID       string
 		selectedTier  string
 		processing    string
 		currentTier   string
@@ -1007,9 +1008,11 @@ func TestProviderExecutionReportsStayWithinAuthorizedClass(t *testing.T) {
 		{name: "Azure Claude Fast can fall back to Standard", provider: schemas.Azure, modelFormat: "Anthropic", selectedTier: catalog.TierFast, reportedSpeed: "standard"},
 		{name: "Azure Claude Standard cannot become Fast", provider: schemas.Azure, modelFormat: "Anthropic", reportedSpeed: "fast", wantError: true},
 		{name: "Azure Claude Priority Tier capacity is not Fast", provider: schemas.Azure, modelFormat: "Anthropic", reportedTier: "priority"},
-		{name: "Anthropic-managed Google Claude Fast can fall back to Standard", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", selectedTier: catalog.TierFast, reportedSpeed: "standard"},
-		{name: "Anthropic-managed Google Claude Standard cannot become Fast", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", reportedSpeed: "fast", wantError: true},
-		{name: "Google-run Claude speed is ignored", provider: catalog.ProviderGoogleCloud, hosting: "google", reportedSpeed: "fast"},
+		{name: "Anthropic-managed Google Claude Fast can fall back to Standard", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", routeID: "google-cloud-anthropic-managed-messages", selectedTier: catalog.TierFast, reportedSpeed: "standard"},
+		{name: "Anthropic-managed Google Claude Standard cannot become Fast", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", routeID: "google-cloud-anthropic-managed-messages", reportedSpeed: "fast", wantError: true},
+		{name: "Google-run Claude Fast runs at Fast", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-messages", selectedTier: catalog.TierFast, currentTier: catalog.TierFast, reportedSpeed: "fast"},
+		{name: "Google-run Claude Standard cannot become Fast", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-messages", reportedSpeed: "fast", wantError: true},
+		{name: "Google's open model speed is ignored", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-chat-completions", reportedSpeed: "fast"},
 		{name: "unknown OpenAI tier is ignored", provider: schemas.OpenAI, reportedTier: "scale"},
 		{name: "OpenAI speed is ignored", provider: schemas.OpenAI, reportedSpeed: "fast"},
 		{name: "Chutes tier is ignored", provider: catalog.ProviderChutes, reportedTier: "priority"},
@@ -1041,6 +1044,7 @@ func TestProviderExecutionReportsStayWithinAuthorizedClass(t *testing.T) {
 						Provider: tc.provider,
 						Deployment: catalog.Deployment{
 							Hosting:      tc.hosting,
+							RouteID:      tc.routeID,
 							Upstream:     catalog.Upstream{ServiceTier: selectedTier, ModelFormat: tc.modelFormat},
 							DataHandling: catalog.DataHandling{ProcessingLocation: tc.processing},
 							Locations:    testPlaces,

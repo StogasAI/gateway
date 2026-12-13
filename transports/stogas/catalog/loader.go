@@ -1219,7 +1219,7 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 		}
 	}
 	for routeID := range deployment.Routes {
-		if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, hosting, routeID)[selector.ServiceTier]; !offered {
+		if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, routeID)[selector.ServiceTier]; !offered {
 			return fmt.Errorf("deployment %s has a service tier that route %s does not offer", deploymentID, routeID)
 		}
 	}

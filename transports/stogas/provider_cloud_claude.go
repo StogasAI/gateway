@@ -78,8 +78,8 @@ func cloudRunsClaude(state *State) bool {
 		catalog.CloudRunsModel(state.Resolution.Provider, state.Resolution.Deployment)
 }
 
-// SanitizeRequest sends speed only for Fast, which only Anthropic's hosting on
-// Google Cloud offers, so other requests keep the default the clouds share.
+// SanitizeRequest sends speed only for Fast, which Google Cloud offers and AWS
+// does not, so other requests keep the default the clouds share.
 // Where the cloud runs Claude, the profile or endpoint fixes the geography;
 // Anthropic takes inference_geo as on its own API.
 func (a CloudClaudeAdapter) SanitizeRequest(state *State) error {
