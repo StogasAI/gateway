@@ -17,3 +17,4 @@ models:
     topK: false
   releaseDate: 2026-10-07
   knowledgeCutoff: 2026-06-01
+  succeeds: claude-haiku-4-5

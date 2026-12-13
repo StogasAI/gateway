@@ -20,3 +20,4 @@ models:
     topK: false
   releaseDate: 2026-09-22
   knowledgeCutoff: 2026-06-01
+  succeeds: claude-opus-5

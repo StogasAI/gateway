@@ -17,3 +17,4 @@ models:
     topK: false
   releaseDate: 2026-06-30
   knowledgeCutoff: 2026-01-01
+  succeeds: claude-sonnet-4-6

@@ -18,3 +18,4 @@ models:
     topP: false
   releaseDate: 2026-09-29
   knowledgeCutoff: 2026-04-30
+  succeeds: gpt-6-sol

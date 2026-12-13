@@ -15,3 +15,4 @@ models:
   openWeights: false
   releaseDate: 2026-09-22
   knowledgeCutoff: 2026-04-20
+  succeeds: gpt-5.6-sol
