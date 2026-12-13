@@ -397,7 +397,7 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		t.Fatalf("%d of %d Chutes models called the tool under none", leaked[chutes], models[chutes])
 	}
 	// GLM-5.2 answered in text in the recording and called the tool in another run.
-	refused := []string{"chutes-deepseek-v3.2", "chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted",
+	refused := []string{"chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted",
 		"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen"}
 	for model, ids := range deployments {
 		holds, recorded := held[model]
