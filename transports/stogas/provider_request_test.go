@@ -1230,16 +1230,6 @@ func providerRequestTestState(provider schemas.ModelProvider, model string, requ
 	}
 }
 
-func providerRequestTestModel(provider schemas.ModelProvider) string {
-	if provider == schemas.Anthropic {
-		return "claude-sonnet-4-6"
-	}
-	if provider == catalog.ProviderChutes {
-		return "deepseek-ai/DeepSeek-V3.2"
-	}
-	return "gpt-5.6-terra"
-}
-
 // OpenAI's interface takes namespaces, so they reach it whole, apart from the namespace functions,
 // whose tools reach it as top-level tools. Anthropic's has none, so the tools of a namespace get
 // flat names, which a call in the input takes too, and the request carries the map back to the

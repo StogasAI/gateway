@@ -55,6 +55,3 @@ func testRequestBodyStream(ctx *requestContext, reader io.Reader, length int) {
 	ctx.request.Body = io.NopCloser(reader)
 	ctx.request.ContentLength = int64(length)
 }
-func testWriteString(ctx *requestContext, value string) (int, error) {
-	return io.WriteString(ctx.writer, value)
-}
