@@ -639,7 +639,8 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	for i := range MaxMetadataEntries {
 		event.Metadata[quotes(MaxMetadataKeyBytes-2)+fmt.Sprintf("%02d", i)] = quotes(MaxMetadataValueBytes)
 	}
-	for range 36 {
+	// Every saved policy that a request can have, and the request's own, each as long as a saved one.
+	for range policy.MaxSources + 1 {
 		*event.PolicyVersions = append(*event.PolicyVersions, LoggedPolicyVersion{
 			PolicyVersion: PolicyVersion{Scope: "credential", ID: uuid.NewString(), Revision: 1<<31 - 1}, SHA512: strings.Repeat("f", 128),
 		})
