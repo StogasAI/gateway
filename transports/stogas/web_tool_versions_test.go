@@ -34,6 +34,7 @@ func TestClaudeWebToolVersionsReachTheHostingAsSent(t *testing.T) {
 			"filtered sent back to the basic version", "direct", "direct without the cache", "results left out",
 		}},
 		{"anthropic/web-search-dynamic-filtering", []string{"filtered", "filtered streamed", "direct"}},
+		{"anthropic/web-search-and-fetch", []string{"both tools"}},
 	} {
 		capture := providerCapture(t, item.capture)
 		for _, name := range item.names {
@@ -104,6 +105,8 @@ func TestRecordedClaudeWebToolVersionRepliesPass(t *testing.T) {
 		// The model ran code a second time after the search, without searching again.
 		{searches, "filtered streamed", 3, []catalog.HostedTool{search, code}},
 		{searches, "direct", 1, []catalog.HostedTool{search}},
+		// The request offered the search too, and only the tool that ran counts.
+		{"anthropic/web-search-and-fetch", "both tools", 1, []catalog.HostedTool{fetch}},
 	} {
 		t.Run(item.capture+" "+item.name, func(t *testing.T) {
 			recorded := exchange(t, providerCapture(t, item.capture), item.name)
@@ -127,6 +130,34 @@ func TestRecordedClaudeWebToolVersionRepliesPass(t *testing.T) {
 				t.Errorf("tools that ran %v, want %v", ran, want)
 			}
 		})
+	}
+}
+
+// A Responses request reaches Claude with a web search and a web fetch as Anthropic took them in
+// one request, each with its own cap (capture anthropic/web-search-and-fetch).
+func TestClaudeTakesWebSearchAndWebFetchInOneResponsesRequest(t *testing.T) {
+	recorded := exchange(t, providerCapture(t, "anthropic/web-search-and-fetch"), "both tools")
+	if recorded.Response.Status != 200 {
+		t.Fatalf("Anthropic answered %d", recorded.Response.Status)
+	}
+	var took struct {
+		Tools    []any                      `json:"tools"`
+		Messages []struct{ Content string } `json:"messages"`
+	}
+	if err := json.Unmarshal(recorded.Request.Body, &took); err != nil {
+		t.Fatal(err)
+	}
+	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, map[string]any{
+		"model": "anthropic-claude-haiku-5-5", "input": took.Messages[0].Content, "tools": took.Tools,
+	}))
+	var sent []any
+	if err := json.Unmarshal(body["tools"], &sent); err != nil {
+		t.Fatal(err)
+	}
+	var differences []string
+	jsonDifferences("tools", took.Tools, withoutNulls(sent), &differences)
+	if len(differences) > 0 {
+		t.Fatalf("the gateway sends what Anthropic did not take:\n%s", strings.Join(differences, "\n"))
 	}
 }
 

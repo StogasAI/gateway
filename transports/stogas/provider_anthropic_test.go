@@ -62,47 +62,38 @@ func TestAnthropicCumulativeInputAndRequestWideOutput(t *testing.T) {
 	}
 }
 
+// Claude caps each web tool by itself, so the hold covers every tool that the request lets Claude
+// call: the search fee takes the search's cap, and the passes take the caps of both tools together.
 func TestHostedToolHoldQuantity(t *testing.T) {
+	const search, fetch = `{"type":"web_search_20250305"`, `{"type":"web_fetch_20250910"`
+	both := []string{"web_search", "web_fetch"}
 	cases := []struct {
-		name string
-		body string
-		tool string
-		want int
+		name, body       string
+		tools, types     []string
+		searches, passes int
 	}{
-		{
-			name: "default omitted cap",
-			body: `{}`,
-			tool: `{"type":"web_search_20250305"}`,
-			want: 10,
-		},
-		{
-			name: "top level cap",
-			body: `{"max_tool_calls":7}`,
-			tool: `{"type":"web_search_20250305"}`,
-			want: 7,
-		},
-		{
-			name: "tool cap overrides omitted top level",
-			body: `{}`,
-			tool: `{"type":"web_search_20250305","max_uses":3}`,
-			want: 3,
-		},
-		{
-			name: "largest tool cap wins",
-			body: `{"max_tool_calls":2}`,
-			tool: `{"type":"web_search_20250305","max_uses":9}`,
-			want: 9,
-		},
+		{"default omitted cap", `{}`, []string{search + `}`}, both[:1], 10, 10},
+		{"top level cap", `{"max_tool_calls":7}`, []string{search + `}`}, both[:1], 7, 8},
+		{"tool cap overrides omitted top level", `{}`, []string{search + `,"max_uses":3}`}, both[:1], 3, 4},
+		{"both tools add their caps", `{}`, []string{search + `,"max_uses":2}`, fetch + `,"max_uses":3}`}, both, 2, 6},
+		{"a tool without a cap takes ten", `{}`, []string{search + `,"max_uses":2}`, fetch + `}`}, both, 2, 10},
+		{"a tool that tool_choice leaves out adds none", `{}`, []string{search + `,"max_uses":2}`, fetch + `,"max_uses":3}`}, both[:1], 2, 3},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			req := anthropicAdapterContext{
-				RawBody:  mustObject(t, tt.body),
-				RawTools: []map[string]json.RawMessage{mustObject(t, tt.tool)},
+				Route: anthropicAdapterRouteResponses, ToolChoiceAllowsCalls: true, ToolTypes: tt.types,
+				RawBody: mustObject(t, tt.body),
 			}
-			if got := anthropicHostedToolHoldQuantity(req); got != tt.want {
-				t.Fatalf("anthropicHostedToolHoldQuantity() = %d, want %d", got, tt.want)
+			for _, tool := range tt.tools {
+				req.RawTools = append(req.RawTools, mustObject(t, tool))
+			}
+			if got := anthropicHostedToolHoldQuantity(req); got != tt.searches {
+				t.Errorf("anthropicHostedToolHoldQuantity() = %d, want %d", got, tt.searches)
+			}
+			if got := anthropicSamplingIterationLimit(req); got != tt.passes {
+				t.Errorf("anthropicSamplingIterationLimit() = %d, want %d", got, tt.passes)
 			}
 		})
 	}

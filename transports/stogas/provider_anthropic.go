@@ -532,8 +532,10 @@ func validateAnthropicResponsesHostedToolCaps(state *State, raw map[string]json.
 			return invalidRequest("max_tool_calls conflicts with tools[].max_uses")
 		}
 	}
-	if hostedToolCount > 1 {
-		return invalidRequest("Anthropic Responses supports one hosted tool per request because the provider has no global tool-call cap")
+	// Claude caps each web tool's calls by itself (capture anthropic/web-search-and-fetch), so a cap
+	// on both together has nothing to become: the same cap on each would let twice the calls run.
+	if hostedToolCount > 1 && hasTopLevelCap {
+		return invalidRequest("max_tool_calls is not supported beside both web_search and web_fetch on Claude, which caps each tool's calls separately. Set max_uses on each tool")
 	}
 	return nil
 }
@@ -1115,19 +1117,21 @@ func anthropicHostedToolHoldQuantity(req anthropicAdapterContext) int {
 }
 
 // anthropicHostedCallsHeld is the number of calls that the hold covers for the
-// hosted tools that match: the largest cap among them, or ten for one without.
+// hosted tools that match and that the request lets Claude call: the sum of their
+// caps, with ten for one without, because Claude caps each tool by itself.
 func anthropicHostedCallsHeld(req anthropicAdapterContext, hosted func(rawType string) bool) int {
 	topLevelQuantity := anthropicResponsesTopLevelMaxToolCallsOrDefaultRaw(req.RawBody)
 	quantity := 0
 	for _, tool := range req.RawTools {
-		if !hosted(strings.TrimSpace(rawString(tool["type"]))) {
+		rawType := strings.TrimSpace(rawString(tool["type"]))
+		if !hosted(rawType) || !usesToolType(req.ToolTypes, string(catalog.CanonicalResponsesToolType(rawType))) {
 			continue
 		}
 		value, ok := rawIntegerValue(tool["max_uses"])
 		if !ok || value < 1 {
 			value = topLevelQuantity
 		}
-		quantity = max(quantity, value)
+		quantity += value
 	}
 	if quantity < 1 {
 		return topLevelQuantity

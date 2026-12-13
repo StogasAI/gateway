@@ -1,0 +1,113 @@
+{
+	"shows": "Claude takes the basic web search and the basic web fetch in one request, each with its own max_uses, and counts the calls of each tool apart.",
+	"recorded": "2026-12-13",
+	"exchanges": [
+		{
+			"name": "both tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						},
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com with the web fetch tool, without a search, and name the title of the page in a few words."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011ChxnAYvPYqkzBy7yYMViN",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_017WJ1rJMTFwqDjxBHzomkRL",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_017WJ1rJMTFwqDjxBHzomkRL",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-12T23:01:11+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSwAcKEAgUGAI4AUIIdGhpbmtpbmcSDLeO8Qb1BH94XmBWYxoMEKAnd5zSAq4sTsAcIjAAqBuoR9T4PxFcJ/AOFwYJU/rMmLR5gZQQ32/1EDOd9Hb2w+TyV8mfpkeoJ7qNUXAq3QZr5xNYtwBer9hnYI5y6hsk21x8MesvvlZLPR+6neQD9D6Lez1rhALONb23cCVS+zu1W4GC0jh7DephyHFyFIG0F8mqcxydNj4CP3XtTwG+ceVaqSNyfZDMdI3wSRETANH1fziigNmd29mVO25hBA7/mhiVlo4BcHYwm+TZmUwjwPCN3AXfT+8cE/3GIVkNb1TA/CzcR2TvPrMCMT9+JBtjjnGvPFY3CgBMmZYHG46JGqVgC5D6rS+XIp8mywez2WG8XmvsRARL2EFUs/oXxtQOXEqaIh9RZM32JVVRB248c9kpjP3lMoBAr3wT14VoyeJuvXwMCD/cGVBiFteDzcreTXYuW7ja2ND0OhHT69EnvIWcN3rdGl9z+l2vX52s/6E01QpNrtdvoozhnbrIQxX8FjsjKos7etTweAjv3whm9q17UMemPuOshBgO4fjHgr3dkGs9BbaScGUU/903oFsZ3rpzvDvvUAVO2hsDl8DTZvY1DIsYdlwj/oiOgAocKk9NKuIn+RSGl8rAh55+Mvoyb6r6h/snyvNqLygIZD9Xaf8iv14yGc8JoDnYmFxPT+V3ZJqpNS5yvwhom9M/GQ61JlTFP3j0kZDPcC7PklVtHymGzi5kfCfHMxkVH4ZF4CitkWtERQVK/H8dKkFIA1uI76jW1U/FSYd/tStlFAQaZsp4Nej5RXRIfRkfIkIboOray7d8DZ3HKCxEfgUQ1Baewc1ytvtaH64Fl09u+hjLJ6JlRF3cFKAv+YZ0tQJjU2BGyiec2xJ6KtG8FJ7/5pU5RZKMYIoeAK3EL7JFetkf+Efgupw16MWgLQWjNac9vogWlbPgzDRiCc5Etg8Lvhiahn7k5w+G/nh1w8ZXU78kNvWch/VQyZP8pzIsesAjy7tkDcQ/iRn+GgaZ0N3HhEjCg1q2V8L5h8dj914johSbpp+4RRmulOtKsOHHZqLYCttAcWAw3rr1Fsbv2MCJ4USXRXf+t1Mf/mKyX3pVgy9JyKHcsrflKuKFQXWSdOrqxk+ykhCV18V+YGNNm3q//55Qyy+zKzHCvQFH4nDfR0L38X5T6Oon5ZrqW6PXgEgRzrsYnXKl4GILZ3eUeQaIPavf+KVdV6wRXi5hE7iBeyCg3BQGMdStmCe9hdv5FGkYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "The page title is **\"Example Domain.\"**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 7453,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 179,
+						"output_tokens_details": {
+							"thinking_tokens": 111
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}
