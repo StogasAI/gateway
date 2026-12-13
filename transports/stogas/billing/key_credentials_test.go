@@ -372,6 +372,17 @@ func TestABalancedListDrawsTheFirstCredentialByWeight(t *testing.T) {
 	}
 }
 
+// A list whose weights are all 0 has no share to draw, so every seed keeps its order.
+func TestABalancedListOfZeroWeightsKeepsItsOrder(t *testing.T) {
+	snapshot := balancedSnapshot(0, 0, 0)
+	for seed := range uint64(1_000) {
+		order := snapshot.DrawCredentials("openai", []int{0, 1, 2}, func() uint64 { return seed })
+		if !slices.Equal(order, []int{0, 1, 2}) {
+			t.Fatalf("seed %d drew %v, want the list's order", seed, order)
+		}
+	}
+}
+
 // Requests with one seed rank a list alike, and a credential added to it takes requests only for
 // itself: every other request keeps the credential that it started with.
 func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
