@@ -47,10 +47,12 @@ func TestLimitRefusalsNameTheirLimit(t *testing.T) {
 		limit   RefusedLimit
 		message string
 	}{
-		{"role_token_limit", RefusedLimit{"daily", ""}, `Role token limit "daily" exceeded`},
-		{"key_rate_limited", RefusedLimit{"rpm", "openai_budget"}, `API key request rate limit "rpm" in rule "openai_budget" exceeded`},
-		{"member_concurrency_limit", RefusedLimit{"parallel", ""}, `Member concurrent-request limit "parallel" exceeded`},
-		{"folder_spend_limit", RefusedLimit{"monthly", ""}, `Folder spend limit "monthly" exceeded`},
+		{"role_token_limit", RefusedLimit{Name: "daily"}, `Role token limit "daily" exceeded`},
+		{"key_rate_limited", RefusedLimit{Name: "rpm", Rule: "openai_budget"}, `API key request rate limit "rpm" in rule "openai_budget" exceeded`},
+		{"member_concurrency_limit", RefusedLimit{Name: "parallel"}, `Member concurrent-request limit "parallel" exceeded`},
+		{"folder_spend_limit", RefusedLimit{Name: "monthly"}, `Folder spend limit "monthly" exceeded`},
+		{"role_spend_limit", RefusedLimit{Name: "monthly", Each: "member"}, `Role spend limit "monthly" for each member exceeded`},
+		{"organization_token_limit", RefusedLimit{Name: "daily", Rule: "openai_budget", Each: "folder"}, `Organization token limit "daily" for each folder in rule "openai_budget" exceeded`},
 	} {
 		wait := int64(1000)
 		err := authorizationResultError(test.result, &wait, test.limit)
