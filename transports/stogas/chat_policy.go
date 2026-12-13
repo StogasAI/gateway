@@ -818,9 +818,6 @@ func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
 			return invalidRequest("messages must contain only objects")
 		}
 		path := fmt.Sprintf("messages[%d]", index)
-		if err := validateTextOnlyMediaFields(message, "Only text message content is supported"); err != nil {
-			return err
-		}
 		role, ok := rawStringValue(message["role"])
 		if !ok {
 			return invalidRequest(path + ".role must be a string")
@@ -1101,7 +1098,7 @@ func validateChatMessageContent(state *State, raw json.RawMessage, path string, 
 	if trimmed[0] == '"' {
 		var content string
 		if err := json.Unmarshal(raw, &content); err != nil {
-			return false, invalidRequest(path + " must be text or an array of text blocks")
+			return false, invalidRequest(path + " must be text or an array of content parts")
 		}
 		meaningful := hasNonWhitespace(content)
 		if requireNonEmpty && !meaningful {
@@ -1111,7 +1108,7 @@ func validateChatMessageContent(state *State, raw json.RawMessage, path string, 
 	}
 	blocks, err := rawjson.Array(raw)
 	if err != nil || len(blocks) == 0 {
-		return false, invalidRequest(path + " must be text or a non-empty array of text blocks")
+		return false, invalidRequest(path + " must be text or a non-empty array of content parts")
 	}
 	meaningful := false
 	for index, blockRaw := range blocks {
@@ -1130,14 +1127,11 @@ func validateChatMessageContent(state *State, raw json.RawMessage, path string, 
 			meaningful = true
 			continue
 		}
-		if err := validateTextOnlyMediaFields(block, "Only text message content is supported"); err != nil {
-			return false, err
+		if rawString(block["type"]) != "text" {
+			return false, invalidRequest(blockPath + ".type must be text, image_url, input_audio or file")
 		}
 		if err := rejectUnsupportedInputKeys(block, blockPath, "type", "text", "cache_control", "prompt_cache_breakpoint"); err != nil {
 			return false, err
-		}
-		if rawString(block["type"]) != "text" {
-			return false, invalidRequest("Only text message content is supported")
 		}
 		text, ok := rawStringValue(block["text"])
 		if !ok {
@@ -1275,29 +1269,6 @@ func validateOptionalChatMessageName(message map[string]json.RawMessage, path st
 	}
 	_, err := requiredInputString(message, "name", path, false)
 	return err
-}
-
-func validateTextOnlyMediaFields(object map[string]json.RawMessage, mediaMessage string) error {
-	if rawJSONValueSet(object["file_id"]) {
-		return invalidRequest("file_id inputs are not supported")
-	}
-	if rawJSONValueSet(object["file_url"]) {
-		return invalidRequest("file_url inputs are not supported")
-	}
-	if rawJSONValueSet(object["file_data"]) {
-		return invalidRequest("file inputs are not supported")
-	}
-	for _, name := range []string{"file", "input_file"} {
-		if rawJSONValueSet(object[name]) {
-			return invalidRequest("file inputs are not supported")
-		}
-	}
-	for _, name := range []string{"audio", "image", "image_url", "input_audio", "input_image"} {
-		if rawJSONValueSet(object[name]) {
-			return invalidRequest(mediaMessage)
-		}
-	}
-	return nil
 }
 
 func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {

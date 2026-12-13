@@ -1873,13 +1873,10 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			} else {
 				turn.call()
 			}
-		case "input_file":
-			return invalidRequest("file inputs are not supported")
+		case "input_text", "input_image", "input_file":
+			return invalidRequest(path + " is a content part, which goes in a message's content")
 		default:
-			if err := validateTextOnlyMediaFields(item, "Only text input is supported"); err != nil {
-				return err
-			}
-			return invalidRequest("Only text messages, tool calls, tool outputs and reasoning items are supported")
+			return invalidRequest(path + ".type is not supported")
 		}
 		if checksSystemPlacement(state) {
 			side := placementUser
@@ -1989,7 +1986,7 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 	if trimmed[0] == '"' {
 		var text string
 		if err := sonic.Unmarshal(raw, &text); err != nil {
-			return false, invalidRequest(path + " must be text or an array of text blocks")
+			return false, invalidRequest(path + " must be text or an array of content parts")
 		}
 		if !hasNonWhitespace(text) && role != "assistant" {
 			return false, invalidRequest(path + " must contain non-empty text")
@@ -1998,7 +1995,7 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 	}
 	blocks, err := rawjson.Array(raw)
 	if err != nil || len(blocks) == 0 {
-		return false, invalidRequest(path + " must be text or a non-empty array of text blocks")
+		return false, invalidRequest(path + " must be text or a non-empty array of content parts")
 	}
 	meaningful := false
 	for index, blockRaw := range blocks {
@@ -2059,10 +2056,7 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 			}
 			meaningful = true
 		default:
-			if err := validateTextOnlyMediaFields(block, "Only text input is supported"); err != nil {
-				return false, err
-			}
-			return false, invalidRequest("Only input_text, output_text, and refusal content blocks are supported")
+			return false, invalidRequest(blockPath + ".type must be input_text, input_image, input_file, output_text or refusal")
 		}
 	}
 	if !meaningful && role != "assistant" {

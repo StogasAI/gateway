@@ -55,21 +55,11 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"citation reversed range", `{"model":"provider:openai gpt-5.5","messages":[{"role":"assistant","content":"answer","annotations":[{"type":"url_citation","url_citation":{"start_index":5,"end_index":2,"title":"source","url":"https://example.com"}}]},{"role":"user","content":"continue"}]}`, "end_index must be an integer at or after start_index"},
 		{"Anthropic reasoning detail unknown field", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"opaque","future":true}]},{"role":"user","content":"continue"}]}`, "reasoning_details[0].future is not supported"},
 		{"Anthropic reasoning text mismatch", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning":"different","reasoning_details":[{"index":0,"type":"reasoning.text","text":"thought","signature":"sig"}]},{"role":"user","content":"continue"}]}`, "reasoning must start with the visible text"},
-		{"message audio", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","audio":{"data":"abc"}}]}`, "Only text message content"},
 		{"empty prompt", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"  "}]}`, "messages[0].content must contain non-empty text"},
 		{"Unicode whitespace prompt", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":" \t\u0085\u00a0\u1680\u2000\u2028\u2029\u202f\u205f\u3000"}]}`, "messages[0].content must contain non-empty text"},
-		{"message file id", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","file_id":"file_123"}]}`, "file_id inputs are not supported"},
-		{"message file url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","file_url":"https://example.com/a.pdf"}]}`, "file_url inputs are not supported"},
-		{"message file data", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","file_data":"data:text/plain;base64,aGk="}]}`, "file inputs are not supported"},
-		{"message image url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","image_url":"https://example.com/x.png"}]}`, "Only text message content"},
-		{"input file content block", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}]}`, "file inputs are not supported"},
-		{"text block file id", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","file_id":"file_123"}]}]}`, "file_id inputs are not supported"},
-		{"text block file url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","file_url":"https://example.com/a.pdf"}]}]}`, "file_url inputs are not supported"},
-		{"text block file data", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","file_data":"data:text/plain;base64,aGk="}]}]}`, "file inputs are not supported"},
-		{"text block file object", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","file":{"file_data":"data:text/plain;base64,aGk="}}]}]}`, "file inputs are not supported"},
-		{"text block image url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","image_url":{"url":"https://example.com/x.png"}}]}]}`, "Only text message content"},
-		{"text block input image", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","input_image":{"image_url":"https://example.com/x.png"}}]}]}`, "Only text message content"},
-		{"text block input audio", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","input_audio":{"data":"abc","format":"mp3"}}]}]}`, "Only text message content"},
+		{"message image url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","image_url":"https://example.com/x.png"}]}`, "messages[0].image_url is not supported"},
+		{"input file content block", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}]}`, "messages[0].content[0].type must be text, image_url, input_audio or file"},
+		{"text block input audio", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","input_audio":{"data":"abc","format":"mp3"}}]}]}`, "messages[0].content[0].input_audio is not supported"},
 		{"modalities", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"modalities":["text","audio"]}`, "modalities"},
 		{"n", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"n":2}`, "n must be 1"},
 		{"hosted tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Only function tools"},
@@ -1753,7 +1743,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"null input item", `{"model":"provider:openai gpt-5.5","input":[null]}`, "input items must be objects"},
 		{"null message type", `{"model":"provider:openai gpt-5.5","input":[{"type":null,"role":"user","content":"hi"}]}`, "input[0].type must be a string"},
 		{"numeric message type", `{"model":"provider:openai gpt-5.5","input":[{"type":1,"role":"user","content":"hi"}]}`, "Invalid JSON body"},
-		{"top-level text block", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_text","text":"silently dropped"}]}`, "Only text messages, tool calls, tool outputs and reasoning items"},
+		{"top-level text block", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_text","text":"silently dropped"}]}`, "input[0] is a content part, which goes in a message's content"},
 		{"message unknown field", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"user","content":"hi","future":true}]}`, "input[0].future is not supported"},
 		{"content block unknown field", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_text","text":"hi","future":true}]}]}`, "input[0].content[0].future is not supported"},
 		{"assistant input block", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"input_text","text":"answer"}]},{"role":"user","content":"continue"}]}`, "must be output_text or refusal"},
@@ -1924,7 +1914,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"anthropic hosted selector", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":{"type":"web_search_20250305"}}`, "only string tool_choice modes or named function selectors"},
 		{"anthropic allowed tool not declared", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"other"}]}}`, "tool_choice selects an unknown function tool"},
 		{"anthropic allowed hosted tool not declared", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_20250305"}]}}`, "tool_choice selects an undeclared hosted tool version"},
-		{"image input", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_image","image_url":"https://example.com/a.png"}]}`, "Only text input"},
+		{"top-level image input", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_image","image_url":"https://example.com/a.png"}]}`, "input[0] is a content part"},
 		{"file id input", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}]}`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
 	}
 
@@ -2571,36 +2561,36 @@ func TestChatReasoningMaxTokensAliasUsesTheSameManualBudgetContract(t *testing.T
 	}
 }
 
-func TestResponsesInputTextOnlyRejectsMultimodalAliases(t *testing.T) {
+func TestResponsesInputRejectsUnknownAndMisplacedParts(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
 		want string
 	}{
 		{
-			name: "nested image_url alias",
+			name: "Chat's image_url part",
 			body: `[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]`,
-			want: "Only text input",
+			want: "input[0].content[0].type must be input_text, input_image, input_file, output_text or refusal",
 		},
 		{
-			name: "top-level inline file",
-			body: `[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]`,
-			want: "file inputs are not supported",
+			name: "audio part",
+			body: `[{"role":"user","content":[{"type":"input_audio","audio_url":"data:audio/mpeg;base64,aGk="}]}]`,
+			want: "input[0].content[0].type must be",
 		},
 		{
-			name: "typeless file id",
+			name: "typeless file ID",
 			body: `[{"role":"user","content":[{"file_id":"file_123"}]}]`,
-			want: "file_id inputs are not supported",
+			want: "input[0].content[0].type must be",
 		},
 		{
-			name: "typeless file url",
-			body: `[{"role":"user","content":[{"file_url":"https://example.com/a.pdf"}]}]`,
-			want: "file_url inputs are not supported",
+			name: "top-level file",
+			body: `[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]`,
+			want: "input[0] is a content part, which goes in a message's content",
 		},
 		{
-			name: "typeless inline file",
-			body: `[{"role":"user","content":[{"file_data":"data:text/plain;base64,aGk="}]}]`,
-			want: "file inputs are not supported",
+			name: "top-level audio",
+			body: `[{"type":"input_audio","audio_url":"data:audio/mpeg;base64,aGk="}]`,
+			want: "input[0].type is not supported",
 		},
 		{
 			name: "text-typed file object",
@@ -2608,19 +2598,9 @@ func TestResponsesInputTextOnlyRejectsMultimodalAliases(t *testing.T) {
 			want: "input[0].content[0].file is not supported",
 		},
 		{
-			name: "typeless image url",
-			body: `[{"role":"user","content":[{"image_url":"https://example.com/a.png"}]}]`,
-			want: "Only text input",
-		},
-		{
 			name: "text-typed input image",
 			body: `[{"role":"user","content":[{"type":"input_text","text":"hi","input_image":{"image_url":"https://example.com/a.png"}}]}]`,
 			want: "input[0].content[0].input_image is not supported",
-		},
-		{
-			name: "typeless input audio",
-			body: `[{"role":"user","content":[{"input_audio":{"data":"abc","format":"mp3"}}]}]`,
-			want: "Only text input",
 		},
 	}
 
