@@ -119,7 +119,7 @@ func (c *keyConfigCache) pinSourcesForClaims(claims *APIKeyClaims, previous *Key
 }
 
 func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, organizationID string, pins policySourcePins, key customerkey.Keys) ([]*sharedPolicySource, error) {
-	if len(records) < 1 || len(records) > 36 || organizationID == "" {
+	if len(records) < 1 || len(records) > policy.MaxSources || organizationID == "" {
 		return nil, ErrGatewayUnavailable
 	}
 	result := make([]*sharedPolicySource, 0, len(records))

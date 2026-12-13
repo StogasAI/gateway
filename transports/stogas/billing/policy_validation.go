@@ -74,7 +74,7 @@ type PolicyValidationSource struct {
 }
 
 func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizationID string, key customerkey.Keys) (*PolicyValidation, error) {
-	if len(raw) < 2 || len(raw) > 36 {
+	if len(raw) < 2 || len(raw) > policy.MaxSources {
 		return nil, policy.ErrInvalidConfig
 	}
 	order := map[policy.Scope]int{policy.OrganizationScope: 0, policy.FolderScope: 1, policy.RoleScope: 2, policy.MemberScope: 3, policy.CredentialScope: 4, policy.KeyScope: 5}
@@ -87,17 +87,17 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 		}
 		seen[entry.PolicyValidationReference] = true
 		counts[entry.Scope]++
-		// A chain holds one policy of a scope, except a folder with the folder that holds it, and
+		// A chain holds one policy of a scope, except a folder with the folders that hold it, and
 		// a member's roles.
-		if limit := map[policy.Scope]int{policy.FolderScope: 2, policy.RoleScope: 30}[entry.Scope]; counts[entry.Scope] > max(limit, 1) {
+		if limit := map[policy.Scope]int{policy.FolderScope: policy.MaxFolderSources, policy.RoleScope: policy.MaxRoleSources}[entry.Scope]; counts[entry.Scope] > max(limit, 1) {
 			return nil, policy.ErrInvalidConfig
 		}
 	}
 	if counts[policy.OrganizationScope] != 1 || counts[policy.KeyScope] != 1 {
 		return nil, policy.ErrInvalidConfig
 	}
-	// Folders keep the order they came in, the outer one first, because the outer folder's
-	// policy governs the inner one's.
+	// Folders keep the order they came in, the outermost first, because a folder's policy governs
+	// the folders inside it.
 	sort.SliceStable(prepared, func(i, j int) bool {
 		if prepared[i].Scope == prepared[j].Scope {
 			return prepared[i].Scope != policy.FolderScope && prepared[i].ID < prepared[j].ID

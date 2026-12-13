@@ -79,8 +79,9 @@ func TestAFolderGovernsTheFoldersInsideIt(t *testing.T) {
 	if _, err := InspectSources(chain(`{"input":{"asciiOnly":true},`+rule+`}`, `{}`), own); err != nil {
 		t.Fatalf("the outer folder's own edit: %v", err)
 	}
-	if _, err := InspectSources(chain(`{}`, `{"delegation":{"folders":false}}`), nil); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "nested folder policies cannot delegate folder") {
-		t.Fatalf("an inner folder delegated folders: %v", err)
+	// A folder inside another holds folders too, so it delegates them as the outer one does.
+	if _, err := InspectSources(chain(`{}`, `{"delegation":{"folders":false}}`), nil); err != nil {
+		t.Fatalf("an inner folder's delegation of folders: %v", err)
 	}
 	// The outer folder limits what the inner folder's policy gives requests.
 	compile := func(raw string) *Source {
@@ -218,9 +219,10 @@ func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
 }
 
 func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *testing.T) {
-	// The last owner is a folder inside another folder.
-	const nestedFolder Scope = "nested folder"
-	for _, owner := range []Scope{OrganizationScope, FolderScope, nestedFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	// The last owner is a folder that three folders hold. A folder delegates the same at every
+	// level, so a move never makes a saved delegation invalid.
+	const deepFolder Scope = "folder at level 4"
+	for _, owner := range []Scope{OrganizationScope, FolderScope, deepFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		// An empty target is delegation.resources, which every scope that holds resources may set.
 		for _, target := range []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope, ""} {
 			name := "resources"
@@ -239,8 +241,8 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 			chain := []ScopedSource{{Scope: OrganizationScope, Value: empty}}
 			if owner == OrganizationScope {
 				chain[0].Value = source
-			} else if owner == nestedFolder {
-				chain = append(chain, ScopedSource{Scope: FolderScope, Value: empty}, ScopedSource{Scope: FolderScope, Value: source})
+			} else if owner == deepFolder {
+				chain = append(chain, ScopedSource{Scope: FolderScope, Value: empty}, ScopedSource{Scope: FolderScope, Value: empty}, ScopedSource{Scope: FolderScope, Value: empty}, ScopedSource{Scope: FolderScope, Value: source})
 			} else if owner != KeyScope {
 				chain = append(chain, ScopedSource{Scope: owner, Value: source})
 			}
@@ -250,7 +252,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 			}
 			chain = append(chain, ScopedSource{Scope: KeyScope, Value: key})
 			config, err := ComposeSources(chain)
-			allowed := owner == OrganizationScope || owner == FolderScope && (target == FolderScope || target == KeyScope || target == "") || owner == nestedFolder && (target == KeyScope || target == "")
+			allowed := owner == OrganizationScope || (owner == FolderScope || owner == deepFolder) && (target == FolderScope || target == KeyScope || target == "")
 			if (err == nil) != allowed {
 				t.Fatalf("%s -> %s: %v", owner, target, err)
 			}

@@ -31,12 +31,20 @@ const (
 	// expression. It is pinned so that a newer cel-go cannot change which
 	// requests a saved policy passes; move it when the new units are measured.
 	celCostModel = 1
+	// MaxFolderSources is how deep folders nest, and MaxRoleSources is how many
+	// roles one member holds. Control enforces both when it saves.
+	MaxFolderSources = 4
+	MaxRoleSources   = 30
+	// MaxSources is the most saved policies that one request can have: the
+	// organization's, each holding folder's, each role's, the member's, the
+	// credential's and the key's.
+	MaxSources = 1 + MaxFolderSources + MaxRoleSources + 3
 	// MaxRequestCELCost is what all policies of one request may cost together:
-	// the allowances of the longest chain, 36 saved policies and the request's
+	// the allowances of the longest chain of saved policies and the request's
 	// own, so no chain can reach it. A key can use thousands of credentials,
 	// each with a policy of its own, and without it each of them would add an
 	// allowance to one request.
-	MaxRequestCELCost = 37 * MaxPolicyCELCost
+	MaxRequestCELCost = (MaxSources + 1) * MaxPolicyCELCost
 	MaxSourceCELNodes = 4_096
 )
 

@@ -62,7 +62,7 @@ func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
 // left out, so this proves both laws for that setting. The test above covers settings together.
 func TestEachRequiredSettingCombinesByItsValuesAlone(t *testing.T) {
 	scopes := []Scope{OrganizationScope, RoleScope, FolderScope, KeyScope}
-	longest := make([]Scope, 36)
+	longest := make([]Scope, MaxSources)
 	for index := range longest {
 		longest[index] = FolderScope
 	}

@@ -219,8 +219,8 @@ func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
 }
 
 func (v *Inspector) Add(entry InspectionSource) error {
-	if len(v.entries) >= 36 {
-		return configError("at most 36 sources may apply")
+	if len(v.entries) >= MaxSources {
+		return configError("at most %d sources may apply", MaxSources)
 	}
 	identity := sha256.Sum256(entry.Config)
 	var document *SourceDocument
@@ -1005,7 +1005,7 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 				changed = changedSections(proposal, previous)
 			}
 			for j, parent := range sources[:i] {
-				allowed := parent.Value.Delegation.Permission(parent.Scope, nested(sources, j), entry.Scope, entry.ID)
+				allowed := parent.Value.Delegation.Permission(parent.Scope, entry.Scope, entry.ID)
 				if blocked := changed &^ allowed; blocked != 0 {
 					return nil, nil, policyEditError{scope: entry.Scope, parent: entries[j].Scope, sections: blocked.sectionNames()}
 				}
@@ -1022,12 +1022,12 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 				governed := false
 				for _, later := range entries[i+1:] {
 					if later.Scope == target {
-						permissions[target] &= delegation.Permission(sources[i].Scope, nested(sources, i), target, later.ID)
+						permissions[target] &= delegation.Permission(sources[i].Scope, target, later.ID)
 						governed = true
 					}
 				}
 				if !governed {
-					permissions[target] &= delegation.Permission(sources[i].Scope, nested(sources, i), target, "")
+					permissions[target] &= delegation.Permission(sources[i].Scope, target, "")
 				}
 			}
 		}

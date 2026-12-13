@@ -12,7 +12,7 @@ import (
 
 func hashOf(pair string) string { return strings.Repeat(pair, 64) }
 
-// A caller sends the header once, as up to 36 lowercase SHA-512 values that each say what they
+// A caller sends the header once, as up to 38 lowercase SHA-512 values that each say what they
 // are, and anything else is refused instead of read as no precondition.
 func TestAcceptPoliciesHeaderTakesOnlyNamedLowercaseHashes(t *testing.T) {
 	first, second := hashOf("a1"), hashOf("0f")

@@ -303,18 +303,18 @@ func (d *Delegation) rule(scope Scope) *DelegationRule {
 }
 
 // holds reports whether the resource of a policy at owner holds resources of the target kind.
-// The organization holds every kind, a folder the folders and keys inside it, and a folder
-// inside another only keys.
-func holds(owner Scope, nested bool, target Scope) bool {
-	return owner == OrganizationScope || owner == FolderScope && (target == KeyScope || target == FolderScope && !nested)
+// The organization holds every kind, and a folder the folders and keys inside it. How many
+// levels of folders exist is the database's rule: a folder that holds none governs none.
+func holds(owner Scope, target Scope) bool {
+	return owner == OrganizationScope || owner == FolderScope && (target == KeyScope || target == FolderScope)
 }
 
 // Permission returns the sections that the delegation of a policy at owner lets the policy of
 // one resource of the target kind save: the exception that the rule for the kind names, or else
 // what both delegation.resources and that rule's default allow. Every section is allowed for a
 // resource that owner does not hold. An empty ID asks for the resources that no exception names.
-func (d *Delegation) Permission(owner Scope, nested bool, target Scope, id string) Permission {
-	if d == nil || !holds(owner, nested, target) {
+func (d *Delegation) Permission(owner Scope, target Scope, id string) Permission {
+	if d == nil || !holds(owner, target) {
 		return allPermissions
 	}
 	rule := d.rule(target)
@@ -340,34 +340,19 @@ func (r *DelegationRule) exception(id string) (Permission, bool) {
 }
 
 // validateScope refuses a delegation of resources that the policy's resource does not hold.
-// A folder holds folders and keys, and a folder inside another holds only keys.
-func (d *Delegation) validateScope(scope Scope, nested bool) error {
+func (d *Delegation) validateScope(scope Scope) error {
 	if d == nil || scope == OrganizationScope {
 		return nil
 	}
 	if d.Resources != nil && scope != FolderScope {
-		return configError("%s policies cannot delegate policy edits of resources", scopeLabel(scope, nested))
+		return configError("%s policies cannot delegate policy edits of resources", scope)
 	}
 	for _, target := range delegatedScopes {
-		if d.rule(target) != nil && !holds(scope, nested, target) {
-			return configError("%s policies cannot delegate %s policy edits", scopeLabel(scope, nested), target)
+		if d.rule(target) != nil && !holds(scope, target) {
+			return configError("%s policies cannot delegate %s policy edits", scope, target)
 		}
 	}
 	return nil
-}
-
-// nested reports whether the entry at index is a folder inside the chain's other folder. A
-// chain lists a key's folders from the outer one inward.
-func nested(chain []ScopedSource, index int) bool {
-	return index > 0 && chain[index].Scope == FolderScope && chain[index-1].Scope == FolderScope
-}
-
-// scopeLabel names a policy's scope in a refusal of its content.
-func scopeLabel(scope Scope, nested bool) string {
-	if nested {
-		return "nested folder"
-	}
-	return string(scope)
 }
 
 func (d *SourceDocument) sections() Permission {

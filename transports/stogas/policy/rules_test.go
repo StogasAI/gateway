@@ -171,13 +171,13 @@ func TestPoliciesOfManyCredentialsShareTheRequestTotal(t *testing.T) {
 		_, err = config.Activate(budgetRuleValues{budget: budget})
 		return config, source, err
 	}
-	for credential := range 37 {
+	for credential := range MaxSources + 1 {
 		if _, _, err := activate(credential); err != nil {
 			t.Fatalf("credential policy %d failed within its own allowance and the total: %v", credential, err)
 		}
 	}
 	budget.total -= MaxPolicyCELCost - 1
-	config, source, err := activate(37)
+	config, source, err := activate(MaxSources + 1)
 	if _, _, named := config.WorkLimitOrigin(err); !errors.Is(err, ErrPolicyWorkLimit) || named || budget.spent[source.work] != MaxPolicyCELCost-1 {
 		t.Fatalf("the request total let another policy run or the error names one policy: %v", err)
 	}
@@ -443,6 +443,48 @@ func TestRoutingOrderingsStack(t *testing.T) {
 	sorts := combined.Routing.Query.OrderBy
 	if len(sorts) != 3 || !slices.Equal(sorts[0].Deployments, []string{"deployment-b"}) || sorts[1].By != "provider.id" || !slices.Equal(sorts[2].Deployments, []string{"deployment-a"}) {
 		t.Fatalf("ordering mixed policies: %+v", sorts)
+	}
+}
+
+// A key's folders rank by level, from the top level inward, and the role and member policies
+// beside the chain take no rank.
+func TestFourFoldersRankByLevel(t *testing.T) {
+	required := func(by string) string { return `{"routing":{"sort":[{"by":"` + by + `"}]}}` }
+	preferred := func(by string) string {
+		return `{"rules":{"d":{"mode":"default","routing":{"sort":[{"by":"` + by + `"}]}}}}`
+	}
+	empty := ruleSource(t, `{}`)
+	combined, err := ComposeSources([]ScopedSource{
+		{Scope: OrganizationScope, Value: ruleSource(t, preferred("provider.id"))},
+		{Scope: FolderScope, Value: ruleSource(t, `{"rules":{"d":{"mode":"default","routing":{"sort":[{"by":"route.id"}],"affinity":"none"}}}}`)},
+		{Scope: FolderScope, Value: ruleSource(t, `{"routing":{"sort":[{"by":"model.id"}],"fallbackOrder":"credentials"}}`)},
+		{Scope: FolderScope, Value: ruleSource(t, `{"rules":{"d":{"mode":"default","routing":{"sort":[{"by":"random()"}],"affinity":"conversation"}}}}`)},
+		{Scope: FolderScope, Value: ruleSource(t, `{"routing":{"sort":[{"by":"deployment.id"}],"fallbackOrder":"deployments"}}`)},
+		{Scope: RoleScope, Value: empty},
+		{Scope: RoleScope, Value: empty},
+		{Scope: MemberScope, Value: empty},
+		{Scope: KeyScope, Value: ruleSource(t, required("provider.id"))},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sortBy []string
+	for _, criterion := range combined.Routing.Query.OrderBy {
+		sortBy = append(sortBy, criterion.By)
+	}
+	// Requirements from the top level inward, then defaults from the innermost outward. The
+	// organization's default equals the key's requirement, so it adds nothing.
+	if want := []string{"model.id", "deployment.id", "provider.id", "random()", "route.id"}; !slices.Equal(sortBy, want) {
+		t.Fatalf("sort %q, want %q", sortBy, want)
+	}
+	if want := []Origin{{2, ""}, {4, ""}, {8, ""}, {3, "d"}, {1, "d"}}; !slices.Equal(combined.SortOrigins(), want) || combined.RequiredSorts() != 3 {
+		t.Fatalf("origins %v, %d required", combined.SortOrigins(), combined.RequiredSorts())
+	}
+	if combined.Routing.Affinity != "conversation" {
+		t.Fatalf("affinity %q, want the innermost default", combined.Routing.Affinity)
+	}
+	if origin, _ := combined.FallbackOrderOrigin(); combined.Routing.FallbackOrder != FallbackOrderCredentials || origin.Source != 2 {
+		t.Fatalf("fallback order %q from %v, want the outermost folder that sets one", combined.Routing.FallbackOrder, origin)
 	}
 }
 
@@ -751,6 +793,9 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"routing":{"sort":[]}}`,
 		`{"routing":{"sort":[{"deployments":["deployment-a"]}]}}`,
 		`{"rules":{"r":{"mode":"default","routing":{"sort":[{"by":"random()"}]}}}}`,
+		`{"routing":{"affinity":"none"}}`,
+		// Two roles of one member have no order, so neither could decide between two orders.
+		`{"routing":{"fallbackOrder":"credentials"}}`,
 	} {
 		for _, scope := range []Scope{CredentialScope, RoleScope, MemberScope} {
 			if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: scope, Value: ruleSource(t, raw)}}); err == nil || !strings.Contains(err.Error(), string(scope)+" policies cannot") {
@@ -990,16 +1035,16 @@ func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 	if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","exclude":{"keys":["` + excludedKey + `"]},"routing":{"sort":[{"by":"provider.id"}]}}}}`)); !errors.Is(err, ErrInvalidConfig) {
 		t.Errorf("a default ordering took exclusions: %v", err)
 	}
-	// The last scope is a folder inside another folder, which holds only keys.
-	const nestedFolder Scope = "nested folder"
-	kinds := map[Scope][]string{OrganizationScope: {"folders", "members", "keys"}, FolderScope: {"folders", "members", "keys"}, nestedFolder: {"members", "keys"}}
+	// The last scope is a folder that three folders hold, which excludes as every folder does.
+	const deepFolder Scope = "folder at level 4"
+	kinds := map[Scope][]string{OrganizationScope: {"folders", "members", "keys"}, FolderScope: {"folders", "members", "keys"}, deepFolder: {"folders", "members", "keys"}}
 	empty := ruleSource(t, `{}`)
-	for _, scope := range []Scope{OrganizationScope, FolderScope, nestedFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
+	for _, scope := range []Scope{OrganizationScope, FolderScope, deepFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		for kind := range exclusionKinds {
 			source := ruleSource(t, rule(`{"`+kind+`":["`+excludedKey+`"]}`))
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: scope, Value: source}, {Scope: KeyScope, Value: empty}}
-			if scope == nestedFolder {
-				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: source}, {Scope: KeyScope, Value: empty}}
+			if scope == deepFolder {
+				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: source}, {Scope: KeyScope, Value: empty}}
 			}
 			if scope == OrganizationScope || scope == KeyScope {
 				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: KeyScope, Value: empty}}

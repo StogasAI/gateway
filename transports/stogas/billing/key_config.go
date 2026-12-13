@@ -77,7 +77,7 @@ func (v *LoggedPolicyVersions) WithRequest(sha512 string) *LoggedPolicyVersions 
 }
 
 // SHA512 names the list in RFC 8785 form: the scope, ID and content hash of each policy, in
-// order. A receipt signs this one hash rather than up to 36 entries, a caller sends it to accept
+// order. A receipt signs this one hash rather than every entry, a caller sends it to accept
 // the list, and anyone can recompute it from the request log. It leaves out the revision, which
 // the database assigns: a policy saved again with the same content, or put back as it was, keeps
 // the value that its callers accepted.
@@ -364,7 +364,7 @@ func (s *Service) fetchKeyConfig(
 // reported as an unavailable gateway, and it returns a snapshot that records
 // the failure along with the error.
 func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encryptionKeys customerkey.Keys) (*KeyConfigSnapshot, error) {
-	if len(row.Sources) < 2 || len(row.Sources) > 36 || row.CredentialsGeneration == nil || *row.CredentialsGeneration < 1 {
+	if len(row.Sources) < 2 || len(row.Sources) > policy.MaxSources || row.CredentialsGeneration == nil || *row.CredentialsGeneration < 1 {
 		return nil, ErrGatewayUnavailable
 	}
 	first, last := row.Sources[0], row.Sources[len(row.Sources)-1]

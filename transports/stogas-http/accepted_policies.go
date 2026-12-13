@@ -27,7 +27,7 @@ const acceptPoliciesHeader = "Stogas-Accept-Policies"
 
 // maxAcceptedPolicies is the most policies that one request can have, so a caller can name each
 // policy of the longest chain.
-const maxAcceptedPolicies = 36
+const maxAcceptedPolicies = policy.MaxSources
 
 const (
 	policyChainMismatchCode = "policy_chain_mismatch"

@@ -67,25 +67,18 @@ func (r Rule) excludedBy(chain []ScopedSource) (Resource, bool) {
 	return Resource{}, false
 }
 
-// excludable reports whether a policy of scope can exclude a kind of resource.
-// A policy excludes only what lies under it, as it delegates: a folder holds
-// folders and keys, and a folder inside another only keys. Members use keys of
-// every folder, so each policy above them can list one.
-func excludable(scope Scope, nested bool, kind Scope) bool {
-	switch scope {
-	case OrganizationScope:
-		return true
-	case FolderScope:
-		return kind != FolderScope || !nested
-	}
-	return false
+// excludable reports whether a policy of scope can exclude resources from a rule. A policy
+// excludes only what lies under it, as it delegates: the organization and a folder hold folders
+// and keys, and members use keys of every folder, so each policy above them can list one.
+func excludable(scope Scope) bool {
+	return scope == OrganizationScope || scope == FolderScope
 }
 
-func (s *Source) validateExclusions(scope Scope, nested bool) error {
+func (s *Source) validateExclusions(scope Scope) error {
 	for _, rule := range s.Rules {
 		for resource := range rule.Exclude {
-			if !excludable(scope, nested, resource.Scope) {
-				return configError("%s policies cannot exclude %ss from a rule", scopeLabel(scope, nested), resource.Scope)
+			if !excludable(scope) {
+				return configError("%s policies cannot exclude %ss from a rule", scope, resource.Scope)
 			}
 		}
 	}
@@ -102,7 +95,7 @@ func applyExclusions(sources []ScopedSource) ([]ScopedSource, error) {
 		if entry.Value == nil || !entry.Value.excludes {
 			continue
 		}
-		if err := entry.Value.validateExclusions(entry.Scope, nested(sources, i)); err != nil {
+		if err := entry.Value.validateExclusions(entry.Scope); err != nil {
 			return nil, err
 		}
 		rules := slices.DeleteFunc(slices.Clone(entry.Value.Rules), func(rule Rule) bool {

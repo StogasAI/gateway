@@ -298,7 +298,7 @@ func BenchmarkInspectionSharedPolicies(b *testing.B) {
 		values[i] = strings.Repeat("x", 40) + string(rune('一'+i))
 	}
 	raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": values}}}}})
-	entries := make([]InspectionSource, 36)
+	entries := make([]InspectionSource, MaxSources)
 	for i := range entries {
 		entries[i] = InspectionSource{Scope: RoleScope, Config: raw}
 	}
@@ -350,11 +350,11 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 		values[i] = fmt.Sprintf("customer-%04d-%s", i, strings.Repeat("x", 40))
 	}
 	inspector := NewInspector(nil, false)
-	for i := range 36 {
+	for i := range MaxSources {
 		scope := RoleScope
 		if i == 0 {
 			scope = OrganizationScope
-		} else if i == 35 {
+		} else if i == MaxSources-1 {
 			scope = KeyScope
 		}
 		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": fmt.Sprintf(`model.id != "blocked-%d"`, i)},
@@ -367,7 +367,7 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Compiled.PluginSources) != 1 || len(result.Compiled.Routing.Query.Filters) != 36 {
+	if len(result.Compiled.PluginSources) != 1 || len(result.Compiled.Routing.Query.Filters) != MaxSources {
 		t.Fatal("dictionary sharing removed an independent filter")
 	}
 }

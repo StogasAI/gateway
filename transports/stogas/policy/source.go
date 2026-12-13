@@ -69,11 +69,11 @@ type affinityRule struct {
 	value, rule string
 }
 
-// Ordering scopes form one chain from the organization to the request. Role
-// and member policies apply beside it, and a credential policy applies to
-// only some candidates, so they cannot set one. A folder inside another ranks
-// one after the outer folder.
-var orderingRanks = map[Scope]int{OrganizationScope: 0, FolderScope: 1, KeyScope: 3, RequestScope: 4}
+// Ordering scopes form one chain from the organization to the request: the organization, each
+// folder from the top level inward, the key and the request. A policy's place in the chain ranks
+// it. Role and member policies apply beside the chain in no order, and a credential policy applies
+// to only some candidates, so none of them can set an ordering or choose between orders.
+var orderingScopes = map[Scope]bool{OrganizationScope: true, FolderScope: true, KeyScope: true, RequestScope: true}
 
 // takeOrdering moves a default rule's ordering to its policy, so composition
 // places it without activating rules.
@@ -1306,19 +1306,19 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				out.RequiredEncryptionKeys = append(out.RequiredEncryptionKeys, id)
 			}
 		}
-		if err := source.Delegation.validateScope(scope, nested(sources, index)); err != nil {
+		if err := source.Delegation.validateScope(scope); err != nil {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
 			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding")
 		}
+		if source.settings&permissionFallbackOrder != 0 && !orderingScopes[scope] {
+			return nil, configError("%s policies cannot set routing.fallbackOrder", scope)
+		}
+		rank := index
 		if source.setsAffinity() {
-			rank, ok := orderingRanks[scope]
-			if !ok {
+			if !orderingScopes[scope] {
 				return nil, configError("%s policies cannot set routing.affinity", scope)
-			}
-			if nested(sources, index) {
-				rank++
 			}
 			if source.settings&permissionAffinity != 0 && (requiredAffinity == nil || rank < requiredAffinity.rank) {
 				requiredAffinity = &placedAffinity{source.Config.Routing.Affinity, Origin{Source: index}, rank}
@@ -1328,12 +1328,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			}
 		}
 		if source.orders() {
-			rank, ok := orderingRanks[scope]
-			if !ok {
+			if !orderingScopes[scope] {
 				return nil, configError("%s policies cannot set routing.sort", scope)
-			}
-			if nested(sources, index) {
-				rank++
 			}
 			// Rule parts carry no ordering: compile moved each default
 			// ordering to its policy.
@@ -1353,9 +1349,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			// requests.
 			held := Permission(*source.Delegation.Requests)
 			if scope != OrganizationScope {
-				for j, parent := range sources[:index] {
+				for _, parent := range sources[:index] {
 					if parent.Value != nil {
-						held &= parent.Value.Delegation.Permission(parent.Scope, nested(sources, j), scope, entry.ID)
+						held &= parent.Value.Delegation.Permission(parent.Scope, scope, entry.ID)
 					}
 				}
 			}
