@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -787,9 +788,10 @@ func TestChutesTopLevelReasoningUsageIsAccounted(t *testing.T) {
 }
 
 type chutesCatalogDeployment struct {
-	ID      string
-	Pricing billing.Pricing            `json:"pricing"`
-	Routes  map[string]json.RawMessage `json:"routes"`
+	ID             string
+	Pricing        billing.Pricing            `json:"pricing"`
+	RetirementDate *string                    `json:"retirementDate"`
+	Routes         map[string]json.RawMessage `json:"routes"`
 }
 
 func currentChutesDeployments(t *testing.T) []chutesCatalogDeployment {
@@ -806,10 +808,18 @@ func currentChutesDeployments(t *testing.T) []chutesCatalogDeployment {
 		}
 		// A Chutes deployment serves on exactly one route: end to end encrypted or Standard.
 		for _, routeID := range []string{"chutes-chat-completions-tee", "chutes-chat-completions"} {
-			if _, ok := deployment.Routes[routeID]; ok {
-				deployment.ID = id
-				result = append(result, deployment)
+			if _, ok := deployment.Routes[routeID]; !ok {
+				continue
 			}
+			// A retired record stays in the catalog and serves no request.
+			if _, serving := testDeploymentForRoute(catalog.ProviderChutes, id, catalog.RouteChat); !serving {
+				if date := deployment.RetirementDate; date == nil || *date > time.Now().UTC().Format(time.DateOnly) {
+					t.Fatalf("%s serves no request before its retirement date", id)
+				}
+				continue
+			}
+			deployment.ID = id
+			result = append(result, deployment)
 		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })

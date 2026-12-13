@@ -119,7 +119,7 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		}
 		thinking := true
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
-	case "chutes-deepseek-v4-flash-0731", "chutes-glm-5.2":
+	case "chutes-glm-5.2":
 		if requested != "none" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
 		}
@@ -148,14 +148,11 @@ func chutesReasoningEnabledWireControl(deploymentID string, enabled bool) (chute
 			return chutesReasoningControl{}, false
 		}
 		return chutesReasoningControl{Thinking: &enabled}, true
-	case "chutes-deepseek-v3.2",
-		"chutes-gemma-4-26b-a4b",
+	case "chutes-gemma-4-26b-a4b",
 		"chutes-gemma-4-31b",
 		"chutes-gemma-4-31b-it-heretic",
 		"chutes-glm-5.1",
-		"chutes-kimi-k2.6",
 		"chutes-qwen3.5-27b",
-		"chutes-qwen3.5-397b-a17b",
 		"chutes-qwen3.6-27b":
 		return chutesReasoningControl{Thinking: &enabled}, true
 	default:
