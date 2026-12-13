@@ -141,8 +141,8 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, code: "model_unavailable"},
 		{name: "a deployment that Stogas serves both ways", model: "chutes-kimi-k3", credentials: map[string][]int{"chutes": {0, 1}},
 			managed: map[string][]int{"chutes": {0}}, pairs: 2, reached: 2},
-		{name: "a deployment that withdraws Stogas's account", model: "chutes-deepseek-v3.2", credentials: map[string][]int{"chutes": {0, 1}},
-			managed: map[string][]int{"chutes": {0}}, removed: []string{"credential_kind chutes/chutes-deepseek-v3.2#0"}, pairs: 1, reached: 1},
+		{name: "a deployment that withdraws Stogas's account", model: "chutes-glm-5.1", credentials: map[string][]int{"chutes": {0, 1}},
+			managed: map[string][]int{"chutes": {0}}, removed: []string{"credential_kind chutes/chutes-glm-5.1#0"}, pairs: 1, reached: 1},
 		{name: "unusable credential", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(index int) (RequestPolicy, error) {
 				if index == 0 {
@@ -548,9 +548,9 @@ func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
 		{name: "an account that holds the option", credentials: map[string][]int{"anthropic": {0}}, held: []string{"claude-mythos-access"},
 			listed: map[Route][]string{RouteResponses: {"anthropic-claude-mythos-5"}}},
 		{name: "a deployment that Stogas serves only with the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: managed,
-			absent: map[Route][]string{RouteChat: {"chutes-deepseek-v3.2"}}},
+			absent: map[Route][]string{RouteChat: {"chutes-glm-5.1"}}},
 		{name: "the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: byok,
-			listed: map[Route][]string{RouteChat: {"chutes-deepseek-v3.2"}}},
+			listed: map[Route][]string{RouteChat: {"chutes-glm-5.1"}}},
 		{name: "a policy's lists", credentials: map[string][]int{"azure": {0}, "openai": {0}}, policy: `{"routing":{"providers":{"deny":["openai"]}}}`,
 			listed: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}},
 		{name: "a deny period of a rule", credentials: map[string][]int{"azure": {0}, "openai": {0}},

@@ -734,7 +734,7 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	}
 	snap.graph.Deployments["openai-gpt-5.6-sol"] = &openAI
 
-	chutes := *snap.graph.Deployments["chutes-deepseek-v3.2"]
+	chutes := *snap.graph.Deployments["chutes-glm-5.1"]
 	chutes.ModelID = "gpt-5.6-sol"
 	chutes.Upstream.Model = "gpt-5.6-sol"
 	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes
@@ -766,7 +766,7 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 // the refusal names the client's field and the least limit of the first candidate.
 func TestOutputLimitBelowALeastLimitSkipsOnlyTheDeploymentsThatRefuseIt(t *testing.T) {
 	snap := loadTestCatalog(t)
-	chutes := *snap.graph.Deployments["chutes-deepseek-v3.2"]
+	chutes := *snap.graph.Deployments["chutes-glm-5.1"]
 	chutes.ModelID = "gpt-5.6-sol"
 	chutes.Upstream.Model = "gpt-5.6-sol"
 	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes

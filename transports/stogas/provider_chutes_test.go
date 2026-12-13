@@ -359,7 +359,6 @@ func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
 		{model: "glm-5.2", requested: "high", wantEffort: "high", wantThinking: true},
 		{model: "glm-5.2", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.2", requested: "xhigh", wantEffort: "max", wantThinking: true},
-		{model: "deepseek-v4-flash-0731", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "kimi-k3", requested: "low", wantEffort: "low", wantThinking: true},
 		{model: "kimi-k3", requested: "minimal", wantEffort: "low", wantThinking: true},
 		{model: "kimi-k3", requested: "max", wantEffort: "max", wantThinking: true},
