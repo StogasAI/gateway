@@ -747,7 +747,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors",
 		"routing.deployments", "routing.fallbackOrder", "routing.fallbacks", "routing.filter",
-		"routing.models", "routing.providers", "routing.retries", "routing.routes",
+		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -1133,6 +1133,71 @@ func TestChangingExclusionsNeedsTheRuleSectionsPermission(t *testing.T) {
 // The three fallback orders have no strictest one, so the broadest policy that sets one decides
 // it for every policy below, and a request sets one only where no saved policy does and its key
 // delegates the setting.
+// A pair fails a request without its keys when any policy that applies to it says so, including
+// the credential's own policy and a rule whose condition reads the candidate, and a requirement
+// replaces a default as for every other setting.
+func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
+	source := func(value string) *Source {
+		if value == "" {
+			return ruleSource(t, `{"routing":{"retries":1}}`)
+		}
+		return ruleSource(t, `{"routing":{"missingEncryptionKeys":"`+value+`"}}`)
+	}
+	skip, fail := MissingEncryptionKeysSkip, MissingEncryptionKeysFail
+	for _, test := range []struct {
+		organization, credential, key string
+		want                          string
+		origin                        int
+	}{
+		{"", "", "", "", -1},
+		{skip, "", "", skip, -1},
+		{"", "", fail, fail, 2},
+		{fail, "", skip, fail, 0},
+		{skip, fail, skip, fail, 1},
+		{fail, fail, "", fail, 0},
+	} {
+		config, err := ComposeSources([]ScopedSource{
+			{Scope: OrganizationScope, Value: source(test.organization)},
+			{Scope: CredentialScope, Value: source(test.credential)},
+			{Scope: KeyScope, Value: source(test.key)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin, set := config.MissingEncryptionKeysOrigin()
+		if config.Routing.MissingEncryptionKeys != test.want || config.Routing.FailsMissingKeys() != (test.want == fail) || set != (test.origin >= 0) || set && origin.Source != test.origin {
+			t.Fatalf("%+v: composed %q, origin %+v %v", test, config.Routing.MissingEncryptionKeys, origin, set)
+		}
+	}
+	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || !strings.Contains(err.Error(), "routing.missingEncryptionKeys must be skip or fail") {
+		t.Fatalf("an unknown choice compiled: %v", err)
+	}
+	// A rule's condition may read the candidate, because each pair decides for itself.
+	org := ruleSource(t, `{"rules":{"own":{"when":"credential.kind == 'encrypted'","routing":{"missingEncryptionKeys":"fail"}}}}`)
+	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]bool{"encrypted": true, "managed": false} {
+		active, err := config.Activate(ruleValues{"credential.kind": {Type: "string", String: kind}})
+		if err != nil || active.Routing.FailsMissingKeys() != want {
+			t.Fatalf("credential kind %s: fails %v, %v", kind, active.Routing.FailsMissingKeys(), err)
+		}
+	}
+	// A key's requirement replaces the organization's default.
+	defaults := ruleSource(t, `{"rules":{"strict":{"mode":"default","routing":{"missingEncryptionKeys":"fail"}}}}`)
+	for key, want := range map[string]bool{`{}`: true, `{"routing":{"missingEncryptionKeys":"skip"}}`: false} {
+		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: defaults}, {Scope: KeyScope, Value: ruleSource(t, key)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := config.Activate(ruleValues{})
+		if err != nil || active.Routing.FailsMissingKeys() != want {
+			t.Fatalf("key %s: fails %v, %v", key, active.Routing.FailsMissingKeys(), err)
+		}
+	}
+}
+
 func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 	source := func(order string) *Source {
 		if order == "" {

@@ -192,6 +192,8 @@ type sourceBody struct {
 		Fallbacks   *int    `json:"fallbacks"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder *string `json:"fallbackOrder"`
+		// MissingEncryptionKeys is skip or fail: see the MissingEncryptionKeys constants.
+		MissingEncryptionKeys *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
 
@@ -610,6 +612,12 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 				return nil, configError("routing.fallbackOrder must be failure, credentials or deployments")
 			}
 			config.Routing.FallbackOrder = *order
+		}
+		if missing := doc.Routing.MissingEncryptionKeys; missing != nil {
+			if !validMissingEncryptionKeys(*missing) {
+				return nil, configError("routing.missingEncryptionKeys must be skip or fail")
+			}
+			config.Routing.MissingEncryptionKeys = *missing
 		}
 	}
 
@@ -1119,6 +1127,17 @@ func (c *Config) FallbacksOrigin() (Origin, bool) {
 	return Origin{}, false
 }
 
+// MissingEncryptionKeysOrigin locates the broadest policy that fails a request for a missing
+// key of this pair.
+func (c *Config) MissingEncryptionKeysOrigin() (Origin, bool) {
+	for i, entry := range c.sources {
+		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionMissingEncryptionKeys != 0 && entry.Value.Config.Routing.FailsMissingKeys() {
+			return c.origin(i), true
+		}
+	}
+	return Origin{}, false
+}
+
 // FallbackOrderOrigin locates the policy that sets the composed fallback order: the broadest
 // that sets one.
 func (c *Config) FallbackOrderOrigin() (Origin, bool) {
@@ -1291,6 +1310,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	// The broadest policy that sets a fallback order decides it. The three orders have no
 	// strictest one to prefer, and a parent's choice must hold under every child.
 	var fallbackOrder string
+	// A pair fails a request without its keys when any policy that sets the choice says so.
+	var missingKeys string
 	seenPlugins := map[*Plugins]bool{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
@@ -1439,6 +1460,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbackOrder != 0 && fallbackOrder == "" {
 			fallbackOrder = config.Routing.FallbackOrder
 		}
+		if set&permissionMissingEncryptionKeys != 0 && missingKeys != MissingEncryptionKeysFail {
+			missingKeys = config.Routing.MissingEncryptionKeys
+		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {
 			filters = append(filters, q.Filters...)
 		}
@@ -1477,6 +1501,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.Routing.Fallbacks = *fallbacks
 	}
 	out.Routing.FallbackOrder = fallbackOrder
+	out.Routing.MissingEncryptionKeys = missingKeys
 	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
 		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
 	}

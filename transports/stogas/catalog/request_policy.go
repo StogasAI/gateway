@@ -286,8 +286,9 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// A pair that needs an encryption key the request did not send cannot
 	// serve it, so it leaves before it takes a place among the deployment's
 	// pairs, as a pair that a filter excludes does. Its candidate stays
-	// pending for later credentials that share its policy.
-	var skipped []PlannedPair
+	// pending for later credentials that share its policy. A pair whose
+	// policies set routing.missingEncryptionKeys to fail also fails the request.
+	var skipped, failing []PlannedPair
 	pending := make(map[*ResolvedRequest]*resolvedPolicyValues)
 	// Report-only rules spend a budget of their own, so they never change what the request's policies
 	// decide.
@@ -304,7 +305,14 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			return false
 		}
 		skipped = append(skipped, pair)
-		trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels})
+		removed := RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels}
+		if config != nil && config.Routing.FailsMissingKeys() {
+			failing = append(failing, pair)
+			if origin, ok := config.MissingEncryptionKeysOrigin(); ok && trace != nil {
+				removed.Origin = &origin
+			}
+		}
+		trace.removePair(selection, index, nil, removed)
 		return true
 	}
 	for _, selection := range variants.selections {
@@ -558,6 +566,16 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			retained[group.facts]++
 		}
 	}
+	// A pair that fails a request without its keys fails it only once every candidate is known,
+	// so the same mistake of a client fails each of its requests, whatever the order of the
+	// pairs and the health of their providers.
+	if len(failing) > 0 {
+		err := input.CheckRoots(failing, false)
+		if origin, ok := failing[0].Policy.MissingEncryptionKeysOrigin(); ok && trace != nil {
+			return nil, &MissingKeysError{error: err, Pair: failing[0], Origin: origin}
+		}
+		return nil, err
+	}
 	// Sending the keys would let a skipped pair serve, so the request names
 	// them when nothing else remains.
 	if len(candidates.filtered) == 0 && len(skipped) > 0 {
@@ -708,6 +726,16 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	}
 	return plan, nil
 }
+
+// MissingKeysError locates, for a simulation, the policy that fails a request
+// for a pair whose encryption key the request did not send.
+type MissingKeysError struct {
+	error
+	Pair   PlannedPair
+	Origin policy.Origin
+}
+
+func (e *MissingKeysError) Unwrap() error { return e.error }
 
 // take resolves the pair that follows a failure of the given cause, recording failure as the
 // previous pair's local error. A pair that waits, or fails its credential check or body

@@ -272,6 +272,9 @@ type Routing struct {
 	Affinity string `json:"affinity,omitempty"`
 	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
 	FallbackOrder string `json:"fallbackOrder,omitempty"`
+	// MissingEncryptionKeys is "" where no policy sets it, which leaves a pair out as
+	// MissingEncryptionKeysSkip does.
+	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
 }
 
 // Routing affinities. A conversation draws from its session ID, else its prompt cache key,
@@ -298,6 +301,26 @@ const (
 	// FallbackOrderDeployments always makes the failed deployment's other pairs wait.
 	FallbackOrderDeployments = "deployments"
 )
+
+// What a request does about a pair that needs an encryption key that the request did not send.
+const (
+	// MissingEncryptionKeysSkip leaves the pair out before it takes a fallback slot, as an
+	// unmatched filter does, so the request's other pairs serve it.
+	MissingEncryptionKeysSkip = "skip"
+	// MissingEncryptionKeysFail fails the request with encryption_key_required before any
+	// provider call, so a client that forgot a key learns it instead of moving to another
+	// credential.
+	MissingEncryptionKeysFail = "fail"
+)
+
+// FailsMissingKeys reports whether a pair that lacks a key fails the request.
+func (r *Routing) FailsMissingKeys() bool {
+	return r.MissingEncryptionKeys == MissingEncryptionKeysFail
+}
+
+func validMissingEncryptionKeys(value string) bool {
+	return value == MissingEncryptionKeysSkip || value == MissingEncryptionKeysFail
+}
 
 func validFallbackOrder(value string) bool {
 	return value == FallbackOrderFailure || value == FallbackOrderCredentials || value == FallbackOrderDeployments
@@ -679,6 +702,9 @@ func (c *Config) validate() error {
 	}
 	if o := c.Routing.FallbackOrder; o != "" && !validFallbackOrder(o) {
 		return configError("routing.fallbackOrder must be failure, credentials or deployments")
+	}
+	if m := c.Routing.MissingEncryptionKeys; m != "" && !validMissingEncryptionKeys(m) {
+		return configError("routing.missingEncryptionKeys must be skip or fail")
 	}
 	if c.Timeouts != nil {
 		for _, field := range []struct {

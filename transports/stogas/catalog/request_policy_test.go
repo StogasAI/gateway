@@ -856,6 +856,104 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 	}
 }
 
+// A pair whose policies set routing.missingEncryptionKeys to fail fails the request without its
+// key before any pair is prepared, whether the request would call it first or only after another
+// pair, so each request of a client that forgot the key fails alike. Pairs whose policies skip
+// still leave the plan, and a credential that cannot serve the request never fails it. The
+// simulation names the policy that fails the request.
+func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
+	loadTestCatalog(t)
+	const sort = `"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]`
+	compose := func(organization, credential string) *policy.Config {
+		sources := []policy.ScopedSource{{Scope: policy.OrganizationScope}}
+		var err error
+		if sources[0].Value, err = policy.CompileSource([]byte(organization)); err != nil {
+			t.Fatal(err)
+		}
+		if credential != "" {
+			source, err := policy.CompileSource([]byte(credential))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sources = append(sources, policy.ScopedSource{Scope: policy.CredentialScope, ID: "credential", Value: source})
+		}
+		config, err := policy.ComposeSources(sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	fails := `{"routing":{"fallbacks":1,"missingEncryptionKeys":"fail",` + sort + `}}`
+	skips := `{"routing":{"fallbacks":1,` + sort + `}}`
+	for _, test := range []struct {
+		name       string
+		policy     string
+		strict     int
+		unservable int
+		missing    map[int]string
+		want       int
+		labels     []string
+		// origin is the source in the pair's chain, the organization's or the credential's, that fails the request.
+		origin int
+	}{
+		{name: "the first pair", policy: fails, strict: -1, unservable: -1, missing: map[int]string{0: "billing"}, want: -1, labels: []string{"billing"}},
+		{name: "a pair after one that serves", policy: fails, strict: -1, unservable: -1, missing: map[int]string{2: "audit"}, want: -1, labels: []string{"audit"}},
+		{name: "a credential's own policy", policy: skips, strict: 1, unservable: -1, missing: map[int]string{0: "billing", 1: "audit"}, want: -1, labels: []string{"audit"}, origin: 1},
+		{name: "a credential's own policy with its key sent", policy: skips, strict: 1, unservable: -1, missing: map[int]string{0: "billing"}, want: 1},
+		{name: "a credential that cannot serve the request", policy: fails, strict: -1, unservable: 0, missing: map[int]string{0: "billing"}, want: 1},
+		{name: "every policy skips", policy: skips, strict: -1, unservable: -1, missing: map[int]string{0: "billing"}, want: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config := compose(test.policy, "")
+			input := RequestInput{
+				Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
+				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+				CredentialTarget: func(_ schemas.ModelProvider, index int, _ Route, _ Deployment) (string, bool) {
+					return "", index != test.unservable
+				},
+				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
+					if index == test.strict {
+						return RequestPolicy{Config: compose(test.policy, `{"routing":{"missingEncryptionKeys":"fail"}}`)}, nil
+					}
+					return RequestPolicy{Config: config}, nil
+				},
+				CheckRoots: func(pairs []PlannedPair, _ bool) error {
+					var labels []string
+					for _, pair := range pairs {
+						if label := test.missing[pair.Credential]; label != "" && !slices.Contains(labels, label) {
+							labels = append(labels, label)
+						}
+					}
+					if len(labels) == 0 {
+						return nil
+					}
+					slices.Sort(labels)
+					return &customerkey.MissingError{Labels: labels}
+				},
+			}
+			prepared := 0
+			input.CheckCandidate = func(schemas.ModelProvider, int, Deployment) error { prepared++; return nil }
+			resolved, err := ResolveRequest(input)
+			var missing *customerkey.MissingError
+			switch {
+			case test.want >= 0 && (err != nil || resolved.CredentialIndex != test.want):
+				t.Fatalf("resolved %v, %v; want credential %d", resolved, err, test.want)
+			case test.want < 0 && (!errors.As(err, &missing) || !slices.Equal(missing.Labels, test.labels) || resolved != nil || prepared != 0):
+				t.Fatalf("resolved %v after preparing %d pairs, %v; want labels %v", resolved, prepared, err, test.labels)
+			}
+			input.CheckCandidate = nil
+			simulation := SimulateRouting(input, RouteChat, "openai-gpt-5.6-sol", "", "", nil, nil)
+			failure := (*MissingKeysError)(nil)
+			if found := errors.As(simulation.Err, &failure); found != (test.want < 0) {
+				t.Fatalf("simulation error %v", simulation.Err)
+			} else if found && failure.Origin.Source != test.origin {
+				t.Fatalf("simulation names source %d, want %d", failure.Origin.Source, test.origin)
+			}
+		})
+	}
+}
+
 func TestCredentialOrderCannotChooseBetweenDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	var attempts []string

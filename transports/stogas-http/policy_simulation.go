@@ -354,6 +354,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 			}
 			result.Error.Origin, _ = originFor(&limit.Origin, versions, input.Policy)
 		}
+		if missing := (*catalog.MissingKeysError)(nil); errors.As(simulation.Err, &missing) {
+			result.Error.Origin, _ = originFor(&missing.Origin, chains[simulationCandidate{missing.Pair.Provider, missing.Pair.Credential}], input.Policy)
+		}
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
