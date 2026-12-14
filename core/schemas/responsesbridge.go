@@ -256,8 +256,8 @@ func (p *ChatParameters) toResponsesParameters() *ResponsesParameters {
 		if summary == nil && r.Display != nil && *r.Display == "summarized" {
 			summary = Ptr("auto")
 		}
-		if r.Effort != nil || r.MaxTokens != nil || summary != nil || r.Mode != nil || r.Type != nil {
-			params.Reasoning = &ResponsesParametersReasoning{Effort: r.Effort, MaxTokens: r.MaxTokens, Summary: summary, Mode: r.Mode, Type: r.Type}
+		if r.Effort != nil || r.MaxTokens != nil || summary != nil || r.Mode != nil || r.Type != nil || r.BlockBinding != nil {
+			params.Reasoning = &ResponsesParametersReasoning{Effort: r.Effort, MaxTokens: r.MaxTokens, Summary: summary, Mode: r.Mode, Type: r.Type, BlockBinding: r.BlockBinding}
 		}
 	}
 	if format := ResponsesTextConfigFormatFromChatResponseFormat(p.ResponseFormat); format != nil || p.Verbosity != nil {

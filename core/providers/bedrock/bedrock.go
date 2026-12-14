@@ -98,6 +98,15 @@ func NewBedrockProvider(config *schemas.ProviderConfig, logger schemas.Logger) (
 		}
 	}
 
+	if logger != nil && !config.NetworkConfig.AllowPrivateNetwork {
+		providerName := providerUtils.GetProviderName(schemas.Bedrock, config.CustomProviderConfig)
+		var warned sync.Once
+		warnOnPrivateDial(transport, providerName, logger, &warned)
+		if realtimeTransport != transport {
+			warnOnPrivateDial(realtimeTransport, providerName, logger, &warned)
+		}
+	}
+
 	client := &http.Client{Transport: transport, Timeout: requestTimeout}
 	streamingClient := providerUtils.BuildStreamingHTTPClient(client)
 	realtimeClient := &http.Client{Transport: realtimeTransport}
@@ -147,6 +156,23 @@ func NewBedrockProvider(config *schemas.ProviderConfig, logger schemas.Logger) (
 		sendBackRawRequest:    config.SendBackRawRequest,
 		sendBackRawResponse:   config.SendBackRawResponse,
 	}, nil
+}
+
+func warnOnPrivateDial(transport *http.Transport, providerName schemas.ModelProvider, logger schemas.Logger, warned *sync.Once) {
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dial(ctx, network, addr)
+		if err == nil {
+			return conn, nil
+		}
+		var blocked *providerUtils.DialBlockedError
+		if errors.As(err, &blocked) && blocked.Reason == providerUtils.DialBlockedPrivate {
+			warned.Do(func() {
+				logger.Warn("%s: upstream dial blocked: %v", providerName, blocked)
+			})
+		}
+		return conn, err
+	}
 }
 
 // newBedrockHTTPTransport returns an independent transport; enabling HTTP/2 mutates it and its TLS config.
@@ -1588,7 +1614,7 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 		var heldSO []heldConverseEvent      // events held from the first text until the turn shows whether bf_so_* answered
 		var heldTextBlocks map[int]struct{} // content block indices of held text
 		sendRaw := providerUtils.ShouldSendBackRawResponse(ctx, provider.sendBackRawResponse)
-		var held heldStreamRaw
+		held := providerUtils.HeldStreamRaw{Format: schemas.RawResponseFormatBedrockConverseStreamEvent}
 
 		// sendEvent converts one Converse event and sends it; false means an error was sent.
 		sendEvent := func(ev *BedrockStreamEvent, payload []byte) bool {
@@ -1616,13 +1642,13 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 						response.ExtraFields.RawResponse = string(payload)
 						response.ExtraFields.RawResponseFormat = schemas.RawResponseFormatBedrockConverseStreamEvent
 					} else {
-						held.attach(&response.ExtraFields, false)
+						held.Attach(&response.ExtraFields, false)
 					}
 				}
 
 				providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
 			} else if sendRaw && payload != nil {
-				held.hold(payload)
+				held.Hold(string(payload))
 			}
 			return true
 		}
@@ -1853,7 +1879,7 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 		// Send final chunk with accumulated usage
 		response := providerUtils.CreateBifrostChatCompletionChunkResponse(id, usage, finishReason, chunkIndex, request.Model, 0)
 		if sendRaw {
-			held.attach(&response.ExtraFields, true)
+			held.Attach(&response.ExtraFields, true)
 		}
 		// Set raw request if enabled
 		if providerUtils.ShouldSendBackRawRequest(ctx, provider.sendBackRawRequest) {
@@ -2081,7 +2107,7 @@ func (provider *BedrockProvider) ResponsesStream(ctx *schemas.BifrostContext, po
 		decoder := eventstream.NewDecoder()
 		payloadBuf := make([]byte, 0, 1024*1024) // 1MB payload buffer
 		sendRaw := providerUtils.ShouldSendBackRawResponse(ctx, provider.sendBackRawResponse)
-		var held heldStreamRaw
+		held := providerUtils.HeldStreamRaw{Format: schemas.RawResponseFormatBedrockConverseStreamEvent}
 
 		// sendEvent converts one Converse event and sends it; false means an error was sent.
 		sendEvent := func(ev *BedrockStreamEvent, payload []byte) bool {
@@ -2112,7 +2138,7 @@ func (provider *BedrockProvider) ResponsesStream(ctx *schemas.BifrostContext, po
 							response.ExtraFields.RawResponseFormat = schemas.RawResponseFormatBedrockConverseStreamEvent
 						} else if payload == nil || i < rawIdx {
 							// Only responses ahead of this event's own payload take held events, keeping the record in order.
-							held.attach(&response.ExtraFields, false)
+							held.Attach(&response.ExtraFields, false)
 						}
 					}
 
@@ -2121,7 +2147,7 @@ func (provider *BedrockProvider) ResponsesStream(ctx *schemas.BifrostContext, po
 				}
 			}
 			if !sent && sendRaw && payload != nil {
-				held.hold(payload)
+				held.Hold(string(payload))
 			}
 			return true
 		}
@@ -2158,7 +2184,7 @@ func (provider *BedrockProvider) ResponsesStream(ctx *schemas.BifrostContext, po
 
 						if sendRaw {
 							// The stream's held events (messageStop, metadata, ...) ride on its closing chunks.
-							held.attach(&finalResponse.ExtraFields, i == len(finalResponses)-1)
+							held.Attach(&finalResponse.ExtraFields, i == len(finalResponses)-1)
 						}
 
 						if i == len(finalResponses)-1 {

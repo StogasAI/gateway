@@ -326,8 +326,8 @@ func (p *ResponsesParameters) toChatParameters() *ChatParameters {
 		if summary == nil {
 			summary = r.GenerateSummary
 		}
-		if r.Effort != nil || r.MaxTokens != nil || r.Type != nil || r.Mode != nil || summary != nil {
-			params.Reasoning = &ChatReasoning{Effort: r.Effort, MaxTokens: r.MaxTokens, Type: r.Type, Mode: r.Mode, Summary: summary}
+		if r.Effort != nil || r.MaxTokens != nil || r.Type != nil || r.Mode != nil || summary != nil || r.BlockBinding != nil {
+			params.Reasoning = &ChatReasoning{Effort: r.Effort, MaxTokens: r.MaxTokens, Type: r.Type, Mode: r.Mode, Summary: summary, BlockBinding: r.BlockBinding}
 		}
 	}
 	if p.Text != nil {
