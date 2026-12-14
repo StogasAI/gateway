@@ -212,7 +212,7 @@ func requestedMode(raw json.RawMessage) (string, error) {
 	}
 	var mode string
 	if err := sonic.Unmarshal(raw, &mode); err != nil {
-		return "", ErrInvalidJSON
+		return "", invalidField("reasoning.mode")
 	}
 	if mode != ModeStandard && mode != ModePro {
 		return "", ErrUnsupportedReasoningMode

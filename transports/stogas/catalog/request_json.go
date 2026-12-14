@@ -6,7 +6,13 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
+
+	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 const (
@@ -145,4 +151,86 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		return 0, nil, err
 	}
 	return values, fields, nil
+}
+
+// invalidField refuses a field whose JSON is valid but which holds a value that the request does
+// not take there, such as a number where a string goes.
+func invalidField(path string) APIError {
+	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
+		Message: path + " has an invalid type or value", Param: path}
+}
+
+const (
+	// maxLocatedRequestBytes bounds the body in which the gateway looks for an invalid field. The
+	// search decodes parts of the body again, so a larger body gets the error without a name.
+	maxLocatedRequestBytes = 1 << 20
+	maxLocatedFieldDepth   = 6
+)
+
+// invalidTypedField names the field that keeps a request of valid JSON from decoding. decodes
+// reports whether a set of fields decodes into the request's type. The search decodes one field
+// at a time, then the elements of an array and the members of an object inside the field that
+// fails, and names the smallest part without which the rest decodes.
+func invalidTypedField(fields map[string]json.RawMessage, size int, decodes func(map[string]json.RawMessage) bool) APIError {
+	unnamed := APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
+		Message: "A request field has an invalid type or value"}
+	if size > maxLocatedRequestBytes {
+		return unnamed
+	}
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		alone := func(value json.RawMessage) bool { return decodes(map[string]json.RawMessage{name: value}) }
+		if !alone(fields[name]) {
+			return invalidField(locateInvalidValue(name, fields[name], alone, 1))
+		}
+	}
+	return unnamed
+}
+
+// locateInvalidValue returns the path of the smallest part of value that keeps it from decoding.
+// decodes reports whether the field decodes with another value in the place of value.
+func locateInvalidValue(path string, value json.RawMessage, decodes func(json.RawMessage) bool, depth int) string {
+	if depth == maxLocatedFieldDepth {
+		return path
+	}
+	if elements, err := rawjson.Array(value); err == nil {
+		for index, element := range elements {
+			alone := func(replacement json.RawMessage) bool {
+				return decodes(slices.Concat([]byte{'['}, replacement, []byte{']'}))
+			}
+			if !alone(element) {
+				return locateInvalidValue(path+"["+strconv.Itoa(index)+"]", element, alone, depth+1)
+			}
+		}
+		return path
+	}
+	members, err := rawjson.Object(value)
+	if err != nil {
+		return path
+	}
+	with := func(name string, replacement json.RawMessage) bool {
+		changed := maps.Clone(members)
+		if replacement == nil {
+			delete(changed, name)
+		} else {
+			changed[name] = replacement
+		}
+		encoded, err := sonic.Marshal(changed)
+		return err == nil && decodes(encoded)
+	}
+	var invalid []string
+	for _, name := range slices.Sorted(maps.Keys(members)) {
+		if with(name, nil) {
+			invalid = append(invalid, name)
+		}
+	}
+	// An object's type and role decide how its other members decode, so the object can decode
+	// without them while another member holds the invalid value.
+	if len(invalid) > 1 {
+		invalid = slices.DeleteFunc(invalid, func(name string) bool { return name == "type" || name == "role" })
+	}
+	if len(invalid) != 1 {
+		return path
+	}
+	name := invalid[0]
+	return locateInvalidValue(path+"."+name, members[name], func(replacement json.RawMessage) bool { return with(name, replacement) }, depth+1)
 }

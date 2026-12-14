@@ -902,7 +902,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: ErrReasoningModeUnavailable},
 		{fields: `"model":"provider:openai gpt-6-astra","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-pro-fast"},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: ErrUnsupportedReasoningMode},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: ErrInvalidJSON},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: invalidField("reasoning.mode")},
 		// A key that allows only some deployments names the field that its allowed nodes exclude.
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-pro"), err: ErrServiceTierUnavailable},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-flex"), err: ErrReasoningModeUnavailable},

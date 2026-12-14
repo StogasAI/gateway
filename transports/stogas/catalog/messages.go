@@ -508,7 +508,7 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	}
 	var request anthropicprovider.AnthropicMessageRequest
 	if err := sonic.Unmarshal(body, &request); err != nil {
-		return nil, nil, ErrInvalidJSON
+		return nil, nil, messagesError("", "Input should be a valid Messages request")
 	}
 	servers, err := messagesMCPServers(&request)
 	if err != nil {

@@ -45,7 +45,7 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"duplicate tool call id", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"one","arguments":"{}"}},{"id":"call_1","type":"function","function":{"name":"two","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "duplicates another assistant tool call"},
 		{"duplicate tool result", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"},{"role":"tool","tool_call_id":"call_1","content":"again"}]}`, "must match an unresolved preceding assistant tool call"},
 		{"tool call unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","future":true,"function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "tool_calls[0].future is not supported"},
-		{"tool call non-string arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{}}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "Invalid JSON body"},
+		{"tool call non-string arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{}}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "messages[1].tool_calls[0].function.arguments has an invalid type or value"},
 		{"tool call malformed arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"not-json"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "arguments must encode a JSON object"},
 		{"tool call array arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"[]"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "arguments must encode a JSON object"},
 		{"tool call duplicate argument key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"key\":1,\"key\":2}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "arguments must encode a JSON object"},
@@ -76,8 +76,8 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"function tool unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","defer_loading":true}}]}`, "tools[0].function.defer_loading is not supported"},
 		{"function tool invalid name", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup tool"}}]}`, "must contain 1 to 64"},
 		{"duplicate function tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}},{"type":"function","function":{"name":"lookup"}}]}`, "duplicates another tool"},
-		{"function parameters array", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":[]}}]}`, "Invalid JSON body"},
-		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "Invalid JSON body"},
+		{"function parameters array", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":[]}}]}`, "tools[0].function.parameters has an invalid type or value"},
+		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "tools[0].function.strict has an invalid type or value"},
 		{"tool choice shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","name":"lookup"}}`, "tool_choice.name is not supported"},
 		{"tool choice unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","function":{"name":"lookup","future":true}}}`, "tool_choice.function.future is not supported"},
 		{"anthropic hosted tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Only function tools"},
@@ -126,7 +126,7 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"chat reasoning summary", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"summary":"auto"}}`, "reasoning.summary is not supported"},
 		{"unknown reasoning field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"low","unknown":true}}`, "reasoning.unknown is not supported"},
 		{"store true", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":true}`, "store needs your own provider credential"},
-		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "Invalid JSON body"},
+		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "store has an invalid type or value"},
 		{"stream options without stream", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream_options":{"include_usage":false}}`, "stream_options requires stream=true"},
 		{"stream options unknown key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"unknown":true}}`, "stream_options.unknown is not supported"},
 		{"chat stream obfuscation", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":true}}`, "stream_options.include_obfuscation is not supported for Chat Completions"},
@@ -330,7 +330,7 @@ func TestAnthropicTaskBudgetValidation(t *testing.T) {
 				body := fmt.Sprintf(route.bodyPrefix, tc.model, tc.taskBudget)
 				err := route.validate(t, body)
 				if route.name == "chat" && tc.chatSchemaRejection {
-					if err == nil || !strings.Contains(err.Error(), catalog.ErrInvalidJSON.Message) {
+					if err == nil || !strings.Contains(err.Error(), "has an invalid type or value") {
 						t.Fatalf("expected the Chat schema to reject the task budget, got %v", err)
 					}
 					return
@@ -425,7 +425,7 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 				if err == nil {
 					t.Fatal("invalid context management was accepted")
 				}
-				if tc.want != "" && !strings.Contains(err.Error(), tc.want) && !strings.Contains(err.Error(), catalog.ErrInvalidJSON.Message) {
+				if tc.want != "" && !strings.Contains(err.Error(), tc.want) && !strings.Contains(err.Error(), "has an invalid type or value") {
 					t.Fatalf("expected %q, got %v", tc.want, err)
 				}
 			})
@@ -1742,7 +1742,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"empty input array", `{"model":"provider:openai gpt-5.5","input":[]}`, "input must contain at least one item"},
 		{"null input item", `{"model":"provider:openai gpt-5.5","input":[null]}`, "input items must be objects"},
 		{"null message type", `{"model":"provider:openai gpt-5.5","input":[{"type":null,"role":"user","content":"hi"}]}`, "input[0].type must be a string"},
-		{"numeric message type", `{"model":"provider:openai gpt-5.5","input":[{"type":1,"role":"user","content":"hi"}]}`, "Invalid JSON body"},
+		{"numeric message type", `{"model":"provider:openai gpt-5.5","input":[{"type":1,"role":"user","content":"hi"}]}`, "input[0].type has an invalid type or value"},
 		{"top-level text block", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_text","text":"silently dropped"}]}`, "input[0] is a content part, which goes in a message's content"},
 		{"message unknown field", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"user","content":"hi","future":true}]}`, "input[0].future is not supported"},
 		{"content block unknown field", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_text","text":"hi","future":true}]}]}`, "input[0].content[0].future is not supported"},
@@ -1805,7 +1805,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"stream options without stream", `{"model":"provider:openai gpt-5.5","input":"hi","stream_options":{"include_obfuscation":true}}`, "stream_options requires stream=true"},
 		{"responses include usage stream option", `{"model":"provider:openai gpt-5.5","input":"hi","stream":true,"stream_options":{"include_usage":true}}`, "stream_options.include_usage is not supported for Responses"},
 		{"store true", `{"model":"provider:openai gpt-5.5","input":"hi","store":true}`, "store needs your own provider credential"},
-		{"store string", `{"model":"provider:openai gpt-5.5","input":"hi","store":"false"}`, "Invalid JSON body"},
+		{"store string", `{"model":"provider:openai gpt-5.5","input":"hi","store":"false"}`, "store has an invalid type or value"},
 		{"metadata non-string", `{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":1}}`, "metadata values"},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":"\u001f"}}`, "without control characters"},
 		{"anthropic max tool calls function only", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup"}],"max_tool_calls":2}`, "max_tool_calls is only supported for Anthropic hosted tools"},
@@ -1887,7 +1887,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai unknown dated web search", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_2026_01_01"}],"max_tool_calls":1}`, "Only function, custom"},
 		{"openai unknown web search alias", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_latest"}],"max_tool_calls":1}`, "Only function, custom"},
 		{"responses function unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","eager_input_streaming":true}]}`, "eager_input_streaming is not supported"},
-		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "Invalid JSON body"},
+		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "tools[0].parameters has an invalid type or value"},
 		{"responses duplicate tool names", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup"},{"type":"custom","name":"lookup"}]}`, "duplicates another client tool"},
 		{"responses duplicate hosted type", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search"},{"type":"web_search_2025_08_26"}]}`, "tools[1].type duplicates another web_search tool"},
 		{"responses custom grammar missing syntax", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"custom","name":"parse","format":{"type":"grammar","definition":"start: WORD"}}]}`, "format.syntax is required"},
@@ -1898,7 +1898,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai web search blocked domain path", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","filters":{"blocked_domains":["example.com/blog"]}}]}`, "contains an invalid domain"},
 		{"openai overlapping domain filters", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","filters":{"allowed_domains":["example.com"],"blocked_domains":["Example.com"]}}]}`, "duplicates a domain"},
 		{"anthropic web search domain path", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","filters":{"allowed_domains":["example.com/blog"]}}]}`, "contains an invalid domain"},
-		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "Invalid JSON body"},
+		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "tools[0].external_web_access has an invalid type or value"},
 		{"openai web search preview cached access", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview","external_web_access":false}]}`, "tools[0].external_web_access is not supported"},
 		{"openai web search address filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","filters":{"blocked_domains":["127.0.0.1"]}}]}`, "contains an invalid domain"},
 		{"anthropic web search numeric address filter", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","filters":{"blocked_domains":["intranet.0x7f"]}}]}`, "contains an invalid domain"},

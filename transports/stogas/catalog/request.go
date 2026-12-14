@@ -1942,13 +1942,13 @@ func requestRoutingFields(raw map[string]json.RawMessage) (routingFields, error)
 	var fields routingFields
 	if value, ok := raw["model"]; ok {
 		if err := json.Unmarshal(value, &fields.Model); err != nil {
-			return fields, ErrInvalidJSON
+			return fields, invalidField("model")
 		}
 	}
 	if value, ok := raw["service_tier"]; ok {
 		var serviceTier *schemas.BifrostServiceTier
 		if err := json.Unmarshal(value, &serviceTier); err != nil {
-			return fields, ErrInvalidJSON
+			return fields, invalidField("service_tier")
 		}
 		tier, err := requestedTier(serviceTier)
 		if err != nil {

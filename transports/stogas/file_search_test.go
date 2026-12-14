@@ -337,11 +337,11 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"key":"a","value":1}]}`, "tools[0].filters.key is not supported"},
 		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"key":"a","value":1,"x":1}]}]}`, "tools[0].filters.filters[0].filters[0].x is not supported"},
 		{"an empty filter type", `"vector_store_ids":["vs_1"],"filters":{"type":"","key":"a","value":1}`, "tools[0].filters.type must not be empty"},
-		{"a vector store that is not a string", `"vector_store_ids":[1]`, "Invalid JSON body"},
-		{"a fractional result count", `"vector_store_ids":["vs_1"],"max_num_results":2.5`, "Invalid JSON body"},
-		{"a ranker that is not a string", `"vector_store_ids":["vs_1"],"ranking_options":{"ranker":1}`, "Invalid JSON body"},
-		{"a compound filter of nothing", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[]}`, "Invalid JSON body"},
-		{"a comparison without a value", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a"}`, "Invalid JSON body"},
+		{"a vector store that is not a string", `"vector_store_ids":[1]`, "tools[0].vector_store_ids[0] has an invalid type or value"},
+		{"a fractional result count", `"vector_store_ids":["vs_1"],"max_num_results":2.5`, "tools[0].max_num_results has an invalid type or value"},
+		{"a ranker that is not a string", `"vector_store_ids":["vs_1"],"ranking_options":{"ranker":1}`, "tools[0].ranking_options.ranker has an invalid type or value"},
+		{"a compound filter of nothing", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[]}`, "tools[0].filters has an invalid type or value"},
+		{"a comparison without a value", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a"}`, "tools[0].filters has an invalid type or value"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := customerRequestError(t, tool(test.fields)); err == nil || !strings.Contains(err.Error(), test.want) {

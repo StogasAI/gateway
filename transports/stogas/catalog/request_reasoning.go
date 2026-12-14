@@ -361,13 +361,16 @@ func rawReasoningFields(raw map[string]json.RawMessage) ([]byte, map[string]json
 
 // chatRawReasoning decodes the reasoning controls of a Chat Completions request, aliases included.
 func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, error) {
-	data, _, err := rawReasoningFields(raw)
+	data, fields, err := rawReasoningFields(raw)
 	if data == nil || err != nil {
 		return nil, err
 	}
 	var parameters schemas.ChatParameters
 	if err := sonic.Unmarshal(data, &parameters); err != nil {
-		return nil, ErrInvalidJSON
+		return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
+			encoded, err := sonic.Marshal(part)
+			return err == nil && sonic.Unmarshal(encoded, new(schemas.ChatParameters)) == nil
+		})
 	}
 	return parameters.Reasoning, nil
 }
@@ -407,12 +410,15 @@ func requestReasoningValidation(raw map[string]json.RawMessage, route Route, req
 	}
 	var parameters schemas.ResponsesParameters
 	if err := sonic.Unmarshal(data, &parameters); err != nil {
-		return nil, ErrInvalidJSON
+		return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
+			encoded, err := sonic.Marshal(part)
+			return err == nil && sonic.Unmarshal(encoded, new(schemas.ResponsesParameters)) == nil
+		})
 	}
 	if value, ok := fields["reasoning.effort"]; ok {
 		var effort string
 		if err := sonic.Unmarshal(value, &effort); err != nil {
-			return nil, ErrInvalidJSON
+			return nil, invalidField("reasoning.effort")
 		}
 		if parameters.Reasoning == nil {
 			parameters.Reasoning = &schemas.ResponsesParametersReasoning{}

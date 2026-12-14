@@ -1082,7 +1082,17 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		}
 	}
 	if err != nil {
-		return nil, ErrInvalidJSON
+		// The body is valid JSON, so a value has a type that the request does not take.
+		return nil, invalidTypedField(fields, len(body), func(part map[string]json.RawMessage) bool {
+			encoded, err := sonic.Marshal(part)
+			if err != nil {
+				return false
+			}
+			if v.route == RouteChat {
+				return new(openaiprovider.OpenAIChatRequest).UnmarshalJSON(encoded) == nil
+			}
+			return sonic.Unmarshal(encoded, new(openaiprovider.OpenAIResponsesRequest)) == nil
+		})
 	}
 	return variant, nil
 }

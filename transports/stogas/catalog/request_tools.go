@@ -518,7 +518,7 @@ func requestSendsSystemMessages(route Route, raw map[string]json.RawMessage) (bo
 	}
 	var messages []struct{ Role string }
 	if err := json.Unmarshal(value, &messages); err != nil {
-		return false, ErrInvalidJSON
+		return false, invalidField(messageField)
 	}
 	return slices.ContainsFunc(messages, func(message struct{ Role string }) bool {
 		return message.Role == "system" || message.Role == "developer"

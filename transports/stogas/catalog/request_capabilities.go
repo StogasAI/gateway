@@ -20,13 +20,13 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	var required Capabilities
 	if value, ok := raw["stream"]; ok && !shared.Streaming {
 		if err := json.Unmarshal(value, &required.Streaming); err != nil {
-			return required, ErrInvalidJSON
+			return required, invalidField("stream")
 		}
 	}
 	var tools []struct{ Type string }
 	if value, ok := raw["tools"]; ok && !shared.FunctionCalling {
 		if err := json.Unmarshal(value, &tools); err != nil {
-			return required, ErrInvalidJSON
+			return required, invalidField("tools")
 		}
 		for _, tool := range tools {
 			// A namespace holds function and custom tools, and the model calls shell, apply_patch
@@ -41,7 +41,7 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	if value, ok := raw["functions"]; ok && route == RouteChat && !shared.FunctionCalling {
 		var functions []struct{}
 		if err := json.Unmarshal(value, &functions); err != nil {
-			return required, ErrInvalidJSON
+			return required, invalidField("functions")
 		}
 		required.FunctionCalling = required.FunctionCalling || len(functions) != 0
 	}
@@ -68,13 +68,13 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	var format struct{ Type string }
 	if value, ok := raw["response_format"]; ok && route == RouteChat && !shared.StructuredOutputs {
 		if err := json.Unmarshal(value, &format); err != nil {
-			return required, ErrInvalidJSON
+			return required, invalidField("response_format")
 		}
 	}
 	if value, ok := raw["text"]; ok && route == RouteResponses && !shared.StructuredOutputs {
 		var text struct{ Format struct{ Type string } }
 		if err := json.Unmarshal(value, &text); err != nil {
-			return required, ErrInvalidJSON
+			return required, invalidField("text")
 		}
 		format = text.Format
 	}

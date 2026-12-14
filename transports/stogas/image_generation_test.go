@@ -319,7 +319,7 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 	for _, test := range []struct{ name, tools, want string }{
 		{"a key that the gateway does not know", `[{"type":"image_generation","n":2}]`, "tools[0].n is not supported"},
 		// Core reads each setting as its type, and the body does not parse.
-		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "Invalid JSON body"},
+		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "tools[0].partial_images has an invalid type or value"},
 		{"a mask of another shape", `[{"type":"image_generation","input_image_mask":{"file_id":"file-1","detail":"high"}}]`, "tools[0].input_image_mask.detail is not supported"},
 		{"an SVG option that the gateway does not know", `[{"type":"image_generation","svg":{"reasoning":{"summary":"auto"}}}]`, "tools[0].svg.reasoning.summary is not supported"},
 		{"a second tool", `[{"type":"image_generation"},{"type":"image_generation","quality":"low"}]`, "tools[1].type duplicates another image_generation tool"},
