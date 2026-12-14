@@ -27,7 +27,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
 4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
-6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` from the result's `bom.json`, which is not a release file.
+6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `THIRD-PARTY-NOTICES` with `scripts/notices.mjs` from the result's `bom.json`, which is not a release file.
 
 A source digest identifies a directory with SHA-256 instead of Git's SHA-1. It is the SHA-256 of the canonical JSON array with one `{"mode","path","sha256"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha256` is the file's SHA-256 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 
@@ -42,7 +42,8 @@ Guix runs two build farms, `ci.guix.gnu.org` and `bordeaux.guix.gnu.org`, and ea
 3. Combines the kernel, the initramfs, `cmdline.txt`, and `os-release` into a unified kernel image (UKI) with the systemd EFI stub.
 4. Wraps AmdSev OVMF into an SNP IGVM file with four vCPUs and adds the UKI as measured pages. The build fails if any page is unmeasured or shared, because the host could change it without changing the launch measurement.
 5. Computes the launch measurement with `igvmmeasure --check-kvm` and writes `release-manifest.json`.
-6. Writes `bom.json`, the record of what the image contains: the crates that each Rust build linked, from `cargo tree` of that build, the edk2 sources that the firmware compiled, the versions of the compilers and C libraries, and the hash and Go build information of each program.
+6. Writes `gpl-source.tar`, the source archives that Guix built the kernel, the C library, and the EFI stub from, which the GNU GPL and LGPL require beside the image.
+7. Writes `bom.json`, the record of what the image contains: the crates that each Rust build linked, from `cargo tree` of that build, the edk2 sources that the firmware compiled, the versions of the compilers and C libraries, the hash and Go build information of each program, and the license files of each component.
 
 The build sets `SOURCE_DATE_EPOCH=1`, `LC_ALL=C`, `TZ=UTC`, and umask `022`, and sets every initramfs timestamp to 1. Go binaries build with `-trimpath` and no build ID.
 
@@ -63,15 +64,17 @@ Guix applies each patch with zero fuzz.
 - The kernel build fails if the final configuration differs from any line in `guix/linux.config`.
 - `igvmmeasure --check-kvm` fails if the IGVM file breaks the rules that QEMU/KVM measurement depends on.
 - The release fails if `snp-launch-policies.json` is not canonical JSON, because verifiers check the embedded policies against the hash of that file.
+- The release fails if a component has no license text, or if the image holds a component under the GPL or LGPL whose source `gpl-source.tar` lacks.
 
 ## Outputs
 
-| File                                                           | Use                                                                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `gateway.igvm`, `release-manifest.json`, `LICENSE`, `NOTICE`   | Published in the GitHub release with a build attestation.                                                     |
-| `sbom.cdx.json`                                                | Published with them as the bill of materials, named in the same attestation and attested again for the image. |
-| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst` | Local tests.                                                                                                  |
-| `kernel-config.txt`                                            | Review of the full kernel configuration.                                                                      |
+| File                                                           | Use                                                                                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `gateway.igvm`, `release-manifest.json`, `LICENSE`, `NOTICE`   | Published in the GitHub release with a build attestation.                                                                 |
+| `sbom.cdx.json`                                                | Published with them as the bill of materials, named in the same attestation and attested again for the image.             |
+| `THIRD-PARTY-NOTICES`, `gpl-source.tar`                        | Published with them in a build attestation of their own, because verifiers refuse one that names a file they do not know. |
+| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst` | Local tests.                                                                                                              |
+| `kernel-config.txt`                                            | Review of the full kernel configuration.                                                                                  |
 
 The manifest records the image hash and size, the launch measurement and launch policies, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, firmware, EFI stub, UKI, and measurement tool, and the hashes of the inputs above.
 
@@ -92,9 +95,19 @@ GitHub attests the file for the image. To check it:
 gh attestation verify gateway.igvm --repo StogasAI/gateway --predicate-type https://cyclonedx.org/bom --source-ref refs/tags/<tag> --deny-self-hosted-runners
 ```
 
+## License notices
+
+`THIRD-PARTY-NOTICES` holds the license and notice texts of each component that the bill of materials lists, except the gateway and the Stogas libraries, which `LICENSE` and `NOTICE` cover. `scripts/notices.mjs` writes each text once, after the components that ship it, from the license files that `bom.json` records:
+
+- The files at the top of each crate's package and of each vendored Go module.
+- The files that Guix installs with GCC, the C library, Go, and Rust.
+- The license files of the kernel, and those that the EFI stub's and the firmware's compiled files name.
+
+A crate whose package leaves out its license file takes it from the crate's repository at the commit that the package names, which `guix/release.scm` pins by hash. A crate that offers the Apache License and ships no copy takes the Apache License's text, which names no copyright holder.
+
 ## Reproducibility
 
-GitHub and GitLab.com's hosted runners each build every tag and attest every file of the release, GitLab in `gitlab-attestation.jsonl`. Stogas approves a release only if both proofs name the same files.
+GitHub and GitLab.com's hosted runners each build every tag and attest the five files that verifiers check, GitLab in `gitlab-attestation.jsonl`. Stogas approves a release only if both proofs name the same files.
 
 To check a release:
 

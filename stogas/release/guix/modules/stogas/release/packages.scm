@@ -25,6 +25,7 @@
             stogas-ntpd-rs
             stogas-ovmf
             stogas-pdftext
+            stogas-rust
             stogas-systemd-uki-tools
             stogas-verifier
             stogas-virt-firmware-rs))
@@ -239,6 +240,8 @@ boots the unified kernel image from the IGVM file and halts if that fails.")))
 
 ;;; Rust tools build offline from the crates their reviewed Cargo.lock names.
 
+(define stogas-rust rust-1.98)
+
 (define %crates-io "registry+https://github.com/rust-lang/crates.io-index")
 
 (define (cargo-lock-packages lock)
@@ -325,8 +328,9 @@ as its input NAME, such as \"gcc\" or \"libc\"."
 and features that the Cargo arguments SELECTION choose and the programs that
 the arguments BINARIES name, and install the OUTPUTS files that the build
 leaves in TARGET. SETUP runs before the build."
-  (let ((packages (cargo-lock-packages lock))
-        (lock-file (local-file lock)))
+  (let* ((packages (cargo-lock-packages lock))
+         (crates (map cargo-crate packages))
+         (lock-file (local-file lock)))
     (package
       (name name)
       (version version)
@@ -371,7 +375,7 @@ leaves in TARGET. SETUP runs before the build."
                                   (if checksum
                                       (string-append "\"" checksum "\"")
                                       "null")))))))
-                 '#$(map cargo-crate packages))
+                 '#$crates)
                 (mkdir-p ".cargo")
                 (call-with-output-file ".cargo/config.toml"
                   (lambda (port)
@@ -425,16 +429,19 @@ leaves in TARGET. SETUP runs before the build."
                 (call-with-output-file (string-append bom "/toolchain")
                   (lambda (port)
                     (display #$(string-append
-                                "rust " (package-version rust-1.98)
+                                "rust " (package-version stogas-rust)
                                 "\ngcc " (implicit-version "gcc")
                                 "\nglibc " (implicit-version "libc") "\n")
                              port))))))))
       ;; This Rust ships without rustdoc, so tests skip doctests.
-      (native-inputs (list rust-1.98 (list rust-1.98 "cargo")))
+      (native-inputs (list stogas-rust (list stogas-rust "cargo")))
       (home-page home-page)
       (synopsis synopsis)
       (description synopsis)
-      (license license))))
+      (license license)
+      ;; The release takes the license files of each crate that a program
+      ;; links from these sources. Properties change no derivation.
+      (properties `((cargo-crates . ,crates))))))
 
 (define stogas-virt-firmware-rs
   (cargo-package

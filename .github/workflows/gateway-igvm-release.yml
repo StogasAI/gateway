@@ -70,7 +70,9 @@ jobs:
           expected_files=(
             LICENSE
             NOTICE
+            THIRD-PARTY-NOTICES
             gateway.igvm
+            gpl-source.tar
             release-manifest.json
             sbom.cdx.json
           )
@@ -168,7 +170,7 @@ jobs:
           }
           NODE
 
-      # One build proof names every file of the release, as GitLab's does, so
+      # One build proof names each file that verifiers check, as GitLab's does, so
       # `gh attestation verify` works on any of them.
       - name: Generate GitHub artifact attestation
         id: attest
@@ -186,6 +188,15 @@ jobs:
         with:
           subject-path: dist/gateway/${{ github.ref_name }}/gateway.igvm
           sbom-path: dist/gateway/${{ github.ref_name }}/sbom.cdx.json
+
+      # Verifiers, older gateways among them, refuse a build proof that names a file they do not
+      # know, so the license texts and the GPL source have a build proof of their own.
+      - name: Attest the license files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/gateway/${{ github.ref_name }}/THIRD-PARTY-NOTICES
+            dist/gateway/${{ github.ref_name }}/gpl-source.tar
 
       - name: Collect official GitHub attestation evidence
         env:
@@ -222,7 +233,9 @@ jobs:
           ASSETS=(
             "dist/gateway/$tag/LICENSE"
             "dist/gateway/$tag/NOTICE"
+            "dist/gateway/$tag/THIRD-PARTY-NOTICES"
             "dist/gateway/$tag/gateway.igvm"
+            "dist/gateway/$tag/gpl-source.tar"
             "dist/gateway/$tag/release-manifest.json"
             "dist/gateway/$tag/sbom.cdx.json"
             "dist/gateway/$tag/github-attestation.jsonl"

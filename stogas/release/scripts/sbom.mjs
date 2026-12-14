@@ -5,11 +5,11 @@
 // that CISA and its partners published. A field whose value is unknown is left out.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // The company's full name: the author of this file and the producer of the gateway.
-const STOGAS = 'Stogas LLC';
+export const STOGAS = 'Stogas LLC';
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 
 // The programs in the image, by their path in the initramfs: a Go program, or the Rust build whose
@@ -94,10 +94,11 @@ const toolchain = {
 			license: 'BSD-3-Clause',
 			cpe: cpe('a:golang:go', version)
 		}),
+	// Its Unicode tables are under the Unicode License, the rest under either license.
 	rust: (version) =>
 		component('library', 'rust', version, `pkg:generic/rust@${version}`, {
 			manufacturer: 'Rust project',
-			license: 'MIT OR Apache-2.0',
+			license: '(MIT OR Apache-2.0) AND Unicode-3.0',
 			cpe: cpe('a:rust-lang:rust', version)
 		})
 };
@@ -425,7 +426,9 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	};
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+/** Run a script that writes a file of the release from its source and its Guix build. */
+export function cli(url, write) {
+	if (!process.argv[1] || url !== pathToFileURL(resolve(process.argv[1])).href) return;
 	const [sourceRoot, resultRoot] = process.argv.slice(2);
 	const {
 		STOGAS_RELEASE_TAG: tag,
@@ -442,18 +445,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 		!time
 	)
 		throw new Error(
-			'usage: STOGAS_RELEASE_TAG, STOGAS_RELEASE_COMMIT and STOGAS_RELEASE_TIME set; sbom.mjs <gateway-source> <guix-result>'
+			`usage: STOGAS_RELEASE_TAG, STOGAS_RELEASE_COMMIT and STOGAS_RELEASE_TIME set; ${basename(process.argv[1])} <gateway-source> <guix-result>`
 		);
 	process.stdout.write(
-		`${JSON.stringify(
-			bom(resolve(sourceRoot), resolve(resultRoot), {
-				tag,
-				commit,
-				time,
-				verifierSnapshot: Boolean(verifierSource)
-			}),
-			null,
-			2
-		)}\n`
+		write(resolve(sourceRoot), resolve(resultRoot), {
+			tag,
+			commit,
+			time,
+			verifierSnapshot: Boolean(verifierSource)
+		})
 	);
 }
+
+cli(import.meta.url, (...release) => `${JSON.stringify(bom(...release), null, 2)}\n`);
