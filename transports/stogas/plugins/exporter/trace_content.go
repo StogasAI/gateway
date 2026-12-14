@@ -325,7 +325,8 @@ func (p *protobuf) attachment(data, fileID []byte, modality string, source field
 	default:
 		return false
 	}
-	p.put(`,"modality":"` + modality + `"`)
+	p.put(`,"modality":`)
+	p.data = append(p.data, quote(modality)...)
 	p.others(source, append(read, "uri", "size", "sha256", "mime_type", "file_id", "modality")...)
 	p.put("}")
 	return true
