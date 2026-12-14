@@ -765,6 +765,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		// requests without it. Blocks converted from non-OpenAI surfaces (Anthropic,
 		// Gemini, Cohere, chat bridge) never carry one, so default missing values to "auto".
 		message = defaultImageDetail(message)
+		message = audioAsDataURL(message)
 
 		if replayComputerActions {
 			message = computerCallActionAsActions(message)
@@ -1416,6 +1417,37 @@ func defaultImageDetail(message schemas.ResponsesMessage) schemas.ResponsesMessa
 			message.ResponsesToolMessage = &toolMsgCopy
 		}
 	}
+	return message
+}
+
+// audioAsDataURL gives each input_audio block in Chat's form, base64 data with a format, as the
+// data URL that OpenAI's Responses API takes: it refuses an input_audio object there. Clones on
+// write, as defaultImageDetail does.
+func audioAsDataURL(message schemas.ResponsesMessage) schemas.ResponsesMessage {
+	if message.Content == nil {
+		return message
+	}
+	chatForm := func(block schemas.ResponsesMessageContentBlock) bool {
+		return block.Type == schemas.ResponsesInputMessageContentBlockTypeAudio && block.Audio != nil
+	}
+	if !slices.ContainsFunc(message.Content.ContentBlocks, chatForm) {
+		return message
+	}
+	contentCopy := *message.Content
+	contentCopy.ContentBlocks = slices.Clone(message.Content.ContentBlocks)
+	for i, block := range contentCopy.ContentBlocks {
+		if !chatForm(block) {
+			continue
+		}
+		// Chat names MP3 audio by its file extension, and its media type is audio/mpeg.
+		mediaType := "audio/" + block.Audio.Format
+		if block.Audio.Format == "mp3" {
+			mediaType = "audio/mpeg"
+		}
+		contentCopy.ContentBlocks[i].AudioURL = schemas.Ptr("data:" + mediaType + ";base64," + block.Audio.Data)
+		contentCopy.ContentBlocks[i].Audio = nil
+	}
+	message.Content = &contentCopy
 	return message
 }
 

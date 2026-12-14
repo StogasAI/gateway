@@ -39,6 +39,15 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 			return err
 		}
 	case "input_audio":
+		if responses {
+			if err := rejectUnsupportedInputKeys(block, path, "type", "audio_url", "file_id", "format", "prompt_cache_breakpoint"); err != nil {
+				return err
+			}
+			if err := validateResponsesAudioFormat(block["format"], path+".format"); err != nil {
+				return err
+			}
+			break
+		}
 		if err := rejectUnsupportedInputKeys(block, path, "type", "input_audio", "prompt_cache_breakpoint"); err != nil {
 			return err
 		}
@@ -75,7 +84,11 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 	// Decode attachment strings once. Large base64 fields must not be decoded
 	// again merely to validate their type or test whether they are empty.
 	values := make(map[string]string)
-	for _, key := range []string{"url", "image_url", "file_url", "file_data", "file_id", "filename", "file_type", "detail", "data", "format"} {
+	for _, key := range []string{"url", "image_url", "audio_url", "file_url", "file_data", "file_id", "filename", "file_type", "detail", "data", "format"} {
+		// A Responses audio part's format is an object, which validateResponsesAudioFormat read.
+		if key == "format" && responses {
+			continue
+		}
 		if value, exists := file[key]; exists {
 			text, ok := rawStringValue(value)
 			if !ok || !hasNonWhitespace(text) {
@@ -91,7 +104,7 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 	case "input_image", "computer_screenshot":
 		sourceURL, id = values["image_url"], values["file_id"]
 	case "input_audio":
-		data = values["data"]
+		sourceURL, data, id = values["audio_url"], values["data"], values["file_id"]
 	case "file", "input_file":
 		sourceURL, data, id = values["file_url"], values["file_data"], values["file_id"]
 	}
@@ -118,6 +131,32 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 
 	if sourceURL == "" && data == "" && id == "" {
 		return invalidRequest(path + " requires attachment content")
+	}
+	return nil
+}
+
+// validateResponsesAudioFormat checks the format of a Responses audio part, which describes raw
+// PCM: its media type and sample rate, the members that core keeps. The provider checks their
+// values.
+func validateResponsesAudioFormat(raw json.RawMessage, path string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	format, err := rawjson.Object(raw)
+	if err != nil {
+		return invalidRequest(path + " must be an object")
+	}
+	if err := rejectUnsupportedInputKeys(format, path, "type", "sample_rate"); err != nil {
+		return err
+	}
+	if kind, ok := rawStringValue(format["type"]); !ok || !hasNonWhitespace(kind) {
+		return invalidRequest(path + ".type must be a non-empty string")
+	}
+	if rate, exists := format["sample_rate"]; exists {
+		var value int
+		if err := json.Unmarshal(rate, &value); err != nil || value <= 0 {
+			return invalidRequest(path + ".sample_rate must be a positive integer")
+		}
 	}
 	return nil
 }

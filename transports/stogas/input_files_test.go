@@ -640,11 +640,11 @@ func heldInput(state *State) int {
 	return 0
 }
 
-// OpenAI's price page bills audio at 20 input tokens a second, and a reply counts a clip the same
-// whatever its length (capture openai/audio-understanding), so no reply states what its audio
-// cost. The gateway therefore refuses the audio request that OpenAI took. When the recording's
-// counts start to grow with the clip, usage states the cost and the gateway can serve audio.
-func TestOpenAIAudioStaysRefusedWhileUsageDoesNotCountItsLength(t *testing.T) {
+// OpenAI bills audio as input tokens, 1,200 a minute, and a reply's input_tokens counts a clip by
+// its length (capture openai/audio-understanding), so settlement prices audio from usage as it
+// prices text. The gateway takes the requests that OpenAI took and refuses the ones that it
+// refused: Chat's audio object on Responses, and audio for a model that reads none.
+func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 	catalogtest.UseFallback(t)
 	exchanges := providerCapture(t, "openai/audio-understanding")
 	inputTokens := func(name string) int {
@@ -655,16 +655,16 @@ func TestOpenAIAudioStaysRefusedWhileUsageDoesNotCountItsLength(t *testing.T) {
 		return usage.InputTokens
 	}
 	text, short, long := inputTokens("text"), inputTokens("one second"), inputTokens("six seconds")
-	if short <= text || short != long {
+	if second := (long - short) / 5; short <= text || second < 19 || second > 21 {
 		t.Fatalf("input tokens: text %d, one second %d, six seconds %d", text, short, long)
 	}
 
-	validate := func(name string) error {
+	validate := func(name, model string) error {
 		request := map[string]json.RawMessage{}
 		if err := json.Unmarshal(exchange(t, exchanges, name).Request.Body, &request); err != nil {
 			t.Fatal(err)
 		}
-		request["model"] = json.RawMessage(`"openai-gpt-6.3-astra"`)
+		request["model"] = json.RawMessage(strconv.Quote(model))
 		body, err := json.Marshal(request)
 		if err != nil {
 			t.Fatal(err)
@@ -676,11 +676,22 @@ func TestOpenAIAudioStaysRefusedWhileUsageDoesNotCountItsLength(t *testing.T) {
 		state := testPair(resolution)
 		return state.Adapter.ValidateRequest(state)
 	}
-	if err := validate("text"); err != nil {
-		t.Fatalf("the request without audio: %v", err)
+	for _, name := range []string{"text", "one second", "six seconds", "two clips"} {
+		if err := validate(name, "openai-gpt-6.3-astra"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	for _, name := range []string{"one second", "six seconds", "two clips"} {
-		if err := validate(name); err == nil || !strings.Contains(err.Error(), "content[0].type") {
+	// A Chat Completions request goes to the model's Chat Completions route, where OpenAI takes
+	// no audio for it, so the gateway refuses it as OpenAI does.
+	chat := `{"model":"openai-gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"What is this?"}]}]}`
+	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(chat)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
+		t.Errorf("Chat Completions audio: %v", err)
+	}
+	for name, refusal := range map[string]struct{ model, words string }{
+		"Chat Completions' audio object": {"openai-gpt-6.3-astra", "content[0] requires exactly one inline payload, URL or provider file ID"},
+		"another model":                  {"openai-gpt-6-luna", "audio input is not supported"},
+	} {
+		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

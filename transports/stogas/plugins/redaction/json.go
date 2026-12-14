@@ -863,7 +863,7 @@ func classifyJSONKey(encoded []byte, escaped bool) (jsonKeyKind, error) {
 		return jsonKeyOutput, nil
 	case "file":
 		return jsonKeyFile, nil
-	case "file_data", "file_url", "image_url", "input_audio":
+	case "file_data", "file_url", "image_url", "input_audio", "audio_url":
 		return jsonKeyOpaqueMedia, nil
 	case "encrypted_content":
 		return jsonKeyEncryptedContent, nil

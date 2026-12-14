@@ -114,6 +114,11 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 		}
 	case "input_audio":
 		modality = "audio"
+		// Only OpenAI's Responses API has an audio part with a data URL or a file ID, and core
+		// gives it to no other API.
+		if attachment.Responses && (claude || gemini || bridged) {
+			return attachmentRefusal(attachment.Path, " audio parts of the Responses API are not supported by "+subject)
+		}
 	case "file", "input_file":
 		if bridged && attachment.URL != "" && !claude && !gemini {
 			return attachmentRefusal(attachment.Path, " file URLs are not supported by "+subject)
@@ -579,6 +584,8 @@ func readAttachment(block map[string]json.RawMessage, path string, responses boo
 		urlKey, idKey = "image_url", "file_id"
 	case !responses && attachment.Kind == "input_audio":
 		holderKey, dataKey, formatKey = "input_audio", "data", "format"
+	case responses && attachment.Kind == "input_audio":
+		urlKey, idKey = "audio_url", "file_id"
 	case !responses && attachment.Kind == "file":
 		holderKey, document = "file", true
 	case responses && attachment.Kind == "input_file":

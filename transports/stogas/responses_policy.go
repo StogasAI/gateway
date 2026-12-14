@@ -1903,7 +1903,7 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			} else {
 				turn.call()
 			}
-		case "input_text", "input_image", "input_file":
+		case "input_text", "input_image", "input_file", "input_audio":
 			return invalidRequest(path + " is a content part, which goes in a message's content")
 		default:
 			return invalidRequest(path + ".type is not supported")
@@ -2077,7 +2077,7 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 				return false, invalidRequest(blockPath + ".refusal must be a string")
 			}
 			meaningful = meaningful || hasNonWhitespace(text)
-		case "input_file", "input_image":
+		case "input_file", "input_image", "input_audio":
 			if role != "user" {
 				return false, invalidRequest(blockPath + " attachments require a user message or a tool result")
 			}
@@ -2086,7 +2086,7 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 			}
 			meaningful = true
 		default:
-			return false, invalidRequest(blockPath + ".type must be input_text, input_image, input_file, output_text or refusal")
+			return false, invalidRequest(blockPath + ".type must be input_text, input_image, input_file, input_audio, output_text or refusal")
 		}
 	}
 	if !meaningful && role != "assistant" {

@@ -521,3 +521,23 @@ func TestJSONErrorsRollBackMetricsAndFieldUpdates(t *testing.T) {
 		t.Fatalf("failed request redaction was not transactional: summary=%#v messages=%s tools=%s", redactor.Summary(), raw["messages"], raw["tools"])
 	}
 }
+
+// An attachment's value is no text to redact: a data URL holds base64 that only looks like text,
+// and a changed byte would break the file. The audio part of the Responses API holds its data URL
+// under audio_url.
+func TestAttachmentValuesAreNotRedacted(t *testing.T) {
+	t.Parallel()
+	for _, part := range []string{
+		`{"type":"input_image","image_url":"data:image/png;base64,alice@corp.io"}`,
+		`{"type":"input_file","file_data":"data:text/plain;base64,alice@corp.io"}`,
+		`{"type":"input_audio","audio_url":"data:audio/wav;base64,alice@corp.io"}`,
+	} {
+		fields := map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[{"type":"input_text","text":"From alice@corp.io"},` + part + `]}]`)}
+		if err := newTestRedactor().RedactRequestFields(fields, SurfaceResponses, nil); err != nil {
+			t.Fatalf("%s: %v", part, err)
+		}
+		if got := string(fields["input"]); !strings.Contains(got, part) || strings.Contains(got, "From alice@corp.io") {
+			t.Errorf("%s: %s", part, got)
+		}
+	}
+}

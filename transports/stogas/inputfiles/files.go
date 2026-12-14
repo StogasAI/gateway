@@ -105,6 +105,8 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 			key = "image_url"
 		case responses && kind == "input_file":
 			key = "file_data"
+		case responses && kind == "input_audio":
+			key = "audio_url"
 		default:
 			return nil, nil
 		}
@@ -466,6 +468,8 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		}
 		data = stringField(audio, "data")
 		audioType = AudioMediaType(stringField(audio, "format"))
+	case responses && kind == "input_audio":
+		sourceURL, id = stringField(block, "audio_url"), stringField(block, "file_id")
 	default:
 		return nil, nil
 	}

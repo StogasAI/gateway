@@ -2153,6 +2153,18 @@ func deepCopyResponsesMessageContentBlock(original ResponsesMessageContentBlock)
 		}
 		copy.Audio = copyAudio
 	}
+	if original.AudioURL != nil {
+		copyAudioURL := *original.AudioURL
+		copy.AudioURL = &copyAudioURL
+	}
+	if original.AudioFormat != nil {
+		copyAudioFormat := *original.AudioFormat
+		if original.AudioFormat.SampleRate != nil {
+			copySampleRate := *original.AudioFormat.SampleRate
+			copyAudioFormat.SampleRate = &copySampleRate
+		}
+		copy.AudioFormat = &copyAudioFormat
+	}
 
 	// Deep copy ResponsesOutputMessageContentText
 	if original.ResponsesOutputMessageContentText != nil {

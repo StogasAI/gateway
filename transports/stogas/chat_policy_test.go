@@ -2574,12 +2574,12 @@ func TestResponsesInputRejectsUnknownAndMisplacedParts(t *testing.T) {
 		{
 			name: "Chat's image_url part",
 			body: `[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]`,
-			want: "input[0].content[0].type must be input_text, input_image, input_file, output_text or refusal",
+			want: "input[0].content[0].type must be input_text, input_image, input_file, input_audio, output_text or refusal",
 		},
 		{
-			name: "audio part",
-			body: `[{"role":"user","content":[{"type":"input_audio","audio_url":"data:audio/mpeg;base64,aGk="}]}]`,
-			want: "input[0].content[0].type must be",
+			name: "audio in an assistant message",
+			body: `[{"role":"assistant","content":[{"type":"input_audio","audio_url":"data:audio/mpeg;base64,aGk="}]}]`,
+			want: "input[0].content[0] attachments require a user message or a tool result",
 		},
 		{
 			name: "typeless file ID",
@@ -2594,7 +2594,7 @@ func TestResponsesInputRejectsUnknownAndMisplacedParts(t *testing.T) {
 		{
 			name: "top-level audio",
 			body: `[{"type":"input_audio","audio_url":"data:audio/mpeg;base64,aGk="}]`,
-			want: "input[0].type is not supported",
+			want: "input[0] is a content part, which goes in a message's content",
 		},
 		{
 			name: "text-typed file object",

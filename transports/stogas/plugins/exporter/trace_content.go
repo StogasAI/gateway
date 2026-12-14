@@ -353,8 +353,12 @@ func (p *protobuf) contentParts(content []byte, shared fields) {
 			image := members(part["image_url"])
 			written = p.attachment(image["url"], nil, "image", with(image, part), "url", "image_url")
 		case "input_audio":
-			audio := members(part["input_audio"])
-			written = p.attachment(audio["data"], nil, "audio", with(audio, part), "data", "input_audio")
+			// Chat holds the audio in an object, and Responses as a data URL or a file ID.
+			if audio := members(part["input_audio"]); audio != nil {
+				written = p.attachment(audio["data"], nil, "audio", with(audio, part), "data", "input_audio")
+			} else {
+				written = p.attachment(part["audio_url"], part["file_id"], "audio", part, "audio_url")
+			}
 		case "file":
 			file := members(part["file"])
 			written = p.attachment(file["file_data"], file["file_id"], "document", with(file, part), "file_data", "file")

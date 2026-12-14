@@ -2284,6 +2284,11 @@ type ResponsesMessageContentBlock struct {
 	*ResponsesInputMessageContentBlockImage
 	*ResponsesInputMessageContentBlockFile
 	Audio *ResponsesInputMessageContentBlockAudio `json:"input_audio,omitempty"`
+	// AudioURL and AudioFormat are OpenAI's own Responses form of an input_audio block: a data
+	// URL, or FileID in its place, and for raw PCM its format. Audio holds Chat's form, which
+	// OpenAI's Responses API refuses and its provider sends as an AudioURL.
+	AudioURL    *string                    `json:"audio_url,omitempty"`
+	AudioFormat *ResponsesInputAudioFormat `json:"format,omitempty"`
 
 	*ResponsesOutputMessageContentText            // Normal text output from the model
 	*ResponsesOutputMessageContentRefusal         // Model refusal to answer
@@ -2379,6 +2384,12 @@ type ResponsesInputMessageContentBlockFile struct {
 type ResponsesInputMessageContentBlockAudio struct {
 	Format string `json:"format"` // "mp3" or "wav"
 	Data   string `json:"data"`   // base64 encoded audio data
+}
+
+// ResponsesInputAudioFormat describes raw PCM audio of an OpenAI Responses input_audio block.
+type ResponsesInputAudioFormat struct {
+	Type       string `json:"type"` // "audio/pcm"
+	SampleRate *int   `json:"sample_rate,omitempty"`
 }
 
 // =============================================================================
