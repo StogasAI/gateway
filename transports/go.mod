@@ -8,8 +8,8 @@ require (
 	cel.dev/cel-go v0.33.4
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.23.3
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/StogasAI/stogas/go v0.0.0-20261212061259-3c9d14d6c54c
-	github.com/StogasAI/stogas/go/reference v0.0.0-20261212061259-3c9d14d6c54c
+	github.com/StogasAI/stogas/go v0.0.0-20261214195155-24fd8efb6e46
+	github.com/StogasAI/stogas/go/reference v0.0.0-20261214195155-24fd8efb6e46
 	github.com/andybalholm/brotli v1.2.8
 	github.com/aws/aws-sdk-go-v2 v1.42.0
 	github.com/bytedance/sonic v1.15.4
