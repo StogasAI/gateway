@@ -146,8 +146,8 @@ type RequestEvent struct {
 	// LogBatch names the signed batch that holds this row and the row's leaf in it, or
 	// is null when no boot key signs the gateway's rows.
 	LogBatch *LogPosition `json:"log_batch"`
-	// ReceiptCommitments are those of the receipt that answered the request, when the
-	// caller asked for one. They match the receipt in the response's Stogas metadata.
+	// ReceiptCommitments commit the request's content when the caller asked for a receipt
+	// or sent a proof key. A receipt in the response's Stogas metadata holds the same ones.
 	ReceiptCommitments *ReceiptCommitments `json:"receipt_commitments"`
 }
 
