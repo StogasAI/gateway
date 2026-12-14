@@ -230,8 +230,8 @@ func validateResponsesTextConfig(state *State, raw json.RawMessage) error {
 			return invalidRequest("text.format type " + formatType + " supports only type")
 		}
 	case "json_schema":
-		if !onlyRawKeysOptional(format, "type", "name", "description", "schema", "strict") {
-			return invalidRequest("text.format json_schema contains an unsupported field")
+		if err := rejectUnknownRawKeys(format, "text.format", "type", "name", "description", "schema", "strict"); err != nil {
+			return err
 		}
 		definition := make(map[string]json.RawMessage, len(format)-1)
 		for name, value := range format {
@@ -1735,11 +1735,11 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 	}
 	var turn inputTurn
 	for index, itemRaw := range items {
+		path := fmt.Sprintf("input[%d]", index)
 		item, err := rawjson.Object(itemRaw)
 		if err != nil {
-			return invalidRequest("input items must be objects")
+			return invalidRequest(path + " must be an object")
 		}
-		path := fmt.Sprintf("input[%d]", index)
 		itemType := rawString(item["type"])
 		role := rawString(item["role"])
 		isSystemMessage := (itemType == "" || itemType == "message") && (role == "system" || role == "developer")

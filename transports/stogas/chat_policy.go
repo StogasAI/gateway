@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -407,12 +408,13 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 		if key == "" || len(key) > billing.MaxMetadataKeyBytes || !metadataText(key) {
 			return nil, invalidRequest("metadata keys must be valid strings up to 64 bytes without control characters")
 		}
+		// The key passed the checks above, so the error can name it.
 		text, ok := value.(string)
 		if !ok {
-			return nil, invalidRequest("metadata values must be strings")
+			return nil, invalidRequest("metadata." + key + " must be a string")
 		}
 		if len(text) > billing.MaxMetadataValueBytes || !metadataText(text) {
-			return nil, invalidRequest("metadata values must be valid strings up to 512 bytes without control characters")
+			return nil, invalidRequest("metadata." + key + " must be a valid string up to 512 bytes without control characters")
 		}
 		parsed[key] = text
 	}
@@ -717,16 +719,27 @@ func validatePromptCacheKey(raw json.RawMessage) error {
 }
 
 func onlyRawKeysOptional(object map[string]json.RawMessage, keys ...string) bool {
-	allowed := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		allowed[key] = true
-	}
+	return unknownRawKey(object, keys...) == ""
+}
+
+// unknownRawKey returns the first key of object, in sorted order, that keys does not list, so that
+// an error names the same field each time.
+func unknownRawKey(object map[string]json.RawMessage, keys ...string) string {
+	unknown := ""
 	for key := range object {
-		if !allowed[key] {
-			return false
+		if !slices.Contains(keys, key) && (unknown == "" || key < unknown) {
+			unknown = key
 		}
 	}
-	return true
+	return unknown
+}
+
+// rejectUnknownRawKeys refuses an object that holds a key outside keys, and names that key.
+func rejectUnknownRawKeys(object map[string]json.RawMessage, path string, keys ...string) error {
+	if key := unknownRawKey(object, keys...); key != "" {
+		return invalidRequest(path + "." + key + " is not supported")
+	}
+	return nil
 }
 
 type chatMessageInputValidation struct {

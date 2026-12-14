@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -298,13 +299,13 @@ func validateResponsesInclude(raw json.RawMessage, supported ...string) error {
 		return err
 	}
 	seen := make(map[string]bool, len(values))
-	for _, value := range values {
+	for index, value := range values {
 		if seen[value] {
 			return invalidRequest("include must not contain duplicate values")
 		}
 		seen[value] = true
 		if !stringInSet(value, supported...) {
-			return invalidRequest("include contains a value that is not supported for the selected deployment")
+			return invalidRequest(fmt.Sprintf("include[%d] is not supported for the selected deployment", index))
 		}
 	}
 	return nil

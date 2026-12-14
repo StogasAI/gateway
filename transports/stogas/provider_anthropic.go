@@ -180,8 +180,8 @@ func validateAnthropicClearThinkingEdit(edit map[string]json.RawMessage) error {
 }
 
 func validateAnthropicClearToolUsesEdit(edit map[string]json.RawMessage) error {
-	if !onlyRawKeysOptional(edit, "type", "clear_at_least", "clear_tool_inputs", "exclude_tools", "keep", "trigger") {
-		return invalidRequest("clear_tool_uses_20250919 contains unsupported fields")
+	if err := rejectUnknownRawKeys(edit, "clear_tool_uses_20250919", "type", "clear_at_least", "clear_tool_inputs", "exclude_tools", "keep", "trigger"); err != nil {
+		return err
 	}
 	if raw, exists := edit["clear_at_least"]; exists && !rawJSONIsNull(raw) {
 		if err := validateAnthropicTypeCount(raw, "clear_tool_uses_20250919.clear_at_least", "input_tokens"); err != nil {
@@ -215,8 +215,8 @@ func validateAnthropicClearToolUsesEdit(edit map[string]json.RawMessage) error {
 }
 
 func validateAnthropicCompactEdit(edit map[string]json.RawMessage) error {
-	if !onlyRawKeysOptional(edit, "type", "instructions", "pause_after_compaction", "trigger") {
-		return invalidRequest("compact_20260112 contains unsupported fields")
+	if err := rejectUnknownRawKeys(edit, "compact_20260112", "type", "instructions", "pause_after_compaction", "trigger"); err != nil {
+		return err
 	}
 	if raw, exists := edit["instructions"]; exists && !rawJSONIsNull(raw) {
 		var value string
