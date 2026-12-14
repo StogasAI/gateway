@@ -246,6 +246,10 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		if rule.Value.settings&permissionAffinity != 0 && (!rule.Default || rule.When != nil || rule.Exclude != nil) {
 			return nil, configError("rule %q can set routing.affinity only with mode default, no when and no exclude", name)
 		}
+		// A parent's fallback order holds under every child, so the order has no default.
+		if rule.Value.settings&permissionFallbackOrder != 0 && rule.Default {
+			return nil, configError("rule %q cannot set routing.fallbackOrder with mode default", name)
+		}
 		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
 			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
 		}

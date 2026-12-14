@@ -796,6 +796,9 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"routing":{"affinity":"none"}}`,
 		// Two roles of one member have no order, so neither could decide between two orders.
 		`{"routing":{"fallbackOrder":"credentials"}}`,
+		// A rule's settings join a request only when it matches, so saving checks them too.
+		`{"rules":{"r":{"when":"request.interface == 'responses'","routing":{"fallbackOrder":"credentials"}}}}`,
+		`{"rules":{"r":{"routing":{"fallbackOrder":"deployments"}}}}`,
 	} {
 		for _, scope := range []Scope{CredentialScope, RoleScope, MemberScope} {
 			if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: scope, Value: ruleSource(t, raw)}}); err == nil || !strings.Contains(err.Error(), string(scope)+" policies cannot") {
@@ -1231,5 +1234,73 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 	// A rule may set the order when its condition reads the request alone.
 	if _, err := CompileSource([]byte(`{"rules":{"long":{"when":"request.interface == 'responses'","routing":{"fallbackOrder":"deployments"}}}}`)); err != nil {
 		t.Fatal(err)
+	}
+	for raw, want := range map[string]string{
+		// A parent's order holds under every child, so no policy suggests one.
+		`{"rules":{"d":{"mode":"default","routing":{"fallbackOrder":"credentials"}}}}`: `rule "d" cannot set routing.fallbackOrder with mode default`,
+		// Rules have no order, and one request can match both.
+		`{"rules":{"a":{"when":"request.store","routing":{"fallbackOrder":"credentials"}},"b":{"when":"request.interface == 'responses'","routing":{"fallbackOrder":"deployments"}}}}`: "set routing.fallbackOrder in one rule at most",
+	} {
+		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v, want %q", raw, err, want)
+		}
+	}
+}
+
+// Activation appends matched rules after every policy, so a rule's order must count at its own
+// policy's place: a broader policy's rule decides over a narrower policy's own order, and a rule
+// replaces its own policy's order for the requests it matches.
+func TestAMatchedRuleSetsTheFallbackOrderAtItsPolicysPlace(t *testing.T) {
+	order := func(own, rule string) *Source {
+		document := map[string]any{"routing": map[string]any{"retries": 1}}
+		if own != "" {
+			document["routing"] = map[string]any{"fallbackOrder": own}
+		}
+		if rule != "" {
+			document["rules"] = map[string]any{"responses": map[string]any{
+				"when":    "request.interface == 'responses'",
+				"routing": map[string]any{"fallbackOrder": rule},
+			}}
+		}
+		raw, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ruleSource(t, string(raw))
+	}
+	type policy struct{ own, rule string }
+	for _, test := range []struct {
+		organization, folder, key policy
+		interface_                string
+		want                      string
+		origin                    Origin
+	}{
+		// The organization's rule decides over the key's own order.
+		{policy{}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderDeployments, Origin{Source: 2}},
+		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials, Origin{Source: 0, Rule: "responses"}},
+		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderDeployments, Origin{Source: 2}},
+		// A rule replaces its own policy's order for the requests it matches.
+		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials, Origin{Source: 1, Rule: "responses"}},
+		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderFailure, Origin{Source: 1}},
+		// A narrower policy's rule gives way to a broader policy's own order.
+		{policy{}, policy{FallbackOrderFailure, ""}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderFailure, Origin{Source: 1}},
+		{policy{}, policy{}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderCredentials, Origin{Source: 2, Rule: "responses"}},
+	} {
+		combined, err := ComposeSources([]ScopedSource{
+			{Scope: OrganizationScope, Value: order(test.organization.own, test.organization.rule)},
+			{Scope: FolderScope, Value: order(test.folder.own, test.folder.rule)},
+			{Scope: KeyScope, Value: order(test.key.own, test.key.rule)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := combined.Activate(ruleValues{"request.interface": {Type: "string", String: test.interface_}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin, set := active.FallbackOrderOrigin()
+		if active.Routing.FallbackOrder != test.want || !set || origin != test.origin {
+			t.Fatalf("%+v: order %q from %+v (%v), want %q from %+v", test, active.Routing.FallbackOrder, origin, set, test.want, test.origin)
+		}
 	}
 }

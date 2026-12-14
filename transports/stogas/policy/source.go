@@ -641,8 +641,15 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	if err != nil {
 		return nil, err
 	}
+	fallbackOrderRules := 0
 	for _, rule := range source.Rules {
 		source.excludes = source.excludes || rule.Exclude != nil
+		// A request could match two rules that set different orders, and rules have no order.
+		if rule.Value.settings&permissionFallbackOrder != 0 {
+			if fallbackOrderRules++; fallbackOrderRules > 1 {
+				return nil, configError("set routing.fallbackOrder in one rule at most")
+			}
+		}
 		if rule.Value.settings&permissionAffinity != 0 {
 			if source.defaultAffinity != nil {
 				return nil, configError("set a default routing.affinity in one rule with mode default and no when")
@@ -1138,15 +1145,31 @@ func (c *Config) MissingEncryptionKeysOrigin() (Origin, bool) {
 	return Origin{}, false
 }
 
-// FallbackOrderOrigin locates the policy that sets the composed fallback order: the broadest
-// that sets one.
+// FallbackOrderOrigin locates the policy, or the matched rule, that sets the composed fallback
+// order.
 func (c *Config) FallbackOrderOrigin() (Origin, bool) {
-	for i, entry := range c.sources {
-		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionFallbackOrder != 0 {
-			return c.origin(i), true
-		}
+	if index := c.fallbackOrderSource(c.sources); index >= 0 {
+		return c.origin(index), true
 	}
 	return Origin{}, false
+}
+
+// fallbackOrderSource is the position among sources of the fallback order that applies, or -1.
+// The broadest policy that sets one decides, because the three orders have no strictest one to
+// prefer and a parent's choice must hold under every child. A matched rule replaces its own
+// policy's value: activation appends rules after every policy, so a rule counts at its policy's
+// position.
+func (c *Config) fallbackOrderSource(sources []ScopedSource) int {
+	found, policy := -1, 0
+	for index, entry := range sources {
+		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionFallbackOrder == 0 {
+			continue
+		}
+		if position := policyPosition(entry, index); found < 0 || position < policy || position == policy && entry.rule != "" {
+			found, policy = index, position
+		}
+	}
+	return found
 }
 
 // ReplacedDefault is a setting of a matched default rule that a requirement of
@@ -1307,9 +1330,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	var requiredAffinity, defaultAffinity *placedAffinity
 	// The smallest value among the policies that set one applies.
 	var retries, fallbacks *int
-	// The broadest policy that sets a fallback order decides it. The three orders have no
-	// strictest one to prefer, and a parent's choice must hold under every child.
-	var fallbackOrder string
 	// A pair fails a request without its keys when any policy that sets the choice says so.
 	var missingKeys string
 	seenPlugins := map[*Plugins]bool{}
@@ -1333,7 +1353,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if scope == CredentialScope && source.requestWide() {
 			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding")
 		}
-		if source.settings&permissionFallbackOrder != 0 && !orderingScopes[scope] {
+		if source.setsFallbackOrder() && !orderingScopes[scope] {
 			return nil, configError("%s policies cannot set routing.fallbackOrder", scope)
 		}
 		rank := index
@@ -1457,9 +1477,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbacks != 0 && (fallbacks == nil || *fallbacks > config.Routing.Fallbacks) {
 			fallbacks = &config.Routing.Fallbacks
 		}
-		if set&permissionFallbackOrder != 0 && fallbackOrder == "" {
-			fallbackOrder = config.Routing.FallbackOrder
-		}
 		if set&permissionMissingEncryptionKeys != 0 && missingKeys != MissingEncryptionKeysFail {
 			missingKeys = config.Routing.MissingEncryptionKeys
 		}
@@ -1500,7 +1517,9 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	if fallbacks != nil {
 		out.Routing.Fallbacks = *fallbacks
 	}
-	out.Routing.FallbackOrder = fallbackOrder
+	if index := out.fallbackOrderSource(sources); index >= 0 {
+		out.Routing.FallbackOrder = sources[index].Value.Config.Routing.FallbackOrder
+	}
 	out.Routing.MissingEncryptionKeys = missingKeys
 	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
 		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
@@ -1524,6 +1543,16 @@ func (s *Source) orders() bool {
 
 func (s *Source) setsAffinity() bool {
 	return s.settings&permissionAffinity != 0 || s.defaultAffinity != nil
+}
+
+// setsFallbackOrder reports whether the policy sets routing.fallbackOrder in its own settings
+// or in a rule. A rule's settings join a request only when it matches, so saving checks them here.
+func (s *Source) setsFallbackOrder() bool {
+	set := s.settings&permissionFallbackOrder != 0
+	for _, rule := range s.Rules {
+		set = set || rule.Value.settings&permissionFallbackOrder != 0
+	}
+	return set
 }
 
 // placedAffinity is one policy's routing.affinity with its origin and chain rank.
