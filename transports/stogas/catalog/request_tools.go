@@ -494,6 +494,24 @@ func mcpAllowedToolNames(raw json.RawMessage) []string {
 	return names
 }
 
+// MaxRequestNameBytes bounds each name that policies read from a request: a client tool, an MCP
+// server and an MCP tool. An expression reads a name for one unit in a membership test or a
+// comparison of lists, so a name's length must not decide the work. It is eight times the longest
+// tool name that a provider takes, and holds a server's host with a path of 700 bytes.
+const MaxRequestNameBytes = 1 << 10
+
+// longName reports whether a name that policies read is longer than MaxRequestNameBytes. An MCP
+// tool's entry holds its server's name, which is checked as a server.
+func (f *requestFacts) longName() bool {
+	long := func(name string) bool { return len(name) > MaxRequestNameBytes }
+	tool := func(entry string) bool {
+		_, name, _ := strings.Cut(entry, "#")
+		return long(name)
+	}
+	return slices.ContainsFunc(f.clientTools, long) || slices.ContainsFunc(f.mcpServers, long) ||
+		slices.ContainsFunc(f.mcpUnattended, long) || slices.ContainsFunc(f.mcpTools, tool)
+}
+
 // sortedNames sorts names and drops repeats. An empty name stays, so that a list of allowed
 // names refuses it.
 func sortedNames(names []string) []string {

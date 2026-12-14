@@ -554,7 +554,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				if reportBudget == nil {
 					reportBudget = policy.NewCELBudget()
 				}
-				candidate.reportOnlyRefusals = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, selection, input)
+				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, selection, input)
 			}
 			groups[group] = &candidate
 			if skips(selection, index, value.Config) {

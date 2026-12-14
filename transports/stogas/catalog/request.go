@@ -383,8 +383,9 @@ type ResolvedRequest struct {
 	padding           policy.Padding
 	promptCaching     string
 	plan              *requestPlan
-	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed it.
-	reportOnlyRefusals []billing.ReportOnlyRefusal
+	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
+	// it, and reportOnlyFailures those of them whose expression failed.
+	reportOnlyRefusals, reportOnlyFailures []billing.ReportOnlyRefusal
 }
 
 // CredentialManaged is the kind of Stogas's own credentials, and CredentialStored the kind of a
@@ -1454,6 +1455,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	tools := readRequestTools(route, rawData)
 	if input.tools != nil {
 		tools = *input.tools
+	}
+	if tools.facts.longName() {
+		return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
+			Message: "A tool or MCP server name is longer than " + strconv.Itoa(MaxRequestNameBytes) + " bytes"}
 	}
 	tools.hosted.mcpToolListing = tools.hosted.mcpToolListing || slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion)
 	selections, withoutTools, err := filterHostedTools(selections, tools.hosted, input.trace)

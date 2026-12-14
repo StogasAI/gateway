@@ -173,7 +173,10 @@ func simulatedPlan(input RequestInput, route Route, model, tier, mode string, to
 		input.messages, route = true, RouteResponses
 	}
 	trace := &routingTrace{}
-	input.now, input.policyBudget, input.trace = now, policy.NewCELBudget(), trace
+	input.now, input.trace = now, trace
+	if input.policyBudget == nil {
+		input.policyBudget = policy.NewCELBudget()
+	}
 	fields := map[string]json.RawMessage{}
 	if model != "" {
 		fields["model"], _ = json.Marshal(model)
@@ -213,7 +216,9 @@ func simulatedPlan(input RequestInput, route Route, model, tier, mode string, to
 // lists, rules, filters and deny periods have run. The requests are the caller's own, so the
 // access lists of each credential's policies apply to the input's client, connection and
 // authentication. A request that holds more, such as tools or files, can still leave a listed one
-// out. One catalog state at one instant answers every route.
+// out. One catalog state at one instant answers every route. The simulated requests share the
+// expression work of one request, so a listing holds the activation lock no longer than a request
+// can, whatever the key's policies cost; a key whose policies cost more has no listing.
 // Labels lists, sorted, the registered customer keys that input.CheckRoots lacks and that a
 // deployment left out needs, so that sending them would reach it.
 func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route][]string, labels []string, err error) {
@@ -242,9 +247,11 @@ func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route
 	}
 	slices.Sort(ids)
 	reached = make(map[Route][]string, len(routes))
+	input.policyBudget = policy.NewCELBudget()
 	for _, route := range routes {
 		list := []string{}
 		for _, id := range ids {
+			input.policyBudget = input.policyBudget.Next()
 			_, _, err := simulatedPlan(input, route, id, "", "", nil, nil, now)
 			// Routing names the keys only when every pair that remains lacks one.
 			var missing *customerkey.MissingError
@@ -253,6 +260,10 @@ func ReachableDeployments(input RequestInput, routes []Route) (reached map[Route
 				list = append(list, id)
 			case errors.As(err, &missing):
 				labels = append(labels, missing.Labels...)
+			case input.policyBudget.Spent():
+				// Without work left, no later deployment could list either.
+				return nil, nil, APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Code: "policy_work_limit_exceeded",
+					Message: "The policies of this key exceeded the expression work limit of one listing. Reduce the cost of their conditions, filters and sort expressions."}
 			}
 		}
 		reached[route] = list

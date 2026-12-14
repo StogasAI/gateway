@@ -288,6 +288,10 @@ func (c *Config) Activate(values Values) (*Config, error) {
 	var matches []RuleMatch
 	var opaque []EncryptedPlugins
 	var reports []ReportOnlyRule
+	// conditions holds what each condition gave. Rules with one condition
+	// share its expression, as do the rules of a policy that is saved at two
+	// scopes of the chain, and it evaluates once.
+	var conditions map[*CELExpression]bool
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
 			// Its condition waits for the caller, which evaluates it with a budget of its own.
@@ -301,12 +305,19 @@ func (c *Config) Activate(values Values) (*Config, error) {
 				}
 			}
 			if rule.When != nil {
-				known, matched, _, err := rule.When.Evaluate(values, policyTime(values))
-				if err != nil {
-					return nil, err
-				}
-				if !known {
-					return nil, &UnknownConditionError{Origin: Origin{Source: index, Rule: rule.Name}, Condition: rule.When.Source}
+				matched, evaluated := conditions[rule.When]
+				if !evaluated {
+					known, matches, _, err := rule.When.Evaluate(values, policyTime(values))
+					if err != nil {
+						return nil, err
+					}
+					if !known {
+						return nil, &UnknownConditionError{Origin: Origin{Source: index, Rule: rule.Name}, Condition: rule.When.Source}
+					}
+					if conditions == nil {
+						conditions = map[*CELExpression]bool{}
+					}
+					matched, conditions[rule.When] = matches, matches
 				}
 				if !matched {
 					continue

@@ -8,8 +8,10 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -501,6 +503,44 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 	reached := reachedPairs(simulation)
 	if len(called) != len(reached) || slices.ContainsFunc(reached, func(pair string) bool { return !called[pair] }) {
 		t.Fatalf("requests called %v, simulated %v", slices.Sorted(maps.Keys(called)), reached)
+	}
+}
+
+// A listing simulates a request for every deployment under one lock. Its requests share the
+// expression work of one request, so policies that cost much on each of them end the listing with
+// an error and never list a part of what the key reaches.
+func TestAReachListingStopsAtOneRequestsExpressionWork(t *testing.T) {
+	loadTestCatalog(t)
+	numbers := make([]string, 100)
+	for index := range numbers {
+		numbers[index] = strconv.Itoa(index)
+	}
+	list := "[" + strings.Join(numbers, ",") + "]"
+	sources := make([]policy.ScopedSource, 0, 9)
+	for index, scope := range []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.FolderScope, policy.FolderScope, policy.FolderScope, policy.RoleScope, policy.RoleScope, policy.RoleScope, policy.KeyScope} {
+		// Each policy's filter differs, so each has an allowance of its own.
+		source, err := policy.CompileSource([]byte(`{"routing":{"filter":"` + list + `.all(a, ` + list + `.all(b, a + b != ` + strconv.Itoa(-1-index) + ` || provider.id == 'none'))"}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, policy.ScopedSource{Scope: scope, ID: strconv.Itoa(index), Value: source})
+	}
+	config, err := policy.ComposeSources(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"anthropic": {0}, "azure": {0}, "openai": {0}}}
+	if simulation := SimulateRouting(input, RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil); simulation.Err != nil {
+		t.Fatalf("one request of the key fails: %v", simulation.Err)
+	}
+	start := time.Now()
+	reached, _, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
+	if err == nil || PublicError(err).Code != "policy_work_limit_exceeded" || reached != nil {
+		t.Fatalf("listed %v: %v", reached, err)
+	}
+	// One request's total is under a second of work.
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("the listing ran for %v", elapsed)
 	}
 }
 

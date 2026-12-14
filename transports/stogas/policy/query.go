@@ -322,6 +322,11 @@ func (q *Query) FirstFailure(values Values) (index int, known bool, err error) {
 		return -1, true, nil
 	}
 	for i, filter := range q.Filters {
+		// Policies of equal content share their expressions, so a policy saved
+		// at two scopes of one chain gives a filter twice. It has passed.
+		if slices.Contains(q.Filters[:i], filter) {
+			continue
+		}
 		known, matches, _, err := filter.Evaluate(values, policyTime(values))
 		if err != nil {
 			return i, true, fmt.Errorf("routing filter evaluation failed: %w", err)

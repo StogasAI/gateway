@@ -131,8 +131,9 @@ type budgetRuleValues struct {
 func (v budgetRuleValues) PolicyCELBudget() *CELBudget { return v.budget }
 
 func TestEachPolicyHasItsOwnExpressionBudget(t *testing.T) {
-	for _, condition := range []string{"", `"when":"true",`} {
-		raw := `{"rules":{"first":{` + condition + `"input":{"asciiOnly":true}},"second":{` + condition + `"input":{"asciiOnly":true}}}}`
+	// Two rules with one condition would evaluate it once.
+	for _, conditions := range [][2]string{{}, {`"when":"true",`, `"when":"!false",`}} {
+		raw := `{"rules":{"first":{` + conditions[0] + `"input":{"asciiOnly":true}},"second":{` + conditions[1] + `"input":{"asciiOnly":true}}}}`
 		parent, child := ruleSource(t, raw), ruleSource(t, strings.Replace(raw, "first", "other", 1))
 		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: parent}, {Scope: KeyScope, Value: child}})
 		if err != nil {
@@ -152,6 +153,32 @@ func TestEachPolicyHasItsOwnExpressionBudget(t *testing.T) {
 		if _, err := config.Activate(values); err != nil || values.budget.spent[parent.work] != MaxPolicyCELCost || values.budget.spent[child.work] != 2 {
 			t.Fatalf("exact allowance of each policy was not honored: %v %v", err, values.budget.spent)
 		}
+	}
+}
+
+// Policies of equal content compile once, so a policy that is saved at two
+// scopes of a chain is one source twice, with one allowance. Its filter and
+// its conditions run once for a candidate, so it costs what it costs alone.
+func TestAPolicySavedAtTwoScopesRunsItsExpressionsOnce(t *testing.T) {
+	source := ruleSource(t, `{"routing":{"filter":"!('a' in request.clientTools) && provider.id != 'x'"},"rules":{
+		"first":{"when":"!('b' in request.clientTools) && provider.id != 'x'","input":{"asciiOnly":true}},
+		"second":{"when":"!('b' in request.clientTools) && provider.id != 'x'","plugins":{"redaction":{"presets":["email_address"]}}}}}`)
+	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}, {Scope: RoleScope, ID: "a", Value: source}, {Scope: RoleScope, ID: "b", Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
+		"request.clientTools": {Type: "string_list", Strings: make([]string, 30_000)}, "provider.id": {Type: "string", String: "y"},
+	}}
+	if at, _, err := config.Routing.Query.FirstFailure(values); err != nil || at >= 0 || len(config.Routing.Query.Filters) != 3 {
+		t.Fatalf("filter %d of %d: %v", at, len(config.Routing.Query.Filters), err)
+	}
+	active, err := config.Activate(values)
+	if err != nil || active.Input == nil || !active.Input.ASCIIOnly || len(active.PluginSources) == 0 {
+		t.Fatalf("active %+v: %v", active, err)
+	}
+	if spent := values.budget.spent[source.work]; spent < 60_000 || spent > 61_000 {
+		t.Fatalf("three copies of one policy spent %d", spent)
 	}
 }
 

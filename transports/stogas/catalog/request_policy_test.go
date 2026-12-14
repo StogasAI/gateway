@@ -392,8 +392,10 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 	costly := `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`
 	for _, test := range []struct {
 		name, org, folder, body string
-		want                    []string
-		refused                 string
+		// twice saves the organization's policy at the folder too, as one compiled policy.
+		twice   bool
+		want    []string
+		refused string
 	}{
 		{name: "the same name in two policies", org: `{"rules":{"trial":{` + e2ee + `}}}`, folder: `{"rules":{"trial":{` + e2ee + `}}}`,
 			want: []string{"organization/org/trial/transport_denied", "folder/folder/trial/transport_denied"}},
@@ -406,20 +408,37 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 			org:  `{"routing":{"providers":{"allow":["azure"]}},"rules":{"no_azure":{"mode":"reportOnly","routing":{"providers":{"deny":["azure"]}}},"no_openai":{"mode":"reportOnly","routing":{"providers":{"deny":["openai"]}}}}}`,
 			want: []string{"organization/org/no_azure/model_unavailable"}},
 		// The rule's expression costs more than a policy may spend. The request's own policies keep
-		// their allowance, so the request runs and the record names the rule. The rules checked
-		// before it give their own results. An expression after it cannot run, so its rule does
-		// not list, although it alone would have removed every candidate.
+		// their allowance, so the request runs and the record names the rule first, as it does
+		// every rule whose expression failed. The rules checked before it give their own results.
+		// An expression after it cannot run, so its rule does not list, although it alone would
+		// have removed every candidate.
 		{name: "an expression past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
 			org:  `{"routing":{"filter":"size(request.clientTools) < 50000"},"rules":{"costly":{"mode":"reportOnly","routing":{"filter":"` + costly + `"}},"a_first":{` + e2ee + `},"z_later":{"mode":"reportOnly","routing":{"filter":"provider.id == 'blocked'"}}}}`,
-			want: []string{"organization/org/a_first/transport_denied", "organization/org/costly/policy_work_limit_exceeded"}},
+			want: []string{"organization/org/costly/policy_work_limit_exceeded", "organization/org/a_first/transport_denied"}},
 		{name: "a condition past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
 			org:  `{"rules":{"costly":{"mode":"reportOnly","when":"` + costly + `","access":{"countries":{"deny":["US"]}}}}}`,
 			want: []string{"organization/org/costly/policy_work_limit_exceeded"}},
+		// An enforced rule whose expression fails for one candidate refuses the request, so a
+		// report-only rule that fails only for a later candidate lists with that failure.
+		{name: "an expression that fails for a later candidate",
+			org:  `{"rules":{"broken":{"mode":"reportOnly","routing":{"filter":"provider.id == 'azure' || 1 / size(request.clientTools) > 0"}}}}`,
+			want: []string{"organization/org/broken/invalid_request"}},
+		{name: "an expression that passes the work limit on a later candidate", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
+			org:  `{"rules":{"late":{"mode":"reportOnly","routing":{"filter":"!('run' in request.clientTools) && !('exec' in request.clientTools) && !('sh' in request.clientTools) && provider.id != 'blocked'"}}}}`,
+			want: []string{"organization/org/late/policy_work_limit_exceeded"}},
+		// Policies of equal content compile once and share an allowance. A rule's expressions run
+		// once for a candidate, so the policy costs what it costs alone, and both copies list.
+		{name: "one policy at two scopes", twice: true, body: `,"tools":[` + strings.Join(tools, ",") + `]`,
+			org:  `{"rules":{"trial":{"when":"!('run' in request.clientTools) && !('exec' in request.clientTools) && provider.id != 'blocked'",` + e2ee + `}}}`,
+			want: []string{"organization/org/trial/transport_denied", "folder/folder/trial/transport_denied"}},
 		// A request that required settings refuse fails as it would without the report-only rule.
 		{name: "a refused request", org: `{"access":{"transports":{"allow":["attested_tls"]}},"rules":{"trial":{` + e2ee + `}}}`, refused: "transport_denied"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			chain := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org", Value: source(test.org)}}
+			if test.twice {
+				chain = append(chain, policy.ScopedSource{Scope: policy.FolderScope, ID: "folder", Value: chain[0].Value})
+			}
 			if test.folder != "" {
 				chain = append(chain, policy.ScopedSource{Scope: policy.FolderScope, ID: "folder", Value: source(test.folder)})
 			}

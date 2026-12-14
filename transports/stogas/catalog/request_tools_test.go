@@ -331,6 +331,36 @@ func TestMCPServerNamesNeverNameAServerThatAnotherReaderWouldNotReach(t *testing
 // reads each one costs what the request makes it cost. The policy's allowance meters that work:
 // past it the request is refused, and a list that the rule could not finish reading never passes.
 // A rule may use the whole allowance, so lists of the sizes that clients send pass.
+// A name that policies read is at most MaxRequestNameBytes long, whichever field sends it. An MCP
+// tool's name is bounded apart from its server's.
+func TestALongRequestNameIsRefused(t *testing.T) {
+	loadTestCatalog(t)
+	name := func(size int) string { return strings.Repeat("a", size) }
+	mcp := func(path, tool string) string {
+		return `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/` + path + `","allowed_tools":["` + tool + `"]}`
+	}
+	server := MaxRequestNameBytes - len("mcp.example.com/")
+	for _, test := range []struct {
+		name, tool string
+		refused    bool
+	}{
+		{"a function of the largest size", `{"type":"function","name":"` + name(MaxRequestNameBytes) + `","parameters":{}}`, false},
+		{"a longer function", `{"type":"function","name":"` + name(MaxRequestNameBytes+1) + `","parameters":{}}`, true},
+		{"a server and a tool of the largest size", mcp(name(server), name(MaxRequestNameBytes)), false},
+		{"a longer server", mcp(name(server+1), "ask"), true},
+		{"a longer tool of a server", mcp("mcp", name(MaxRequestNameBytes+1)), true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"anthropic-claude-fable-5-1","input":"hi","tools":[` + test.tool + `]}`),
+				Method: "POST", Path: "/v1/responses", Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
+			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "longer than 1024 bytes")
+			if refused != test.refused {
+				t.Fatalf("refused %v (%v), want %v", refused, err, test.refused)
+			}
+		})
+	}
+}
+
 func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 	loadTestCatalog(t)
 	const deployment = "anthropic-claude-fable-5-1"
@@ -342,7 +372,10 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 		return `{"model":"` + deployment + `","input":"hi","tools":[` + strings.Join(tools, ",") + `]}`
 	}
 	short := func(index int) string { return fmt.Sprintf("lookup_%05d", index) }
-	long := func(index int) string { return fmt.Sprintf("lookup_%05d_%s", index, strings.Repeat("a", 50_000)) }
+	// The longest names that a request may send.
+	long := func(index int) string {
+		return fmt.Sprintf("%05d_%s", index, strings.Repeat("a", MaxRequestNameBytes-6))
+	}
 	for _, test := range []struct {
 		name, filter, body, want string
 	}{
@@ -352,7 +385,12 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 		{"a prefix on each name of a longer list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(40_000, short), "policy_work_limit_exceeded"},
 		{"a pattern on each name of a list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(2_000, short), deployment},
 		{"a pattern on each name of a long list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(20_000, short), "policy_work_limit_exceeded"},
-		{"a pattern on long names", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(100, long), "policy_work_limit_exceeded"},
+		{"a pattern that checks the form of each name", `request.clientTools.all(tool, tool.matches('^[a-z0-9_-]{1,64}$'))`, functions(5_000, short), deployment},
+		{"a pattern on long names", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(1_000, long), deployment},
+		// A short pattern can compile to a large program, and a match costs the work that it
+		// does, so the pattern's length does not hide it.
+		{"a pattern that compiles large on long names", `!request.clientTools.exists(tool, tool.matches('(?:a?){1000}b'))`, functions(100, long), "policy_work_limit_exceeded"},
+		{"the length of each name against every other", `request.clientTools.all(tool, request.clientTools.all(other, size(other) > 0))`, functions(120, long), "policy_work_limit_exceeded"},
 		{"each name against every other", `request.clientTools.all(tool, request.clientTools.exists(other, other == tool))`, functions(1_000, short), "policy_work_limit_exceeded"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

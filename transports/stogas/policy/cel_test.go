@@ -172,8 +172,8 @@ func BenchmarkCELConditions(b *testing.B) {
 }
 
 // An expression in a request may spend what its policy has left and stops at
-// the step that passes it. The expression that met the limit keeps that
-// result for every candidate, and the policy's other expressions do not run.
+// the step that passes it. It is the one that used the allowance up, and no
+// expression of the policy runs after it, for any candidate.
 func TestAnEvaluationStopsAtWhatItsPolicyHasLeft(t *testing.T) {
 	source := ruleSource(t, `{"rules":{
 		"first":{"when":"'a' in request.clientTools","input":{"asciiOnly":true}},
@@ -197,8 +197,135 @@ func TestAnEvaluationStopsAtWhatItsPolicyHasLeft(t *testing.T) {
 	if cost, err := evaluate(2); !Unstarted(err) || cost != 0 {
 		t.Fatalf("an expression after the allowance: cost %d, %v", cost, err)
 	}
-	if cost, err := evaluate(1); !errors.Is(err, ErrPolicyWorkLimit) || Unstarted(err) || cost != 0 {
+	if cost, err := evaluate(1); !Unstarted(err) || cost != 0 {
 		t.Fatalf("the expression that met the limit, for the next candidate: cost %d, %v", cost, err)
+	}
+}
+
+// The work of every policy counts toward the request's total, also the work of
+// a policy that passed its own allowance, so the total bounds a request with
+// more policies than the longest chain.
+func TestWorkPastAnAllowanceCountsTowardTheRequest(t *testing.T) {
+	values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
+		"request.clientTools": {Type: "string_list", Strings: make([]string, 60_000)},
+	}}
+	total := -1
+	for policy := range MaxSources + 3 {
+		source := ruleSource(t, fmt.Sprintf(`{"rules":{"rule_%d":{"when":"request.clientTools.exists(tool, tool == 'b') || provider.id == 'x'","input":{"asciiOnly":true}}}}`, policy))
+		_, _, cost, err := source.Rules[0].When.Evaluate(values, time.Time{})
+		var limit *WorkLimitError
+		if !errors.As(err, &limit) || (limit.work == nil) != (total >= 0 || cost < MaxPolicyCELCost) || total >= 0 && (cost != 0 || !Unstarted(err)) {
+			t.Fatalf("policy %d: cost %d, %v", policy, cost, err)
+		}
+		if limit.work == nil && total < 0 {
+			total = policy
+		}
+	}
+	// The step that passes an allowance counts too, so the total ends in the
+	// last policy of the longest chain or in the one after it.
+	if total != MaxSources && total != MaxSources+1 || values.budget.total != MaxRequestCELCost {
+		t.Fatalf("policy %d met the request's total, which is %d", total, values.budget.total)
+	}
+}
+
+// A match costs the work that it does and stops at the evaluation's limit. A
+// short pattern can compile to a large program, which the lengths of the text
+// and the pattern do not show.
+func TestAMatchCostsItsWork(t *testing.T) {
+	long := testValues{"model.id": {Type: "string", String: strings.Repeat("a", 1<<20)}}
+	for _, source := range []string{`model.id.matches('(?:a?){1000}b')`, `matches(model.id, '(?:a?){1000}b')`, `model.id.matches('(a|aa|aaa)*z')`} {
+		program, err := CompileCEL(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		_, _, cost, err := program.Evaluate(long, time.Time{})
+		// One step of a match runs every instruction of the pattern at most.
+		if !errors.Is(err, ErrPolicyWorkLimit) || cost <= MaxPolicyCELCost || cost > MaxPolicyCELCost+MaxCELPatternInstructions/celPatternWork+2 {
+			t.Errorf("%s: cost %d, %v", source, cost, err)
+		}
+		if elapsed := time.Since(start); elapsed > time.Second {
+			t.Errorf("%s ran for %v", source, elapsed)
+		}
+	}
+	// A pattern that reads the whole text costs at least its length, and one
+	// that the first character refuses costs next to nothing.
+	short := testValues{"model.id": {Type: "string", String: strings.Repeat("a", 64<<10)}}
+	for _, test := range []struct {
+		source     string
+		want, full bool
+	}{
+		{`model.id.matches('^exec_')`, false, false}, {`model.id.matches('^a')`, true, false},
+		{`model.id.matches('^a+$')`, true, true}, {`matches(model.id, 'b')`, false, true},
+	} {
+		program, err := CompileCEL(test.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known, matched, cost, err := program.Evaluate(short, time.Time{})
+		if err != nil || !known || matched != test.want || test.full != (cost >= 64<<10/celPatternWork) || !test.full && cost > 4 {
+			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", test.source, known, matched, cost, err)
+		}
+	}
+	program, err := CompileCEL(`model.id.matches('^gpt')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if known, matched, _, err := program.Evaluate(testValues{}, time.Time{}); err != nil || known || matched {
+		t.Fatalf("a match on a missing fact: known=%v matched=%v err=%v", known, matched, err)
+	}
+}
+
+// A function that reads a whole string costs the string's length.
+func TestAStringFunctionCostsItsLength(t *testing.T) {
+	values := testValues{"model.id": {Type: "string", String: strings.Repeat("0", 50_000) + "5"}}
+	for _, source := range []string{`size(model.id) == 50001`, `model.id.size() == 50001`, `int(model.id) == 5`, `double(model.id) == 5.0`} {
+		program, err := CompileCEL(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known, matched, cost, err := program.Evaluate(values, time.Time{})
+		if err != nil || !known || !matched || cost < 5_000 || cost > 5_100 {
+			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", source, known, matched, cost, err)
+		}
+	}
+}
+
+// cel-go charges one unit to join two lists and charges a comparison of lists
+// by their length, whatever they hold. An expression therefore joins no lists
+// and builds none that holds lists or maps, and a pattern is a constant that
+// compiles within its bound.
+func TestCELRejectsWhatItsCostRulesCannotMeasure(t *testing.T) {
+	for _, source := range []string{
+		`size(request.clientTools + request.clientTools) > 0`,
+		`request.clientTools + ['a'] == ['a']`,
+		`request.clientTools.all(t, size(request.clientTools + [t]) > 0)`,
+		`[request.clientTools, request.clientTools] == [request.clientTools]`,
+		`request.clientTools.map(t, [t]).size() > 0`,
+		`request.clientTools.map(t, {t: true}).size() > 0`,
+		`size({'a': request.clientTools}) > 0`,
+		`{'a': 1}['a'] == 1`,
+		`model.id.matches(provider.id)`,
+		`model.id.matches('a' + 'b')`,
+		`model.id.matches('(')`,
+		`model.id.matches('` + strings.Repeat(`[a-z]{1000}`, 5) + `')`,
+	} {
+		if _, err := CompileCEL(source); err == nil {
+			t.Errorf("accepted %s", source)
+		}
+	}
+	for _, source := range []string{
+		`request.clientTools.map(t, t + '_x').filter(t, t.startsWith('a')).size() > 0`,
+		`request.clientTools.map(t, t.startsWith('a'), t + '_x').size() > 0`,
+		`request.clientTools.filter(t, t.startsWith('a')) == ['a', 'b']`,
+		`request.clientTools.map(t, size(t)).exists(length, length > 64)`,
+		`'a' + model.id == 'ab'`,
+		`model.id.matches('^[a-z0-9_-]{1,64}$')`,
+		`model.id.matches('` + strings.Repeat(`[a-z]{1000}`, 4) + `')`,
+	} {
+		if _, err := CompileCEL(source); err != nil {
+			t.Errorf("refused %s: %v", source, err)
+		}
 	}
 }
 

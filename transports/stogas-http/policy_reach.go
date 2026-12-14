@@ -125,6 +125,12 @@ func (s *Server) reachPolicy(ctx *requestContext) {
 		return err
 	}
 	reached, labels, err := catalog.ReachableDeployments(routing, routes)
+	if public := catalog.PublicError(err); public.Code == "policy_work_limit_exceeded" {
+		// The key's policies cost too much to list what it reaches, which is the key's own state.
+		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		s.writeJSON(ctx, http.StatusOK, result)
+		return
+	}
 	if err != nil {
 		s.writeCatalogError(ctx, err)
 		return

@@ -235,7 +235,10 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 	for _, selection := range selections {
 		deployments[selection.deployment.ID], models[selection.deployment.ModelID] = true, true
 	}
-	public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on the %d deployments that can serve this request. Reduce the cost of its conditions, filters and sort expressions.", scope, len(deployments))
+	public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on this request. Reduce the cost of its conditions, filters and sort expressions.", scope)
+	if len(deployments) > 1 {
+		public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on the %d deployments that can serve this request. Reduce the cost of its conditions, filters and sort expressions.", scope, len(deployments))
+	}
 	if len(models) > 1 {
 		public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on the %d deployments of the %d models that can serve this request. Request one of the models, or reduce the cost of the policy's conditions, filters and sort expressions.", scope, len(deployments), len(models))
 	}
@@ -243,75 +246,94 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 }
 
 // reportOnlyRefusals returns the report-only rules of a candidate's policies that would have removed it,
-// each with the code of the refusal that its settings give. They run the checks that the
-// candidate's own policies passed, in the same order, with a CEL budget of their own, so a report
-// rule never changes what the request's policies decide. A condition that is unknown or fails
-// removes the candidate, as a required rule's would. A rule whose expression uses up what is left
-// of its policy's allowance lists with the work limit, and the rules after it whose expressions
-// then cannot run do not list, so the record names the rule to change.
-func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) []billing.ReportOnlyRefusal {
+// each with the code of the refusal that its settings give, and those of them whose expression
+// failed. They run the checks that the candidate's own policies passed, in the same order, with a
+// CEL budget of their own, so a report rule never changes what the request's policies decide. An
+// unknown condition removes the candidate, as a required rule's would. An expression that fails,
+// or that uses up what is left of its policy's allowance, would have refused the request, as a
+// required rule's does. The expressions that then cannot run list nothing, so the record names
+// the rule to change.
+func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) (refusals, failures []billing.ReportOnlyRefusal) {
 	reported := *values
 	reported.budget = budget
-	var refusals []billing.ReportOnlyRefusal
+	// A policy that is saved at two scopes gives each of its rules twice, and
+	// both list with what the rule gave once.
+	type result struct {
+		code   string
+		failed bool
+	}
+	results := map[*policy.Config]result{}
 	for _, rule := range rules {
-		code := ""
-		if rule.When != nil {
-			known, matched, _, err := rule.When.Evaluate(&reported, reported.now)
-			switch {
-			case policy.Unstarted(err):
-				continue
-			case err != nil:
-				code = evaluationCode(err)
-			case !known:
-				code = evaluationCode(policy.ErrUnknownCondition)
-			case !matched:
-				continue
-			}
+		outcome, checked := results[rule.Config]
+		if !checked {
+			outcome.code, outcome.failed = reportRule(rule, &reported, selection, input)
+			results[rule.Config] = outcome
 		}
-		if code == "" {
-			code = reportCheck(rule.Config, &reported, selection, input)
+		if outcome.code == "" {
+			continue
 		}
-		if code != "" {
-			refusals = append(refusals, billing.ReportOnlyRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: code})
+		refusal := billing.ReportOnlyRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: outcome.code}
+		refusals = append(refusals, refusal)
+		if outcome.failed {
+			failures = append(failures, refusal)
 		}
 	}
-	return refusals
+	return refusals, failures
+}
+
+// reportRule returns the code of the refusal that a report-only rule would give a candidate, or
+// nothing when it admits the candidate or does not apply, and whether an expression of its failed.
+func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, selection routingSelection, input RequestInput) (code string, failed bool) {
+	if rule.When != nil {
+		known, matched, _, err := rule.When.Evaluate(values, values.now)
+		switch {
+		case policy.Unstarted(err):
+			return "", false
+		case err != nil:
+			return evaluationCode(err), true
+		case !known:
+			return evaluationCode(policy.ErrUnknownCondition), false
+		case !matched:
+			return "", false
+		}
+	}
+	return reportCheck(rule.Config, values, selection, input)
 }
 
 // reportCheck returns the code of the refusal that a report-only rule's settings would give a
-// candidate, or nothing when they admit it.
-func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection routingSelection, input RequestInput) string {
+// candidate, or nothing when they admit it, and whether an expression of theirs failed.
+func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection routingSelection, input RequestInput) (code string, failed bool) {
 	if !policyAllowsSelection(config, selection) {
-		return ErrModelUnavailable.Code
+		return ErrModelUnavailable.Code, false
 	}
 	if config.Routing.Query != nil {
-		failed, _, err := config.Routing.Query.FirstFailure(values)
+		at, _, err := config.Routing.Query.FirstFailure(values)
 		if policy.Unstarted(err) {
-			return ""
+			return "", false
 		}
 		if err != nil {
-			return evaluationCode(err)
+			return evaluationCode(err), true
 		}
-		if failed >= 0 {
-			return ErrModelUnavailable.Code
+		if at >= 0 {
+			return ErrModelUnavailable.Code, false
 		}
 	}
 	if config.DeniedAt(input.now) {
-		return ErrScheduleDenied.Code
+		return ErrScheduleDenied.Code, false
 	}
 	if refusal := config.ClientRefusal(input.Client); refusal != policy.Admitted {
-		return ClientDenied(input.Client, refusal).Code
+		return ClientDenied(input.Client, refusal).Code, false
 	}
 	if config.TransportDenied(input.Transport) {
-		return TransportDenied(input.Transport).Code
+		return TransportDenied(input.Transport).Code, false
 	}
 	if config.KeyExchangeDenied(input.KeyExchange) {
-		return KeyExchangeDenied(input.KeyExchange).Code
+		return KeyExchangeDenied(input.KeyExchange).Code, false
 	}
 	if refusal, refused := AuthenticationRefusal(config, input.Authentication, input.WorkloadIssuer); refused {
-		return refusal.Code
+		return refusal.Code, false
 	}
-	return ""
+	return "", false
 }
 
 // evaluationCode is the code of the refusal that an expression failure gives a request.
@@ -319,21 +341,33 @@ func evaluationCode(err error) string {
 	return PublicError(policyEvaluationError(err, nil, nil, nil)).Code
 }
 
-// reportOnlyRefused returns the report-only rules that would have refused the request: those that would
-// have removed every candidate that the request's own policies left. A rule that only some
-// candidates' policies hold, such as a credential's, leaves the others to serve. Each keeps the
-// refusal of the first candidate, and the first billing.MaxReportOnlyRefusals are kept.
+// reportOnlyRefused returns the report-only rules that would have refused the request. The first are
+// those whose expression failed for any candidate, which refuses a request whatever its other
+// candidates do. The others would have removed every candidate that the request's own policies
+// left: a rule that only some candidates' policies hold, such as a credential's, leaves the others
+// to serve. Each of those keeps the refusal of the first candidate, and the first
+// billing.MaxReportOnlyRefusals are kept.
 func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusal {
 	if len(candidates) == 0 {
 		return nil
 	}
 	var refused []billing.ReportOnlyRefusal
+	holds := func(list []billing.ReportOnlyRefusal, refusal billing.ReportOnlyRefusal) bool {
+		return slices.ContainsFunc(list, func(other billing.ReportOnlyRefusal) bool {
+			return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
+		})
+	}
+	for _, candidate := range candidates {
+		for _, failure := range candidate.reportOnlyFailures {
+			if !holds(refused, failure) && len(refused) < billing.MaxReportOnlyRefusals {
+				refused = append(refused, failure)
+			}
+		}
+	}
 	for _, refusal := range candidates[0].reportOnlyRefusals {
-		every := true
+		every := !holds(refused, refusal)
 		for _, candidate := range candidates[1:] {
-			every = every && slices.ContainsFunc(candidate.reportOnlyRefusals, func(other billing.ReportOnlyRefusal) bool {
-				return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
-			})
+			every = every && holds(candidate.reportOnlyRefusals, refusal)
 		}
 		if every && len(refused) < billing.MaxReportOnlyRefusals {
 			refused = append(refused, refusal)

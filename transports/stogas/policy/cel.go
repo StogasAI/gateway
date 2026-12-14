@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,8 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
 	"cel.dev/cel-go/interpreter"
+
+	"github.com/maximhq/bifrost/transports/stogas/meteredregexp"
 )
 
 const (
@@ -31,6 +34,11 @@ const (
 	// expression. It is pinned so that a newer cel-go cannot change which
 	// requests a saved policy passes; move it when the new units are measured.
 	celCostModel = 1
+	// celPatternWork is how many instructions of a pattern cost one unit: a
+	// match runs 32 of them in about 150 ns.
+	celPatternWork = 32
+	// MaxCELPatternInstructions bounds one compiled pattern.
+	MaxCELPatternInstructions = 4_096
 	// MaxFolderSources is how deep folders nest, and MaxRoleSources is how many
 	// roles one member holds. Control enforces both when it saves.
 	MaxFolderSources = 4
@@ -88,41 +96,52 @@ type CELBudget struct {
 	// results holds the value of each expression that every candidate of the
 	// request evaluates alike, which therefore runs and is charged once.
 	results map[*CELExpression]ref.Val
-	// stopped holds the expression that met the limit of each policy's
-	// allowance first, and under nil that of the request's total.
-	stopped map[*policyWork]*CELExpression
+	// stopped holds the policies whose allowance an expression has met, and
+	// nil once one has met the request's total.
+	stopped map[*policyWork]bool
 }
 
 func NewCELBudget() *CELBudget {
-	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val), stopped: make(map[*policyWork]*CELExpression)}
+	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val), stopped: make(map[*policyWork]bool)}
 }
+
+// Next returns the budget of the next of several requests that one caller
+// plans together, as the listing of what a key reaches does. Each has its
+// policies' allowances anew, and all of them share one request's total, so
+// the caller's work stays within what one request may cost.
+func (b *CELBudget) Next() *CELBudget {
+	next := NewCELBudget()
+	next.total = b.total
+	return next
+}
+
+// Spent reports whether the request's total is used up.
+func (b *CELBudget) Spent() bool { return b.total >= MaxRequestCELCost }
 
 // limit is the work limit that an expression meets on a policy's allowance,
 // or on the request's total for no policy. The first expression to meet it is
-// the one that used it up, for every candidate, and the others did not run.
-func (b *CELBudget) limit(expression *CELExpression, work *policyWork) *WorkLimitError {
-	if _, found := b.stopped[work]; !found {
-		b.stopped[work] = expression
-	}
-	return &WorkLimitError{work: work, unstarted: b.stopped[work] != expression}
+// the one that used it up, and no later one runs.
+func (b *CELBudget) limit(work *policyWork) *WorkLimitError {
+	unstarted := b.stopped[work]
+	b.stopped[work] = true
+	return &WorkLimitError{work: work, unstarted: unstarted}
 }
 
-// charge takes cost from a policy's allowance, or fails when the allowance
-// holds less.
+// charge takes cost from a policy's allowance and from the request's total,
+// and fails when either holds less. Both then count as used up, so the work
+// of a policy that passes its allowance still counts toward the total.
 func (b *CELBudget) charge(work *policyWork, cost uint64) error {
 	if b == nil {
 		return nil
 	}
-	spent := b.spent[work]
+	spent, total := b.spent[work], b.total
+	b.spent[work], b.total = spent+min(cost, MaxPolicyCELCost-spent), total+min(cost, MaxRequestCELCost-total)
 	if cost > MaxPolicyCELCost-spent {
-		b.spent[work] = MaxPolicyCELCost
 		return &WorkLimitError{work: work}
 	}
-	if cost > MaxRequestCELCost-b.total {
-		b.total = MaxRequestCELCost
+	if cost > MaxRequestCELCost-total {
 		return &WorkLimitError{}
 	}
-	b.spent[work], b.total = spent+cost, b.total+cost
 	return nil
 }
 
@@ -247,6 +266,10 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	var validationErr error
 	candidate := false
+	patternBytes := 0
+	// joined holds the calls that join two lists, and collected those of them
+	// that a map or filter macro wrote to collect its result.
+	joined, collected := map[int64]bool{}, map[int64]bool{}
 	// requestReads counts the reads of the request, and wideReads those of
 	// them that read a fact that every candidate reads alike.
 	requestReads, wideReads := 0, 0
@@ -274,11 +297,38 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 				validationErr = configError("conditional settings require typed field access")
 			}
 		}
+		// Every list holds text, numbers or booleans. cel-go charges a
+		// comparison of two lists by their length alone, and a map or a list
+		// of lists would hide the work of comparing what they hold.
+		if read := checked.NativeRep().GetType(expression.ID()); read.Kind() == types.MapKind || expression.Kind() == ast.StructKind ||
+			read.Kind() == types.ListKind && slices.ContainsFunc(read.Parameters(), func(element *types.Type) bool {
+				return element.Kind() == types.ListKind || element.Kind() == types.MapKind
+			}) {
+			validationErr = configError("expressions cannot build maps, objects or lists of lists")
+			return
+		}
+		if expression.Kind() == ast.ComprehensionKind {
+			// map and filter collect with result + [element], which cel-go
+			// appends in place.
+			comprehension := expression.AsComprehension()
+			step := comprehension.LoopStep()
+			if step.Kind() == ast.CallKind && step.AsCall().FunctionName() == operators.Conditional && len(step.AsCall().Args()) == 3 {
+				step = step.AsCall().Args()[1]
+			}
+			if step.Kind() == ast.CallKind && len(step.AsCall().Args()) == 2 {
+				if result := step.AsCall().Args()[0]; result.Kind() == ast.IdentKind && result.AsIdent() == comprehension.AccuVar() {
+					collected[step.ID()] = true
+				}
+			}
+		}
 		if expression.Kind() != ast.CallKind {
 			return
 		}
 		call := expression.AsCall()
 		args := call.Args()
+		if call.FunctionName() == operators.Add && checked.NativeRep().GetType(expression.ID()).Kind() == types.ListKind {
+			joined[expression.ID()] = true
+		}
 		switch call.FunctionName() {
 		case overloads.TimeGetFullYear, overloads.TimeGetMonth, overloads.TimeGetDayOfYear, overloads.TimeGetDate,
 			overloads.TimeGetDayOfMonth, overloads.TimeGetDayOfWeek, overloads.TimeGetHours, overloads.TimeGetMinutes,
@@ -320,7 +370,15 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 			// unbalanced bracket.
 			if len(args) == 0 || args[len(args)-1].Kind() != ast.LiteralKind {
 				validationErr = configError("matches requires a quoted constant pattern")
+				return
 			}
+			pattern, _ := args[len(args)-1].AsLiteral().(types.String)
+			program, err := compileCELPattern(string(pattern))
+			if err != nil {
+				validationErr = err
+				return
+			}
+			patternBytes += 512 + len(pattern) + len(program.Inst)*64
 		case operators.Divide, operators.Modulo:
 			if len(args) == 2 && args[1].Kind() == ast.LiteralKind && args[1].AsLiteral().Equal(types.IntZero) == types.True {
 				validationErr = configError("division by zero")
@@ -329,6 +387,14 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}))
 	if validationErr != nil {
 		return nil, validationErr
+	}
+	for id := range joined {
+		// cel-go charges one unit to join lists of any length and reads the
+		// joined list through every join, so a few joins would build a list
+		// that costs far more to read than its length shows.
+		if !collected[id] {
+			return nil, configError("lists cannot be joined with +")
+		}
 	}
 	constants := map[int64]string{}
 	if err := checkFieldLiterals(checked.NativeRep(), root, nil, constants); err != nil {
@@ -345,6 +411,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
 	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
+	expression.bytes += int64(patternBytes)
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
 		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes
@@ -354,39 +421,120 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 }
 
 func celProgram(environment *cel.Env, checked *cel.Ast) (cel.Program, error) {
-	// An evaluation outside a request has no allowance, so it stops at one.
-	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.CostLimit(MaxPolicyCELCost))
+	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.OptimizeRegex(celMatches...))
 }
 
-// celCostTracker counts as the programs' own trackers do. An evaluation in a
-// request takes a copy with what is left of the allowance as its limit, which
-// a program fixes when it is built.
+// compileCELPattern compiles a pattern in regexp's steps, for the matcher
+// that counts its work.
+func compileCELPattern(pattern string) (*meteredregexp.Program, error) {
+	parsed, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return nil, configError("invalid matches pattern: %v", err)
+	}
+	program, err := syntax.Compile(parsed.Simplify())
+	if err != nil || len(program.Inst) > MaxCELPatternInstructions {
+		return nil, configError("matches pattern compiles to more than %d instructions", MaxCELPatternInstructions)
+	}
+	return meteredregexp.NewProgram(program), nil
+}
+
+// celMatches puts a celMatch in place of every matches call when a program is
+// built. cel-go's own replacement runs regexp, and an overload's name is what
+// puts these ahead of it.
+var celMatches = []*interpreter.RegexOptimization{
+	{Function: overloads.Matches, OverloadID: overloads.Matches, RegexIndex: 1, Factory: newCELMatch},
+	{Function: overloads.Matches, OverloadID: overloads.MatchesString, RegexIndex: 1, Factory: newCELMatch},
+}
+
+// celMatch is a matches call. It runs the pattern for as long as the
+// evaluation's limit allows and costs the work that the match did. regexp
+// cannot stop inside a match, and cel-go guesses a match's cost from the
+// lengths of the text and the pattern, which is 250 times too little for a
+// short pattern that compiles to a large program.
+type celMatch struct {
+	interpreter.InterpretableCall
+	program *meteredregexp.Program
+}
+
+func newCELMatch(call interpreter.InterpretableCall, pattern string) (interpreter.InterpretableCall, error) {
+	program, err := compileCELPattern(pattern)
+	return &celMatch{InterpretableCall: call, program: program}, err
+}
+
+var celMatchers = sync.Pool{New: func() any { return new(meteredregexp.Machine) }}
+
+func (m *celMatch) Eval(vars interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(vars, m.Exec)
+}
+
+func (m *celMatch) Exec(frame *interpreter.ExecutionFrame) ref.Val {
+	value := m.Args()[0].Exec(frame)
+	text, ok := value.(types.String)
+	if !ok {
+		return types.MaybeNoSuchOverloadErr(value)
+	}
+	tracker := frame.CostTracker()
+	left := *tracker.Limit - min(*tracker.Limit, tracker.ActualCost())
+	machine := celMatchers.Get().(*meteredregexp.Machine)
+	matched := machine.Match(m.program, string(text), celcost.SafeMultiply(left, celPatternWork))
+	work := machine.Work
+	celMatchers.Put(machine)
+	// The tracker costs a call from its arguments, so the work takes the
+	// pattern's place. A match that the limit stopped costs more than what is
+	// left, which ends the evaluation here.
+	tracker.EvalBinary(frame, m.ID(), m, text, types.Uint(work), types.Bool(matched))
+	return types.Bool(matched)
+}
+
+// celCosts costs the calls that cel-go charges without regard to their work.
+// A function of one string, such as size and the conversions, reads the
+// string, and cel-go charges it one unit at any length; it costs what cel-go
+// charges every other read of a string.
+type celCosts struct{}
+
+func (celCosts) CallCost(function, _ string, args []ref.Val, _ ref.Val) *uint64 {
+	var cost uint64
+	switch {
+	case function == overloads.Matches:
+		work, _ := args[1].(types.Uint)
+		cost = 1 + uint64(work)/celPatternWork
+	case len(args) == 1 && args[0].Type() == types.StringType:
+		cost = 1 + celcost.SafeCeil(float64(len(args[0].(types.String)))*0.1)
+	default:
+		return nil
+	}
+	return &cost
+}
+
+// celCostTracker holds the cost rules. Each evaluation takes a copy with its
+// own limit, which a program of its own would fix when it is built.
 var celCostTracker = sync.OnceValues(func() (*celcost.Tracker, error) {
-	return celcost.NewTracker(nil, celcost.ModelVersion(celCostModel))
+	return celcost.NewTracker(celCosts{}, celcost.ModelVersion(celCostModel))
 })
 
-// run evaluates a program and returns what it cost. In a request it stops at
-// the step that passes what the policy and the request have left.
-func (b *CELBudget) run(program cel.Program, work *policyWork, activation interpreter.Activation) (ref.Val, uint64, error) {
+// left is what an evaluation for a policy may cost: what the policy and the
+// request have left, and one allowance outside a request.
+func (b *CELBudget) left(work *policyWork) uint64 {
 	if b == nil {
-		result, details, err := program.Eval(activation)
-		if details == nil || details.ActualCost() == nil {
-			return result, 0, err
-		}
-		return result, *details.ActualCost(), err
+		return MaxPolicyCELCost
 	}
+	return min(MaxPolicyCELCost-b.spent[work], MaxRequestCELCost-b.total)
+}
+
+// run evaluates a program and returns what it cost. It stops at the step that
+// passes limit, and inside a pattern's match.
+func celRun(program cel.Program, values Values, now time.Time, limit uint64) (ref.Val, uint64, error) {
 	shared, err := celCostTracker()
 	if err != nil {
 		return nil, 0, err
 	}
-	frame, err := interpreter.NewExecutionFrame(activation)
+	frame, err := interpreter.NewExecutionFrame(celPolicyActivation{values: values, now: now})
 	if err != nil {
 		return nil, 0, err
 	}
 	defer frame.Close()
 	tracker, _ := shared.Clone()
-	left := min(MaxPolicyCELCost-b.spent[work], MaxRequestCELCost-b.total)
-	tracker.Limit = &left
+	tracker.Limit = &limit
 	frame.SetCostTracker(tracker)
 	result, _, err := program.Eval(frame)
 	return result, tracker.ActualCost(), err
@@ -420,10 +568,10 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 	budget := celBudget(values)
 	if budget != nil {
 		if budget.spent[e.work] >= MaxPolicyCELCost {
-			return nil, 0, budget.limit(e, e.work)
+			return nil, 0, budget.limit(e.work)
 		}
 		if budget.total >= MaxRequestCELCost {
-			return nil, 0, budget.limit(e, nil)
+			return nil, 0, budget.limit(nil)
 		}
 	}
 	// A stored result costs what a constant does.
@@ -434,13 +582,13 @@ func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64,
 	if e.named != nil {
 		program = e.named.program(program, policyNames(values))
 	}
-	result, cost, err := budget.run(program, e.work, celPolicyActivation{values: values, now: now})
+	result, cost, err := celRun(program, values, now, budget.left(e.work))
 	// Constant expressions still consume one evaluation in the policy's budget.
 	cost = max(cost, 1)
 	if err := budget.charge(e.work, cost); err != nil {
 		var limit *WorkLimitError
 		errors.As(err, &limit)
-		return nil, cost, budget.limit(e, limit.work)
+		return nil, cost, budget.limit(limit.work)
 	}
 	var cancelled interpreter.EvalCancelledError
 	if errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded {
@@ -470,9 +618,8 @@ func newCELEnvironment() (*cel.Env, error) {
 		cel.EnableMacroCallTracking(),
 		cel.ParserExpressionSizeLimit(MaxCELBytes),
 		cel.ParserRecursionLimit(64),
-		cel.ASTValidators(cel.ValidateComprehensionNestingLimit(2), cel.ValidateRegexProgramSizeLimit(4096)),
+		cel.ASTValidators(cel.ValidateComprehensionNestingLimit(2)),
 		cel.HomogeneousAggregateLiterals(),
-		cel.CostModelVersion(celCostModel),
 		cel.Function("decimal", cel.Overload("policy_decimal_string", []*cel.Type{cel.StringType}, decimalCELType,
 			cel.UnaryBinding(func(value ref.Val) ref.Val {
 				decimal, ok := DecimalValue(string(value.(types.String)))

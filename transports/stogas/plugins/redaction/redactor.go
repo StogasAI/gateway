@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/meteredregexp"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
 )
@@ -149,7 +150,7 @@ type Redactor struct {
 	duration         time.Duration
 	hiddenTime       time.Duration
 	scanWork         uint64
-	custom           customScan
+	custom           meteredregexp.Machine
 	asciiOnly        bool
 	expansion        int
 	reserveExpansion func(int) error
