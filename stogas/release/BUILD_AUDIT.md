@@ -27,6 +27,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
 4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
+6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` from the result's `bom.json`, which is not a release file.
 
 A source digest identifies a directory with SHA-256 instead of Git's SHA-1. It is the SHA-256 of the canonical JSON array with one `{"mode","path","sha256"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha256` is the file's SHA-256 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 
@@ -41,6 +42,7 @@ Guix runs two build farms, `ci.guix.gnu.org` and `bordeaux.guix.gnu.org`, and ea
 3. Combines the kernel, the initramfs, `cmdline.txt`, and `os-release` into a unified kernel image (UKI) with the systemd EFI stub.
 4. Wraps AmdSev OVMF into an SNP IGVM file with four vCPUs and adds the UKI as measured pages. The build fails if any page is unmeasured or shared, because the host could change it without changing the launch measurement.
 5. Computes the launch measurement with `igvmmeasure --check-kvm` and writes `release-manifest.json`.
+6. Writes `bom.json`, the record of what the image contains: the crates that each Rust build linked, from `cargo tree` of that build, the edk2 sources that the firmware compiled, the versions of the compilers and C libraries, and the hash and Go build information of each program.
 
 The build sets `SOURCE_DATE_EPOCH=1`, `LC_ALL=C`, `TZ=UTC`, and umask `022`, and sets every initramfs timestamp to 1. Go binaries build with `-trimpath` and no build ID.
 
@@ -75,14 +77,14 @@ The manifest records the image hash and size, the launch measurement and launch 
 
 ## Bill of materials
 
-`sbom.cdx.json` is a CycloneDX 1.6 file that you can give to a vulnerability scanner such as OSV-Scanner, Grype, or Dependency-Track. `scripts/sbom.mjs` writes it from the tagged source alone, so a rebuild gives the same bytes. Its serial number is the version 5 UUID of `pkg:github/StogasAI/gateway@<tag>` in the URL namespace, so each release has its own. It lists:
+`sbom.cdx.json` is a CycloneDX 1.6 file that you can give to a vulnerability scanner such as OSV-Scanner, Grype, or Dependency-Track. `scripts/sbom.mjs` writes it from the build's `bom.json` and the tagged source, so a rebuild gives the same bytes. Its serial number is the version 5 UUID of `pkg:github/stogasai/gateway@<tag>` in the URL namespace, so each release has its own. It lists what the image contains, and no build tool:
 
-- Each source in `pins.lock.json`, at its commit. Linux, systemd, EDK II, and the Go standard library also carry the CPE that the NVD uses.
-- Each Go module that the build vendors, with its `go.sum` hash.
-- Each crate in `locks/`, with its checksum.
-- The Guix commit, which fixes the compiler, the C library, and every build input that the file does not list.
+- The firmware, the kernel, and the EFI stub, each with the hash of the built file. The firmware lists the libraries that it compiles from edk2's submodules and copies, and `sbom.mjs` fails on a compiled submodule that it does not know.
+- Each program, with the hash of its file: the Go programs with the Go modules and the standard library that their build information names, and the Rust programs and the verifier library with the crates that Cargo linked.
+- The C library and the compiler runtime that each program links, and the Rust standard library, at the versions that Guix built with.
+- The gateway's copy of Bifrost core, with the upstream commit that it last merged as its ancestor.
 
-A component with the scope `excluded` is a build tool that the image does not contain.
+A crate has the checksum of its archive, and a Go module its `go.sum` hash. A crate's license and authors come from its `Cargo.toml`. Go modules declare no license, so `go-licenses.json` names each module's, and a test keeps it equal to the modules that `transports/go.mod` requires. The file lists the dependencies of the firmware, the programs, and the crates completely. Go records no dependencies between modules, and nothing records the code that the kernel, the EFI stub, the firmware's libraries, and the toolchain libraries took from other projects, so their dependencies are `unknown`.
 
 GitHub attests the file for the image. To check it:
 

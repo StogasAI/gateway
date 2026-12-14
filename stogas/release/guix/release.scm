@@ -29,6 +29,11 @@
 
 (define %gcc (specification->package "gcc-toolchain"))
 
+;; The C library that %gcc links the gateway with.
+(define %gcc-libc
+  (match (assoc-ref (package-inputs %gcc) "libc")
+    ((libc . _) libc)))
+
 (package
   (name "stogas-gateway-igvm-release")
   (version (substring %tag 1))
@@ -292,6 +297,64 @@
                      ("repository" . "https://github.com/StogasAI/gateway")
                      ("sha256" . #$(environment "STOGAS_RELEASE_SOURCE_SHA256"))
                      ("tag" . #$%tag))))
+                 port)
+                (newline port)))
+
+            ;; What sbom.mjs needs besides the source: what each program
+            ;; compiled and the hash of each program. It is not a release file.
+            (define (file-text file)
+              (call-with-input-file file get-string-all))
+            (call-with-output-file (string-append #$output "/bom.json")
+              (lambda (port)
+                (scm->json
+                 (canonical
+                  `(("cargo"
+                     ,@(map (match-lambda
+                              ((name package)
+                               (cons name
+                                     (map (lambda (file)
+                                            (cons file
+                                                  (file-text
+                                                   (string-append package "/bom/"
+                                                                  file))))
+                                          '("Cargo.lock" "crates" "metadata.json"
+                                            "toolchain")))))
+                            '(("ntpd-rs" #$stogas-ntpd-rs)
+                              ("pdftext" #$stogas-pdftext)
+                              ("stogas-verifier" #$stogas-verifier))))
+                    ;; edk2 bundles libraries as Git submodules and copies the
+                    ;; LZMA SDK into its own tree.
+                    ("edk2"
+                     ,@(map (match-lambda
+                              ((name file)
+                               (cons name (file-text file))))
+                            '(("compiled-sources"
+                               #$(file-append stogas-ovmf "/compiled-sources"))
+                              ("gitmodules"
+                               #$(file-append (package-source stogas-ovmf)
+                                              "/.gitmodules"))
+                              ("openssl"
+                               #$(file-append (package-source stogas-ovmf)
+                                              "/CryptoPkg/Library/OpensslLib"
+                                              "/openssl/VERSION.dat"))
+                              ("lzma-sdk"
+                               #$(file-append (package-source stogas-ovmf)
+                                              "/MdeModulePkg/Library"
+                                              "/LzmaCustomDecompressLib/Sdk/C"
+                                              "/7zVersion.h")))))
+                    ("gateway-link"
+                     ("gcc" . #$(package-version %gcc))
+                     ("glibc" . #$(package-version %gcc-libc)))
+                    ("programs"
+                     ,@(map (lambda (file)
+                              (let ((path (string-append rootfs "/" file)))
+                                `(,file
+                                  ("sha256" . ,(sha256 path))
+                                  ,@(if (member file '("init" "stogas/gateway.init"))
+                                        `(("go" . ,(output-of "go" "version" "-m" path)))
+                                        '()))))
+                            '("init" "stogas/gateway.init" "stogas/ntp-daemon"
+                              "stogas/pdftext")))))
                  port)
                 (newline port))))))))
   (home-page "https://github.com/StogasAI/gateway")

@@ -296,6 +296,12 @@ from a registry or Git rather than the workspace."
           (sha256 (base16-string->bytevector checksum)))))
      checksum)))
 
+(define (implicit-version name)
+  "Return the version of the package that gnu-build-system gives every build
+as its input NAME, such as \"gcc\" or \"libc\"."
+  (match (assoc-ref (standard-packages) name)
+    ((package . _) (package-version package))))
+
 (define (cargo-config packages)
   (string-append
    "[source.crates-io]\nreplace-with = \"vendored-sources\"\n"
@@ -310,12 +316,15 @@ from a registry or Git rather than the workspace."
      packages))
    "[source.vendored-sources]\ndirectory = \"vendor\"\n"))
 
-(define* (cargo-package name version source lock build check outputs
+(define* (cargo-package name version source lock selection check outputs
                         home-page synopsis license
                         #:key (directory ".") (target "target/release")
-                        (install-directory "bin"))
-  "Build SOURCE with the crates in the Cargo.lock file LOCK and install the
-OUTPUTS files that BUILD leaves in TARGET."
+                        (install-directory "bin") (binaries '())
+                        (setup #~#t))
+  "Build SOURCE with the crates in the Cargo.lock file LOCK, for the packages
+and features that the Cargo arguments SELECTION choose and the programs that
+the arguments BINARIES name, and install the OUTPUTS files that the build
+leaves in TARGET. SETUP runs before the build."
   (let ((packages (cargo-lock-packages lock))
         (lock-file (local-file lock)))
     (package
@@ -327,7 +336,9 @@ OUTPUTS files that BUILD leaves in TARGET."
        (list
         #:modules '((guix build gnu-build-system)
                     (guix build utils)
-                    (ice-9 match))
+                    (ice-9 match)
+                    (ice-9 popen)
+                    (ice-9 textual-ports))
         #:phases
         #~(modify-phases %standard-phases
             (delete 'bootstrap)
@@ -368,7 +379,10 @@ OUTPUTS files that BUILD leaves in TARGET."
                 (setenv "CARGO_HOME" (string-append (getcwd) "/.cargo"))
                 (setenv "CC" "gcc")))
             (replace 'build
-              (lambda _ #$build))
+              (lambda _
+                #$setup
+                (apply invoke "cargo" "build" "--release" "--locked"
+                       "--offline" '#$(append selection binaries))))
             (replace 'check
               (lambda* (#:key tests? #:allow-other-keys)
                 (when tests? #$check)))
@@ -379,7 +393,42 @@ OUTPUTS files that BUILD leaves in TARGET."
                    (install-file (string-append #$target "/" file)
                                  (string-append #$output "/"
                                                 #$install-directory)))
-                 '#$outputs))))))
+                 '#$outputs)))
+            ;; The release's bill of materials names the crates that this
+            ;; program links, from Cargo's resolution of the same packages,
+            ;; features and target, which leaves out build scripts,
+            ;; procedural macros and what only they use.
+            (add-after 'install 'install-bill-of-materials
+              (lambda _
+                (define bom (string-append #$output "/bom"))
+                (define (cargo file . arguments)
+                  (let* ((port (apply open-pipe* OPEN_READ "cargo" arguments))
+                         (text (get-string-all port)))
+                    (unless (zero? (close-pipe port))
+                      (error "cargo failed" arguments))
+                    (call-with-output-file (string-append bom "/" file)
+                      (lambda (port) (display text port)))))
+                (mkdir-p bom)
+                (apply cargo "crates" "tree" "--locked" "--offline"
+                       "--target" "x86_64-unknown-linux-gnu"
+                       "--edges" "normal,no-proc-macro"
+                       "--prefix" "depth" "--format" "{p}" '#$selection)
+                ;; Each crate's license and authors as its Cargo.toml
+                ;; declares them.
+                (cargo "metadata.json" "metadata" "--format-version" "1"
+                       "--locked" "--offline")
+                ;; The lock that the build used gives each crate's source and
+                ;; hash.
+                (copy-file "Cargo.lock" (string-append bom "/Cargo.lock"))
+                ;; The standard library, GCC's runtime and the C library are
+                ;; in the program too.
+                (call-with-output-file (string-append bom "/toolchain")
+                  (lambda (port)
+                    (display #$(string-append
+                                "rust " (package-version rust-1.98)
+                                "\ngcc " (implicit-version "gcc")
+                                "\nglibc " (implicit-version "libc") "\n")
+                             port))))))))
       ;; This Rust ships without rustdoc, so tests skip doctests.
       (native-inputs (list rust-1.98 (list rust-1.98 "cargo")))
       (home-page home-page)
@@ -394,14 +443,14 @@ OUTPUTS files that BUILD leaves in TARGET."
                       #:name "virt-firmware-rs"
                       #:patches (list (patch-file "virt-firmware-rs-qemu-kvm.patch")))
    (release-path "locks/virt-firmware-rs.Cargo.lock")
-   #~(invoke "cargo" "build" "--release" "--locked" "--offline"
-             "-p" "virtfw-igvm-tools" "--bins")
+   '("-p" "virtfw-igvm-tools")
    #~(invoke "cargo" "test" "--release" "--locked" "--offline" "--tests"
              "-p" "virtfw-igvm-tools")
    '("igvm-inspect" "igvm-update" "igvm-wrap")
    "https://gitlab.com/kraxel/virt-firmware-rs"
    "virt-firmware-rs IGVM tools with four-CPU SEV-SNP support"
-   license:expat))
+   license:expat
+   #:binaries '("--bins")))
 
 (define stogas-igvmmeasure
   (cargo-package
@@ -409,7 +458,7 @@ OUTPUTS files that BUILD leaves in TARGET."
    (pinned-git-origin "svsm" "https://github.com/coconut-svsm/svsm"
                       #:patches (list (patch-file "svsm-igvmmeasure-qemu-kvm.patch")))
    (release-path "locks/igvmmeasure.Cargo.lock")
-   #~(invoke "cargo" "build" "--release" "--locked" "--offline")
+   '()
    #~(invoke "cargo" "test" "--release" "--locked" "--offline" "--tests")
    '("igvmmeasure")
    "https://github.com/coconut-svsm/svsm"
@@ -424,20 +473,8 @@ OUTPUTS files that BUILD leaves in TARGET."
                       #:name "ntpd-rs"
                       #:patches (list (patch-file "ntpd-rs-dependency-updates.patch")))
    (release-path "locks/ntpd-rs.Cargo.lock")
-   ;; The guest rootfs holds only static binaries. An explicit target keeps
-   ;; crt-static off build scripts and procedural macros. Guix glibc cannot
-   ;; relocate a static PIE at startup, so the daemon is a fixed-address
-   ;; static executable like the gateway. The client needs neither the NTS
-   ;; server nor PPS support.
-   #~(begin
-       (setenv "CARGO_BUILD_TARGET" "x86_64-unknown-linux-gnu")
-       (setenv "CARGO_PROFILE_RELEASE_DEBUG" "false")
-       (setenv "RUSTFLAGS" "-C target-feature=+crt-static -C relocation-model=static")
-       (setenv "NTPD_RS_GIT_REV" #$(pin "ntpdRs" "commit"))
-       (setenv "NTPD_RS_GIT_DATE" #$(pin "ntpdRs" "commitDate"))
-       (invoke "cargo" "build" "--release" "--locked" "--offline"
-               "-p" "ntpd" "--bin" "ntp-daemon"
-               "--no-default-features" "--features" "aws-lc,rustcrypto"))
+   ;; The client needs neither the NTS server nor PPS support.
+   '("-p" "ntpd" "--no-default-features" "--features" "aws-lc,rustcrypto")
    ;; The libraries hold the protocol and daemon logic; the integration
    ;; tests cover only the unshipped ntp-ctl. Without nsswitch.conf, glibc
    ;; in the build sandbox stops after the failed DNS lookup and never
@@ -450,7 +487,19 @@ OUTPUTS files that BUILD leaves in TARGET."
    "https://github.com/pendulum-project/ntpd-rs"
    "Static ntpd-rs NTS client daemon"
    (list license:asl2.0 license:expat)
-   #:target "target/x86_64-unknown-linux-gnu/release"))
+   #:target "target/x86_64-unknown-linux-gnu/release"
+   #:binaries '("--bin" "ntp-daemon")
+   ;; The guest rootfs holds only static binaries. An explicit target keeps
+   ;; crt-static off build scripts and procedural macros. Guix glibc cannot
+   ;; relocate a static PIE at startup, so the daemon is a fixed-address
+   ;; static executable like the gateway.
+   #:setup
+   #~(begin
+       (setenv "CARGO_BUILD_TARGET" "x86_64-unknown-linux-gnu")
+       (setenv "CARGO_PROFILE_RELEASE_DEBUG" "false")
+       (setenv "RUSTFLAGS" "-C target-feature=+crt-static -C relocation-model=static")
+       (setenv "NTPD_RS_GIT_REV" #$(pin "ntpdRs" "commit"))
+       (setenv "NTPD_RS_GIT_DATE" #$(pin "ntpdRs" "commitDate")))))
 
 ;; The gateway starts this program for each PDF whose text it needs.  Like
 ;; every program in the guest rootfs it is a fixed-address static executable.
@@ -465,11 +514,7 @@ OUTPUTS files that BUILD leaves in TARGET."
    (local-file (string-append (dirname %release-root) "/pdftext")
                "stogas-pdftext-source" #:recursive? #t)
    (release-path "locks/pdftext.Cargo.lock")
-   #~(begin
-       (setenv "CARGO_BUILD_TARGET" "x86_64-unknown-linux-gnu")
-       (setenv "CARGO_PROFILE_RELEASE_DEBUG" "false")
-       (setenv "RUSTFLAGS" "-C target-feature=+crt-static -C relocation-model=static")
-       (invoke "cargo" "build" "--release" "--locked" "--offline"))
+   '()
    #~(begin
        (setenv "CARGO_BIN_EXE_stogas-pdftext"
                (string-append (getcwd) "/target/x86_64-unknown-linux-gnu"
@@ -484,7 +529,12 @@ OUTPUTS files that BUILD leaves in TARGET."
    "https://github.com/StogasAI/gateway"
    "Static program that reads the text of one PDF under a system call filter"
    license:asl2.0
-   #:target "target/x86_64-unknown-linux-gnu/release"))
+   #:target "target/x86_64-unknown-linux-gnu/release"
+   #:setup
+   #~(begin
+       (setenv "CARGO_BUILD_TARGET" "x86_64-unknown-linux-gnu")
+       (setenv "CARGO_PROFILE_RELEASE_DEBUG" "false")
+       (setenv "RUSTFLAGS" "-C target-feature=+crt-static -C relocation-model=static"))))
 
 ;; A staging build sets STOGAS_VERIFIER_SOURCE to a captured working tree.
 (define %verifier-snapshot
@@ -501,9 +551,7 @@ OUTPUTS files that BUILD leaves in TARGET."
    (if %verifier-snapshot
        (string-append %verifier-snapshot "/Cargo.lock")
        (release-path "locks/stogas-verifier.Cargo.lock"))
-   #~(invoke "cargo" "build" "--release" "--locked" "--offline"
-             "-p" "stogas-ffi"
-             "--no-default-features" "--features" "staging,gateway")
+   '("-p" "stogas-ffi" "--no-default-features" "--features" "staging,gateway")
    #~(invoke "cargo" "test" "--release" "--locked" "--offline" "--tests"
              "-p" "stogas-core" "-p" "stogas-ffi"
              "--no-default-features"

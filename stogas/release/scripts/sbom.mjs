@@ -1,58 +1,45 @@
 #!/usr/bin/env node
-// Writes the CycloneDX bill of materials of a release from its captured source, so the same tag
-// gives the same bytes. Its fields are those of the 2026 minimum elements that CISA and its
-// partners published. The captured source states no producer or license of a pinned source, a
-// crate or a Go module, so the file has neither.
+// Writes the CycloneDX bill of materials of a release from its source and its Guix build: the parts
+// of the image, the crates and Go modules that each program links, and the standard libraries, C
+// library and compiler runtime in each program. Its fields are those of the 2026 minimum elements
+// that CISA and its partners published. A field whose value is unknown is left out.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // The company's full name: the author of this file and the producer of the gateway.
-const PRODUCER = 'Stogas LLC';
+const STOGAS = 'Stogas LLC';
+const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 
-const IMAGE = 'required';
-// CycloneDX names a component that the build uses and the image does not contain "excluded".
-const BUILD_TOOL = 'excluded';
-
-// The name that vulnerability databases use for each pinned source. A CPE names the sources that
-// only the NVD tracks.
-const SOURCES = {
-	edk2: {
-		purl: 'pkg:github/tianocore/edk2',
-		cpe: (version) => `cpe:2.3:a:tianocore:edk2:${version.replace('edk2-stable', '')}`,
-		scope: IMAGE
-	},
-	efiloader: { purl: 'pkg:github/ardbiesheuvel/efiloader', scope: BUILD_TOOL },
-	// The image holds the standard library that this toolchain compiles into the gateway.
-	go: {
-		purl: 'pkg:golang/stdlib',
-		cpe: (version) => `cpe:2.3:a:golang:go:${version}`,
-		scope: IMAGE
-	},
-	linux: {
-		purl: 'pkg:generic/linux',
-		cpe: (version) => `cpe:2.3:o:linux:linux_kernel:${version}`,
-		scope: IMAGE
-	},
-	ntpdRs: { purl: 'pkg:github/pendulum-project/ntpd-rs', scope: IMAGE },
-	stogasVerifier: { purl: 'pkg:github/stogasai/stogas', scope: IMAGE },
-	svsm: { purl: 'pkg:github/coconut-svsm/svsm', scope: BUILD_TOOL },
-	systemd: {
-		purl: 'pkg:github/systemd/systemd',
-		cpe: (version) => `cpe:2.3:a:systemd_project:systemd:${version}`,
-		scope: IMAGE
-	},
-	virtFirmwareRs: { purl: 'pkg:gitlab/kraxel/virt-firmware-rs', scope: BUILD_TOOL }
+// The programs in the image, by their path in the initramfs: a Go program, or the Rust build whose
+// root crate is the program. The gateway also links the verifier's Rust library.
+const PROGRAMS = {
+	init: { go: true },
+	'stogas/gateway.init': { go: true, links: 'stogas-verifier' },
+	'stogas/ntp-daemon': { cargo: 'ntpd-rs' },
+	'stogas/pdftext': { cargo: 'pdftext' }
 };
 
-const LOCKS = {
-	'igvmmeasure.Cargo.lock': BUILD_TOOL,
-	'ntpd-rs.Cargo.lock': IMAGE,
-	'pdftext.Cargo.lock': IMAGE,
-	'stogas-verifier.Cargo.lock': IMAGE,
-	'virt-firmware-rs.Cargo.lock': BUILD_TOOL
+// The repository and producer of the crates that each Rust build compiles from its own source.
+const CARGO = {
+	'ntpd-rs': {
+		repository: 'https://github.com/pendulum-project/ntpd-rs',
+		pin: 'ntpdRs',
+		producer: 'Tweede golf'
+	},
+	pdftext: { repository: 'https://github.com/StogasAI/gateway', producer: STOGAS },
+	'stogas-verifier': {
+		repository: 'https://github.com/StogasAI/stogas',
+		pin: 'stogasVerifier',
+		producer: STOGAS
+	}
 };
+
+const cpe = (product, version) => `cpe:2.3:${product}:${version}:*:*:*:*:*:*:*`;
+
+// A package URL escapes the `+` of a version such as a crate's build metadata.
+const purlVersion = (version) => encodeURIComponent(version);
 
 // The version 5 UUID of a URL, from the namespace that RFC 9562 gives URLs. A package URL is one.
 function urlUuid(url) {
@@ -70,97 +57,339 @@ function sameKeys(table, names, label) {
 		throw new Error(`sbom.mjs names ${label} ${known}; the release has ${found}`);
 }
 
-export function bom(sourceRoot, { tag, commit, time }) {
-	const release = join(sourceRoot, 'stogas/release');
-	const read = (path) => readFileSync(join(sourceRoot, path), 'utf8');
-	const components = new Map();
-	const add = (purl, name, version, scope, extra = {}) => {
-		// A crate that the image and a build tool share is part of the image.
-		if (components.get(purl)?.scope === IMAGE) return;
-		components.set(purl, {
-			type: 'library',
-			'bom-ref': purl,
-			name,
-			version,
-			scope,
-			purl,
-			...extra
-		});
+function component(type, name, version, purl, fields = {}) {
+	const { manufacturer, authors, hash, license, cpe: id, pedigree } = fields;
+	return {
+		type,
+		'bom-ref': purl,
+		...(manufacturer && { manufacturer: { name: manufacturer } }),
+		...(authors?.length && { authors }),
+		name,
+		version,
+		...(hash && { hashes: [{ alg: 'SHA-256', content: hash }] }),
+		...(license && { licenses: [{ expression: license, acknowledgement: 'declared' }] }),
+		...(id && { cpe: id }),
+		purl,
+		...(pedigree && { pedigree })
 	};
+}
 
-	const pins = JSON.parse(read('stogas/release/pins.lock.json')).releaseSources;
-	sameKeys(SOURCES, Object.keys(pins), 'the pinned sources');
-	for (const [name, pin] of Object.entries(pins)) {
-		const { purl, cpe, scope } = SOURCES[name];
-		const version = pin.version ?? pin.commit;
-		// A package URL of a repository names the commit; every other kind names the version.
-		const id =
-			purl.startsWith('pkg:generic/') || purl.startsWith('pkg:golang/') ? pin.version : pin.commit;
-		add(`${purl}@${id}`, purl.slice(purl.lastIndexOf('/') + 1), version, scope, {
-			...(cpe && { cpe: `${cpe(pin.version)}:*:*:*:*:*:*:*` })
-		});
+const toolchain = {
+	glibc: (version) =>
+		component('library', 'glibc', version, `pkg:generic/glibc@${version}`, {
+			manufacturer: 'GNU Project',
+			license: 'LGPL-2.1-or-later',
+			cpe: cpe('a:gnu:glibc', version)
+		}),
+	// The compiler's runtime library, which the linker adds to every program.
+	gcc: (version) =>
+		component('library', 'gcc', version, `pkg:generic/gcc@${version}`, {
+			manufacturer: 'GNU Project',
+			license: 'GPL-3.0-or-later WITH GCC-exception-3.1',
+			cpe: cpe('a:gnu:gcc', version)
+		}),
+	go: (version) =>
+		component('library', 'stdlib', version, `pkg:golang/stdlib@${version}`, {
+			manufacturer: 'Go project',
+			license: 'BSD-3-Clause',
+			cpe: cpe('a:golang:go', version)
+		}),
+	rust: (version) =>
+		component('library', 'rust', version, `pkg:generic/rust@${version}`, {
+			manufacturer: 'Rust project',
+			license: 'MIT OR Apache-2.0',
+			cpe: cpe('a:rust-lang:rust', version)
+		})
+};
+
+// edk2 keeps the libraries that it uses in its own tree: OpenSSL as a Git submodule and the LZMA SDK
+// as a copy. The firmware compiles only some of them.
+function edk2Libraries({ 'compiled-sources': compiled, gitmodules, openssl, 'lzma-sdk': lzma }) {
+	const sources = compiled.trim().split('\n');
+	const compiles = (directory) => sources.some((path) => path.startsWith(`${directory}/`));
+	const libraries = {
+		'CryptoPkg/Library/OpensslLib/openssl': () => {
+			const field = (key) => openssl.match(new RegExp(`^${key}=(.*)$`, 'm'))[1];
+			const tag = field('PRE_RELEASE_TAG');
+			const version = `${field('MAJOR')}.${field('MINOR')}.${field('PATCH')}${tag ? `-${tag}` : ''}`;
+			return component('library', 'openssl', version, `pkg:generic/openssl@${version}`, {
+				manufacturer: 'OpenSSL Project',
+				license: 'Apache-2.0',
+				cpe: cpe('a:openssl:openssl', version)
+			});
+		},
+		'MdeModulePkg/Library/LzmaCustomDecompressLib/Sdk': () => {
+			const version = lzma.match(/MY_VERSION_NUMBERS\s+"([^"]+)"/)[1];
+			return component('library', 'lzma-sdk', version, `pkg:generic/lzma-sdk@${version}`, {
+				authors: [{ name: 'Igor Pavlov' }],
+				// The LZMA SDK is in the public domain, which this identifier states.
+				license: 'LZMA-SDK-9.22'
+			});
+		}
+	};
+	for (const [, directory] of gitmodules.matchAll(/^\s*path = (.+)$/gm)) {
+		if (compiles(directory) && !(directory in libraries))
+			throw new Error(
+				`OVMF compiles the edk2 submodule ${directory}, which sbom.mjs does not list`
+			);
 	}
+	return Object.entries(libraries)
+		.filter(([directory]) => compiles(directory))
+		.map(([, library]) => library());
+}
 
-	const guix = read('stogas/release/guix/channels.scm').match(/\(commit "([0-9a-f]{40})"\)/)[1];
-	add(`pkg:generic/guix@${guix}`, 'guix', guix, IMAGE, {
-		type: 'platform',
-		description:
-			'Supplies the compiler, the C library, and every other build input that this file does not list.'
+// Cargo.toml names each author as "Name <email>".
+const cargoAuthors = (authors) =>
+	authors.map((author) => {
+		const [, name, email] = author.match(/^(.*?)\s*(?:<([^>]*)>)?$/);
+		return { ...(name && { name }), ...(email && { email }) };
 	});
 
-	const locks = readdirSync(join(release, 'locks')).filter((file) => file.endsWith('.lock'));
-	sameKeys(LOCKS, locks, 'the lockfiles');
-	for (const lock of locks) {
-		for (const block of read(`stogas/release/locks/${lock}`).split('[[package]]\n').slice(1)) {
-			const field = (key) => block.match(new RegExp(`^${key} = "(.*)"$`, 'm'))?.[1];
-			// The build refuses a Git crate that differs from its pinned source, which is listed above.
-			if (field('source')?.startsWith('git+')) continue;
-			const checksum = field('checksum');
-			add(
-				`pkg:cargo/${field('name')}@${encodeURIComponent(field('version'))}`,
-				field('name'),
-				field('version'),
-				LOCKS[lock],
-				{
-					...(checksum && { hashes: [{ alg: 'SHA-256', content: checksum }] })
-				}
+export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapshot = false }) {
+	const source = (path) => readFileSync(join(sourceRoot, path), 'utf8');
+	const result = (path) => JSON.parse(readFileSync(join(resultRoot, path), 'utf8'));
+	const pins = JSON.parse(source('stogas/release/pins.lock.json')).releaseSources;
+	const goLicenses = JSON.parse(source('stogas/release/go-licenses.json'));
+	const manifest = result('release-manifest.json');
+	const built = result('bom.json');
+	sameKeys(PROGRAMS, Object.keys(built.programs), 'the programs');
+	sameKeys(CARGO, Object.keys(built.cargo), 'the Rust builds');
+
+	const components = new Map();
+	// The dependencies of each component whose dependencies the build records: the image, the
+	// firmware, the programs and their crates. Go records which modules a program links, but not
+	// which module uses which, and nothing names what the kernel, the EFI stub, the firmware's
+	// libraries and the toolchains' libraries took from other projects.
+	const graph = new Map();
+	const add = (item, { recorded = false } = {}) => {
+		const ref = item['bom-ref'];
+		if (!components.has(ref)) components.set(ref, item);
+		if (recorded && !graph.has(ref)) graph.set(ref, new Set());
+		return ref;
+	};
+	const depend = (from, ...to) => {
+		const dependencies = graph.get(from) ?? new Set();
+		for (const ref of to) dependencies.add(ref);
+		graph.set(from, dependencies);
+	};
+
+	const gateway = `pkg:github/stogasai/gateway@${commit}`;
+	const root = component('application', 'stogas-gateway', tag, gateway, {
+		manufacturer: STOGAS,
+		hash: manifest.artifacts['gateway.igvm'].sha256,
+		license: 'Apache-2.0'
+	});
+
+	const edk2 = add(
+		component(
+			'firmware',
+			'edk2',
+			pins.edk2.version,
+			`pkg:github/tianocore/edk2@${pins.edk2.commit}`,
+			{
+				manufacturer: 'TianoCore',
+				hash: manifest.build.ovmf_sha256,
+				license: 'BSD-2-Clause-Patent',
+				cpe: cpe('a:tianocore:edk2', pins.edk2.version.replace('edk2-stable', ''))
+			}
+		),
+		{ recorded: true }
+	);
+	depend(edk2, ...edk2Libraries(built.edk2).map((library) => add(library)));
+	const kernel = manifest.build.kernel_version;
+	// Guix builds GNU Linux-libre, which is Linux without its non-free firmware. Grype and Trivy
+	// read an operating-system component as the Linux distribution and look up no vulnerabilities
+	// for it, so the kernel is a library, as Syft lists kernels.
+	const linux = add(
+		component('library', 'linux-libre', kernel, `pkg:generic/linux-libre@${kernel}`, {
+			manufacturer: 'Free Software Foundation Latin America',
+			hash: manifest.build.linux_bz_image_sha256,
+			license: 'GPL-2.0-only WITH Linux-syscall-note',
+			cpe: cpe('o:linux:linux_kernel', kernel)
+		})
+	);
+	// The UKI's EFI stub.
+	const systemd = add(
+		component(
+			'application',
+			'systemd',
+			pins.systemd.version,
+			`pkg:github/systemd/systemd@${pins.systemd.commit}`,
+			{
+				manufacturer: 'systemd project',
+				hash: manifest.build.systemd_stub_sha256,
+				license: 'LGPL-2.1-or-later',
+				cpe: cpe('a:systemd_project:systemd', pins.systemd.version)
+			}
+		)
+	);
+	depend(gateway, edk2, linux, systemd);
+
+	// Each crate that a Rust build links, from Cargo's tree of the build, with the edges of the tree.
+	// The root crate of a program is the program, and PROGRAM is the program's hash.
+	function cargoBuild(name, program) {
+		const files = built.cargo[name];
+		const { repository, pin, producer } = CARGO[name];
+		const at =
+			pin === 'stogasVerifier' && verifierSnapshot ? undefined : pin ? pins[pin].commit : commit;
+		// A crate from the build's own tree names the commit of that tree, unless a staging build
+		// captured a working tree instead.
+		const vcs = at
+			? `?vcs_url=${encodeURIComponent(`git+${repository}@${at}`).replace(/%2F/g, '/').replace(/%3A/g, ':')}`
+			: '';
+		const checksums = new Map(
+			files['Cargo.lock']
+				.split('[[package]]\n')
+				.slice(1)
+				.map((block) => {
+					const field = (key) => block.match(new RegExp(`^${key} = "(.*)"$`, 'm'))?.[1];
+					return [`${field('name')}@${field('version')}@${field('source')}`, field('checksum')];
+				})
+		);
+		const metadata = new Map(
+			JSON.parse(files['metadata.json']).packages.map((crate) => [
+				`${crate.name}@${crate.version}@${crate.source}`,
+				crate
+			])
+		);
+		const versions = Object.fromEntries(
+			files.toolchain
+				.trim()
+				.split('\n')
+				.map((line) => line.split(' '))
+		);
+		const parents = [];
+		for (const line of files.crates.trim().split('\n')) {
+			// Cargo marks a crate whose dependencies it printed earlier in the tree.
+			const shared = line.endsWith(' (*)');
+			const [, depth, crate, version, path] = (shared ? line.slice(0, -4) : line).match(
+				/^(\d+)(\S+) v(\S+)(?: \((.+)\))?$/
 			);
+			if (path && !path.startsWith('/'))
+				throw new Error(`${name} links ${crate} from ${path}, which sbom.mjs does not describe`);
+			const { license, authors } = metadata.get(`${crate}@${version}@${path ? null : CRATES_IO}`);
+			const top = depth === '0';
+			const ref = add(
+				component(
+					top && program ? 'application' : 'library',
+					crate,
+					version,
+					`pkg:cargo/${crate}@${purlVersion(version)}${path ? vcs : ''}`,
+					{
+						...(path ? { manufacturer: producer } : { authors: cargoAuthors(authors) }),
+						hash: top
+							? program
+							: path
+								? undefined
+								: checksums.get(`${crate}@${version}@${CRATES_IO}`),
+						// Old crates separate alternatives with a slash.
+						license: license?.replace(/\s*\/\s*/g, ' OR ')
+					}
+				),
+				{ recorded: true }
+			);
+			parents[depth] = ref;
+			if (top) depend(ref, add(toolchain.rust(versions.rust)));
+			else depend(parents[depth - 1], ref);
 		}
+		return { root: parents[0], versions };
 	}
 
 	// go.sum holds each module's hash as base64. CycloneDX takes hexadecimal.
 	const sums = new Map(
-		[...read('transports/go.sum').matchAll(/^(\S+) (\S+) h1:(\S+)$/gm)].map(
+		[...source('transports/go.sum').matchAll(/^(\S+) (\S+) h1:(\S+)$/gm)].map(
 			([, path, version, hash]) => [
 				`${path} ${version}`,
 				Buffer.from(hash, 'base64').toString('hex')
 			]
 		)
 	);
-	const transports = join(sourceRoot, 'transports');
-	for (const section of read('transports/vendor/modules.txt').split(/^# /m).slice(1)) {
-		const [header, ...lines] = section.split('\n');
-		const [, path, version, newPath, newVersion] =
-			header.match(/^(\S+) (v\S+)(?: => (\S+)(?: (v\S+))?)?$/) ?? [];
-		// A module without a package line is required and not built.
-		if (!path || !lines.some((line) => line && !line.startsWith('#'))) continue;
-		// A module that the source replaces with its own directory is part of the gateway itself.
-		if (
-			newPath &&
-			!newVersion &&
-			!relative(sourceRoot, resolve(transports, newPath)).startsWith('..')
-		)
-			continue;
-		const [name, at] = newVersion ? [newPath, newVersion] : [path, version];
-		const hash = sums.get(`${name} ${at}`);
-		add(`pkg:golang/${name}@${encodeURIComponent(at)}`, name, at, IMAGE, {
-			...(hash && { hashes: [{ alg: 'SHA-256', content: hash }] })
+
+	// A module that a Go program links, as the build information in the program names it.
+	function goModule(path, version, replacement) {
+		const local = replacement?.version === '(devel)';
+		if (local) {
+			const directory = relative(sourceRoot, resolve(sourceRoot, 'transports', replacement.path));
+			// core/ is the gateway's copy of Bifrost core, and upstream-sync.lock names the upstream
+			// commit that it last merged.
+			if (directory === 'core') {
+				const upstream = source('stogas/upstream-sync.lock').trim();
+				return component('library', path, tag, `${gateway}#core`, {
+					manufacturer: STOGAS,
+					license: goLicenses[path],
+					pedigree: {
+						ancestors: [
+							{
+								type: 'library',
+								name: path,
+								version: upstream,
+								purl: `pkg:github/maximhq/bifrost@${upstream}#core`
+							}
+						]
+					}
+				});
+			}
+			// Only a staging build replaces a module, the verifier's, with a directory: a captured
+			// working tree.
+			if (!directory.startsWith('..'))
+				throw new Error(`the gateway links ${directory}, which sbom.mjs does not describe`);
+		} else if (replacement) {
+			[path, version] = [replacement.path, replacement.version];
+		}
+		if (!goLicenses[path])
+			throw new Error(`stogas/release/go-licenses.json names no license for ${path}`);
+		const hash = local ? undefined : sums.get(`${path} ${version}`);
+		if (!local && !hash) throw new Error(`transports/go.sum has no hash for ${path} ${version}`);
+		return component('library', path, version, `pkg:golang/${path}@${purlVersion(version)}`, {
+			...(path.startsWith('github.com/StogasAI/') && { manufacturer: STOGAS }),
+			hash,
+			license: goLicenses[path]
 		});
 	}
 
-	// A package URL names a GitHub owner and repository in lower case.
-	const gateway = `pkg:github/stogasai/gateway@${commit}`;
-	const sorted = [...components.keys()].sort();
+	function goProgram(file, hash) {
+		const [header, ...lines] = built.programs[file].go.split('\n');
+		const fields = lines.map((line) => line.split('\t').slice(1));
+		const [, main] = fields.find(([kind]) => kind === 'path');
+		const [, module] = fields.find(([kind]) => kind === 'mod');
+		const name = main.slice(main.lastIndexOf('/') + 1);
+		const ref = add(
+			component('application', name, tag, `${gateway}#transports${main.slice(module.length)}`, {
+				manufacturer: STOGAS,
+				hash,
+				license: 'Apache-2.0'
+			}),
+			{ recorded: true }
+		);
+		depend(ref, add(toolchain.go(header.match(/: go(\S+)$/)[1])));
+		fields.forEach(([kind, path, version], index) => {
+			if (kind !== 'dep') return;
+			const [next, replacementPath, replacementVersion] = fields[index + 1] ?? [];
+			const replacement =
+				next === '=>' ? { path: replacementPath, version: replacementVersion } : undefined;
+			depend(ref, add(goModule(path, version, replacement)));
+		});
+		return ref;
+	}
+
+	for (const [file, { go, links, cargo }] of Object.entries(PROGRAMS)) {
+		const { sha256 } = built.programs[file];
+		if (go) {
+			const ref = goProgram(file, sha256);
+			if (links) {
+				const library = cargoBuild(links);
+				const { gcc, glibc } = built['gateway-link'];
+				depend(ref, library.root, add(toolchain.glibc(glibc)), add(toolchain.gcc(gcc)));
+			}
+			depend(gateway, ref);
+		} else {
+			const { root: ref, versions } = cargoBuild(cargo, sha256);
+			depend(ref, add(toolchain.glibc(versions.glibc)), add(toolchain.gcc(versions.gcc)));
+			depend(gateway, ref);
+		}
+	}
+
+	const sorted = (refs) => [...refs].sort();
 	return {
 		bomFormat: 'CycloneDX',
 		specVersion: '1.6',
@@ -170,45 +399,61 @@ export function bom(sourceRoot, { tag, commit, time }) {
 		version: 1,
 		metadata: {
 			timestamp: new Date(time * 1000).toISOString(),
-			// The file is written from the source, before the build.
-			lifecycles: [{ phase: 'pre-build' }],
+			// The file describes what the build compiled.
+			lifecycles: [{ phase: 'build' }],
 			tools: {
 				components: [{ type: 'application', name: 'Stogas Gateway release tools', version: tag }]
 			},
 			// The file's author. CycloneDX names an organization here, and tools that check for
 			// an author read `authors`.
-			authors: [{ name: PRODUCER }],
-			manufacturer: { name: PRODUCER },
-			supplier: { name: PRODUCER },
-			component: {
-				type: 'application',
-				'bom-ref': gateway,
-				manufacturer: { name: PRODUCER },
-				name: 'stogas-gateway',
-				version: tag,
-				licenses: [{ expression: 'Apache-2.0' }],
-				purl: gateway
-			}
+			authors: [{ name: STOGAS }],
+			manufacturer: { name: STOGAS },
+			supplier: { name: STOGAS },
+			component: root,
+			// Anyone may reuse the file itself.
+			licenses: [{ license: { id: 'CC0-1.0' } }]
 		},
-		components: sorted.map((purl) => components.get(purl)),
-		dependencies: [{ ref: gateway, dependsOn: sorted }],
-		// Guix supplies more than this file lists, as the Guix component says.
-		compositions: [{ aggregate: 'incomplete', dependencies: [gateway] }]
+		components: sorted(components.keys()).map((ref) => components.get(ref)),
+		dependencies: sorted(graph.keys()).map((ref) => ({ ref, dependsOn: sorted(graph.get(ref)) })),
+		compositions: [
+			{ aggregate: 'complete', dependencies: sorted(graph.keys()) },
+			{
+				aggregate: 'unknown',
+				dependencies: sorted([...components.keys()].filter((ref) => !graph.has(ref)))
+			}
+		]
 	};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-	const sourceRoot = process.argv[2];
+	const [sourceRoot, resultRoot] = process.argv.slice(2);
 	const {
 		STOGAS_RELEASE_TAG: tag,
 		STOGAS_RELEASE_COMMIT: commit,
-		STOGAS_RELEASE_TIME: time
+		STOGAS_RELEASE_TIME: time,
+		STOGAS_VERIFIER_SOURCE: verifierSource
 	} = process.env;
-	if (process.argv.length !== 3 || !existsSync(sourceRoot) || !tag || !commit || !time)
+	if (
+		process.argv.length !== 4 ||
+		!existsSync(sourceRoot) ||
+		!existsSync(resultRoot) ||
+		!tag ||
+		!commit ||
+		!time
+	)
 		throw new Error(
-			'usage: STOGAS_RELEASE_TAG, STOGAS_RELEASE_COMMIT and STOGAS_RELEASE_TIME set; sbom.mjs <gateway-source>'
+			'usage: STOGAS_RELEASE_TAG, STOGAS_RELEASE_COMMIT and STOGAS_RELEASE_TIME set; sbom.mjs <gateway-source> <guix-result>'
 		);
 	process.stdout.write(
-		`${JSON.stringify(bom(resolve(sourceRoot), { tag, commit, time }), null, 2)}\n`
+		`${JSON.stringify(
+			bom(resolve(sourceRoot), resolve(resultRoot), {
+				tag,
+				commit,
+				time,
+				verifierSnapshot: Boolean(verifierSource)
+			}),
+			null,
+			2
+		)}\n`
 	);
 }
