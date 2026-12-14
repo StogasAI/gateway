@@ -348,6 +348,11 @@ func newCloudRequest(ctx context.Context, provider schemas.ModelProvider, organi
 				request.url = location + "/publishers/meta/v1/responses"
 				break
 			}
+			// OpenAI's GPT models take OpenAI's Responses API in the same way.
+			if deployment.RouteID == string(catalog.CoreProviderGoogleCloudOpenAIResponses) {
+				request.url = location + "/publishers/openai/v1/responses"
+				break
+			}
 			// Agent Platform takes Claude's Messages body raw and Gemini's generateContent body.
 			publisher, method := "google", ":generateContent"
 			switch {

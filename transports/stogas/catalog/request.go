@@ -675,7 +675,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
 	switch core := schemas.ModelProvider(r.Deployment.RouteID); core {
 	case CoreProviderAWSChatCompletions, CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
-		CoreProviderGoogleCloudMetaResponses:
+		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
 		return core
 	}
 	return r.Provider
@@ -683,10 +683,10 @@ func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
 
 // takesPromptCacheKey reports whether the deployment takes a prompt cache key, which selects the
 // cache that the provider looks a request's prefix up in: a deployment that caches implicitly on
-// OpenAI, on Azure in a model format that was measured to keep one cache for each key, or one of
-// Meta's Muse models, whose requests with one key Meta sends to the servers that hold their prefix
-// (capture google-cloud/responses-caching). Claude caches only what a request marks, and no other
-// provider documents the key. ToBifrost leaves the key out of a copy of the parameters, which can
+// OpenAI, on Azure in a model format that was measured to keep one cache for each key, one of
+// OpenAI's models on Google Cloud, or one of Meta's Muse models, whose requests with one key Meta
+// sends to the servers that hold their prefix (capture google-cloud/responses-caching). Claude
+// caches only what a request marks, and no other provider documents the key. ToBifrost leaves the key out of a copy of the parameters, which can
 // belong to the typed request that other pairs share.
 func (r *ResolvedRequest) takesPromptCacheKey() bool {
 	if !r.Deployment.Capabilities.ImplicitPromptCaching {
@@ -696,13 +696,20 @@ func (r *ResolvedRequest) takesPromptCacheKey() bool {
 		format := r.Deployment.Upstream.ModelFormat
 		return format == "OpenAI" || format == "DeepSeek"
 	}
-	return r.Provider == schemas.OpenAI || r.RunsMetaModel()
+	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnGoogleCloud()
 }
 
-// RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, or on
-// Azure in the OpenAI model format.
+// RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, on
+// Azure in the OpenAI model format, or on Google Cloud's route to OpenAI's Responses API.
 func (r *ResolvedRequest) RunsOpenAIModel() bool {
-	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "OpenAI"
+	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "OpenAI" ||
+		r.RunsOpenAIOnGoogleCloud()
+}
+
+// RunsOpenAIOnGoogleCloud reports whether the deployment runs one of OpenAI's GPT models on Agent
+// Platform, which serves them OpenAI's Responses API without its hosted tools and stored state.
+func (r *ResolvedRequest) RunsOpenAIOnGoogleCloud() bool {
+	return r != nil && r.CoreProvider() == CoreProviderGoogleCloudOpenAIResponses
 }
 
 // RunsGeminiModel reports whether the deployment runs Gemini, which takes Gemini's own API.
@@ -967,6 +974,16 @@ func (r *ResolvedRequest) ReportedModel() string {
 		return strings.TrimPrefix(r.Model, r.Deployment.Upstream.InferenceGeo+".")
 	}
 	return r.Model
+}
+
+// ReportedPublisher is the publisher prefix that a reply may carry before the reported model.
+// Agent Platform reports Meta's models under their publisher, and no reply of OpenAI's models
+// there has been recorded, so theirs may arrive as gpt-6.3-astra or as openai/gpt-6.3-astra.
+func (r *ResolvedRequest) ReportedPublisher() string {
+	if r.RunsOpenAIOnGoogleCloud() {
+		return "openai/"
+	}
+	return ""
 }
 
 func (r *ResolvedRequest) HasWebSearchOptions() bool {

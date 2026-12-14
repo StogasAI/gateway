@@ -356,6 +356,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 		{deployment: "google-cloud-claude-fable-5-1", header: true},
 		{deployment: "google-cloud-claude-fable-5-1-anthropic-hosted"},
 		{deployment: "google-cloud-muse-spark-1.3"},
+		{deployment: "google-cloud-gpt-6.2-sol"},
 		{deployment: "aws-claude-fable-5-1"},
 	} {
 		for path, input := range map[string]string{

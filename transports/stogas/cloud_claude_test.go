@@ -473,6 +473,18 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer ya29.test"},
 		},
 		{
+			name: "a GPT model on Google Cloud", provider: catalog.ProviderGoogleCloud, secret: googleSecret(t, ""),
+			deployment: "google-cloud-gpt-6.3-astra",
+			url:        "https://aiplatform.googleapis.com/v1/projects/stogas-test/locations/global/publishers/openai/v1/responses",
+			headers:    map[string]string{}, auth: map[string]string{"Authorization": "Bearer ya29.test"},
+		},
+		{
+			name: "a GPT model on Google Cloud us streaming", provider: catalog.ProviderGoogleCloud, secret: googleSecret(t, ""),
+			deployment: "google-cloud-gpt-6.2-sol-us", streaming: true,
+			url:     "https://aiplatform.us.rep.googleapis.com/v1/projects/stogas-test/locations/us/publishers/openai/v1/responses",
+			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer ya29.test"},
+		},
+		{
 			name: "Claude on Google Cloud", provider: catalog.ProviderGoogleCloud, secret: googleSecret(t, testWorkspaceID),
 			deployment: "google-cloud-claude-fable-5-1-anthropic-hosted", streaming: true,
 			url:     "https://claude.googleapis.com/v1/projects/stogas-test/locations/global/workspaces/" + testWorkspaceID + "/invoke/v1/messages",

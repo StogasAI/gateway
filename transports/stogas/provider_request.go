@@ -292,8 +292,10 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(ctx, request.Provider, request.Model, customerAccount, otherFormat, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
 	// Meta's Responses API stores a reply by default, as OpenAI's does. Google takes store false for
-	// Meta's models and refuses true (capture google-cloud/responses-fields).
+	// Meta's models and refuses true (capture google-cloud/responses-fields). It stores a reply of
+	// OpenAI's models unless the request turns it off, and the gateway keeps no state there.
 	if request.Provider == schemas.OpenAI || request.Provider == catalog.CoreProviderGoogleCloudMetaResponses ||
+		request.Provider == catalog.CoreProviderGoogleCloudOpenAIResponses ||
 		request.Provider == schemas.Azure && !schemas.IsAnthropicModelFamily(ctx, request.Model) {
 		request.Params.Store = schemas.Ptr(store)
 	}
@@ -304,7 +306,8 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 // instead of the whole account, so only the customer's own account receives
 // them: on our managed accounts, a client could name another customer's users.
 // Anthropic's one field, metadata.user_id, is filled by core from user, so
-// safety_identifier takes it when both are set. Meta documents both for its Muse models, Chutes
+// safety_identifier takes it when both are set. Meta documents both for its Muse models, Google
+// serves OpenAI's Responses API for OpenAI's models, Chutes
 // documents no such field, Azure's other model formats refuse them, and Bedrock's Chat Completions
 // API documents neither.
 func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string, customerAccount, otherFormat bool, user, safetyIdentifier *string) (*string, *string) {
@@ -316,7 +319,8 @@ func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvi
 			return safetyIdentifier, nil
 		}
 		return user, nil
-	case provider == schemas.OpenAI || provider == catalog.CoreProviderGoogleCloudMetaResponses || provider == schemas.Azure && !otherFormat:
+	case provider == schemas.OpenAI || provider == catalog.CoreProviderGoogleCloudMetaResponses ||
+		provider == catalog.CoreProviderGoogleCloudOpenAIResponses || provider == schemas.Azure && !otherFormat:
 		return user, safetyIdentifier
 	default:
 		return nil, nil
@@ -498,7 +502,7 @@ func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 			}
 		}
 		return restoreStrictTools(body, hosting, strict)
-	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses:
+	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
 	case schemas.Azure:
 		if schemas.IsAnthropicModelFamily(ctx, request.Model) {

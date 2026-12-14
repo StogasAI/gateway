@@ -305,6 +305,9 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 	// serves Chat Completions.
 	googleCloudMetaResponsesConfig := cloud(catalog.ProviderGoogleCloud, schemas.OpenAI)
 	googleCloudMetaResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
+	// It serves OpenAI's GPT models on Responses alone too.
+	googleCloudOpenAIResponsesConfig := cloud(catalog.ProviderGoogleCloud, schemas.OpenAI)
+	googleCloudOpenAIResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
 
 	return &account{
 		keys: map[schemas.ModelProvider]schemas.Key{
@@ -328,6 +331,7 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 			catalog.CoreProviderGoogleCloudGenerateContent: googleCloudGenerateContentConfig,
 			catalog.CoreProviderGoogleCloudChatCompletions: googleCloudChatCompletionsConfig,
 			catalog.CoreProviderGoogleCloudMetaResponses:   googleCloudMetaResponsesConfig,
+			catalog.CoreProviderGoogleCloudOpenAIResponses: googleCloudOpenAIResponsesConfig,
 		},
 	}
 }
@@ -414,7 +418,7 @@ func newProviderConfig(baseURL string, allowPrivateNetwork, requirePostQuantumTL
 }
 
 func (a *account) GetConfiguredProviders() ([]schemas.ModelProvider, error) {
-	return []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.CoreProviderAWSChatCompletions, catalog.ProviderGoogleCloud, catalog.CoreProviderGoogleCloudGenerateContent, catalog.CoreProviderGoogleCloudChatCompletions, catalog.CoreProviderGoogleCloudMetaResponses}, nil
+	return []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.CoreProviderAWSChatCompletions, catalog.ProviderGoogleCloud, catalog.CoreProviderGoogleCloudGenerateContent, catalog.CoreProviderGoogleCloudChatCompletions, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses}, nil
 }
 
 func (a *account) GetKeysForProvider(ctx context.Context, providerKey schemas.ModelProvider) ([]schemas.Key, error) {

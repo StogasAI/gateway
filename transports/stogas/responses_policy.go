@@ -2869,6 +2869,8 @@ func responsesCustomCallInputSupported(state *State) bool {
 		return true
 	case schemas.Azure, catalog.ProviderAWS:
 		return !stateUsesClaudeWire(state)
+	case catalog.ProviderGoogleCloud:
+		return state.Resolution.RunsOpenAIOnGoogleCloud()
 	}
 	return false
 }

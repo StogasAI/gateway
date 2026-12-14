@@ -3471,12 +3471,12 @@ func TestEveryActiveCatalogDeploymentCacheEconomics(t *testing.T) {
 		billing.MeterCacheWrite5mInputTokens,
 		billing.MeterCacheWrite1hInputTokens,
 	}
-	// AWS and Azure also serve models of other authors, which write their caches for a single
-	// period, and GPT models write theirs for 30 minutes or 12 hours.
+	// AWS, Azure and Google Cloud also serve models of other authors, which write their caches for
+	// a single period, and GPT models write theirs for 30 minutes or, but for Google Cloud, 12 hours.
 	wantProviderMeters := map[string][]string{
 		"anthropic":    claudeCacheMeters,
 		"aws":          append([]string{billing.MeterCacheWriteInputTokens}, claudeCacheMeters...),
-		"google-cloud": claudeCacheMeters,
+		"google-cloud": append([]string{billing.MeterCacheWriteInputTokens}, claudeCacheMeters...),
 		"azure":        append([]string{billing.MeterCacheWriteInputTokens, billing.MeterCacheWrite12hInputTokens}, claudeCacheMeters...),
 		"chutes": {
 			billing.MeterCachedInputTokens,

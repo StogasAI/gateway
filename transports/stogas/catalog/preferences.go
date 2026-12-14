@@ -131,9 +131,11 @@ func clearReasoning(r *ResolvedRequest) {
 }
 
 // usesOpenAIWire reports whether the deployment takes requests in OpenAI's format from a provider
-// that serves OpenAI's own interfaces: OpenAI, and Azure for every model but Claude.
+// that serves OpenAI's own interfaces: OpenAI, Azure for every model but Claude, and Google Cloud
+// for OpenAI's GPT models.
 func (r *ResolvedRequest) usesOpenAIWire() bool {
-	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !UsesClaudeWire(r.Provider, r.Deployment.ModelID)
+	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) ||
+		r.RunsOpenAIOnGoogleCloud()
 }
 
 // takesResponsesControls reports whether the deployment takes the controls that only OpenAI's

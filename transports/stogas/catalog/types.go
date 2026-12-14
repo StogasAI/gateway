@@ -37,6 +37,9 @@ const (
 	// CoreProviderGoogleCloudMetaResponses sends a Google Cloud deployment of Meta's Muse models to
 	// Meta's Responses API on Agent Platform in OpenAI's format.
 	CoreProviderGoogleCloudMetaResponses schemas.ModelProvider = "google-cloud-agent-platform-meta-responses"
+	// CoreProviderGoogleCloudOpenAIResponses sends a Google Cloud deployment of OpenAI's GPT models
+	// to OpenAI's Responses API on Agent Platform.
+	CoreProviderGoogleCloudOpenAIResponses schemas.ModelProvider = "google-cloud-agent-platform-openai-responses"
 
 	canonicalAuthHeader = "authorization"
 )
@@ -46,7 +49,8 @@ func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	switch core {
 	case CoreProviderAWSChatCompletions:
 		return ProviderAWS
-	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses:
+	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
+		CoreProviderGoogleCloudOpenAIResponses:
 		return ProviderGoogleCloud
 	}
 	return core

@@ -626,7 +626,7 @@ func validateActualResponseModel(state *State, model string) error {
 	if expected == "" {
 		return nil
 	}
-	if !providerModelMatchesSelected(expected, model) || (state.ActualModel != "" && state.ActualModel != model) {
+	if !providerModelMatchesSelected(expected, strings.TrimPrefix(model, resolution.ReportedPublisher())) || (state.ActualModel != "" && state.ActualModel != model) {
 		return ErrProviderExecutionMismatch
 	}
 	return nil

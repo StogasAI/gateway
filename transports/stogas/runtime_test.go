@@ -73,6 +73,7 @@ func TestConfidentialRuntimeUsesTheSupportedProviderTransportSecurity(t *testing
 		catalog.CoreProviderGoogleCloudGenerateContent: true,
 		catalog.CoreProviderGoogleCloudChatCompletions: true,
 		catalog.CoreProviderGoogleCloudMetaResponses:   true,
+		catalog.CoreProviderGoogleCloudOpenAIResponses: true,
 		schemas.Azure: false, catalog.ProviderAWS: false, catalog.CoreProviderAWSChatCompletions: false,
 	}
 	if len(required) != len(account.providerConfigs) {

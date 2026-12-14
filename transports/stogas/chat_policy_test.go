@@ -2128,9 +2128,11 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			usesAnthropicWire := provider == schemas.Anthropic || routeID == "azure-anthropic-messages" || cloudClaude
 			openModel := routeID == string(catalog.CoreProviderGoogleCloudChatCompletions)
 			meta := routeID == string(catalog.CoreProviderGoogleCloudMetaResponses)
-			gemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta
-			// Bedrock's Chat Completions API and Google Cloud's APIs for Gemini, open models and Meta's
-			// models, which serve the models of other authors, have core providers of their own.
+			gpt := routeID == string(catalog.CoreProviderGoogleCloudOpenAIResponses)
+			gemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
+			// Bedrock's Chat Completions API and Google Cloud's APIs for Gemini, open models, Meta's
+			// models and OpenAI's, which serve the models of other authors, have core providers of
+			// their own.
 			coreProvider := provider
 			switch {
 			case provider == catalog.ProviderAWS && !cloudClaude:
@@ -2141,6 +2143,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 				coreProvider = catalog.CoreProviderGoogleCloudChatCompletions
 			case meta:
 				coreProvider = catalog.CoreProviderGoogleCloudMetaResponses
+			case gpt:
+				coreProvider = catalog.CoreProviderGoogleCloudOpenAIResponses
 			}
 			for _, interfaceName := range route.Interfaces {
 				var (
@@ -2280,7 +2284,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							if bifrostErr != nil {
 								t.Fatalf("build Anthropic-family Responses wire request: %v", bifrostErr)
 							}
-						case provider == schemas.OpenAI || provider == schemas.Azure || provider == catalog.ProviderAWS || gemini || openModel || meta:
+						case provider == schemas.OpenAI || provider == schemas.Azure || provider == catalog.ProviderAWS || gemini || openModel || meta || gpt:
 							// The gateway writes these bodies itself, which can change what core
 							// converts, such as the effort of a model that Azure hosts for another author.
 							ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
@@ -2384,7 +2388,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							wireEffort = wire.OutputConfig.Effort
 						case (provider == schemas.OpenAI || provider == schemas.Azure || provider == catalog.ProviderAWS || openModel) && wireInterface == "chat_completions":
 							wireEffort = wire.ReasoningEffort
-						case provider == schemas.OpenAI || provider == schemas.Azure || meta:
+						case provider == schemas.OpenAI || provider == schemas.Azure || meta || gpt:
 							wireEffort = wire.Reasoning.Effort
 						case gemini:
 							wireEffort, wantEffort = wire.GenerationConfig.ThinkingConfig.ThinkingLevel, strings.ToUpper(effort)
