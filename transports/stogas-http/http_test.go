@@ -12,6 +12,7 @@ import (
 	"errors"
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1442,6 +1443,20 @@ func TestCorsAllowsAnyOrigin(t *testing.T) {
 	}
 	if got := string(ctx.writer.Header().Get("Vary")); !strings.Contains(strings.ToLower(got), "access-control-request-headers") {
 		t.Fatalf("expected dynamic CORS response to vary by requested headers, got %q", got)
+	}
+}
+
+// A preflight that names no headers gets the fixed list, which must keep every Stogas header that
+// a request may carry when one of them is renamed.
+func TestCorsFallbackListsEveryStogasRequestHeader(t *testing.T) {
+	ctx := newTestRequest(t)
+	ctx.request.Method = http.MethodOptions
+	cors(func(*requestContext) {})(ctx)
+	allowed := strings.Split(string(ctx.writer.Header().Get("Access-Control-Allow-Headers")), ", ")
+	for _, name := range []string{acceptPoliciesHeader, dryRunHeader, stogasHeaderMetadata, stogasHeaderProofKey, stogas.MetadataHeader} {
+		if !slices.Contains(allowed, strings.ToLower(name)) {
+			t.Fatalf("fallback CORS headers %q lack %s", allowed, name)
+		}
 	}
 }
 
