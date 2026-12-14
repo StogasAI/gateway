@@ -1,0 +1,236 @@
+{
+	"shows": "On Agent Platform's Responses API for OpenAI's GPT models, Google answers a project that OpenAI has not approved with 429 RESOURCE_EXHAUSTED for every model, at the global endpoint and the us multi-region, as it answers a project over its quota. When a model answers 200, the project has access and the route's records can be checked against real replies.",
+	"recorded": "2026-12-14",
+	"exchanges": [
+		{
+			"name": "gpt-6-luna global",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna us",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/us/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra global",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra us",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/us/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra global",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra us",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/us/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol global",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol us",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/us/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra global",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra us",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/us/publishers/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK."
+				}
+			},
+			"response": {
+				"status": 429,
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Resource has been exhausted (e.g. check quota).",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		}
+	]
+}
