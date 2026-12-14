@@ -1,14 +1,14 @@
 {
 	"shows": "On Agent Platform's Responses API for Meta's Muse models, Google refuses store true and takes store false or left out, and refuses truncation auto, previous_response_id, conversation, background and logprobs. Muse Ember follows instructions and a JSON schema, writes no reasoning summary, and applies temperature and top_p but no top_k: at temperature 2 its output breaks, which top_p 0.01 prevents and top_k 1 does not. Google takes safety_identifier, user and prompt_cache_retention 24h, and refuses any retention other than in_memory or 24h. Every model keeps to parallel_tool_calls false, with one call in each of three turns that ask for two, and Google takes a JSON object format, which Muse Ember follows, and a stream's include_obfuscation.",
-	"recorded": "2026-11-22",
+	"recorded": "2026-12-14",
 	"exchanges": [
 		{
-			"name": "muse-ember-1.0 store left out",
+			"name": "muse-ember-1.1 store left out",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"include": [
 						"reasoning.encrypted_content"
 					],
@@ -28,19 +28,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349629,
+					"created_at": 1797270602,
 					"error": null,
-					"id": "resp_2634896db66531a9",
+					"id": "resp_3900c296b6c32e3b",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE-4Z-q-gxiVwl2Rguuxxk_24hE0-EHCuL6O57arTXHzCEomrMcYXY9UQq1ARtoPUTIxIZeET2RZDb6vwBuZSDYClCLsaLMlw_5-wbM2ZdCXsN93s_jkYwy4HOfLDbJNS4Tinz-Oby04liT2lE4GK224VkErzOBsRFJo3CUlVtpg5GDFnUTmyvM7TyDvNwnW1CLll4bX61x8G20BzOEW4-C758AURm_UIriPkVqR0QiWXa0yvIs2FZruNknENrBixOzK05kqSN-m5akSetOKKINW8uZ4GLqUqKBgHmdrV2EdBn0-MeoA3ijeQ40IFKrN9ZDUivNrDBR6f-HG7U_qC8v1abekCTGuFLdZFwa5deUfMseGz99ADIqdicAimQ",
-							"id": "rs_2634896db66531a9:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0llXV3R6wHu_PV_LppLfJMcqybgyyThop9mJf5kvgCEmQqYgoUCgzHaQBSGBD3XpUdmbgQnN29gQ0SMAoolkSBkYNn24YFqLo7Qz-PiDWHZNGVoDGQwCaYwXS-OawfE4g8fTOEPRDinvPeDBoYChCvIzhtg2QniLRel30NulHCEMf29Z4NeM1u81QgkJ8_640q_grcTiQcMRcdIRrSOag1E2Zj6wEqi1_G7IYIiudB-IEJJ8EfLrVmgVKnNa7qut20x7DD9GV8DkNPSF2Txj67J24owi6RfHAaRBOBxtT36FJGaOTyO-qDKgcSO-qrSbbe6cRv3RVCWGMMrB5XEH-xzlru56_AM-jaQrXqzSLpbTLzUpFxpFR00cCIJXMEAFRohmt4ku7lVeAMhUET2n_Frf_i1gLkZWdGfgcgDkyHFSF6F1ezmRYdoeP661RPpjU9HQJiO0bjGM5EGND6l8Vs8WbiZdvI_84yNW8cM7beAL_DvqUfx8-7RNrCg7VzvczLEFPv9KmC8snKYwSUD3fSucAg2qAn7NUZXuchYUASJZaYkhdZrqBO_XoHJjeG9XAmuDSi6vwBBJbGOTenlzx2pnvvPIbeYzmqyjiCGdjDwJTRLHYldrg_wH4hZ86tVAqd7UP9toAM76FUlVk_zVe_SESjG2pHcigfiFUXMJpEABktEV-O8MFlErlUAJJSGWMrgFhRU59ZRboH7OLBy_MD3soWWFY2SFVEEL5cQhWQO91oYPa5KF1py4w-OVLvEUs3THtRZ_CT5Xfus24kjvaHpB6KOhXVf319OETqHyb734OMo907sxUpYhoDG4xqj1lneQ385siCjAf2CwcP16scVflcIo_sZ-Rvhhui17vlNa27DcLtkeQ9Wmy83s1wC1vy",
+							"id": "rs_3900c296b6c32e3b:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -54,7 +54,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_2634896db66531a9_1",
+							"id": "msg_3900c296b6c32e3b_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -73,22 +73,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 26,
+						"output_tokens": 55,
 						"output_tokens_details": {
-							"reasoning_tokens": 16
+							"reasoning_tokens": 45
 						},
-						"total_tokens": 37
+						"total_tokens": 66
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 store true",
+			"name": "muse-ember-1.1 store true",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": true,
 					"include": [
 						"reasoning.encrypted_content"
@@ -120,12 +120,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 truncation auto",
+			"name": "muse-ember-1.1 truncation auto",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -157,12 +157,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 previous_response_id",
+			"name": "muse-ember-1.1 previous_response_id",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -195,12 +195,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 conversation",
+			"name": "muse-ember-1.1 conversation",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -232,12 +232,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 background",
+			"name": "muse-ember-1.1 background",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -269,12 +269,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 logprobs",
+			"name": "muse-ember-1.1 logprobs",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content",
@@ -307,12 +307,12 @@
 			}
 		},
 		{
-			"name": "muse-ember-1.0 instructions",
+			"name": "muse-ember-1.1 instructions",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -334,19 +334,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349691,
+					"created_at": 1797270603,
 					"error": null,
-					"id": "resp_a8ca232fe939ec75",
+					"id": "resp_4afc82ca75b0524d",
 					"incomplete_details": null,
 					"instructions": "Answer every question with the single word YES.",
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE83PCfHp6LNdQo85hukrBKhR7Fm16NucGMNzf7P9h6qhAmWwQQKCKKSp8rad91FcLkx3BsiiMktIvOYqeJELycTy8JBUHSlOfH0KmrcBR584gZqCIzwSeYhMcVGiHeB1VbUWqNMyYTKgnohiW_bLSfqBNgvymYAmq-2JXh5QRv5fXUrHsnZu45hYLmfF8Yc-W-E5CtVerU_pYSRuG9VWbGTftjiKky-RVmkna6YH7Ajc6wMStiwhgnorIZnBLWGx3rbK8OsR_RmD_sb36H6nqsnwLpAcA1oPV1qpMmnwF9gcKbecg7WrkCkajZo9QJG9SAxC_62LxQdHQ9xGyR8Bax6du30FoAyayrKmuq73NcaMI9zb2hKCRL3_nfW7Cqcb702g0Xzqrm4a3Z2ng7rFleWremC8lFXkPq9QWStECHqweBsW5xT2Sb7n7FNHoadYRsmSj6b2EFSC7f1N5x0DQalJ4WsPVlHN7_2f7lipVHqFwRLH6QtMYBrKOcE8J199febDDd8ntKY1Hbov2mCwDiXZ-T2G_gdPFREg_ausf_YEZyld4u4PxqYtC1VUzfikoCib6kD920t9fEvNMSEW4W7rolehiglFDCWvgJY8LE5HiFlybyDrmJNcT-Gmxn4ybxsoXk2jh8HUN6BWD2yS-0NukUhe-KXjrCywv6z1r8FtCwbCFDcXh2oq4bXUpRiIForO6jVIKLyvPOROs8",
-							"id": "rs_a8ca232fe939ec75:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL32BXZ_bMmMhst-zGitUXXhrm6YSMmGeXTdOGEU51VZEmQqYgoUCgxIF3z4vT2kHwtKGpwQ_66A_g4SMAoof2pqUy_jnyGXqMJcH2NesDEFHxtPlH9ZfoIm18BW7DCQ2Fn87bSYWxD8o7PwBxoYChD1LBUvP4ijbWEbgVIcH7DXEMfk1b4IWEcSEWaNU26o7rYSqDXk4bHA8DvY8yMZhjm7_ztr-UYRct7yZ9jxk2QBdmxyfvpvKgyQ0hVARyYVPeBEt1tbWQVepB5XnsOfzHMcXpGdlHi_CeV1TRWBhpQ3ohV7xS2PhZTSdGo9K7Cnl0NcRIDnnRTw_I2kNZ1sIq_lWU2kP8BCHHod3lKlWoMw-ctocuUTK7vEb02lySVGLKe6K2bjwFqm6KZtlx7z8IRjkti9FpKJAdCpCuP0_F8JbU2Ux0V0shzjftBi0wOlhvdznCfzYOEEjjlS3Phw7vrjsviSrNxyMr80pGLl56wABJQ_TY6oD6qqmmsi7C0RTJKPOGJ1XUoQ4DHbtP3ioahphvhoIjWJ1O94wduFYgPfnHLiVVSViDfgb8ies_npH6bN-_5FjKTfPz7hZjTX2reCvQLYlqpTEh_FL6Wc3bMD3TgSLYSjIInlKBk5hfWoG2DTlYRxuhQTRi3hMp0-y-Jg4q-jnXl6iu14M2MHC2Iywp0A3fsuk1lb3w_ahievzM3Pb87xu6NMQwuRBUefusH-ca-GEGrdrpBh4nmxQ7XGB2g-1Oaz8Cl6CyUR1zx7VHjWesyhJYxymDdyul1Zu_ZqMf7DIq_9HMrhWdtFvUikuRITCcNqygh1EmzyuMpQHjJd-qNPupp6khd1DoZaGYMP1JjcE6X7VvYfZ7_zcrT_cLDXY9TQd-yVAQQbIcCvgigqEw12C3gDPg_tcpHEFBpQmwBBwW4_4u7rkJUa6HWI3eFzrO_2h68urWZPjjtjbHWqOf1Gby0eZUkhlr529PkqAEinMvs5KeQWJhFacG2FzyBy92HVC0EtozqBir7iceO6asfl2_oWURgdLKqizjPCdB0veihhhOKFSQfNSZSwClvFSOhc79CVxe_CIlBtT8ZXDWp01UIOvZ9pvXCncXM6-t5sv-RYdL0EV6fncpe_5fNyugA5axyM9WhN6VCzVJAI9WDR2UmEWNZJHI3CHH74BPN8u3Ue91fWOpkkif6AocGuiMnp1bYEgHVoNS1kWSKbSvVjZzq7VjTxCBskvtieiFMeCns76gmZQyp4ENS2JcBmdcxud8BN1c8LLi8EHX7fUmmwRnA-BkC4yUz-s0AH50ibsBcBN1CXg0B3NcXIataM_haDmsU_hm2QknymA0QNomB7MQtVFlo0RFgPKIiowFSicVo3G_L73dfU0QLyfBrcZf3eZSW_hSvTfoSlAAGxgQh_mEPrPPjZFJTSvfi3Uq4M0fHXm7s37Q1Dzm4kxTB3B18IrIy2Go_wwenTzYbpP8bBu3Xu35HX8HCbleFyPtQWzD_jVlAb_ktxSHP5X5wQbC_xaUGkjdZ1AgLidpaqBDs1cRvEzPO2JQkMp5Cb66VF05bt1s9uML68_znRXPI",
+							"id": "rs_4afc82ca75b0524d:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -360,7 +360,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_a8ca232fe939ec75_1",
+							"id": "msg_4afc82ca75b0524d_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -379,22 +379,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 47,
+						"output_tokens": 96,
 						"output_tokens_details": {
-							"reasoning_tokens": 37
+							"reasoning_tokens": 86
 						},
-						"total_tokens": 73
+						"total_tokens": 122
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 json schema",
+			"name": "muse-ember-1.1 json schema",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -434,19 +434,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349692,
+					"created_at": 1797270604,
 					"error": null,
-					"id": "resp_3df14c4d0cb9f367",
+					"id": "resp_5d305e8dceb5e027",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE973mSAbDxb-zDV0wvAVMPC01dNKfswRjRwqA1ohyeS-VQdR61ojvpSI2jFdL09BXLed9sjelgglBYxQOW69b0SxMCkj278yb2ZthHrh3kp8oSsP4scSg2FUMq8TI5Bah0jSbHkYtB3oWFaabVUoLhYj3RQr3l2Mc6Cp_2mScySWr0se-7J0V2wZp54-PHLmB8bFqofrSD4f1bH9hgfEBQtDIGm9VgSBWLGe0awSCS1hFN4yT1IIOVLBgrWVmVx5CTtAA2yOzEzhS9LhIvwW6zvkO0UeFxqRGZagBcwmVhSZgoiDqtbSiUk2-0vOQz2c3PIW0IvCzznUj1VYaalJYKsEztbAp_-LCpGBCiOXosInZ6gYax07Q9LR5TWcA",
-							"id": "rs_3df14c4d0cb9f367:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL35dHH_XupKNbX3QpLex5PPVeeUPSt5DzTuoYaCKnxyEmQqYgoUCgwix3XQ7vEDt8g4E4IQs9_j7AcSMAoojGYfuSYebiAEmc1aRGR29wjUlscnAJgOjNP1PQevaazt2nBqomdpXxD7tvnyCRoYChCDn2bHyrBFXZhLoQyyH1gWEIrL67sDsMFdeoai8PYi-spI3pZ-p85c14yUzwdX_kc7B7Gbes0wetCcLwchzkenFYC9etAvT42cILbmbAVWlgf_4nMvRRQzKB_yGfW3I-n0QfsoLjgF3n478BwY_nZuREIgAcirhG54egtnd7TGEd3DTpOHMx4MO-HDCnobrf4YZk-DAG-6mWyPgGy_xCg0vWbVfSzqQTeWPSZ2KXnqXHW-q33Nenhm1JOHLIceHjvyBrCTvAjtXinzNIMzMSN14ocpxBvh4fc5B-sJDnh-vW9ouzrgQnFraEQrSto1K7hIjxw8-hJ9li0Msppw4i5pVT1D9O1Cd2HzxqqgEJbZjaVjf9M2TlMUVMu9H_RC6tW24r6olb37KU22pyjDHJG4Iko",
+							"id": "rs_5d305e8dceb5e027:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -456,11 +456,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "{ \"city\": \"Nairobi\" }",
+									"text": "{\"city\" : \"Nairobi\" }",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_3df14c4d0cb9f367_1",
+							"id": "msg_5d305e8dceb5e027_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -498,22 +498,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 30,
+						"output_tokens": 35,
 						"output_tokens_details": {
-							"reasoning_tokens": 12
+							"reasoning_tokens": 17
 						},
-						"total_tokens": 44
+						"total_tokens": 49
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 reasoning summary",
+			"name": "muse-ember-1.1 reasoning summary",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -534,19 +534,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349693,
+					"created_at": 1797270606,
 					"error": null,
-					"id": "resp_1f5872766a171bb9",
+					"id": "resp_c5980882a1366f79",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE8eV9-PA5OolqfMCOjvsc_5ITchBX4yPXu8nZd40o5Wp1ZsZS9pbhO49Y26lcX-yevArD3Cl1t7VeCtoqXktcBPBfaCPGifqGuXheZ0DbeuVn_X6LwgCERXw8D4Oc0WssoJHyZCWmjmtfh8NCCpQTGCxhnsvRVeuanVYx2uFVg-4OjhDbSLG7han6a7UavMkLGvVB2PPYDVXHO_14HBbNQMvFNndgkhiVwMLiUdyIEz_20Bdy_Gv3408iTz2bNKwNAabWHV5QbQsCx08IGoY8p3lexJCuNHcDaKizqU6LL2voql1fzsZPwOJX8Na8FNKCh29OugTekT2f1nKrhD4Owty1PMYpwzJq66MRksZwhkYfcjWuAv8w31OL7hOgRItrdGSNtSnHSc9yEp6uNFdU6f4YjpXzM_0gprT_8mN9uk3BC2laraYfJucqBpGWgtEA2CHbQ5udnmE22XcSXGwSWZpqoNqerGR6Q7asP54X-vW06neDrmcuMBEdIr6NkD5UhdOjWNYTtJ5tJT1FTlkDeT5O1ty4Zevbv_ebIbcP_DbXSHnu3U2uciBqYdGPRCxdnJEvREfaM5UeBc4bndB3VhtFJNETSTtXuLkddcZBUc4NTleOZmYr4V7_TMwohXlx3bVjsLXhr5z9uAGuj08Rhdcrn8JnxJo4dCilRPrTWj_9ZqqoUvEs7s5imwbPh5BNMzHKFt-AyxeKgCF9tvSkqmLGKfHyRHMJcFosoaBObhuCoDx5d-RbFeLaLyanXme0PpjCFgDpsDps7iiEXc7HD9LGbdITH9BT5kE1gjdH9g6t5U2o3DeOwCtRsrIDyVgtTterO5-XRf5H9Q5YPssTNX-NwySnUmK20XII97BOILo5Wvd4EqNPfK7jR9ITBkFmGTQptTiJvVSPLADrEfqDMemBtLDWJjLqD8iWyuFMDZ98J-MD5xU1Ha9Ceu2OBShVEoR3STYF9l8kok0uwwhm2HzS3ilHPCFnCPCv0Uu6kaU--tell2tiaWTPhyEgme5-rd_bAvskG2RwfYhRqV5yraNq9RC7REjOL-QXAg2fkWsqXiJlTKeGFnKH5EdJcIapSjttrP5AioBnT-jL0iWUJDzLF6eiR98na4CAX7pPY7091gpjyn3Kswdxn0AautAji9E_1VI5Xwg0ln0oquiBJrrmv7TMqwcoQk5L1PypW87Ie3I9ZVsw0MRQX74rRJUYoK46kqV5HOUD4qxgMngowt2oMbyWpRJJvFUj5FKXrCDtHXizoCuPJXdO7eQFny9fW6qekUaz6KpgVgSea8N9bJXabOUEnK13LYO2FjtG2KFl6zFen1vvVjve5yBsMv_OAZIzSrZt4PO_aHRWt_FCi4O7VVbFRcW7-4MhvVT9gQgoeqt0z4a0gy2zJlyg",
-							"id": "rs_1f5872766a171bb9:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL35dHH_XupKNbX3QpLex5PPVeeUPSt5DzTuoYaCKnxyEmQqYgoUCgwix3XQ7vEDt8g4E4IQs9_j7AcSMAoojGYfuSYebiAEmc1aRGR29wjUlscnAJgOjNP1PQevaazt2nBqomdpXxD7tvnyCRoYChCDn2bHyrBFXZhLoQyyH1gWEIrL67sDk_wSI-8czaATo_8UVWMrcreCVMOZn1es5pFyGhXmgPmIkQVobgL6soDrfuVVG9mPyendTpLrm0xYariHUB9VRsB74x39OFP-wky3KWefgBjXRmU0EYY10QMo0e78nB_oJKXSmWAVpqt3ego_1_tHikrzj5hwBEouULRo8-_26SN9G87bF8PmDujlQOJnKQr__K373g3EPqrudgYTrkraDGhP2i_ytTGi8a0ANQAbBavGE3FUM7f8xAR143J7sKPqj2eavM8rC0P1i8H2seRCsW9K0o6W1b3Yf-U8bjEiT4H0moGlguMnoyT8mE0qZROOBZLyxM10R-hnNJR5Lm5IjP_8uLj8fXJCn6gxE8oYCE8aIEVWRLlOLPtCbwV2F1fKC2Xt9a8gL7Zy14V5HJhxgfCykcLJLkvs8FiJJYRnc3Cd-DjvCIJpwRkCdcQjXgecPqEwUjch_BihZkAh34hC3r1200gC4wXE8XV_WfcLnKws6DagDjmECxMrKpLzGWevDbHReDPR2jZHhC6ejaq-mwhyIDYT8NEpAFjwbSkIOxx1wAR7BxwUSLbrPhYsLpx0wRaSoP0hIqltSVYXqQAMtZloVAwB13NWHXSuXjPEfazKSGnw9p5bll4ZMn_ejAgqT_JJUGD9joR1nLklVZpbt33ez__G5nz5cJ-4HeCysxX7Rmc1dC-1p8yYjlhGU4DvU_Jf06GJt1DJ0K82uJFCKX8kJMC85q_KpsMzEFGM800C8xkDeVU4mKY3ZlMc3blm0ewx6K9nNvUOEGwGKUtvT9r04Q6SrvIr5mPzRjKTaG1gGeCI5fBsPBFyepTiLy_DWR7Ymwf-migO2iFAk4jz7u10SElibCK0AvGbZ6SX9IzizScQXtD-5TfwlYcXMkeZ1cXf7n_Qi27B9Dkv94Od2X0EqqKotfm7s8XUh3kLkQsFnJlUTVIMpplBy2TNJ7qiiQtxl-fTQ6eZK3jAAs_BwsNxqrfKIQKNanOBg2jcLex3TCN22Gv2uXDlrvC70dOVvLBhk526fzipSsNfBlJ10gvD1rVwmf50NOCe4Jt454sRW7hKjLFOGQ_wsRq1JJCsQ3klOGKr3UlO1Nnl2TGs8mtfblMMiJ4qtYoqkV7B4oSS5-80OfidDfrLNf7T78kan2E3a7RfHrLXumULGFSTDzBJVQyH8wDkZJWVMnL3Sfh65vTMTLz_hCyYmnkUnIUdtWXMLFQe0OoFcGF4gXr3c7EwUKNAckxpRaJVP-x0ShsWAPK6D1q9x2ARVd_jaWx5IJYQKBNo-Ub6giv0inxEIRSyEc3VsC_S7Ozfddpp9qQ6cjH0dKbpI0NyVSsJXw2HG_CZMoaGG9Bjh9stS0S9WqIwdVdYEs-h89WF4WIiRTZhVy7PTgK57VOL-Eo",
+							"id": "rs_c5980882a1366f79:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -560,7 +560,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_1f5872766a171bb9_1",
+							"id": "msg_c5980882a1366f79_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -579,22 +579,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 218,
+						"output_tokens": 152,
 						"output_tokens_details": {
-							"reasoning_tokens": 208
+							"reasoning_tokens": 142
 						},
-						"total_tokens": 229
+						"total_tokens": 163
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 temperature 2",
+			"name": "muse-ember-1.1 temperature 2",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -614,24 +614,49 @@
 				}
 			},
 			"response": {
-				"status": 502,
+				"status": 200,
 				"body": {
-					"error": {
-						"code": "model_output_invalid",
-						"message": "The model produced output that could not be parsed. Retrying usually succeeds.",
-						"param": null,
-						"type": "server_error"
+					"created_at": 1797270607,
+					"error": null,
+					"id": "resp_15790fbf8d10d0bf",
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"instructions": null,
+					"max_output_tokens": 600,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [],
+					"parallel_tool_calls": true,
+					"status": "incomplete",
+					"store": false,
+					"temperature": 2,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 28,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 600,
+						"output_tokens_details": {
+							"reasoning_tokens": 598
+						},
+						"total_tokens": 628
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 top_p 0.01 at temperature 2",
+			"name": "muse-ember-1.1 top_p 0.01 at temperature 2",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -654,19 +679,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349714,
+					"created_at": 1797270615,
 					"error": null,
-					"id": "resp_522f233e658371c7",
+					"id": "resp_98b02050c791c019",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0sclyaFRvitLtw7yGY7t1GJSwcBHuvlYRcwJcRmfJxEmMqYQoUCgwJjb_U1YesZ1r3ogoQl5zuzAkSLwonDyjHFLL9NEGdMs5zZahmuEU1E9n6ef7khx6AFjB12CGcSHUIhEVrEMLd34cPGhgKELEW5LnlMZXa0-AR6HxKRLgQrJTF2Ak_Wj7uzFgSS7d9gRGZONOwTDbCxPBtOpTGjmaNREve8HXcQtWYD4qqiSZwNXBKB3gzo-fzxACY3cXUxI-Yxkwpz5ipZQaSTDIuUkpZcMsCzPe05Fh2hewS4SbbVmtaxSGiSFuRzEru7G9DPbalRTzir9b2rU-F3RFDGvE0i4LO9_qzvFtAVj2FwRIhrND71XHWzcWZBcQOtb5x4W25K5kOnNNIH2sqVxYIYMK8WtkeALw2OFSCAdwActS7qeU65liXc9n9SnnZCQcWQOXf3YM4P39d4dtthtJinwlDFIrXhHamyyqwVeQlowgr15WKVg8IcRje3z9xnz59wAMDHT-63dYGPvIWMSCaFj731nr2hTDL912okz4uod1uoXXRFZGILAQz-E0-T9hghN9ark1RuHcYkv9yhax7s7fPHH5jbJz6jDXFBjPprou0BQ3K3a5Gn3lNQtogjmYPLnve_HAsIXVuCCFVKzEJqDi22iujsFYQOE2hZkgUGt5tIA2hkH5yD2UGQwlsfd48Ehy6CZ6E2Vu6mPz3cR7fPgVyTVrhji8blCIqPIMP5vVKE9bcmgCPMT7T0DPnNKiByZ3Zmfi6J7hWAvT7Y7AsmnpP-RCYW2so-TKK2jvwlxrCA9wbTwUN-a9yo2FbRV-oGyLwVXbQFVY3ddJcBJmuIADZSVMkk-aICd_2pkIyXEM40XftuLEXNnphwxd9Cf-rHeY",
-							"id": "rs_522f233e658371c7:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL04TJpg4Wv7WyuQa-GLC0GWlaezfngkeIMF8tzIPq3WEmQqYgoUCgzBaaouiExCEXaEY18Qk-i29w4SMAoogCoU0VdfiBBvHg1AmF4RFj_0vy6F11gXCmQGeloX4Jm0ej1qaGG6MhDa8bHLCBoYChAHFugi19aqoUvw08ZeZeHvEP-2hu0L7F4D7jdtL-tPNrjf_sVhWh9GRIe-b9R5dJwal15eCA8njmnhnvPaXp-Uubg09nCjO-0uC8D3r_40SsfD-XGY0GlHuKazV01lD8rjsPIxSj3LiEV7_oPTOS7Q1CtPsZWEZQYTDwd73Xbdl_MBa2vnQJQxdEtJvk8UDJqupHTGRrfMc67KT0xytY_bHlUelzAchSzCfG19qeHEAQ50yfrUO_gMiNzSZJCfFr3MQXJpDvagBxtIttOvM0GwJ3-rWbJ0jztNc1D1clb_kQxMQr33kO6-MXhvDmEryRqapZax45Z-hh6zEtMKXLFOWmjx4__B_OnxSwAdDHKotzQrBsLymL_iSH9eFDs9M0CEFW8IZ1Rw6SIS_z5f3-4itNxMUjdyXAgwXoMvr2EDMOesB5fZm_7hNWpVV1KcaDIAmtXF1bna6kvZrwyzoYgbrIi-t-S8u-3hFkm3UPgj183-yClECop9ip3W-RI-QiIe9eOnFMOTbmQSGqBa9pqPMiBRicfQHfjk4RWvC9e4nwAWKKj_NocOhJ2VEVz2FBwR33eXUYZZqCWoP2N_Yv_0CcbTDiJ3zTPMr9Q2vTQV6U-n1KOt-EAofIYZJPpq-3pwHTZSH3Pf4-tKougA5IROF0hbUBaVPBwj8pUYmnobgZL_7fiISVBS0x8OOIUFj9i2XcX7HMJ04QQoy0FASaaXZDDdGDSusOEYJhOYpNXXVLc3",
+							"id": "rs_98b02050c791c019:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -676,11 +701,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "Milo the cat slipped through the garden gate expecting adventure beyond",
+									"text": "Milo the cat slipped through the garden gate expecting to find adventure.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_522f233e658371c7_1",
+							"id": "msg_98b02050c791c019_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -701,22 +726,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 89,
+						"output_tokens": 100,
 						"output_tokens_details": {
-							"reasoning_tokens": 68
+							"reasoning_tokens": 77
 						},
-						"total_tokens": 117
+						"total_tokens": 128
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 top_k 1 at temperature 2",
+			"name": "muse-ember-1.1 top_k 1 at temperature 2",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -737,24 +762,49 @@
 				}
 			},
 			"response": {
-				"status": 502,
+				"status": 200,
 				"body": {
-					"error": {
-						"code": "model_output_invalid",
-						"message": "The model produced output that could not be parsed. Retrying usually succeeds.",
-						"param": null,
-						"type": "server_error"
+					"created_at": 1797270616,
+					"error": null,
+					"id": "resp_a24c38a73614c2cd",
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"instructions": null,
+					"max_output_tokens": 600,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [],
+					"parallel_tool_calls": true,
+					"status": "incomplete",
+					"store": false,
+					"temperature": 2,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 28,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 600,
+						"output_tokens_details": {
+							"reasoning_tokens": 598
+						},
+						"total_tokens": 628
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 safety_identifier and user",
+			"name": "muse-ember-1.1 safety_identifier and user",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -777,19 +827,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349776,
+					"created_at": 1797270622,
 					"error": null,
-					"id": "resp_8ed751ec7727e865",
+					"id": "resp_7bce63a190fbbea1",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2KHwzJuGQWNwZEt8spBAC6fu-5zaQT3JXlzvKlNQEqEmQqYgoUCgz0C66vLLqf3eEofHsQnsrikAISMAooiYwhyCXyPGyLOuZqcVkeWjFH7mtUgz5Eab0-G8aNz_pU2--9SXnxTRDd2ZrCBxoYChB9fC-ovEa4ebXVxZLqM4nuEJDElOYModNiPMRpDgG4l08mm1ZMufGYR2bUwIQBgM4ZfKSqxHLsbYoq5Kyg0Gcuz2cr1tzl0-3-A7hc0tHbwn4Yh1jPJIAL9BQ-d_v7tdrknWtQe-z6w9Xl-NkqyhfuhZBohe3Um3LNA5o4SWC0MAMbbCf5W3ZOz7wb1ssoG1smXZPtcJ5H4Ppctm2Eh311GMot4LtCMRbsOcXWWSVXAOOx8pU8yYvZqp4u3MW3MAPdevlWYAUyRF-8Zygn9W2tzrsTqTI7dKyXeEUFHbGk3bDu0OVMYeuDqH3nEL5_9i6oddrSXhSHGCMDiyAM-VqLrFyOr8arQ_PCD0eDlpzmZL6RmztdOOneQDc8gxO8tIex9YpVbdQupzKi518JnIPCWgM",
-							"id": "rs_8ed751ec7727e865:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL015iyB8Ismky4E50ZHh5309b6oaAD0KNGgFwYVl7wTEmQqYgoUCgxC-PnTN06fsoaNmEIQnpDQpQ0SMAoo7mhtHLZgh6YBzLvw-PmEZktkHTKSotI3nde9uBlEj6irhxooWbQh-xC3zZW-DhoYChAZv07vC95GbDJJQqhb5zgmEPLp7JMFsWg4pwxxDZ_iDyR25vCfTefycHceH-okc8MBZO0wUrebwcj4sougwsDGYCZa7k_FfeDeLTUSbfYgZfX7SPNdLr0cMr-xWRRRx2VXTMW7QCXuEh0k__-Q4aRuwk7onZE_c--GyNhenX63IRc4QRQxH2o2jsfsijgkMFLfrdRx5bSr1Jle4PFjPLBYYfrI74fiu9UiZRTVYHqpA9451OpapISVYPwYpbubl8JCX-D3v8CZYIFrTyxhAkYpE7PslDeRo4nYi-7Z0zZUsYiTBAUfAqf44fWMPFueX30oxr1LTtjO6ALD5bbmd1xS5oG2BvLD8EnuADc5cpUNUmJP6b0ARaIdjYrJtrbDwLLn56H1V4IMk2-ULwbTZhfFNYDsyRrUR6IiD99r981utzKeksXgJAHYHUo6S247lA2WNkoNjJIyH8LThZCjUjQ0bI4aMgUEB4ghLBRD_Vs8sM_ekerg3fXi7-iQhEMnwA1KaotTj79B8IvjTITGOpkV9sk6awz0tefoz2fYLsrlKC8oedU5BoY_CISDehcWyw89NtMWa9Bh6OCIWJguqrR21Z1_3hEaSTN_euPNtj4dP_XUkEqaVA7Kn4EL1p1-SCpmhPJ-ZSlsZu78-rxeqIoaxutka6E3L9hX-aX4MBBTy8BIhja_Ue_9OgKAM-8G_tXSF2DpCXLdLf-2dC70g1qynwnfKAZ8WLdN9RS52xrTIj1G",
+							"id": "rs_7bce63a190fbbea1:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -803,7 +853,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_8ed751ec7727e865_1",
+							"id": "msg_7bce63a190fbbea1_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -822,22 +872,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 13,
+						"output_tokens": 73,
 						"output_tokens_details": {
-							"reasoning_tokens": 3
+							"reasoning_tokens": 63
 						},
-						"total_tokens": 24
+						"total_tokens": 84
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 prompt_cache_retention 24h",
+			"name": "muse-ember-1.1 prompt_cache_retention 24h",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -859,19 +909,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349777,
+					"created_at": 1797270623,
 					"error": null,
-					"id": "resp_be57198bbf105645",
+					"id": "resp_2201a4e72d57af09",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0sclyaFRvitLtw7yGY7t1GJSwcBHuvlYRcwJcRmfJxEmMqYQoUCgwJjb_U1YesZ1r3ogoQl5zuzAkSLwonDyjHFLL9NEGdMs5zZahmuEU1E9n6ef7khx6AFjB12CGcSHUIhEVrEMLd34cPGhgKELEW5LnlMZXa0-AR6HxKRLgQrJTF2Ako35gs_57KA6cRTGPoRN7FlGGuBErCTBmxk-_MLvLOMpY9Iw_OdJR1CDdDDVKRjFr4HIM8eQIAcv5ohjeyuhf_vTUBuCY_P3ncw-Tbv0brqMcuQDsIKPsbNPsXPTZw2AxTzb9za50sDQ_GV-nUX2fYQDhMSUAe-bpkknQWDdh-s8zvibsN-3zyy_X-lVoIyKwtE554G1pPun22UgJ9_JtPDBlJcY9p6v6c6sHJlYkd_MZqKzAdbqghWj2PXYGPurFkkMOzR171RJSSpAtQiYHLA7MYnX47_knQSJLvx-qOPzlU38EadfzKCAMZ4k6eb73N0JW4SWkBCjf0wHEDSDBquk8nA3s5EPPo5lLENak9gdi4lqJVu19Pgpw9yw",
-							"id": "rs_be57198bbf105645:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL35dHH_XupKNbX3QpLex5PPVeeUPSt5DzTuoYaCKnxyEmQqYgoUCgwix3XQ7vEDt8g4E4IQs9_j7AcSMAoojGYfuSYebiAEmc1aRGR29wjUlscnAJgOjNP1PQevaazt2nBqomdpXxD7tvnyCRoYChCDn2bHyrBFXZhLoQyyH1gWEIrL67sDyl2nhXPWmyT3D8N99-O3p5IkGQjb7RBwipHgxCymjyJrZ3pWjpIhx4p561pmH2OJUZJyFlhmFzyUF9f3_M8PoyuFiNVnEbbH12zqpRvVt_X1amoQChZ4UlyxvH5X9f2GYOmXeYDZK2GIFjjrGApM_TDWXEuXJcJOGGGNfQ2NkZkv1VvwR2fItkoge8swObo2tryYJXBz7Mga-1VJpO2WEbIF6GoyODjsd0bf-f03rskXO5a_3QcRq00H-yojMf0s4bAdR92eUMXlGuy-2J52OL5HZ9QwyK2NG2HCFTyP4kudNGZbmGydKQXb7mRd6vc7g02_bgagrOmzoraM97Ee88TOIGb_5lJPcWVmNwETZj8UIX7rf-yiAOvDuLk",
+							"id": "rs_2201a4e72d57af09:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -885,7 +935,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_be57198bbf105645_1",
+							"id": "msg_2201a4e72d57af09_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -904,22 +954,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 21,
+						"output_tokens": 23,
 						"output_tokens_details": {
-							"reasoning_tokens": 11
+							"reasoning_tokens": 13
 						},
-						"total_tokens": 32
+						"total_tokens": 34
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 prompt_cache_retention of another value",
+			"name": "muse-ember-1.1 prompt_cache_retention of another value",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -946,6 +996,393 @@
 						"message": "`prompt_cache_retention`: unknown variant `forever`, expected `in_memory` or `24h`",
 						"param": "prompt_cache_retention",
 						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse-ember-1.1 parallel_tool_calls false",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome?"
+						}
+					],
+					"reasoning": {
+						"effort": "minimal",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"parallel_tool_calls": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797270624,
+					"error": null,
+					"id": "resp_8122dff562d7cc8d",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 600,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL399awmvjjnsMO8Aos0z6Ac5y19sknFpSF3aColCEwpEmQqYgoUCgzMVnditunbLzD0X4QQrOSFwg4SMAooDTypqozVDWNLDv9hzqYLtl1QhfLXbf8ZMcejvCdVXd1uLhhJnkQ2xRCl-LqxCBoYChDu1RICbBExoz0JyebM5y4bENP34cMClL9AGKmgGNGcA74o-oNf3y7jmoX_TLgg3Bs5zojuFKN7DEiZg5DcQEH3HFnkFvjAPGjxleU_9bgYAc4C5Fk-BDCBaifH2j6Cbjkzssk3ZnZOHzvG1Ec4jnqk3Xb0qjuHOF8J0_EbmbrWuZWLB23fmw6BCcqouRypZRz5GrWePFOQequSTG9CzXLEOoDhZ8V2fAcIsP68eaYVBQCRX8lycdw3qMTpR1w4K1mYwMJ0CR1vXUkPGp7fqQblzOPPtx79ChTLHTphJSafc5ojbephZPM--d34s6eQ_kJvFq0iw9olM3mJcRdEBdazWAMni7I9c4eKKY-y8IA8pqhGOuXK49PVVGGuk2Q1ENAiU7i8VoTohaRaGRyXgMXJOEM",
+							"id": "rs_8122dff562d7cc8d:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll check the weather in Paris and Rome for you.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_8122dff562d7cc8d_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_8122dff562d7cc8d_2",
+							"id": "fc_8122dff562d7cc8d_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": false,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 479,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 84,
+						"output_tokens_details": {
+							"reasoning_tokens": 17
+						},
+						"total_tokens": 563
+					}
+				}
+			}
+		},
+		{
+			"name": "muse-ember-1.1 parallel_tool_calls false, run 2",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome?"
+						}
+					],
+					"reasoning": {
+						"effort": "minimal",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"parallel_tool_calls": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797270624,
+					"error": null,
+					"id": "resp_5c50049a0efd2063",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 600,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2jd51onPSBKEOlSdqNpqBQKlS_ZgZMcJTJwhpZGL72EmQqYgoUCgzLKs5A3ixwhjM1EX0Q2e6d2AISMAoofMMC1zYD5-IYN5xJRglsUMwQ2WZnISKnysy_SzzASYilsoVdC0MLthDt_t7LDRoYChAdSFD0IgtontPA6ykp0puHEOTClZgJdCnVCe6zEwS0bXC13U3u3miIAj7Vfe00icuWaAYmuhk0paSg4VzwrBfXjn1xvprTOrSHbGgsNtQhOt2UTlz31qYzEb0GyjDKfbAOO1DdkxwqTsxEir8xcA4dsTeZD4irb18MxLY20dNIl8CwMQD8KiDVCAz_i617xp9LYu69lecxf_i8K3_WPPNiqpV0tBVuN-_gX5q2un59xTshc7DnT3BeUO--gJnbP3_1GRpK4d4hnjEoKcIhfTGV3W0NVrza1cIXrmboM7PdFPG4s1iHHOElYm906r5-eLywsfdVeyzKGWH_wh-HjWIZCIUj7Ef_A4lZggKztqxNK2xA2b9R9-gh2zXaUHG-q2wHTpTchzZ-FeraHg-7tk8MxKQ",
+							"id": "rs_5c50049a0efd2063:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll check the weather in Paris and Rome for you.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_5c50049a0efd2063_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_5c50049a0efd2063_2",
+							"id": "fc_5c50049a0efd2063_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": false,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 479,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 84,
+						"output_tokens_details": {
+							"reasoning_tokens": 17
+						},
+						"total_tokens": 563
+					}
+				}
+			}
+		},
+		{
+			"name": "muse-ember-1.1 parallel_tool_calls false, run 3",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome?"
+						}
+					],
+					"reasoning": {
+						"effort": "minimal",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"parallel_tool_calls": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797270685,
+					"error": null,
+					"id": "resp_2b357eb3bb11ae39",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 600,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1ST2j7xdpp4qmkssKodQ_UNnTYDCNIJ1-vUXd80fwgEmQqYgoUCgylmXE0dPuK31OlP4MQ3bCThQsSMAoo0gpQF5uIKdllaEVjoSthf7pHvBcDDLfCiFflz2KJMuz368rB6Biz7RC3r5WoBxoYChDA_RbhcfkElTIjjfY6HB3lEPHK__4HJRRziMVOu6sMfMnjIe9vEQEurcSz9UIb_VSLelig7MqmAESXPLgRa5oIa8muwLPqX79yIzR8Pt6E9v-PgsOwilzKJqDBagP5Mnv4DyFyq7URuaBtWFFaddDbO2MtpIUocs6AwnGkLRpmIEDPu_kLJVdCGxhJe-gimo5jmgwcJRAVk5gIApPNOFrRYh_Z2MJ9s6ds_ykxmF899rctUsWMW6kqH72RDqql-TtGTmFHxWtaJOoqtnpZbsBf1psJID8re5AS0Hupo1xw0X91KH0cly9ofCUAA-f3RosCAHI7zQt086SJcRHfv5GtciPQ005kxe5ZMaEpiKT2Dx45ZPgVmMGUuF5r0w53fI053yJXMo_Wy9LL_rJPXseXmXs",
+							"id": "rs_2b357eb3bb11ae39:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll check the weather for both Paris and Rome for you.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_2b357eb3bb11ae39_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_2b357eb3bb11ae39_2",
+							"id": "fc_2b357eb3bb11ae39_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": false,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 479,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 80,
+						"output_tokens_details": {
+							"reasoning_tokens": 12
+						},
+						"total_tokens": 559
 					}
 				}
 			}
@@ -997,9 +1434,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349777,
+					"created_at": 1797270686,
 					"error": null,
-					"id": "resp_577e6cc1dcfab441",
+					"id": "resp_2c6d35136cac7ef5",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1008,8 +1445,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2KHwzJuGQWNwZEt8spBAC6fu-5zaQT3JXlzvKlNQEqEmQqYgoUCgz0C66vLLqf3eEofHsQnsrikAISMAooiYwhyCXyPGyLOuZqcVkeWjFH7mtUgz5Eab0-G8aNz_pU2--9SXnxTRDd2ZrCBxoYChB9fC-ovEa4ebXVxZLqM4nuEJDElOYM2V6IWwDDKQArQvQzvSSLDO2lEYE6sudRJE1lLpsWmrruS9pzdPxWPTRM9iHqk8vrqciNTx8UP8HCH4CPg7hGSEX9hQC0dkJ5NyBIP_k4li2R_gOl6seU-T3Kg3TZ-BJ93KQ8fEYP88ks1N-CHTiACIJasVNKPvoqYC5qZcb1WtHUs12SGv8jsx_11oLyIbAbNA370mWgcqtR9wtrpSqKFCp8iqPhuqRmHa4r_fYZ3VYp1vnMPUCCsZRfDbTP-C2GJUZJvnnqgl9ljFJaP6oFJoUiYCXrWjoOw7t8Xv_AwoZ2LnTbqDUPaZ6uxArZ5OZbu-dfocw8eHtuIyCTgZHmiHUxKBV6A7SKRhF4mvkTvIMoq2QQ-ROiNX89q2g",
-							"id": "rs_577e6cc1dcfab441:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL304axvmXN4ZIsjm45PIfMCMppkmo96yV4rYw2Toc1GEmQqYgoUCgzTZ-4pkK3vxwt-pAAQv_L_7AcSMAoo_mqMqyWuimB5Mu7LgYljUDMza2TMdbZBdlmtmLnDDqektDAcLtYLCBDqhOGUAhoYChCMdRT9Bl4EvgrGOtcALOSWENfc4M4L5mdC2vn9QB3WmGXJgPogp4bAwmlFk9j2jn_laJmqZgMoOqcgh--etFW_y8f0Ml-zx2T72-sHgiO2wJdpDJFR5lui404-dbp_0xdz8d9ICMlSGF9EpLeDzWZmGTJ-P3s9yxZzwzmtaZ9gMtChrAF7j4iGvJLA7QZGcbJH0QGykRwcDj0V8eXs8QHF_ASyRyGAmSoQSytTKP-HLfk6-3oVV14ps30Q1uEE1jbvv5LM4jVrGSx61sqoJE7RwX2aEWkzBU-ADVx_TnSKRsOH1fUAJW1VCX2IgtzPsomRgPtXeOookq-jZecwmoaVNlAZwgH--4LndjEYLO1Q65oAv36G8QGTDOChvXPz6F-sObyK3FDIfKOr6LvbEz3lJyo",
+							"id": "rs_2c6d35136cac7ef5:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1019,11 +1456,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "Checking Paris and Rome for you — I'll pull both weather reports now.",
+									"text": "Checking Paris and Rome for you — fetching both forecasts now.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_577e6cc1dcfab441_1",
+							"id": "msg_2c6d35136cac7ef5_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1031,8 +1468,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_577e6cc1dcfab441_2",
-							"id": "fc_577e6cc1dcfab441_2",
+							"call_id": "call_2c6d35136cac7ef5_2",
+							"id": "fc_2c6d35136cac7ef5_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1070,11 +1507,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 79,
+						"output_tokens": 80,
 						"output_tokens_details": {
-							"reasoning_tokens": 9
+							"reasoning_tokens": 12
 						},
-						"total_tokens": 568
+						"total_tokens": 569
 					}
 				}
 			}
@@ -1126,9 +1563,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349838,
+					"created_at": 1797270689,
 					"error": null,
-					"id": "resp_169afe2bd9eb8d4d",
+					"id": "resp_b67116952c8027cf",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1137,8 +1574,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0nGGW7hLorulB9Ag-wIdDmeAa2UFw9sx-qPyFqbRYVEmMqYQoTCgw6KFE6ORHwdqYXkMMQxM77TRIwCijqwbWjmDqE9PDR4yRJb5DL2N-JC5Fv4iBUzIgK6t5JK0jxEWyRMki4EMyUxLsOGhgKEPeu-dFT6nE19IkxK16PBlAQ5oK0wwiK5vF8tpklW3Kn4d5Us_i4xkdUWas_3sYxsILx_ZXFiT5_0CeFo8yqpt2LdDuY9FxeC3gg-jQy7vmHZupYN2FxESZ-cDFyV0soygi70lo451ibKLFqYsjtqNWY4DH5Hy6rctlZAkkFkOKlk2Ca4NP1mKa8zkgK_ny7Ytg8-9wk3sosHuXK39gUetkrVy6qeKz2mhtuQwk4qAMELuk5jZn5lwj9QlP7w5yfg3LqF9agUb2vXLFaPwnzY2IH5DZRhlrnGYwFddjw3XzWzg-C0GER6B42oWYnvZ1UuEopvkOCsraTz1WVxIsvGKUMSCTWLPv1M6hkhYWUjhO90X2eqscB49KxMm1g_DP75CabkiYHieo301iu0tpajOv2kg",
-							"id": "rs_169afe2bd9eb8d4d:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0TvH8x_cLcuNh6c6zYpiNpE43sIRRZ_6DvGONwHHJnEmQqYgoUCgymDF8oba_xGb3m9_YQk5H2qQkSMAoooNYVrZHFSoQpUz7VMLF1GCZ6KxjCHJONS-w4KKXqcI9uhHyJOg3GghDXs8GeCBoYChAsGef5i2E-ox33fhiPt3JEEP-p2tsEqp9Z7fWafiifzz0tG5qVIZNwH_6Ln02nhBX1pWXIdNthP1m6_Qp8NhyADZJqBbdZdA_rmIcnlEXeiiWrdtjSSUPxc1yM6TspY-KuFQLIsItG1TQaZbv7tSEriXSv4nCZ8vyQ9KRWVQ6ZOWGT3fEnbAsdwm7QFPu9ttOV8QauuqIX2SAMOBRCeJGn_5Kt_WtQkjxgCBkf6cWu7ZLDYSWALr22Z_HNuWOFUIAST5xsfU56jaUTajiZdbGlRhQ6QR9XlN27cASO6jd9iUM48wk2DBa4Gn-rtRmSxgxZB5Kq3dHD5uZ0WZIcT2E6XiQBZQmftT9AX0loZ5b9JywgR-Yu5HjW3bxAzYvNA9E-Y3oZJOMX_3FC6n9lJwvTau4",
+							"id": "rs_b67116952c8027cf:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1148,11 +1585,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "I'll check the weather in Paris and Rome for you.",
+									"text": "Checking weather in Paris and Rome for you — fetching both forecasts now.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_169afe2bd9eb8d4d_1",
+							"id": "msg_b67116952c8027cf_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1160,8 +1597,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_169afe2bd9eb8d4d_2",
-							"id": "fc_169afe2bd9eb8d4d_2",
+							"call_id": "call_b67116952c8027cf_2",
+							"id": "fc_b67116952c8027cf_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1199,11 +1636,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 78,
+						"output_tokens": 81,
 						"output_tokens_details": {
 							"reasoning_tokens": 11
 						},
-						"total_tokens": 567
+						"total_tokens": 570
 					}
 				}
 			}
@@ -1255,9 +1692,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349839,
+					"created_at": 1797270690,
 					"error": null,
-					"id": "resp_2b736bbc48f8be09",
+					"id": "resp_932d3b8266bb6dab",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1266,8 +1703,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0nGGW7hLorulB9Ag-wIdDmeAa2UFw9sx-qPyFqbRYVEmMqYQoTCgw6KFE6ORHwdqYXkMMQxM77TRIwCijqwbWjmDqE9PDR4yRJb5DL2N-JC5Fv4iBUzIgK6t5JK0jxEWyRMki4EMyUxLsOGhgKEPeu-dFT6nE19IkxK16PBlAQ5oK0wwjHpyhERb9AJZJqja-OcyOU994tyJhGI-5QcD3qhsYWNfQzde2p_5TSOA8RlSJczSt0mM125fCXmuNOmrcmrE_NxR2k2-O7J4KfwAXDcISftz8-ZlqPnvhe5HQ0WZcJm7V8rVFnHs2IDdgTOmuj_8dV1I15j9nQSVq8OQN3n-lU6lfhdaj9YhJjE_Y9vbBYr5s7MpkfbtfwxModNXP7chIfVsJcCO7Ig0F3aJ8dG_8JpQaRpQSt9CRqL6to2nbagOrs5ev3oa3O-PoD0UR4PWGS_B5L_NSshzCKh3rZC__Ejntm8_9pCR7umiRui8URBym6utMtDkmaPI3PoYhVgYaX6JNuYdAGYeJfruefk1znnjAOMkRqLWG_mjlNZg",
-							"id": "rs_2b736bbc48f8be09:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL2ur-HDCVJXURuhKP8VUT7-GD7dCGh2pb0ypy2edTsyEmMqYQoUCgx7irhkOdUBPInBSOcQ-qr8oAUSLwoo2bz_tebvobuoNqPv7j95CLb9EMrWh2E01rFiOM3W8tszdh4gKQ8JoBCMrLpqGhgKEG7OheoGFMNwd1qTMZOlvIYQ2OzDogxG9a0FIUTjJ4dbtyLyiBvp-ILa_rjeaRXzeRbanNu9qsdO_Hgg7N3Flzm6kfnY9KCUdzEWXasetY4iFetkkMMMDyrlhbQeexZcc17UXBkouyAzhUli8TIsyMMY7amsqf3otiUurFGNNX5fjfXTdCl0oaP0SVqavXxZJ8HcpInNHqZGs8bB9lTfPX1cqQPHJu-nfcLTCwNMhMKdcQEYZ4mvx7Le06W0dKMUTFZR0crUhG_0iwOg3fU5D9cAa-vAueAMWSDKDwX5SWPo_7YQ_SYZRby3ZY0BKsRADnUE5tKF7JDR9FRv5wqlfkIMtxjHDjibwbmZeSTKoAQHz_D0tjUrrcNFeq8WnGC7OOKa--xtSq_-3Wyrucu3wyughA",
+							"id": "rs_932d3b8266bb6dab:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1277,11 +1714,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "Checking weather in both Paris and Rome for you — fetching both forecasts now.",
+									"text": "I'll check the weather in Paris and Rome for you.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_2b736bbc48f8be09_1",
+							"id": "msg_932d3b8266bb6dab_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1289,8 +1726,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_2b736bbc48f8be09_2",
-							"id": "fc_2b736bbc48f8be09_2",
+							"call_id": "call_932d3b8266bb6dab_2",
+							"id": "fc_932d3b8266bb6dab_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1326,11 +1763,11 @@
 						},
 						"input_tokens": 489,
 						"input_tokens_details": {
-							"cached_tokens": 372
+							"cached_tokens": 0
 						},
 						"output_tokens": 81,
 						"output_tokens_details": {
-							"reasoning_tokens": 10
+							"reasoning_tokens": 14
 						},
 						"total_tokens": 570
 					}
@@ -1384,9 +1821,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349840,
+					"created_at": 1797270692,
 					"error": null,
-					"id": "resp_4de881ac4ebe5055",
+					"id": "resp_0244879446c11ecb",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1395,8 +1832,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL3XVFqlFo-vOYAlhpTKm1lngQl3IULxT4G9AJTlnv7FEmQqYgoUCgxud-Zht2t6yjZFIbsQpKnytAoSMAooKQeRu6JbPOViBA49LLHSynZzSA51qnnPKvBJDYZaUbwy0-fT9A32cRDYrfjFBBoYChBeQC_A5K-NX76W7LKzqrlCEKGKn48N6FYIoaeagqWfUhR3r2ZHW3lOUdrwhkcAFkaqwFvnDr83eiAGDO9Kx44GtUhk6fYfwYevMKh8mxbl8Qr1JaeDN_xpjqdHc9fP2WkQ1DVb0BSCIOej388ms6Fp5ANyy8F67wjplLpoCfj8ES4mH0Mth-ulkJRkkZ_dluXgqoexfpgaxlR7YuHF_PlYZn3usriPzrFi2KQ7yfh49U7Bw-U8ZK0k2UGevOShyy_v2_Kg9mJZS4_uoTSsqRNbaX8i4z0Pv3mzmgoDCPtUi3-ytJCNzYOUlHXO5-zJ-mS-N7tO6Fv8kTPhXcejaOS6T56l6tM_FIt_HK_eYBI01DhpRjIKnraKpaIaDcnvAsh8U5S1bxfy1fcOCVGgLcNzLH4",
-							"id": "rs_4de881ac4ebe5055:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0ZItHzL0tQiSzM6wv1qBTwxtQ66TdU-GjWfV-q60CeEmQqYgoUCgz1V1R0DA_ml5dLBHQQuYTPsAUSMAoo_YdvWVu38hnkOl4bQeRttJDrIt1MeiazxZ6y7zVAbmx7DQLVQbtA3hD5td7eCxoYChCdJUVW8WDRCLraHEv0Jq0zEMry9sgOv8EdrCROeIf6oIdG2niJ78Ah-dnL0LeSmOExrJwQQowz33gUuaIDPfRk5k8OVlU9TtBs7nSsMvfwBWxWDzDhMKNtPZmO_rN5173GT6hpEJr_ui6aPuGCo4uU7EY-sjpauec0vFX8ulUwhNlo-KU6mIea7nflw-lf_FAtsU6qc5J8q-pBd-eGkdk6aruWfiZYem4K8ci7RQnZu6-HXaaIqUVlWvTOk_Hk0OIRT0KzityGLIESoak9k9139QzG9OxHBxbF3XBFhUMCo8GSZTMwooC7z2Enw9m2GChgiI4wffMyVIeVqezSUsjJzRV7mKU6qMqqJIFzT0jnw5TSN7WZbX56jxBzGTqtcQHNkfu76FiIF4ef-7w3HLW3aFU",
+							"id": "rs_0244879446c11ecb:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1406,11 +1843,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "I'll check the weather in Paris and Rome for you.",
+									"text": "I'll check the weather for both Paris and Rome.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_4de881ac4ebe5055_1",
+							"id": "msg_0244879446c11ecb_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1418,8 +1855,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_4de881ac4ebe5055_2",
-							"id": "fc_4de881ac4ebe5055_2",
+							"call_id": "call_0244879446c11ecb_2",
+							"id": "fc_0244879446c11ecb_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1455,13 +1892,13 @@
 						},
 						"input_tokens": 544,
 						"input_tokens_details": {
-							"cached_tokens": 497
+							"cached_tokens": 113
 						},
-						"output_tokens": 90,
+						"output_tokens": 85,
 						"output_tokens_details": {
-							"reasoning_tokens": 21
+							"reasoning_tokens": 17
 						},
-						"total_tokens": 634
+						"total_tokens": 629
 					}
 				}
 			}
@@ -1513,9 +1950,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349841,
+					"created_at": 1797270692,
 					"error": null,
-					"id": "resp_79c021a884b028d3",
+					"id": "resp_a7d52d28b1c5892d",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1524,8 +1961,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL20-5RZmzKQhIWwX8_SeG22fX1Z-VuA6j8A8oo3j4fTEmQqYgoUCgz-OVIG3KwiteGqGKAQw-aOjwMSMAoooGfljKvEW0PuASiIvd4d11e1KD984ta7Je1_XvYooCKIO81kflZFahCBpLuwCxoYChASs2fhnnpbDWlI6eVS13G3EIDLxdMPNYN0ciCD7oxD1JBdfKOV7kioEWQOD0B4wqMC3YT4Fx1xA5bSy4ucNUjgwtwVT1FF5JNUTmYZzgug0pXNCic5l6myf0gQnyuRIpPE3ChYzpr3ZQJEt380E5ZE3Pu85KFHLxKpFyohj-ECx7qxXUsV7j0PkLcs1oeeSFSnqb7UNiJBpkVXxcgMn-0N0NIFF6CfnSJpnQnZzv0D4p6B_xdX5pmCilV7Rz71e1-WeOUsjp0LJnaKKc_XN8NKloHwMfBfnr7WAQvBNffM32OBDWoFhqet80i9cOVU_dO7p0qp8JJsnOcCtPg72bFxMcr4xX_JQnhHh6DynriGsYOogtCkK-YNu2DD2l0D2j6DiaosR3g9k5D-b07AQinuAtk",
-							"id": "rs_79c021a884b028d3:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL3XVFqlFo-vOYAlhpTKm1lngQl3IULxT4G9AJTlnv7FEmQqYgoUCgxud-Zht2t6yjZFIbsQpKnytAoSMAooKQeRu6JbPOViBA49LLHSynZzSA51qnnPKvBJDYZaUbwy0-fT9A32cRDYrfjFBBoYChBeQC_A5K-NX76W7LKzqrlCEKGKn48NKM0yG9rj_kiGxVtVSRto0EGIVReSMaQHwrC0ZILtitxATZSphLYIS2G-SFe2eBr4btb8N4iRpFvIIMHws_K0nmbPi2po2v4OAJbNCR82TTAK2QbrbNN5snI8la_yBiFeWOPxbV9s-ZuPMxJkPSeL-MVM2LZzIrYS2PQFV2ih3ESOrKU60zAyhs9KXHt4qM1vC0oiZUq2ZLhXow5jD2n8_A313Ac5vulLS1_WJ6lEB7pvfYN8zk-FVMtW4xsH2tkAsivPDtzqPnZHYndXNFoJw6mGS_nQnHBuzLYHajRd0g1kH6xZg1iZKZxQ9tjLxzVvvvDTK9iHs1GXaNNFfRxtSuaA8mkt_0n9ClrW2iPUvfzpZazzHrp6LL0l3Rk",
+							"id": "rs_a7d52d28b1c5892d:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1535,11 +1972,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "I'll check the weather for both Paris and Rome now.",
+									"text": "I'll pull the current weather for Paris and Rome.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_79c021a884b028d3_1",
+							"id": "msg_a7d52d28b1c5892d_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1547,8 +1984,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_79c021a884b028d3_2",
-							"id": "fc_79c021a884b028d3_2",
+							"call_id": "call_a7d52d28b1c5892d_2",
+							"id": "fc_a7d52d28b1c5892d_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1586,11 +2023,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 96,
+						"output_tokens": 78,
 						"output_tokens_details": {
-							"reasoning_tokens": 27
+							"reasoning_tokens": 10
 						},
-						"total_tokens": 640
+						"total_tokens": 622
 					}
 				}
 			}
@@ -1642,9 +2079,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349841,
+					"created_at": 1797270693,
 					"error": null,
-					"id": "resp_615d14d43a0d8e4d",
+					"id": "resp_c47333e11f8831e9",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1653,8 +2090,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0ZItHzL0tQiSzM6wv1qBTwxtQ66TdU-GjWfV-q60CeEmQqYgoUCgz1V1R0DA_ml5dLBHQQuYTPsAUSMAoo_YdvWVu38hnkOl4bQeRttJDrIt1MeiazxZ6y7zVAbmx7DQLVQbtA3hD5td7eCxoYChCdJUVW8WDRCLraHEv0Jq0zEMry9sgO1kmNq-jtLAHOM1eRPMhBrGefWO7uGWehJok08nYMSN5fPKyrdfzmOFytfHA4nR_InuQZH4MQz3hczBl_YLLtKVSraOjSPulETo7kez6EfoE6AcAe4nyD5OGA_FVaOM_dBsZ6GJmKDWenXwtl_IzmnuZeb7eBIolRwQYYmLS-M0t8KvVwnMY5ovIvxa6wWdqY3W9OJzwpdR8-xKH8DrS21JGSanYoFMIwPRwilaZjBU-m2N92KpDU4ABeEz5u29jJwGtJaU44sNrkcOM-ducvFB-iEwWXqQbN6jNi37nnsVSQiibV4UgVb3-ILlt9TF52wjhkj138KKABaHG6SjDB2e5_ynV_og7IWl3wLNKl4otaqzd9xnSF9qunVOg",
-							"id": "rs_615d14d43a0d8e4d:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL3XVFqlFo-vOYAlhpTKm1lngQl3IULxT4G9AJTlnv7FEmQqYgoUCgxud-Zht2t6yjZFIbsQpKnytAoSMAooKQeRu6JbPOViBA49LLHSynZzSA51qnnPKvBJDYZaUbwy0-fT9A32cRDYrfjFBBoYChBeQC_A5K-NX76W7LKzqrlCEKGKn48NpSijX2dE5jmnux7Z471U50-S7CrGL2mUoack5xcKTPP9SKYa2rTLQBxKytSlp38REXm1YIn1H1FUWRrVJWkLVzHBYThgWgAo_IIXa61eQGxTRebTvmM4YNPktrUYM_f_kPnGcpKAXYDRVApCbW32NBgt87Q9v-D7xxhezm-YqMFPC4Rm2CJGZDBMBOFv_zCgNE-8iLsdrrufgMTclOLRbPoEbjqaWfzAKSJekJiliZvhsU1we31HvOlNTyJBwZxa8_9w6dAXc1a0r10O6QsK1aajTOFLDMVzGbGqEx7M24O0D8I2cUZ65MIjGj9gep2PQqQlDHHUS-pJSJm9U00YiiiRaL2S8DeFqQRMSIsqIO7aThMgxyq03JpvhLM",
+							"id": "rs_c47333e11f8831e9:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1664,11 +2101,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "I'll check the weather for Paris and Rome now.",
+									"text": "I'll retrieve the weather for Paris and Rome.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_615d14d43a0d8e4d_1",
+							"id": "msg_c47333e11f8831e9_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1676,8 +2113,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_615d14d43a0d8e4d_2",
-							"id": "fc_615d14d43a0d8e4d_2",
+							"call_id": "call_c47333e11f8831e9_2",
+							"id": "fc_c47333e11f8831e9_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1715,11 +2152,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 497
 						},
-						"output_tokens": 92,
+						"output_tokens": 99,
 						"output_tokens_details": {
-							"reasoning_tokens": 24
+							"reasoning_tokens": 32
 						},
-						"total_tokens": 636
+						"total_tokens": 643
 					}
 				}
 			}
@@ -1771,9 +2208,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349842,
+					"created_at": 1797270693,
 					"error": null,
-					"id": "resp_619bb454d7ecb80b",
+					"id": "resp_9b74c06ce3eeae93",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1782,8 +2219,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1HEJkfkP_bMocFGgMUtg2z_--ck2u8x0-TXYnOJx_qEmQqYgoUCgzFiGqcuRedJn2e9RQQnpGD9AMSMAooYq-2hk_qURiPz1iMTmNY-rvuyydOHV2oZXjZ3R8RDljQ78iKqcSTHxCY5tL9DBoYChCR0_EdMM3N_3xiK-9gj2sDEPfW96YNa7FxhOdM5AZosjsNc4Zr_O-pl3oR-4XK3Y8hHLftAbfuzIzM-R8bR2tkMTjtEbpDBvs5GHIlu3O9ifXtA3_12dw6junnwc5bQuDjLc4pvH7I3Lqc67QOqR60czTLnbMpw3KWq8V12g70wyR2f3vgxnzQ-veHCV51eW0pd0Sl6YTJIDQT3InIwIHfc6kM8nFvi1WdiqbTDbO-5X6JmUiGwpJVb9Wku5L8gR3M6o2OOcUmGgnxVACHEjC_tw63y5DRVveCZ3GzyfsYdNMSXs2Mv9-7fi2L1RpJqAAywicKcf2oq6R7F2CYZwO6NsLHCW56obbMeFj7KzV-6iV76DwPd5EbzgYctFIhQB7OyFr3k6mnlHBWOaYF-sx4svs",
-							"id": "rs_619bb454d7ecb80b:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1Ps3RiIrAKxBdF6nJP592Xxws5P-6O6o-8ctEocgpVEmQqYgoUCgwW5DEZlm_ETV2y_4IQ-Y64ugkSMAooj8U7UNqxCrKXhwuMsJdGpZfDVidy-MVo8X_QXQ5nYq5SHQwRBIcXvRCGjtL6AhoYChAZaUJmIkYZwcih6x88HwlOEJ6346gLNzJmlgx0wbc4Bxoh0j-PbrbftuGLAzmmawwT5DVdVjXQCIkNSQVh4jABoIFlYq4b3sjz-fWQzOf-ETHB3KAeGvO99phnExOiu0ApiUyTTfsW5EDAMcEVMe9W2usbhm6T_qBRjq837_jvytgso9PFswJbE0eeMDZCcv5_uIFN47zO7a7fa6ZSnVMflHV8cfMGDoQna-CeByjKekapZb73hOXuaoUx_O8tDBbDkAEfga3ShvXgghng1RHcPaGlr8mCVVTPvPlIHnxbcgyXHRrufk0czD2bMNv81l5RFuHaJR2RWEIb9T9jUNwZl1xN7Ru9hrn6mxow5eUgGfLsE-iVHfkBzr-yj6MwCqkpoyGbijsKOKGfDSCt2ffTMZI",
+							"id": "rs_9b74c06ce3eeae93:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1793,11 +2230,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "Checking Paris and Rome for you — I'll pull both forecasts in parallel.",
+									"text": "Checking Paris and Rome for you — I'll pull both forecasts at once.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_619bb454d7ecb80b_1",
+							"id": "msg_9b74c06ce3eeae93_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1805,8 +2242,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_619bb454d7ecb80b_2",
-							"id": "fc_619bb454d7ecb80b_2",
+							"call_id": "call_9b74c06ce3eeae93_2",
+							"id": "fc_9b74c06ce3eeae93_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1844,11 +2281,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 91,
+						"output_tokens": 93,
 						"output_tokens_details": {
-							"reasoning_tokens": 21
+							"reasoning_tokens": 23
 						},
-						"total_tokens": 580
+						"total_tokens": 582
 					}
 				}
 			}
@@ -1900,9 +2337,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349843,
+					"created_at": 1797270694,
 					"error": null,
-					"id": "resp_c088f232ec83eaa9",
+					"id": "resp_ac2a5e4b64a3ac77",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -1911,8 +2348,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2Q1DfraaxMKS4WU8lMKmWyBlxzbyrk6l8DSIZx4BPLEmQqYgoUCgwcQVN_YvE6kvm9kkYQlJLCzwkSMAooImpuXsUqwuz_aUVrzbmJTJS8foq39P9UY9zpBs6oMGCxcDK9-Yo-ThCm0qf0AxoYChCUMPvCJ_NeU096j7gAUC1gEI6a7L0FZT9rGDiwBJPnxZjkjoDLNZbEBHLtIQetLsfvtnK2ZZynNh4q_iYeBPBtOPrxcL4EAspIgDTPlKmd2lbYacRdfyYBEk5rM1VV_Grxnf8BInOnBLzAWt8tgTJkts118qMWVbcfsyF8WRHKPGRtkumO7s1EKFQa0oi9eSsGft-9g4SBx_M023Yp6aoX7__-LlgdeT_Oo4UX2GUWVNAc_RjLZeUAxWoiT5H0BRqvkFETrprA3HUWQoNtTZbArDX9nC0azEr95vFsfmDMNPBcyXr_ike9dpwDt2Zu3l-gTXzc2EeKHKyHarDp3zSiRdwJQyS2kKaGLSrT7XzxFonK0Qy29WrIRGob504ZtvSo-DLDrv7wTWEx8XKnw0p5ffE",
-							"id": "rs_c088f232ec83eaa9:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0hggepKcCru08YTbP3ZMtGpgPJKfwkZtvY1CLX4xN3EmQqYgoUCgzXpB_8bW6sfl3cm6YQnffBhwoSMAooHaY45GyvbdAcPdf38crgfBHEqG0ybnyx15g-Liwco5SyRHeAAkKK7hC-oKiMARoYChChKpxvTPFQESGuPXY0WrVmEKrlkbsBfornuzVTn8CWvEiG1qmtIFyCjxL0TLAs2FD9dX81TBTrfiPZ5aNQidHkIwpl6YAd_IOGlrMk_dwmF33B8pUJJKaExxeEF5u1IBJlQmZEYUwGaecp4uxBoL8nWhOXgkqBYWza-aW9J6FN1Ijd9qxdv2sH3TSM_muwzD6g__WoGKjzVOupDxUG8WNQg5XXh5gWEsXFpGMExVHyx1hNga-jTtFnyrzkdnMrv0ASC1SLLGQkhxTL3TWEcdUDjSQJRbtGtWlXW7kV-AmrVLg6HRi0IvaC2gWvUwcSeG66Es9BTKXl-_rwM0B1YEzR2jpBouh9r9hr45iiAIqzk1FCBxlalL1lR4RxOEC6zkuzu3eTDEYdJnsgOLwusSY0bEU",
+							"id": "rs_ac2a5e4b64a3ac77:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -1922,11 +2359,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "I'll check the weather in Paris and Rome in parallel.",
+									"text": "Checking Paris and Rome for you — I'll pull both forecasts in parallel.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_c088f232ec83eaa9_1",
+							"id": "msg_ac2a5e4b64a3ac77_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -1934,8 +2371,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_c088f232ec83eaa9_2",
-							"id": "fc_c088f232ec83eaa9_2",
+							"call_id": "call_ac2a5e4b64a3ac77_2",
+							"id": "fc_ac2a5e4b64a3ac77_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -1973,11 +2410,11 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 104,
+						"output_tokens": 89,
 						"output_tokens_details": {
-							"reasoning_tokens": 37
+							"reasoning_tokens": 19
 						},
-						"total_tokens": 593
+						"total_tokens": 578
 					}
 				}
 			}
@@ -2029,9 +2466,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349874,
+					"created_at": 1797270705,
 					"error": null,
-					"id": "resp_7cb935e2bf9dfd45",
+					"id": "resp_a57df51c6c283953",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
@@ -2040,8 +2477,8 @@
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1HEJkfkP_bMocFGgMUtg2z_--ck2u8x0-TXYnOJx_qEmQqYgoUCgzFiGqcuRedJn2e9RQQnpGD9AMSMAooYq-2hk_qURiPz1iMTmNY-rvuyydOHV2oZXjZ3R8RDljQ78iKqcSTHxCY5tL9DBoYChCR0_EdMM3N_3xiK-9gj2sDEPfW96YNo3D67lJWP3pam6_ZhWpmmGtADEOY943VQ-erPmNgRLYPQ57StuuZPCjx_i5kBy1tRIyEBBlR1bmfNOw4UDkiD2XgMxli-Vki4lOYhH7ZF7Nn48UTEP6JUNRFUQ_p8q9Fq1MQ8SRVWYbFQAdX_x4xap5D6s-Dh8J0ZpPKwIZFwm5rSJ-1NWl-LWBshkFseHXRCK3sO7B_Q6Qc2-zvOpJC9Updjm19XJ7K3X5PNzIuhgiUSKzCNp5kFi6pM6uGSFVlWYf40D3CE8SaNcDqvZRADtoz2AayeA_PA8rs2rVihEeEyIySD-uQG3UEZeOn1Zelfwci1pizGEIpnRAWMgffyy7nMyld8n9C7V2STG2MiQT6MDzpUt1MJTJN5AU",
-							"id": "rs_7cb935e2bf9dfd45:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1Ps3RiIrAKxBdF6nJP592Xxws5P-6O6o-8ctEocgpVEmQqYgoUCgwW5DEZlm_ETV2y_4IQ-Y64ugkSMAooj8U7UNqxCrKXhwuMsJdGpZfDVidy-MVo8X_QXQ5nYq5SHQwRBIcXvRCGjtL6AhoYChAZaUJmIkYZwcih6x88HwlOEJ6346gLzb6bfLG0eI_Ty7qHxCTlHWIAiG-3rzCAg9kQ_mevjauqvDxJnVV6_Eg-K5EyCkGgwZIUzzLt0a6wMR_OthiNmUDRDTx473jHD_htP-xWhcdH2HBrxz1OW6o7cmp-hvgbwmFEmP99ohv31Iqa8VMbNSzIwNaD24AbtzBVXCz4HNH9MTD7pnqtxrsFJF8-wrzW_i231zbvhrEHwd9oBHAwPVt3TBS2C1OarSO5JIm8FDevw01On2rKxVcoiXeu6PZX6wDEh5J9Ya-OtagfNTSMPJ67TwOYluOJCkGxKgdBKiClCfIUrCWR0gqvVYPIDDLTpSBMFJTZpWEk0j-223Ew9gZWxrKLMu8j0az_I3n329uaswpm_rUcHIH6-EI",
+							"id": "rs_a57df51c6c283953:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -2051,11 +2488,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "Checking Paris and Rome for you — fetching both cities' weather now.",
+									"text": "Checking Paris and Rome for you — fetching both forecasts in parallel.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_7cb935e2bf9dfd45_1",
+							"id": "msg_a57df51c6c283953_1",
 							"phase": "commentary",
 							"role": "assistant",
 							"status": "completed",
@@ -2063,8 +2500,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_7cb935e2bf9dfd45_2",
-							"id": "fc_7cb935e2bf9dfd45_2",
+							"call_id": "call_a57df51c6c283953_2",
+							"id": "fc_a57df51c6c283953_2",
 							"name": "get_weather",
 							"status": "completed",
 							"type": "function_call"
@@ -2102,22 +2539,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 372
 						},
-						"output_tokens": 80,
+						"output_tokens": 85,
 						"output_tokens_details": {
-							"reasoning_tokens": 10
+							"reasoning_tokens": 16
 						},
-						"total_tokens": 569
+						"total_tokens": 574
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 json object",
+			"name": "muse-ember-1.1 json object",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -2143,19 +2580,19 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"created_at": 1795349875,
+					"created_at": 1797270706,
 					"error": null,
-					"id": "resp_139a66377476aafb",
+					"id": "resp_bf8a6d03c0073195",
 					"incomplete_details": null,
 					"instructions": null,
 					"max_output_tokens": 600,
-					"model": "meta/muse-ember-1.0",
+					"model": "meta/muse-ember-1.1",
 					"object": "response",
 					"output": [
 						{
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE_dPbU1-1eJPVhanFpAx7346TT4Dy3mjt-P5qPkt90l4jrqtgJWymgCtB9_6mGFWdecXD8MVhdh1f1eCPk3I_PrtZDBpNApoZCnBHg7B5xJ5DUGXzo2Q-AQM0zq8bm9mbiOSEivKdFJcpVCvH1WKZZNFsrUSr1Tp7U0MFHB0gW5cfbq9ww5k9f_fLzhAstPol3zWMPUhcBLyw3sALJ3G_fKlCLnyxBEfms8MUyfjM5RC1embcwXTzKGqpzYFks48IvgzZmsF-004XR9WdtIbLeXXfAHgQkby0-ZeSEVKIOQ3h7fFiR6KE8LJZ0ZLJtsCkw_tYKBg2Mka3PlcQYIDUq7xZg1jTXArY5cPeP-amZbb02i-xX6mr9yaiNTsw",
-							"id": "rs_139a66377476aafb:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0llXV3R6wHu_PV_LppLfJMcqybgyyThop9mJf5kvgCEmQqYgoUCgzHaQBSGBD3XpUdmbgQnN29gQ0SMAoolkSBkYNn24YFqLo7Qz-PiDWHZNGVoDGQwCaYwXS-OawfE4g8fTOEPRDinvPeDBoYChCvIzhtg2QniLRel30NulHCEMf29Z4NsSK5zqx1kwzp_VXvuod6uwnJOSxUhQtmIoE_Foe3Qm2h0QARdvpUZIo8_Z-Eq_2nv_N_iLW43nekw_MufdqNNtt9Dj3WtirSQVfFFGcUmjt1x8924Ga0iOQdlUu6fQQGtEis-TiDyXdUd0F3nF_38NZ3LoAZT3orI5xE9NSKxt7MyKR69f8sv5FL3n1vPqd9_dXEKVHyfCG4-ScPQoiuF5gCAxQtfmw_wohqpdY5z4S6koI9Y8yuR4F16BfFt35oThDAa_NqeuUZorYwkTjUU-FPTV1rI0-_pJk1bccCdy95OcRtuKZ5vOaIu45JwHRB9NsXXFw7YbS1JL7BzufaD4ZHmVoXgCRlFdsvVT0PcdUzxGgnKWrop2aRbsABD-WnRg9wpsLBpe4hgh9JqMjw7rDtSVkh5jg_2Fn-rg-pt7oVaRKpiIlME6xoH_qsl2f-r717aju4vkxWPdN6FhlAP5hZK7tqmG-z1vT8lpnDPTV53NtA3TsV-rV2Ocdx__UBcMyBgjIh7T_Jco7AvQyF_Nj-BsCEuTDjHjWjtsNjugADIcHxC_TQbSzMudJXWlxEfPJuKMv3z5Zgvh7hdCefGwVn0DexNEvUbDtfBzd4w0sc8hf0O4MFFHwL-O26o01IFImBDw5QC-xon_3UkzeF4pxGHkoBd7t_1InaLiHAczmABIUabjBObnnNgy09gjVebtO9sEUUDZCUzPOG",
+							"id": "rs_bf8a6d03c0073195:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -2169,7 +2606,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_139a66377476aafb_1",
+							"id": "msg_bf8a6d03c0073195_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -2193,22 +2630,22 @@
 						"input_tokens_details": {
 							"cached_tokens": 0
 						},
-						"output_tokens": 50,
+						"output_tokens": 67,
 						"output_tokens_details": {
-							"reasoning_tokens": 34
+							"reasoning_tokens": 51
 						},
-						"total_tokens": 70
+						"total_tokens": 87
 					}
 				}
 			}
 		},
 		{
-			"name": "muse-ember-1.0 stream_options",
+			"name": "muse-ember-1.1 stream_options",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/meta/v1/responses",
 				"body": {
-					"model": "muse-ember-1.0",
+					"model": "muse-ember-1.1",
 					"store": false,
 					"include": [
 						"reasoning.encrypted_content"
@@ -2235,13 +2672,13 @@
 				"events": [
 					{
 						"response": {
-							"created_at": 1795349875,
+							"created_at": 1797270707,
 							"error": null,
-							"id": "resp_eef38005b844a48b",
+							"id": "resp_742b6e8eabaaaf3b",
 							"incomplete_details": null,
 							"instructions": null,
 							"max_output_tokens": 600,
-							"model": "meta/muse-ember-1.0",
+							"model": "meta/muse-ember-1.1",
 							"object": "response",
 							"output": [],
 							"parallel_tool_calls": true,
@@ -2253,13 +2690,13 @@
 					},
 					{
 						"response": {
-							"created_at": 1795349875,
+							"created_at": 1797270707,
 							"error": null,
-							"id": "resp_eef38005b844a48b",
+							"id": "resp_742b6e8eabaaaf3b",
 							"incomplete_details": null,
 							"instructions": null,
 							"max_output_tokens": 600,
-							"model": "meta/muse-ember-1.0",
+							"model": "meta/muse-ember-1.1",
 							"object": "response",
 							"output": [],
 							"parallel_tool_calls": true,
@@ -2272,7 +2709,7 @@
 					{
 						"item": {
 							"content": [],
-							"id": "rs_eef38005b844a48b:rs_0",
+							"id": "rs_742b6e8eabaaaf3b:rs_0",
 							"summary": [],
 							"type": "reasoning"
 						},
@@ -2283,8 +2720,8 @@
 					{
 						"item": {
 							"content": [],
-							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE8RiVn8tNLYsY5vmwBw0BdQQqwNhn39EbI7d9lzunuhkZ-MtV4w4PGnIZwwogepw0Uy-Mw8rBL6Pa1tZwuy_OpJFskaiXJeGdJ6OZNIOqChnGvzubJuY55xcoXA-qFIqCw8LE00DFl79Xe4CB2snqsm0JEvXmXgkjsqDR--d_4Bjhn--LwSaAIu1OZ0tmzVtJyRtUmP8PiTP72XmazBPyG3BAdHgPNVdICDtYln7cwQFIQIQaymnjtS4Gx6s3wX9vfnyuagjyfS1nly7eSThqOjW5H2ej59iV8mtYC1feoWZzXkZySBbpEj1QojUUQdoanbt1xaiMI1m-BS33G4r-w7xgpNe1TEW8hcmGe6snVhLbJbca08z-Ci-mty2w",
-							"id": "rs_eef38005b844a48b:rs_0",
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0llXV3R6wHu_PV_LppLfJMcqybgyyThop9mJf5kvgCEmQqYgoUCgzHaQBSGBD3XpUdmbgQnN29gQ0SMAoolkSBkYNn24YFqLo7Qz-PiDWHZNGVoDGQwCaYwXS-OawfE4g8fTOEPRDinvPeDBoYChCvIzhtg2QniLRel30NulHCEMf29Z4N-wSNYmRKxElnMbNk_F6ieoXQEz7hSt2NSHgRyvivvxmoPvx-fudhmFyjbnVkIZfcrj_-rdyCfMgL9nXQGMLDqS12WxpQA0dae_ft288VtnDulcuzv4BW42-eGEW3JOlZvWLqIzMM9jtkpnAbZGuIKpfpF2kYMJIcqzexCYdnN7xh211OADLN_TBOAk_Hqtv4oLhBiBU00Yy3A-V_J4PRcLLg_a3izyuIiW5VJG8IuhqR6Em3aNiRc8E-YQwKjAyBSknIfvrjJlvPMAi7L8Ua1f6V5356mzuzLzAT2VisI_-_7Y4s6ktOLKXGSjypDRMM3kcmHcDaTgA4kp1SutFcNuzEZ-Wk9p1GgBmZ-hxpodyGmY81ITDpvP5ffEE",
+							"id": "rs_742b6e8eabaaaf3b:rs_0",
 							"status": "completed",
 							"summary": [],
 							"type": "reasoning"
@@ -2296,7 +2733,7 @@
 					{
 						"item": {
 							"content": [],
-							"id": "msg_eef38005b844a48b_1",
+							"id": "msg_742b6e8eabaaaf3b_1",
 							"role": "assistant",
 							"status": "in_progress",
 							"type": "message"
@@ -2307,7 +2744,7 @@
 					},
 					{
 						"content_index": 0,
-						"item_id": "msg_eef38005b844a48b_1",
+						"item_id": "msg_742b6e8eabaaaf3b_1",
 						"output_index": 1,
 						"part": {
 							"annotations": [],
@@ -2321,7 +2758,7 @@
 					{
 						"content_index": 0,
 						"delta": "OK",
-						"item_id": "msg_eef38005b844a48b_1",
+						"item_id": "msg_742b6e8eabaaaf3b_1",
 						"logprobs": [],
 						"output_index": 1,
 						"sequence_number": 6,
@@ -2329,7 +2766,7 @@
 					},
 					{
 						"content_index": 0,
-						"item_id": "msg_eef38005b844a48b_1",
+						"item_id": "msg_742b6e8eabaaaf3b_1",
 						"logprobs": [],
 						"output_index": 1,
 						"sequence_number": 7,
@@ -2338,7 +2775,7 @@
 					},
 					{
 						"content_index": 0,
-						"item_id": "msg_eef38005b844a48b_1",
+						"item_id": "msg_742b6e8eabaaaf3b_1",
 						"output_index": 1,
 						"part": {
 							"annotations": [],
@@ -2359,7 +2796,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_eef38005b844a48b_1",
+							"id": "msg_742b6e8eabaaaf3b_1",
 							"role": "assistant",
 							"status": "completed",
 							"type": "message"
@@ -2370,19 +2807,19 @@
 					},
 					{
 						"response": {
-							"created_at": 1795349875,
+							"created_at": 1797270707,
 							"error": null,
-							"id": "resp_eef38005b844a48b",
+							"id": "resp_742b6e8eabaaaf3b",
 							"incomplete_details": null,
 							"instructions": null,
 							"max_output_tokens": 600,
-							"model": "meta/muse-ember-1.0",
+							"model": "meta/muse-ember-1.1",
 							"object": "response",
 							"output": [
 								{
 									"content": [],
-									"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0wxNO5q4r6Zq9aZFQGy6Py8vLNCRQnNjhbqUrk_t36EmMqYQoUCgz2vLR-UoKTnnmpMtIQwveEvAkSMAoocYetKmiDK3LPa8Tq6q0a4wLqkfHaXHWx-MMfj5DnzEV144TGP1Wh7xCF-drXBxoXChAwfvNkeMDJ4kjpY85pOB89EKOojE8RiVn8tNLYsY5vmwBw0BdQQqwNhn39EbI7d9lzunuhkZ-MtV4w4PGnIZwwogepw0Uy-Mw8rBL6Pa1tZwuy_OpJFskaiXJeGdJ6OZNIOqChnGvzubJuY55xcoXA-qFIqCw8LE00DFl79Xe4CB2snqsm0JEvXmXgkjsqDR--d_4Bjhn--LwSaAIu1OZ0tmzVtJyRtUmP8PiTP72XmazBPyG3BAdHgPNVdICDtYln7cwQFIQIQaymnjtS4Gx6s3wX9vfnyuagjyfS1nly7eSThqOjW5H2ej59iV8mtYC1feoWZzXkZySBbpEj1QojUUQdoanbt1xaiMI1m-BS33G4r-w7xgpNe1TEW8hcmGe6snVhLbJbca08z-Ci-mty2w",
-									"id": "rs_eef38005b844a48b:rs_0",
+									"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0llXV3R6wHu_PV_LppLfJMcqybgyyThop9mJf5kvgCEmQqYgoUCgzHaQBSGBD3XpUdmbgQnN29gQ0SMAoolkSBkYNn24YFqLo7Qz-PiDWHZNGVoDGQwCaYwXS-OawfE4g8fTOEPRDinvPeDBoYChCvIzhtg2QniLRel30NulHCEMf29Z4N-wSNYmRKxElnMbNk_F6ieoXQEz7hSt2NSHgRyvivvxmoPvx-fudhmFyjbnVkIZfcrj_-rdyCfMgL9nXQGMLDqS12WxpQA0dae_ft288VtnDulcuzv4BW42-eGEW3JOlZvWLqIzMM9jtkpnAbZGuIKpfpF2kYMJIcqzexCYdnN7xh211OADLN_TBOAk_Hqtv4oLhBiBU00Yy3A-V_J4PRcLLg_a3izyuIiW5VJG8IuhqR6Em3aNiRc8E-YQwKjAyBSknIfvrjJlvPMAi7L8Ua1f6V5356mzuzLzAT2VisI_-_7Y4s6ktOLKXGSjypDRMM3kcmHcDaTgA4kp1SutFcNuzEZ-Wk9p1GgBmZ-hxpodyGmY81ITDpvP5ffEE",
+									"id": "rs_742b6e8eabaaaf3b:rs_0",
 									"status": "completed",
 									"summary": [],
 									"type": "reasoning"
@@ -2396,7 +2833,7 @@
 											"type": "output_text"
 										}
 									],
-									"id": "msg_eef38005b844a48b_1",
+									"id": "msg_742b6e8eabaaaf3b_1",
 									"role": "assistant",
 									"status": "completed",
 									"type": "message"
@@ -2415,11 +2852,11 @@
 								"input_tokens_details": {
 									"cached_tokens": 0
 								},
-								"output_tokens": 36,
+								"output_tokens": 48,
 								"output_tokens_details": {
-									"reasoning_tokens": 26
+									"reasoning_tokens": 38
 								},
-								"total_tokens": 47
+								"total_tokens": 59
 							}
 						},
 						"sequence_number": 10,

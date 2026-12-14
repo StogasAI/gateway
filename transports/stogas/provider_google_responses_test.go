@@ -21,6 +21,7 @@ import (
 // Responses API on Agent Platform call, in the order in which the recordings send each model's
 // conversation on to the next.
 var googleMuse = []struct{ model, deployment string }{
+	{"muse-ember-1.1", "google-cloud-muse-ember-1.1"},
 	{"muse-ember-1.0", "google-cloud-muse-ember-1.0"},
 	{"muse-spark-1.3", "google-cloud-muse-spark-1.3"},
 	{"muse-wonder-1.0", "google-cloud-muse-wonder-1.0"},
@@ -299,10 +300,10 @@ func TestMuseGetsChatCompletionsHistoryAsGoogleTookIt(t *testing.T) {
 				`[{"role":"system","content":"`+museRule+`"},{"role":"user","content":"What is the weather in Paris?"}]`, "")
 		})
 	}
-	const ember = "google-cloud-muse-ember-1.0"
-	museChatSentAsTaken(t, exchange(t, recorded, "muse-ember-1.0 developer message after the question"), ember,
+	const ember = "google-cloud-muse-ember-1.1"
+	museChatSentAsTaken(t, exchange(t, recorded, "muse-ember-1.1 developer message after the question"), ember,
 		`[{"role":"user","content":"What is the weather in Paris?"},{"role":"developer","content":"`+museRule+`"}]`, "")
-	museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.0 earlier answer as a string"))
+	museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 earlier answer as a string"))
 	// A conversation that another provider's model began keeps the IDs of its calls.
 	for label, id := range map[string]string{
 		"Kimi's call ID":        "functions.get_weather:0",
@@ -310,7 +311,7 @@ func TestMuseGetsChatCompletionsHistoryAsGoogleTookIt(t *testing.T) {
 		"a call ID of 64 bytes": "call 1/2+3=4|x.y:z#\u00e4" + strings.Repeat("a", 43),
 	} {
 		call, _ := json.Marshal(id)
-		museChatSentAsTaken(t, exchange(t, recorded, "muse-ember-1.0 "+label), ember,
+		museChatSentAsTaken(t, exchange(t, recorded, "muse-ember-1.1 "+label), ember,
 			`[{"role":"user","content":"What is the weather in Paris?"},`+
 				`{"role":"assistant","tool_calls":[{"id":`+string(call)+`,"type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},`+
 				`{"role":"tool","tool_call_id":`+string(call)+`,"content":"Sunny, 21 C"}]`, museWeather)
@@ -498,15 +499,15 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 		})
 	}
 	t.Run("namespace", func(t *testing.T) {
-		flat := exchange(t, recorded, "muse-ember-1.0 namespace as the gateway sends it")
-		client := `{"model":"google-cloud-muse-ember-1.0","input":[{"role":"user","content":"What is the weather in Paris?"}],` +
+		flat := exchange(t, recorded, "muse-ember-1.1 namespace as the gateway sends it")
+		client := `{"model":"google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"}],` +
 			`"tools":[{"type":"namespace","name":"weather","description":"Weather tools.","tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]}],` +
 			`"reasoning":{"effort":"low"},"max_output_tokens":2000}`
 		sent, request := museSent(t, "/v1/responses", client)
 		if !sameJSON(t, sent, flat.Request.Body) {
 			t.Fatalf("sent %s, Google took %s", sent, flat.Request.Body)
 		}
-		if calls := museCalls(exchange(t, recorded, "muse-ember-1.0 namespace").responsesReply(t)); !slices.Equal(calls, []string{"weather.get_weather"}) {
+		if calls := museCalls(exchange(t, recorded, "muse-ember-1.1 namespace").responsesReply(t)); !slices.Equal(calls, []string{"weather.get_weather"}) {
 			t.Fatalf("Google returned a call to the namespace's function as %v", calls)
 		}
 		reply := flat.responsesReply(t)
@@ -522,7 +523,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 		}
 		// A call in a namespace that the tools no longer declare would reach Google with its
 		// namespace, under a name that no flattened tool has.
-		undeclared := `{"model":"google-cloud-muse-ember-1.0","input":[{"role":"user","content":"What is the weather in Paris?"},` +
+		undeclared := `{"model":"google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"},` +
 			`{"type":"function_call","call_id":"call_1","namespace":"weather","name":"get_weather","arguments":"{\"city\":\"Paris\"}"},` +
 			`{"type":"function_call_output","call_id":"call_1","output":"Sunny, 21 C"}],` +
 			`"tools":[{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}]}`
@@ -532,13 +533,13 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	})
 	for _, name := range []string{"web search", "remote MCP server", "custom tool", "tool search"} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.0 "+name))); err == nil {
+			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took a tool that Google refuses")
 			}
 		})
 	}
 	t.Run("stream", func(t *testing.T) {
-		stream := exchange(t, recorded, "muse-ember-1.0 stream with a call")
+		stream := exchange(t, recorded, "muse-ember-1.1 stream with a call")
 		museSendsAsTaken(t, stream)
 		state, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, stream))
 		if err != nil {
@@ -563,8 +564,8 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 // model on Agent Platform (capture google-cloud/responses-files). The gateway sends each that the
 // model read as Google took it. It cannot see what a URL holds, so it sends a URL that Google
 // cannot fetch or whose content the model does not read, and Google's refusal reaches the client.
-// It refuses before it holds funds each kind that Google refuses: a file ID, a text file, audio
-// and a PDF in a function output.
+// It refuses before it holds funds each kind that Google refuses: a file ID, a text file and
+// audio.
 func TestMuseTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for name, recorded := range providerCapture(t, "google-cloud/responses-files") {
@@ -646,8 +647,8 @@ func TestMuseBillsTheCacheAsGoogleReports(t *testing.T) {
 	}
 	// Each model's prompt with a key is mostly cached at its first repeat, and the one without at
 	// its last.
-	if hits != 6 {
-		t.Fatalf("%d replies are mostly cached, want 6", hits)
+	if want := 2 * len(googleMuse); hits != want {
+		t.Fatalf("%d replies are mostly cached, want %d", hits, want)
 	}
 }
 
@@ -665,7 +666,7 @@ func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 	recorded := providerCapture(t, "google-cloud/responses-fields")
 	for _, name := range []string{"instructions", "json schema", "json object", "reasoning summary", "temperature 2", "top_p 0.01 at temperature 2", "safety_identifier and user", "prompt_cache_retention 24h", "stream_options", "logprobs"} {
 		t.Run(name, func(t *testing.T) {
-			museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.0 "+name))
+			museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 "+name))
 		})
 	}
 	for _, muse := range googleMuse {
@@ -680,13 +681,13 @@ func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 		})
 	}
 	t.Run("logprobs refusal", func(t *testing.T) {
-		if status, message := museRefusal(t, exchange(t, recorded, "muse-ember-1.0 logprobs")); status != "invalid_request" || !strings.Contains(message, "logprobs is not supported with reasoning") {
+		if status, message := museRefusal(t, exchange(t, recorded, "muse-ember-1.1 logprobs")); status != "invalid_request" || !strings.Contains(message, "logprobs is not supported with reasoning") {
 			t.Fatalf("Google's refusal reaches the client as %s with %q", status, message)
 		}
 	})
 	for name, field := range map[string]string{"top_k 1 at temperature 2": "top_k", "truncation auto": "truncation"} {
 		t.Run(field, func(t *testing.T) {
-			took := exchange(t, recorded, "muse-ember-1.0 "+name)
+			took := exchange(t, recorded, "muse-ember-1.1 "+name)
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(took.Request.Body, &fields); err != nil {
 				t.Fatal(err)
@@ -700,7 +701,7 @@ func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 	}
 	for _, name := range []string{"store true", "previous_response_id", "conversation", "background", "prompt_cache_retention of another value"} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.0 "+name))); err == nil {
+			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took what Google refuses")
 			}
 		})

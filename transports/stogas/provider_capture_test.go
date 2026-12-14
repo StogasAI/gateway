@@ -212,7 +212,7 @@ func TestRecordedProviderRefusalsKeepTheirMeaning(t *testing.T) {
 	// Agent Platform refuses Meta's reasoning that another model wrote, that a client changed or
 	// that it sends as text.
 	museReasoning := providerCapture(t, "google-cloud/responses-reasoning")
-	for _, name := range []string{"muse-ember-1.0 reasoning to muse-spark-1.3", "muse-ember-1.0 changed reasoning", "muse-ember-1.0 reasoning as text"} {
+	for _, name := range []string{"muse-ember-1.1 reasoning to muse-ember-1.0", "muse-ember-1.1 changed reasoning", "muse-ember-1.1 reasoning as text"} {
 		refusal := exchange(t, museReasoning, name)
 		if got := billing.NormalizeUpstreamStatus(openai.ParseOpenAIError(refusal.errorReply(t))); got != "invalid_request" {
 			t.Fatalf("%s = %s, want invalid_request", name, got)
