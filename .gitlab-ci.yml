@@ -7,7 +7,7 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "api" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
 
 rebuild:
-  image: node:24.22.1-bookworm@sha256:d862bb5d082c5ae0210ac07e8c0344cb8cf7bef6d78e9b8c50c179da923108ea
+  image: node:24.24.0-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
   # 4 CPUs and 16 GB on every GitLab tier, in a privileged container, which the Guix daemon needs
   # to isolate its builds.
   tags: [saas-linux-medium-amd64]
