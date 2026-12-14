@@ -27,6 +27,10 @@ const (
 	// for each provider, so this one runs those requests while billing, routing and the adapter
 	// keep ProviderAWS.
 	CoreProviderAWSChatCompletions schemas.ModelProvider = "aws-bedrock-chat-completions"
+	// CoreProviderAWSClaudePlatform sends an AWS deployment that Anthropic runs to Claude Platform
+	// on AWS. Its hosts all offer a post-quantum hybrid key exchange and Bedrock's do not, so its
+	// connections have their own rule (RequiresPostQuantumTLS).
+	CoreProviderAWSClaudePlatform schemas.ModelProvider = "aws-claude-platform-messages"
 	// CoreProviderGoogleCloudGenerateContent sends a Google Cloud deployment of Gemini to Agent
 	// Platform's generateContent API through core's Gemini provider, as
 	// CoreProviderAWSChatCompletions does for AWS.
@@ -47,7 +51,7 @@ const (
 // CatalogProvider is the catalog provider that a core provider runs requests for.
 func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	switch core {
-	case CoreProviderAWSChatCompletions:
+	case CoreProviderAWSChatCompletions, CoreProviderAWSClaudePlatform:
 		return ProviderAWS
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
 		CoreProviderGoogleCloudOpenAIResponses:
@@ -56,14 +60,30 @@ func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	return core
 }
 
-// RequiresPostQuantumTLS says whether a confidential gateway reaches a provider's API only over
-// TLS 1.3 with a post-quantum hybrid key exchange. The gateway sets its connections to each
-// provider from it, and a catalog must state the same as the provider's postQuantumTls, so a
-// policy that filters on that fact reads what the gateway enforces. Azure's endpoints offer no
-// hybrid and Bedrock's offer none in one region, so those two also take P-384
-// (providerUtils.HybridOrP384KeyExchanges).
-func RequiresPostQuantumTLS(provider schemas.ModelProvider) bool {
-	switch provider {
+// RouteCoreProvider is the core provider that runs a route's requests: the one named after the
+// route where the route has its own, and otherwise the route's provider. A route has its own
+// where its provider's other routes take another format or another key exchange.
+func RouteCoreProvider(routeID string, provider schemas.ModelProvider) schemas.ModelProvider {
+	switch core := schemas.ModelProvider(routeID); core {
+	case CoreProviderAWSChatCompletions, CoreProviderAWSClaudePlatform, CoreProviderGoogleCloudGenerateContent,
+		CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
+		return core
+	}
+	return provider
+}
+
+// RequiresPostQuantumTLS says whether a confidential gateway makes a core provider's connections
+// only over TLS 1.3 with a post-quantum hybrid key exchange. The gateway sets each core
+// provider's connections from it, and a catalog must state the same as the postQuantumTls of
+// each route that the core provider runs, so a policy that filters on that fact reads what the
+// gateway enforces. Azure's hosts offer no hybrid and Bedrock's offer none in one region, so
+// their routes also take P-384 (providerUtils.HybridOrP384KeyExchanges). Every host of Claude
+// Platform on AWS offers one, so that route of AWS requires it.
+func RequiresPostQuantumTLS(core schemas.ModelProvider) bool {
+	if core == CoreProviderAWSClaudePlatform {
+		return true
+	}
+	switch CatalogProvider(core) {
 	case schemas.OpenAI, schemas.Anthropic, ProviderChutes, ProviderGoogleCloud:
 		return true
 	}
@@ -473,9 +493,7 @@ type compiledProvider struct {
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 	Name                 string `json:"name"`
-	// PostQuantumTLS repeats RequiresPostQuantumTLS for policies and readers.
-	PostQuantumTLS bool  `json:"postQuantumTls"`
-	WebsiteURL     shown `json:"websiteUrl"`
+	WebsiteURL           shown  `json:"websiteUrl"`
 }
 
 type compiledRoute struct {
@@ -504,6 +522,9 @@ type compiledRoute struct {
 	Interface          string   `json:"interface"`
 	AcceptedInterfaces []string `json:"acceptedInterfaces"`
 	ProviderID         string   `json:"providerId"`
+	// PostQuantumTLS repeats RequiresPostQuantumTLS of the route's core provider for policies and
+	// readers.
+	PostQuantumTLS bool `json:"postQuantumTls"`
 	// The day that the provider names for shutting the route down, or for its own end.
 	RetirementDate *string `json:"retirementDate"`
 	// The provider bills a stream that the client stops for no more than the usage that the

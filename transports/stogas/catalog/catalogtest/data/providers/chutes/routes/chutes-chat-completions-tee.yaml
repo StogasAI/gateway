@@ -2,6 +2,7 @@ routes:
   providerId: chutes
   interface: chat_completions
   acceptedInterfaces: [chat_completions, responses]
+  postQuantumTls: true
   inputModalities: [text]
   capabilities:
     streaming: true

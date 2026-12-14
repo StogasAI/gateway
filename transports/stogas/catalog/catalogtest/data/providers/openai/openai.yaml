@@ -4,7 +4,6 @@ providers:
   aliases: [open-ai]
   stogasByok: true
   companyId: openai
-  postQuantumTls: true
   accountOptions:
     - id: zero-data-retention
       name: Zero Data Retention

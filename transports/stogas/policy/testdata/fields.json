@@ -121,7 +121,6 @@
 	"provider.headquarteredCountry": "string",
 	"provider.id": "string",
 	"provider.name": "string",
-	"provider.postQuantumTls": "boolean",
 	"request.bodyBytes": "integer",
 	"request.clientTools": "string_list",
 	"request.estimatedTextTokens": "integer",
@@ -138,5 +137,6 @@
 	"route.acceptedInterfaces": "string_list",
 	"route.id": "string",
 	"route.interface": "string",
+	"route.postQuantumTls": "boolean",
 	"route.providerId": "string"
 }

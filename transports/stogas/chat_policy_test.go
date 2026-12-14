@@ -2132,9 +2132,12 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			gemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
 			// Bedrock's Chat Completions API and Google Cloud's APIs for Gemini, open models, Meta's
 			// models and OpenAI's, which serve the models of other authors, have core providers of
-			// their own.
+			// their own. So does Claude Platform on AWS, whose connections require a post-quantum
+			// key exchange that Bedrock's cannot.
 			coreProvider := provider
 			switch {
+			case routeID == "aws-claude-platform-messages":
+				coreProvider = catalog.CoreProviderAWSClaudePlatform
 			case provider == catalog.ProviderAWS && !cloudClaude:
 				coreProvider = catalog.CoreProviderAWSChatCompletions
 			case gemini:

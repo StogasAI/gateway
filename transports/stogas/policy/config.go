@@ -1139,14 +1139,15 @@ var exactFieldTypes = map[string]string{
 	"model.reasoningEfforts": "string_list", "model.reasoningMaxTokens.maximum": "integer",
 	"model.reasoningMaxTokens.minimum": "integer", "model.releaseDate": "string", "model.id": "string",
 	"provider.companyId": "string", "provider.headquarteredCountry": "string",
-	"provider.name": "string", "provider.id": "string", "provider.postQuantumTls": "boolean",
+	"provider.name": "string", "provider.id": "string",
 	"request.bodyBytes": "integer", "request.clientTools": "string_list", "request.estimatedTextTokens": "integer",
 	"request.hostedTools": "string_list",
 	"request.interface":   "string", "request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",
 	"request.model":    "string", "request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp",
-	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.providerId": "string", "route.id": "string",
+	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.postQuantumTls": "boolean",
+	"route.providerId": "string", "route.id": "string",
 }
 
 func init() {

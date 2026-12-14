@@ -10,6 +10,7 @@ routes:
   providerId: google-cloud
   interface: generate_content
   acceptedInterfaces: [chat_completions, responses]
+  postQuantumTls: true
   # Gemini reads video only from a URL, which Google fetches. Gemini reads what a URL holds whatever
   # media type the request names (capture google-cloud/generate-content-files), so the gateway sends
   # a URL only to a deployment that takes audio and video, which the catalog's one input price must

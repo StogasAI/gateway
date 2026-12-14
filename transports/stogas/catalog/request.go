@@ -670,15 +670,9 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 	}
 }
 
-// CoreProvider is the core provider that runs the request: Provider, or for a cloud route that
-// serves models other than Claude in another format, the core provider named after that route.
+// CoreProvider is the core provider that runs the request (RouteCoreProvider).
 func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
-	switch core := schemas.ModelProvider(r.Deployment.RouteID); core {
-	case CoreProviderAWSChatCompletions, CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
-		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
-		return core
-	}
-	return r.Provider
+	return RouteCoreProvider(r.Deployment.RouteID, r.Provider)
 }
 
 // takesPromptCacheKey reports whether the deployment takes a prompt cache key, which selects the

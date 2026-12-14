@@ -2,6 +2,7 @@ routes:
   providerId: openai
   interface: responses
   acceptedInterfaces: [chat_completions, responses]
+  postQuantumTls: true
   inputModalities: [text, image]
   capabilities:
     streaming: true

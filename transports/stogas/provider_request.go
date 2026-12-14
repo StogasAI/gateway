@@ -431,7 +431,7 @@ func prepareChatProviderBody(ctx *schemas.BifrostContext, request *schemas.Bifro
 
 func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool, hosting string) ([]byte, *schemas.BifrostError) {
 	switch request.Provider {
-	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
+	case catalog.ProviderAWS, catalog.CoreProviderAWSClaudePlatform, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
 		body, bifrostErr := anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, hosting, streaming))
 		if bifrostErr != nil {
@@ -486,7 +486,7 @@ func prepareResponsesProviderBody(ctx *schemas.BifrostContext, request *schemas.
 
 func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool, hosting string) ([]byte, *schemas.BifrostError) {
 	switch request.Provider {
-	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
+	case catalog.ProviderAWS, catalog.CoreProviderAWSClaudePlatform, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
 		body, bifrostErr := prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, hosting, streaming))
 		if bifrostErr != nil {
@@ -687,7 +687,7 @@ func keepDefaultStrict(body []byte, rawTools []map[string]json.RawMessage) ([]by
 }
 
 func usesAnthropicWireFormat(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string) bool {
-	return provider == schemas.Anthropic || provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud ||
+	return provider == schemas.Anthropic || provider == catalog.ProviderAWS || provider == catalog.CoreProviderAWSClaudePlatform || provider == catalog.ProviderGoogleCloud ||
 		(provider == schemas.Azure && schemas.IsAnthropicModelFamily(ctx, model))
 }
 
