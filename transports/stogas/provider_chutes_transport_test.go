@@ -3,14 +3,11 @@ package stogas
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -53,7 +50,7 @@ func TestChutesStandardCallReachesOnlyChutesAPIOverTheStandardClient(t *testing.
 	encrypted := &recordingEncryptedTransport{}
 	transport := &chutesTransport{
 		encrypted: encrypted,
-		standard:  newChutesStandardClient(schemas.NetworkConfig{AllowPrivateNetwork: true}),
+		standard:  &keyExchangeTransport{newProviderClients(schemas.NetworkConfig{AllowPrivateNetwork: true}, false)},
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	SetChutesCall(ctx, &catalog.ResolvedRequest{Deployment: catalog.Deployment{}}, 1, nil)
@@ -84,7 +81,7 @@ func TestChutesStandardStreamStopsAtTheProviderResponseLimit(t *testing.T) {
 	defer server.Close()
 	transport := &chutesTransport{
 		encrypted: &recordingEncryptedTransport{},
-		standard:  newChutesStandardClient(schemas.NetworkConfig{AllowPrivateNetwork: true}),
+		standard:  &keyExchangeTransport{newProviderClients(schemas.NetworkConfig{AllowPrivateNetwork: true}, false)},
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	SetChutesCall(ctx, &catalog.ResolvedRequest{Deployment: catalog.Deployment{}}, 1, nil)
@@ -110,7 +107,7 @@ func TestChutesStandardConnectFailureIsNotSent(t *testing.T) {
 	}
 	transport := &chutesTransport{
 		encrypted: &recordingEncryptedTransport{},
-		standard:  newChutesStandardClient(schemas.NetworkConfig{AllowPrivateNetwork: true}),
+		standard:  &keyExchangeTransport{newProviderClients(schemas.NetworkConfig{AllowPrivateNetwork: true}, false)},
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	SetChutesCall(ctx, &catalog.ResolvedRequest{Deployment: catalog.Deployment{}}, 1, nil)
@@ -127,7 +124,7 @@ func TestChutesEncryptedCallNeverReachesThePlainUpstream(t *testing.T) {
 	encrypted := &recordingEncryptedTransport{}
 	transport := &chutesTransport{
 		encrypted: encrypted,
-		standard:  newChutesStandardClient(schemas.NetworkConfig{AllowPrivateNetwork: true}),
+		standard:  &keyExchangeTransport{newProviderClients(schemas.NetworkConfig{AllowPrivateNetwork: true}, false)},
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	SetChutesCall(ctx, &catalog.ResolvedRequest{Deployment: catalog.Deployment{
@@ -157,7 +154,7 @@ func TestChutesCallWithoutRouteDecisionIsRefusedBeforeSending(t *testing.T) {
 	defer e2ee.Close()
 	transport := &chutesTransport{
 		encrypted: e2ee,
-		standard:  newChutesStandardClient(schemas.NetworkConfig{AllowPrivateNetwork: true}),
+		standard:  &keyExchangeTransport{newProviderClients(schemas.NetworkConfig{AllowPrivateNetwork: true}, false)},
 	}
 	response := fasthttp.AcquireResponse()
 	if err := transport.DoRequestWithContext(context.Background(), chutesChatRequest(server.URL), response); err != nil {
@@ -165,17 +162,6 @@ func TestChutesCallWithoutRouteDecisionIsRefusedBeforeSending(t *testing.T) {
 	}
 	if response.StatusCode() != http.StatusServiceUnavailable || plain.Load() != 0 {
 		t.Fatalf("status = %d, plain requests = %d, want 503 and none", response.StatusCode(), plain.Load())
-	}
-}
-
-func TestChutesStandardClientRequiresPostQuantumTLSWhenConfigured(t *testing.T) {
-	required := newChutesStandardClient(schemas.NetworkConfig{RequirePostQuantumTLS: true}).TLSConfig
-	if required == nil || required.MinVersion != tls.VersionTLS13 ||
-		!slices.Equal(required.CurvePreferences, providerUtils.PostQuantumKeyExchanges) {
-		t.Fatalf("standard client TLS = %#v, want TLS 1.3 with the hybrids only", required)
-	}
-	if optional := newChutesStandardClient(schemas.NetworkConfig{}).TLSConfig; optional != nil && len(optional.CurvePreferences) != 0 {
-		t.Fatalf("standard client without the requirement restricts key exchange to %v", optional.CurvePreferences)
 	}
 }
 

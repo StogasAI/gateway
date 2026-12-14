@@ -240,7 +240,8 @@ type account struct {
 }
 
 // confidentialProduction reports whether the gateway runs in a confidential
-// guest outside local development, where provider TLS must be post-quantum.
+// guest outside local development, where a provider connection takes the key
+// exchange that the catalog requires of the call's route.
 func confidentialProduction(config Config) bool {
 	return config.Confidential.Enabled && config.Confidential.Environment != "local"
 }
@@ -251,7 +252,7 @@ func confidentialProduction(config Config) bool {
 // own URL, so the base URL cannot resolve: a request without one never reaches Anthropic, OpenAI
 // or Google with a cloud credential.
 func cloudConfig(config Config, format schemas.ModelProvider) schemas.ProviderConfig {
-	providerConfig := newProviderConfig("https://upstream-url-required.invalid", config.AllowPrivateProviderNetwork, false)
+	providerConfig := newProviderConfig("https://upstream-url-required.invalid", config.AllowPrivateProviderNetwork, confidentialProduction(config))
 	allowed := &schemas.AllowedRequests{ChatCompletion: true, ChatCompletionStream: true}
 	if format == schemas.Anthropic {
 		allowed.Responses, allowed.ResponsesStream = true, true
@@ -261,30 +262,18 @@ func cloudConfig(config Config, format schemas.ModelProvider) schemas.ProviderCo
 }
 
 func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
-	// keyExchange sets what a confidential gateway outside local development requires of a core
-	// provider's connections: a post-quantum hybrid for each one that
-	// catalog.RequiresPostQuantumTLS names, and a hybrid or P-384 for the others.
-	confidential := confidentialProduction(config)
-	keyExchange := func(core schemas.ModelProvider, providerConfig schemas.ProviderConfig) schemas.ProviderConfig {
-		postQuantum := catalog.RequiresPostQuantumTLS(core)
-		providerConfig.NetworkConfig.RequirePostQuantumTLS = confidential && postQuantum
-		providerConfig.NetworkConfig.RequireTLS13 = confidential && !postQuantum
-		return providerConfig
+	direct := func(baseURL string) schemas.ProviderConfig {
+		return newProviderConfig(baseURL, config.AllowPrivateProviderNetwork, confidentialProduction(config))
 	}
-	direct := func(core schemas.ModelProvider, baseURL string) schemas.ProviderConfig {
-		return keyExchange(core, newProviderConfig(baseURL, config.AllowPrivateProviderNetwork, false))
-	}
-	cloud := func(core, format schemas.ModelProvider) schemas.ProviderConfig {
-		return keyExchange(core, cloudConfig(config, format))
-	}
-	openAIConfig := direct(schemas.OpenAI, config.OpenAIBaseURL)
-	anthropicConfig := direct(schemas.Anthropic, config.AnthropicBaseURL)
-	azureConfig := direct(schemas.Azure, "")
+	cloud := func(format schemas.ModelProvider) schemas.ProviderConfig { return cloudConfig(config, format) }
+	openAIConfig := direct(config.OpenAIBaseURL)
+	anthropicConfig := direct(config.AnthropicBaseURL)
+	azureConfig := direct("")
 	chutesBaseURL := config.ChutesBaseURL
 	if chutesBaseURL == "" {
 		chutesBaseURL = defaultChutesBaseURL
 	}
-	chutesConfig := direct(catalog.ProviderChutes, chutesBaseURL)
+	chutesConfig := direct(chutesBaseURL)
 	chutesConfig.CustomProviderConfig = &schemas.CustomProviderConfig{
 		BaseProviderType: schemas.OpenAI,
 		AllowedRequests: &schemas.AllowedRequests{
@@ -294,22 +283,19 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 	}
 	chutesConfig.NetworkConfig.Transport = &chutesTransport{
 		encrypted: chutesE2EE,
-		standard:  newChutesStandardClient(chutesConfig.NetworkConfig),
+		standard:  chutesConfig.NetworkConfig.Transport.(*keyExchangeTransport),
 	}
-	awsConfig := cloud(catalog.ProviderAWS, schemas.Anthropic)
-	awsChatCompletionsConfig := cloud(catalog.CoreProviderAWSChatCompletions, schemas.OpenAI)
-	// Claude Platform on AWS takes what Bedrock takes for Claude, over connections that require a
-	// post-quantum hybrid.
-	awsClaudePlatformConfig := cloud(catalog.CoreProviderAWSClaudePlatform, schemas.Anthropic)
-	googleCloudConfig := cloud(catalog.ProviderGoogleCloud, schemas.Anthropic)
-	googleCloudGenerateContentConfig := cloud(catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini)
-	googleCloudChatCompletionsConfig := cloud(catalog.CoreProviderGoogleCloudChatCompletions, schemas.OpenAI)
+	awsConfig := cloud(schemas.Anthropic)
+	awsChatCompletionsConfig := cloud(schemas.OpenAI)
+	googleCloudConfig := cloud(schemas.Anthropic)
+	googleCloudGenerateContentConfig := cloud(schemas.Gemini)
+	googleCloudChatCompletionsConfig := cloud(schemas.OpenAI)
 	// Agent Platform serves Meta's Muse models on Responses alone, through which the gateway also
 	// serves Chat Completions.
-	googleCloudMetaResponsesConfig := cloud(catalog.CoreProviderGoogleCloudMetaResponses, schemas.OpenAI)
+	googleCloudMetaResponsesConfig := cloud(schemas.OpenAI)
 	googleCloudMetaResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
 	// It serves OpenAI's GPT models on Responses alone too.
-	googleCloudOpenAIResponsesConfig := cloud(catalog.CoreProviderGoogleCloudOpenAIResponses, schemas.OpenAI)
+	googleCloudOpenAIResponsesConfig := cloud(schemas.OpenAI)
 	googleCloudOpenAIResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
 
 	return &account{
@@ -330,7 +316,6 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 			catalog.ProviderChutes:                         chutesConfig,
 			catalog.ProviderAWS:                            awsConfig,
 			catalog.CoreProviderAWSChatCompletions:         awsChatCompletionsConfig,
-			catalog.CoreProviderAWSClaudePlatform:          awsClaudePlatformConfig,
 			catalog.ProviderGoogleCloud:                    googleCloudConfig,
 			catalog.CoreProviderGoogleCloudGenerateContent: googleCloudGenerateContentConfig,
 			catalog.CoreProviderGoogleCloudChatCompletions: googleCloudChatCompletionsConfig,
@@ -350,14 +335,28 @@ func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
 		APIBaseURL:              apiBaseURL,
 		NVIDIAServiceKey:        config.NVIDIAAttestationServiceKey,
 		RequireProductionOrigin: confidentialProduction(config),
-		RequirePostQuantumTLS:   confidentialProduction(config) && catalog.RequiresPostQuantumTLS(catalog.ProviderChutes),
+		RequirePostQuantumTLS:   confidentialProduction(config),
 		RequestTimeout:          billing.GatewayRequestLifetime,
 	})
 }
 
-// newChutesStandardClient sends Standard deployments to Chutes' OpenAI-compatible API, built as
-// core builds the other provider clients, with the same dialing, TLS and response limits.
-func newChutesStandardClient(network schemas.NetworkConfig) *fasthttp.Client {
+// newProviderClients builds the clients that send a core provider's calls. A confidential gateway
+// outside local development has one for each key exchange rule that a route can state, and
+// another gateway has one client for both.
+func newProviderClients(network schemas.NetworkConfig, confidential bool) providerio.Clients {
+	network.RequirePostQuantumTLS, network.RequireTLS13 = false, false
+	if !confidential {
+		client := newProviderClient(network)
+		return providerio.Clients{PostQuantum: client, HybridOrP384: client}
+	}
+	postQuantum, hybridOrP384 := network, network
+	postQuantum.RequirePostQuantumTLS, hybridOrP384.RequireTLS13 = true, true
+	return providerio.Clients{PostQuantum: newProviderClient(postQuantum), HybridOrP384: newProviderClient(hybridOrP384)}
+}
+
+// newProviderClient builds a client as core builds a provider's own, with the same dialing, TLS
+// and response limits.
+func newProviderClient(network schemas.NetworkConfig) *fasthttp.Client {
 	requestTimeout := time.Duration(network.DefaultRequestTimeoutInSeconds) * time.Second
 	client := &fasthttp.Client{
 		ReadTimeout:         requestTimeout,
@@ -396,7 +395,12 @@ func chutesE2EEAPIBaseURL(chutesBaseURL string) (string, error) {
 // Core starts workers as calls arrive, so an idle provider holds none.
 const ProviderWorkers = schemas.DefaultMaxConnsPerHost
 
-func newProviderConfig(baseURL string, allowPrivateNetwork, requirePostQuantumTLS bool) schemas.ProviderConfig {
+// newProviderConfig configures a core provider. confidential is set for a confidential gateway
+// outside local development, whose provider connections require TLS 1.3 with a post-quantum hybrid
+// key exchange, or with P-384 too on a route that does not state postQuantumTls in the catalog.
+// Each call goes through keyExchangeTransport to the client with its route's rule. Core's own
+// client of the provider sends nothing, and requires a hybrid in case a call ever reaches it.
+func newProviderConfig(baseURL string, allowPrivateNetwork, confidential bool) schemas.ProviderConfig {
 	config := schemas.ProviderConfig{
 		ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
 			Concurrency: ProviderWorkers,
@@ -414,15 +418,15 @@ func newProviderConfig(baseURL string, allowPrivateNetwork, requirePostQuantumTL
 		config.NetworkConfig.BaseURL = baseURL
 	}
 	config.NetworkConfig.AllowPrivateNetwork = allowPrivateNetwork
-	config.NetworkConfig.RequirePostQuantumTLS = requirePostQuantumTLS
+	config.NetworkConfig.RequirePostQuantumTLS = confidential
 	config.NetworkConfig.MaxResponseBodySize = maxProviderResponseBodySize
-	config.NetworkConfig.Transport = providerio.NewTransport(maxProviderResponseBodySize, false)
 	config.CheckAndSetDefaults()
+	config.NetworkConfig.Transport = &keyExchangeTransport{newProviderClients(config.NetworkConfig, confidential)}
 	return config
 }
 
 func (a *account) GetConfiguredProviders() ([]schemas.ModelProvider, error) {
-	return []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.CoreProviderAWSChatCompletions, catalog.CoreProviderAWSClaudePlatform, catalog.ProviderGoogleCloud, catalog.CoreProviderGoogleCloudGenerateContent, catalog.CoreProviderGoogleCloudChatCompletions, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses}, nil
+	return []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.CoreProviderAWSChatCompletions, catalog.ProviderGoogleCloud, catalog.CoreProviderGoogleCloudGenerateContent, catalog.CoreProviderGoogleCloudChatCompletions, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses}, nil
 }
 
 func (a *account) GetKeysForProvider(ctx context.Context, providerKey schemas.ModelProvider) ([]schemas.Key, error) {

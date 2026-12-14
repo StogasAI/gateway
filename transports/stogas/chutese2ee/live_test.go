@@ -29,8 +29,8 @@ func TestLiveChutesE2EE(t *testing.T) {
 	for _, target := range targets {
 		byModel[target.Model] = ModelTarget{ChuteID: target.ChuteID, GPUCount: target.GPUCount}
 	}
-	transport.unaryClient.ReadTimeout = 45 * time.Second
-	transport.streamClient.ReadTimeout = 45 * time.Second
+	transport.unaryClients.PostQuantum.ReadTimeout = 45 * time.Second
+	transport.streamClients.PostQuantum.ReadTimeout = 45 * time.Second
 
 	for _, liveTarget := range targets {
 		t.Run(liveTarget.Model, func(t *testing.T) {

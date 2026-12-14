@@ -286,6 +286,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 			DeploymentType: deployment.Upstream.DeploymentType,
 		},
 		SupportsCancellation: route.SupportsCancellation,
+		PostQuantumTLS:       route.PostQuantumTLS,
 		Capabilities:         served.Capabilities,
 		DocumentFormats: DocumentFormats{
 			MediaTypes: slices.Clone(served.DocumentFormats.MediaTypes),

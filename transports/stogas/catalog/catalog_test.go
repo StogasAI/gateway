@@ -1979,15 +1979,6 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 		{"a hosting that the catalog does not list", func(_, graph map[string]any) {
 			graph["deployments"].(map[string]any)[hosted].(map[string]any)["hosting"] = "example"
 		}, "names a hosting that the catalog does not list"},
-		// A policy that requires a post-quantum key exchange reads this fact, so it must state what
-		// the gateway enforces on its connections to the route. Bedrock and Claude Platform on AWS
-		// are routes of one provider with different rules.
-		{"a route that claims a key exchange which the gateway does not require", func(_, graph map[string]any) {
-			graph["routes"].(map[string]any)["aws-bedrock-messages"].(map[string]any)["postQuantumTls"] = true
-		}, "route aws-bedrock-messages states postQuantumTls true, which differs from the gateway's connections to it"},
-		{"a route without the key exchange that the gateway requires", func(_, graph map[string]any) {
-			delete(graph["routes"].(map[string]any)["aws-claude-platform-messages"].(map[string]any), "postQuantumTls")
-		}, "route aws-claude-platform-messages states postQuantumTls false, which differs from the gateway's connections to it"},
 		{"a provider without its company", func(whole, _ map[string]any) {
 			delete(whole["companies"].(map[string]any), "microsoft")
 		}, `provider azure names company "microsoft", which the catalog does not list with its headquarters`},

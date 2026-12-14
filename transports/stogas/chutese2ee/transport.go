@@ -29,8 +29,11 @@ type Options struct {
 	// NVIDIAServiceKey is NVIDIA's attestation service key, or "" to send GPU evidence without one.
 	NVIDIAServiceKey        string
 	RequireProductionOrigin bool
-	RequirePostQuantumTLS   bool
-	RequestTimeout          time.Duration
+	// RequirePostQuantumTLS is set for a confidential gateway outside local development. Its
+	// connections to Chutes' API then require a post-quantum hybrid key exchange, and each
+	// invocation requires what the catalog states for its route (providerio.SetKeyExchange).
+	RequirePostQuantumTLS bool
+	RequestTimeout        time.Duration
 }
 
 type invocationMetadataKey struct{}
@@ -143,8 +146,8 @@ func setInvocationMetadata(ctx context.Context, ticket *reservedTicket) {
 
 type Transport struct {
 	api                   *apiClient
-	unaryClient           *fasthttp.Client
-	streamClient          *fasthttp.Client
+	unaryClients          providerio.Clients
+	streamClients         providerio.Clients
 	diagnostics           *diagnostics
 	attestor              *attestor
 	pools                 *poolState
@@ -192,19 +195,30 @@ func New(options Options) (*Transport, error) {
 	}
 	transport.managedFingerprint = fingerprintCredential(api.apiKey)
 	transport.credentials = make(map[credentialFingerprint]*credentialState)
-	transport.unaryClient = newInvokeClient(options.RequirePostQuantumTLS, false, options.RequestTimeout)
-	transport.streamClient = newInvokeClient(options.RequirePostQuantumTLS, true, options.RequestTimeout)
+	transport.unaryClients = newInvokeClients(options.RequirePostQuantumTLS, false, options.RequestTimeout)
+	transport.streamClients = newInvokeClients(options.RequirePostQuantumTLS, true, options.RequestTimeout)
 	transport.credentialCleanupStop = make(chan struct{})
 	transport.credentialCleanupDone = make(chan struct{})
 	go transport.cleanupCredentials()
 	return transport, nil
 }
 
-func newInvokeClient(requirePostQuantumTLS, streaming bool, requestTimeout time.Duration) *fasthttp.Client {
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13}
-	if requirePostQuantumTLS {
-		tlsConfig = providerUtils.RequirePostQuantumKeyExchange(tlsConfig)
+// newInvokeClients builds the clients that send invocations. A confidential gateway has one for
+// each key exchange rule that a route can state, and another gateway has one client for both.
+func newInvokeClients(confidential, streaming bool, requestTimeout time.Duration) providerio.Clients {
+	if !confidential {
+		client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, streaming, requestTimeout)
+		return providerio.Clients{PostQuantum: client, HybridOrP384: client}
 	}
+	return providerio.Clients{
+		PostQuantum: newInvokeClient(providerUtils.RequirePostQuantumKeyExchange(nil), streaming, requestTimeout),
+		HybridOrP384: newInvokeClient(&tls.Config{
+			MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges,
+		}, streaming, requestTimeout),
+	}
+}
+
+func newInvokeClient(tlsConfig *tls.Config, streaming bool, requestTimeout time.Duration) *fasthttp.Client {
 	client := &fasthttp.Client{
 		TLSConfig:                 tlsConfig,
 		MaxConnsPerHost:           5000,
@@ -255,12 +269,8 @@ func (t *Transport) Close() {
 	if t.api != nil {
 		t.api.close()
 	}
-	if t.unaryClient != nil {
-		t.unaryClient.CloseIdleConnections()
-	}
-	if t.streamClient != nil {
-		t.streamClient.CloseIdleConnections()
-	}
+	t.unaryClients.CloseIdleConnections()
+	t.streamClients.CloseIdleConnections()
 }
 
 func (t *Transport) Diagnostics() DiagnosticsSnapshot {
@@ -544,7 +554,7 @@ func safeInvokeFallbackResponse(response *fasthttp.Response) bool {
 }
 
 func (t *Transport) roundTripUnary(ctx context.Context, credential *credentialState, request *fasthttp.Request, response *fasthttp.Response, ticket reservedTicket, encrypted *encryptedRequest) error {
-	err := utils.DoRequestWithContext(ctx, t.unaryClient, request, response)
+	err := utils.DoRequestWithContext(ctx, t.unaryClients.For(ctx), request, response)
 	err = requestContextError(ctx, err)
 	status := response.StatusCode()
 	credential.pools.observeInvoke(
@@ -587,7 +597,7 @@ func (t *Transport) roundTripStream(
 	releaseCredential func(),
 ) (bool, error) {
 	upstream := fasthttp.AcquireResponse()
-	err := utils.DoRequestWithContext(ctx, t.streamClient, request, upstream)
+	err := utils.DoRequestWithContext(ctx, t.streamClients.For(ctx), request, upstream)
 	err = requestContextError(ctx, err)
 	if err != nil {
 		fasthttp.ReleaseResponse(upstream)

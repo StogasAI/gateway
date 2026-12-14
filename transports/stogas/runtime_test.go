@@ -1,14 +1,8 @@
 package stogas
 
 import (
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"testing"
-	"time"
 
-	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -71,30 +65,19 @@ func TestConfidentialRuntimeUsesTheSupportedProviderTransportSecurity(t *testing
 		},
 	}, nil)
 
-	// Each core provider requires what the catalog states for its routes: a post-quantum hybrid
-	// where every host offers one, which includes Claude Platform on AWS, and a hybrid or P-384
-	// for Azure and Bedrock.
-	required := map[schemas.ModelProvider]bool{
-		schemas.OpenAI: true, schemas.Anthropic: true, catalog.ProviderChutes: true,
-		catalog.ProviderGoogleCloud:                    true,
-		catalog.CoreProviderGoogleCloudGenerateContent: true,
-		catalog.CoreProviderGoogleCloudChatCompletions: true,
-		catalog.CoreProviderGoogleCloudMetaResponses:   true,
-		catalog.CoreProviderGoogleCloudOpenAIResponses: true,
-		catalog.CoreProviderAWSClaudePlatform:          true,
-		schemas.Azure:                                  false, catalog.ProviderAWS: false, catalog.CoreProviderAWSChatCompletions: false,
+	// Every core provider sends its calls through the transport that takes each call's key
+	// exchange from its route, Chutes for its standard route. None has a rule of its own.
+	if len(account.providerConfigs) != 11 {
+		t.Fatalf("%d core providers", len(account.providerConfigs))
 	}
-	if len(required) != len(account.providerConfigs) {
-		t.Fatalf("the test names %d of %d core providers", len(required), len(account.providerConfigs))
-	}
-	for provider, postQuantum := range required {
-		network := account.providerConfigs[provider].NetworkConfig
-		if network.RequirePostQuantumTLS != postQuantum || network.RequireTLS13 == postQuantum {
-			t.Fatalf("%s requires post-quantum TLS %t and TLS 1.3 with P-384 %t, want %t and %t", provider, network.RequirePostQuantumTLS, network.RequireTLS13, postQuantum, !postQuantum)
+	for provider, config := range account.providerConfigs {
+		transport := config.NetworkConfig.Transport
+		if chutes, ok := transport.(*chutesTransport); ok && provider == catalog.ProviderChutes {
+			transport = chutes.standard.(*keyExchangeTransport)
 		}
-		// The loader holds each route's statement to this function, by the route's core provider.
-		if postQuantum != catalog.RequiresPostQuantumTLS(provider) {
-			t.Fatalf("%s differs from what the catalog states for its routes", provider)
+		routed, ok := transport.(*keyExchangeTransport)
+		if !ok || routed.clients.PostQuantum == routed.clients.HybridOrP384 || !config.NetworkConfig.RequirePostQuantumTLS {
+			t.Fatalf("%s does not take the key exchange of each call's route", provider)
 		}
 	}
 	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.ProviderGoogleCloud} {
@@ -105,58 +88,5 @@ func TestConfidentialRuntimeUsesTheSupportedProviderTransportSecurity(t *testing
 		if config == nil || config.NetworkConfig.MaxRetries != 0 || !config.NetworkConfig.SingleAttempt {
 			t.Fatalf("%s: core must make exactly one call per attempt, got %#v", provider, config)
 		}
-	}
-}
-
-// Claude Platform on AWS has a core provider of its own, for its key exchange. Each core provider
-// that serves Claude on a cloud must still send Anthropic's Messages body to the request's own URL
-// and read Anthropic's reply.
-func TestEachCloudClaudeCoreProviderSendsMessagesToTheRequestsURL(t *testing.T) {
-	for _, core := range []schemas.ModelProvider{catalog.ProviderAWS, catalog.CoreProviderAWSClaudePlatform, catalog.ProviderGoogleCloud} {
-		t.Run(string(core), func(t *testing.T) {
-			var path string
-			var sent struct {
-				MaxTokens int               `json:"max_tokens"`
-				Messages  []json.RawMessage `json:"messages"`
-			}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-				path = request.URL.Path
-				body, _ := io.ReadAll(request.Body)
-				_ = json.Unmarshal(body, &sent)
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-fable-5-1","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
-			}))
-			t.Cleanup(server.Close)
-			client, err := bifrost.Init(t.Context(), schemas.BifrostConfig{
-				Account:         newAccount(Config{ChutesAPIKey: "sk-chutes", AllowPrivateProviderNetwork: true}, nil),
-				InitialPoolSize: 1,
-				Logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(client.Shutdown)
-			ctx, cancel := schemas.NewBifrostContextWithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			ctx.SetValue(schemas.BifrostContextKeyURLPath, server.URL+"/v1/messages")
-			ctx.SetValue(schemas.BifrostContextKeyDirectKey, schemas.Key{
-				ID: "test", Name: "test", Models: schemas.WhiteList{"*"}, Weight: 1, Enabled: schemas.Ptr(true),
-			})
-			response, bifrostErr := client.ChatCompletionRequest(ctx, &schemas.BifrostChatRequest{
-				Provider: core, Model: "claude-fable-5-1",
-				Input:  []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},
-				Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(16)},
-			})
-			if bifrostErr != nil {
-				t.Fatalf("call: %v", bifrostErr.Error)
-			}
-			if path != "/v1/messages" || sent.MaxTokens != 16 || len(sent.Messages) != 1 {
-				t.Fatalf("sent %+v to %q", sent, path)
-			}
-			if len(response.Choices) != 1 || response.Choices[0].Message.Content == nil ||
-				response.Choices[0].Message.Content.ContentStr == nil || *response.Choices[0].Message.Content.ContentStr != "hello" {
-				t.Fatalf("reply %+v", response.Choices)
-			}
-		})
 	}
 }

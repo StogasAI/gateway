@@ -27,10 +27,6 @@ const (
 	// for each provider, so this one runs those requests while billing, routing and the adapter
 	// keep ProviderAWS.
 	CoreProviderAWSChatCompletions schemas.ModelProvider = "aws-bedrock-chat-completions"
-	// CoreProviderAWSClaudePlatform sends an AWS deployment that Anthropic runs to Claude Platform
-	// on AWS. Its hosts all offer a post-quantum hybrid key exchange and Bedrock's do not, so its
-	// connections have their own rule (RequiresPostQuantumTLS).
-	CoreProviderAWSClaudePlatform schemas.ModelProvider = "aws-claude-platform-messages"
 	// CoreProviderGoogleCloudGenerateContent sends a Google Cloud deployment of Gemini to Agent
 	// Platform's generateContent API through core's Gemini provider, as
 	// CoreProviderAWSChatCompletions does for AWS.
@@ -51,43 +47,13 @@ const (
 // CatalogProvider is the catalog provider that a core provider runs requests for.
 func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	switch core {
-	case CoreProviderAWSChatCompletions, CoreProviderAWSClaudePlatform:
+	case CoreProviderAWSChatCompletions:
 		return ProviderAWS
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
 		CoreProviderGoogleCloudOpenAIResponses:
 		return ProviderGoogleCloud
 	}
 	return core
-}
-
-// RouteCoreProvider is the core provider that runs a route's requests: the one named after the
-// route where the route has its own, and otherwise the route's provider. A route has its own
-// where its provider's other routes take another format or another key exchange.
-func RouteCoreProvider(routeID string, provider schemas.ModelProvider) schemas.ModelProvider {
-	switch core := schemas.ModelProvider(routeID); core {
-	case CoreProviderAWSChatCompletions, CoreProviderAWSClaudePlatform, CoreProviderGoogleCloudGenerateContent,
-		CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
-		return core
-	}
-	return provider
-}
-
-// RequiresPostQuantumTLS says whether a confidential gateway makes a core provider's connections
-// only over TLS 1.3 with a post-quantum hybrid key exchange. The gateway sets each core
-// provider's connections from it, and a catalog must state the same as the postQuantumTls of
-// each route that the core provider runs, so a policy that filters on that fact reads what the
-// gateway enforces. Azure's hosts offer no hybrid and Bedrock's offer none in one region, so
-// their routes also take P-384 (providerUtils.HybridOrP384KeyExchanges). Every host of Claude
-// Platform on AWS offers one, so that route of AWS requires it.
-func RequiresPostQuantumTLS(core schemas.ModelProvider) bool {
-	if core == CoreProviderAWSClaudePlatform {
-		return true
-	}
-	switch CatalogProvider(core) {
-	case schemas.OpenAI, schemas.Anthropic, ProviderChutes, ProviderGoogleCloud:
-		return true
-	}
-	return false
 }
 
 // UsesClaudeWire reports whether a provider serves the model over Anthropic's Messages API, which
@@ -162,18 +128,21 @@ type Deployment struct {
 	// SupportsCancellation states that the route's streams report the usage so far and that the
 	// provider bills a stream that the client stops for no more than its last report.
 	SupportsCancellation bool
-	Capabilities         Capabilities
-	DocumentFormats      DocumentFormats
-	InputModalities      []string
-	OutputModalities     []string
-	ContextWindowTokens  int
-	MaxInputTokens       int
-	MaxOutputTokens      int
-	Pricing              Pricing
-	Reasoning            string
-	ReasoningEfforts     []string
-	ReasoningMaxTokens   *ReasoningMaxTokens
-	ReasoningSupported   bool
+	// PostQuantumTLS states that a confidential gateway sends the route's requests only over a
+	// connection with a post-quantum hybrid key exchange. Without it the connection may use P-384.
+	PostQuantumTLS      bool
+	Capabilities        Capabilities
+	DocumentFormats     DocumentFormats
+	InputModalities     []string
+	OutputModalities    []string
+	ContextWindowTokens int
+	MaxInputTokens      int
+	MaxOutputTokens     int
+	Pricing             Pricing
+	Reasoning           string
+	ReasoningEfforts    []string
+	ReasoningMaxTokens  *ReasoningMaxTokens
+	ReasoningSupported  bool
 	// ReasoningDefault is what a request that sets no reasoning gets: "none", an effort or
 	// "enabled", or nil where no author states it.
 	ReasoningDefault *string
@@ -522,8 +491,10 @@ type compiledRoute struct {
 	Interface          string   `json:"interface"`
 	AcceptedInterfaces []string `json:"acceptedInterfaces"`
 	ProviderID         string   `json:"providerId"`
-	// PostQuantumTLS repeats RequiresPostQuantumTLS of the route's core provider for policies and
-	// readers.
+	// PostQuantumTLS is the key exchange that the catalog requires of the route's connections
+	// (Deployment.PostQuantumTLS). No list in the gateway repeats it: each provider call takes
+	// the rule of its own route, so a policy that filters on the fact reads what the gateway
+	// enforces, and a catalog publication changes both together.
 	PostQuantumTLS bool `json:"postQuantumTls"`
 	// The day that the provider names for shutting the route down, or for its own end.
 	RetirementDate *string `json:"retirementDate"`

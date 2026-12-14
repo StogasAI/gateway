@@ -1055,9 +1055,6 @@ func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRo
 	if _, ok := graph.Providers[route.ProviderID]; !ok {
 		return fmt.Errorf("route %s references unknown provider %s", routeID, route.ProviderID)
 	}
-	if route.PostQuantumTLS != RequiresPostQuantumTLS(RouteCoreProvider(routeID, schemas.ModelProvider(route.ProviderID))) {
-		return fmt.Errorf("route %s states postQuantumTls %t, which differs from the gateway's connections to it", routeID, route.PostQuantumTLS)
-	}
 	if err := validateDocumentFormats(route.DocumentFormats); err != nil {
 		return fmt.Errorf("route %s: %w", routeID, err)
 	}

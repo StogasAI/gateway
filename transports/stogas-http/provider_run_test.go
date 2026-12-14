@@ -21,6 +21,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/valyala/fasthttp"
 )
 
@@ -808,6 +809,39 @@ func TestFailedCallEndsItsOutputWindow(t *testing.T) {
 			t.Fatal("an expired window ended without a timeout")
 		}
 	})
+}
+
+// A provider call goes over a connection with the key exchange that the catalog states for the
+// route of the deployment that the request was routed to. Claude Platform on AWS states a
+// post-quantum hybrid and Bedrock states none, and one core provider runs both.
+func TestProviderCallsTakeTheKeyExchangeOfTheirRoute(t *testing.T) {
+	clients := providerio.Clients{PostQuantum: &fasthttp.Client{}, HybridOrP384: &fasthttp.Client{}}
+	for _, test := range []struct {
+		deployment, route string
+		want              *fasthttp.Client
+	}{
+		{"aws-claude-fable-5-1-anthropic-hosted", "aws-claude-platform-messages", clients.PostQuantum},
+		{"aws-claude-fable-5-1", "aws-bedrock-messages", clients.HybridOrP384},
+	} {
+		resolution := mustResolvedRequest(t, "/v1/chat/completions", `{"model":"`+test.deployment+`","messages":[{"role":"user","content":"Hi"}]}`)
+		if resolution.Deployment.RouteID != test.route || resolution.CoreProvider() != catalog.ProviderAWS {
+			t.Fatalf("%s resolved to route %s of %s", test.deployment, resolution.Deployment.RouteID, resolution.CoreProvider())
+		}
+		ctx := &requestContext{writer: &sessionResponse{}, request: httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)}
+		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+		run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+		result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (*fasthttp.Client, *schemas.BifrostError) {
+			return clients.For(attempt), nil
+		})
+		cancel()
+		if !result.called || result.response != test.want {
+			t.Fatalf("%s: the call did not take the client of its route's key exchange", test.route)
+		}
+	}
+	// A call that names no route requires a hybrid.
+	if clients.For(t.Context()) != clients.PostQuantum {
+		t.Fatal("a call without a route takes P-384")
+	}
 }
 
 // A Chutes call goes to the chute of the deployment that the request was routed to, also when

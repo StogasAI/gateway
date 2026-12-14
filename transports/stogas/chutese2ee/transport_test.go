@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/mlkem"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -1054,7 +1055,7 @@ func TestAuthorizationIsStrictlyParsed(t *testing.T) {
 }
 
 func TestInvokeClientKeepsRequestWriteTimeoutForStreams(t *testing.T) {
-	client := newInvokeClient(false, true, 10*time.Minute)
+	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 10*time.Minute)
 	if client.WriteTimeout != 5*time.Minute {
 		t.Fatalf("stream write timeout = %s, want 5m", client.WriteTimeout)
 	}
@@ -1073,7 +1074,7 @@ func TestInvokeClientBoundsAStalledUnaryResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newInvokeClient(false, false, 25*time.Millisecond)
+	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, false, 25*time.Millisecond)
 	defer client.CloseIdleConnections()
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
@@ -1097,7 +1098,7 @@ func TestInvokeClientBoundsAStalledStream(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newInvokeClient(false, true, 25*time.Millisecond)
+	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 25*time.Millisecond)
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
 	defer fasthttp.ReleaseRequest(request)

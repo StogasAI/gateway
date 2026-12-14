@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 
-	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
@@ -14,7 +13,7 @@ import (
 type chutesStandardCallKey struct{}
 
 // SetChutesCall passes a Chutes provider call into the transport of the route that its deployment
-// is on. An end-to-end encrypted route takes the chute and GPU count that the deployment names, and
+// is on, over a connection with the key exchange that providerio.SetKeyExchange named. An end-to-end encrypted route takes the chute and GPU count that the deployment names, and
 // chutese2ee sends it. When the catalog states that the route supports cancellation, chutese2ee
 // also tells the request when the stream reports running usage, after which the call can stop with
 // its client. A standard route sends the call to Chutes' own API over ordinary TLS, where nothing is
@@ -39,10 +38,9 @@ func SetChutesCall(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequ
 // chutesTransport is the custom transport of the Chutes provider. A call without a route decision
 // takes the encrypted path, which refuses a call that has no invocation before it sends anything.
 type chutesTransport struct {
-	encrypted interface {
+	encrypted, standard interface {
 		DoRequestWithContext(context.Context, *fasthttp.Request, *fasthttp.Response) error
 	}
-	standard *fasthttp.Client
 }
 
 // RoundTrip serves fasthttp's interface. Core calls DoRequestWithContext, which carries the decision.
@@ -58,7 +56,7 @@ func IsStandardCall(ctx context.Context) bool {
 
 func (t *chutesTransport) DoRequestWithContext(ctx context.Context, request *fasthttp.Request, response *fasthttp.Response) error {
 	if IsStandardCall(ctx) {
-		return utils.DoRequestWithContext(ctx, t.standard, request, response)
+		return t.standard.DoRequestWithContext(ctx, request, response)
 	}
 	return t.encrypted.DoRequestWithContext(ctx, request, response)
 }

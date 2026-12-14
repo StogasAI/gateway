@@ -15,6 +15,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
 // A retry waits like the OpenAI and Anthropic SDKs: half a second, doubled
@@ -578,9 +579,10 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 	}
 	r.attempts = r.state.ProviderAttemptCount()
 	attempt := schemas.NewBifrostContext(r.pair.ctx, schemas.NoDeadline)
+	// The call goes to the deployment that the request was routed to, over a connection with the
+	// key exchange that its route stated then, even once another catalog state is in effect.
+	providerio.SetKeyExchange(attempt, r.pair.Resolution.Deployment.PostQuantumTLS)
 	if resolution := r.pair.Resolution; resolution.Provider == catalog.ProviderChutes {
-		// The call goes to the deployment that the request was routed to, even once another catalog
-		// state is in effect.
 		stogas.SetChutesCall(attempt, resolution, 1+resolution.Retries()-r.retries, r.waiting)
 	}
 	request, state, idle, attempts := r.pair.request, r.state, r.pair.Resolution.RequestTimeouts().OutputIdle(), r.attempts
