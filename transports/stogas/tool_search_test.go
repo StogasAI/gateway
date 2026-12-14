@@ -16,12 +16,23 @@ import (
 // November 16, 2026) and its request, sent to an OpenAI deployment of the test catalog.
 func toolSearchExchange(t *testing.T, name string) (providerExchange, string) {
 	t.Helper()
-	recorded := exchange(t, providerCapture(t, "openai/tool-search"), name)
+	return toolSearchExchangeOf(t, "openai", name)
+}
+
+// toolSearchExchangeOf returns an exchange of a provider's tool search capture and its request,
+// sent to a deployment of that provider in the test catalog. Azure's is capture azure/tool-search
+// (gpt-5.6-sol, December 14, 2026).
+func toolSearchExchangeOf(t *testing.T, provider, name string) (providerExchange, string) {
+	t.Helper()
+	recorded := exchange(t, providerCapture(t, provider+"/tool-search"), name)
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(recorded.Request.Body, &body); err != nil {
 		t.Fatal(err)
 	}
 	body["model"] = json.RawMessage(`"provider:openai gpt-5.5"`)
+	if provider == "azure" {
+		body["model"] = json.RawMessage(`"azure-gpt-5.6-sol"`)
+	}
 	request, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -210,13 +221,15 @@ func TestOpenAIToolSearchStreamChecks(t *testing.T) {
 // What the gateway passes on from a search is what OpenAI took back in the next request, and the
 // gateway sends the search items of that request on unchanged.
 func TestOpenAIToolSearchRepliesGoBack(t *testing.T) {
-	for _, test := range []struct{ stream, replay string }{
-		{"client search stream", "client search replay"},
-		{"hosted search stream", "hosted search replay"},
+	for _, test := range []struct{ provider, stream, replay string }{
+		{"openai", "client search stream", "client search replay"},
+		{"openai", "hosted search stream", "hosted search replay"},
+		{"azure", "client search stream", "client search replay"},
+		{"azure", "hosted search stream", "hosted search replay"},
 	} {
-		t.Run(test.replay, func(t *testing.T) {
-			stream, _ := toolSearchExchange(t, test.stream)
-			recorded, request := toolSearchExchange(t, test.replay)
+		t.Run(test.provider+"/"+test.replay, func(t *testing.T) {
+			stream, _ := toolSearchExchangeOf(t, test.provider, test.stream)
+			recorded, request := toolSearchExchangeOf(t, test.provider, test.replay)
 			var fields struct {
 				Input []json.RawMessage `json:"input"`
 			}
@@ -277,6 +290,49 @@ func TestOpenAIToolSearchLoadsCallableTools(t *testing.T) {
 	}
 }
 
+// Azure's Responses API runs tool search as OpenAI's does (capture azure/tool-search): each
+// recorded stream and reply passes the gateway's checks with the same counts of calls, and the
+// gateway refuses the deferred tools that Azure refused.
+func TestAzureToolSearchPassesAsRecorded(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		client, hosted string
+	}{
+		{"client search stream", "1", ""},
+		{"client search replay", "1", ""},
+		{"hosted search stream", "1", "1"},
+		{"hosted search replay", "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			recorded, request := toolSearchExchangeOf(t, "azure", test.name)
+			state := resolvedResponseValidationState(t, request)
+			var err error
+			if len(recorded.Response.Events) > 0 {
+				err = replayLocalToolStream(state, recorded.responsesStream(t))
+			} else {
+				err = validateProviderResponsesResponse(state, recorded.responsesReply(t))
+			}
+			if err != nil {
+				t.Fatalf("recorded reply refused: %v", err)
+			}
+			meters := metersForState(state)
+			if got := meters[billing.MeterClientToolCalls].Quantity; got != test.client {
+				t.Fatalf("client tool calls = %s, want %s", got, test.client)
+			}
+			if got := meters[billing.MeterHostedToolCalls].Quantity; got != test.hosted {
+				t.Fatalf("hosted tool calls = %s, want %s", got, test.hosted)
+			}
+		})
+	}
+	recorded, request := toolSearchExchangeOf(t, "azure", "deferred tools without tool_search")
+	if recorded.Response.Status != 400 {
+		t.Fatalf("recorded status = %d", recorded.Response.Status)
+	}
+	if err := validateResolvedResponses(t, request); err == nil || !strings.Contains(err.Error(), "defer_loading needs a tool_search tool") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestToolSearchRequestChecks(t *testing.T) {
 	const (
 		deferred     = `{"type":"namespace","name":"crm","description":"CRM.","tools":[{"type":"function","name":"find","defer_loading":true}]}`
@@ -298,8 +354,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 			"tools[0].defer_loading must be a boolean"},
 		{"deferred tools on Claude", strings.Replace(request(deferred, ""), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
 			"tools[0].tools[0].defer_loading is not supported for model claude-sonnet-4-6"},
-		{"a search on Azure", strings.Replace(request(`{"type":"tool_search"}`, ""), "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1),
-			"Only function, custom, and namespace tools are supported for Azure deployments"},
+		{"a search on Azure", strings.Replace(request(`{"type":"tool_search"}`, ""), "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1), ""},
 		{"two searches", request(`{"type":"tool_search"},`+clientSearch, ""), "tools[1].type duplicates another tool_search tool"},
 		{"a search on an unknown side", request(`{"type":"tool_search","execution":"browser"}`, ""), "tools[0].execution must be server or client"},
 		{"a search with an unknown field", request(`{"type":"tool_search","limit":3}`, ""), "tools[0].limit is not supported"},
@@ -315,7 +370,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a client search without call ID", request(clientSearch, `,{"type":"tool_search_call","execution":"client","arguments":{}}`),
 			"input[1].call_id is required"},
 		{"a server search with a call ID", request(`{"type":"tool_search"}`, `,{"type":"tool_search_call","call_id":"call_1","execution":"server","arguments":{}}`),
-			"input[1].call_id must be null when OpenAI runs the search"},
+			"input[1].call_id must be null when the provider runs the search"},
 		{"arguments that are not an object", request(clientSearch, `,{"type":"tool_search_call","call_id":"call_1","execution":"client","arguments":"crm"}`),
 			"input[1].arguments must be an object"},
 		{"a loaded hosted tool", request(clientSearch, output(`[{"type":"web_search"}]`)), "input[2].tools[0].type must be function, custom or namespace"},
@@ -326,7 +381,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a loaded output schema that is not an object", request(clientSearch, output(`[{"type":"function","name":"find","output_schema":"text"}]`)),
 			"input[2].tools[0].output_schema must be an object"},
 		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
-			"tool_search_call input items are supported only for OpenAI deployments"},
+			"tool_search_call input items are supported only for OpenAI and Azure OpenAI deployments"},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
 		{"an unknown content type", request(`{"type":"web_search","search_content_types":["video"]}`, ""),
 			"tools[0].search_content_types must be an array of text and image"},

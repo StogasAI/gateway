@@ -373,6 +373,9 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 				return nil, invalidRequest(fmt.Sprintf("tools[%d].server_label duplicates another MCP server", index))
 			}
 			seenServers[name] = true
+			if deferred == "" && rawBool(rawTool["defer_loading"]) {
+				deferred = fmt.Sprintf("tools[%d]", index)
+			}
 		}
 	}
 	// A Messages client runs its own tool search and loads a deferred tool with a tool_reference
@@ -507,11 +510,10 @@ func responsesLocalToolsSupported(state *State) bool {
 }
 
 // responsesToolSearchSupported reports whether the deployment takes OpenAI's tool search: OpenAI's
-// own Responses API, on which a search and the tools that it loads replay in input without stored
-// state (capture openai/tool-search). A search costs only its tokens. Azure's is unreviewed.
+// and Azure's Responses APIs, on which a search and the tools that it loads replay in input without
+// stored state (captures openai/tool-search and azure/tool-search). A search costs only its tokens.
 func responsesToolSearchSupported(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.Route == catalog.RouteResponses &&
-		state.Resolution.Provider == schemas.OpenAI
+	return state != nil && state.Resolution != nil && catalog.ServesToolSearch(state.Resolution.Provider, state.Resolution.Route)
 }
 
 // validateResponsesToolSearchTool checks a tool_search tool. OpenAI runs the search over the
@@ -1890,7 +1892,7 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			turn.call()
 		case "tool_search_call", "tool_search_output":
 			if !responsesToolSearchSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+				return invalidRequest(itemType + " input items are supported only for OpenAI and Azure OpenAI deployments")
 			}
 			callID, err := validateResponsesToolSearchInput(item, path, itemType, &validation)
 			if err != nil {
@@ -2335,7 +2337,7 @@ func validateResponsesToolSearchInput(item map[string]json.RawMessage, path, ite
 	switch execution {
 	case "server":
 		if rawJSONValueSet(item["call_id"]) {
-			return "", invalidRequest(path + ".call_id must be null when OpenAI runs the search")
+			return "", invalidRequest(path + ".call_id must be null when the provider runs the search")
 		}
 		return "", nil
 	case schemas.ToolSearchExecutionClient:

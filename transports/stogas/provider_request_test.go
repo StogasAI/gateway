@@ -890,6 +890,49 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 	}
 }
 
+// OpenAI's and Azure's Responses APIs take tool search (captures openai/tool-search and
+// azure/tool-search), so a request with one keeps the provider that it ranks first of the two, and
+// skips every other provider's candidates.
+func TestToolSearchKeepsOpenAIAndAzure(t *testing.T) {
+	for _, test := range []struct {
+		name, model, order string
+		want               schemas.ModelProvider
+	}{
+		{"OpenAI first", "gpt-5.6-sol", `["openai","azure"]`, schemas.OpenAI},
+		{"an Azure deployment", "azure-gpt-5.6-sol", `["azure"]`, schemas.Azure},
+	} {
+		for kind, body := range map[string]string{
+			"the tool":      `"input":"hi","tools":[{"type":"tool_search"}]`,
+			"earlier items": `"input":[{"role":"user","content":"hi"},{"type":"tool_search_call","execution":"server","arguments":{"paths":["crm"]}}]`,
+		} {
+			t.Run(test.name+"/"+kind, func(t *testing.T) {
+				resolved, err := catalog.ResolveRequest(catalog.RequestInput{
+					Method: "POST", Path: "/v1/responses",
+					Body: []byte(`{"model":"` + test.model + `",` + body + `,"provider":{"order":` + test.order + `}}`),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resolved.Provider != test.want {
+					t.Fatalf("the request went to %s", resolved.Provider)
+				}
+				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				if err := state.Adapter.ValidateRequest(state); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+	// A model that only another provider serves takes no tool search.
+	_, err := catalog.ResolveRequest(catalog.RequestInput{
+		Method: "POST", Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[{"type":"tool_search"}],"provider":{"only":["aws"]}}`),
+	})
+	if err == nil {
+		t.Fatal("a provider without tool search took the request")
+	}
+}
+
 // A model that OpenAI and Azure both serve reaches OpenAI when the request declares a tool that
 // only OpenAI's own API takes, whichever provider the request ranks first.
 func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
@@ -897,7 +940,8 @@ func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
 		"apply_patch":   `{"type":"apply_patch"}`,
 		"computer":      `{"type":"computer"}`,
 		"a local shell": `{"type":"shell","environment":{"type":"local"}}`,
-		"tool_search":   `{"type":"tool_search"}`,
+		// Azure takes tool search, and none of the tools that only OpenAI takes beside it.
+		"tool_search beside apply_patch": `{"type":"tool_search"},{"type":"apply_patch"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{

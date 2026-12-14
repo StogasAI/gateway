@@ -94,7 +94,8 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"empty allowed filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":[]}}]}`, "allowed_tools.tool_names must name at least one tool"},
 		{"empty never filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":{"tool_names":[],"read_only":true}}}]}`, "require_approval.never.tool_names must name at least one tool"},
 		{"programmatic callers", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_callers":["programmatic"]}]}`, "programmatic calls are not supported"},
-		{"deferred loading", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":true}]}`, "tools[0].defer_loading is not supported for MCP tools"},
+		{"deferred loading without a search", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":true}]}`, "tools[0].defer_loading needs a tool_search tool"},
+		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading must be a boolean"},
 		{"undeclared server choice", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `],"tool_choice":{"type":"mcp","server_label":"docs"}}`, "selects an undeclared MCP server"},
 		{"undeclared allowed server", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"docs"}]}}`, "selects an undeclared MCP server"},
 		{"approval without decision", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1"}]}`, "approve must be a boolean"},
@@ -545,6 +546,149 @@ func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 			}
 			if state.responsesHostedCalls != item.hostedCalls {
 				t.Fatalf("hosted calls = %d, want %d", state.responsesHostedCalls, item.hostedCalls)
+			}
+		})
+	}
+}
+
+// mcpItemsAsTheProviderTook compares the MCP and tool search items that the gateway sends with those
+// of a request that the provider took. The gateway leaves a call's status and its null error out,
+// which the provider takes (capture openai/mcp-call-replay).
+func mcpItemsAsTheProviderTook(t *testing.T, sent, took json.RawMessage) {
+	t.Helper()
+	var sentItems, tookItems []map[string]any
+	if json.Unmarshal(sent, &sentItems) != nil || json.Unmarshal(took, &tookItems) != nil || len(sentItems) != len(tookItems) {
+		t.Fatalf("the gateway sends %s, and the provider took %s", sent, took)
+	}
+	for index, want := range tookItems {
+		kind, _ := want["type"].(string)
+		if !strings.HasPrefix(kind, "mcp_") && !strings.HasPrefix(kind, "tool_search") {
+			continue
+		}
+		if kind == "mcp_call" {
+			delete(want, "status")
+			if want["error"] == nil {
+				delete(want, "error")
+			}
+		}
+		var differences []string
+		jsonDifferences(fmt.Sprintf("input.%d", index), want, sentItems[index], &differences)
+		if len(differences) > 0 {
+			t.Fatalf("the gateway sends another %s than the provider took: %v", kind, differences)
+		}
+	}
+}
+
+// A client sends a reply's items back as the gateway returned them, and the provider takes them.
+// Until December 14, 2026 core wrote the decision of an approval on each mcp_call, in the reply and
+// in the request, and OpenAI and Azure refuse approve on a call (captures openai/mcp-call-replay
+// and azure/mcp-call-replay), so the second request of a conversation that ran a call failed.
+func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
+	for _, provider := range []string{"openai", "azure"} {
+		t.Run(provider, func(t *testing.T) {
+			capture := providerCapture(t, provider+"/mcp-call-replay")
+			took := exchange(t, capture, "call as the gateway writes it")
+			var recorded struct {
+				Input []json.RawMessage `json:"input"`
+			}
+			var tookBody map[string]json.RawMessage
+			if json.Unmarshal(took.Request.Body, &recorded) != nil || json.Unmarshal(took.Request.Body, &tookBody) != nil {
+				t.Fatal("the recorded request does not decode")
+			}
+			reply := exchange(t, capture, "call").responsesReply(t)
+			input := []json.RawMessage{recorded.Input[0]}
+			for index := range reply.Output {
+				returned, err := json.Marshal(&reply.Output[index])
+				if err != nil {
+					t.Fatal(err)
+				}
+				var item map[string]json.RawMessage
+				if err := json.Unmarshal(returned, &item); err != nil {
+					t.Fatal(err)
+				}
+				if rawString(item["type"]) == "mcp_call" {
+					if _, decided := item["approve"]; decided || string(item["approval_request_id"]) != "null" {
+						t.Fatalf("the client gets the call %s", returned)
+					}
+				}
+				input = append(input, returned)
+			}
+			input = append(input, recorded.Input[len(recorded.Input)-1])
+			request := changedRequest(t, cutToolCallRequest(t, took), func(body map[string]any) {
+				body["input"] = input
+			})
+			body, _, _ := providerBody(t, "/v1/responses", request)
+			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
+			// A call holds no decision, so the gateway refuses one before the provider does.
+			decided := cutToolCallRequest(t, exchange(t, capture, "call with a decision"))
+			if err := validateResolvedResponses(t, decided); err == nil || !strings.Contains(err.Error(), ".approve is not supported") {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+// A remote MCP server with defer_loading stays out of the model's context until the provider's own
+// tool search loads it, as a namespace of functions named mcp_ and the server's label (captures
+// openai/mcp-deferred and azure/mcp-deferred, December 14, 2026). The gateway sends each recorded
+// request with its tools and items as the provider took them, and each recorded reply passes: the
+// listing and the search count nothing, and the call counts as one hosted call.
+func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
+	for _, provider := range []string{"openai", "azure"} {
+		capture := providerCapture(t, provider+"/mcp-deferred")
+		for _, item := range []struct {
+			name        string
+			hostedCalls int
+		}{
+			{"deferred server stream", 1},
+			{"deferred server replay", 1},
+			// An approval request ran no call.
+			{"deferred server approval", 0},
+		} {
+			t.Run(provider+"/"+item.name, func(t *testing.T) {
+				recorded := exchange(t, capture, item.name)
+				request := cutToolCallRequest(t, recorded)
+				body, _, _ := providerBody(t, "/v1/responses", request)
+				var took map[string]json.RawMessage
+				if err := json.Unmarshal(recorded.Request.Body, &took); err != nil {
+					t.Fatal(err)
+				}
+				var sent, want any
+				if json.Unmarshal(body["tools"], &sent) != nil || json.Unmarshal(took["tools"], &want) != nil {
+					t.Fatal("tools do not decode")
+				}
+				var differences []string
+				if jsonDifferences("tools", want, sent, &differences); len(differences) > 0 {
+					t.Fatalf("the gateway sends other tools than the provider took: %v", differences)
+				}
+				if recorded.Name == "deferred server replay" {
+					mcpItemsAsTheProviderTook(t, body["input"], took["input"])
+				}
+				state := resolvedResponseValidationState(t, request)
+				var err error
+				if len(recorded.Response.Events) > 0 {
+					err = replayLocalToolStream(state, recorded.responsesStream(t))
+				} else {
+					err = validateProviderResponsesResponse(state, recorded.responsesReply(t))
+				}
+				if err != nil {
+					t.Fatalf("recorded reply refused: %v", err)
+				}
+				if state.responsesHostedCalls != item.hostedCalls {
+					t.Fatalf("hosted calls = %d, want %d", state.responsesHostedCalls, item.hostedCalls)
+				}
+			})
+		}
+		// The provider refuses a deferred server without a tool search, and the gateway refuses
+		// it before any provider is charged.
+		t.Run(provider+"/without a tool search", func(t *testing.T) {
+			recorded := exchange(t, capture, "deferred server without tool_search")
+			if recorded.Response.Status != 400 {
+				t.Fatalf("recorded status = %d", recorded.Response.Status)
+			}
+			err := validateResolvedResponses(t, cutToolCallRequest(t, recorded))
+			if err == nil || !strings.Contains(err.Error(), "tools[0].defer_loading needs a tool_search tool") {
+				t.Fatalf("error = %v", err)
 			}
 		})
 	}

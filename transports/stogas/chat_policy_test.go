@@ -1829,7 +1829,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"shell choice with a name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"shell","name":"shell"}}`, "tool_choice.name is not supported"},
 		{"allowed apply_patch without the tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"apply_patch"}]}}`, "tool_choice selects an undeclared apply_patch tool"},
 		{"max tool calls with shell only", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"max_tool_calls":1}`, "max_tool_calls needs a hosted tool whose calls it caps"},
-		{"azure shell", `{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"shell"}]}`, "Only function, custom, and namespace tools are supported for Azure deployments"},
+		{"azure shell", `{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"shell"}]}`, "Only function, custom, namespace, tool_search, and remote MCP tools are supported for Azure deployments"},
 		{"anthropic shell", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch"},
 		{"anthropic apply patch", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch"},
 		{"anthropic shell call", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "shell_call input items are supported only for OpenAI deployments"},

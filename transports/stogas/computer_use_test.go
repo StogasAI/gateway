@@ -306,7 +306,7 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
 			"Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, remote MCP, and priced hosted web search tools are supported"},
 		{"the computer tool on Azure", model(request(`{"type":"computer"}`, ""), "azure-gpt-5.5-2026-04-23"),
-			"Only function, custom, and namespace tools are supported for Azure deployments"},
+			"Only function, custom, namespace, tool_search, and remote MCP tools are supported for Azure deployments"},
 		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "anthropic-claude-sonnet-4-6"), "computer tools are not supported"},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
 		{"a forced computer tool that the request does not declare", strings.Replace(withChoice(`{"type":"computer"}`), `{"type":"computer"}]`, `{"type":"function","name":"look"}]`, 1),

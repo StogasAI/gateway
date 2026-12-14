@@ -185,8 +185,14 @@ func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[s
 	if rawString(tool["type"]) == "mcp" && responsesMCPSupported(state) {
 		return nil
 	}
+	if toolType == schemas.ResponsesToolTypeToolSearch && responsesToolSearchSupported(state) {
+		return nil
+	}
 	if meta {
 		return invalidRequest("Only function and namespace tools are supported for Meta's models on Google Cloud")
+	}
+	if responsesToolSearchSupported(state) {
+		return invalidRequest("Only function, custom, namespace, tool_search, and remote MCP tools are supported for " + providerName(state) + " deployments")
 	}
 	return invalidRequest("Only function, custom, and namespace tools are supported for " + providerName(state) + " deployments")
 }

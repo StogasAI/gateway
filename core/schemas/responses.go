@@ -2059,9 +2059,29 @@ func (m ResponsesMessage) MarshalJSON() ([]byte, error) {
 	aux := &struct {
 		Arguments json.RawMessage `json:"arguments,omitempty"`
 		Summary   json.RawMessage `json:"summary,omitempty"`
+		// Stogas: these shadow the approval fields, which an mcp_call shares with an
+		// mcp_approval_response. A call holds no decision, and OpenAI refuses approve on it and
+		// writes a null ID for a call that needed no approval.
+		ApprovalRequestID json.RawMessage `json:"approval_request_id,omitempty"`
+		Approve           json.RawMessage `json:"approve,omitempty"`
 		*Alias
 	}{
 		Alias: (*Alias)(&m),
+	}
+	if m.ResponsesToolMessage != nil && m.ResponsesMCPApprovalResponse != nil {
+		call := m.Type != nil && *m.Type == ResponsesMessageTypeMCPCall
+		if approval := m.ResponsesMCPApprovalResponse; call && approval.ApprovalRequestID == "" {
+			aux.ApprovalRequestID = json.RawMessage("null")
+		} else {
+			encoded, err := Marshal(approval.ApprovalRequestID)
+			if err != nil {
+				return nil, err
+			}
+			aux.ApprovalRequestID = encoded
+		}
+		if !call {
+			aux.Approve = json.RawMessage(strconv.FormatBool(m.ResponsesMCPApprovalResponse.Approve))
+		}
 	}
 
 	// summary is a reasoning-item field; OpenAI rejects an empty one on any other item type.

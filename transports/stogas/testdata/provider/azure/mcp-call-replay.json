@@ -1,0 +1,892 @@
+{
+	"shows": "With store: false, Azure takes back a remote MCP call that ran without approval, as it returned the call and as the gateway writes it, without status and error. It refuses approve on a call.",
+	"recorded": "2026-12-14",
+	"exchanges": [
+		{
+			"name": "call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02c6a5711f594548016b1f9e20b6bc87d1b626d1ce95c3f9ef",
+					"object": "response",
+					"created_at": 1797234208,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797234213,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 112,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 1002,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "mcpl_02c6a5711f594548016b1f9e20cd5c87d1b1974dfab1ed1210",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										],
+										"type": "object",
+										"additionalProperties": false
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "mcp_02c6a5711f594548016b1f9e22d7b487d1a8633b4e13b310e2",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "msg_02c6a5711f594548016b1f9e24692087d193c50eca451020bf",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The `openai/tiktoken` wiki contains:\n\n1. **Overview**\n2. **Architecture**\n   - Core BPE Implementation\n   - Python–Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. **API Reference**\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. **Build System and Distribution**\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python–Rust Integration Details\n5. **Data Loading and Caching**\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. **Educational Tools**\n7. **Testing Strategy**\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. **Development and Contributing**\n9. **Performance and Benchmarking**\n10. **Glossary**"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"headers": null,
+							"require_approval": "never",
+							"server_description": null,
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 512,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 259,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 771
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "call as returned",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						},
+						{
+							"id": "mcpl_02c6a5711f594548016b1f9e20cd5c87d1b1974dfab1ed1210",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										],
+										"type": "object",
+										"additionalProperties": false
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "mcp_02c6a5711f594548016b1f9e22d7b487d1a8633b4e13b310e2",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "msg_02c6a5711f594548016b1f9e24692087d193c50eca451020bf",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The `openai/tiktoken` wiki contains:\n\n1. **Overview**\n2. **Architecture**\n   - Core BPE Implementation\n   - Python–Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. **API Reference**\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. **Build System and Distribution**\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python–Rust Integration Details\n5. **Data Loading and Caching**\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. **Educational Tools**\n7. **Testing Strategy**\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. **Development and Contributing**\n9. **Performance and Benchmarking**\n10. **Glossary**"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02c6a5711f594548016b1f9e25bfc087d198aa0e218bc512bd",
+					"object": "response",
+					"created_at": 1797234213,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797234214,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 1230,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 2,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_02c6a5711f594548016b1f9e266ddc87d18da8c6b88c9a1ce4",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"headers": null,
+							"require_approval": "never",
+							"server_description": null,
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 409,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 414
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "call as the gateway writes it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						},
+						{
+							"id": "mcpl_02c6a5711f594548016b1f9e20cd5c87d1b1974dfab1ed1210",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										],
+										"type": "object",
+										"additionalProperties": false
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "mcp_02c6a5711f594548016b1f9e22d7b487d1a8633b4e13b310e2",
+							"type": "mcp_call",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "msg_02c6a5711f594548016b1f9e24692087d193c50eca451020bf",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The `openai/tiktoken` wiki contains:\n\n1. **Overview**\n2. **Architecture**\n   - Core BPE Implementation\n   - Python–Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. **API Reference**\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. **Build System and Distribution**\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python–Rust Integration Details\n5. **Data Loading and Caching**\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. **Educational Tools**\n7. **Testing Strategy**\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. **Development and Contributing**\n9. **Performance and Benchmarking**\n10. **Glossary**"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02c6a5711f594548016b1f9e26db4487d19b14a29653ecd3ee",
+					"object": "response",
+					"created_at": 1797234214,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1797234215,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 1230,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 2,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_02c6a5711f594548016b1f9e27862087d191323077c37eb112",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"headers": null,
+							"require_approval": "never",
+							"server_description": null,
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 409,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 414
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "call with a decision",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						},
+						{
+							"id": "mcpl_02c6a5711f594548016b1f9e20cd5c87d1b1974dfab1ed1210",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										],
+										"type": "object",
+										"additionalProperties": false
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "mcp_02c6a5711f594548016b1f9e22d7b487d1a8633b4e13b310e2",
+							"type": "mcp_call",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki",
+							"approve": false
+						},
+						{
+							"id": "msg_02c6a5711f594548016b1f9e24692087d193c50eca451020bf",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The `openai/tiktoken` wiki contains:\n\n1. **Overview**\n2. **Architecture**\n   - Core BPE Implementation\n   - Python–Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. **API Reference**\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. **Build System and Distribution**\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python–Rust Integration Details\n5. **Data Loading and Caching**\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. **Educational Tools**\n7. **Testing Strategy**\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. **Development and Contributing**\n9. **Performance and Benchmarking**\n10. **Glossary**"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[2].approve'.",
+						"type": "invalid_request_error",
+						"param": "input[2].approve",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

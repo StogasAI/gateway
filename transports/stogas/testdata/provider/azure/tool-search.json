@@ -1,0 +1,1790 @@
+{
+	"shows": "With store: false, Azure streams a tool search that the client runs as one tool_search_call and takes back the call with the tools that its tool_search_output loads; its own search streams a call and an output that load the deferred tools, which it takes back too. It refuses deferred tools without tool_search.",
+	"recorded": "2026-12-14",
+	"exchanges": [
+		{
+			"name": "client search stream",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"parallel_tool_calls": false,
+					"tools": [
+						{
+							"type": "tool_search",
+							"execution": "client",
+							"description": "Finds tools for a goal.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"goal": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"goal"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Look up customer 42 in the CRM."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_0922b7f1605a5e5c016b1f9e72cfc087d18c0eed55e64e0333",
+							"object": "response",
+							"created_at": 1797234290,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": "Finds tools for a goal.",
+									"execution": "client",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"goal": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"goal"
+										],
+										"additionalProperties": false
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_0922b7f1605a5e5c016b1f9e72cfc087d18c0eed55e64e0333",
+							"object": "response",
+							"created_at": 1797234290,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": "Finds tools for a goal.",
+									"execution": "client",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"goal": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"goal"
+										],
+										"additionalProperties": false
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "tsc_0922b7f1605a5e5c016b1f9e73eeec87d1b6c7160c9b386097",
+							"type": "tool_search_call",
+							"status": "in_progress",
+							"arguments": {},
+							"call_id": "call_vd7ccPmJl7g4hjfv8J9r0PZo",
+							"execution": "client"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "tsc_0922b7f1605a5e5c016b1f9e73eeec87d1b6c7160c9b386097",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"goal": "Look up customer ID 42 in the CRM and retrieve their customer record."
+							},
+							"call_id": "call_vd7ccPmJl7g4hjfv8J9r0PZo",
+							"execution": "client"
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_0922b7f1605a5e5c016b1f9e72cfc087d18c0eed55e64e0333",
+							"object": "response",
+							"created_at": 1797234290,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1797234292,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 64,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 80,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [
+								{
+									"id": "tsc_0922b7f1605a5e5c016b1f9e73eeec87d1b6c7160c9b386097",
+									"type": "tool_search_call",
+									"status": "completed",
+									"arguments": {
+										"goal": "Look up customer ID 42 in the CRM and retrieve their customer record."
+									},
+									"call_id": "call_vd7ccPmJl7g4hjfv8J9r0PZo",
+									"execution": "client"
+								}
+							],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": "Finds tools for a goal.",
+									"execution": "client",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"goal": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"goal"
+										],
+										"additionalProperties": false
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 131,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cached_tokens": 0
+								},
+								"output_tokens": 34,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 165
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 4
+					}
+				]
+			}
+		},
+		{
+			"name": "client search replay",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"parallel_tool_calls": false,
+					"tools": [
+						{
+							"type": "tool_search",
+							"execution": "client",
+							"description": "Finds tools for a goal.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"goal": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"goal"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Look up customer 42 in the CRM."
+						},
+						{
+							"id": "tsc_0922b7f1605a5e5c016b1f9e73eeec87d1b6c7160c9b386097",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"goal": "Look up customer ID 42 in the CRM and retrieve their customer record."
+							},
+							"call_id": "call_vd7ccPmJl7g4hjfv8J9r0PZo",
+							"execution": "client"
+						},
+						{
+							"type": "tool_search_output",
+							"execution": "client",
+							"call_id": "call_vd7ccPmJl7g4hjfv8J9r0PZo",
+							"status": "completed",
+							"tools": [
+								{
+									"type": "namespace",
+									"name": "crm",
+									"description": "Customer records.",
+									"tools": [
+										{
+											"type": "function",
+											"name": "find_customer",
+											"description": "Returns the name and email address of a customer.",
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true,
+											"defer_loading": true
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0922b7f1605a5e5c016b1f9e74699087d19b1cfad05aecaa5d",
+					"object": "response",
+					"created_at": 1797234292,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797234294,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 352,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 9,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_0922b7f1605a5e5c016b1f9e7591ec87d1a1f6761fb4af9acf",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"id\":42}",
+							"call_id": "call_Kx26twaB74obVPgALM0eJA2A",
+							"name": "find_customer",
+							"namespace": "crm"
+						}
+					],
+					"parallel_tool_calls": false,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "tool_search",
+							"description": "Finds tools for a goal.",
+							"execution": "client",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"goal": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"goal"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "namespace",
+							"description": "Customer records.",
+							"name": "crm",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns the name and email address of a customer.",
+									"name": "find_customer",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 317,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 335
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "hosted search stream",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"parallel_tool_calls": false,
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "crm",
+							"description": "Customer records.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "find_customer",
+									"description": "Returns the name and email address of a customer.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"additionalProperties": false
+									},
+									"strict": true,
+									"defer_loading": true
+								}
+							]
+						},
+						{
+							"type": "tool_search"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Look up customer 42 in the CRM."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_0eea45375f65b029016b1f9e7665c487d18e67ad01b6718a65",
+							"object": "response",
+							"created_at": 1797234294,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								},
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_0eea45375f65b029016b1f9e7665c487d18e67ad01b6718a65",
+							"object": "response",
+							"created_at": 1797234294,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								},
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "tsc_0eea45375f65b029016b1f9e771f7487d1a5248273a0031cf5",
+							"type": "tool_search_call",
+							"status": "in_progress",
+							"arguments": {},
+							"call_id": null,
+							"execution": "server"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "tsc_0eea45375f65b029016b1f9e771f7487d1a5248273a0031cf5",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"paths": [
+									"crm"
+								]
+							},
+							"call_id": null,
+							"execution": "server"
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "tso_0eea45375f65b029016b1f9e77384887d19183d6531bfb35b0",
+							"type": "tool_search_output",
+							"status": "in_progress",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							]
+						},
+						"output_index": 1,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "tso_0eea45375f65b029016b1f9e77384887d19183d6531bfb35b0",
+							"type": "tool_search_output",
+							"status": "completed",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							]
+						},
+						"output_index": 1,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_oi4Qk61u9Nhkwk7HDtlWNP90",
+							"name": "find_customer",
+							"namespace": "crm"
+						},
+						"output_index": 2,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"obfuscation": "mYso099l2f6IPq",
+						"output_index": 2,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "id",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"obfuscation": "NfI71AVDzhPour",
+						"output_index": 2,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "\":",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"obfuscation": "wnKIlGeBpZkbWq",
+						"output_index": 2,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "42",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"obfuscation": "eW6LCON963Bkgk",
+						"output_index": 2,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "}",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"obfuscation": "JMI7uLHS6aG49Fd",
+						"output_index": 2,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"id\":42}",
+						"item_id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+						"output_index": 2,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"id\":42}",
+							"call_id": "call_oi4Qk61u9Nhkwk7HDtlWNP90",
+							"name": "find_customer",
+							"namespace": "crm"
+						},
+						"output_index": 2,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_0eea45375f65b029016b1f9e7665c487d18e67ad01b6718a65",
+							"object": "response",
+							"created_at": 1797234294,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1797234295,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 64,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 267,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [
+								{
+									"id": "tsc_0eea45375f65b029016b1f9e771f7487d1a5248273a0031cf5",
+									"type": "tool_search_call",
+									"status": "completed",
+									"arguments": {
+										"paths": [
+											"crm"
+										]
+									},
+									"call_id": null,
+									"execution": "server"
+								},
+								{
+									"id": "tso_0eea45375f65b029016b1f9e77384887d19183d6531bfb35b0",
+									"type": "tool_search_output",
+									"status": "completed",
+									"call_id": null,
+									"execution": "server",
+									"tools": [
+										{
+											"type": "namespace",
+											"description": "Customer records.",
+											"name": "crm",
+											"tools": [
+												{
+													"type": "function",
+													"defer_loading": true,
+													"description": "Returns the name and email address of a customer.",
+													"name": "find_customer",
+													"output_schema": null,
+													"parameters": {
+														"type": "object",
+														"properties": {
+															"id": {
+																"type": "integer"
+															}
+														},
+														"required": [
+															"id"
+														],
+														"additionalProperties": false
+													},
+													"strict": true
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+									"type": "function_call",
+									"status": "completed",
+									"arguments": "{\"id\":42}",
+									"call_id": "call_oi4Qk61u9Nhkwk7HDtlWNP90",
+									"name": "find_customer",
+									"namespace": "crm"
+								}
+							],
+							"parallel_tool_calls": false,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								},
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 556,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cached_tokens": 0
+								},
+								"output_tokens": 37,
+								"output_tokens_details": {
+									"reasoning_tokens": 19
+								},
+								"total_tokens": 593
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 14
+					}
+				]
+			}
+		},
+		{
+			"name": "hosted search replay",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"parallel_tool_calls": false,
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "crm",
+							"description": "Customer records.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "find_customer",
+									"description": "Returns the name and email address of a customer.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"additionalProperties": false
+									},
+									"strict": true,
+									"defer_loading": true
+								}
+							]
+						},
+						{
+							"type": "tool_search"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Look up customer 42 in the CRM."
+						},
+						{
+							"id": "tsc_0eea45375f65b029016b1f9e771f7487d1a5248273a0031cf5",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"paths": [
+									"crm"
+								]
+							},
+							"call_id": null,
+							"execution": "server"
+						},
+						{
+							"id": "tso_0eea45375f65b029016b1f9e77384887d19183d6531bfb35b0",
+							"type": "tool_search_output",
+							"status": "completed",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Customer records.",
+									"name": "crm",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Returns the name and email address of a customer.",
+											"name": "find_customer",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "integer"
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": false
+											},
+											"strict": true
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "fc_0eea45375f65b029016b1f9e77aeb887d1bbb753dbec6c5f40",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"id\":42}",
+							"call_id": "call_oi4Qk61u9Nhkwk7HDtlWNP90",
+							"name": "find_customer",
+							"namespace": "crm"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_oi4Qk61u9Nhkwk7HDtlWNP90",
+							"output": "Ada Lovelace, ada@example.com"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0eea45375f65b029016b1f9e77e3b087d18179dae8ed6964b4",
+					"object": "response",
+					"created_at": 1797234295,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797234296,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 414,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 51,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0eea45375f65b029016b1f9e7884fc87d1a8830934af873648",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Customer 42: **Ada Lovelace** — **ada@example.com**"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": false,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "tool_search",
+							"description": null,
+							"parameters": null
+						},
+						{
+							"type": "namespace",
+							"description": "Customer records.",
+							"name": "crm",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns the name and email address of a customer.",
+									"name": "find_customer",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 593,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 613
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "deferred tools without tool_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"parallel_tool_calls": false,
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "crm",
+							"description": "Customer records.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "find_customer",
+									"description": "Returns the name and email address of a customer.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"additionalProperties": false
+									},
+									"strict": true,
+									"defer_loading": true
+								}
+							]
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Look up customer 42 in the CRM."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid Value: 'tools.defer_loading'. Deferred tools require tools.tool_search.",
+						"type": "invalid_request_error",
+						"param": "tools.defer_loading",
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}

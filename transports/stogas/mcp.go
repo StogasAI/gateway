@@ -83,14 +83,12 @@ func validateResponsesMCPTool(state *State, tool map[string]json.RawMessage, pat
 	if err := validateDirectCallers(tool["allowed_callers"], path+".allowed_callers"); err != nil {
 		return mcpServer{}, err
 	}
+	// A deferred server needs a tool search, which parseResponsesTools checks with the other
+	// deferred tools.
 	if raw := tool["defer_loading"]; rawJSONValueSet(raw) {
 		var deferred bool
 		if err := sonic.Unmarshal(raw, &deferred); err != nil {
 			return mcpServer{}, invalidRequest(path + ".defer_loading must be a boolean")
-		}
-		// A tool search that loads an MCP server's tools is unreviewed.
-		if deferred {
-			return mcpServer{}, invalidRequest(path + ".defer_loading is not supported for MCP tools")
 		}
 	}
 	unattended, err := mcpRunsWithoutApproval(tool["require_approval"], path+".require_approval")

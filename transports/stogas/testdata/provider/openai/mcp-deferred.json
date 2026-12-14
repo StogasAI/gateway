@@ -1,0 +1,3507 @@
+{
+	"shows": "With store: false, OpenAI fetches the tool list of a remote MCP server with defer_loading before its own tool search, loads the server as a namespace named mcp_ and the server's label that holds the allowed tools as functions, then calls a tool or asks for approval as it does for a server that is not deferred, and takes the items back without a second listing or search. It refuses a deferred server without tool_search.",
+	"recorded": "2026-12-14",
+	"exchanges": [
+		{
+			"name": "deferred server stream",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"stream": true,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"require_approval": "never",
+							"defer_loading": true
+						},
+						{
+							"type": "tool_search"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_02e9ae6ce87a1870016b1f9cf5082887d2aa3f5a9f1400f5d9",
+							"object": "response",
+							"created_at": 1797233909,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"defer_loading": true,
+									"headers": null,
+									"require_approval": "never",
+									"server_description": "Reads the wiki of a GitHub repository.",
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								},
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_02e9ae6ce87a1870016b1f9cf5082887d2aa3f5a9f1400f5d9",
+							"object": "response",
+							"created_at": 1797233909,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"defer_loading": true,
+									"headers": null,
+									"require_approval": "never",
+									"server_description": "Reads the wiki of a GitHub repository.",
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								},
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": []
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.mcp_list_tools.in_progress",
+						"item_id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.mcp_list_tools.completed",
+						"item_id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "tsc_02e9ae6ce87a1870016b1f9cf60e8c87d2a543b92f7e00938e",
+							"type": "tool_search_call",
+							"status": "in_progress",
+							"arguments": {},
+							"call_id": null,
+							"execution": "server"
+						},
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "tsc_02e9ae6ce87a1870016b1f9cf60e8c87d2a543b92f7e00938e",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"paths": [
+									"mcp_wiki"
+								]
+							},
+							"call_id": null,
+							"execution": "server"
+						},
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "tso_02e9ae6ce87a1870016b1f9cf6272087d2817a3e0647f55e74",
+							"type": "tool_search_output",
+							"status": "in_progress",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Reads the wiki of a GitHub repository.",
+									"name": "mcp_wiki",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"name": "read_wiki_structure",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"strict": null
+										}
+									]
+								}
+							]
+						},
+						"output_index": 2,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "tso_02e9ae6ce87a1870016b1f9cf6272087d2817a3e0647f55e74",
+							"type": "tool_search_output",
+							"status": "completed",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Reads the wiki of a GitHub repository.",
+									"name": "mcp_wiki",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"name": "read_wiki_structure",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"strict": null
+										}
+									]
+								}
+							]
+						},
+						"output_index": 2,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+							"type": "mcp_call",
+							"status": "in_progress",
+							"approval_request_id": null,
+							"arguments": "",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": null,
+							"server_label": "wiki"
+						},
+						"output_index": 3,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.mcp_call.in_progress",
+						"item_id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+						"output_index": 3,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.mcp_call_arguments.delta",
+						"delta": "{\"repoName\":\"openai/tiktoken\"}",
+						"item_id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+						"obfuscation": "PG",
+						"output_index": 3,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.mcp_call_arguments.done",
+						"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+						"item_id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+						"output_index": 3,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.mcp_call.completed",
+						"item_id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+						"output_index": 3,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki"
+						},
+						"output_index": 3,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 4,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"output_index": 4,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 17
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "The",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "FuECpAGexBttN",
+						"output_index": 4,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " wiki",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "34hbDLcJoHv",
+						"output_index": 4,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " for",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "qjCHtohuQUZy",
+						"output_index": 4,
+						"sequence_number": 20
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " `",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "lcpXtwtncNvpJj",
+						"output_index": 4,
+						"sequence_number": 21
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "open",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "wHVqkHcUErzh",
+						"output_index": 4,
+						"sequence_number": 22
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ai",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6DrEA7SYk4myMo",
+						"output_index": 4,
+						"sequence_number": 23
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "/t",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "UGssOwwSrfFoOj",
+						"output_index": 4,
+						"sequence_number": 24
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ikt",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GBCu0DVWh0ggx",
+						"output_index": 4,
+						"sequence_number": 25
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "oken",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GqDJpsp4HQ5A",
+						"output_index": 4,
+						"sequence_number": 26
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "`",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "AJvH1jOsLo6SIrd",
+						"output_index": 4,
+						"sequence_number": 27
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " is",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "mBUSh22WisqVg",
+						"output_index": 4,
+						"sequence_number": 28
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " organized",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Jodk2b",
+						"output_index": 4,
+						"sequence_number": 29
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " into",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "CAPRymXCmLl",
+						"output_index": 4,
+						"sequence_number": 30
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " these",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "KoJaeNAFZo",
+						"output_index": 4,
+						"sequence_number": 31
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " topics",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "c9abW5CsP",
+						"output_index": 4,
+						"sequence_number": 32
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ":\n\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "X4wZ9m7cMN01E",
+						"output_index": 4,
+						"sequence_number": 33
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "1",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "wICw2BZ5e7QKI37",
+						"output_index": 4,
+						"sequence_number": 34
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "0DqxRRwuv991oqa",
+						"output_index": 4,
+						"sequence_number": 35
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Overview",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "nhulSxS",
+						"output_index": 4,
+						"sequence_number": 36
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "95Fq6mkn7V97JNN",
+						"output_index": 4,
+						"sequence_number": 37
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "2",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "HpePhTWgBD6JbJF",
+						"output_index": 4,
+						"sequence_number": 38
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "r8AgWq1akoeotmp",
+						"output_index": 4,
+						"sequence_number": 39
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Architecture",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "uj1",
+						"output_index": 4,
+						"sequence_number": 40
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6w9dAWeFjVLxuBW",
+						"output_index": 4,
+						"sequence_number": 41
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "rExI0GT8Y5iyQH",
+						"output_index": 4,
+						"sequence_number": 42
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JiaajFtPmlMkTq",
+						"output_index": 4,
+						"sequence_number": 43
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Core",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "sWRjDHJxYaB",
+						"output_index": 4,
+						"sequence_number": 44
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " B",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "vjN1xqM3lHHdgU",
+						"output_index": 4,
+						"sequence_number": 45
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "PE",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ysPPCULNxndx2e",
+						"output_index": 4,
+						"sequence_number": 46
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Implementation",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "f",
+						"output_index": 4,
+						"sequence_number": 47
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "oH3kDhasVRtdFSr",
+						"output_index": 4,
+						"sequence_number": 48
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "FzTjEymYbaC5Kd",
+						"output_index": 4,
+						"sequence_number": 49
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "YW7huW6vpp36vu",
+						"output_index": 4,
+						"sequence_number": 50
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Python",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "mTXCfiWiN",
+						"output_index": 4,
+						"sequence_number": 51
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "-R",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "pfQp27zG72qJAZ",
+						"output_index": 4,
+						"sequence_number": 52
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ust",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "zm8I0XQYEZiH2",
+						"output_index": 4,
+						"sequence_number": 53
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Bridge",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "05C6fht36",
+						"output_index": 4,
+						"sequence_number": 54
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " (",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "UOCDvoEf3irDj8",
+						"output_index": 4,
+						"sequence_number": 55
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "Py",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "kJehfNpXCmgSZj",
+						"output_index": 4,
+						"sequence_number": 56
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "O",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Fvg0iB4hMChupJR",
+						"output_index": 4,
+						"sequence_number": 57
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "3",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "I83HkOwTnxV2YyA",
+						"output_index": 4,
+						"sequence_number": 58
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Bind",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "7dTHOM80swP",
+						"output_index": 4,
+						"sequence_number": 59
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ings",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Mgm28h5SarL8",
+						"output_index": 4,
+						"sequence_number": 60
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ")\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "0AAoGlWndZteCC",
+						"output_index": 4,
+						"sequence_number": 61
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "43dyzsEuZ3K9Zk",
+						"output_index": 4,
+						"sequence_number": 62
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "0FsRiCMgvVmdxz",
+						"output_index": 4,
+						"sequence_number": 63
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Python",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "dn4gSCoEb",
+						"output_index": 4,
+						"sequence_number": 64
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Encoding",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "YfEvrlE",
+						"output_index": 4,
+						"sequence_number": 65
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Wrapper",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "7Xq0usd1",
+						"output_index": 4,
+						"sequence_number": 66
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JpJ3UeoLaK7ehlS",
+						"output_index": 4,
+						"sequence_number": 67
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "N5LZijSNcSJpzc",
+						"output_index": 4,
+						"sequence_number": 68
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "u04VGlE1M9P9Ek",
+						"output_index": 4,
+						"sequence_number": 69
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Encoding",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "RitOqZl",
+						"output_index": 4,
+						"sequence_number": 70
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Registry",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6alpigm",
+						"output_index": 4,
+						"sequence_number": 71
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "FZx3ukhpi8kB",
+						"output_index": 4,
+						"sequence_number": 72
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Model",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "rpAPfdbs8r",
+						"output_index": 4,
+						"sequence_number": 73
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Mapping",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "AwPWitjR",
+						"output_index": 4,
+						"sequence_number": 74
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "nv43ujpYNEAmn3c",
+						"output_index": 4,
+						"sequence_number": 75
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "DwaefggFpJtPc5",
+						"output_index": 4,
+						"sequence_number": 76
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "hCgohgUvtDVWjj",
+						"output_index": 4,
+						"sequence_number": 77
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Plugin",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "qCqMvGief",
+						"output_index": 4,
+						"sequence_number": 78
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " System",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6V917FZvR",
+						"output_index": 4,
+						"sequence_number": 79
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "C5LFZUbjUZaL",
+						"output_index": 4,
+						"sequence_number": 80
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Encoding",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "vUasVlE",
+						"output_index": 4,
+						"sequence_number": 81
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Definitions",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "t0Ya",
+						"output_index": 4,
+						"sequence_number": 82
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "HHYrEsFhbBPSpYU",
+						"output_index": 4,
+						"sequence_number": 83
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "3",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "WQfNy8ml1nrEs8c",
+						"output_index": 4,
+						"sequence_number": 84
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "OmyAn7yG3D6GyJw",
+						"output_index": 4,
+						"sequence_number": 85
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " API",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Os6kYND6F1mZ",
+						"output_index": 4,
+						"sequence_number": 86
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Reference",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Q9iZHl",
+						"output_index": 4,
+						"sequence_number": 87
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Hn0scUvd0F33gq2",
+						"output_index": 4,
+						"sequence_number": 88
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "CSMtEMiBSy6ZSX",
+						"output_index": 4,
+						"sequence_number": 89
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "C7lySoXLQf8pVH",
+						"output_index": 4,
+						"sequence_number": 90
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Core",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "KPUXlL7GhKP",
+						"output_index": 4,
+						"sequence_number": 91
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Encoding",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "0QHlFU8",
+						"output_index": 4,
+						"sequence_number": 92
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " API",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "h0Sr4YjqMgU0",
+						"output_index": 4,
+						"sequence_number": 93
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "BmGjeN5sf7oTvaF",
+						"output_index": 4,
+						"sequence_number": 94
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "nQfSeSWReHdftv",
+						"output_index": 4,
+						"sequence_number": 95
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "h8M1pwg4F8hObO",
+						"output_index": 4,
+						"sequence_number": 96
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Model",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "NwElKqk1g4",
+						"output_index": 4,
+						"sequence_number": 97
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GYQeztRKAedQ",
+						"output_index": 4,
+						"sequence_number": 98
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Registry",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "V0FmNTR",
+						"output_index": 4,
+						"sequence_number": 99
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Functions",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "qFrUHB",
+						"output_index": 4,
+						"sequence_number": 100
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "pVw5Y4kFkHys2Fa",
+						"output_index": 4,
+						"sequence_number": 101
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "8pzibtdiySiygC",
+						"output_index": 4,
+						"sequence_number": 102
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "flJuRuBnRCAuhn",
+						"output_index": 4,
+						"sequence_number": 103
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Working",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "C0vcqwqc",
+						"output_index": 4,
+						"sequence_number": 104
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " with",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "nWzVwcvuqRk",
+						"output_index": 4,
+						"sequence_number": 105
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Special",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JtvcIT71",
+						"output_index": 4,
+						"sequence_number": 106
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Tokens",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "RRCNwn80J",
+						"output_index": 4,
+						"sequence_number": 107
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "4hx8mT4c4jU3d5m",
+						"output_index": 4,
+						"sequence_number": 108
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ACxEcFOjWct8Ov",
+						"output_index": 4,
+						"sequence_number": 109
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ergzdzukhQzsGI",
+						"output_index": 4,
+						"sequence_number": 110
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Data",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "94S7hwKCsIX",
+						"output_index": 4,
+						"sequence_number": 111
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Loading",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "aBA8jLem",
+						"output_index": 4,
+						"sequence_number": 112
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "sylAqJyP96IF",
+						"output_index": 4,
+						"sequence_number": 113
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Format",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JqG78T5dt",
+						"output_index": 4,
+						"sequence_number": 114
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Conversion",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "5nBx3",
+						"output_index": 4,
+						"sequence_number": 115
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "L6rEWk0FobJtE8R",
+						"output_index": 4,
+						"sequence_number": 116
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "4",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "7sHjMPbtJ6zS7lD",
+						"output_index": 4,
+						"sequence_number": 117
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "sOOX8ulHmLkWjQS",
+						"output_index": 4,
+						"sequence_number": 118
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Build",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "an9Zcu2wJg",
+						"output_index": 4,
+						"sequence_number": 119
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " System",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "HMltajSJA",
+						"output_index": 4,
+						"sequence_number": 120
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "jBOE2ruM1Rtl",
+						"output_index": 4,
+						"sequence_number": 121
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Distribution",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Fql",
+						"output_index": 4,
+						"sequence_number": 122
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "mTK9pZ2r3XzAk47",
+						"output_index": 4,
+						"sequence_number": 123
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "DWDjlKo7vnkc3Y",
+						"output_index": 4,
+						"sequence_number": 124
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "vwhQauhieb4UH9",
+						"output_index": 4,
+						"sequence_number": 125
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Python",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "gU7dHsA2x",
+						"output_index": 4,
+						"sequence_number": 126
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Package",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Jh5qA3dM",
+						"output_index": 4,
+						"sequence_number": 127
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Configuration",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6i",
+						"output_index": 4,
+						"sequence_number": 128
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "xlPUgpXY851tFYz",
+						"output_index": 4,
+						"sequence_number": 129
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "EzeRdX4lYbFMoD",
+						"output_index": 4,
+						"sequence_number": 130
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "dvUCXCz00KEoES",
+						"output_index": 4,
+						"sequence_number": 131
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Rust",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "eXHJPmKleKY",
+						"output_index": 4,
+						"sequence_number": 132
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Cr",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "8fUuSlo5olJBo",
+						"output_index": 4,
+						"sequence_number": 133
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ate",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "osPyArACD2yQ9",
+						"output_index": 4,
+						"sequence_number": 134
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Configuration",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Z0",
+						"output_index": 4,
+						"sequence_number": 135
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "KK4VBVGbHRUEcdH",
+						"output_index": 4,
+						"sequence_number": 136
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "z63ISTfMyZaacr",
+						"output_index": 4,
+						"sequence_number": 137
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "BB0stt2sxDGJx3",
+						"output_index": 4,
+						"sequence_number": 138
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Cross",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "q2MiAZ8QW9",
+						"output_index": 4,
+						"sequence_number": 139
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "-",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "RLtf3dibeng3LZ1",
+						"output_index": 4,
+						"sequence_number": 140
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "Platform",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "inyE1kPT",
+						"output_index": 4,
+						"sequence_number": 141
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " CI",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "paPQunBM2ybac",
+						"output_index": 4,
+						"sequence_number": 142
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "/CD",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "QHOwQJ5qltwwv",
+						"output_index": 4,
+						"sequence_number": 143
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "xmHsroE9GAQMPe6",
+						"output_index": 4,
+						"sequence_number": 144
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "KzX3SL5LAUSBE8",
+						"output_index": 4,
+						"sequence_number": 145
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "7oO6LHH321dCPB",
+						"output_index": 4,
+						"sequence_number": 146
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Python",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "gI2S71FVO",
+						"output_index": 4,
+						"sequence_number": 147
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "-R",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "mbLhAAnSCmDRZn",
+						"output_index": 4,
+						"sequence_number": 148
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ust",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "fEVKMwUzVrTd5",
+						"output_index": 4,
+						"sequence_number": 149
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Integration",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6oXr",
+						"output_index": 4,
+						"sequence_number": 150
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Details",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "5fwqOYnN",
+						"output_index": 4,
+						"sequence_number": 151
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "PqDnwekuPtPpgu9",
+						"output_index": 4,
+						"sequence_number": 152
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "5",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "CFw59OzKJXp8Tpi",
+						"output_index": 4,
+						"sequence_number": 153
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "SXtxbWVn5tKRvHg",
+						"output_index": 4,
+						"sequence_number": 154
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Data",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "KzyhSwV659G",
+						"output_index": 4,
+						"sequence_number": 155
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Loading",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "BENaAOzP",
+						"output_index": 4,
+						"sequence_number": 156
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "B1h3IkrP4QxB",
+						"output_index": 4,
+						"sequence_number": 157
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " C",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GPyp3uZBtGkPKc",
+						"output_index": 4,
+						"sequence_number": 158
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "aching",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "5pZdYF6hZO",
+						"output_index": 4,
+						"sequence_number": 159
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "3YozYOBpyNBdWaj",
+						"output_index": 4,
+						"sequence_number": 160
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "MQI8y3ObAE3QCw",
+						"output_index": 4,
+						"sequence_number": 161
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ztZbdNjVN7hGab",
+						"output_index": 4,
+						"sequence_number": 162
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " C",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ziSaBNk7xXc2LY",
+						"output_index": 4,
+						"sequence_number": 163
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "aching",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "DVL9UdANPU",
+						"output_index": 4,
+						"sequence_number": 164
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Strategy",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "aVarkCu",
+						"output_index": 4,
+						"sequence_number": 165
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JZJf1M8uGRqy",
+						"output_index": 4,
+						"sequence_number": 166
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Configuration",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "EX",
+						"output_index": 4,
+						"sequence_number": 167
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "uPuAj1TC61l3UKd",
+						"output_index": 4,
+						"sequence_number": 168
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "F2MPMiu66zp0Au",
+						"output_index": 4,
+						"sequence_number": 169
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6dNrGO0F2ThodF",
+						"output_index": 4,
+						"sequence_number": 170
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Multi",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "cGi6GZPE33",
+						"output_index": 4,
+						"sequence_number": 171
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "-",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "tmzBnjgjaWXT5Fd",
+						"output_index": 4,
+						"sequence_number": 172
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "Protocol",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "P7Mq7DKL",
+						"output_index": 4,
+						"sequence_number": 173
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " File",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "25yvpsuDRN8",
+						"output_index": 4,
+						"sequence_number": 174
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Loading",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "diJlLhBl",
+						"output_index": 4,
+						"sequence_number": 175
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "8Q7EVmD7sMTqOlN",
+						"output_index": 4,
+						"sequence_number": 176
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "qJCflzfPpfFl2J",
+						"output_index": 4,
+						"sequence_number": 177
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GlMBzsAIOEnvAs",
+						"output_index": 4,
+						"sequence_number": 178
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Format",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "SrHFfTSWJ",
+						"output_index": 4,
+						"sequence_number": 179
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Conversion",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "kCC4S",
+						"output_index": 4,
+						"sequence_number": 180
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "piqx7GsP0e1i",
+						"output_index": 4,
+						"sequence_number": 181
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Compatibility",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "dv",
+						"output_index": 4,
+						"sequence_number": 182
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "zHQUbCY7fh6I1Ia",
+						"output_index": 4,
+						"sequence_number": 183
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "6",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "nJEE7nJFEDOB574",
+						"output_index": 4,
+						"sequence_number": 184
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "VDydTZP3DHm4oVN",
+						"output_index": 4,
+						"sequence_number": 185
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Educational",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "CBXT",
+						"output_index": 4,
+						"sequence_number": 186
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Tools",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "xpcAoUJXWn",
+						"output_index": 4,
+						"sequence_number": 187
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "gwti8In7UDTPcAB",
+						"output_index": 4,
+						"sequence_number": 188
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "7",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "vuIKx7oiQTISKg6",
+						"output_index": 4,
+						"sequence_number": 189
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "LKz3T3ZD7d80U47",
+						"output_index": 4,
+						"sequence_number": 190
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Testing",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "jXdaJcXT",
+						"output_index": 4,
+						"sequence_number": 191
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Strategy",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "d7YA1HD",
+						"output_index": 4,
+						"sequence_number": 192
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "iPsyasRRPGHb8KS",
+						"output_index": 4,
+						"sequence_number": 193
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "I7LL0mSCf8eqdG",
+						"output_index": 4,
+						"sequence_number": 194
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "2K7Uc96ri7GmNf",
+						"output_index": 4,
+						"sequence_number": 195
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Test",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Y6Ukk4q1NQX",
+						"output_index": 4,
+						"sequence_number": 196
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Infrastructure",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "g",
+						"output_index": 4,
+						"sequence_number": 197
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "rH5itFZ9IQsL",
+						"output_index": 4,
+						"sequence_number": 198
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Helpers",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "gr4oNW93",
+						"output_index": 4,
+						"sequence_number": 199
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "MDXNzwMAzTCLKvX",
+						"output_index": 4,
+						"sequence_number": 200
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ibBnKADoxCAwU5",
+						"output_index": 4,
+						"sequence_number": 201
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "y8bO3bpNHncfSW",
+						"output_index": 4,
+						"sequence_number": 202
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Core",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "v8jZjHPXfOO",
+						"output_index": 4,
+						"sequence_number": 203
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Function",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "qB6FPK0",
+						"output_index": 4,
+						"sequence_number": 204
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ality",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "wKkrpLjk2Yu",
+						"output_index": 4,
+						"sequence_number": 205
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Tests",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "1IwpMKqUZK",
+						"output_index": 4,
+						"sequence_number": 206
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "hbbLmHGIkytXvM3",
+						"output_index": 4,
+						"sequence_number": 207
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "CAd58gtY7xU7eO",
+						"output_index": 4,
+						"sequence_number": 208
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "dnMGI0BHvGpWQf",
+						"output_index": 4,
+						"sequence_number": 209
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Serialization",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "6v",
+						"output_index": 4,
+						"sequence_number": 210
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "K49oxZRPANmJ",
+						"output_index": 4,
+						"sequence_number": 211
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Persistence",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "oXlX",
+						"output_index": 4,
+						"sequence_number": 212
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "UHpnC1GHvjvrdfu",
+						"output_index": 4,
+						"sequence_number": 213
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "  ",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Hwyb6gFzE0OIQH",
+						"output_index": 4,
+						"sequence_number": 214
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " -",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "2Ny1SoEVcdRxLg",
+						"output_index": 4,
+						"sequence_number": 215
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Offset",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GtHAm9COR",
+						"output_index": 4,
+						"sequence_number": 216
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Calculation",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "GKuR",
+						"output_index": 4,
+						"sequence_number": 217
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "gYyCADgQZ0eG",
+						"output_index": 4,
+						"sequence_number": 218
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Unicode",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "w3nAaSzP",
+						"output_index": 4,
+						"sequence_number": 219
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Handling",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "tKjmHuB",
+						"output_index": 4,
+						"sequence_number": 220
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "krT7KcEGBVEeYQE",
+						"output_index": 4,
+						"sequence_number": 221
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "8",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "ZCaZoxGzuRSS5QP",
+						"output_index": 4,
+						"sequence_number": 222
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "etjN4yJarEbJECe",
+						"output_index": 4,
+						"sequence_number": 223
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Development",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Xj7A",
+						"output_index": 4,
+						"sequence_number": 224
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "pvSX1PjKvJGt",
+						"output_index": 4,
+						"sequence_number": 225
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Con",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "mLNNdbIbG5gu",
+						"output_index": 4,
+						"sequence_number": 226
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "tributing",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "wN8evoZ",
+						"output_index": 4,
+						"sequence_number": 227
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "TbjcG90oECRoRrp",
+						"output_index": 4,
+						"sequence_number": 228
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "9",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "eH8R4UPVbSS8CHz",
+						"output_index": 4,
+						"sequence_number": 229
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "bnVVDZ69Ikn1GrR",
+						"output_index": 4,
+						"sequence_number": 230
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Performance",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "yD6M",
+						"output_index": 4,
+						"sequence_number": 231
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " and",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "U2TOjyJZaHFJ",
+						"output_index": 4,
+						"sequence_number": 232
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Benchmark",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "JhMaxA",
+						"output_index": 4,
+						"sequence_number": 233
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ing",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "SBV3NnzI4Dfnt",
+						"output_index": 4,
+						"sequence_number": 234
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "\n",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "XYmgOqnIp4M58Oo",
+						"output_index": 4,
+						"sequence_number": 235
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "10",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "7NFav8BcReVc73",
+						"output_index": 4,
+						"sequence_number": 236
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "VfPqIYbXVJbtFq0",
+						"output_index": 4,
+						"sequence_number": 237
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Gloss",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "5Ex7aquqVt",
+						"output_index": 4,
+						"sequence_number": 238
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ary",
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"obfuscation": "Un7tCwODddXHt",
+						"output_index": 4,
+						"sequence_number": 239
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"logprobs": [],
+						"output_index": 4,
+						"sequence_number": 240,
+						"text": "The wiki for `openai/tiktoken` is organized into these topics:\n\n1. Overview\n2. Architecture\n   - Core BPE Implementation\n   - Python-Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. API Reference\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. Build System and Distribution\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python-Rust Integration Details\n5. Data Loading and Caching\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. Educational Tools\n7. Testing Strategy\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+						"output_index": 4,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": "The wiki for `openai/tiktoken` is organized into these topics:\n\n1. Overview\n2. Architecture\n   - Core BPE Implementation\n   - Python-Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. API Reference\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. Build System and Distribution\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python-Rust Integration Details\n5. Data Loading and Caching\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. Educational Tools\n7. Testing Strategy\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+						},
+						"sequence_number": 241
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The wiki for `openai/tiktoken` is organized into these topics:\n\n1. Overview\n2. Architecture\n   - Core BPE Implementation\n   - Python-Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. API Reference\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. Build System and Distribution\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python-Rust Integration Details\n5. Data Loading and Caching\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. Educational Tools\n7. Testing Strategy\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 4,
+						"sequence_number": 242
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_02e9ae6ce87a1870016b1f9cf5082887d2aa3f5a9f1400f5d9",
+							"object": "response",
+							"created_at": 1797233909,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1797233912,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+									"type": "mcp_list_tools",
+									"server_label": "wiki",
+									"tools": [
+										{
+											"annotations": {
+												"read_only": false
+											},
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"name": "read_wiki_structure"
+										}
+									]
+								},
+								{
+									"id": "tsc_02e9ae6ce87a1870016b1f9cf60e8c87d2a543b92f7e00938e",
+									"type": "tool_search_call",
+									"status": "completed",
+									"arguments": {
+										"paths": [
+											"mcp_wiki"
+										]
+									},
+									"call_id": null,
+									"execution": "server"
+								},
+								{
+									"id": "tso_02e9ae6ce87a1870016b1f9cf6272087d2817a3e0647f55e74",
+									"type": "tool_search_output",
+									"status": "completed",
+									"call_id": null,
+									"execution": "server",
+									"tools": [
+										{
+											"type": "namespace",
+											"description": "Reads the wiki of a GitHub repository.",
+											"name": "mcp_wiki",
+											"tools": [
+												{
+													"type": "function",
+													"defer_loading": true,
+													"description": "Get a list of documentation topics for a GitHub repository.",
+													"name": "read_wiki_structure",
+													"output_schema": null,
+													"parameters": {
+														"type": "object",
+														"additionalProperties": false,
+														"properties": {
+															"repoName": {
+																"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+																"type": "string"
+															}
+														},
+														"required": [
+															"repoName"
+														]
+													},
+													"strict": null
+												}
+											]
+										}
+									]
+								},
+								{
+									"id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+									"type": "mcp_call",
+									"status": "completed",
+									"approval_request_id": null,
+									"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+									"error": null,
+									"name": "read_wiki_structure",
+									"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+									"server_label": "wiki"
+								},
+								{
+									"id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [],
+											"logprobs": [],
+											"text": "The wiki for `openai/tiktoken` is organized into these topics:\n\n1. Overview\n2. Architecture\n   - Core BPE Implementation\n   - Python-Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. API Reference\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. Build System and Distribution\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python-Rust Integration Details\n5. Data Loading and Caching\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. Educational Tools\n7. Testing Strategy\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"defer_loading": true,
+									"headers": null,
+									"require_approval": "never",
+									"server_description": "Reads the wiki of a GitHub repository.",
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								},
+								{
+									"type": "tool_search",
+									"description": null,
+									"parameters": null
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 951,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 275,
+								"output_tokens_details": {
+									"reasoning_tokens": 22
+								},
+								"total_tokens": 1226
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 243
+					}
+				]
+			}
+		},
+		{
+			"name": "deferred server replay",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"require_approval": "never",
+							"defer_loading": true
+						},
+						{
+							"type": "tool_search"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						},
+						{
+							"id": "mcpl_02e9ae6ce87a1870016b1f9cf560a487d2807eb218cf8e05c8",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "tsc_02e9ae6ce87a1870016b1f9cf60e8c87d2a543b92f7e00938e",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"paths": [
+									"mcp_wiki"
+								]
+							},
+							"call_id": null,
+							"execution": "server"
+						},
+						{
+							"id": "tso_02e9ae6ce87a1870016b1f9cf6272087d2817a3e0647f55e74",
+							"type": "tool_search_output",
+							"status": "completed",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Reads the wiki of a GitHub repository.",
+									"name": "mcp_wiki",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"name": "read_wiki_structure",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"strict": null
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "mcp_02e9ae6ce87a1870016b1f9cf67e4c87d2ba8abf62ccae6b84",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "msg_02e9ae6ce87a1870016b1f9cf733ac87d2b1c7aba6659e28b8",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The wiki for `openai/tiktoken` is organized into these topics:\n\n1. Overview\n2. Architecture\n   - Core BPE Implementation\n   - Python-Rust Bridge (PyO3 Bindings)\n   - Python Encoding Wrapper\n   - Encoding Registry and Model Mapping\n   - Plugin System and Encoding Definitions\n3. API Reference\n   - Core Encoding API\n   - Model and Registry Functions\n   - Working with Special Tokens\n   - Data Loading and Format Conversion\n4. Build System and Distribution\n   - Python Package Configuration\n   - Rust Crate Configuration\n   - Cross-Platform CI/CD\n   - Python-Rust Integration Details\n5. Data Loading and Caching\n   - Caching Strategy and Configuration\n   - Multi-Protocol File Loading\n   - Format Conversion and Compatibility\n6. Educational Tools\n7. Testing Strategy\n   - Test Infrastructure and Helpers\n   - Core Functionality Tests\n   - Serialization and Persistence\n   - Offset Calculation and Unicode Handling\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Now read the wiki structure of openai/evals."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02e9ae6ce87a1870016b1f9cf84c0887d286e8750e3276e311",
+					"object": "response",
+					"created_at": 1797233912,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797233915,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "mcp_02e9ae6ce87a1870016b1f9cf911c487d2961355bea34fc9f2",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/evals\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/evals:\n\n- 1 Overview\n- 2 Getting Started\n  - 2.1 Installation and Setup\n  - 2.2 Running Your First Evaluation\n- 3 Core Architecture\n  - 3.1 Registry System\n  - 3.2 Evaluation Base Framework\n  - 3.3 Recording and Metrics\n- 4 Model Interfaces\n  - 4.1 CompletionFn Protocol\n  - 4.2 Solver Framework\n  - 4.3 Provider Integrations\n- 5 Running Evaluations\n  - 5.1 Using oaieval CLI\n  - 5.2 Using oaievalset CLI\n  - 5.3 Configuration and Advanced Options\n- 6 Evaluation Types\n  - 6.1 Basic Evaluations\n  - 6.2 Model-Graded Evaluations\n  - 6.3 Solver-Based Evaluations\n  - 6.4 Custom Evaluation Implementation\n- 7 Creating and Configuring Evaluations\n  - 7.1 Data Preparation\n  - 7.2 Registry Configuration\n  - 7.3 Generator Scripts\n- 8 Advanced Features\n  - 8.1 Chain-of-Thought and Prompting\n  - 8.2 Retrieval and Composition\n  - 8.3 Multi-Turn and Interactive Evaluations\n  - 8.4 Error Handling and Retry Logic\n- 9 Specialized Evaluations\n  - 9.1 Coordination and Game-Theory Evaluations\n  - 9.2 Persuasion and Manipulation Evaluations\n  - 9.3 Capability and Safety Evaluations\n  - 9.4 Agent and Tool-Use Evaluations\n  - 9.5 Cognitive and Reasoning Evaluations\n- 10 Contributing\n  - 10.1 Contribution Workflow\n  - 10.2 Testing and CI/CD\n  - 10.3 Code Quality Standards\n- 11 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "msg_02e9ae6ce87a1870016b1f9cfa07f887d292d6c3ccb2344d6c",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The wiki structure for `openai/evals` includes:\n\n1. Overview\n2. Getting Started\n   - Installation and Setup\n   - Running Your First Evaluation\n3. Core Architecture\n   - Registry System\n   - Evaluation Base Framework\n   - Recording and Metrics\n4. Model Interfaces\n   - CompletionFn Protocol\n   - Solver Framework\n   - Provider Integrations\n5. Running Evaluations\n   - Using `oaieval` CLI\n   - Using `oaievalset` CLI\n   - Configuration and Advanced Options\n6. Evaluation Types\n   - Basic Evaluations\n   - Model-Graded Evaluations\n   - Solver-Based Evaluations\n   - Custom Evaluation Implementation\n7. Creating and Configuring Evaluations\n   - Data Preparation\n   - Registry Configuration\n   - Generator Scripts\n8. Advanced Features\n   - Chain-of-Thought and Prompting\n   - Retrieval and Composition\n   - Multi-Turn and Interactive Evaluations\n   - Error Handling and Retry Logic\n9. Specialized Evaluations\n   - Coordination and Game-Theory Evaluations\n   - Persuasion and Manipulation Evaluations\n   - Capability and Safety Evaluations\n   - Agent and Tool-Use Evaluations\n   - Cognitive and Reasoning Evaluations\n10. Contributing\n    - Contribution Workflow\n    - Testing and CI/CD\n    - Code Quality Standards\n11. Glossary"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"headers": null,
+							"require_approval": "never",
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						},
+						{
+							"type": "tool_search",
+							"description": null,
+							"parameters": null
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 918,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 316,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1234
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "deferred server approval",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"require_approval": "always",
+							"defer_loading": true
+						},
+						{
+							"type": "tool_search"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0289a1cba2b18ffd016b1f9cfbbff887d2acfbbdccde75c263",
+					"object": "response",
+					"created_at": 1797233915,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797233917,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "mcpl_0289a1cba2b18ffd016b1f9cfbd96887d292d6d24950b83117",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "tsc_0289a1cba2b18ffd016b1f9cfcda0487d28d4734ed0fdf04cb",
+							"type": "tool_search_call",
+							"status": "completed",
+							"arguments": {
+								"paths": [
+									"mcp_wiki"
+								]
+							},
+							"call_id": null,
+							"execution": "server"
+						},
+						{
+							"id": "tso_0289a1cba2b18ffd016b1f9cfcedb887d29535b5519c979b5a",
+							"type": "tool_search_output",
+							"status": "completed",
+							"call_id": null,
+							"execution": "server",
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Reads the wiki of a GitHub repository.",
+									"name": "mcp_wiki",
+									"tools": [
+										{
+											"type": "function",
+											"defer_loading": true,
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"name": "read_wiki_structure",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"strict": null
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "mcpr_0289a1cba2b18ffd016b1f9cfd435887d2b065e435326c1133",
+							"type": "mcp_approval_request",
+							"arguments": "{\"repoName\":\"openai/tiktoken\"}",
+							"name": "read_wiki_structure",
+							"server_label": "wiki"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"defer_loading": true,
+							"headers": null,
+							"require_approval": "always",
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						},
+						{
+							"type": "tool_search",
+							"description": null,
+							"parameters": null
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 606,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 49,
+						"output_tokens_details": {
+							"reasoning_tokens": 22
+						},
+						"total_tokens": 655
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "deferred server without tool_search",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 600,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"server_description": "Reads the wiki of a GitHub repository.",
+							"require_approval": "never",
+							"defer_loading": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of the GitHub repository openai/tiktoken with the tool."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid Value: 'tools.defer_loading'. Deferred tools require tools.tool_search.",
+						"type": "invalid_request_error",
+						"param": "tools.defer_loading",
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}
