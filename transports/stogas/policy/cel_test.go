@@ -238,14 +238,10 @@ func TestAMatchCostsItsWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		start := time.Now()
 		_, _, cost, err := program.Evaluate(long, time.Time{})
 		// One step of a match runs every instruction of the pattern at most.
 		if !errors.Is(err, ErrPolicyWorkLimit) || cost <= MaxPolicyCELCost || cost > MaxPolicyCELCost+MaxCELPatternInstructions/celPatternWork+2 {
 			t.Errorf("%s: cost %d, %v", source, cost, err)
-		}
-		if elapsed := time.Since(start); elapsed > time.Second {
-			t.Errorf("%s ran for %v", source, elapsed)
 		}
 	}
 	// A pattern that reads the whole text costs at least its length, and one

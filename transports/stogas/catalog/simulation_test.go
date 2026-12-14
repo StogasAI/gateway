@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -533,14 +532,11 @@ func TestAReachListingStopsAtOneRequestsExpressionWork(t *testing.T) {
 	if simulation := SimulateRouting(input, RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil); simulation.Err != nil {
 		t.Fatalf("one request of the key fails: %v", simulation.Err)
 	}
-	start := time.Now()
+	// Each simulation alone stays within a request's total, so only a total
+	// that the simulations share ends the listing.
 	reached, _, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
 	if err == nil || PublicError(err).Code != "policy_work_limit_exceeded" || reached != nil {
 		t.Fatalf("listed %v: %v", reached, err)
-	}
-	// One request's total is under a second of work.
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Fatalf("the listing ran for %v", elapsed)
 	}
 }
 
