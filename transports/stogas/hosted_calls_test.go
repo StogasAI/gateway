@@ -77,7 +77,7 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 // OpenAI gets each recorded search that it took back as it took it, and none that it refused.
 func TestRecordedSearchReplaysReachOpenAIAsTheyWereTaken(t *testing.T) {
 	capture := providerCapture(t, "openai/web-search-call-replay")
-	for _, name := range []string{"search as Codex sends it back", "search with sources", "search with Claude's ID"} {
+	for _, name := range []string{"search as Codex sends it back", "search with sources", "search with results", "search with Claude's ID"} {
 		recorded := exchange(t, capture, name)
 		var fields struct {
 			Input []map[string]any `json:"input"`
@@ -108,7 +108,10 @@ func TestHostedCallInputChecks(t *testing.T) {
 	for _, tc := range []struct{ name, item, want string }{
 		{"no id", `{"type":"web_search_call","status":"completed"}`, "input[1].id is required"},
 		{"unknown status", `{"type":"web_search_call","id":"ws_a1","status":"done"}`, "input[1].status is not supported"},
-		{"unknown key", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[]}`, "input[1].results is not supported"},
+		{"unknown key", `{"type":"web_search_call","id":"ws_a1","status":"completed","output":[]}`, "input[1].output is not supported"},
+		{"results not an array", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":{"type":"image_result"}}`, "input[1].results has an invalid type or value"},
+		{"unknown result key", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_b64":"AA=="}]}`, "input[1].results[0].image_b64 is not supported"},
+		{"result width not an integer", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_width":"wide"}]}`, "input[1].results[0].image_width must be an integer"},
 		{"action not an object", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":"search"}`, "input[1].action must be an object"},
 		{"action without type", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"query":"q"}}`, "input[1].action.type is required"},
 		{"unknown source key", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"type":"search","sources":[{"type":"url","url":"https://a.example","snippet":"s"}]}}`, "input[1].action.sources[0].snippet is not supported"},

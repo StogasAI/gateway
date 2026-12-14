@@ -14,6 +14,7 @@ import (
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"golang.org/x/net/idna"
 )
 
@@ -1253,7 +1254,8 @@ func validateProviderResponsesItem(state *State, item *schemas.ResponsesMessage)
 		}
 		if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil ||
 			!providerResponsesToolTypeAllowed(state, kind) || item.ResponsesToolMessage == nil ||
-			validateProviderResponsesToolMessage(state, item.ResponsesToolMessage, *item.Type) != nil {
+			validateProviderResponsesToolMessage(state, item.ResponsesToolMessage, *item.Type) != nil ||
+			!validProviderWebSearchResults(state, item.WebSearchResults) {
 			return providerResponsesItem{}, ErrProviderResponseMalformed
 		}
 		if err := validateAndRecordProviderResponsesToolCall(state, item, &observed, false); err != nil {
@@ -1742,6 +1744,36 @@ func validProviderWebSearchAction(state *State, action *schemas.ResponsesToolMes
 	}
 }
 
+// validProviderWebSearchResults checks the results that OpenAI returns for
+// web_search_call.results. The page of each one, a text result's url and an image result's
+// source_website_url, passes the search's domain filters as a source does. An image's own
+// addresses name the host of its file, which the filters do not list.
+func validProviderWebSearchResults(state *State, raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	results, err := rawjson.Array(raw)
+	if err != nil || len(results) > maxProviderResponseItems {
+		return false
+	}
+	for _, result := range results {
+		fields, err := rawjson.Object(result)
+		if err != nil {
+			return false
+		}
+		for _, name := range []string{"url", "source_website_url"} {
+			if !rawJSONValueSet(fields[name]) {
+				continue
+			}
+			page, ok := rawStringValue(fields[name])
+			if !ok || !validProviderHTTPURL(page) || !providerResponsesURLAllowed(state, schemas.ResponsesToolTypeWebSearch, page) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func validProviderWebFetchAction(state *State, action *schemas.ResponsesToolMessageActionStruct) bool {
 	if action == nil {
 		return true
@@ -1792,12 +1824,15 @@ func validProviderWebFetchResult(state *State, result *schemas.ResponsesWebFetch
 
 // Calls of hosted tools come back in the shape that replies return them: a web search with its
 // action and, from Claude, its results, Claude's web fetch with the page that it got, or OpenAI's
-// file search with its queries and, when include asked for them, its results.
+// web search and file search with the results that include asked for.
 var (
 	webSearchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
 		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "query": inputText,
 			"queries": inputTexts, "url": inputText, "pattern": inputText, "sources": inputObjects{"type": inputText,
-				"url": inputText, "title": inputText, "encrypted_content": inputText, "page_age": inputText}}}
+				"url": inputText, "title": inputText, "encrypted_content": inputText, "page_age": inputText}},
+		"results": inputObjects{"type": inputText, "url": inputText, "title": inputText, "snippet": inputText,
+			"image_url": inputText, "thumbnail_url": inputText, "source_website_url": inputText, "caption": inputText,
+			"image_width": inputInteger, "image_height": inputInteger, "thumbnail_width": inputInteger, "thumbnail_height": inputInteger}}
 	webFetchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
 		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "url": inputText},
 		"web_fetch_result_type": inputText, "web_fetch_result_url": inputText, "web_fetch_retrieved_at": inputText,

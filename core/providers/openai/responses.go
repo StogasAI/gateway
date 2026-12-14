@@ -1686,6 +1686,11 @@ func (resp *OpenAIResponsesRequest) filterUnsupportedTools(webSearchContentTypes
 				if webSearchContentTypesSupported && len(tool.ResponsesToolWebSearch.SearchContentTypes) > 0 {
 					newWebSearch.SearchContentTypes = append([]string(nil), tool.ResponsesToolWebSearch.SearchContentTypes...)
 				}
+				// Stogas: a backend that searches images takes their settings.
+				if settings := tool.ResponsesToolWebSearch.ImageSettings; webSearchContentTypesSupported && settings != nil {
+					copied := *settings
+					newWebSearch.ImageSettings = &copied
+				}
 
 				// Copy other fields if they exist
 				if tool.ResponsesToolWebSearch.UserLocation != nil {

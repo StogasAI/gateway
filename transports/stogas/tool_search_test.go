@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
@@ -331,6 +332,17 @@ func TestToolSearchRequestChecks(t *testing.T) {
 			"tools[0].search_content_types must be an array of text and image"},
 		{"content types on the preview search", request(`{"type":"web_search_preview","search_content_types":["image"]}`, ""),
 			"tools[0].search_content_types is not supported"},
+		{"image settings", request(`{"type":"web_search","search_content_types":["image"],"image_settings":{"max_results":3,"caption":true}}`, ""), ""},
+		{"empty image settings", request(`{"type":"web_search","image_settings":{}}`, ""), ""},
+		{"no images", request(`{"type":"web_search","image_settings":{"max_results":0}}`, ""), "tools[0].image_settings.max_results must be a positive integer"},
+		{"a fraction of an image", request(`{"type":"web_search","image_settings":{"max_results":1.5}}`, ""), "tools[0].image_settings.max_results has an invalid type or value"},
+		{"a caption that is not a boolean", request(`{"type":"web_search","image_settings":{"caption":"short"}}`, ""), "tools[0].image_settings.caption has an invalid type or value"},
+		{"an unknown image setting", request(`{"type":"web_search","image_settings":{"size":"large"}}`, ""), "tools[0].image_settings.size is not supported"},
+		{"image settings that are not an object", request(`{"type":"web_search","image_settings":3}`, ""), "tools[0].image_settings has an invalid type or value"},
+		{"image settings on the preview search", request(`{"type":"web_search_preview","image_settings":{"max_results":3}}`, ""),
+			"tools[0].image_settings is not supported"},
+		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
+			"tools[0].image_settings is not supported"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)
@@ -338,6 +350,55 @@ func TestToolSearchRequestChecks(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+// An image search reaches OpenAI with its settings, and the reply's search call keeps the image
+// and text results that include asked for.
+func TestImageSearchReachesOpenAIAndKeepsItsResults(t *testing.T) {
+	const tools = `[{"type":"web_search","search_content_types":["image","text"],"image_settings":{"max_results":3,"caption":true}}]`
+	request := `{"model":"provider:openai gpt-5.5","store":false,"include":["web_search_call.results"],"tools":` + tools + `,"input":"Find a picture of a bridge."}`
+	body, _, _ := providerBody(t, "/v1/responses", request)
+	var sent, want any
+	if json.Unmarshal(body["tools"], &sent) != nil || json.Unmarshal([]byte(tools), &want) != nil || !reflect.DeepEqual(sent, want) {
+		t.Fatalf("the gateway sends tools %s", body["tools"])
+	}
+	if include := string(body["include"]); !strings.Contains(include, "web_search_call.results") {
+		t.Fatalf("the gateway sends include %s", include)
+	}
+
+	const call = `{"id":"ws_68f0c2a1b3d4e5f6","type":"web_search_call","status":"completed","action":{"type":"search","query":"bridge","queries":["bridge"]},` +
+		`"results":[{"type":"image_result","image_url":"https://cdn.example/bridge.jpg","thumbnail_url":"https://cdn.example/bridge-thumb.jpg",` +
+		`"source_website_url":"https://example.com/bridge","caption":"A bridge","image_width":2400,"image_height":1600,"thumbnail_width":640,"thumbnail_height":427},` +
+		`{"type":"text_result","url":"https://example.com/bridge","title":"Bridge","snippet":"A bridge at sunset."}]}`
+	reply := `{"id":"resp_1","object":"response","created_at":1,"status":"completed","model":"gpt-5.5","output":[` + call +
+		`,{"id":"msg_1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Here is a bridge.","annotations":[]}]}],` +
+		`"tools":` + tools + `,"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}`
+	var response schemas.BifrostResponsesResponse
+	if err := sonic.Unmarshal([]byte(reply), &response); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), &response); err != nil {
+		t.Fatalf("reply refused: %v", err)
+	}
+	returned, err := sonic.Marshal(response.Output[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, took any
+	if json.Unmarshal(returned, &got) != nil || json.Unmarshal([]byte(call), &took) != nil || !reflect.DeepEqual(got, took) {
+		t.Fatalf("the gateway returns the search as %s", returned)
+	}
+
+	// A result's page passes the search's domain filters, as a source does.
+	for domain, want := range map[string]error{"example.com": nil, "example.org": ErrProviderResponseMalformed} {
+		filtered := strings.Replace(request, `"image_settings"`, `"filters":{"allowed_domains":["`+domain+`"]},"image_settings"`, 1)
+		if err := sonic.Unmarshal([]byte(reply), &response); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, filtered), &response); !errors.Is(err, want) {
+			t.Fatalf("results of example.com with only %s allowed: error = %v, want %v", domain, err, want)
+		}
 	}
 }
 

@@ -1746,6 +1746,10 @@ type ResponsesMessage struct {
 	// Discovered tool_search_output tools. Programmatic callers must set this,
 	// not ResponsesMCPListTools.Tools, because the entries are ResponsesTool-shaped.
 	ToolSearchOutputTools json.RawMessage `json:"-"`
+	// Stogas: the results of an OpenAI web_search_call, as OpenAI returned them. The embedded
+	// file search call also has a `results` key, whose decode turns a web search's text and image
+	// results into empty file search results.
+	WebSearchResults json.RawMessage `json:"-"`
 
 	// Tools declared by a codex additional_tools item, surfaced so providers that
 	// reject the item type can hoist them into the top-level tools param.
@@ -1907,6 +1911,16 @@ func (m *ResponsesMessage) UnmarshalJSON(data []byte) error {
 		m.liftReasoningWrapper(data)
 	}
 
+	// Stogas: keep a web search call's results as sent, and drop the file search
+	// call that the shared `results` key decoded them into.
+	if m.Type != nil && *m.Type == ResponsesMessageTypeWebSearchCall && m.ResponsesToolMessage != nil &&
+		m.ResponsesFileSearchToolCall != nil {
+		if results := gjson.GetBytes(data, "results"); results.IsArray() {
+			m.WebSearchResults = json.RawMessage(results.Raw)
+		}
+		m.ResponsesFileSearchToolCall = nil
+	}
+
 	// The embedded ResponsesMCPListTools decode of `tools` drops the type
 	// discriminator, so capture the raw array and skip that lossy parse.
 	if m.Type != nil && *m.Type == ResponsesMessageTypeToolSearchOutput {
@@ -2031,6 +2045,15 @@ func (m ResponsesMessage) MarshalJSON() ([]byte, error) {
 			aux.Arguments = json.RawMessage(*m.Arguments)
 		}
 		return MarshalSorted(aux)
+	}
+
+	// Stogas: a field named results here would shadow the file search results of every
+	// other item, so only a web search call that holds results takes this path.
+	if m.Type != nil && *m.Type == ResponsesMessageTypeWebSearchCall && len(m.WebSearchResults) > 0 {
+		return MarshalSorted(&struct {
+			Results json.RawMessage `json:"results,omitempty"`
+			*Alias
+		}{Results: m.WebSearchResults, Alias: (*Alias)(&m)})
 	}
 
 	aux := &struct {
@@ -4361,6 +4384,13 @@ type ResponsesToolComputerUsePreview struct {
 	EnableZoom *bool `json:"enable_zoom,omitempty"` // for computer tool in anthropic only
 }
 
+// ResponsesToolWebSearchImageSettings is OpenAI's image_settings of a web search that
+// returns images: how many image results to ask for and whether to ask for captions.
+type ResponsesToolWebSearchImageSettings struct {
+	MaxResults *int  `json:"max_results,omitempty"`
+	Caption    *bool `json:"caption,omitempty"`
+}
+
 // ResponsesToolWebSearch represents a tool web search
 type ResponsesToolWebSearch struct {
 	ExternalWebAccess  *bool                               `json:"external_web_access,omitempty"`
@@ -4368,6 +4398,9 @@ type ResponsesToolWebSearch struct {
 	SearchContentTypes []string                            `json:"search_content_types,omitempty"` // "text" | "image"
 	SearchContextSize  *string                             `json:"search_context_size,omitempty"`  // "low" | "medium" | "high"
 	UserLocation       *ResponsesToolWebSearchUserLocation `json:"user_location,omitempty"`        // The approximate location of the user
+
+	// Stogas: OpenAI's settings of a search that returns images
+	ImageSettings *ResponsesToolWebSearchImageSettings `json:"image_settings,omitempty"`
 
 	// Anthropic only
 	MaxUses           *int    `json:"max_uses,omitempty"`           // Maximum number of uses for the search

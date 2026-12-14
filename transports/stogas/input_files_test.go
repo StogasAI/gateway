@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -636,4 +638,50 @@ func heldInput(state *State) int {
 		}
 	}
 	return 0
+}
+
+// OpenAI's price page bills audio at 20 input tokens a second, and a reply counts a clip the same
+// whatever its length (capture openai/audio-understanding), so no reply states what its audio
+// cost. The gateway therefore refuses the audio request that OpenAI took. When the recording's
+// counts start to grow with the clip, usage states the cost and the gateway can serve audio.
+func TestOpenAIAudioStaysRefusedWhileUsageDoesNotCountItsLength(t *testing.T) {
+	catalogtest.UseFallback(t)
+	exchanges := providerCapture(t, "openai/audio-understanding")
+	inputTokens := func(name string) int {
+		usage := exchange(t, exchanges, name).responsesReply(t).Usage
+		if usage == nil {
+			t.Fatalf("%s has no usage", name)
+		}
+		return usage.InputTokens
+	}
+	text, short, long := inputTokens("text"), inputTokens("one second"), inputTokens("six seconds")
+	if short <= text || short != long {
+		t.Fatalf("input tokens: text %d, one second %d, six seconds %d", text, short, long)
+	}
+
+	validate := func(name string) error {
+		request := map[string]json.RawMessage{}
+		if err := json.Unmarshal(exchange(t, exchanges, name).Request.Body, &request); err != nil {
+			t.Fatal(err)
+		}
+		request["model"] = json.RawMessage(`"openai-gpt-6.3-astra"`)
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/responses", Body: body})
+		if err != nil {
+			return err
+		}
+		state := testPair(resolution)
+		return state.Adapter.ValidateRequest(state)
+	}
+	if err := validate("text"); err != nil {
+		t.Fatalf("the request without audio: %v", err)
+	}
+	for _, name := range []string{"one second", "six seconds", "two clips"} {
+		if err := validate(name); err == nil || !strings.Contains(err.Error(), "content[0].type") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

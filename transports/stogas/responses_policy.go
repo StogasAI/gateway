@@ -902,8 +902,9 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 	if toolType == schemas.ResponsesToolTypeWebSearch {
 		// Searching only cached pages changes neither the call fee nor the content billed, and a
 		// search for images costs what one for text does: the call fee and the content at the
-		// model's rates.
-		allowed = append(allowed, "filters", "external_web_access", "search_content_types")
+		// model's rates. Its settings choose how many images come back and whether they carry a
+		// caption, which changes only that content.
+		allowed = append(allowed, "filters", "external_web_access", "search_content_types", "image_settings")
 	}
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, allowed...); err != nil {
 		return err
@@ -926,7 +927,34 @@ func validateResponsesWebSearchTool(state *State, tool map[string]json.RawMessag
 				}
 			}
 		}
+		if err := validateResponsesImageSettings(tool["image_settings"], path+".image_settings"); err != nil {
+			return err
+		}
 		return validateResponsesDomainFilters(tool["filters"], path+".filters")
+	}
+	return nil
+}
+
+func validateResponsesImageSettings(raw json.RawMessage, path string) error {
+	if !rawJSONValueSet(raw) {
+		return nil
+	}
+	settings, ok := rawObject(raw)
+	if !ok {
+		return invalidRequest(path + " must be an object")
+	}
+	if err := rejectUnsupportedResponsesToolKeys(settings, path, "max_results", "caption"); err != nil {
+		return err
+	}
+	if count, exists, err := rawInteger(settings["max_results"], path+".max_results"); err != nil {
+		return err
+	} else if exists && count < 1 {
+		return invalidRequest(path + ".max_results must be a positive integer")
+	}
+	if caption := settings["caption"]; len(caption) > 0 {
+		if value := strings.TrimSpace(string(caption)); value != "true" && value != "false" {
+			return invalidRequest(path + ".caption must be a boolean")
+		}
 	}
 	return nil
 }
