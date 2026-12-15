@@ -21,13 +21,14 @@ type OperationDiagnostic struct {
 	Status    int       `json:"status,omitempty"`
 	LatencyMS int64     `json:"latencyMs,omitempty"`
 	Error     string    `json:"error,omitempty"`
-	// Reason is the check that evidence failed, which only a verdict keeps. The gateway's own
-	// checks write it about a provider's instance, so it names no request or credential.
+	// Reason is the check that evidence or a discovery answer failed, which only a verdict and a
+	// discovery keep. The gateway's own checks write it about a provider's instance, so it names no
+	// request or credential.
 	Reason string `json:"reason,omitempty"`
 }
 
-// A verdict's reason is a chain of the gateway's check messages, which stay far below this.
-const maximumVerdictReasonBytes = 256
+// A reason is a chain of the gateway's check messages, which stay far below this.
+const maximumReasonBytes = 256
 
 // Bucket 0 is below 1 ms; bucket i is [2^(i-1), 2^i) ms.
 // The last bucket is >=65,536 ms, beyond the 55-second ticket-wait deadline.
@@ -231,13 +232,24 @@ type operationState struct {
 }
 
 func (s *operationState) set(status int, latency time.Duration, err error) {
-	value := &OperationDiagnostic{
+	s.value.Store(operationDiagnostic(status, latency, err))
+}
+
+func operationDiagnostic(status int, latency time.Duration, err error) *OperationDiagnostic {
+	return &OperationDiagnostic{
 		At:        time.Now().UTC(),
 		Status:    status,
 		LatencyMS: latency.Milliseconds(),
 		Error:     diagnosticErrorClass(err),
 	}
-	s.value.Store(value)
+}
+
+func diagnosticReason(err error) string {
+	reason := err.Error()
+	if len(reason) > maximumReasonBytes {
+		reason = strings.ToValidUTF8(reason[:maximumReasonBytes], "")
+	}
+	return reason
 }
 
 func (s *operationState) get() OperationDiagnostic {
@@ -377,9 +389,15 @@ func (d *diagnostics) registerModel(chuteID, model string) {
 const maximumDiagnosticChutes = 512
 const maximumDiagnosticModels = 64
 
+// recordDiscovery keeps why the gateway could not use an answer or an instance in it, which the
+// class and the status do not say.
 func (d *diagnostics) recordDiscovery(chuteID string, status int, latency time.Duration, err error) {
 	metrics := d.chute(chuteID)
-	metrics.discovery.set(status, latency, err)
+	last := operationDiagnostic(status, latency, err)
+	if errors.Is(err, ErrInvalidE2EEResponse) {
+		last.Reason = diagnosticReason(err)
+	}
+	metrics.discovery.value.Store(last)
 	metrics.discoveryTotals.record(status, latency, err)
 }
 
@@ -397,15 +415,9 @@ func (d *diagnostics) recordColdPath(chuteID string, latency time.Duration, err 
 
 // recordVerdict keeps the last evidence of the chute that failed a check, and why it failed.
 func (d *diagnostics) recordVerdict(chuteID string, err error) {
-	reason := err.Error()
-	if len(reason) > maximumVerdictReasonBytes {
-		reason = strings.ToValidUTF8(reason[:maximumVerdictReasonBytes], "")
-	}
-	d.chute(chuteID).verdict.value.Store(&OperationDiagnostic{
-		At:     time.Now().UTC(),
-		Error:  diagnosticErrorClass(err),
-		Reason: reason,
-	})
+	last := operationDiagnostic(0, 0, err)
+	last.Reason = diagnosticReason(err)
+	d.chute(chuteID).verdict.value.Store(last)
 }
 
 func (d *diagnostics) recordAttestationFailure(chuteID, category string) {

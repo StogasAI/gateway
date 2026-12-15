@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -15,8 +16,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"golang.org/x/sync/singleflight"
 )
-
-var ticketPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 
 const maximumSynchronousRefillFailures = 2
 const maximumTrackedTicketTakes = 512
@@ -544,6 +543,7 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 	err := retry.Read(s.ctx, true, 2*time.Second, func() error {
 		var response discoveryResponse
 		path := discoveryPathPrefix + url.PathEscape(chuteID)
+		requestedAt := time.Now()
 		status, latency, requestErr := s.api.requestJSON(
 			s.ctx,
 			transportTimeout,
@@ -553,13 +553,17 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 			maxDiscoveryBody,
 			&response,
 		)
+		var unusable error
 		if requestErr == nil {
-			instances, expiresAt, requestErr = validateDiscovery(response, time.Now())
+			instances, expiresAt, unusable = usableDiscovery(response, requestedAt)
+			if len(instances) == 0 {
+				requestErr = unusable
+			}
 		}
 		if !s.managed && credentialRefused(requestErr) {
 			s.diagnostics.chute(chuteID).discoveryCredentialRefusals.Add(1)
 		} else {
-			s.diagnostics.recordDiscovery(chuteID, status, latency, requestErr)
+			s.diagnostics.recordDiscovery(chuteID, status, latency, cmpError(requestErr, unusable))
 		}
 		if s.managed {
 			s.diagnostics.chute(chuteID).managedDiscoveryCalls.Add(1)
@@ -591,45 +595,49 @@ func credentialRefused(err error) bool {
 		(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden)
 }
 
-func validateDiscovery(response discoveryResponse, now time.Time) ([]discoveredInstance, time.Time, error) {
-	if len(response.Instances) == 0 || len(response.Instances) > maximumDiscoveredInstances || response.ExpiresIn < 1 || response.ExpiresIn > 75 {
-		return nil, time.Time{}, errors.New("invalid Chutes discovery response")
+// usableDiscovery returns the instances of a discovery answer that the gateway can call, when their
+// tickets end, and why it left out an instance or the whole answer. One instance that it cannot use
+// leaves the others usable, because Chutes upgrades its instances one at a time. A ticket is
+// Chutes' own value and goes back in a header, so the gateway asks only that a header can carry it.
+// Its lifetime counts from the request, because Chutes made it after that.
+func usableDiscovery(response discoveryResponse, requestedAt time.Time) ([]discoveredInstance, time.Time, error) {
+	if len(response.Instances) == 0 {
+		return nil, time.Time{}, fmt.Errorf("%w: Chutes lists no instance", ErrNoUsableTicket)
 	}
-	expiresAt := time.Unix(response.ExpiresAtUnix, 0)
-	byDuration := now.Add(time.Duration(response.ExpiresIn) * time.Second)
-	if expiresAt.After(byDuration) {
-		expiresAt = byDuration
+	if response.ExpiresIn <= int(ticketExpiryMargin/time.Second) {
+		return nil, time.Time{}, fmt.Errorf("%w: its tickets end within %s", ErrInvalidE2EEResponse, ticketExpiryMargin)
 	}
-	if !expiresAt.After(now.Add(ticketExpiryMargin)) || expiresAt.After(now.Add(75*time.Second)) {
-		return nil, time.Time{}, errors.New("invalid Chutes ticket expiry")
+	expiresAt := requestedAt.Add(time.Duration(min(response.ExpiresIn, maximumTicketSeconds))*time.Second - ticketExpiryMargin)
+	usable := make([]discoveredInstance, 0, min(len(response.Instances), maximumInstancesPerChute))
+	seen := make(map[string]struct{}, cap(usable))
+	var unusable error
+	for _, instance := range response.Instances {
+		if len(usable) == maximumInstancesPerChute {
+			break
+		}
+		instance.Tickets = slices.DeleteFunc(instance.Tickets, func(ticket string) bool {
+			return !headerValue(ticket, maximumTicketLength)
+		})
+		_, duplicate := seen[instance.ID]
+		var reason string
+		switch publicKey, err := base64.StdEncoding.Strict().DecodeString(instance.PublicKey); {
+		case !canonicalUUID(instance.ID):
+			reason = "an instance ID is not a UUID"
+		case duplicate:
+			reason = "an instance is listed twice"
+		case err != nil || len(publicKey) != mlkem.EncapsulationKeySize768:
+			reason = "an instance has no ML-KEM-768 key"
+		case len(instance.Tickets) == 0:
+			reason = "an instance has no usable ticket"
+		}
+		if reason != "" {
+			unusable = cmpError(unusable, fmt.Errorf("%w: %s", ErrInvalidE2EEResponse, reason))
+			continue
+		}
+		seen[instance.ID] = struct{}{}
+		usable = append(usable, instance)
 	}
-	expiresAt = expiresAt.Add(-ticketExpiryMargin)
-	instanceIDs := make(map[string]struct{}, len(response.Instances))
-	tickets := make(map[string]struct{}, len(response.Instances)*10)
-	for index := range response.Instances {
-		instance := &response.Instances[index]
-		if !canonicalUUID(instance.ID) || len(instance.Tickets) == 0 || len(instance.Tickets) > 10 {
-			return nil, time.Time{}, errors.New("invalid Chutes discovery instance")
-		}
-		if _, duplicate := instanceIDs[instance.ID]; duplicate {
-			return nil, time.Time{}, errors.New("duplicate Chutes discovery instance")
-		}
-		instanceIDs[instance.ID] = struct{}{}
-		publicKey, err := base64.StdEncoding.Strict().DecodeString(instance.PublicKey)
-		if err != nil || len(publicKey) != mlkem.EncapsulationKeySize768 {
-			return nil, time.Time{}, errors.New("invalid Chutes discovery public key")
-		}
-		for _, ticket := range instance.Tickets {
-			if !ticketPattern.MatchString(ticket) {
-				return nil, time.Time{}, errors.New("invalid Chutes invocation ticket")
-			}
-			if _, duplicate := tickets[ticket]; duplicate {
-				return nil, time.Time{}, errors.New("duplicate Chutes invocation ticket")
-			}
-			tickets[ticket] = struct{}{}
-		}
-	}
-	return response.Instances, expiresAt, nil
+	return usable, expiresAt, unusable
 }
 
 // servingVerified returns the discovered instances that have a verification and can serve now,

@@ -601,8 +601,8 @@ func TestTransportRetriesPreComputeInstanceFailureWithFreshTicket(t *testing.T) 
 	firstPublicKey := base64.StdEncoding.EncodeToString(firstKey.EncapsulationKey().Bytes())
 	secondPublicKey := base64.StdEncoding.EncodeToString(secondKey.EncapsulationKey().Bytes())
 	transport.pools.install(testModelTarget, []discoveredInstance{
-		{ID: testInstanceID, PublicKey: firstPublicKey, Tickets: []string{strings.Repeat("A", 32)}},
-		{ID: secondInstanceID, PublicKey: secondPublicKey, Tickets: []string{strings.Repeat("B", 32)}},
+		{ID: testInstanceID, PublicKey: firstPublicKey, Tickets: []string{ticketForTest(1)}},
+		{ID: secondInstanceID, PublicKey: secondPublicKey, Tickets: []string{ticketForTest(2)}},
 	}, now.Add(time.Minute))
 	transport.attestor.storeCachedInstances(testModelTarget, map[string]verifiedInstance{
 		testInstanceID:   {InstanceID: testInstanceID, PublicKey: firstPublicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute)},
@@ -630,7 +630,7 @@ func TestTransportRetriesPreComputeInstanceFailureWithFreshTicket(t *testing.T) 
 	if response.StatusCode() != http.StatusOK || string(response.Body()) != `{"id":"fallback","choices":[]}` {
 		t.Fatalf("fallback response status=%d body=%s", response.StatusCode(), response.Body())
 	}
-	if calls.Load() != 2 || len(nonces) != 2 || nonces[0] == nonces[1] ||
+	if calls.Load() != 2 || !slices.Equal(nonces, []string{ticketForTest(1), ticketForTest(2)}) ||
 		len(instanceIDs) != 2 || instanceIDs[0] == instanceIDs[1] ||
 		len(ciphertexts) != 2 || bytes.Equal(ciphertexts[0], ciphertexts[1]) {
 		t.Fatalf("calls=%d nonces=%v instances=%v ciphertexts=%d", calls.Load(), nonces, instanceIDs, len(ciphertexts))
@@ -683,13 +683,12 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 				defer transport.Close()
 				now := time.Now()
 				publicKey := base64.StdEncoding.EncodeToString(instanceKey.EncapsulationKey().Bytes())
-				discovered := make([]discoveredInstance, 0, maximumDiscoveredInstances)
-				verified := make(map[string]verifiedInstance, maximumDiscoveredInstances)
-				for index := 1; index <= maximumDiscoveredInstances; index++ {
+				var discovered []discoveredInstance
+				verified := make(map[string]verifiedInstance)
+				for index := range 5 {
 					instanceID := fmt.Sprintf("10000000-0000-4000-8000-%012d", index)
-					ticket := strings.Repeat(string(rune('A'+index-1)), 32)
 					discovered = append(discovered, discoveredInstance{
-						ID: instanceID, PublicKey: publicKey, Tickets: []string{ticket},
+						ID: instanceID, PublicKey: publicKey, Tickets: []string{ticketForTest(index)},
 					})
 					verified[instanceID] = verifiedInstance{
 						InstanceID: instanceID, PublicKey: publicKey, GPUCount: testGPUCount, MeasurementRecord: fixtureMeasurementRecord, ValidUntil: now.Add(time.Minute),

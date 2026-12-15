@@ -43,14 +43,18 @@ const (
 	failedInstanceWait         = 30 * time.Minute
 	missingEvidenceWaitMinimum = 30 * time.Second
 	missingEvidenceWaitMaximum = 10 * time.Minute
-	maxDiscoveryBody           = 2 << 20
-	maxEvidenceBody            = 64 << 20
-	maxMeasurementBody         = 4 << 20
-	maxDecryptedResponse       = 64 << 20
-	maxEncryptedSSELine        = 8 << 20
+	// Chutes keeps an account's tickets for a chute for 75 seconds after its last discovery, so
+	// the gateway holds none for longer, whatever lifetime an answer states.
+	maximumTicketSeconds = 75
+	// A ticket had 32 characters until December 2026 and has 41 since.
+	maximumTicketLength  = 128
+	maxDiscoveryBody     = 2 << 20
+	maxEvidenceBody      = 64 << 20
+	maxMeasurementBody   = 4 << 20
+	maxDecryptedResponse = 64 << 20
+	maxEncryptedSSELine  = 8 << 20
 	// Discovery returns up to 5 instances of a chute at random. A chute runs up to 48.
-	maximumDiscoveredInstances = 5
-	maximumInstancesPerChute   = 128
+	maximumInstancesPerChute = 128
 )
 
 var (
@@ -81,9 +85,8 @@ type discoveredInstance struct {
 }
 
 type discoveryResponse struct {
-	Instances     []discoveredInstance `json:"instances"`
-	ExpiresIn     int                  `json:"nonce_expires_in"`
-	ExpiresAtUnix int64                `json:"nonce_expires_at"`
+	Instances []discoveredInstance `json:"instances"`
+	ExpiresIn int                  `json:"nonce_expires_in"`
 }
 
 type reservedTicket struct {

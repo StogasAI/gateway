@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,52 +28,159 @@ const (
 
 var testModelTarget = ModelTarget{ChuteID: testChuteID, GPUCount: testGPUCount}
 
-func TestValidateDiscoveryAcceptsCanonicalBatch(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	response := validDiscoveryForTest(t, now)
-	instances, expiresAt, err := validateDiscovery(response, now)
-	if err != nil {
-		t.Fatalf("validate discovery: %v", err)
+// Chutes owns the form of its tickets and how much an answer holds, so the gateway goes on when
+// Chutes changes them. Until December 15, 2026 it took only tickets of 32 characters, and could call
+// no instance once Chutes put a prefix before them.
+func TestUsableDiscoveryLeavesChutesItsForms(t *testing.T) {
+	requestedAt := time.Unix(1_800_000_000, 0)
+	many := func(count int) []string {
+		tickets := make([]string, count)
+		for index := range tickets {
+			tickets[index] = ticketForTest(index)
+		}
+		return tickets
 	}
-	if len(instances) != 1 {
-		t.Fatalf("instance count = %d", len(instances))
-	}
-	wantExpiry := now.Add(55 * time.Second)
-	if !expiresAt.Equal(wantExpiry) {
-		t.Fatalf("usable expiry = %s, want %s", expiresAt, wantExpiry)
+	for name, test := range map[string]struct {
+		change    func(*discoveryResponse)
+		instances int
+		tickets   int
+		lifetime  time.Duration
+	}{
+		"current ticket": {func(*discoveryResponse) {}, 1, 1, 55 * time.Second},
+		"earlier ticket": {func(value *discoveryResponse) { value.Instances[0].Tickets = []string{strings.Repeat("A", 32)} }, 1, 1, 55 * time.Second},
+		"longest ticket": {func(value *discoveryResponse) {
+			value.Instances[0].Tickets = []string{strings.Repeat("~", maximumTicketLength)}
+		}, 1, 1, 55 * time.Second},
+		"more tickets":       {func(value *discoveryResponse) { value.Instances[0].Tickets = many(40) }, 1, 40, 55 * time.Second},
+		"a shorter lifetime": {func(value *discoveryResponse) { value.ExpiresIn = 6 }, 1, 1, time.Second},
+		"a longer lifetime":  {func(value *discoveryResponse) { value.ExpiresIn = 3600 }, 1, 1, 70 * time.Second},
+		"more instances": {func(value *discoveryResponse) {
+			for index := range maximumInstancesPerChute + 1 {
+				instance := value.Instances[0]
+				instance.ID = fmt.Sprintf("10000000-0000-4000-8000-%012d", index)
+				value.Instances = append(value.Instances, instance)
+			}
+		}, maximumInstancesPerChute, maximumInstancesPerChute, 55 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			answer := validDiscoveryForTest(t)
+			test.change(&answer)
+			instances, expiresAt, err := usableDiscovery(answer, requestedAt)
+			tickets := 0
+			for _, instance := range instances {
+				tickets += len(instance.Tickets)
+			}
+			if err != nil || len(instances) != test.instances || tickets != test.tickets || !expiresAt.Equal(requestedAt.Add(test.lifetime)) {
+				t.Fatalf("instances=%d tickets=%d lifetime=%s error=%v", len(instances), tickets, expiresAt.Sub(requestedAt), err)
+			}
+		})
 	}
 }
 
-func TestValidateDiscoveryRejectsUnsafeResponses(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	base := validDiscoveryForTest(t, now)
-	tests := map[string]func(*discoveryResponse){
-		"no instances": func(value *discoveryResponse) { value.Instances = nil },
-		"bad instance ID": func(value *discoveryResponse) {
-			value.Instances[0].ID = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
-		},
-		"duplicate instance": func(value *discoveryResponse) {
-			value.Instances = append(value.Instances, value.Instances[0])
-		},
-		"bad public key": func(value *discoveryResponse) { value.Instances[0].PublicKey = "bad" },
-		"no tickets":     func(value *discoveryResponse) { value.Instances[0].Tickets = nil },
-		"bad ticket":     func(value *discoveryResponse) { value.Instances[0].Tickets[0] = "not-a-ticket" },
-		"duplicate ticket": func(value *discoveryResponse) {
-			value.Instances[0].Tickets = append(value.Instances[0].Tickets, value.Instances[0].Tickets[0])
-		},
-		"expired": func(value *discoveryResponse) {
-			value.ExpiresAtUnix = now.Add(4 * time.Second).Unix()
-		},
-		"excess duration": func(value *discoveryResponse) { value.ExpiresIn = 76 },
-	}
-	for name, mutate := range tests {
+// One instance that the gateway cannot use leaves the others usable, and the answer keeps the reason.
+func TestUsableDiscoveryLeavesOutUnusableInstances(t *testing.T) {
+	requestedAt := time.Unix(1_800_000_000, 0)
+	for name, test := range map[string]struct {
+		change func(*discoveredInstance)
+		reason string
+	}{
+		"ID":              {func(value *discoveredInstance) { value.ID = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" }, "an instance ID is not a UUID"},
+		"repeated":        {func(value *discoveredInstance) { value.ID = testInstanceID }, "an instance is listed twice"},
+		"key":             {func(value *discoveredInstance) { value.PublicKey = "bad" }, "an instance has no ML-KEM-768 key"},
+		"shorter key":     {func(value *discoveredInstance) { value.PublicKey = value.PublicKey[4:] }, "an instance has no ML-KEM-768 key"},
+		"no ticket":       {func(value *discoveredInstance) { value.Tickets = nil }, "an instance has no usable ticket"},
+		"empty ticket":    {func(value *discoveredInstance) { value.Tickets = []string{""} }, "an instance has no usable ticket"},
+		"too long ticket": {func(value *discoveredInstance) { value.Tickets = []string{strings.Repeat("A", maximumTicketLength+1)} }, "an instance has no usable ticket"},
+		"ticket that adds a header": {func(value *discoveredInstance) {
+			value.Tickets = []string{"a\r\nX-Chute-Id: b", "a b", "a\x00", "é"}
+		}, "an instance has no usable ticket"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			value := cloneDiscoveryForTest(base)
-			mutate(&value)
-			if _, _, err := validateDiscovery(value, now); err == nil {
-				t.Fatal("expected discovery validation failure")
+			answer := validDiscoveryForTest(t)
+			good := answer.Instances[0]
+			bad := validDiscoveryForTest(t).Instances[0]
+			bad.ID = "33333333-3333-4333-8333-333333333333"
+			test.change(&bad)
+			want := ErrInvalidE2EEResponse.Error() + ": " + test.reason
+
+			answer.Instances = []discoveredInstance{good, bad}
+			instances, _, err := usableDiscovery(answer, requestedAt)
+			if len(instances) != 1 || instances[0].PublicKey != good.PublicKey || !errors.Is(err, ErrInvalidE2EEResponse) || err.Error() != want {
+				t.Fatalf("beside a usable instance: instances=%d error=%v", len(instances), err)
+			}
+			if name == "repeated" {
+				return
+			}
+			answer.Instances = []discoveredInstance{bad}
+			if instances, _, err := usableDiscovery(answer, requestedAt); len(instances) != 0 || err == nil || err.Error() != want {
+				t.Fatalf("alone: instances=%d error=%v", len(instances), err)
 			}
 		})
+	}
+	answer := validDiscoveryForTest(t)
+	answer.Instances[0].Tickets = []string{"a b", ticketForTest(1)}
+	if instances, _, err := usableDiscovery(answer, requestedAt); err != nil || len(instances) != 1 || len(instances[0].Tickets) != 1 {
+		t.Fatalf("a usable ticket beside another: instances=%v error=%v", instances, err)
+	}
+	if _, _, err := usableDiscovery(discoveryResponse{ExpiresIn: 60}, requestedAt); !errors.Is(err, ErrNoUsableTicket) {
+		t.Fatalf("no instance: %v", err)
+	}
+	// The last one times a second overflows to a lifetime of a minute.
+	for _, seconds := range []int{5, 0, -1, math.MinInt, -18_446_744_013} {
+		answer := validDiscoveryForTest(t)
+		answer.ExpiresIn = seconds
+		if instances, _, err := usableDiscovery(answer, requestedAt); len(instances) != 0 || !errors.Is(err, ErrInvalidE2EEResponse) {
+			t.Fatalf("tickets for %d seconds: instances=%d error=%v", seconds, len(instances), err)
+		}
+	}
+}
+
+// The diagnostics say what the gateway could not use in an answer, also while other instances
+// serve, and forget it once an answer is whole.
+func TestDiscoveryDiagnosticsNameWhatTheGatewayCannotUse(t *testing.T) {
+	whole := validDiscoveryForTest(t)
+	mixed := cloneDiscoveryForTest(whole)
+	mixed.Instances = append(mixed.Instances, discoveredInstance{
+		ID: "33333333-3333-4333-8333-333333333333", PublicKey: "bad", Tickets: []string{ticketForTest(2)},
+	})
+	var answer any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := json.NewEncoder(w).Encode(answer); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	api, err := newAPIClient("managed-key", server.URL, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer api.close()
+	state := newPoolState(api, nil, &diagnostics{})
+	defer state.close()
+	for _, test := range []struct {
+		answer    any
+		instances int
+		class     string
+		reason    string
+	}{
+		{answer: whole, instances: 1},
+		{answer: mixed, instances: 1, class: "protocol", reason: "invalid Chutes E2EE response: an instance has no ML-KEM-768 key"},
+		{answer: map[string]any{"instances": "none"}, class: "protocol", reason: "invalid Chutes E2EE response: json: cannot unmarshal string"},
+		{answer: discoveryResponse{ExpiresIn: 60}, class: "capacity"},
+		{answer: whole, instances: 1},
+	} {
+		answer = test.answer
+		instances, _, err := state.discover(testModelTarget)
+		got := state.diagnostics.snapshot(state.health()).Chutes[0]
+		if len(instances) != test.instances || (err == nil) != (test.instances > 0) || got.LastDiscovery.Status != http.StatusOK ||
+			got.LastDiscovery.Error != test.class || !strings.HasPrefix(got.LastDiscovery.Reason, test.reason) ||
+			(got.LastDiscovery.Reason == "") != (test.reason == "") || (got.Discovery.FailingSince == nil) != (test.class == "") {
+			t.Fatalf("answer %v: instances=%d error=%v diagnostics=%+v failing since %v",
+				test.answer, len(instances), err, got.LastDiscovery, got.Discovery.FailingSince)
+		}
+	}
+	if got := state.diagnostics.snapshot(state.health()).Chutes[0]; got.Discovery.Calls != 5 || got.Discovery.Failures != 3 || got.Tickets.Received != 3 {
+		t.Fatalf("discovery totals = %+v, tickets = %+v", got.Discovery, got.Tickets)
 	}
 }
 
@@ -144,9 +252,8 @@ func TestColdBurstReservesEveryTicketAcrossSharedRefills(t *testing.T) {
 		call := int(discoveryCalls.Add(1))
 		tickets := make([]string, 10)
 		for index := range tickets {
-			tickets[index] = fmt.Sprintf("%032d", call*100+index)
+			tickets[index] = ticketForTest(call*100 + index)
 		}
-		now := time.Now()
 		response.Header().Set("Content-Type", "application/json")
 		if encodeErr := json.NewEncoder(response).Encode(discoveryResponse{
 			Instances: []discoveredInstance{{
@@ -154,8 +261,7 @@ func TestColdBurstReservesEveryTicketAcrossSharedRefills(t *testing.T) {
 				PublicKey: publicKey,
 				Tickets:   tickets,
 			}},
-			ExpiresIn:     60,
-			ExpiresAtUnix: now.Add(time.Minute).Unix(),
+			ExpiresIn: 60,
 		}); encodeErr != nil {
 			t.Errorf("encode discovery: %v", encodeErr)
 		}
@@ -266,7 +372,7 @@ func TestTicketReservationStopsWaitingAtRequestDeadline(t *testing.T) {
 }
 
 func TestSuccessfulDiscoveryWithoutEligibleTicketsDoesNotLoop(t *testing.T) {
-	discovered := validDiscoveryForTest(t, time.Now())
+	discovered := validDiscoveryForTest(t)
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -674,15 +780,13 @@ func TestColdReservationWaitsForShortTransientRefillBackoff(t *testing.T) {
 			response.WriteHeader(http.StatusNotFound)
 			return
 		}
-		now := time.Now()
 		_ = json.NewEncoder(response).Encode(discoveryResponse{
 			Instances: []discoveredInstance{{
 				ID:        testInstanceID,
 				PublicKey: publicKey,
-				Tickets:   []string{strings.Repeat("R", 32)},
+				Tickets:   []string{ticketForTest(1)},
 			}},
-			ExpiresIn:     60,
-			ExpiresAtUnix: now.Add(time.Minute).Unix(),
+			ExpiresIn: 60,
 		})
 	}))
 	defer server.Close()
@@ -709,7 +813,7 @@ func TestColdReservationWaitsForShortTransientRefillBackoff(t *testing.T) {
 
 	started := time.Now()
 	ticket, err := state.reserve(t.Context(), testModelTarget)
-	if err != nil || ticket.Value != strings.Repeat("R", 32) {
+	if err != nil || ticket.Value != ticketForTest(1) {
 		t.Fatalf("reserve after short backoff: ticket=%#v error=%v", ticket, err)
 	}
 	if time.Since(started) < 20*time.Millisecond {
@@ -717,7 +821,13 @@ func TestColdReservationWaitsForShortTransientRefillBackoff(t *testing.T) {
 	}
 }
 
-func validDiscoveryForTest(t *testing.T, now time.Time) discoveryResponse {
+// ticketForTest is a ticket in the form that Chutes gives since December 2026: a prefix of 8
+// hexadecimal digits, a dot and 32 random characters.
+func ticketForTest(number int) string {
+	return fmt.Sprintf("1a2b3c4d.%032d", number)
+}
+
+func validDiscoveryForTest(t *testing.T) discoveryResponse {
 	t.Helper()
 	key, err := mlkem.GenerateKey768()
 	if err != nil {
@@ -727,10 +837,9 @@ func validDiscoveryForTest(t *testing.T, now time.Time) discoveryResponse {
 		Instances: []discoveredInstance{{
 			ID:        testInstanceID,
 			PublicKey: base64.StdEncoding.EncodeToString(key.EncapsulationKey().Bytes()),
-			Tickets:   []string{strings.Repeat("A", 32)},
+			Tickets:   []string{ticketForTest(0)},
 		}},
-		ExpiresIn:     60,
-		ExpiresAtUnix: now.Add(time.Minute).Unix(),
+		ExpiresIn: 60,
 	}
 }
 
@@ -788,7 +897,7 @@ func TestVerdictKeepsItsReason(t *testing.T) {
 	}
 	state.diagnostics.recordVerdict(testChuteID, fmt.Errorf("%w: %s", ErrGPUAttestationFailed, strings.Repeat("é", 200)))
 	got = state.diagnostics.snapshot(state.health()).Chutes[0].LastAttestationFailure
-	if len(got.Reason) < maximumVerdictReasonBytes-1 || len(got.Reason) > maximumVerdictReasonBytes || !utf8.ValidString(got.Reason) {
+	if len(got.Reason) < maximumReasonBytes-1 || len(got.Reason) > maximumReasonBytes || !utf8.ValidString(got.Reason) {
 		t.Fatalf("long reason kept %d bytes, valid UTF-8 %t", len(got.Reason), utf8.ValidString(got.Reason))
 	}
 }

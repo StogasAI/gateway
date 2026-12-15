@@ -121,7 +121,7 @@ func (c *apiClient) requestJSON(ctx context.Context, timeout time.Duration, meth
 		return response.StatusCode, time.Since(started), err
 	}
 	if int64(len(body)) > maximum {
-		return response.StatusCode, time.Since(started), errors.New("oversized Chutes response")
+		return response.StatusCode, time.Since(started), fmt.Errorf("%w: it is larger than %d bytes", ErrInvalidE2EEResponse, maximum)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return response.StatusCode, time.Since(started), &retry.StatusError{
@@ -131,7 +131,7 @@ func (c *apiClient) requestJSON(ctx context.Context, timeout time.Duration, meth
 		}
 	}
 	if err := json.Unmarshal(body, output); err != nil {
-		return response.StatusCode, time.Since(started), fmt.Errorf("decode Chutes response: %w", err)
+		return response.StatusCode, time.Since(started), fmt.Errorf("%w: %w", ErrInvalidE2EEResponse, err)
 	}
 	return response.StatusCode, time.Since(started), nil
 }

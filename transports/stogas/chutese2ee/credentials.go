@@ -43,15 +43,24 @@ func chutesAPIKeyFromAuthorization(value string) (string, error) {
 }
 
 func validateChutesAPIKey(apiKey string) error {
-	if apiKey == "" || len(apiKey) > maximumChutesAPIKeyLength {
+	if !headerValue(apiKey, maximumChutesAPIKeyLength) {
 		return errCredentialUnavailable
 	}
-	for index := 0; index < len(apiKey); index++ {
-		if apiKey[index] < 0x21 || apiKey[index] > 0x7e {
-			return errCredentialUnavailable
+	return nil
+}
+
+// headerValue reports whether a header carries value unchanged: visible ASCII of at most maximum
+// bytes.
+func headerValue(value string, maximum int) bool {
+	if value == "" || len(value) > maximum {
+		return false
+	}
+	for index := range len(value) {
+		if value[index] < 0x21 || value[index] > 0x7e {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 func fingerprintCredential(apiKey string) credentialFingerprint {

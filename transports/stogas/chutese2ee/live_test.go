@@ -66,8 +66,8 @@ func TestLiveChutesE2EE(t *testing.T) {
 }
 
 // TestLiveChutesAttestation verifies every instance of each target, as the gateway does before it
-// sends a request, and pays for no request. It writes the targets with an instance that failed
-// verification, and those that Chutes did not serve, to the JSON report that
+// sends a request, and pays for no request. It writes the targets with an instance that the gateway
+// cannot call, and those that Chutes did not serve, to the JSON report that
 // STOGAS_LIVE_CHUTES_ATTESTATION_REPORT names.
 func TestLiveChutesAttestation(t *testing.T) {
 	reportPath := os.Getenv("STOGAS_LIVE_CHUTES_ATTESTATION_REPORT")
@@ -100,8 +100,8 @@ func TestLiveChutesAttestation(t *testing.T) {
 	}
 }
 
-// attestLiveChute reports whether Chutes did not serve the chute, or the reason that an instance
-// failed verification. An instance without evidence is starting or stopping, so it fails nothing,
+// attestLiveChute reports whether Chutes did not serve the chute, or the reason that the gateway
+// cannot call an instance. An instance without evidence is starting or stopping, so it fails nothing,
 // and a verifier that did not answer says nothing about the instances. A discovery that answers
 // 404 lists no instance to verify, so Chutes did not serve the chute: on November 18, 2026 it
 // answered so for a hot chute for more than ten minutes.
@@ -112,6 +112,10 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 		var status *retry.StatusError
 		notFound := errors.As(err, &status) && status.StatusCode == http.StatusNotFound
 		return notFound || chutesOutage(err), err
+	}
+	// Discovery leaves out an instance that the gateway cannot call, and the others go on serving.
+	if reason := pools.diagnostics.chute(live.ChuteID).discovery.get().Reason; reason != "" {
+		return false, errors.New(reason)
 	}
 	result, err := pools.attestor.verify(t.Context(), target, discovered, true)
 	if result != nil {
@@ -134,7 +138,7 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 
 func chutesOutage(err error) bool {
 	switch diagnosticErrorClass(err) {
-	case "upstream_unavailable", "rate_limited", "timeout":
+	case "upstream_unavailable", "rate_limited", "timeout", "capacity":
 		return true
 	}
 	return errors.Is(err, ErrVerifierUnavailable)

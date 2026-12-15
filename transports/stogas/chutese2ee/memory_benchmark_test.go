@@ -21,17 +21,17 @@ func BenchmarkCacheFootprint(b *testing.B) {
 			now := time.Now()
 			for targetIndex := range maximumPoolTargets {
 				target := ModelTarget{ChuteID: fmt.Sprintf("%08x-1111-4111-8111-111111111111", targetIndex), GPUCount: testGPUCount}
-				instances := make([]discoveredInstance, maximumDiscoveredInstances)
+				instances := make([]discoveredInstance, 5)
 				state.verified[target.ChuteID] = make(map[string]verifiedInstance)
 				for instanceIndex := range instances {
 					id := fmt.Sprintf("%08x-2222-4222-8222-%012x", targetIndex, instanceIndex)
-					key := fmt.Sprintf("%016x", targetIndex*maximumDiscoveredInstances+instanceIndex) + strings.Repeat("A", 1564)
+					key := fmt.Sprintf("%016x", targetIndex*len(instances)+instanceIndex) + strings.Repeat("A", 1564)
 					instances[instanceIndex] = discoveredInstance{ID: id, PublicKey: key}
 					state.storeVerifiedLocked(target.ChuteID, id, verifiedInstance{InstanceID: id, PublicKey: key, GPUCount: testGPUCount, ValidUntil: now.Add(time.Minute)})
 				}
 				for ticketIndex := range maximumPooledTicketsPerTarget {
 					instance := &instances[ticketIndex%len(instances)]
-					instance.Tickets = append(instance.Tickets, fmt.Sprintf("%016x%016x", targetIndex, ticketIndex))
+					instance.Tickets = append(instance.Tickets, ticketForTest(targetIndex*maximumPooledTicketsPerTarget+ticketIndex))
 				}
 				if !state.install(target, instances, now.Add(time.Minute)) {
 					b.Fatal("ticket installation failed")

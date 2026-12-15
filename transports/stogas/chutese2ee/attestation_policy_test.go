@@ -266,10 +266,9 @@ func TestBYOKDiscoveryUsesCustomerKeyWhileEvidenceUsesManagedKey(t *testing.T) {
 				Instances: []discoveredInstance{{
 					ID:        testInstanceID,
 					PublicKey: publicKey,
-					Tickets:   []string{"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+					Tickets:   []string{ticketForTest(1)},
 				}},
-				ExpiresIn:     60,
-				ExpiresAtUnix: time.Now().Add(time.Minute).Unix(),
+				ExpiresIn: 60,
 			})
 		case evidencePathPrefix + testChuteID + "/evidence":
 			evidenceAuthorization = request.Header.Get("Authorization")
