@@ -327,10 +327,6 @@ func TestMCPServerNamesNeverNameAServerThatAnotherReaderWouldNotReach(t *testing
 	}
 }
 
-// A client chooses how many tools a request lists and how long their names are, so a rule that
-// reads each one costs what the request makes it cost. The policy's allowance meters that work:
-// past it the request is refused, and a list that the rule could not finish reading never passes.
-// A rule may use the whole allowance, so lists of the sizes that clients send pass.
 // A name that policies read is at most MaxRequestNameBytes long, whichever field sends it. An MCP
 // tool's name is bounded apart from its server's.
 func TestALongRequestNameIsRefused(t *testing.T) {
@@ -340,19 +336,29 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 		return `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/` + path + `","allowed_tools":["` + tool + `"]}`
 	}
 	server := MaxRequestNameBytes - len("mcp.example.com/")
+	function := func(name string) string { return `{"type":"function","name":"` + name + `","parameters":{}}` }
+	chat := func(name string) string {
+		return `{"type":"function","function":{"name":"` + name + `","parameters":{}}}`
+	}
+	messages := func(name string) string { return `{"name":"` + name + `","input_schema":{"type":"object"}}` }
+	const question = `"messages":[{"role":"user","content":"hi"}]`
 	for _, test := range []struct {
-		name, tool string
-		refused    bool
+		name, path, input, tool string
+		refused                 bool
 	}{
-		{"a function of the largest size", `{"type":"function","name":"` + name(MaxRequestNameBytes) + `","parameters":{}}`, false},
-		{"a longer function", `{"type":"function","name":"` + name(MaxRequestNameBytes+1) + `","parameters":{}}`, true},
-		{"a server and a tool of the largest size", mcp(name(server), name(MaxRequestNameBytes)), false},
-		{"a longer server", mcp(name(server+1), "ask"), true},
-		{"a longer tool of a server", mcp("mcp", name(MaxRequestNameBytes+1)), true},
+		{"a function of the largest size", "/v1/responses", `"input":"hi"`, function(name(MaxRequestNameBytes)), false},
+		{"a longer function", "/v1/responses", `"input":"hi"`, function(name(MaxRequestNameBytes + 1)), true},
+		{"a Chat Completions function of the largest size", "/v1/chat/completions", question, chat(name(MaxRequestNameBytes)), false},
+		{"a longer Chat Completions function", "/v1/chat/completions", question, chat(name(MaxRequestNameBytes + 1)), true},
+		{"a Messages tool of the largest size", "/v1/messages", question + `,"max_tokens":16`, messages(name(MaxRequestNameBytes)), false},
+		{"a longer Messages tool", "/v1/messages", question + `,"max_tokens":16`, messages(name(MaxRequestNameBytes + 1)), true},
+		{"a server and a tool of the largest size", "/v1/responses", `"input":"hi"`, mcp(name(server), name(MaxRequestNameBytes)), false},
+		{"a longer server", "/v1/responses", `"input":"hi"`, mcp(name(server+1), "ask"), true},
+		{"a longer tool of a server", "/v1/responses", `"input":"hi"`, mcp("mcp", name(MaxRequestNameBytes+1)), true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"anthropic-claude-fable-5-1","input":"hi","tools":[` + test.tool + `]}`),
-				Method: "POST", Path: "/v1/responses", Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
+			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"anthropic-claude-fable-5-1",` + test.input + `,"tools":[` + test.tool + `]}`),
+				Method: "POST", Path: test.path, Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
 			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "longer than 1024 bytes")
 			if refused != test.refused {
 				t.Fatalf("refused %v (%v), want %v", refused, err, test.refused)
@@ -361,6 +367,10 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 	}
 }
 
+// A client chooses how many tools a request lists and how long their names are, so a rule that
+// reads each one costs what the request makes it cost. The policy's allowance meters that work:
+// past it the request is refused, and a list that the rule could not finish reading never passes.
+// A rule may use the whole allowance, so lists of the sizes that clients send pass.
 func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 	loadTestCatalog(t)
 	const deployment = "anthropic-claude-fable-5-1"

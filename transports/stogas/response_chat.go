@@ -180,7 +180,7 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 		name := ""
 		if call.Function.Name != nil {
 			name = *call.Function.Name
-			if !validClientToolName(name) || !providerChatToolNameAllowed(state, name) {
+			if !providerChatToolNameAllowed(state, name) {
 				return ErrProviderResponseMalformed
 			}
 		}

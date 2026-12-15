@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -150,6 +151,47 @@ func TestPublicBifrostErrorKeepsProviderLimitAndPolicyDetails(t *testing.T) {
 				t.Fatalf("status = %d, error = %#v", status, errorObject)
 			}
 		})
+	}
+}
+
+// The gateway leaves the length of a tool's or an output schema's name to the provider, so a client
+// must read the limit in the provider's refusal, with a managed credential too (capture
+// openai/tool-name-length).
+func TestClientReadsTheProvidersNameLimit(t *testing.T) {
+	data, err := os.ReadFile("../stogas/testdata/provider/openai/tool-name-length.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capture struct {
+		Exchanges []struct {
+			Name     string `json:"name"`
+			Response struct {
+				Status int `json:"status"`
+				Body   struct {
+					Error struct {
+						Message string `json:"message"`
+					} `json:"error"`
+				} `json:"body"`
+			} `json:"response"`
+		} `json:"exchanges"`
+	}
+	if err := json.Unmarshal(data, &capture); err != nil {
+		t.Fatal(err)
+	}
+	refusals := 0
+	for _, exchange := range capture.Exchanges {
+		if exchange.Response.Status != http.StatusBadRequest {
+			continue
+		}
+		refusals++
+		said := exchange.Response.Body.Error.Message
+		status, payload := publicBifrostError(testBifrostError(http.StatusBadRequest, said, "invalid_request_error", ""))
+		if message := publicErrorObject(t, payload)["message"]; status != http.StatusBadRequest || said == "" || message != said {
+			t.Errorf("%s: the client gets %d %q, the provider said %q", exchange.Name, status, message, said)
+		}
+	}
+	if refusals == 0 {
+		t.Fatal("the capture holds no refusal")
 	}
 }
 

@@ -437,10 +437,10 @@ func validateRawResponsesToolShape(state *State, tool map[string]json.RawMessage
 	}
 	switch toolType {
 	case schemas.ResponsesToolTypeFunction:
-		name, err := validateResponsesFunctionTool(tool, path, maxClientToolName, false)
+		name, err := validateResponsesFunctionTool(tool, path, false)
 		return toolType, name, err
 	case schemas.ResponsesToolTypeCustom:
-		name, err := validateResponsesCustomTool(tool, path, maxClientToolName)
+		name, err := validateResponsesCustomTool(tool, path)
 		return toolType, name, err
 	case schemas.ResponsesToolTypeNamespace:
 		name, err := validateResponsesNamespaceTool(tool, path, false)
@@ -720,9 +720,8 @@ func validateDirectCallers(raw json.RawMessage, path string) error {
 }
 
 // validateResponsesNamespaceTool checks a namespace and its tools. A namespace holds only function
-// and custom tools, as on OpenAI, whose names may be longer than top-level ones. The tools of a
-// namespace need different names, so that a call names one of them. loaded marks a namespace that
-// a tool_search_output loads.
+// and custom tools, as on OpenAI. The tools of a namespace need different names, so that a call
+// names one of them. loaded marks a namespace that a tool_search_output loads.
 func validateResponsesNamespaceTool(tool map[string]json.RawMessage, path string, loaded bool) (string, error) {
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "name", "description", "tools"); err != nil {
 		return "", err
@@ -754,9 +753,9 @@ func validateResponsesNamespaceTool(tool map[string]json.RawMessage, path string
 		}
 		var memberName string
 		if memberType == "function" {
-			memberName, err = validateResponsesFunctionTool(member, memberPath, maxNamespacedToolName, loaded)
+			memberName, err = validateResponsesFunctionTool(member, memberPath, loaded)
 		} else {
-			memberName, err = validateResponsesCustomTool(member, memberPath, maxNamespacedToolName)
+			memberName, err = validateResponsesCustomTool(member, memberPath)
 		}
 		if err != nil {
 			return "", err
@@ -771,12 +770,12 @@ func validateResponsesNamespaceTool(tool map[string]json.RawMessage, path string
 
 // validateResponsesFunctionTool checks a function tool. loaded marks one that a tool_search_output
 // loads, which can carry the output_schema that OpenAI's own search returns each function with.
-func validateResponsesFunctionTool(tool map[string]json.RawMessage, path string, maxName int, loaded bool) (string, error) {
+func validateResponsesFunctionTool(tool map[string]json.RawMessage, path string, loaded bool) (string, error) {
 	keys := []string{"parameters", "strict", "defer_loading"}
 	if loaded {
 		keys = append(keys, "output_schema")
 	}
-	name, err := validateNamedResponsesTool(tool, path, maxName, keys...)
+	name, err := validateNamedResponsesTool(tool, path, keys...)
 	if err != nil {
 		return "", err
 	}
@@ -805,8 +804,8 @@ func validateResponsesFunctionTool(tool map[string]json.RawMessage, path string,
 	return name, nil
 }
 
-func validateResponsesCustomTool(tool map[string]json.RawMessage, path string, maxName int) (string, error) {
-	name, err := validateNamedResponsesTool(tool, path, maxName, "format", "defer_loading")
+func validateResponsesCustomTool(tool map[string]json.RawMessage, path string) (string, error) {
+	name, err := validateNamedResponsesTool(tool, path, "format", "defer_loading")
 	if err != nil {
 		return "", err
 	}
@@ -850,7 +849,7 @@ func validateResponsesCustomTool(tool map[string]json.RawMessage, path string, m
 	return name, nil
 }
 
-func validateNamedResponsesTool(tool map[string]json.RawMessage, path string, maxName int, additionalKeys ...string) (string, error) {
+func validateNamedResponsesTool(tool map[string]json.RawMessage, path string, additionalKeys ...string) (string, error) {
 	keys := append([]string{"type", "name", "description", "cache_control"}, additionalKeys...)
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, keys...); err != nil {
 		return "", err
@@ -859,7 +858,7 @@ func validateNamedResponsesTool(tool map[string]json.RawMessage, path string, ma
 	if err != nil {
 		return "", err
 	}
-	if err := validateToolName(name, path+".name", maxName); err != nil {
+	if err := validateName(name, path+".name"); err != nil {
 		return "", err
 	}
 	if err := validateResponsesToolDescription(tool["description"], path+".description"); err != nil {
@@ -1427,7 +1426,7 @@ func validateResponsesToolChoice(state *State, raw json.RawMessage, tools []sche
 			return err
 		}
 		name := strings.TrimSpace(rawString(choice["name"]))
-		if !validClientToolName(name) {
+		if !validName(name) {
 			return invalidRequest("tool_choice must name a " + string(selectedType) + " tool")
 		}
 		if responsesNamedTools(tools)[name] != selectedType {
@@ -1504,7 +1503,7 @@ func validateResponsesAllowedToolChoice(state *State, raw json.RawMessage, tools
 				return err
 			}
 			name := strings.TrimSpace(rawString(allowed["name"]))
-			if !validClientToolName(name) {
+			if !validName(name) {
 				return invalidRequest("tool_choice.allowed_tools " + string(toolType) + " entries require name")
 			}
 			if named[name] != toolType {
@@ -2279,14 +2278,10 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	if err != nil {
 		return err
 	}
-	namespace := responsesCallNamespace(item)
-	maxName := maxClientToolName
-	if namespace != "" {
-		maxName = maxNamespacedToolName
-	}
-	if err := validateToolName(name, path+".name", maxName); err != nil {
+	if err := validateName(name, path+".name"); err != nil {
 		return err
 	}
+	namespace := responsesCallNamespace(item)
 	// The flattened tools keep no namespace, so a call to an undeclared one would lose its own
 	// (PrepareProviderRequest).
 	if namespace != "" && !responsesNamespaceDeclares(state, namespace, name) {
@@ -2385,9 +2380,9 @@ func validateResponsesLoadedTools(raw json.RawMessage, path string) error {
 		}
 		switch rawString(tool["type"]) {
 		case "function":
-			_, err = validateResponsesFunctionTool(tool, toolPath, maxClientToolName, true)
+			_, err = validateResponsesFunctionTool(tool, toolPath, true)
 		case "custom":
-			_, err = validateResponsesCustomTool(tool, toolPath, maxClientToolName)
+			_, err = validateResponsesCustomTool(tool, toolPath)
 		case "namespace":
 			_, err = validateResponsesNamespaceTool(tool, toolPath, true)
 		default:

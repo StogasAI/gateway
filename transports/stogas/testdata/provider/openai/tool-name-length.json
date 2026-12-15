@@ -1,0 +1,3459 @@
+{
+	"shows": "OpenAI and Azure on both interfaces, Claude and Gemini take a tool name of 128 characters and refuse 129, and a model calls the tool by its whole name. The open models and Grok 4.7 on Agent Platform and every Standard deployment of Chutes take 128 too, while Meta's Muse Ember refuses more than 64. OpenAI and Azure refuse an output schema whose name has more than 64.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "openai chat: tool name of 128 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvFMgyDHrtUxUKkMjzSZx3MbQe5Qw",
+					"object": "chat.completion",
+					"created": 1797312466,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_46LThsGJgItbwI7b8oQ3Qv69",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\":\"Paris\"}"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 160,
+						"completion_tokens": 43,
+						"total_tokens": 203,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai chat: tool name of 129 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tools[0].function.name': string too long. Expected a string with maximum length 128, but got a string with length 129 instead.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: tool name of 128 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797312468,
+					"created_at": 1797312467,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0689c303b0e1680f016b20cfd3d99487d28dc808becc74b177",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_ee53ecbe9ac14c9ba0daab6072278c6a",
+							"id": "fc_0689c303b0e1680f016b20cfd4264487d2a2e4501c725b43f0",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 78,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 44,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 122
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai responses: tool name of 129 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tools[0].name': string too long. Expected a string with maximum length 128, but got a string with length 129 instead.",
+						"type": "invalid_request_error",
+						"param": "tools[0].name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses custom tool: tool name of 128 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"description": "Returns a city's weather."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797312469,
+					"created_at": 1797312468,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0218a22567b29fb0016b20cfd4845087d280babbdf10510569",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"call_id": "call_ed316f0b4925450ba700f0aeb52c0bd7",
+							"id": "ctc_0218a22567b29fb0016b20cfd4d27c87d2aa42c5130414fc18",
+							"input": "Paris, France",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"status": "completed",
+							"type": "custom_tool_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"format": {
+								"type": "text"
+							},
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"type": "custom"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 88,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 40,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 128
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: tool name of 128 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris, France\"}",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call_DN6BOsFCtFyg4mt61iR8eJHn",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312469,
+					"id": "chatcmpl-EvFMj8luvKC4mkPVV6Sb7Bmyx8mZC",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e80f3701-prefill-r0-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 45,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 6,
+							"engine_ttft_ms": 258,
+							"engine_ttlt_ms": 531,
+							"pre_inference_ms": 118,
+							"service_tbt_ms": 6,
+							"service_ttft_ms": 538,
+							"service_ttlt_ms": 807,
+							"user_visible_ttft_ms": 421
+						},
+						"prompt_tokens": 160,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 205
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: tool name of 129 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tools[0].function.name': string too long. Expected a string with maximum length 128, but got a string with length 129 instead.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: tool name of 128 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05b85857a1f0a762016b20cfe9c54c87d197300328a764bca3",
+					"object": "response",
+					"created_at": 1797312489,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797312491,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 77,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 24,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_05b85857a1f0a762016b20cfeb136c87d186c408aa3267fe7f",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Paris, France\"}",
+							"call_id": "call_0FAXBzZP4t7sN5BFJTdSsZQx",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 78,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 46,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 124
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure responses: tool name of 129 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tools[0].name': string too long. Expected a string with maximum length 128, but got a string with length 129 instead.",
+						"type": "invalid_request_error",
+						"param": "tools[0].name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses custom tool: tool name of 128 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"description": "Returns a city's weather."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0b7d22e2442ea6ed016b20cffa499487d1946607d8b68b0678",
+					"object": "response",
+					"created_at": 1797312506,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797312507,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 77,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 13,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "ctc_0b7d22e2442ea6ed016b20cffb625087d182fe044550bd81e4",
+							"type": "custom_tool_call",
+							"status": "completed",
+							"call_id": "call_TKjjFheNTEElgXkaAUDR6FOg",
+							"input": "Paris, France",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "custom",
+							"description": "Returns a city's weather.",
+							"format": {
+								"type": "text"
+							},
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 88,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 40,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 128
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "anthropic: tool name of 128 characters",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci2xbYumcMW1FvxDGDVz1",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01QbeCf6iVAbnu767k6yVEk6",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 441,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 100,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "anthropic: tool name of 129 characters",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.custom.name: String should have at most 128 characters"
+					},
+					"request_id": "req_011Ci2xbbEfs2WvXJpkA7tFN"
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.5-flash-lite: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Call the tool."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_2450278385765535552"
+										},
+										"thoughtSignature": "AY89a1938aCKcUubUcJoj8nrN7ksrcJDuji4gs/cRhp6xgh5N1kD3FXL0cZZ3Kcp3lUKEms4iW6CUvgLZiRHgtttVzt9uzQ/M/5UxjLp2/r1UGp4TTUrQe2fJYrxZxkJn/IkFhiN6MTy+Zmu1D1z0YCjz1uxIKo7v5kgmGZHNO4uYANJL/Ga6xW/B80Blkv7lhcAShc6rPTKYiDhoxbE"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 74,
+						"candidatesTokenCount": 55,
+						"totalTokenCount": 129,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 74
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 55
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-15T05:28:28.801030Z",
+					"responseId": "_M8ga4byMJKbotQP24qdyAs"
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.5-flash-lite: tool name of 129 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Call the tool."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_coun",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "The GenerateContentRequest proto is invalid:\n  * tools[0].function_declarations[0].name: [FIELD_INVALID] Invalid function name. Must start with a letter or an underscore. Must be a-z, A-Z, 0-9, or contain underscores (_), dots (.), colons (:), or dashes (-), with a maximum length of 128.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud muse-ember-1.1: tool name of 64 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797312510,
+					"error": null,
+					"id": "resp_38beef90d3d78fa1",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL03u2Zz05oMyzFuN6BDhm7ScYS1YBOW9RiL0xqicL0zEmQqYgoUCgyVYMn7eYlEbcCf8wcQ0cnewgYSMAoo4ZpwTZ1In6zIovlAflxfi4rVUFwX60YmXY-xU2tAw24TEJHk0MbeyhCY6a3JBBoYChCqt99vg_kf8siVwseSE80JENGF9dsCzVbTzeBKbK2dXYcd2DqkI1RxkCGlWLGXDVDIp6UgZG9yQDPjwoEqxXmCPCYoEhDV-c1RUxiMGCjKwDtus75TO81GfM44riBmJoV0ervmuhjtz0tIofwxE9u8lEToM3mTjTbdY-Hs3f4VDHSZUhUNIr37JzjF_LivLc7KjPYtpnFk2sV0H645WA-VMCLofgh9iC244A7MH9e3Vd1fNjhR6Lm-ocQpA4qjuhSw0cj6bs56gZTSW8KPSSunhcsYWQGnV-z2J8RPINvAB3zjCPN2TyawX0gLUgRsT-dqWVNX8LQNuSGCDF5yUghsrTmFFL-wYHpbJ3woRBSLsZ8Se_HOh5nkvuU6aphHI7Rjrbk9EpnRfiabSPf2PZ2X7yuob8r6O0Lav4N1U8CppFUq0VVHsIz20HVuYrYhsE0G8kGMgYCEJ7x-ZLbTq9gVhyxoz6eI1QcBJb82oJffHWFUaXeSvn1VQUNWlX2M1-RR8awtIoRmUure68KvLn7qGrixOKoXEab77LcmX9qs8jN0Gn5jMGeshdQ-rNZyHZWh3_NrIZJ7Kfuvj1fvupR2UOYb8l19UEKANRpldoONrrMvrJA3wk1FN118qOMPXysTxGbE-IClnJ_jlsTsZIX_bZJ9x1Ac3zYMYZSZP3-kZr8ZwNYWqGO4T3ycpKpziRpp7qJ04tGpVX9SDrwOqdrcBtrxNjLIsTl0Ywym0rQvCner",
+							"id": "rs_38beef90d3d78fa1:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll check the current weather in Paris for you.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_38beef90d3d78fa1_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_38beef90d3d78fa1_2",
+							"id": "fc_38beef90d3d78fa1_2",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 501,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 159,
+						"output_tokens_details": {
+							"reasoning_tokens": 71
+						},
+						"total_tokens": 660
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud muse-ember-1.1: tool name of 65 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_w",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`name` must be at most 64 characters, got 65",
+						"param": "name",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud openai/gpt-oss-120b-maas: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200012,
+							"message": {
+								"content": null,
+								"reasoning": "We need to call function with city Paris.",
+								"reasoning_content": "We need to call function with city Paris.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\n  \"city\": \"Paris\"\n}\n",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call_1b97f234",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312511,
+					"id": "24433d68-9f66-44af-8b7c-7036667c0389",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 63,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 155,
+						"prompt_tokens_details": null,
+						"total_tokens": 218
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud google/gemma-4-26b-a4b-it-maas: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call_b1d4d0cce6d54ce386b7de1a",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312511,
+					"id": "14864bbd-5160-4072-a7fe-ce3c35bbede9",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 54,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 112,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 166
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud deepseek-ai/deepseek-v4.1-flash-1017-maas: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll check the weather in Paris for you.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call_5158f82fee1c4d12a683a22e",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312512,
+					"id": "ec7c9d8f-39df-4c3f-bf67-3e52fff531bf",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 80,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 80,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 313,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 393
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud zai-org/glm-5.2-maas: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call_3861007e4b844436bc1cce0b",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312513,
+					"id": "3f81a59f-737d-403f-af61-739d0fc3f8fa",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 35,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 35,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 188,
+						"prompt_tokens_details": {
+							"cached_tokens": 128
+						},
+						"total_tokens": 223
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud xai/grok-4.7: tool name of 128 characters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"reasoning_content": "The user wants the weather in Paris and asked me to call the tool.",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou"
+										},
+										"id": "call-b6657d85-53e4-4233-a298-d78c08362683-0",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797312513,
+					"id": "4b17c2f2-43c0-4976-a5d8-0320ab487a72",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 50,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 23,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1345,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1280,
+							"image_tokens": 0,
+							"text_tokens": 1345
+						},
+						"total_tokens": 1418
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes deepseek-ai/DeepSeek-V4.1-Flash-1017: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "cae76d9d-0938-907a-aa7d-06861c19e2bc",
+					"object": "chat.completion",
+					"created": 1797312515,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "I'll check the current weather in Paris for you.",
+								"reasoning_content": "",
+								"tool_calls": [
+									{
+										"index": 0,
+										"id": "call_00_ET_5lGwd7URl2wLPUZdX3zA8809",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										}
+									}
+								]
+							},
+							"logprobs": null,
+							"finish_reason": "tool_calls"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 336,
+						"completion_tokens": 83,
+						"total_tokens": 419,
+						"prompt_tokens_details": {
+							"cached_tokens": 256,
+							"image_tokens": 0,
+							"text_tokens": 336
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 2,
+							"text_tokens": 81
+						},
+						"prompt_cache_hit_tokens": 256,
+						"prompt_cache_miss_tokens": 80
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes deepseek-ai/DeepSeek-V4-Pro-0813: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-0abb16e9-9c1f-9d4c-ae86-a511c7921b26",
+					"object": "chat.completion",
+					"created": 1797312517,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user asks for weather in Paris. I need to call the tool with city \"Paris\".",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_b55c4ccbcb044fd8bda9173a",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 399,
+						"total_tokens": 495,
+						"completion_tokens": 96,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 19
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes zai-org/GLM-5.2-Fast: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ec4314a9-d70d-957a-b1a1-78d53fa603a9",
+					"object": "chat.completion",
+					"created": 1797312520,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris. I have a tool that returns a city's weather. Let me call it with \"Paris\" as the city.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_0b411cac9b7d47b8867e1ce2",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 194,
+						"total_tokens": 263,
+						"completion_tokens": 69,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 33
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes zai-org/GLM-5.3: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-2e9f5913-371a-9d18-b357-e45edbd30dc7",
+					"object": "chat.completion",
+					"created": 1797312522,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris. I should call the weather tool with the city \"Paris\".",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_7c79c5b5a7034c62b6e0407f",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 194,
+						"total_tokens": 251,
+						"completion_tokens": 57,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 22
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes moonshotai/Kimi-K2.7-Code: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-10b28b51-a31e-9dd2-92f9-7fbefa882ad6",
+					"object": "chat.completion",
+					"created": 1797312524,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris and explicitly asks me to call the tool. I should use the mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou function with the city parameter set to \"Paris\".",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_bcaa6e69cc8644ef8550d04d",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 92,
+						"total_tokens": 196,
+						"completion_tokens": 104,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 92
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 61,
+							"text_tokens": 43
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes Qwen/Qwen3.8-2.4T-A95B: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-f12f76ce-b886-91ec-b106-10503f33355e",
+					"object": "chat.completion",
+					"created": 1797312526,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris. The city is specified as \"Paris.\" I should call the tool with the city parameter set to \"Paris.\"",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_8f82c3151e274b2fb213bb70",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 354,
+						"total_tokens": 438,
+						"completion_tokens": 84,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 354
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 32,
+							"text_tokens": 84
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes Qwen/Qwen3.8-Max-0902: tool name of 128 characters",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Call the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ff1d6fc2-011e-9da5-8846-5b37b352b794",
+					"object": "chat.completion",
+					"created": 1797312531,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user asks for weather in Paris. Call the tool.\n\nThere's ambiguity: Paris, France vs Paris, Texas. The tool is National Weather Service (US), so likely US cities. But let's just call with \"Paris\".\n\nLet me call the tool.",
+								"content": "I'll check that for you.\n\n",
+								"tool_calls": [
+									{
+										"id": "call_1683edce9b51495daa323c1b",
+										"type": "function",
+										"function": {
+											"name": "mcp__national_weather_service__get_current_temperature_humidity_wind_and_pressure_at_the_station_nearest_to_a_given_city_and_cou",
+											"arguments": "{\"city\": \"Paris\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 354,
+						"total_tokens": 469,
+						"completion_tokens": 115,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 354
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 55,
+							"text_tokens": 115
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: output schema name of 64 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvFNpDU7mfu8cLMVWxOPbXXIwDrfl",
+					"object": "chat.completion",
+					"created": 1797312537,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\":\"Paris\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 23,
+						"total_tokens": 71,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai chat: output schema name of 65 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_w",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'response_format.json_schema.name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: output schema name of 64 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797312538,
+					"created_at": 1797312538,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_052f74f21dff7281016b20d019f7d087d29f453d44debf9fee",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"city\":\"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_052f74f21dff7281016b20d01a390487d299ff8caf4247cb01",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"description": null,
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true,
+							"type": "json_schema"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 44,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 24,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 68
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai responses: output schema name of 65 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_w",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'text.format.name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "text.format.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: output schema name of 64 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"city\":\"Paris\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797312538,
+					"id": "chatcmpl-EvFNqLCLRWPipdZsCMYJ2wyyKXJxN",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261211074332-1595cdac-prefill-r7-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 23,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 12,
+							"engine_ttft_ms": 158,
+							"engine_ttlt_ms": 443,
+							"pre_inference_ms": 101,
+							"service_tbt_ms": 12,
+							"service_ttft_ms": 477,
+							"service_ttlt_ms": 757,
+							"user_visible_ttft_ms": 377
+						},
+						"prompt_tokens": 48,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 71
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: output schema name of 65 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_w",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'response_format.json_schema.name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: output schema name of 64 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d8676e934906253016b20d01bcda487d1b48a8d5d4482b975",
+					"object": "response",
+					"created_at": 1797312539,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797312541,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 60,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 16,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0d8676e934906253016b20d01ca7bc87d1b54caa1298c4f03f",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"city\":\"Paris\"}"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"description": null,
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 44,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 24,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 68
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure responses: output schema name of 65 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "mcp__national_weather_service__get_current_temperature_humidity_w",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'text.format.name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "text.format.name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		}
+	]
+}

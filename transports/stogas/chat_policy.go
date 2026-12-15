@@ -260,8 +260,11 @@ func validateStructuredOutputDefinitionMap(definition map[string]json.RawMessage
 	if !onlyRawKeysOptional(definition, "name", "description", "schema", "strict") {
 		return invalidRequest(path + " must contain only name, description, schema, and strict")
 	}
-	name, _ := rawStringValue(definition["name"])
-	if err := validateToolName(name, path+".name", maxClientToolName); err != nil {
+	name, err := requiredInputString(definition, "name", path, false)
+	if err != nil {
+		return err
+	}
+	if err := validateName(name, path+".name"); err != nil {
 		return err
 	}
 	if description, exists := definition["description"]; exists {
@@ -1067,7 +1070,7 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 		if err != nil {
 			return err
 		}
-		if err := validateToolName(name, callPath+".function.name", maxClientToolName); err != nil {
+		if err := validateName(name, callPath+".function.name"); err != nil {
 			return err
 		}
 		arguments, err := requiredInputString(function, "arguments", callPath+".function", true)
@@ -1316,7 +1319,7 @@ func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := validateToolName(name, path+".function.name", maxClientToolName); err != nil {
+			if err := validateName(name, path+".function.name"); err != nil {
 				return nil, err
 			}
 			if seenNames[name] {
@@ -1348,30 +1351,18 @@ func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {
 	return refs, nil
 }
 
-const (
-	// maxClientToolName is the longest top-level tool name that every provider takes.
-	maxClientToolName = 64
-	// maxNamespacedToolName is the longest name that OpenAI takes for a tool in a namespace.
-	maxNamespacedToolName = 128
-)
-
-// validateToolName refuses a tool name that is empty, longer than maxLength, or holds a character
-// other than a letter, digit, underscore, or hyphen.
-func validateToolName(name, path string, maxLength int) error {
-	if !validToolName(name, maxLength) {
-		return invalidRequest(fmt.Sprintf("%s must contain 1 to %d letters, digits, underscores, or hyphens", path, maxLength))
+// validateName refuses the name of a tool or an output schema that holds a character other than a
+// letter, digit, underscore, or hyphen. The provider decides how long it may be: OpenAI, Azure,
+// Claude and Gemini take tool names of 128 characters and Meta's Muse takes 64, and each refusal
+// names the limit (capture openai/tool-name-length).
+func validateName(name, path string) error {
+	if !validName(name) {
+		return invalidRequest(path + " must contain only letters, digits, underscores, or hyphens")
 	}
 	return nil
 }
 
-func validClientToolName(name string) bool {
-	return validToolName(name, maxClientToolName)
-}
-
-func validToolName(name string, maxLength int) bool {
-	if len(name) == 0 || len(name) > maxLength {
-		return false
-	}
+func validName(name string) bool {
 	for index := 0; index < len(name); index++ {
 		value := name[index]
 		if (value >= 'a' && value <= 'z') ||
@@ -1381,7 +1372,7 @@ func validToolName(name string, maxLength int) bool {
 		}
 		return false
 	}
-	return true
+	return name != ""
 }
 
 func validateChatToolChoice(raw json.RawMessage, tools []chatToolRef) error {
@@ -1423,7 +1414,7 @@ func validateChatToolChoice(raw json.RawMessage, tools []chatToolRef) error {
 			return err
 		}
 		name, err := requiredInputString(function, "name", "tool_choice.function", false)
-		if err != nil || !validClientToolName(name) {
+		if err != nil || !validName(name) {
 			return invalidRequest("tool_choice must name a function tool")
 		}
 		if !chatToolExists(tools, kind, name) {

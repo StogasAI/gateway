@@ -2921,12 +2921,7 @@ func providerResponsesToolTypeAllowed(state *State, wanted schemas.ResponsesTool
 }
 
 func providerResponsesToolNameAllowed(state *State, kind schemas.ResponsesToolType, namespace, name string) bool {
-	maxName := maxClientToolName
-	if namespace != "" {
-		maxName = maxNamespacedToolName
-	}
-	return validToolName(name, maxName) && providerResponsesToolTypeAllowed(state, kind) &&
-		state.providerTools().names[providerToolName{kind, namespace, name}]
+	return providerResponsesToolTypeAllowed(state, kind) && state.providerTools().names[providerToolName{kind, namespace, name}]
 }
 
 // providerCallNamespace returns the namespace of a provider's call to a client tool. The namespace

@@ -45,7 +45,8 @@ type ToolCallInput struct {
 	DoneAt    time.Time
 }
 
-// maxToolCallNameBytes is the longest tool name that a provider takes: Claude's 128 characters.
+// maxToolCallNameBytes is the longest tool name that OpenAI, Azure, Claude and Gemini take, 128
+// characters (capture openai/tool-name-length).
 // maxToolCallIDBytes keeps whole the function call IDs that the recorded provider exchanges show,
 // 23 to 33 characters, and fits the largest log within its limit. OpenAI's 55-character IDs of MCP
 // approval requests and tool search calls lose their end, as they do in the request that answers
