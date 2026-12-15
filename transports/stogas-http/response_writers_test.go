@@ -311,6 +311,9 @@ func TestProviderErrorsNameTheProvider(t *testing.T) {
 		// A server error can name the provider's internals, whoever's credential the call used.
 		{"customer server error", testBifrostError(http.StatusInternalServerError, "stack trace at internal host", "api_error", ""), true,
 			http.StatusInternalServerError, "upstream_error", nil, "Upstream provider error", true},
+		{"server failure that Chutes sends as a refusal", testBifrostError(http.StatusBadRequest,
+			"An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]", "invalid_request_error", "invalid_parameter_error"), false,
+			http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable", "Provider temporarily unavailable.", true},
 		{"Claude's output filter", testBifrostError(http.StatusBadRequest, "Output blocked by content filtering policy", "invalid_request_error", ""), false,
 			http.StatusBadRequest, "invalid_request_error", "content_filter", "Output blocked by content filtering policy", true},
 	} {

@@ -115,6 +115,7 @@ func TestFailureActionFor(t *testing.T) {
 		// gone and a model that needs allowlisting (capture google-cloud/generate-content-files).
 		{name: "URL whose page Google cannot find", failure: googleRefusal(http.StatusNotFound, "NOT_FOUND", "Cannot fetch content from the provided URL. The URL could not be found. Please double-check the URL for any errors."), want: nextPair},
 		{name: "URL whose site does not answer Google", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond. Please try again later or use a different URL."), want: nextPair},
+		{name: "server of Chutes that timed out", failure: testBifrostError(http.StatusBadRequest, "An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]", "invalid_request_error", "invalid_parameter_error"), want: retryPair},
 		{name: "model that Google allows only on request", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", ""), want: nextPair, account: true},
 		{name: "content filter", failure: failure(http.StatusBadRequest, "content_filter"), want: nextPair},
 		{name: "cancelled", failure: cancelled, want: stopRun},

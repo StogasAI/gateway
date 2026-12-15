@@ -386,6 +386,13 @@ func publicStableGatewayError(bifrostErr *schemas.BifrostError) (int, string, st
 	case "rate_limited":
 		return http.StatusTooManyRequests, "rate_limit_error", "upstream_rate_limit_error",
 			"The upstream provider rate limit was exceeded", true
+	case "provider_unavailable":
+		// A provider that reports its own failure under a 4xx refuses nothing about the request.
+		if bifrostErr.StatusCode == nil || *bifrostErr.StatusCode >= http.StatusInternalServerError {
+			return 0, "", "", "", false
+		}
+		return http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable",
+			"Provider temporarily unavailable.", true
 	case "model_retired":
 		// The same error as a request for a model that the catalog already lists as retired.
 		return http.StatusBadRequest, "invalid_request_error", "model_retired",

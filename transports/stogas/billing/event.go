@@ -565,6 +565,11 @@ func NormalizeUpstreamStatus(bifrostErr *schemas.BifrostError) string {
 // provided URL." and a 404 for a missing page, a FAILED_PRECONDITION for a site that does not
 // answer, or an INVALID_ARGUMENT (capture google-cloud/generate-content-files). These read as
 // invalid requests.
+//
+// A 400 can also report a failure of the provider's own servers, which the same request passes on a
+// later call. Chutes answers "An error occurred in model serving, error message is: [grammar
+// validation or compilation failed: sandbox grammar compile timed out]" when its server takes too
+// long to prepare a forced tool. It reads as an unavailable provider.
 func messageRefusal(bifrostErr *schemas.BifrostError) string {
 	if bifrostErr.Error == nil || len(bifrostErr.Error.Message) > maxMessageRefusalBytes {
 		return ""
@@ -593,6 +598,8 @@ func messageRefusal(bifrostErr *schemas.BifrostError) string {
 		strings.HasPrefix(message, "item with id ")) && strings.Contains(message, " not found"),
 		strings.HasPrefix(message, "cannot fetch content from the provided url"):
 		return "invalid_request"
+	case strings.HasPrefix(message, "an error occurred in model serving") && strings.Contains(message, "timed out"):
+		return "provider_unavailable"
 	}
 	return ""
 }
