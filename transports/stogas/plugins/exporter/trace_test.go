@@ -891,9 +891,9 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 	c.Input(map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"Hi"}]`)}, false)
 	c.Response([]byte(`{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Hello"}}]}`))
 	c.Finish("req_trace", "success", traceEvent())
-	await(t, func() bool { return e.Diagnostics().Delivered == 4 })
-	if e.Diagnostics().ReservedBytes != 0 {
-		t.Fatal("delivered records keep memory")
+	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
+	if d := e.Diagnostics(); d.Delivered != 4 || d.ReservedBytes != 0 {
+		t.Fatalf("delivered records keep memory: %+v", d)
 	}
 	if posted := got["/json"]; posted.contentType != "application/json" || !json.Valid(posted.body) || !strings.Contains(string(posted.body), `"request":{"messages"`) {
 		t.Fatalf("unexpected JSON delivery: %s %s", posted.contentType, posted.body)
@@ -1005,7 +1005,10 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	if e.Reclaim(1) == 0 {
 		t.Fatal("reclaim freed nothing")
 	}
-	await(t, func() bool { return e.Diagnostics().Delivered == 8 && e.Diagnostics().MemoryDropped == 1 })
+	await(t, func() bool {
+		d := e.Diagnostics()
+		return d.Delivered == 8 && d.MemoryDropped == 1 && d.PendingDeliveries == 0
+	})
 	mu.Lock()
 	last := decodeTrace(t, got["/v1/traces"][2].body)
 	mu.Unlock()

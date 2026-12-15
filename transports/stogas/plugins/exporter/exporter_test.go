@@ -972,8 +972,8 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 	} else {
 		both.Finish(inside, "success", testRecord(inside))
 	}
-	await(t, func() bool { return e.Diagnostics().Delivered == 3 })
-	if d := e.Diagnostics(); received.Load() != 3 || d.ReservedBytes != 0 || d.Failed != 0 {
+	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
+	if d := e.Diagnostics(); received.Load() != 3 || d.Delivered != 3 || d.ReservedBytes != 0 || d.Failed != 0 {
 		t.Fatalf("diagnostics = %+v, received %d", d, received.Load())
 	}
 
