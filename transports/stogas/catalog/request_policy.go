@@ -527,9 +527,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			// A simulation runs from a dashboard and not from the client that
 			// sends the request, so it routes as a client that every access list
 			// admits, over every connection mode, with every key exchange and
-			// with every way of proving the key. A simulation for the caller's
-			// own requests has their client and connection.
-			if trace == nil || input.callerRequests {
+			// with every way of proving the key.
+			if trace == nil {
 				if refusal := value.Config.ClientRefusal(input.Client); refusal != policy.Admitted {
 					keep(selection, ClientDenied(input.Client, refusal))
 					continue

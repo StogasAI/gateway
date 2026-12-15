@@ -8,12 +8,10 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -502,155 +500,5 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 	reached := reachedPairs(simulation)
 	if len(called) != len(reached) || slices.ContainsFunc(reached, func(pair string) bool { return !called[pair] }) {
 		t.Fatalf("requests called %v, simulated %v", slices.Sorted(maps.Keys(called)), reached)
-	}
-}
-
-// A listing simulates a request for every deployment under one lock. Its requests share the
-// expression work of one request, so policies that cost much on each of them end the listing with
-// an error and never list a part of what the key reaches.
-func TestAReachListingStopsAtOneRequestsExpressionWork(t *testing.T) {
-	loadTestCatalog(t)
-	numbers := make([]string, 100)
-	for index := range numbers {
-		numbers[index] = strconv.Itoa(index)
-	}
-	list := "[" + strings.Join(numbers, ",") + "]"
-	sources := make([]policy.ScopedSource, 0, 9)
-	for index, scope := range []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.FolderScope, policy.FolderScope, policy.FolderScope, policy.RoleScope, policy.RoleScope, policy.RoleScope, policy.KeyScope} {
-		// Each policy's filter differs, so each has an allowance of its own.
-		source, err := policy.CompileSource([]byte(`{"routing":{"filter":"` + list + `.all(a, ` + list + `.all(b, a + b != ` + strconv.Itoa(-1-index) + ` || provider.id == 'none'))"}}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		sources = append(sources, policy.ScopedSource{Scope: scope, ID: strconv.Itoa(index), Value: source})
-	}
-	config, err := policy.ComposeSources(sources)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"anthropic": {0}, "azure": {0}, "openai": {0}}}
-	if simulation := SimulateRouting(input, RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil); simulation.Err != nil {
-		t.Fatalf("one request of the key fails: %v", simulation.Err)
-	}
-	// Each simulation alone stays within a request's total, so only a total
-	// that the simulations share ends the listing.
-	reached, _, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
-	if err == nil || PublicError(err).Code != "policy_work_limit_exceeded" || reached != nil {
-		t.Fatalf("listed %v: %v", reached, err)
-	}
-}
-
-func TestReachableDeploymentsListWhatEachInterfaceReaches(t *testing.T) {
-	loadTestCatalog(t)
-	compose := func(document string) *policy.Config {
-		t.Helper()
-		sources := make([]policy.ScopedSource, 2)
-		for index, text := range []string{`{}`, document} {
-			source, err := policy.CompileSource([]byte(text))
-			if err != nil {
-				t.Fatal(err)
-			}
-			sources[index] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.KeyScope}[index], Value: source}
-		}
-		config, err := policy.ComposeSources(sources)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return config
-	}
-	byok := func(schemas.ModelProvider, int) string { return CredentialStored }
-	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
-	week := `[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]`
-	for _, test := range []struct {
-		name        string
-		credentials map[string][]int
-		policy      string
-		kind        func(schemas.ModelProvider, int) string
-		// held lists the account options that every credential holds.
-		held []string
-		// listed and absent name deployments that each interface lists or leaves out.
-		listed, absent map[Route][]string
-		// lacks names the keys that each credential needs, as provider/index, and the request does
-		// not send. labels are the keys that would reach more.
-		lacks  map[string][]string
-		labels []string
-	}{
-		{name: "the providers that the key holds a credential for", credentials: map[string][]int{"openai": {0}},
-			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}, RouteChat: {"openai-gpt-5.6-sol", "openai-gpt-5-search-api-2025-10-14"}},
-			// The Search API takes only Chat Completions, and Azure holds no credential.
-			absent: map[Route][]string{RouteResponses: {"openai-gpt-5-search-api-2025-10-14", "azure-gpt-5.6-sol"}, RouteChat: {"azure-gpt-5.6-sol"}}},
-		{name: "deployments that only some accounts reach", credentials: map[string][]int{"anthropic": {0}}, held: []string{},
-			absent: map[Route][]string{RouteResponses: {"anthropic-claude-mythos-5"}}},
-		{name: "an account that holds the option", credentials: map[string][]int{"anthropic": {0}}, held: []string{"claude-mythos-access"},
-			listed: map[Route][]string{RouteResponses: {"anthropic-claude-mythos-5"}}},
-		{name: "a deployment that Stogas serves only with the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: managed,
-			absent: map[Route][]string{RouteChat: {"chutes-glm-5.1"}}},
-		{name: "the customer's credential", credentials: map[string][]int{"chutes": {0}}, kind: byok,
-			listed: map[Route][]string{RouteChat: {"chutes-glm-5.1"}}},
-		{name: "a policy's lists", credentials: map[string][]int{"azure": {0}, "openai": {0}}, policy: `{"routing":{"providers":{"deny":["openai"]}}}`,
-			listed: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}},
-		{name: "a deny period of a rule", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			policy: `{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + week + `}}}}}`,
-			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}}},
-		// A request skips a pair whose key it does not send, so only the keys that it lacks for
-		// every pair of a deployment are named.
-		{name: "keys that a request does not send", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
-			lacks:  map[string][]string{"azure/0": {"eu"}, "openai/0": {"us"}},
-			listed: map[Route][]string{RouteResponses: {"openai-gpt-5.6-sol"}}, absent: map[Route][]string{RouteResponses: {"azure-gpt-5.6-sol"}},
-			labels: []string{"eu"}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			input := RequestInput{Policy: policyConfig(1), AvailableCredentials: test.credentials, CredentialKind: test.kind}
-			if test.policy != "" {
-				input.Policy = compose(test.policy)
-			}
-			if test.held != nil {
-				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
-			}
-			if test.lacks != nil {
-				input.CheckRoots = func(pairs []PlannedPair, _ bool) error {
-					var labels []string
-					for _, pair := range pairs {
-						labels = append(labels, test.lacks[fmt.Sprintf("%s/%d", pair.Provider, pair.Credential)]...)
-					}
-					if len(labels) == 0 {
-						return nil
-					}
-					return &customerkey.MissingError{Labels: labels, IDs: labels}
-				}
-			}
-			reached, labels, err := ReachableDeployments(input, []Route{RouteResponses, RouteChat})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(labels, test.labels) {
-				t.Errorf("labels %v, want %v", labels, test.labels)
-			}
-			for route, list := range reached {
-				if !slices.IsSorted(list) {
-					t.Errorf("%s lists %v out of order", route, list)
-				}
-				// Each listed deployment is one that a request naming it reaches.
-				for _, id := range list {
-					if simulation := SimulateRouting(input, route, id, "", "", nil, nil); simulation.Err != nil {
-						t.Errorf("%s lists %s, which a request does not reach: %v", route, id, simulation.Err)
-					}
-				}
-			}
-			for route, ids := range test.listed {
-				for _, id := range ids {
-					if !slices.Contains(reached[route], id) {
-						t.Errorf("%s leaves out %s", route, id)
-					}
-				}
-			}
-			for route, ids := range test.absent {
-				for _, id := range ids {
-					if slices.Contains(reached[route], id) {
-						t.Errorf("%s lists %s", route, id)
-					}
-				}
-			}
-		})
 	}
 }

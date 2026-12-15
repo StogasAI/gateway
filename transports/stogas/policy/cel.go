@@ -105,19 +105,6 @@ func NewCELBudget() *CELBudget {
 	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val), stopped: make(map[*policyWork]bool)}
 }
 
-// Next returns the budget of the next of several requests that one caller
-// plans together, as the listing of what a key reaches does. Each has its
-// policies' allowances anew, and all of them share one request's total, so
-// the caller's work stays within what one request may cost.
-func (b *CELBudget) Next() *CELBudget {
-	next := NewCELBudget()
-	next.total = b.total
-	return next
-}
-
-// Spent reports whether the request's total is used up.
-func (b *CELBudget) Spent() bool { return b.total >= MaxRequestCELCost }
-
 // limit is the work limit that an expression meets on a policy's allowance,
 // or on the request's total for no policy. The first expression to meet it is
 // the one that used it up, and no later one runs.
