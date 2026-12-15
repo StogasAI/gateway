@@ -29,8 +29,8 @@ func TestRequestHostedToolsFollowToolChoice(t *testing.T) {
 		{name: "required", route: RouteResponses, body: `{"tools":` + tools + `,"tool_choice":"required"}`, listed: all, enabled: all},
 		{name: "none", route: RouteResponses, body: `{"tools":` + tools + `,"tool_choice":"none"}`, listed: all},
 		{name: "a forced function", route: RouteResponses, body: `{"tools":` + tools + `,"tool_choice":{"type":"function","name":"lookup"}}`, listed: all},
-		{name: "a forced tool", route: RouteResponses, body: `{"tools":` + tools + `,"tool_choice":{"type":"web_fetch"}}`, listed: all,
-			enabled: []HostedTool{HostedToolWebFetch}},
+		// The choice binds only the first call, after which the model can call every other tool.
+		{name: "a forced tool", route: RouteResponses, body: `{"tools":` + tools + `,"tool_choice":{"type":"web_fetch"}}`, listed: all, enabled: all},
 		{name: "allowed tools", route: RouteResponses,
 			body:   `{"tools":` + tools + `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"},{"type":"web_search"}]}}`,
 			listed: all, enabled: []HostedTool{HostedToolWebSearch}},
@@ -75,6 +75,14 @@ func TestRequestContentReachesOnlyToolsThatCanGetIt(t *testing.T) {
 		finished    = `{"type":"mcp_call","id":"mcp_1","server_label":"a","name":"lookup","arguments":"{}","output":"ok"}`
 		paused      = `{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"q"}}`
 		searched    = `{"type":"web_search_call","id":"srvtoolu_1","status":"completed","action":{"type":"search","query":"q"}}`
+		cut         = `{"type":"web_search_call","id":"srvtoolu_1","status":"incomplete","action":{"type":"search","query":""}}`
+		late        = `{"type":"web_search_call","id":"srvtoolu_1","status":"completed","action":{"type":"search","sources":[]}}`
+		codeSearch  = `{"type":"web_search_20260209"}`
+		waitingCode = `{"type":"code_interpreter_call","id":"srvtoolu_2","call_id":"srvtoolu_2","status":"in_progress","code":"1","code_execution_tool_name":"code_execution","code_execution_input":"{}"}`
+		codeResult  = `{"type":"code_interpreter_call","id":"srvtoolu_2","call_id":"srvtoolu_2","status":"completed","code_execution_tool_name":"code_execution","code_execution_result_type":"code_execution_result"}`
+		answer      = `{"type":"function_call_output","call_id":"toolu_1","output":"ok"}`
+		text        = `{"role":"assistant","content":"Done"}`
+		again       = `{"role":"user","content":"Again"}`
 	)
 	search := []HostedTool{HostedToolWebSearch}
 	mcp := []HostedTool{HostedToolMCP}
@@ -97,6 +105,15 @@ func TestRequestContentReachesOnlyToolsThatCanGetIt(t *testing.T) {
 		{name: "a finished search under tool_choice none", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + searched + `]}`},
 		{name: "a paused search the model may call again", body: `{"tools":[{"type":"web_search"}],"input":[` + paused + `]}`,
 			enabled: search, reached: search, first: search},
+		{name: "a search that the output limit cut", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + cut + `]}`},
+		{name: "a paused search whose result came", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + paused + `,` + answer + `,` + late + `,` + text + `]}`},
+		// Claude runs a call only in the turn that it belongs to.
+		{name: "a paused search before another message", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + paused + `,` + again + `]}`},
+		{name: "a paused search before another reply", body: `{"tools":[{"type":"web_search"}],"tool_choice":"none","input":[` + paused + `,` + answer + `,` + text + `]}`},
+		{name: "waiting code that can search under tool_choice none", body: `{"tools":[` + codeSearch + `],"tool_choice":"none","input":[` + waitingCode + `,` + answer + `]}`,
+			enabled: []HostedTool{HostedToolWebSearch, HostedToolCodeInterpreter}, reached: []HostedTool{HostedToolWebSearch, HostedToolCodeInterpreter},
+			first: []HostedTool{HostedToolWebSearch, HostedToolCodeInterpreter}},
+		{name: "code whose result came under tool_choice none", body: `{"tools":[` + codeSearch + `],"tool_choice":"none","input":[` + waitingCode + `,` + answer + `,` + codeResult + `]}`},
 		{name: "a container the model may use", body: `{"tools":[` + interpreter + `]}`, enabled: code, reached: code, codeRuns: true},
 		{name: "an empty container under tool_choice none", body: `{"tools":[` + interpreter + `],"tool_choice":"none"}`, enabled: code},
 		{name: "mounted files under tool_choice none", body: `{"tools":[` + mounted + `],"tool_choice":"none"}`, enabled: code, reached: code},

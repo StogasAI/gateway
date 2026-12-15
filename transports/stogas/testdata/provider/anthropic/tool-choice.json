@@ -1,0 +1,2559 @@
+{
+	"shows": "Claude calls some tool under tool_choice any and the named one under tool, a web tool that Anthropic runs too. It can call other tools beside the named one unless the choice sets disable_parallel_tool_use, and goes on to them after the result of a named web tool. Anthropic refuses the name of an MCP server's tool and of a web tool that only code may call, and each choice with a field that its type does not take.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "auto",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XTwaQd3Dy3CLFCmDq",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Hello! How can I help you today?"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 371,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "none",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XVS8JAVxcMkLgLcfo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Hello! How can I help you today?"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 371,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "any",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XWwQq1QUt2jpjnHa4",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_012LMZAF69741ovvnFT67NYJ",
+							"name": "get_weather",
+							"input": {
+								"city": "<UNKNOWN>"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 491,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 45,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "any, one call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome?"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any",
+						"disable_parallel_tool_use": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XYywmKFMPZWQzfWSu",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01KwF6sqcM2MpzpT5TagjYpE",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 505,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 38,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "any, several calls",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome?"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any",
+						"disable_parallel_tool_use": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XauHKzRDVHVrgGmcR",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01YSQe1VQsDdDwJkZgoBtZ2e",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_0186QauZ8rPRjvntpULh74se",
+							"name": "get_weather",
+							"input": {
+								"city": "Rome"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 502,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 87,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XdRb6qbkKk6F9cdjv",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Gv1gBp4fMS5BYkUMTqf8QX",
+							"name": "get_weather",
+							"input": {
+								"city": "<UNKNOWN>"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 822,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 39,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "Anthropic's bash tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "bash"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XfCVzYf3UTUJFoAmz",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_013Vwc39qvmM6Mw5hkRuhNNy",
+							"name": "bash",
+							"input": {
+								"command": "echo hello"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 820,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 35,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a client tool beside another",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris and get_time for Paris. Make both calls at once."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XhKk55oBDfUZ2qinf",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_013dMjGVe6bNm6vTy3K8vEhG",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01NoX2DYNZMbULg6jggKza1d",
+							"name": "get_time",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 591,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 80,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a client tool beside another, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris and get_time for Paris. Make both calls at once."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_weather"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci35XjMXsNmu3f3WyFfaa",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 591,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_013At4q9UF7UgGVNnCrN2a6Y",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01BqRxzGGZzu4rU8S2VPEXqv",
+							"name": "get_time",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 591,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 80,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a client tool alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris and get_time for Paris. Make both calls at once."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_weather",
+						"disable_parallel_tool_use": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XmzHSBuuVWX3MwXVH",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Cm3QMzqcTTaMTXeyeuMStM",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 594,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 32,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Summarize https://example.com in five words."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "web_fetch"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XpZZagii7NGJKiRii",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_018NbBqQRc2wNSCifuqLgCWm",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_018NbBqQRc2wNSCifuqLgCWm",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T06:58:06+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS4gsKEwgUGAI4AUIIdGhpbmtpbmfgAQESDPEve/CQl5HDZuKb4hoMxUPOmKMf82Ki+PQ6IjDChKI0I4kPpg7ob0PjFhVU9sogA2+4mAE88tMkfT9x2XPWbTkVhgYhHWqxGvGAPUIq/AptF1/JukFdotdfI5OIcVvaFq3PHqUmSOfnHyplA2bGBfs5Q49AGr2pvlQ/6TlBxZ79MwFTiRrquPMQne2zNJxDEDjvJvIpzk4Vx+rv323eIlKJhfuFV2i5NdqT72Nh5xMyBFG2Zgaoax+dzAf1E4pZHYnBSbFD2F/eiDEnDEHp4mZ6o4VOyedbeDsmxNNWCyO7BSS0zupKvm4SpCFY5AY2cWhZM1N51fn3QuPlGWVnorZgdyxa8yptS1TvQhAsFVU8EgGU0P3apuJmwyPQHjSz4A1FQXta82Ouo0Da/q4LFzeXIHR4XoVGb2dYyWxsfCFJk51vFpudIKV+MiEdnG/NHriUq05duXK0DV6BqBJrvljQrktBvskun76NqTu/74eXU2JW0MgXdJ9DeYGTdIfR5TdWqi5gD52vayUOv/XLODIUqnVtgvdMVJ5Z6aFk+opCwi3Ibkv9kx41dijHYJ8ewIlaT8mC2cbRypN1H70K0RmZwak71gW+5as+bgNuV1OpkDULi1XSkub/KIzHyty/PXjgrWDz6P/YEAet7+kUjiu3hrW7Cj2i34Lrd9o6o+T32Thqe6XfCOH/OYl7MTqJ4wIiFxUwOgSczMNVHvA4Ir5PnLKvNsLJXBTM5OYTDZCDmYaznsFMGcjkM24rnZcHAbs021zvRh93flbJfNtmSlbivHuUkJuNfFjMnFen6Uxh8+vNDhnqYbiyAgnvoUq/oSiAybopbcH/8FdYz199PEVChm+DJ0fcAShhLL4X6ZItU1QFYk3DyK20/DFuW04tlKX9kJQK5EUVuVlb3qbcn28L57GgqIIAPwSxtTnt8MV5TIZOgqsz60qN8mJuLlyjeXslMqJS3F/y0fl+WgzKnITuI9ABz+IxHEzShvVF3AkNa7INqohASCgo4uIUJ3kZGA0G3IomPCfWUUYBSfNSyWYmTipbhHbbcrL3pUf6WQDlAOznO+fzKUKBrbjlEzih/d78bA5IevQQoR+1fgbynLqOlgEDM92Iu2i2DNLa//WQ/jr5sl8O6zRLZNTj52GyYCe/hR/odNgg8UMlN80lmkLj7zEDyKCvOEKzTks5a7THDMUcbUKW6eXGTPpDCD5TgfoqX6SkBcI48VMWmENPS9HKS3TG1a5kmrGtbZL6YZApHhQKya70iHs8MArRvJoTOQyZvMtdn0bhIBqPqbg4p+c2hWgouKM4XF4ednzfPQtnTsb/k0ia3F1p2m+en7FqXbxr9TQ+OBjyHaLkTXOBgk9TR7AaruX8g4izM7EDO4ZaVOnRWKAcE7tgcqX4RCsIUi7EMd1AlI+8Z0OFqSN75TQwiOk7WqJ/8097GLSOm5P6Y0zma6LEzLNYPVkCpmDgPb6zmtiLSX6b41oPG5WgbjOYj91M+XuEQsWtpFq5rXQ9ZB88s+hDRkMrsL28Bp5hqkNea3NQB01Cr3sSfZuh5Hi9fSCxB+Fn87S83huvd1AIYsLqikDy4WZEnxmxbg4EUfMDUdYZNw6R8RmOHPm4oROHaln1fGrkwizsiIazo3CJnDA+vavZ3V6Az9eRmv7SCR9crMTFpjPfS9YrXaIHcficgh6QGOmp7MD8ciXEoBZDVvyebmrujALWU2vXalg6V9yrClIhuUrUHP4AW1ppgQ//MD+51/zGaqGeI9IZpU0Xhsu1NOyR7atyIA4qgO519bxWs0D0RV+gNi2hXig+W8B2b6ZiyB3/z4XOn5KhjfbZSdR3EL3qaZ/oJ/NcFdI1tovsDqYAcwspfxYnYaw3Xla+qmvy0Xa0qwB1LT1bq+f7kzNN/sfwAhH+U2FvG7L8p1QotDM1iXFzISKwM28ApanZkDxrHaPCG6AMUcOWpV0LunzD1z2mWmzrivAYAQ=="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2586,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 336,
+						"output_tokens_details": {
+							"thinking_tokens": 299
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "any with web fetch",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Summarize https://example.com in five words."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35XxwqcKncTvACC8Mf6",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_017XwjbSzbTxCmqnGeJtZZrz",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_017XwjbSzbTxCmqnGeJtZZrz",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T06:58:06+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSqwoKEAgUGAI4AUIIdGhpbmtpbmcSDGxvCp9hUX69vNoHLhoMmz8cLp51EJdCPfljIjD6m2uJ+PQbkGkfsHVqtAhWbbx3KxUs3c4UI1LUG/Es6HbrxyB2VIZOvjHSuyDPvxMqyAk0Im6cQSwQZZ/dyyZE/gC+Z/ChQcKKW6qHRmSOdUv5yO1YxDOyP54REjV3fnv4xfU5BKhKV6TeVkn9AU6bv3y52kdP7wHOQRSQqdez78/OEf7umTPIqvHbPVIcPQEuUItty/QjKnp+4XpbSXCnx0boHhkFesAktDOXOcBzNlDy9bCsDw5Umzhl+wScVgZYyxvpGghl73Uw32anqvdl46/Tjm1WvMKgk1jsgn1DKVI+YQbHXGp+5Lrc2U1jo7+9TMeuKxgdKYIhGxRrOxiphMeDnnCWGsK5bgcHqHqF0L9g1o5Nprq+4hQROc8O4lqk8bLUPUq37rNEicCUy2xOa3LJsN0tTw9YYxo5BGwUrvkmZRliRhhXmCQrOitGyzb/ZZs6edU7ayO27zCb2ONVZTPjrzscV2EyQ9s3oy9Mb2wIxY7Y7Ix6jgCJLryUeNBpP4ea4chK/yxiMOZqbK8Ag9aDw9Fe5FW7YlcPduJQyJAsyeOiIJW1C5y7sZ7FrMLafDrFzCTubj4bBCD2HVoxyQwh8SJ86IiNn0tyTJTc2dYWPG4m6lwLbbMaKWReG2hyjT1GCRpZfDcBCYVQRi5MVWmkgX/IRzzYBFgAyLhGLPST/5c8EqeesPJ8NVG5H1gaUtajdv9JKB/UJJ75a28sBACLUgKunhPT8bBGZ1n1bCPnLkPORuCRNnb1LRkZ6Na+pyW3jqbkcHBombZP1QTX7+tmoeoZdBT4/6T2mwJ1RAInZtxJeEnd9QSkPjIZHwstUF7H/tHZu51gnxpXbBmmtff+m69YJdhu9zfhEkXoQjXrgampiwzF0BhLh3DPRtrn2EcRxYhgz4o1/LaKCqLsCG1P6yuAnMDKQLfn8HbSCmrXLWet1+B4m4jPNted7WLIhncrUf2jdIxGjSMcM1LkKfZCFujfSWHBr8DT6HRqH9OtPPLnOFtGpyT3vyzJwlMNKXxDeDHHuLoilS4YlVzhVWHIs/NAjkt9t3fyv73iyooZ+lBzKyMtzAUtw1vJjt6+0Pw8ywWmDA9AibBUC32/z0/afu71jfMmlsLCbAIxLVg3TfSVxeGie2L5RVzyV1UrEPVPYy8krcovMZyadiFBZTi59jvKE0vgqlZr6gXw89aAj77TbdWHkIj6H2fC2d63EsbgvilxHMmuP+5v9blqwzE6XrpLkJsSlEZ/UgdqaOlemvMjJAf7fn55yH0RnUHk05iwZh6WGSZf38l8yXtZphpj2aM7/pgB8Thj5oCbs4S6EXX6850tQJY1yJFTX0y2j1fdXENigaHrIOOstUanL7G1I0VVNAXL2eyZD99z6cIoN+QFYHGOl74AztHF1zgQ8PL167Q3a5HqPeccUWwvJH5PhcTQ98mX57RBHoF4oRwfglGIcQ6vkHZDKAwAgjGkXF54SY+oL4mFjz6HlnmjeKe/bCzcCKZHYzNKUXe7tzKsxLZoF75Z8X/QfclpbLf0dNUyY5DEpB5c80e8Zc5MxhdOIIPukwX5GDmat7wvjUjGvJtoMKmRW+KYEAHjKEoU7i8Cl3CNHTNoXso/eVuZQeivXT7yaRI9K5Nv6LX6iZPoGSifYWReOOIp3+ZBYJUeoOYvJpyDZktgE66qymhPxBjDoubTMhIfyNgYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "Domain reserved for documentation examples only."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2579,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 308,
+						"output_tokens_details": {
+							"thinking_tokens": 249
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch before a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com. After that, get the weather in Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 1
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "web_fetch",
+						"disable_parallel_tool_use": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35Y6WWa9rht2gogrEUe",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_011QbfT6oU9zBnPAubAXnd7W",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_011QbfT6oU9zBnPAubAXnd7W",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T06:58:06+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSwAkKEAgUGAI4AUIIdGhpbmtpbmcSDIA8Ot08ZFqLVUnUIhoM3zHtao7QWIiM7F3TIjBkFKZVhm+zYus8wmPNS4jDd8DEWVqVQUR6ZAA49jbuHPXkJCum/EOkvOMBv0SNu+Aq3QgleY+5cX3GyYQ4gGS3lvgevVeTyBOrExfOAiNAbhlRyeb2nyV5DNwnrpEZKK1dGjZLf02680/2nKugQdJCJLK8+/6KZUOaO2RWCY/ekPPTfZzu54JGDcqAhqpPa5pIIcLcdKtq3Cekhg2tJRCkdlM+VuiRPUGJMLyDAtIS11klDiYzkalaqkPWgIFboKEz5/sPrnPkYeYcNXQUj08EyRWx07pB7hGXQqKA7d088vWV0NxeVaRhYD1rOXEfzE3uduJAFtxs6JU1fRrsWA9UMD9GccXx2Hbl/HS2kbxurXktrtV4Zz6A0+WT77X7KqWpwN/IGcOKhBT6vze/2YFch083sP34GRcMNIsLDhXJwfJmQ+SLYu8aQrb322zy1ZBYvAPIysnvr7BFkHOSl1WsMZiKOZsNnjTPCTIfGo+Xu5lSRVirv00dI0XNDKn8SMhYCEFzVTS1QZU/xpcCKHtpuq0yeBeuQACkURDnJP5Z/Y7sMQ13omrrfFUQvauLZif1FKCOr9YB7jMC13FfaPDN/gvGAyKdmJBQZQ8WAP0rkTQM5SSg619FoJGJ0whRA7cp4E9+sj/jnc8Js/JG8gJudTpZS+OfNqpn9MyIOIxMk1va1+kzcClI49uvvGLMK3q6j9PK6bHiHRf2sQGwtIgGCvCt/72W0VG96DRKF3KB47HqgTo3yeEevQQDl3XsBACft3BgIBDA/vKhTR8++HW2rVQld8LWwKZf1I8mlX0KJ3p7vY25w65Al25UKr8hrrN4dsiZuaVur4TF9xH1k/nzyiQXac5hqaFZVTWODt409nAigjepZ8qQHwedxfFs81YjHP6VEEacoht1tA3T60wjMHQugC7MYIFgGJD5ll+wFEmpP7KLY3GxYLDA/C9/PUUWuzbaqCLZvHYaWffPwrTOYW/EnXxK+BwsQLhgU1PQ3dl7Uk4ywHv8PMlLmP6hjVV6Ny3EpQ7AKuuCTxwskzMoY0JMVJlkGkxO9v+WKbwPjK+vOX2PxGnYNDMGFJAOYOpzHzZm6eauw0Q98HdsfjjyqHrOGK9bVdEFzHbnHtoapfg9MK2VKULlwXgkzwaHRrzOPDNkk2hmo755aGSN6UdyQcpnFlw8IyxcZNrcbVzY/er5O/esNPVb/sngGIns96X5T5G0VuqfG1stUqt264qwGtBzS8KRY80wkxZ78x7OtGmW7TDFCbnln40SLxENTVfxMG6DMXWdNxWmMLJ4MaXkVypwRhEXtNv6K363+OR2aXmLXFZsowOC4AIYztgQNsomQ68+Ygr41mY8+FP2QGenm314mkGFw8QX9ym+jV1wHJnZ556l8ax1FWuTd7gFuOfBxancWlTC9Ek3z5J55VqbugN6MeTeGbsKhk8FyZ54kkuMxxalXTRRnXe3jCkphJEFoXj/ps1UIyAv9gW469u+UmH4Yoiu8aGOKCq6ldle3uwWaD4FtXNeyPiQiQLPTpBR2/WiVPlaT6g47xOkNMSOGAE="
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01PL5aXvZoYCeKqbp4xohoYU",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2756,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 280,
+						"output_tokens_details": {
+							"thinking_tokens": 197
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch before a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com. After that, get the weather in Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 1
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "web_fetch",
+						"disable_parallel_tool_use": true
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci35YEnb8b3MZ5g3NspbT",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1279,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01MFY4k8n9uY12VBB2hiam7U",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.com"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01MFY4k8n9uY12VBB2hiam7U",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T06:58:06+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQSygkKEAgUGAI4AUIIdGhpbmtpbmcSDLjLRuMPnjprzMnISxoMcV1Q0hDEJtp5slyWIjDntllQfBd+nEylGg4W0IRswiDPlBYizBpfePr7qcoUe5XTptXITFr9tHUXwr05GCcq5wiHemWlGDnz3PhqnHfFyIVhV1ycXFLfPmik4PbBoXDGxwtm0wy0LLWRB8ennx8wuSo/o0Qgl2xZ0TTNCwTnhD+NLIZXfET0tBRIchiMVEGIjQTkkQr9jolU5oUGtq//wvnU33FDrMgMvy+SQF7mxYOVxO4w1zQ1U0Zo8rG50AQ75qyyNcbuYiggQyXktGQWkXM70dGPyh0tbOwSOspdxb/MDhM8+qAALj8C9osR3xjicb25lP3Ay5RBUMUSyuGi6Lv0fY61nfo9yn1LqxpQw5ZgW/DDftiZGplr1hBJdI6l55p0Zjm4djLHT2DHliU3QHXwBtHFOYu/nZoc8+d7EFHda9U+G6QKY/3gNEJnrtWgZgJKSDUKP7aWeUMFVgkXI8lz3GHuDTeN/ZDZhdaOKKbLrfkNOrfrHDUW10T7eDNZamAoMqxhksUkMAXa6d8yz7LE+rGdvl2/gJn2cSvZQ3qDxu132gl6P+zUciBBZXtS6Fk3WzzNhddARALFbyMloFyQpPE8GdlioVGgD9bdrCJ0rMb8qFBm6OFf8UMqzwnIPPOHJJrMkSTzHxP8HAPXo8stVICtCM7OBLWKfC862p/ydNuAvSoSGsOZyK9HiAbCjdZflia4gOZQ7YnrutbRVwFvDq/r/uzqQzl1wgb815uVISP0mMjmjilC/I77iY0WGvZC2iPqnwSEqNcBtnCVGJ7BOA5+0TcH/3eJ4v8c03fG3ZxvuFFPSsOAFvP6dNKRgeoXTQH6vkXKgcCB6Q7mpSmMDnv9DtHcDoxalVx5o/wBJ5p5TGrZzeUHgFf/MH3gvhMZ5xrnY+Tkaf28WS7Qe+6EAHxoAQdOm9P85MF4alkSJu+MToIErvXKE5BXyhf7yXcFWEV9waKGNNlOXl1HP38xFUyVoIK4HrU5Xtrm2DQWGBo/MVcQo4a20wHthVp1NZMFoXqO7agbGzhxRsOWKgLWOOfSgOkZpj6M9SY3/+y1shY02nGLjnLn56YuDP7OXmH2+SrLsisAXCgLyj36Bgtef5JDWF266YyRFPN5xibvK2jVSrUWTPtd8WzvcgZyO95nIiSo8JajdBFZbnJry5ABU6YHOHOZURnf92RWouNk4OiIiL5aZc6snPN5m3zViOzE2L3A92+Sjz4jjxZp/OwFy2ZApNZjufIP9yt8WPJl1BkSc0QQvErlwDCpRDFhT2MPX11aYAs5pkaIqApVkIPPerfISnwFLIsIfsa2ILotTlmDXSDUjYKUUMoyfGaTuzMGBLXv5CAgQxEqFrNw33EGmEfhPsWdiRUMnzUin18MUFNXhtdPcfKdGQjMw+FmiCgvHo5rX16bsLeXVnIgTul8aM3jL6kZR50xsEwc7RBP2eeNBMhAIKxMyPeTWJ+G9oak8cTXBHpCKaPbLwrvFNTWdIFtOXqLBGHnMZPuZRdempQa9x0SzHccYZwkC3IndBXt/x2mCLQHlMQ8LoYY8zVA0d2sWeDhyFUu7XGadHVwSZugFc3EdxgB"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_017K8ePFi54uopnwnuMeJzZo",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2756,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 281,
+							"output_tokens_details": {
+								"thinking_tokens": 198
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 1
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 8,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "web_search"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35YNs1fjSoHdYbYUsYm",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Mr6PaT5DDmnyF8dp5VTrCs",
+							"name": "web_search",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2953,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 8,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "auto without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tool_choice": {
+						"type": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35YQP3YU8zDMxE97Js4",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Hello! How can I help you today?"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 12,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "none without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tool_choice": {
+						"type": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci35YSHe3MZRhSgw7Rajj",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Hello! How can I help you today?"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 12,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "any without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.any may only be specified while providing tools"
+					},
+					"request_id": "req_011Ci35YTw7HeMY78AgtXwtP"
+				}
+			}
+		},
+		{
+			"name": "any with empty tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.any may only be specified while providing tools"
+					},
+					"request_id": "req_011Ci35YUJSDEHdAi1tyrxGv"
+				}
+			}
+		},
+		{
+			"name": "any with an MCP server alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					},
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.any may only be specified while providing tools"
+					},
+					"request_id": "req_011Ci35YUg1eF7a9yyv4WyKy"
+				}
+			}
+		},
+		{
+			"name": "an MCP server's tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "read_wiki_structure"
+					},
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool 'read_wiki_structure' not found in provided tools"
+					},
+					"request_id": "req_011Ci35YV3LRrzaMBnXDgSJs"
+				}
+			}
+		},
+		{
+			"name": "a tool without tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool 'get_weather' not found in provided tools"
+					},
+					"request_id": "req_011Ci35YVQAgLjkW46LG3Y9K"
+				}
+			}
+		},
+		{
+			"name": "an undeclared tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_time"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool 'get_time' not found in provided tools"
+					},
+					"request_id": "req_011Ci35YVmk8QBkzCqfk1eYs"
+				}
+			}
+		},
+		{
+			"name": "an empty name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": ""
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool '' not found in provided tools"
+					},
+					"request_id": "req_011Ci35YW9orGjzZGQ2x64Ge"
+				}
+			}
+		},
+		{
+			"name": "no name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "tool"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.tool.name: Field required"
+					},
+					"request_id": "req_011Ci35YWZNSRf6xZHJ99Eir"
+				}
+			}
+		},
+		{
+			"name": "web fetch that only code may call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260209",
+							"name": "web_fetch",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "web_fetch"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.name 'web_fetch' cannot be used because this tool only allows calls from ['code_execution_20260120']. Tools specified in tool_choice must allow 'direct' calls from the model."
+					},
+					"request_id": "req_011Ci35YWvCH1dkjEqofSgmD"
+				}
+			}
+		},
+		{
+			"name": "another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "required"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice: Input tag 'required' found using 'type' does not match any of the expected tags: 'auto', 'any', 'tool', 'none'"
+					},
+					"request_id": "req_011Ci35YXJmMb8zdJfV8jUcQ"
+				}
+			}
+		},
+		{
+			"name": "no type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.type: Field required"
+					},
+					"request_id": "req_011Ci35YXfbagPuHsEUUeYS9"
+				}
+			}
+		},
+		{
+			"name": "a string",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": "auto"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice: Input should be an object"
+					},
+					"request_id": "req_011Ci35YY2g56j5va6uzgZFi"
+				}
+			}
+		},
+		{
+			"name": "a name beside any",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.any.name: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35YYPkTg4o84TMwHSxk"
+				}
+			}
+		},
+		{
+			"name": "a name beside auto",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "auto",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.auto.name: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35YYmpHD9pnEHugiYmR"
+				}
+			}
+		},
+		{
+			"name": "one call beside none",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "none",
+						"disable_parallel_tool_use": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice.none.disable_parallel_tool_use: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35YZA96mETMuFVy8gkL"
+				}
+			}
+		},
+		{
+			"name": "any with a thinking budget",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					},
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Thinking may not be enabled when tool_choice forces tool use."
+					},
+					"request_id": "req_011Ci35YZUz6MHxZZv4zf3bj"
+				}
+			}
+		},
+		{
+			"name": "any on a model that takes no forced tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-opus-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_choice: type \"tool\" and \"any\" are not supported for this model."
+					},
+					"request_id": "req_011Ci35YZn6MTzD8Wi4WpChb"
+				}
+			}
+		}
+	]
+}

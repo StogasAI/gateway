@@ -1,0 +1,6345 @@
+{
+	"shows": "Where Claude puts the results of the tools that Anthropic runs. Calls that start at once get them after the last call. Beside a call of a client tool they wait: the reply ends without them, and they open the next reply, whatever its tool_choice says. The output limit can cut a call before it runs: the block has an empty input, and a stream never ends it. Anthropic runs a waiting call only in the current turn, and only when the request declares its tool. It takes back a call and its result without the tool, and refuses the thinking after several calls when a result has moved to its call. A call that fails has an error for its result.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "two web fetches at once",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and https://example.org with the tool, both at once in one turn. Then say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BKsNbacWWJRjzQJb2f",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01KKQ2RRfQsof7cMtdr8xrCB",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_019fncKGPYYTtQSfAw8aGZzt",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.org"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01KKQ2RRfQsof7cMtdr8xrCB",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_019fncKGPYYTtQSfAw8aGZzt",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.org",
+								"retrieved_at": "2026-12-14T18:57:29+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS8QcKEAgUGAI4AUIIdGhpbmtpbmcSDHeUQVbTidwCOHAsbxoM+5YADrNCaKy4PQIvIjBbvu1hmoRaCX0U49vtMkivy1iCTWAysawLAQte53OpmrrbWSyfEYneUokTwWAmjXcqjgfBZvJTUb6gZjzHZWSA7ou+UX+iXR/95Ss/aYn9TE9PWzOh4EhzWKWBgvRc5L55SBk4rgP71PPkt6/BX/0mkFjnYaQFGaS1M59dGywzVIXmX/scs7tyYmEOW5MoYKMUU/017DVIvEdhxq2bsQGv3T7DOxoNuoVw/8A415av3hEkSlzijS8HXTkWmRyD/1fqnF6QQ1sh7y1qFomqcNl+rXCm3doE+x+ceqjs+37fv/2bBuA9jdma8imqHaLACrGAUoKYWG+YfWYZ9N9/EbqjmSUa0oKAdJ0nzcgo4X5q8ZsxmLKNPgTVYAEg6YeILSCCgyLHxuxGpUkqhr6lpA1AC2q+HXVEljw/HS7uokoJD1h91VatikH0rx8F+UA7edcXtTWec0hv5NKdfokgiU3DoGNS/7WcQTnJnx6C6+vrnscH+3C16/eGE3IEoubUksfFvX/DKLlz1m0VZu9UsgXs2oo7J+TtVtsHFQc4jMTFfjJ7uO3Vyf6izW5q5MGc9sorQL0d/MLaIuKkSrErAEtV91In7cVRQThw1xLTQcgK7j5wfiXwVypDTaSF6HMOdwz4Q9CSv3xsasLltTV9TTMA3WDGyf4aHjpg5u5eU116zmXXrI7UV4U4FymMbgnk1+i7TwRekYd6DGQo32Qw8v47WED0R0dEFtlBwCsWuG6lQXOrghXsVUJbsoMjq+E0zscQbXyDqL1bM+iLZmgZi9CeQ+O5+3gCqRCn/KGftm2BLcfpbnscuM7XGKXOfq+JFQNQG/VTRiTBSK2o3osmIN3oXVI9HaRWs9bTYQjDyROguMReS5JWtkYLRSVjQsPcbEJkAZDmQUnPgm/lWe/Lvd25oYfXm6phz4ij1sn52hpbGZSMEiLNfoiQnRwO8vaxpP6d9U9T1RDVcuOFIirOsxztXbXvKUiYommrYOh7YNHI96yJoFD5IQrAxX+1ujUa36v3hsSNR02OdPcS4vfI4YrnBzgEzODf3Qg2tjgYBfim11M0VxZEwLVHsRrapRB/Sb0q03XwoC0aUYQFMEXiyiklvphvkx32T1ozkS7gKcvhGD2AeB2/2GG94YmN4EgxJngFzuJfxn/oiCs0J6BvfXyTxV1dyC1l7z2R61QwxmaR5yWm9nbSmZwXDUYFwBCt93F2kzU4RzcESAAbTZci1jCLOJXpqhrHWGfgUwpdde2iC2UVwXe8p3jdmYCxymw/5GjwGAE="
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2785,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 233,
+						"output_tokens_details": {
+							"thinking_tokens": 126
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 2
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two web fetches at once, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and https://example.org with the tool, both at once in one turn. Then say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BKzUEXVvverDFXcxqe",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1161,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01LskqrdSENQth7Wxy7Xkky7",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.com"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_017XRTtWHsB5P58v6mCARNYc",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.org"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01LskqrdSENQth7Wxy7Xkky7",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_017XRTtWHsB5P58v6mCARNYc",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.org",
+								"retrieved_at": "2026-12-14T18:57:29+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "content_block_start",
+						"index": 4,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 4,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 4,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS7gkKEAgUGAI4AUIIdGhpbmtpbmcSDP6GvNlRtT9VJ7sQbRoM7zHPTHR8C0WHzPGsIjCwD011e4sTyiIUslA2sd/L6IIzDv2pKxdxdnl5OKgukNJChmzlZrEw+FWPkMMtuA4qiwlD2r6EAIse8dcYPXGoVsID0sd/Bwx9w25ZD/dWq6JeFmIgBo9YUCEwhC8MMoyzPJDqshPj6KVqkSVDYAezfPMwYRFGV/nDnooeQYCjFd1+gThw6F1YyvDLigQm0D/Orx4/iA3K/iEgzkmkIW/G8Pa/m+fh3Csh1ZRCbLl+p/4G7nkqRh+kw1UNdnSRyj89Nck4yxtDIX++6NoKLCs3FUeVySPkzHTazeW/oyrNDPvZ+3Y7FbTTTaa11r85D0iQQOkStsk4h8LjBfxUpnMYF810rBoSQDaz32YHaHNsZs7StcZWvirFs4ze9fyaZbA1rOdJn5Tek0t2V5DtuVXQtrvdwdNwGO+aFCmqAT1gVHcLWL5R6QDjq/bsOYpZsvZcEgHv5Om+fpjZa4Vt9pLlgrYJFA2yjAk8w/tKYoniisBqfgDUsuCvAdToZswZgzYRdYXswpGfYPaURJInQUpkTtj3xTUjoLrY1hVvupbd/JPrwRUtGunPQb7neJskQ69iMoEuHG3hKnsTVecxfi2EB79D0YIua7mE7WH6Gi3BEV1oj8Dh4uJNkxKNmxUrI7jLUakSG78lx26jouaUmrL9DUnwHNf002dvVNLHLr06VOjw/6B5SSYVuLC8yhnFwu8UQEcUvQKGIBAN1WK6MtDJAT4hlcOmlBLPXwTWECmz8Nr96w0cNKnUP/6jBRPY2mQWHApruRcpMjPqOomsMYMPXlSDO+qJ3a42mou7bRVlXYS+iME95QsTJaZvIltgLZu5FBgtj8kUY3Ajkf2eq7pHUJ32wcz24Bptj4V1KBKVNyYP+Z/MrSQTha7if8yCXB0YhhUWkR4b7Gi5A1uzvt0hetT4oi1bxlbzQmw5lCLyjVYFx5U9D/9H85wk6hgu4DwGs2p80yc7oP6p4/JPROCGpaefsEvWndO0/H8Qc8S0J4Rmmf0odNog23y76eHkvT8i+8z/KTYMB5ESSdK8sX14jtglxs3L6SKxQxwMcIlb7+lgOzMIzf5z1+jjJHR1YfIUrXpRw7ae4bPKFDKR6tfaricu94nk4PV1RL0o5CZxVzJAj4BchFxqGM36rvub5onKP5cv5WGxuSURYmJdqZ6rNHjPYxFRS64Rp8rw8Rm1MFsIpnj6uEIy03gj5woyx14xoxdehPZMwdjh83KAYwgUK+A2ibbrQEKJjTti6ZZyUgQbZfJGpVljOowGaBFBcjP7fWyabG/l5fPRR9Qwjcy3+tEFqgTKP1dp58nQTJrregBQ0/w1ye2SVHCOZJQ2vOER/3+fuz4ayla3pAxWHWS0S2v1tzhhpfSHfDoc4tu6YKfxvaeYFTjGd9FJDhC743Vyt/f2EjCdH3YHTk4tws3PymGK1Q0Fz6yqyLKZWGJr4ksrXqCDdH+Ut9hjC9HEj3H+3c8JeOU2/SdFo7lm4C5BJcQ1cHPNKAYCxqgCD+9JxC/Edo5iEgIk9DvLDAo3ap16wl86CGxkqIOqyfNGll+h3EP5rPRl7XGu2b/+7xse1G1ebb3pFh4HiHukhWsnIOPkgbha5BWZEs0wnbPthxgB"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 4
+					},
+					{
+						"type": "content_block_start",
+						"index": 5,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "O"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "K"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 5
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2785,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 314,
+							"output_tokens_details": {
+								"thinking_tokens": 207
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 2
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web fetch outside the tool domains",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Test the fetch tool: fetch https://example.com with it, although the request may fail. Then name the error."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"allowed_domains": [
+								"example.org"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BL8PjKxRHuRT4VqZqa",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01V9wq9V2MRFXon3AP2hqPdv",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01V9wq9V2MRFXon3AP2hqPdv",
+							"content": {
+								"type": "web_fetch_tool_result_error",
+								"error_code": "url_not_allowed"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS9gUKEAgUGAI4AUIIdGhpbmtpbmcSDHXs31zzC+NrXcOCXRoMJyxGaxP9iIBN8XtPIjDz881w7NvoRLfaC13OjlSGIYGcA1n8Y3VJY4U6yzHqjLcWBs0QAiW1j9y8N3taAMQqkwULcBxLnCMpeg4PagHAmnk5YI6/eK4KzzoZu9rk5ooCieUAIFq54dDXFhmD9JzySTA3S10jQs9TnJycPfjoUun8bfl2tKlxH/rzJtwIDFrjznpK2Md+N5wWTYeXcyGJ7MJpMpE9Usw4/N5qWyGzIvoiSN+ZbcEuK4Y3+KtGD8T9t14lnHkb/X7Si/vuiJsM12bL5eyPMeYEaR1oqJmhShH2j1hH1SBBEvkHXLNKEw7WBOxtgXmXDniauUOIVjH+b6p/fTpbLfs8KAOk+hjdxVVaa7p5uyVvA71efeWBGveOCRQwkLx9131fHDykN2g42R1USQ6Vdo+hTo8DO/aPeYkP2Eqd9zxyKdJiy3+ga7ZPImaWHXglAX0IzyNsu1MeAvIwAt5RQSdiMsCzOL9HlMEBxu6TAzqXugqsBSn5Psi5r8elzP+pJ1A9MjtKNttX6cxpRFDdK3BB5ewkuJEpjZN+ZY33DkXvZEGtq5TmILQFEd1gNft5njpjWftMObSeImsUUQHQvHVpk+QTSgNFU8kDffJqOQTuQ4UkKXfQM/BsOtZFS/qr+E1zUzokBo8Ov4vQPIG9p0gMQ8Pxxjhsk6nyN4BQwbE2nn63gjorptIvRwU/CSOjneRvXhCwHoDjxulepn66bf1XpcgdhzAmRbF1+v/FCk8/cvz+xjDCTpW4ZarRLVHaHq99As5QQ2gFzFEywCbhdnMzrpxq8Ns891PM6T3Gvdppajy84XkXwAwFP3oIuhi6Ge2yKmoJd+fmyznY0pESj6JLYLEjE50ni9YJEBMaIEhxZYQMX7V3wCn1DNokOok6P3D0G8TB4TX5j412/tc06pnW7vKIdmPEmVTD6J/pY58E28zzTc3E6Se+wm//MBgB"
+						},
+						{
+							"type": "text",
+							"text": "The fetch failed. The error was: **\"You don't have permission to access this domain.\"** It's an access-denied (permission) error returned by the fetch tool, so the tool refused to access example.com. It didn't return the page contents."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2249,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 174,
+						"output_tokens_details": {
+							"thinking_tokens": 49
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch outside the tool domains, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Test the fetch tool: fetch https://example.com with it, although the request may fail. Then name the error."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"allowed_domains": [
+								"example.org"
+							]
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BLDnReLE3Hv6DwLRsE",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1087,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01JBBB9swKWYxH55qHHfaGKH",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.com"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01JBBB9swKWYxH55qHHfaGKH",
+							"content": {
+								"type": "web_fetch_tool_result_error",
+								"error_code": "url_not_allowed"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS7wUKEAgUGAI4AUIIdGhpbmtpbmcSDArmGsovOf4DIsOh4hoMF0L/YGQovle7PPnMIjCXtFNm1WPUva+ZI2GNv5h32068icgjm/RETe2Z/1niavdi9BHGeNcP36Z83Nk1bJoqjAW7HE5EzxcIFqaGrpda+FaklkrgG/NQNLRE6xXU4xtpR8f/xRKlL3vPbhbXb566hods5FH/jgoeYBz6MSAQhDajkXkyyx7pfnE3qrNu4Jd6V3fC6a66iVKLq5hFYmpim2yiiJxUPCRg0RxVF/PmFlbNI30Tmw+qt2kFf94VS9NIMQzlaoZ/DGrZ0LvLCkmMesNHF9VkO4prUatHhvEoC4AAokEz9ecAMdCGoGvzSwEKSIsrq/JNupAVrIpkIpQZ+pa1zIuj81FD/aDMlj4ZE/pKMr/Q2yidTlIMER9diExYWbsnuejV+gUGyej2igXdvwX7IeHBNj46B+SxOoWxVx9qRtthsNkhtfpbINVvXcayyH0/m6YBhkpR+Dq2r4EHoTnIYz0Dg4ImAAQUVyfh3WklpVMGcGrzTeUP3Gb/3sK2WyNdFhDMwC1wjxGkvcouzsjjQG+Sp2hqEmWNFRLUxcacdbJVI+SHSDu+MuJNbIw1h3mOwKUuz1TXC4zcxz5skXFbSH2d79XwYmTeG2wDLv2c/YBGWMLfO86SU7mDJTM+FXZZt7zo2fVHPAuH9q6lSc0DYV1CfTQIhu8iM9nBoFM4Y8EYEOaQv34On8DY0N6KYQr6PDuJ1CVdxrh7i6so87jf+3DuW8y7ulirDDXsFOakMoefKTlt5fWdj1GN6uDz7cRqcNVy2rZ5VMBjiXGBGoHoSTqQhTaEeKnMzRQFFEd+1QF/ake6mXTGRud6aBbn9IUIQLLrfk3RnBjBYTuMQBthgqutTg0QcNOmr66JcdQ3temGyYyuSfdpT/4TlSjWzs0mLntwFhLbYIinKuCRRVEG4N5rf5gIGv9XkarhLIw9+lPznq2tE64kp77DGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "The"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " fetch fail"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ed with"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " a"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " **"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "permission error**: \"You don"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "'t have permission to access this dom"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ain.\" The tool returned this"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " message instead of the"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " page contents, so I could"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "n't retrieve an"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ything from https://example.com."
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2249,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 163,
+							"output_tokens_details": {
+								"thinking_tokens": 47
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 1
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "two web fetches before thinking",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and https://example.org with the tool, both at once in one turn. Then think about how the two pages differ, and tell me in one sentence."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						}
+					],
+					"output_config": {
+						"effort": "high"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLJCqJVAuqhb9bbV2s",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.org"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.org",
+								"retrieved_at": "2026-12-14T18:57:29+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSgAsKEAgUGAI4AUIIdGhpbmtpbmcSDMxbtBDnqv3Md9rXyxoMBfy9s0Fto6AvML5hIjD+eSxiw56Z/25cw28qJRiJH9eVqahbQiBfmChN6LBnI8I1H0pnVlV9czlEvqnd3ksqnQp5wuoBah7+/SkmXXc/dDQljB/5sTpUVzD7J0GElA69t8MKSrMnGki4YqhcFF2XBM3eq8NdrcX0A+qqDNxP2uuao0VItOyTsjOy0Riqthu69wiMQhzn9SKRf2IvxMZv8ZCkAeevAT1xsyrx4tKjfOnMf2QjLwsFoQ8vznitq0AHUQLWvTBaOfjggsqiMo7q+gf4a6CqDY902c1su2na27UXaqb66otUmJ98hV8dvmma1JdK8niKNOR0z5tIC7UnBwo/24U40Q3xI00nbaTrmnQRZLaJkdbh5MWU/9DPEW1/CJ8ICdFtaiu+YSRKW+O00PxwI/1L5Pd70NbWmkYl+EWKoHVYEYYCfmktJ7cbJZEpH11U2q9agaJ2G1EDk+IBolLBv30/Zami7k9PC49wK8NsruKo2XhIJ6LtG6U4Kmsbf/PgO3WgWv4WTuNsRsd7H2HJDwIURkd986zamXSM3tMthzGpYINB5fR4k67BbLnLDrF6nYKVDuF8p+GLB+fvHpXlt0ohPujAktR5WL3QHacwDX+xxfCJsDI/vluiHg9ZcrXJQBrfdpPN0rDuBJP67kMhfmi7iqawTBiFawbdJIaHbF2RL8SdGcl4VqvArSBFQpGcwLMpDS7s6iRBCMOwSb7HZ+L/aNJCVgXiDPWyWRrzJWO6u7Nuay8qpQhgW2YE6PBkU5EhDv+ErpE9ybcwzGDIhkRh/ExoXcSiYS59Y/NQrMcjI2W31Cs84iY4eqw1YCa6qx2dZrdRWscvWxPbkI0tky+QGiMJP2Wppob5ogUUv5VF8W2O0KnEPhB/5OaQLJV4E4rTHfbLjsAH9Tz1uvpcg3LVs4AZY3TRmaoKxp562VG+BJVKyAt53ZurBhqfm7ZS7O6nX8+r5U25UQvM5/gM9SQ9ZVT9JgNADVEeaWV3ZYPMFrM+9LI8o56yjpM8wkyCF8yzwlUJH842eGPoUu/INXJwG82QAc7IV1ZBnuolZWj9xQKUUUKMXxOltDCuj+41/jpzN9cj7dpUwEDfTCpcasJ97VEGGoH6Q7hq/9vMeaAIgHzZx6No932UEOOMb1ve6uBoKKkVrERDulaA8OynaCFzL71ZSJiJIaRf8+TyEBzGFmFLMrWfe5c2ga79lgehp1Vs691f63uoNaIwfRJgdOCC+8bUTBHmnS0pM0lbBxIJp9c+fbIkYm/+W74zguTQlRs7dAewNxv9LgRYH4On2pzTsbMbeBYrGFMmkbOx1YmTYMbB0KSB9LD3EGTyk9j+0w6XfocRhJn5BhFRKX2XuAMR2lH53qgzxVYFog28BFdB0cHvbGVmH0lTloDD7MaaApKM9K0DwQgBFcYVgC5BW/C6JxRESpvf7T7XurS714QcI2cg0UQ1qnj1G1WdktZogblvBiD1rqey8V/dRil+/b2qSkp4Izi0xhyNakPxkaegjTxvFMhPYmfppQzvjrx8hv755Xu9JU3i5uR8KzVWhO3C7UC0QoSIOc3+SmXxFl4sAGRUECssKtLf236aij5aEdRpbHmUVjbw9AIO6lFYTdPui5tnN1S5JRFzwSCrkAYqRK6/24qdph9S8vzD2kdnTWSxWfuFmLYLfPP7tTvmJPvtPZLXtIuP82r4xfwYVqdxs+HBk4zgU4QNsAjLfqmURzxBoGWaUcwd+rBtj/QWfIMSU9H8IZb0PhmUKgoV2KbqMeOg5dJrlbODkXSyENneyumeloytpRsrWrfd9OUVAPxou6yKD5HDMocxGAE="
+						},
+						{
+							"type": "text",
+							"text": "The two pages are effectively identical: both have the title \"Example Domain\" and the same single sentence saying the domain is for use in documentation examples and shouldn't be relied on for testing or monitoring."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2671,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 402,
+						"output_tokens_details": {
+							"thinking_tokens": 235
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 2
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two web fetches before thinking sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and https://example.org with the tool, both at once in one turn. Then think about how the two pages differ, and tell me in one sentence."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.org"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.org",
+										"retrieved_at": "2026-12-14T18:57:29+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSgAsKEAgUGAI4AUIIdGhpbmtpbmcSDMxbtBDnqv3Md9rXyxoMBfy9s0Fto6AvML5hIjD+eSxiw56Z/25cw28qJRiJH9eVqahbQiBfmChN6LBnI8I1H0pnVlV9czlEvqnd3ksqnQp5wuoBah7+/SkmXXc/dDQljB/5sTpUVzD7J0GElA69t8MKSrMnGki4YqhcFF2XBM3eq8NdrcX0A+qqDNxP2uuao0VItOyTsjOy0Riqthu69wiMQhzn9SKRf2IvxMZv8ZCkAeevAT1xsyrx4tKjfOnMf2QjLwsFoQ8vznitq0AHUQLWvTBaOfjggsqiMo7q+gf4a6CqDY902c1su2na27UXaqb66otUmJ98hV8dvmma1JdK8niKNOR0z5tIC7UnBwo/24U40Q3xI00nbaTrmnQRZLaJkdbh5MWU/9DPEW1/CJ8ICdFtaiu+YSRKW+O00PxwI/1L5Pd70NbWmkYl+EWKoHVYEYYCfmktJ7cbJZEpH11U2q9agaJ2G1EDk+IBolLBv30/Zami7k9PC49wK8NsruKo2XhIJ6LtG6U4Kmsbf/PgO3WgWv4WTuNsRsd7H2HJDwIURkd986zamXSM3tMthzGpYINB5fR4k67BbLnLDrF6nYKVDuF8p+GLB+fvHpXlt0ohPujAktR5WL3QHacwDX+xxfCJsDI/vluiHg9ZcrXJQBrfdpPN0rDuBJP67kMhfmi7iqawTBiFawbdJIaHbF2RL8SdGcl4VqvArSBFQpGcwLMpDS7s6iRBCMOwSb7HZ+L/aNJCVgXiDPWyWRrzJWO6u7Nuay8qpQhgW2YE6PBkU5EhDv+ErpE9ybcwzGDIhkRh/ExoXcSiYS59Y/NQrMcjI2W31Cs84iY4eqw1YCa6qx2dZrdRWscvWxPbkI0tky+QGiMJP2Wppob5ogUUv5VF8W2O0KnEPhB/5OaQLJV4E4rTHfbLjsAH9Tz1uvpcg3LVs4AZY3TRmaoKxp562VG+BJVKyAt53ZurBhqfm7ZS7O6nX8+r5U25UQvM5/gM9SQ9ZVT9JgNADVEeaWV3ZYPMFrM+9LI8o56yjpM8wkyCF8yzwlUJH842eGPoUu/INXJwG82QAc7IV1ZBnuolZWj9xQKUUUKMXxOltDCuj+41/jpzN9cj7dpUwEDfTCpcasJ97VEGGoH6Q7hq/9vMeaAIgHzZx6No932UEOOMb1ve6uBoKKkVrERDulaA8OynaCFzL71ZSJiJIaRf8+TyEBzGFmFLMrWfe5c2ga79lgehp1Vs691f63uoNaIwfRJgdOCC+8bUTBHmnS0pM0lbBxIJp9c+fbIkYm/+W74zguTQlRs7dAewNxv9LgRYH4On2pzTsbMbeBYrGFMmkbOx1YmTYMbB0KSB9LD3EGTyk9j+0w6XfocRhJn5BhFRKX2XuAMR2lH53qgzxVYFog28BFdB0cHvbGVmH0lTloDD7MaaApKM9K0DwQgBFcYVgC5BW/C6JxRESpvf7T7XurS714QcI2cg0UQ1qnj1G1WdktZogblvBiD1rqey8V/dRil+/b2qSkp4Izi0xhyNakPxkaegjTxvFMhPYmfppQzvjrx8hv755Xu9JU3i5uR8KzVWhO3C7UC0QoSIOc3+SmXxFl4sAGRUECssKtLf236aij5aEdRpbHmUVjbw9AIO6lFYTdPui5tnN1S5JRFzwSCrkAYqRK6/24qdph9S8vzD2kdnTWSxWfuFmLYLfPP7tTvmJPvtPZLXtIuP82r4xfwYVqdxs+HBk4zgU4QNsAjLfqmURzxBoGWaUcwd+rBtj/QWfIMSU9H8IZb0PhmUKgoV2KbqMeOg5dJrlbODkXSyENneyumeloytpRsrWrfd9OUVAPxou6yKD5HDMocxGAE="
+								},
+								{
+									"type": "text",
+									"text": "The two pages are effectively identical: both have the title \"Example Domain\" and the same single sentence saying the domain is for use in documentation examples and shouldn't be relied on for testing or monitoring."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						}
+					],
+					"thinking": {
+						"type": "adaptive",
+						"block_binding": {
+							"prefix_mismatch_behavior": "error"
+						}
+					}
+				},
+				"headers": {
+					"anthropic-beta": "thinking-binding-controls-2026-08-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLUH4NNHQaCmGiTShW",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1882,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"input_transformations": [],
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "each result moved to its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and https://example.org with the tool, both at once in one turn. Then think about how the two pages differ, and tell me in one sentence."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_012w6LVHuJ9aPBAVpWmoDSSF",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.org"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01JDhBqcZrJ6U6bREa25GRiJ",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.org",
+										"retrieved_at": "2026-12-14T18:57:29+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSgAsKEAgUGAI4AUIIdGhpbmtpbmcSDMxbtBDnqv3Md9rXyxoMBfy9s0Fto6AvML5hIjD+eSxiw56Z/25cw28qJRiJH9eVqahbQiBfmChN6LBnI8I1H0pnVlV9czlEvqnd3ksqnQp5wuoBah7+/SkmXXc/dDQljB/5sTpUVzD7J0GElA69t8MKSrMnGki4YqhcFF2XBM3eq8NdrcX0A+qqDNxP2uuao0VItOyTsjOy0Riqthu69wiMQhzn9SKRf2IvxMZv8ZCkAeevAT1xsyrx4tKjfOnMf2QjLwsFoQ8vznitq0AHUQLWvTBaOfjggsqiMo7q+gf4a6CqDY902c1su2na27UXaqb66otUmJ98hV8dvmma1JdK8niKNOR0z5tIC7UnBwo/24U40Q3xI00nbaTrmnQRZLaJkdbh5MWU/9DPEW1/CJ8ICdFtaiu+YSRKW+O00PxwI/1L5Pd70NbWmkYl+EWKoHVYEYYCfmktJ7cbJZEpH11U2q9agaJ2G1EDk+IBolLBv30/Zami7k9PC49wK8NsruKo2XhIJ6LtG6U4Kmsbf/PgO3WgWv4WTuNsRsd7H2HJDwIURkd986zamXSM3tMthzGpYINB5fR4k67BbLnLDrF6nYKVDuF8p+GLB+fvHpXlt0ohPujAktR5WL3QHacwDX+xxfCJsDI/vluiHg9ZcrXJQBrfdpPN0rDuBJP67kMhfmi7iqawTBiFawbdJIaHbF2RL8SdGcl4VqvArSBFQpGcwLMpDS7s6iRBCMOwSb7HZ+L/aNJCVgXiDPWyWRrzJWO6u7Nuay8qpQhgW2YE6PBkU5EhDv+ErpE9ybcwzGDIhkRh/ExoXcSiYS59Y/NQrMcjI2W31Cs84iY4eqw1YCa6qx2dZrdRWscvWxPbkI0tky+QGiMJP2Wppob5ogUUv5VF8W2O0KnEPhB/5OaQLJV4E4rTHfbLjsAH9Tz1uvpcg3LVs4AZY3TRmaoKxp562VG+BJVKyAt53ZurBhqfm7ZS7O6nX8+r5U25UQvM5/gM9SQ9ZVT9JgNADVEeaWV3ZYPMFrM+9LI8o56yjpM8wkyCF8yzwlUJH842eGPoUu/INXJwG82QAc7IV1ZBnuolZWj9xQKUUUKMXxOltDCuj+41/jpzN9cj7dpUwEDfTCpcasJ97VEGGoH6Q7hq/9vMeaAIgHzZx6No932UEOOMb1ve6uBoKKkVrERDulaA8OynaCFzL71ZSJiJIaRf8+TyEBzGFmFLMrWfe5c2ga79lgehp1Vs691f63uoNaIwfRJgdOCC+8bUTBHmnS0pM0lbBxIJp9c+fbIkYm/+W74zguTQlRs7dAewNxv9LgRYH4On2pzTsbMbeBYrGFMmkbOx1YmTYMbB0KSB9LD3EGTyk9j+0w6XfocRhJn5BhFRKX2XuAMR2lH53qgzxVYFog28BFdB0cHvbGVmH0lTloDD7MaaApKM9K0DwQgBFcYVgC5BW/C6JxRESpvf7T7XurS714QcI2cg0UQ1qnj1G1WdktZogblvBiD1rqey8V/dRil+/b2qSkp4Izi0xhyNakPxkaegjTxvFMhPYmfppQzvjrx8hv755Xu9JU3i5uR8KzVWhO3C7UC0QoSIOc3+SmXxFl4sAGRUECssKtLf236aij5aEdRpbHmUVjbw9AIO6lFYTdPui5tnN1S5JRFzwSCrkAYqRK6/24qdph9S8vzD2kdnTWSxWfuFmLYLfPP7tTvmJPvtPZLXtIuP82r4xfwYVqdxs+HBk4zgU4QNsAjLfqmURzxBoGWaUcwd+rBtj/QWfIMSU9H8IZb0PhmUKgoV2KbqMeOg5dJrlbODkXSyENneyumeloytpRsrWrfd9OUVAPxou6yKD5HDMocxGAE="
+								},
+								{
+									"type": "text",
+									"text": "The two pages are effectively identical: both have the title \"Example Domain\" and the same single sentence saying the domain is for use in documentation examples and shouldn't be relied on for testing or monitoring."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						}
+					],
+					"thinking": {
+						"type": "adaptive",
+						"block_binding": {
+							"prefix_mismatch_behavior": "error"
+						}
+					}
+				},
+				"headers": {
+					"anthropic-beta": "thinking-binding-controls-2026-08-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.4: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\". Content before this block differs from when it was created, first at `messages.1.content.1`."
+					},
+					"request_id": "req_011Ci3BLVf9yQdEtMcUtCQNc"
+				}
+			}
+		},
+		{
+			"name": "web fetch beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLWDPuMVREAwu6S7eo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1167,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 100,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch beside a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BLZQsy2tumdBnqv7tn",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1167,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 20,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01KNJyYkeoRsEf7wSXZfJ78T",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_013yBLN57hyi8WPG2di3BV5H",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.com"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1167,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 100,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web fetch run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLcTSLzvyB2wLG6RZy",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSlAgKEAgUGAI4AUIIdGhpbmtpbmcSDG6sos13Qh9hN7TPVRoMTpNK9W6WGhq3UlmxIjC2Ejd+6pwJOJBK7yMai9NrCTbVrmmYVtpj8dvDQqCR5CK4gYQ5NISVytdX1mSLIZAqsQdYeayd3nL2uqFeFugNBmA6yhQHNZVSHV9MbG9c475pEwYObBTXC44jMXjXGnUDA8R8iUHKSjELGaKXkrUK6HvlqSwTxQCJo/c2UIpjWu0Q0d3TbOo6YAawF2bknb0j72pu33J6Qkx6nAb3177Bgid4UEfv0t/Ap2D1olEO/b+2i4JqaQBA2WSt3oZDiVdLlufIjKhgM0GopPYHyIXI15lWlSiahGuYE9Ekm1uLYFLqY+q5Pg3nV8zPeOvHOiuOJ9AfDyo458VzdA8EnBkYdNiXbTcYxC3Hsq+qu2o30/TzGUJycYuMFHnI1Uw08k7zVwQfUguZQDKLwkSnrFZ0IP1Cs8ntefE1im5GMAb7tlwR7uDBgMB4AEk5zAT2LW7VbUYeN/YqaOgA+5R00m7My2zb/Gg+QhbXqlB61ya21gbjwE/spMupPFEx1oJcakNXaLiL9k4p/HpdOF4c4lZ3WcAbWDOQIfwGPbpAbIA2xMSrBwtuVd85j0eDmSgdYd+IhUSIA8eLjiFe1hzVKDc0pqZpy8acX3wvUAeWsDprD8naeKVr4+whnYL1hY8CyAxjnIMCiRqymsFvNHjUmdpmzZ7Z6t3xSVbPezvPY/Jbc7/T8gsRVz4oaTtse+78pAeRgAINKsgxuGQchkw5tN4ag/EeEfFJSwjW57AjAS+eu24O6xAwp4wHWVzta1GXs7YzxDfS8j++njJNz6xDodymDe6tjWnYZT5P+5iAnoab+xkL69raHQZosOrbqYFlYxQdqrYdlKCEJRL5MgIdCX6t+h7nLBJImlXAA1cz3fByKzN3uH5H7VVVgUxlN6ak2raxDDrRFNPwiM3afE/0lAvp+65nUAEBvb6L1HGqXrbg0KfzCxNVE00aHICTG3KCAEWiTWjZtqjA4oXjvsScTHmuVkAlgjsj8+UFforP+HEH8Dx8CUFJ7v67didzK5nJ9NnunB7knhU98Fhw0xVwMEwQ15iUU+0t7VXtvvvz+O1J58GfGcQVhcR/YTCWZCTIXB7lw9SjzjbAfO3FKTQgr3bJfdlulVJmlbSUNZby+luksr/W3oy7ItL5HL/2A2HCXe9PyCk6aDBpiEUt/unNo6iQx01AngBbu8XhK1Vv65jlDBMCV9xyQ7F8fRnI3ko/orvau6OjC4fBL912rlZ6k0/ryYaqGyp+xTHHcte1uHQLE/6P9qHXYuheVQRdjZLXNbVd0IYIfpGj8n2rnbIWhYjtTiA/8z2fxI5Ts/QHjqfXMkH1Kp4YAQ=="
+						},
+						{
+							"type": "text",
+							"text": "**Paris weather:** 18 °C.\n\n**https://example.com:** The page is titled \"Example Domain.\" It says the domain is for use in documentation examples without needing permission, and that it is not a service, so it should not be relied on for testing or monitoring."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1480,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 208,
+						"output_tokens_details": {
+							"thinking_tokens": 126
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch run, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BLirQszfYRJtSs1VDJ",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1480,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 3,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQSugkKEAgUGAI4AUIIdGhpbmtpbmcSDA/lCH9j9Pl9A3KAThoMCo+KNlwB+EhsEi1DIjCGz2DKkG4txHCmC7RLZnXjJx/RhjE3ClXO/WPCkVhJEhFd8IWTJHUJJ+EbM/MTGNgq1wgrX3QMDZXdL0p26Bv7Mtx6rY1ygDU5cDlJ15LSB9AXyBV+/dp5sqQlpqnXhNX8PPCjMRvekONTitWkuiWn2LnGjyhGR63O5cw15WfhlHQEo0E5Q1XdTzNV/mOj0ZNoXR4NN4wjVfvB2tu1KGTROLEv5pwCpImiXDi6JrNs9tLu8iefJKCI7uwJXBMKL88tgbl/+GtD4fv6Rw91kdqkcs6+wCRsq3qx0lKXCbiNKKnY7lhYA+YXfgiF2wPrkkubl+tMAALVHwaf2u7Rq2LuQrQBjfRnFyJ52WBUsFOus3FT1/Bl7aDJ1HMw78t4GeN4fTayiCyJambTlmtg+IQdREGCfi7ORIRzf4pgOdm0Oll0pFTGaemIvHrJcUNhhjgznOXJETcQSgaXnPgjmmAa/8piJNEe/PxgK7vKlUp2zOKsldJW5qB1OwVeB0Frme98Q3w7A2jH+66NJQxjVnHcFZcrTY6KGP2vk7RZE9YbrcwI3QFZ5yzgJoB5hAoRyE3/qoxZCz6OFfmgGZe5EyVdArLO8r1wwLRvaikFWAsnCswHswfaqiOuLB1hnCgu/xU6wLMcGxK3Qb00DOvHwkw35ik8U41Th84MvLGiVCkwIyKG6U13F/7q6hGj4+tC8vu3ODSxLfg+Pkbu3KU8LbVHz8Z2/NRe/aoMzS/wVNq5GRYqZo4LATcURVH1VQHAz99lnWlgN4oQlxIC0hYQ+opcBrXpSGhOd0V6bsEAux84Ja8bWK6W8bgXd9HlVxS+dq+xW8rGIlbXf97UuA6ihnXoDrVFP86hp7V5/cuaywd5HSxwxWjx225wmfhtLFmdNkNOrguHaksMGGyxmQtBO5Rbtvwd6+vuQvon1L+sRRHgd3Z27zqmZE4hSS1C3mkRHC6489x+AGlr3CXgZvWLnYcDNQaP52x3o7TpfbwP2yHc6UinVT8+C/cEQ+rQYnAiOTx2xTY/5wgsiuhmjVzbkMhnU5BeKUyrwPSh+2jYov28edFWTb6Wah6QS21rQLtW1qvMo77MYl+BGThhgoXNZlFVEeudhVrnjlowj5Rt8EKuSPfJbC7gDTimcq5fh741nxiUaBQ5A4Yw1ZL4cKDL1H/m8XnsfUm+LISNMl1RJoke/nuq1Cx8TsyS7MPezxBK/SHhRZsJpjxBWSdCHVLzJRNG4ybP56aKuMXBE0mBu7zaPadJNNbnBo5khFUsOoWdp4/7ZK0JfHdZk8SVkmxsV2SWuSGtle/dZUHaGMQi74rHAGksPvxtPD4U3Bn03zhDXzzRmHODwe4akWRPbdlD6HO3DeOi78XGKhWieNX0GwY2qunY/ZFblwu/6zavxeuqSpFY9wizFUIg35nVisqFXkc6aBWWH8Nz4MvmLCazUy5bjNdh0KhdyEtcO5ziuhLQ5PixUiO51J7y05GzTGWxwkPFg35OgIieJqjx/LVtqSTrQ6kwAJXqSJ9yVxDqQgm4Zfi/mhFCxpD0b7rhGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "Both cal"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "ls returned results."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "\n\n**Paris we"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "ather:** 18 "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "°C.\n\n**https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "://example.com:**"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " The page title is \""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "Example Domain.\" It"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " says the domain is for"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " use in documentation exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": "ples without needing permission"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": ". It also states that it"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " is not a service and should"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " not be relied on for testing"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "text_delta",
+							"text": " or monitoring."
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1480,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 289,
+							"output_tokens_details": {
+								"thinking_tokens": 199
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 1
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web fetch result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSlAgKEAgUGAI4AUIIdGhpbmtpbmcSDG6sos13Qh9hN7TPVRoMTpNK9W6WGhq3UlmxIjC2Ejd+6pwJOJBK7yMai9NrCTbVrmmYVtpj8dvDQqCR5CK4gYQ5NISVytdX1mSLIZAqsQdYeayd3nL2uqFeFugNBmA6yhQHNZVSHV9MbG9c475pEwYObBTXC44jMXjXGnUDA8R8iUHKSjELGaKXkrUK6HvlqSwTxQCJo/c2UIpjWu0Q0d3TbOo6YAawF2bknb0j72pu33J6Qkx6nAb3177Bgid4UEfv0t/Ap2D1olEO/b+2i4JqaQBA2WSt3oZDiVdLlufIjKhgM0GopPYHyIXI15lWlSiahGuYE9Ekm1uLYFLqY+q5Pg3nV8zPeOvHOiuOJ9AfDyo458VzdA8EnBkYdNiXbTcYxC3Hsq+qu2o30/TzGUJycYuMFHnI1Uw08k7zVwQfUguZQDKLwkSnrFZ0IP1Cs8ntefE1im5GMAb7tlwR7uDBgMB4AEk5zAT2LW7VbUYeN/YqaOgA+5R00m7My2zb/Gg+QhbXqlB61ya21gbjwE/spMupPFEx1oJcakNXaLiL9k4p/HpdOF4c4lZ3WcAbWDOQIfwGPbpAbIA2xMSrBwtuVd85j0eDmSgdYd+IhUSIA8eLjiFe1hzVKDc0pqZpy8acX3wvUAeWsDprD8naeKVr4+whnYL1hY8CyAxjnIMCiRqymsFvNHjUmdpmzZ7Z6t3xSVbPezvPY/Jbc7/T8gsRVz4oaTtse+78pAeRgAINKsgxuGQchkw5tN4ag/EeEfFJSwjW57AjAS+eu24O6xAwp4wHWVzta1GXs7YzxDfS8j++njJNz6xDodymDe6tjWnYZT5P+5iAnoab+xkL69raHQZosOrbqYFlYxQdqrYdlKCEJRL5MgIdCX6t+h7nLBJImlXAA1cz3fByKzN3uH5H7VVVgUxlN6ak2raxDDrRFNPwiM3afE/0lAvp+65nUAEBvb6L1HGqXrbg0KfzCxNVE00aHICTG3KCAEWiTWjZtqjA4oXjvsScTHmuVkAlgjsj8+UFforP+HEH8Dx8CUFJ7v67didzK5nJ9NnunB7knhU98Fhw0xVwMEwQ15iUU+0t7VXtvvvz+O1J58GfGcQVhcR/YTCWZCTIXB7lw9SjzjbAfO3FKTQgr3bJfdlulVJmlbSUNZby+luksr/W3oy7ItL5HL/2A2HCXe9PyCk6aDBpiEUt/unNo6iQx01AngBbu8XhK1Vv65jlDBMCV9xyQ7F8fRnI3ko/orvau6OjC4fBL912rlZ6k0/ryYaqGyp+xTHHcte1uHQLE/6P9qHXYuheVQRdjZLXNbVd0IYIfpGj8n2rnbIWhYjtTiA/8z2fxI5Ts/QHjqfXMkH1Kp4YAQ=="
+								},
+								{
+									"type": "text",
+									"text": "**Paris weather:** 18 °C.\n\n**https://example.com:** The page is titled \"Example Domain.\" It says the domain is for use in documentation examples without needing permission, and that it is not a service, so it should not be relied on for testing or monitoring."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLrnetvRY8hJZiXw4y",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1704,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch result sent back, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSlAgKEAgUGAI4AUIIdGhpbmtpbmcSDG6sos13Qh9hN7TPVRoMTpNK9W6WGhq3UlmxIjC2Ejd+6pwJOJBK7yMai9NrCTbVrmmYVtpj8dvDQqCR5CK4gYQ5NISVytdX1mSLIZAqsQdYeayd3nL2uqFeFugNBmA6yhQHNZVSHV9MbG9c475pEwYObBTXC44jMXjXGnUDA8R8iUHKSjELGaKXkrUK6HvlqSwTxQCJo/c2UIpjWu0Q0d3TbOo6YAawF2bknb0j72pu33J6Qkx6nAb3177Bgid4UEfv0t/Ap2D1olEO/b+2i4JqaQBA2WSt3oZDiVdLlufIjKhgM0GopPYHyIXI15lWlSiahGuYE9Ekm1uLYFLqY+q5Pg3nV8zPeOvHOiuOJ9AfDyo458VzdA8EnBkYdNiXbTcYxC3Hsq+qu2o30/TzGUJycYuMFHnI1Uw08k7zVwQfUguZQDKLwkSnrFZ0IP1Cs8ntefE1im5GMAb7tlwR7uDBgMB4AEk5zAT2LW7VbUYeN/YqaOgA+5R00m7My2zb/Gg+QhbXqlB61ya21gbjwE/spMupPFEx1oJcakNXaLiL9k4p/HpdOF4c4lZ3WcAbWDOQIfwGPbpAbIA2xMSrBwtuVd85j0eDmSgdYd+IhUSIA8eLjiFe1hzVKDc0pqZpy8acX3wvUAeWsDprD8naeKVr4+whnYL1hY8CyAxjnIMCiRqymsFvNHjUmdpmzZ7Z6t3xSVbPezvPY/Jbc7/T8gsRVz4oaTtse+78pAeRgAINKsgxuGQchkw5tN4ag/EeEfFJSwjW57AjAS+eu24O6xAwp4wHWVzta1GXs7YzxDfS8j++njJNz6xDodymDe6tjWnYZT5P+5iAnoab+xkL69raHQZosOrbqYFlYxQdqrYdlKCEJRL5MgIdCX6t+h7nLBJImlXAA1cz3fByKzN3uH5H7VVVgUxlN6ak2raxDDrRFNPwiM3afE/0lAvp+65nUAEBvb6L1HGqXrbg0KfzCxNVE00aHICTG3KCAEWiTWjZtqjA4oXjvsScTHmuVkAlgjsj8+UFforP+HEH8Dx8CUFJ7v67didzK5nJ9NnunB7knhU98Fhw0xVwMEwQ15iUU+0t7VXtvvvz+O1J58GfGcQVhcR/YTCWZCTIXB7lw9SjzjbAfO3FKTQgr3bJfdlulVJmlbSUNZby+luksr/W3oy7ItL5HL/2A2HCXe9PyCk6aDBpiEUt/unNo6iQx01AngBbu8XhK1Vv65jlDBMCV9xyQ7F8fRnI3ko/orvau6OjC4fBL912rlZ6k0/ryYaqGyp+xTHHcte1uHQLE/6P9qHXYuheVQRdjZLXNbVd0IYIfpGj8n2rnbIWhYjtTiA/8z2fxI5Ts/QHjqfXMkH1Kp4YAQ=="
+								},
+								{
+									"type": "text",
+									"text": "**Paris weather:** 18 °C.\n\n**https://example.com:** The page is titled \"Example Domain.\" It says the domain is for use in documentation examples without needing permission, and that it is not a service, so it should not be relied on for testing or monitoring."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BLuMw43LSvJTXU233M",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1704,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 4,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "text_delta",
+							"text": "OK"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1704,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 4,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web fetch result sent back without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSlAgKEAgUGAI4AUIIdGhpbmtpbmcSDG6sos13Qh9hN7TPVRoMTpNK9W6WGhq3UlmxIjC2Ejd+6pwJOJBK7yMai9NrCTbVrmmYVtpj8dvDQqCR5CK4gYQ5NISVytdX1mSLIZAqsQdYeayd3nL2uqFeFugNBmA6yhQHNZVSHV9MbG9c475pEwYObBTXC44jMXjXGnUDA8R8iUHKSjELGaKXkrUK6HvlqSwTxQCJo/c2UIpjWu0Q0d3TbOo6YAawF2bknb0j72pu33J6Qkx6nAb3177Bgid4UEfv0t/Ap2D1olEO/b+2i4JqaQBA2WSt3oZDiVdLlufIjKhgM0GopPYHyIXI15lWlSiahGuYE9Ekm1uLYFLqY+q5Pg3nV8zPeOvHOiuOJ9AfDyo458VzdA8EnBkYdNiXbTcYxC3Hsq+qu2o30/TzGUJycYuMFHnI1Uw08k7zVwQfUguZQDKLwkSnrFZ0IP1Cs8ntefE1im5GMAb7tlwR7uDBgMB4AEk5zAT2LW7VbUYeN/YqaOgA+5R00m7My2zb/Gg+QhbXqlB61ya21gbjwE/spMupPFEx1oJcakNXaLiL9k4p/HpdOF4c4lZ3WcAbWDOQIfwGPbpAbIA2xMSrBwtuVd85j0eDmSgdYd+IhUSIA8eLjiFe1hzVKDc0pqZpy8acX3wvUAeWsDprD8naeKVr4+whnYL1hY8CyAxjnIMCiRqymsFvNHjUmdpmzZ7Z6t3xSVbPezvPY/Jbc7/T8gsRVz4oaTtse+78pAeRgAINKsgxuGQchkw5tN4ag/EeEfFJSwjW57AjAS+eu24O6xAwp4wHWVzta1GXs7YzxDfS8j++njJNz6xDodymDe6tjWnYZT5P+5iAnoab+xkL69raHQZosOrbqYFlYxQdqrYdlKCEJRL5MgIdCX6t+h7nLBJImlXAA1cz3fByKzN3uH5H7VVVgUxlN6ak2raxDDrRFNPwiM3afE/0lAvp+65nUAEBvb6L1HGqXrbg0KfzCxNVE00aHICTG3KCAEWiTWjZtqjA4oXjvsScTHmuVkAlgjsj8+UFforP+HEH8Dx8CUFJ7v67didzK5nJ9NnunB7knhU98Fhw0xVwMEwQ15iUU+0t7VXtvvvz+O1J58GfGcQVhcR/YTCWZCTIXB7lw9SjzjbAfO3FKTQgr3bJfdlulVJmlbSUNZby+luksr/W3oy7ItL5HL/2A2HCXe9PyCk6aDBpiEUt/unNo6iQx01AngBbu8XhK1Vv65jlDBMCV9xyQ7F8fRnI3ko/orvau6OjC4fBL912rlZ6k0/ryYaqGyp+xTHHcte1uHQLE/6P9qHXYuheVQRdjZLXNbVd0IYIfpGj8n2rnbIWhYjtTiA/8z2fxI5Ts/QHjqfXMkH1Kp4YAQ=="
+								},
+								{
+									"type": "text",
+									"text": "**Paris weather:** 18 °C.\n\n**https://example.com:** The page is titled \"Example Domain.\" It says the domain is for use in documentation examples without needing permission, and that it is not a service, so it should not be relied on for testing or monitoring."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLwWARH4hvScJbSGuP",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 918,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch run under tool_choice none",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BLy6QzcGRcUj9qknF2",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQShwkKEAgUGAI4AUIIdGhpbmtpbmcSDFgYEsWIMLx6RN+ZlRoMoj9SFjXXnm4MsUvdIjByoQok6r9q6Ptq0f6Sx0Jw/lrmtzWRGuDntQLHoYoybSVja75Totb/BBTMLHVw8/4qpAhPL0izzcHs48l4vv9kAALkmGQL+4q9SFTHuSKgzN3Jw4jALzeV266umOUqWLdSNH9qT75//ulGi4dbhcq26f7DkLp1tEaOzBoCepMQTMNA5FDw09mx6eiduETjfuFFlEOyi6x2IBcmjQjLnodWzR03z07Kt0F97dtKNigU8F960hOZDbiOCipRfN7k3hViwwHj1n3BURt0yDVd/FZFSuF4j0QW2XYTqOersfdDv988+XvDKRLaOlMb5t9lMsWDDY1I+vOmpuoFyvsTLeSH6yxxjKKfGmS6yC/HloZuW/sEVQ92DaOvlqiDWnVrIhmUBX+9FndLMRj/OVEiCg57bEnOafLa+TNuECT6Skk3lbKxUl/LPf/XVQISoqTFBJZK5fCcZJy0ehfWOaH3RlcJh5b4lJtwWV+Z50ltTslZ2avNs9kknLHYgbUT1F79BEw24Rot34IyTPdK25m4T9KznDzt/F7bych73ZK1VREZYFIpXWP1nX57vx+eJLVJoy8iGE9BEc6V5y9Hm36uKRAEXxQf6OMaXtmyqg9uFjc1YI9ExlFbS/Iq9FXg11R/j7aPiQNyEvB+zFF4FpsMuLD3IjaO7aZ1IRRLqKVC4AmUGCKU/FVi+12is+VF/oLLb4csD6Dzi9ep2Rt82/Gbg2rFXk+D2AHdOYIOBqhSeq0dzr3tJMwcY/IOmF+UFhx6ujWomdKPT0+0buMBO2u9UqhZjgC79Pzu5IxMiZWrl7ORpAMPMmMWmWFS8LBcWoI272jM3lLH2OMWzWFD0nKJtQ1rbRlSzFsORaNL9lzND+uXyq1NkZmVWefB50tkid5umqcf5aMfsmUe3nCCZflW0h722jT8k2ILc63alnYfKKAYpzgKpTazM1mIVLBvX/hmadc9WZMns3PVTV10qBZodo+DT3NgWbeYcttq8eZVCOOcrd8lbZWfgtW79NzMmUSrUOdaxWYhkrmXORHpYJNvtghCLsV0pES3d3oU9Yv4kkUWzHcORbbtnz9mo/0ZtciwLuF54Ti8K0ESlx2ZYwyE855OUw8C3NwSnqALfHyn0CUwCQL1QKYnt6MPLFpElKJGgIF6IOjhDDavGByVPjs0T03bNY56tmBZeFHUXM1iVj7L6yL+DIC1D5AWQnujuhwmNJxmnIw8uLwffA6fLB8Ixj53bAaqXkBVly2OO4sVcf1nzjSTdwnwsqkLvaAWBbTUiqvJDei92GI7dUjsHfAM4Tdlqe1eseOlhv3czl8ZLSJHFjnUOJaVLM+ktEZr/KX/W7UFVIFW9QNONAh2qIa0/kjuow1fq8c4tkKz9GOISgtObWvx6XiOhMnjufRCjigUZWyckLan3cKp1Z2m+tO6pf8r/O7XyWoc6glvXctO542bhahDVswArulqSvGIEC8GlBemECDSsHnAGAE="
+						},
+						{
+							"type": "text",
+							"text": "Both calls returned results.\n\n**Paris weather:** It's 18°C.\n\n**https://example.com:** The page is titled \"Example Domain.\" It says the domain is for use in documentation examples without needing permission. It also notes that it is not a service and should not be relied on for testing or monitoring."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1480,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 271,
+						"output_tokens_details": {
+							"thinking_tokens": 178
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch that the request does not declare",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`web_fetch` tool use with id `srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ` was found without a corresponding `web_fetch_tool_result` block, but no `web_fetch` tool was provided"
+					},
+					"request_id": "req_011Ci3BM72etfuS9ADNcvRZ8"
+				}
+			}
+		},
+		{
+			"name": "web fetch in an earlier turn",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "It is 18 C in Paris."
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1: `web_fetch` tool use with id `srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ` was found without a corresponding `web_fetch_tool_result` block"
+					},
+					"request_id": "req_011Ci3BM7WBUHwxCMbHft22r"
+				}
+			}
+		},
+		{
+			"name": "web fetch before a user text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and fetch https://example.com with the tool, both at once. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01CskGRaRz2DPXWvyZvV33PU",
+									"content": "18 C"
+								},
+								{
+									"type": "text",
+									"text": "Be brief."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1: `web_fetch` tool use with id `srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ` was found without a corresponding `web_fetch_tool_result` block"
+					},
+					"request_id": "req_011Ci3BM7vybLbfavzqkjTnv"
+				}
+			}
+		},
+		{
+			"name": "web fetch that ends the request",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com and name its title."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BM8UU8KC5DcsDF6rWh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01UnsQpZnAKo9YgaaRi8NJeQ",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS3ggKEAgUGAI4AUIIdGhpbmtpbmcSDD1OcEmkr8Jt13L19xoM+I8wn4xl0VPqwEYTIjC3ntlMl5UfH+RmOohOZxB0+DPR44xxKg90WbgBL+pZWtKHz6KHkF+oM1noeZ/ZQxAq+wfJfXqMLu8n6eIpoDkt0sqk73q7hgOUCMsQ0nTIxzoZopJ9d2Z+INhUQbjdT8Rkfmjs9ooyLCGkEwikRUJZ2h3cHls+3nawFPF+ffRSPuRnbdBUKbno+21t7QmdwLqdtxVEtvfdiA0EAqSlFyiOX6mhF5G/Fe/ME/8jmVd+egt9F/swK52X6xanntcE30sii8vm20/Ij8nw5t8aMg/6H5eELST56JOCh9mHO7bnC5nDCBQZa9y9PSZC3ZpDW8aim5VIkgtIFYWPNs1o56sOfIe8RD6nFBSNz23+33UdnaSpE+2yVUNwk/lHkLNFptWI0ai+EG9u86Vb+W8ZNgeg4Gcc7gtDwtIv7UiQ3UCZWT7PB2LL2mSYEZ+nVXVrvxcQKBdmtdDEKj9IQ667A7gEsl9kBqAothPsLMeshtNkx/qb4Y83/ROyrpzf9o1qThCcz4EjhkzPzGVoKTONipvg7YkKXofvvFlwFZES7GNuQGs2NY1wmlk0rYO/uGBQctJgYtkN5NgwyAOhLQrmFPlhyjpPQ3eV4iwuco16zno+DEWAeMssIaIMJzK+oH+qrRF35k92OKf6/GdyAe7fQiv03rzXOmFoGUQ7dW4efYVr13DMRKpE1L81+4taKHhAYtukq4p10cNnv6rNhNcfqxkhQRWDb1CX8Rl5FXge8bonwAOYy5FiZl52gqDBAXnWipZNxWk+hS/c/anr5u+S6n6ypTUOJVlQZap6LIjWYYOAAlflMrn77FMZyqDBXChMsIT+5Es6+sgXYEl27MObiIbh0dFs/vsu+nNa0qPcdkitpbGqcwhXosJWQ4QUlYbnGDwPPouc3XeqQhsKKR2RTdc0F0FkJwzKzvyNlv9VK6VygAuSr6hYwccEVVM+elnV+QJ4MvtsVdF2dDLi8iELwtWRqPhgLObeFDl5cpleE2wgtec4nOK+3YeMfYlHSWAzOu8dUobiE8lkqqChtdYnZ4JXBrgv1mxH62w6BPucX821BIw4ttqJSshJTAynJxA4aURpTFPoWWDUWVJ6p3C92fd/DEyVWdHFQo3EclbDuR/h3qivArXxVcu3dc3+jNhv896U4TyuKsqZpg+WmHLc6fPJ2mFZclSHsV0pNl5Sbwy9Iy7g+cU7S7qD3Kkjtmr2tNwSfpEIeIYb9HUcUdutkocboDBxtgpma/+jAFHkkeI8fx3ipPZvDDXZMArwCyIRqrfsR5xykjXreAMIDqlRAJ4zuLrBlskSCkaL7PZeMqLL+9cmiOH3f4rDYfGM6GMgwsGx59QDD3pRLlzYAqwn2F2GG3banD/cbStGYXRZTPCuiare+ixXckVVxXoHwMHXIUOYbXw3wplWyu00eUWAhhgB"
+						},
+						{
+							"type": "text",
+							"text": "The title of https://example.com is **\"Example Domain\"**."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1358,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 176,
+						"output_tokens_details": {
+							"thinking_tokens": 155
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two web fetches beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make three calls at once: get_weather for Paris, fetch https://example.com, and fetch https://example.org. Then tell me the results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BMFEGdaC81AMHFTgjc",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01WqhUdyqAf91sKcZCDkhNf9",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01DadQ5R1anDuiWfTaDA8KwY",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01QzCR2z16nbh732RnSZvdKn",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.org"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1175,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 150,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two web fetches beside a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make three calls at once: get_weather for Paris, fetch https://example.com, and fetch https://example.org. Then tell me the results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BMK5wfSYTCNSwnL6E2",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1175,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_013VWHuj5ocYNhZWJUwox6U3",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01E5ekyADmKcwdKK7f5ta81U",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.com"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01X8fRRNihcwYNkCEytVKZC3",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"https"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "://exam"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ple.org"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1175,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 150,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "two web fetches run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make three calls at once: get_weather for Paris, fetch https://example.com, and fetch https://example.org. Then tell me the results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01WqhUdyqAf91sKcZCDkhNf9",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01DadQ5R1anDuiWfTaDA8KwY",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01QzCR2z16nbh732RnSZvdKn",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.org"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01WqhUdyqAf91sKcZCDkhNf9",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BMNuPCzhpc8JRTEgFS",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01DadQ5R1anDuiWfTaDA8KwY",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01QzCR2z16nbh732RnSZvdKn",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.org",
+								"retrieved_at": "2026-12-14T18:57:29+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrwgKEAgUGAI4AUIIdGhpbmtpbmcSDILaQcfbjhMkvEsSyxoMcodu/5kmtZ0+8hmJIjAKp5qBbBhCSewQ+3xGeyZn0p9kG2S3XN3v/z79iTIcersc9FkgvVOdL0HS0IfX6McqzAfWX+n1YLoFWEPBfbSpg4DZgAczqLyUbk8wZiSwVJXpLOfbC1Hcxx02wvYCGCPisCpJiC4EGOvtcdqpSs/Xp60Kog3XER3jgviCf5Mtdh+3hiSPFvy5xc4bFZS+Z/tW02aGTuLxh4/sQQ2Ei2s40MLX6ktO5Pr/CFZUxl6RO722q/4nP8G0ZK/aGXjcoQSeAwHY+1+djpivFrMkDkR7icyZLKR2AzT4LTuHz4fJY/5Tna9KNM0v3UfNpw4c52Ob2Jh1fXozSDBH2Z5sdoHcKvsxmBQ1ItPEmNOEWDYxpSTZOAyXYWVwk6T29MCx/M6wgwoBU0hEEia7J58tzD0F8z8Ba25Tpwp2S4axdCtFAJPuECeCNuH0DwVO5tdcb7doJUh1lQcdYxTFWtS7S7e4xoLupfOwnoZXizh3vHnBnRwCtrwrd13IkMTVhVgfOTJ5CVeu3HqE7RUL133YnTtrlCYVdIBX1SHbXUAMDNyjfF+87t/lAj5++2ssbj1KhoCVkaCJQO0HT3tyMno2NyRLhXrHvEgSg3Jle95qoxtvoNAGVCoUljGRgGW5yz2WQGbzS4qGdgUucfFanSYK5j0O6vxWUDdyflvkQEWRiP1ZlMTSaxiNjasft51chvHc88Eb/JL40TPN/0NW1Ou/7Dx83Ie54U4/UJwidsAQGK9xklt1cUPexpXDUb20M+0MXd4yB1XSaiQjbG9n48q61fnca5AmXKq84HyNyV7/XuVu6WwZZTRAinbDeXBpLAEaq2PJMDj0fHJlbYaNT4TGFcpvXt2+2/Pzi45mc7Bm/h7x+S7S9iGzq4WmtNm8SckkXKxO6aDlajkbs26COrIEzLRo2x2slUwf8+7fHeCJb8cXHaxTSPlYWxqVqgjgXN78bBRJTdS+HHZ1yP+oU9OaXvhW8rX7gTN28gLp3VtBlIMSiXqsmOWoaOGtvSg1U9KkxShqeNiTgQUV6NfcavwzRxILK2b/w9hHj+zB1gr3AY6LpwhDX1vDMvWmSgDiwjxPN0NjwZxgtiQ+5Yvky0kkU+3iNKDqjN2KR84Ib7rHDGJgzHDgcoe3eio1b/O3AtV0x/YzMQlRdQWFNFd+t+JcuG6sxD4tbVE6ZLVIhzqdgGyil3dm/2Yqz91qNw+HSi+Iys8PHG3hygQilFksFPTMnDhGm5XmmQLPagmR+8qNl0smiDR0nhYw1/Bvs8tNdDdvHlTAWy8b+4S8UcXAeTMvZUWy2XICO/oqzDaJPjgIfBTHbK0XnAP56SBMFGOfzkgKn7cDdxLSC5jEw4p3yh23xYAYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "**Paris weather:** 18 °C.\n\n**example.com and example.org:** Both pages returned the same content, the standard \"Example Domain\" page. It says the domain is for use in documentation examples without needing permission, and that it is not a service and should not be relied on for testing or monitoring."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1714,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 227,
+						"output_tokens_details": {
+							"thinking_tokens": 135
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 2
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two web fetches run, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make three calls at once: get_weather for Paris, fetch https://example.com, and fetch https://example.org. Then tell me the results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01WqhUdyqAf91sKcZCDkhNf9",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01DadQ5R1anDuiWfTaDA8KwY",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01QzCR2z16nbh732RnSZvdKn",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.org"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01WqhUdyqAf91sKcZCDkhNf9",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BMVt5n2VRRtE4QESfF",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1714,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 4,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01DadQ5R1anDuiWfTaDA8KwY",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01QzCR2z16nbh732RnSZvdKn",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.org",
+								"retrieved_at": "2026-12-14T18:57:29+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQSzQgKEAgUGAI4AUIIdGhpbmtpbmcSDJPLb1D6ZPVJx2Q/lBoMYBd9unEHHI7FimoMIjDzMhdi1GxtdOODs4rPOc6a59O56GtJaPdE7MWA7WbOePUTrTnr2al3o6bcTe5WLUgq6gdI+UKzkpkF1QDzgoGUTuay5FO0LxMYAZ8Om7Xa7E2m2cpJyJICHXSFIcr9O5EfS4p56cZw9hPpe42IBX2T287Zql2ZugSUKcGu6NIxPvWjT9Ywie68+8ZQzDCVymyjqdYuBf1xcigSGWXwsUJq3KYLlC7+rOf4to5OYONlEsAMIAGcdMJy1Ao5t90ZG3WwMopqswYlKFCBc+mGT79A+FLsM9jMEF/vBQx8ooovaFIVYpyyIrXVWB50aPsE2be9ZAqfPVllbFKQXLfLAAWACFhC712eUuHH5FKP0ASO57iw7IeDcxXCHbkDlmyUJBd7DJYWVQ1mKzfMuQnwJdlNEEfYdTHZW91aV6D+HxvAUvbRZu/NPHt4ztfuz0x8trT3D+ngGkpDKCYlMSuj6p3BYmudLqSeGYB9MeZEeUOIb78H93OYVkBS972muu9wndvFZBkkRWgzp3/+VwX15NSjxglWYRSUtzeGP0p6nc4WHe6rkKs4Y+Yxh5HhwlhYzJUW3TGXE3m4A3oHiT8UjBZkJbZooebvGKhXeY6FaZ00F0eHBxCaISlg8j3zrmc6bahUtcb08ZraqstofSzQdymPCHLmt+7UnChLNVCVNcwrGSqsQASH76OlWDfyUZOmy20gQ+GfDszJtfcUtm6yUZC5IAy9m5zTSAIvJPdhLtuSZGZZW0S4SJw9ShSbGH9PrE5qGohqdNQdz+K6jO0ACROruHr208tG7n3dXBr4F87iCryJRxA3ZWOpYkPmDuFnpBysfU8fkr4cgpc+f5kaDlNlmRSIqRXFO7Gtg3ewtXA+EO7r6Jib302rMm4O/hnx/EupHCFirObHmd8Mmh4mj+5VNaXXNT0Ew+RNftuNv4XfQeq1S0VIBdaJz3WVWDbHBUqlYzlXxI27IyAizZrwicGD1v5KZgrySvt764m0pSeXiOpdHZ3HjIQfW+9RzH66w4DFW2nz1HRq5+Gcgh8JDRt613mBC5/UA2LCgCR2m8N+GC+bSvTWR6KEAgvnfCAD0JrWVcXhbvGeYYUW9BjBUYuUzhnhGogOZ+KxJcxnneDKWHVtQI7YfhX8j4PubbPhh6dKSpPCjgB/0VX/GkfEUTwEv0xMBYkuIQ+hQZhPp7j+HyhUzU9cUEI/6aylvGklNGDSDhCenFIPfHzItwxJ4+zvJTsEJJ680iXcJTIa9SKObA++YS/LXpKDXTuLQHM999uely+VBdMAo9LNqZdFrWujk2pRMCgZ6xD7SasEXKrF1zMbiNKuo1fcLPJVbgnzAJ68BylsIdoYf6oObJBqPBb4vqRorYQ9/DeGwKsMvYrRNFh2/rQV5dRRIMgrXR8YAQ=="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "Here"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " are the results from all"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " three calls:\n\n-"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " **Paris weather"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": ":** 18 °"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "C\n- **https://"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "example.com:**"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " Returned the \"Example"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " Domain\" page."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " It says the domain is"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " for use in documentation"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " examples without needing perm"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ission, and that it is"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "n't a service and sh"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ouldn't be rel"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ied on for testing or"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " monitoring."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "\n- **https://example."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "org:** Returned"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " the same \"Example"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " Domain\" content as example"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": ".com."
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1714,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 270,
+							"output_tokens_details": {
+								"thinking_tokens": 144
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 2
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "code beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make two calls at once: call get_weather for Paris, and run code that fetches https://example.com and prints its title. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BMdPXFxu37dKE2w6Zv",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSmggKEAgUGAI4AUIIdGhpbmtpbmcSDPviP1TrUJUlSgATMhoMS9yN0gNxPLOzBHdiIjB56EVg4LegczYDazynx48Hgte6Y/VA97oetptEcAmxLmbWWLzijaz5sTOZ80S2HnIqtwdd8xXjuZP2RYtO53CNkkCoPn5d+rhSh+DSJek1jcupydwlbzsHgGNb7nIYguPqaIUPj1qgKao4l6prTq+qdjx0rNdw/ogtqV65A8wegRij5/lGpyp6ibw3X0FIipv504BLSQ3AvruG8VOde+m9T35gt2Nh5c/oTTE4eSeWZInSX4xwVJrIrYelA3siVoM2mlVpLQ5kk25cc0+OeWPwu9dSey08KkCq7QwyFJaVNMKKPQnKfqzKgDH+wtVhDmR/n9JRX7ikNVEh6GPm1yAxbsRrn74S5SoqbyWdSKThkO/N/Z4xEZ/bz+uuHFJGnJLIbxGcUOWYTeKcY00tShyMN83nO8V9PfUw0o4yfiqa26G0mT7DHr1fHsbk889CPHR6Id93whtMQ/2b7xf8MsuU7+D0E2Vus5kPqo3wh5+GphjaanHHMPSj08x+NK1Cyu7raNMLm9y5tWcpqclb4SGUeJ5/1mIUUZtaJhGYDDyKFPAI9ZbKnCc4UHtPpkieXTYkpS1TCEkRxolOG/u9SJyVadKa4tAnyrY0VXzWWExZSHF/Sg35GFNLuUEwNlhzDTUPqwDdZqjIWNq9G3Fy2qC63YjkEZcoOsmRc44NPbdyA/cF2+MXCyBrCXYgHeYV9EU+ANJ+Bt9gIXriXf24WPzj2BxuPlfi945vOU9/9m/7mHo+H4XvgaE8CzpZ5IINhBlDXTTGxjqqXUxPZzDL7CMqY7jSrMWQjvMEQ+XC97jHLmGHA1jk5OiGokhUNJcSecFdgI6nSBf7+csdrEwpCb6r2irWprbUp8+qqpmXA3YvLQ7qH6gZzJ4SKFUeQDC7QcOJpk87ECSEmcgQK6Zrqpi/Iky1Z5RwnJFcaOxGaaMjZ4RBvr1YRW4diCpidUlw8nbbxzQD/7Mde6QErLOWIdTjA2DsiGi5OxGWpyOJhdpy+jLWqEaNQOEYuM1ZZBGLFYbdSAr7N8xuoVvjSSG+OZjAHqrbRMa65Tei8BvfScHo3rNjLUwVJeuV5lTtEXi+2Sh9KiAoO+7LkBWNQKfpNHgsu2JWor7ujGEnYrW9fDf0fsSEodr6xSp1LQEDu3gfL8cOBELcLy52NQl1BoPQT4zWHmrR1WzwENgYRMHtxEGBYs0DeC0YSWu2C2HyHczqoTixV0tOQmLbKHJjQRgZTsiudqLMpShmGr/1JZIXYD6EHpT5aOTov4yUROEVOlLyE5/P3LmMzV2Ma+qQbS49WlwirbSG62iudQRajOb2fVxHxIqwWthOimY3n+IYAQ=="
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+							"name": "code_execution",
+							"input": {
+								"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"Error:\", entry[\"error_code\"])\nelse:\n    print(\"Title:\", entry.get(\"title\"))\n"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5149,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 331,
+						"output_tokens_details": {
+							"thinking_tokens": 151
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "code beside a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make two calls at once: call get_weather for Paris, and run code that fetches https://example.com and prints its title. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BMjUPftNKAToeybVtw",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 5149,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 7,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS5AYKEAgUGAI4AUIIdGhpbmtpbmcSDOretCrO73gw9aZb2xoM0bqBrWIPIlUuXNfmIjB2fE2nEDAoQSZMoEpuHes49M3mdDJKT8TNYcxntWjPwuhEajoycu8pUrN6orbd4cYqgQZk2IlNgZxSPvf01/uHDyn/+2QHlCD+9vcU+w9h90y9HTt+p5Om1QQcMg5CF5fwmTzTulmgJb6X60Hy6xCyj0TlBL3HCkVGK3Mb5cTqEUYq3lspCOI/0ewdMew7WxJmCD97BpGk6kfWoOR0mLn2Nh9z9exu0quYq+VJQ4sPRvlLM5vqET+KxDcsgS0tgeTed0ep/XGf5+C+5tTcCZEJZUTM1LzB5Ks8Do+k5smkd1m5Ten3oqlhfqCJlRZD93E59pvTbX6lN+a3X6Rk9RFgLOkjpu+KPW3Tdet5YGzGqRHg/n1i7gF6biu5jSqhX/erM4FOU5dAvfd0iFURz+KdRDgYmOxPz7J2Z2H8icqjSgj7hgbcxe0FOKgoUkEx8RXSEg8flw73v5nIPUbbDfUBmeX58CD3xR0LabAbpGQl10ykYWspPXrbZtv0xuGxznvQPKvH7UNXhy6O2oza6vYF70hdYN5mrVIGurEhaOo3Lf3N5Hrn0PQEAHNNz19Xt5s6UT8Ya9cBRM4SuhBGp/UM0LUwBC+vRhDZYedoVqp4PM0MptLF7w9Kr2kwEKkV74EoVPZQOwBXMQqwcJKLsY6oeKVU13BFBlI1v/TNeEpqJkMUFJwRg5GIVsZuCjkc8Au/SwL/t4jMxeLocoP27Puz0JPokimKfPbCpypzM1Q8/F+N7BCy4W/vDKmY9HMaEmleGqjXz5U05wAacOikhlu98gQG/6+tUL7g5LY3aT1RAOSEHRUKZnwHYwcTzGHQGumSB9oVhumGcEPHws7t8CGMxMEW2VuV+ioLv0aQyE9P5I+aEm+lGA7iD32mJ8X9u8YHUe4MaAnowfENs701buXIMfg9/IUH4gBEOml2A471415owtkpL7G2I+tyJpG9tb4ctRAaOPFrd1PACFGmyZ4pVhLNpOiCC6iUgq2aZSO8RpNGZ7BoHwu6yzIRhSrNDoFyTs0Y/6jepu/9FlNrKHDjFQM/8iAzs3z+6XZqmEz8dmg4ckodZCK6pYJKGMXAUAzgahAAGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01HzUeHLzgg1UuBohwAW5WEH",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01ARDKZEDrxCsNM2DnGqfMJq",
+							"name": "code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"code\": \"import json\\nresult"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " = await web_fetch({"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\\"url\\\": \\\"https://example."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "com\\\"})\\nentry = json"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ".loads(result)[0"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "]\\nif entry.get(\\\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "error_code\\\"):\\n    print"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "(\\\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "Error:\\\", entry[\\\"error"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "_code\\\"])\\nelse:"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\n    print(\\\"Title:\\\", ent"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ry.get(\\\"title\\\"))"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\n"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 5149,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 268,
+							"output_tokens_details": {
+								"thinking_tokens": 88
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "code run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make two calls at once: call get_weather for Paris, and run code that fetches https://example.com and prints its title. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSmggKEAgUGAI4AUIIdGhpbmtpbmcSDPviP1TrUJUlSgATMhoMS9yN0gNxPLOzBHdiIjB56EVg4LegczYDazynx48Hgte6Y/VA97oetptEcAmxLmbWWLzijaz5sTOZ80S2HnIqtwdd8xXjuZP2RYtO53CNkkCoPn5d+rhSh+DSJek1jcupydwlbzsHgGNb7nIYguPqaIUPj1qgKao4l6prTq+qdjx0rNdw/ogtqV65A8wegRij5/lGpyp6ibw3X0FIipv504BLSQ3AvruG8VOde+m9T35gt2Nh5c/oTTE4eSeWZInSX4xwVJrIrYelA3siVoM2mlVpLQ5kk25cc0+OeWPwu9dSey08KkCq7QwyFJaVNMKKPQnKfqzKgDH+wtVhDmR/n9JRX7ikNVEh6GPm1yAxbsRrn74S5SoqbyWdSKThkO/N/Z4xEZ/bz+uuHFJGnJLIbxGcUOWYTeKcY00tShyMN83nO8V9PfUw0o4yfiqa26G0mT7DHr1fHsbk889CPHR6Id93whtMQ/2b7xf8MsuU7+D0E2Vus5kPqo3wh5+GphjaanHHMPSj08x+NK1Cyu7raNMLm9y5tWcpqclb4SGUeJ5/1mIUUZtaJhGYDDyKFPAI9ZbKnCc4UHtPpkieXTYkpS1TCEkRxolOG/u9SJyVadKa4tAnyrY0VXzWWExZSHF/Sg35GFNLuUEwNlhzDTUPqwDdZqjIWNq9G3Fy2qC63YjkEZcoOsmRc44NPbdyA/cF2+MXCyBrCXYgHeYV9EU+ANJ+Bt9gIXriXf24WPzj2BxuPlfi945vOU9/9m/7mHo+H4XvgaE8CzpZ5IINhBlDXTTGxjqqXUxPZzDL7CMqY7jSrMWQjvMEQ+XC97jHLmGHA1jk5OiGokhUNJcSecFdgI6nSBf7+csdrEwpCb6r2irWprbUp8+qqpmXA3YvLQ7qH6gZzJ4SKFUeQDC7QcOJpk87ECSEmcgQK6Zrqpi/Iky1Z5RwnJFcaOxGaaMjZ4RBvr1YRW4diCpidUlw8nbbxzQD/7Mde6QErLOWIdTjA2DsiGi5OxGWpyOJhdpy+jLWqEaNQOEYuM1ZZBGLFYbdSAr7N8xuoVvjSSG+OZjAHqrbRMa65Tei8BvfScHo3rNjLUwVJeuV5lTtEXi+2Sh9KiAoO+7LkBWNQKfpNHgsu2JWor7ujGEnYrW9fDf0fsSEodr6xSp1LQEDu3gfL8cOBELcLy52NQl1BoPQT4zWHmrR1WzwENgYRMHtxEGBYs0DeC0YSWu2C2HyHczqoTixV0tOQmLbKHJjQRgZTsiudqLMpShmGr/1JZIXYD6EHpT5aOTov4yUROEVOlLyE5/P3LmMzV2Ma+qQbS49WlwirbSG62iudQRajOb2fVxHxIqwWthOimY3n+IYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"Error:\", entry[\"error_code\"])\nelse:\n    print(\"Title:\", entry.get(\"title\"))\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BMpktQCX2UK9ByrbWv",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01TBwaof5BUt8rY7H7ozQwkN",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+							}
+						},
+						{
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01TBwaof5BUt8rY7H7ozQwkN",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+							}
+						},
+						{
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "Title: Example Domain\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						},
+						{
+							"type": "text",
+							"text": "Both calls returned results:\n\n1. **Weather in Paris:** 18 °C\n2. **Title of https://example.com:** \"Example Domain\""
+						}
+					],
+					"container": {
+						"id": "container_01E2gNXuc8UEEaJpxh4qegrU",
+						"expires_at": "2026-12-15T09:15:51.774229Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5558,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 49,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 1
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "code run, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make two calls at once: call get_weather for Paris, and run code that fetches https://example.com and prints its title. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSmggKEAgUGAI4AUIIdGhpbmtpbmcSDPviP1TrUJUlSgATMhoMS9yN0gNxPLOzBHdiIjB56EVg4LegczYDazynx48Hgte6Y/VA97oetptEcAmxLmbWWLzijaz5sTOZ80S2HnIqtwdd8xXjuZP2RYtO53CNkkCoPn5d+rhSh+DSJek1jcupydwlbzsHgGNb7nIYguPqaIUPj1qgKao4l6prTq+qdjx0rNdw/ogtqV65A8wegRij5/lGpyp6ibw3X0FIipv504BLSQ3AvruG8VOde+m9T35gt2Nh5c/oTTE4eSeWZInSX4xwVJrIrYelA3siVoM2mlVpLQ5kk25cc0+OeWPwu9dSey08KkCq7QwyFJaVNMKKPQnKfqzKgDH+wtVhDmR/n9JRX7ikNVEh6GPm1yAxbsRrn74S5SoqbyWdSKThkO/N/Z4xEZ/bz+uuHFJGnJLIbxGcUOWYTeKcY00tShyMN83nO8V9PfUw0o4yfiqa26G0mT7DHr1fHsbk889CPHR6Id93whtMQ/2b7xf8MsuU7+D0E2Vus5kPqo3wh5+GphjaanHHMPSj08x+NK1Cyu7raNMLm9y5tWcpqclb4SGUeJ5/1mIUUZtaJhGYDDyKFPAI9ZbKnCc4UHtPpkieXTYkpS1TCEkRxolOG/u9SJyVadKa4tAnyrY0VXzWWExZSHF/Sg35GFNLuUEwNlhzDTUPqwDdZqjIWNq9G3Fy2qC63YjkEZcoOsmRc44NPbdyA/cF2+MXCyBrCXYgHeYV9EU+ANJ+Bt9gIXriXf24WPzj2BxuPlfi945vOU9/9m/7mHo+H4XvgaE8CzpZ5IINhBlDXTTGxjqqXUxPZzDL7CMqY7jSrMWQjvMEQ+XC97jHLmGHA1jk5OiGokhUNJcSecFdgI6nSBf7+csdrEwpCb6r2irWprbUp8+qqpmXA3YvLQ7qH6gZzJ4SKFUeQDC7QcOJpk87ECSEmcgQK6Zrqpi/Iky1Z5RwnJFcaOxGaaMjZ4RBvr1YRW4diCpidUlw8nbbxzQD/7Mde6QErLOWIdTjA2DsiGi5OxGWpyOJhdpy+jLWqEaNQOEYuM1ZZBGLFYbdSAr7N8xuoVvjSSG+OZjAHqrbRMa65Tei8BvfScHo3rNjLUwVJeuV5lTtEXi+2Sh9KiAoO+7LkBWNQKfpNHgsu2JWor7ujGEnYrW9fDf0fsSEodr6xSp1LQEDu3gfL8cOBELcLy52NQl1BoPQT4zWHmrR1WzwENgYRMHtxEGBYs0DeC0YSWu2C2HyHczqoTixV0tOQmLbKHJjQRgZTsiudqLMpShmGr/1JZIXYD6EHpT5aOTov4yUROEVOlLyE5/P3LmMzV2Ma+qQbS49WlwirbSG62iudQRajOb2fVxHxIqwWthOimY3n+IYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"Error:\", entry[\"error_code\"])\nelse:\n    print(\"Title:\", entry.get(\"title\"))\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"content": "18 C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BMwRyoK9LN48S8DSSq",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 5558,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 2,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01NUV1ENKRyWUZc7fVvXB71T",
+							"name": "web_fetch",
+							"input": {
+								"url": "https://example.com"
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "web_fetch_tool_result",
+							"tool_use_id": "srvtoolu_01NUV1ENKRyWUZc7fVvXB71T",
+							"content": {
+								"type": "web_fetch_result",
+								"url": "https://example.com",
+								"retrieved_at": "2026-12-15T07:51:01+00:00",
+								"content": {
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+									},
+									"title": "Example Domain"
+								}
+							},
+							"caller": {
+								"type": "code_execution_20260120",
+								"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "code_execution_tool_result",
+							"tool_use_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+							"content": {
+								"type": "code_execution_result",
+								"stdout": "Title: Example Domain\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [],
+								"abort_reason": null
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "Both"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " calls succ"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "eeded:"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "\n\n- **We"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "ather in Paris:** "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "18 °C"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "\n- **Title"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " of https://example.com:**"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": " \"Example Domain\""
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": {
+								"id": "container_01BkZMHvAopXPz5ULmRFSE81",
+								"expires_at": "2026-12-15T09:15:54.199010Z"
+							}
+						},
+						"usage": {
+							"input_tokens": 5558,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 48,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 1
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "code result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, make two calls at once: call get_weather for Paris, and run code that fetches https://example.com and prints its title. Then tell me both results."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSmggKEAgUGAI4AUIIdGhpbmtpbmcSDPviP1TrUJUlSgATMhoMS9yN0gNxPLOzBHdiIjB56EVg4LegczYDazynx48Hgte6Y/VA97oetptEcAmxLmbWWLzijaz5sTOZ80S2HnIqtwdd8xXjuZP2RYtO53CNkkCoPn5d+rhSh+DSJek1jcupydwlbzsHgGNb7nIYguPqaIUPj1qgKao4l6prTq+qdjx0rNdw/ogtqV65A8wegRij5/lGpyp6ibw3X0FIipv504BLSQ3AvruG8VOde+m9T35gt2Nh5c/oTTE4eSeWZInSX4xwVJrIrYelA3siVoM2mlVpLQ5kk25cc0+OeWPwu9dSey08KkCq7QwyFJaVNMKKPQnKfqzKgDH+wtVhDmR/n9JRX7ikNVEh6GPm1yAxbsRrn74S5SoqbyWdSKThkO/N/Z4xEZ/bz+uuHFJGnJLIbxGcUOWYTeKcY00tShyMN83nO8V9PfUw0o4yfiqa26G0mT7DHr1fHsbk889CPHR6Id93whtMQ/2b7xf8MsuU7+D0E2Vus5kPqo3wh5+GphjaanHHMPSj08x+NK1Cyu7raNMLm9y5tWcpqclb4SGUeJ5/1mIUUZtaJhGYDDyKFPAI9ZbKnCc4UHtPpkieXTYkpS1TCEkRxolOG/u9SJyVadKa4tAnyrY0VXzWWExZSHF/Sg35GFNLuUEwNlhzDTUPqwDdZqjIWNq9G3Fy2qC63YjkEZcoOsmRc44NPbdyA/cF2+MXCyBrCXYgHeYV9EU+ANJ+Bt9gIXriXf24WPzj2BxuPlfi945vOU9/9m/7mHo+H4XvgaE8CzpZ5IINhBlDXTTGxjqqXUxPZzDL7CMqY7jSrMWQjvMEQ+XC97jHLmGHA1jk5OiGokhUNJcSecFdgI6nSBf7+csdrEwpCb6r2irWprbUp8+qqpmXA3YvLQ7qH6gZzJ4SKFUeQDC7QcOJpk87ECSEmcgQK6Zrqpi/Iky1Z5RwnJFcaOxGaaMjZ4RBvr1YRW4diCpidUlw8nbbxzQD/7Mde6QErLOWIdTjA2DsiGi5OxGWpyOJhdpy+jLWqEaNQOEYuM1ZZBGLFYbdSAr7N8xuoVvjSSG+OZjAHqrbRMa65Tei8BvfScHo3rNjLUwVJeuV5lTtEXi+2Sh9KiAoO+7LkBWNQKfpNHgsu2JWor7ujGEnYrW9fDf0fsSEodr6xSp1LQEDu3gfL8cOBELcLy52NQl1BoPQT4zWHmrR1WzwENgYRMHtxEGBYs0DeC0YSWu2C2HyHczqoTixV0tOQmLbKHJjQRgZTsiudqLMpShmGr/1JZIXYD6EHpT5aOTov4yUROEVOlLyE5/P3LmMzV2Ma+qQbS49WlwirbSG62iudQRajOb2fVxHxIqwWthOimY3n+IYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+									"name": "code_execution",
+									"input": {
+										"code": "import json\nresult = await web_fetch({\"url\": \"https://example.com\"})\nentry = json.loads(result)[0]\nif entry.get(\"error_code\"):\n    print(\"Error:\", entry[\"error_code\"])\nelse:\n    print(\"Title:\", entry.get(\"title\"))\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01LxUyXCHAb2ShqF1Fnc2edG",
+									"content": "18 C"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01TBwaof5BUt8rY7H7ozQwkN",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01TBwaof5BUt8rY7H7ozQwkN",
+									"content": {
+										"type": "web_fetch_result",
+										"url": "https://example.com",
+										"retrieved_at": "2026-12-15T07:51:01+00:00",
+										"content": {
+											"type": "document",
+											"source": {
+												"type": "text",
+												"media_type": "text/plain",
+												"data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+											},
+											"title": "Example Domain"
+										}
+									},
+									"caller": {
+										"type": "code_execution_20260120",
+										"tool_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_015cDABL5KAWBHscS5xWTXGw",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "Title: Example Domain\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [],
+										"abort_reason": null
+									}
+								},
+								{
+									"type": "text",
+									"text": "Both calls returned results:\n\n1. **Weather in Paris:** 18 °C\n2. **Title of https://example.com:** \"Example Domain\""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20260318",
+							"name": "web_fetch",
+							"max_uses": 2,
+							"max_content_tokens": 2000
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BN7naLmufDYyZWaCeQ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5623,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web search beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and search the web for news about Paris, both at once. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BN9AAw9VhVTxUzGpqw",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01SCzPRMAk9T7Eh1ApWMwzH9",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01L3ct14LgFZryAZUobfu2Pu",
+							"name": "web_search",
+							"input": {
+								"query": "Paris news today"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2934,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 98,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web search beside a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 600,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_weather for Paris and search the web for news about Paris, both at once. Then tell me both results."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the temperature in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNCa4SKP2q677o5E21",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 2934,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 20,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01QArtKtKR1AdtKEXTAZfC78",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01XkhB7bJFarxfshViqZEkSv",
+							"name": "web_search",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"query"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"Par"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "is news"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " today\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2934,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 98,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web fetch cut at the output limit",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BNFyh2MmKQQX4cA4nf",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Tu6i9Muf9EPLm1CPbnByXJ",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1184,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web fetch cut at the output limit, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Fetch https://example.com."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_fetch_20250910",
+							"name": "web_fetch",
+							"max_uses": 2
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNHcB7XVoJyv25UoJS",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1184,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 8,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Cu7UvKiJBQHhe7cjMTXdGp",
+							"name": "web_fetch",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "max_tokens",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1184,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 20,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "web search cut at the output limit",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 8,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search for news about Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BNK7xPSEuHrmNu15Qf",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01HLuoEdNErGrjpPAXHgZ2s4",
+							"name": "web_search",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2953,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 8,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "web search cut at the output limit, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 8,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search for news about Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNLfyP6a5EBffo1z6f",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 2953,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 8,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_0149RYyFEimvvm1HpyS3oJ48",
+							"name": "web_search",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "max_tokens",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2953,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 8,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "cut web search sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search for news about Paris."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01HLuoEdNErGrjpPAXHgZ2s4",
+									"name": "web_search",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BNNWbfU6oT3XYGM8ty",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "web_search_tool_result",
+							"tool_use_id": "srvtoolu_01HLuoEdNErGrjpPAXHgZ2s4",
+							"content": {
+								"type": "web_search_tool_result_error",
+								"error_code": "invalid_tool_input"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2881,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "cut web search sent back, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search for news about Paris."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01HLuoEdNErGrjpPAXHgZ2s4",
+									"name": "web_search",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"max_uses": 1
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNRM1MKejp8NeQhYtA",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 2881,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 1,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "web_search_tool_result",
+							"tool_use_id": "srvtoolu_01HLuoEdNErGrjpPAXHgZ2s4",
+							"content": {
+								"type": "web_search_tool_result_error",
+								"error_code": "invalid_tool_input"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "max_tokens",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2881,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 1,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "code execution cut at the output limit",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 30,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run a command that prints 2**100 and its digits."
+						}
+					],
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BNTvHg4nhsGcTfoXHw",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015apvYVgKrfFgeWwZSTTXKb",
+							"name": "bash_code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 3002,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 30,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "code execution cut at the output limit, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 30,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run a command that prints 2**100 and its digits."
+						}
+					],
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNWYo3nAWqtMzYySn9",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 3002,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01EhiegrBWrBGducDFVL1v47",
+							"name": "bash_code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "max_tokens",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 3002,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 30,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "MCP cut at the output limit",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of openai/tiktoken with the tool. Write nothing before the call."
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci3BNZB42jRY1PH6wTj1U",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01E3dQuJEVAAz2L98BhFQ8o6",
+							"name": "read_wiki_structure",
+							"input": {},
+							"server_name": "wiki"
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 805,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 40,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "MCP cut at the output limit, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Read the wiki structure of openai/tiktoken with the tool. Write nothing before the call."
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					],
+					"stream": true
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011Ci3BNd2UYzLz2xyFUrNps",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 805,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_012pG8NL4sffoZ2NXwzyEh4R",
+							"name": "read_wiki_structure",
+							"input": {},
+							"server_name": "wiki"
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "max_tokens",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 805,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 40,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		}
+	]
+}

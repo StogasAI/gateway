@@ -5471,8 +5471,8 @@ func isWebSearchPendingCall(msg *schemas.ResponsesMessage) bool {
 // search whose server_tool_use was sent in an earlier assistant message. Anthropic returns
 // a deferred search's web_search_tool_result at the start of the next assistant message;
 // newWebSearchResultOnlyCall represents it as a finished web_search_call with the same id
-// and no query. An Anthropic server_tool_use always has a query (its input requires one),
-// so a finished Anthropic search (srvtoolu_ id) with none can only be a result. Other
+// and no query. A search that Claude wrote always has a query, empty when its input holds
+// none, so a finished Anthropic search (srvtoolu_ id) without one can only be a result. Other
 // providers' calls (OpenAI ws_ ids) may legitimately omit the query and are never
 // result-only: they keep the server_tool_use plus result rebuild.
 func isWebSearchResultOnlyCall(msg *schemas.ResponsesMessage) bool {
@@ -5483,29 +5483,83 @@ func isWebSearchResultOnlyCall(msg *schemas.ResponsesMessage) bool {
 		return false
 	}
 	action := msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction
-	return action != nil && action.Type == "search" &&
-		(action.Query == nil || *action.Query == "") && len(action.Queries) == 0
+	return action != nil && action.Type == "search" && action.Query == nil && len(action.Queries) == 0
+}
+
+// ServerCallBlocks reports which blocks of a web tool's, a code execution's or an MCP server's call
+// an item holds: the call (server_tool_use or mcp_tool_use), its result, or both. Anthropic defers a
+// call that it writes beside a client tool's call or when a turn pauses: the call comes alone, runs
+// once the next request sends it back, and its result opens the next assistant message.
+func ServerCallBlocks(msg *schemas.ResponsesMessage) (call, result bool) {
+	if msg == nil || msg.Type == nil || msg.ResponsesToolMessage == nil {
+		return false, false
+	}
+	tool := msg.ResponsesToolMessage
+	// A result alone has the call's ID and nothing that the call's input would set: a call that
+	// Claude wrote has an action or an input, empty when the output limit cut it.
+	claude := msg.ID != nil && strings.HasPrefix(*msg.ID, anthropicServerToolUseIDPrefix)
+	switch *msg.Type {
+	case schemas.ResponsesMessageTypeWebSearchCall:
+		return !isWebSearchResultOnlyCall(msg), !isWebSearchPendingCall(msg)
+	case schemas.ResponsesMessageTypeWebFetchCall:
+		result = tool.ResponsesWebFetchCall != nil
+		return !claude || !result || tool.Action != nil, result
+	case schemas.ResponsesMessageTypeCodeInterpreterCall:
+		run := tool.ResponsesCodeExecutionCall
+		ran := run != nil && run.ResultType != ""
+		return !claude || !ran || run.Input != nil, ran || msg.Status == nil || *msg.Status != "in_progress"
+	case schemas.ResponsesMessageTypeMCPCall:
+		return tool.Name != nil, tool.Output != nil || tool.Error.IsError()
+	}
+	return false, false
+}
+
+// markCutOutputItem marks the item that the end of a reply cut as incomplete. A call whose result
+// arrived is whole, also when the reply ends right after it.
+func markCutOutputItem(output []schemas.ResponsesMessage) {
+	if last := len(output) - 1; last >= 0 {
+		if _, result := ServerCallBlocks(&output[last]); !result {
+			schemas.MarkTruncatedOutputItem(output)
+		}
+	}
+}
+
+// setWebSearchResult finishes a web_search_call with its web_search_tool_result: the pages that the
+// search found, an empty list when it found none, or the error of a search that failed.
+func setWebSearchResult(msg *schemas.ResponsesMessage, action *schemas.ResponsesWebSearchToolCallAction, resultBlock AnthropicContentBlock, includeExtendedFields bool) {
+	msg.Status = schemas.Ptr("completed")
+	inner := getAnthropicContentObject(resultBlock.Content)
+	if inner == nil || inner.Type != AnthropicContentBlockTypeWebSearchToolResultError {
+		if resultBlock.Content != nil {
+			action.Sources = extractWebSearchSources(resultBlock.Content.ContentBlocks, includeExtendedFields)
+		}
+		return
+	}
+	msg.Status = schemas.Ptr("failed")
+	failure := &schemas.ResponsesToolMessageErrorStruct{Type: string(inner.Type)}
+	if inner.ErrorCode != nil {
+		failure.Code, _ = providerUtils.MarshalSorted(*inner.ErrorCode)
+	}
+	msg.ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{ResponsesToolMessageErrorStruct: failure}
 }
 
 // newWebSearchResultOnlyCall builds the web_search_call for a web_search_tool_result whose
 // server_tool_use is not in the same message (see isWebSearchResultOnlyCall).
 func newWebSearchResultOnlyCall(toolUseID string, resultBlock AnthropicContentBlock, includeExtendedFields bool) schemas.ResponsesMessage {
 	action := &schemas.ResponsesWebSearchToolCallAction{Type: "search"}
-	if resultBlock.Content != nil && len(resultBlock.Content.ContentBlocks) > 0 {
-		action.Sources = extractWebSearchSources(resultBlock.Content.ContentBlocks, includeExtendedFields)
-	}
 	toolMsg := &schemas.ResponsesToolMessage{
 		Action: &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: action},
 	}
 	if resultBlock.Caller != nil {
 		toolMsg.Caller = &schemas.ResponsesToolCaller{Type: string(resultBlock.Caller.Type), ToolID: resultBlock.Caller.ToolID}
 	}
-	return schemas.ResponsesMessage{
+	msg := schemas.ResponsesMessage{
 		ID:                   schemas.Ptr(toolUseID),
 		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeWebSearchCall),
-		Status:               schemas.Ptr("completed"),
 		ResponsesToolMessage: toolMsg,
 	}
+	setWebSearchResult(&msg, action, resultBlock, includeExtendedFields)
+	return msg
 }
 
 // attachWebSearchSourcesToCall finds a web_search_call by tool_use_id and attaches sources to it.
@@ -5523,27 +5577,16 @@ func attachWebSearchSourcesToCall(bifrostMessages []schemas.ResponsesMessage, to
 				msg.ResponsesToolMessage = &schemas.ResponsesToolMessage{}
 			}
 
-			// The result is here, so the search is no longer pending. Written in place:
-			// the status was allocated for this item when its server_tool_use was converted.
-			if msg.Status != nil && *msg.Status == "in_progress" {
-				*msg.Status = "completed"
+			// Initialize action if needed
+			if msg.ResponsesToolMessage.Action == nil {
+				msg.ResponsesToolMessage.Action = &schemas.ResponsesToolMessageActionStruct{}
 			}
-
-			// Found the matching web_search_call, add sources
-			if resultBlock.Content != nil && len(resultBlock.Content.ContentBlocks) > 0 {
-				sources := extractWebSearchSources(resultBlock.Content.ContentBlocks, includeExtendedFields)
-
-				// Initialize action if needed
-				if msg.ResponsesToolMessage.Action == nil {
-					msg.ResponsesToolMessage.Action = &schemas.ResponsesToolMessageActionStruct{}
+			if msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction == nil {
+				msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction = &schemas.ResponsesWebSearchToolCallAction{
+					Type: "search",
 				}
-				if msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction == nil {
-					msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction = &schemas.ResponsesWebSearchToolCallAction{
-						Type: "search",
-					}
-				}
-				msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction.Sources = sources
 			}
+			setWebSearchResult(msg, msg.ResponsesToolMessage.Action.ResponsesWebSearchToolCallAction, resultBlock, includeExtendedFields)
 			return true
 		}
 	}

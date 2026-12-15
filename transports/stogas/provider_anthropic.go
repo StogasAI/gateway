@@ -2,7 +2,9 @@ package stogas
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -34,13 +36,14 @@ type anthropicAdapterContext struct {
 	InputTokenLimit       int
 	OutputTokenLimit      int
 	ToolChoiceAllowsCalls bool
-	ToolTypes             []string
-	RawBody               map[string]json.RawMessage
-	RawTools              []map[string]json.RawMessage
-	ActualWebSearchCalls  int
-	// MCPDeferredCalls counts the MCP calls that Claude deferred from the previous reply and runs
-	// before its first pass (claudeDeferredMCPCalls).
-	MCPDeferredCalls int
+	// ToolTypes are the types of the tools whose calls can run (catalog.ResolvedRequest.CallableToolTypes).
+	ToolTypes            []string
+	RawBody              map[string]json.RawMessage
+	RawTools             []map[string]json.RawMessage
+	ActualWebSearchCalls int
+	// WaitingCalls holds the tool of each call that the input leaves for Claude to run before its
+	// first pass (catalog.ResolvedRequest.WaitingCalls).
+	WaitingCalls []catalog.HostedTool
 	// MCPListsTaken reports a deployment whose connector takes back a server's tool list.
 	MCPListsTaken bool
 	// PromptCache is the lifetime of the cache entries that the gateway's marks ask for, or "".
@@ -692,7 +695,7 @@ func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[stri
 			return err
 		}
 		if anthropicResponsesWebSearchToolType(rawType) {
-			if state != nil && state.Resolution != nil && !responsesHostedToolChoiceAllowsCalls(state.Resolution.RawBody()) {
+			if state != nil && state.Resolution != nil && !usesToolType(state.Resolution.CallableToolTypes(), string(schemas.ResponsesToolTypeWebSearch)) {
 				return nil
 			}
 			if state == nil || state.Resolution == nil {
@@ -732,10 +735,10 @@ func applyAnthropicResponsesToolCap(state *State) {
 		return
 	}
 	cap, supplied := responsesExplicitMaxToolCalls(state)
-	if !supplied || !responsesHostedToolChoiceAllowsCalls(state.Resolution.RawBody()) {
+	if !supplied {
 		return
 	}
-	toolTypes := catalog.EffectiveResponsesToolTypes(state.Resolution.RawBody(), state.Resolution.ToolTypes())
+	toolTypes := state.Resolution.CallableToolTypes()
 	if usesToolType(toolTypes, string(schemas.ResponsesToolTypeWebSearch)) {
 		state.Resolution.SetResponsesToolMaxUses(cap, schemas.ResponsesToolTypeWebSearch)
 	}
@@ -759,11 +762,11 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 		InputTokenLimit:       state.Resolution.InputTokenLimit(),
 		OutputTokenLimit:      state.Resolution.OutputTokenLimit(),
 		ToolChoiceAllowsCalls: responsesHostedToolChoiceAllowsCalls(state.Resolution.RawBody()),
-		ToolTypes:             catalog.EffectiveResponsesToolTypes(state.Resolution.RawBody(), state.Resolution.ToolTypes()),
+		ToolTypes:             state.Resolution.CallableToolTypes(),
 		RawBody:               state.Resolution.RawBody(),
 		RawTools:              state.Resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
-		MCPDeferredCalls:      len(state.mcpDeferredCalls),
+		WaitingCalls:          slices.Collect(maps.Values(state.Resolution.WaitingCalls())),
 		MCPListsTaken:         deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing(),
 		PromptCache:           gatewayPromptCache(state),
 	}
@@ -826,8 +829,8 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // limit. Anthropic bills each pass's input, so later passes read earlier results
 // again. Text that the model writes between calls is short and settles. Every pass
 // also reads the tool list of each remote MCP server that the request declares, and
-// the first pass the result of each MCP call that Claude deferred from the previous
-// reply. A server whose list the input holds, sent back or pinned, adds none where
+// the result of each call that the input leaves for Claude to run before the first
+// pass. A server whose list the input holds, sent back or pinned, adds none where
 // the connector takes the list and asks the server no more (capture
 // anthropic/mcp-tool-listing), because the input's own count covers it. A web tool that lets code call it makes Anthropic add its code execution
 // tool to every pass: Claude Haiku 5.5 read 3,792 more tokens for a fetch and 5,186
@@ -841,7 +844,14 @@ func anthropicPassInputs(req anthropicAdapterContext) []int {
 		first += min(limit-first, hostedCallContentTokens)
 	}
 	if req.Route == anthropicAdapterRouteResponses {
-		reads := req.MCPDeferredCalls
+		for _, tool := range req.WaitingCalls {
+			read := hostedCallContentTokens
+			if tool == catalog.HostedToolWebFetch {
+				read = anthropicFetchContentTokens(req)
+			}
+			first += min(limit-first, read)
+		}
+		reads := 0
 		var listed map[string]bool
 		if req.MCPListsTaken {
 			listed = mcpListedServers(req.RawBody["input"])
@@ -888,8 +898,8 @@ func anthropicHoldMeters(req anthropicAdapterContext, inputTokens int) []billing
 	}
 	meters := billing.AppendTokenMeterCost(nil, req.Deployment.Pricing, inputMeter, inputTokens-cacheReads, true, billing.TokenRateHighest)
 	meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterCachedInputTokens, cacheReads, true, billing.TokenRateHighest)
-	if req.Route == anthropicAdapterRouteResponses && req.ToolChoiceAllowsCalls && usesToolType(req.ToolTypes, "web_search") {
-		meters = billing.AppendCallMeterCost(meters, req.Deployment.Pricing, meterAnthropicWebSearchCalls, anthropicHostedToolHoldQuantity(req), true)
+	if searches := anthropicSearchesHeld(req); searches > 0 {
+		meters = billing.AppendCallMeterCost(meters, req.Deployment.Pricing, meterAnthropicWebSearchCalls, searches, true)
 	}
 	return meters
 }
@@ -924,9 +934,11 @@ func anthropicCompactionTrigger(raw json.RawMessage) (int, bool) {
 	return 0, false
 }
 
-// anthropicCodeExecutionRuns reports whether the model may call a web tool that lets code call it.
+// anthropicCodeExecutionRuns reports whether the model may call a web tool that lets code call it,
+// or the input leaves a run of that code to Claude.
 func anthropicCodeExecutionRuns(req anthropicAdapterContext) bool {
-	if req.Route != anthropicAdapterRouteResponses || !req.ToolChoiceAllowsCalls {
+	if req.Route != anthropicAdapterRouteResponses ||
+		!req.ToolChoiceAllowsCalls && !slices.Contains(req.WaitingCalls, catalog.HostedToolCodeInterpreter) {
 		return false
 	}
 	for _, tool := range req.RawTools {
@@ -948,9 +960,16 @@ func anthropicHostedContentHoldTokens(req anthropicAdapterContext) int {
 	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "mcp") {
 		content = hostedCallContentTokens
 	}
-	if !usesToolType(req.ToolTypes, "web_fetch") {
-		return content
+	if usesToolType(req.ToolTypes, "web_fetch") {
+		content = max(content, anthropicFetchContentTokens(req))
 	}
+	return content
+}
+
+// anthropicFetchContentTokens is the most that one fetch adds: the largest max_content_tokens of
+// the request's fetch tools, with the typical amount for one without.
+func anthropicFetchContentTokens(req anthropicAdapterContext) int {
+	content := 0
 	for _, tool := range req.RawTools {
 		if !anthropicResponsesWebFetchToolType(strings.TrimSpace(rawString(tool["type"]))) {
 			continue
@@ -1083,7 +1102,7 @@ func anthropicCacheControlTTLIs1h(raw json.RawMessage) bool {
 }
 
 func anthropicFinalMeters(req anthropicAdapterContext) []billing.MeterEstimate {
-	if req.Route != anthropicAdapterRouteResponses || !req.ToolChoiceAllowsCalls || !usesToolType(req.ToolTypes, "web_search") || req.ActualWebSearchCalls <= 0 {
+	if req.Route != anthropicAdapterRouteResponses || !usesToolType(req.ToolTypes, "web_search") || req.ActualWebSearchCalls <= 0 {
 		return nil
 	}
 	return billing.AppendCallMeterCost(nil, req.Deployment.Pricing, meterAnthropicWebSearchCalls, req.ActualWebSearchCalls, false)
@@ -1110,6 +1129,25 @@ func anthropicResponsesWebSearchToolType(rawType string) bool {
 func anthropicResponsesWebFetchToolType(rawType string) bool {
 	rawType = strings.TrimSpace(rawType)
 	return rawType == "web_fetch" || strings.HasPrefix(rawType, "web_fetch_") && catalog.ClaudeWebToolDate(rawType) != ""
+}
+
+// anthropicSearchesHeld is the number of web searches that the hold covers: every call that the
+// tools' caps allow where the model or a waiting run of code may search, and otherwise the searches
+// that the input leaves for Claude to run. A search of the input counts toward its tool's cap too.
+func anthropicSearchesHeld(req anthropicAdapterContext) int {
+	if req.Route != anthropicAdapterRouteResponses || !usesToolType(req.ToolTypes, "web_search") {
+		return 0
+	}
+	if req.ToolChoiceAllowsCalls || slices.Contains(req.WaitingCalls, catalog.HostedToolCodeInterpreter) {
+		return anthropicHostedToolHoldQuantity(req)
+	}
+	searches := 0
+	for _, tool := range req.WaitingCalls {
+		if tool == catalog.HostedToolWebSearch {
+			searches++
+		}
+	}
+	return searches
 }
 
 func anthropicHostedToolHoldQuantity(req anthropicAdapterContext) int {

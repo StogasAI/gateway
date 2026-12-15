@@ -209,10 +209,10 @@ func enabledMCPServers(rawBody map[string]json.RawMessage, rawTools []map[string
 	return servers
 }
 
-// mcpLabelsAllowedByToolChoice returns the MCP servers that tool_choice selects, an empty set
-// when it allows no MCP call, and nil when it allows every server.
+// mcpLabelsAllowedByToolChoice returns the MCP servers that tool_choice leaves callable: an empty
+// set when it allows no MCP call, and nil when it allows every server.
 func mcpLabelsAllowedByToolChoice(rawBody map[string]json.RawMessage) map[string]bool {
-	choice := rawBody["tool_choice"]
+	choice := catalog.LimitingToolChoice(rawBody)
 	if mode, ok := rawStringValue(choice); ok {
 		if mode == "none" {
 			return map[string]bool{}
@@ -224,19 +224,13 @@ func mcpLabelsAllowedByToolChoice(rawBody map[string]json.RawMessage) map[string
 		return nil
 	}
 	selected := map[string]bool{}
-	if rawString(object["type"]) == "allowed_tools" {
-		var tools []map[string]json.RawMessage
-		if sonic.Unmarshal(object["tools"], &tools) == nil {
-			for _, tool := range tools {
-				if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
-					selected[rawString(tool["server_label"])] = true
-				}
+	var tools []map[string]json.RawMessage
+	if rawString(object["type"]) == "allowed_tools" && sonic.Unmarshal(object["tools"], &tools) == nil {
+		for _, tool := range tools {
+			if catalog.CanonicalResponsesToolType(rawString(tool["type"])) == schemas.ResponsesToolTypeMCP {
+				selected[rawString(tool["server_label"])] = true
 			}
 		}
-		return selected
-	}
-	if catalog.CanonicalResponsesToolType(rawString(object["type"])) == schemas.ResponsesToolTypeMCP {
-		selected[rawString(object["server_label"])] = true
 	}
 	return selected
 }
@@ -500,8 +494,7 @@ func validateResponsesMCPInput(item map[string]json.RawMessage, path string, ite
 // call, and tool_choice to allow the server, unless the call answers an approval. OpenAI lists a declared server's tools whatever tool_choice says
 // (capture openai/mcp-listing), and so does Claude's connector from the version that lists them
 // (capture anthropic/mcp-tool-listing). Claude asks for no approval, and the result of a call that
-// it deferred from the previous reply, which the request's input holds (claudeDeferredMCPCalls),
-// names only the call: it ran before Claude wrote this reply, whatever tool_choice says.
+// the request sent back unrun names only the call (validateAndRecordProviderResponsesToolCall).
 func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessage, observed *providerResponsesItem) error {
 	tool := item.ResponsesToolMessage
 	if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil || tool == nil || state == nil {
@@ -512,13 +505,11 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 		*item.Type == schemas.ResponsesMessageTypeMCPCall && !validClaudeMCPResult(item)) {
 		return ErrProviderResponseMalformed
 	}
-	if claude && tool.Name == nil && *item.Type == schemas.ResponsesMessageTypeMCPCall {
-		if _, deferred := state.mcpDeferredCalls[*item.ID]; !deferred || tool.ServerLabel != nil || tool.Arguments != nil ||
-			item.Status == nil || *item.Status == "in_progress" || !validProviderMCPCallFields(tool) {
+	if call, result := claudeCallBlocks(state, item); result && !call {
+		if tool.ServerLabel != nil || tool.Arguments != nil || !validProviderMCPCallFields(tool) {
 			return ErrProviderResponseMalformed
 		}
-		observed.callID = observed.id
-		return nil
+		return validateAndRecordProviderResponsesToolCall(state, item, observed, false)
 	}
 	if tool.ServerLabel == nil || !state.providerTools().mcpDeclared[*tool.ServerLabel] {
 		return ErrProviderResponseMalformed
@@ -588,8 +579,8 @@ func validProviderMCPCallFields(tool *schemas.ResponsesToolMessage) bool {
 		tool.ResponsesToolSearchCall == nil && tool.ResponsesWebFetchCall == nil && tool.ResponsesCodeExecutionCall == nil
 }
 
-// validClaudeMCPResult checks a call of Anthropic's MCP connector as core reads it: in progress
-// without a result, completed with text, or failed with the result's content in an
+// validClaudeMCPResult checks a call of Anthropic's MCP connector as core reads it: in progress or
+// cut without a result, completed with text, or failed with the result's content in an
 // mcp_tool_execution_error.
 func validClaudeMCPResult(item *schemas.ResponsesMessage) bool {
 	tool := item.ResponsesToolMessage
@@ -597,7 +588,7 @@ func validClaudeMCPResult(item *schemas.ResponsesMessage) bool {
 		return false
 	}
 	switch output := tool.Output; *item.Status {
-	case "in_progress":
+	case "in_progress", "incomplete":
 		return output == nil && tool.Error == nil
 	case "completed":
 		if output == nil || tool.Error != nil || output.ResponsesComputerToolCallOutput != nil || output.ResponsesShellCallOutput != nil {
@@ -619,14 +610,6 @@ func validClaudeMCPResult(item *schemas.ResponsesMessage) bool {
 			tool.Error.ResponsesToolMessageErrorStruct.Type == "mcp_tool_execution_error" && validProviderToolError(tool.Error)
 	}
 	return false
-}
-
-// claudeDeferredMCPCall reports an mcp_call that Claude deferred beside a call of a client tool: it
-// ends its reply in progress, and runs in the next request, which sends it back.
-func claudeDeferredMCPCall(state *State, item *schemas.ResponsesMessage) bool {
-	return responsesUsesAnthropicWire(state) && item != nil && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall &&
-		item.Status != nil && *item.Status == "in_progress" && item.ResponsesToolMessage != nil &&
-		item.ResponsesToolMessage.Name != nil && item.ResponsesToolMessage.Output == nil && item.ResponsesToolMessage.Error == nil
 }
 
 func validMCPCallNameAndArguments(tool *schemas.ResponsesToolMessage) bool {
@@ -775,9 +758,9 @@ var (
 )
 
 // validateClaudeMCPCallInput checks an mcp_call that a Claude request replays, in each of the forms
-// in which core reads the blocks of Anthropic's MCP connector: a call with its result, a call that
-// Claude deferred beside a call of a client tool (in_progress, without a result), and the result
-// of a deferred call, which opens the next reply and names only the call's ID.
+// in which core reads the blocks of Anthropic's MCP connector: a call with its result, a call
+// without one, which Claude left to the next request (in_progress) or which the end of the reply cut
+// (incomplete), and the result that opens the next reply, which names only the call's ID.
 func validateClaudeMCPCallInput(item map[string]json.RawMessage, path string) error {
 	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "server_label", "name", "arguments", "output", "error", "status"); err != nil {
 		return err
@@ -805,9 +788,9 @@ func validateClaudeMCPCallInput(item map[string]json.RawMessage, path string) er
 			return err
 		}
 	}
-	if raw := item["status"]; rawJSONValueSet(raw) && !(status == "in_progress" && !output && !failure ||
+	if raw := item["status"]; rawJSONValueSet(raw) && !((status == "in_progress" || status == "incomplete") && !output && !failure ||
 		status == "completed" && output || status == "failed" && failure) {
-		return invalidRequest(path + ".status must be in_progress for a call without a result, completed for one with output, or failed for one with error")
+		return invalidRequest(path + ".status must be in_progress or incomplete for a call without a result, completed for one with output, or failed for one with error")
 	}
 	if raw := item["output"]; output {
 		if _, ok := rawStringValue(raw); !ok {
@@ -843,22 +826,19 @@ func validateClaudeMCPCallInput(item map[string]json.RawMessage, path string) er
 	return nil
 }
 
-// claudeDeferredMCPCalls returns the MCP calls that Claude runs in a request before it writes its
-// reply: each call that it deferred beside a call of a client tool, and whose result the input
-// does not hold, by ID. Each must be a call of a tool that the request declares, as for an approved
-// call on OpenAI. A result must answer a call before it in the input.
-func claudeDeferredMCPCalls(rawInput json.RawMessage, rawTools []map[string]json.RawMessage) (map[string]string, error) {
+// validateClaudeMCPCalls checks the MCP calls of a Claude request's input whose results stand apart
+// from them. Calls without a result must have different IDs, a result must answer such a call before
+// it, and each call that Claude runs before it writes its reply (catalog.ResolvedRequest.WaitingCalls)
+// must be a call of a tool that the request declares, as for an approved call on OpenAI.
+func validateClaudeMCPCalls(rawInput json.RawMessage, resolution *catalog.ResolvedRequest) error {
 	items, err := rawjson.Array(rawInput)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
-	type deferredCall struct {
-		index            int
-		id, server, name string
-		answered         bool
-	}
-	var pending []deferredCall
-	ids := map[string]int{}
+	waiting := resolution.WaitingCalls()
+	declared := declaredMCPTools(resolution.RawTools())
+	// answered holds whether the result of each such call has come, by the call's ID.
+	answered := map[string]bool{}
 	for index, raw := range items {
 		item, err := rawjson.Object(raw)
 		if err != nil || rawString(item["type"]) != string(schemas.ResponsesMessageTypeMCPCall) {
@@ -866,34 +846,26 @@ func claudeDeferredMCPCalls(rawInput json.RawMessage, rawTools []map[string]json
 		}
 		path := "input[" + strconv.Itoa(index) + "]"
 		id := rawString(item["id"])
-		named := rawJSONValueSet(item["name"])
-		switch result := rawJSONValueSet(item["output"]) || rawJSONValueSet(item["error"]); {
-		case named && !result:
-			if _, repeated := ids[id]; repeated {
-				return nil, invalidRequest(path + ".id repeats the ID of an MCP call before it")
-			}
-			ids[id] = len(pending)
-			pending = append(pending, deferredCall{index: index, id: id, server: rawString(item["server_label"]), name: rawString(item["name"])})
+		done, called := answered[id]
+		switch named := rawJSONValueSet(item["name"]); {
 		case !named:
-			at, ok := ids[id]
-			if !ok || pending[at].answered {
-				return nil, invalidRequest(path + " holds the result of an MCP call that the input does not hold before it")
+			if !called || done {
+				return invalidRequest(path + " holds the result of an MCP call that the input does not hold before it")
 			}
-			pending[at].answered = true
+			answered[id] = true
+		case !rawJSONValueSet(item["output"]) && !rawJSONValueSet(item["error"]):
+			if called {
+				return invalidRequest(path + ".id repeats the ID of an MCP call before it")
+			}
+			answered[id] = false
+			if waiting[id] == catalog.HostedToolMCP {
+				if err := checkMCPCallDeclared(declared, rawString(item["server_label"]), rawString(item["name"]), path+" runs"); err != nil {
+					return err
+				}
+			}
 		}
 	}
-	declared := declaredMCPTools(rawTools)
-	calls := map[string]string{}
-	for _, call := range pending {
-		if call.answered {
-			continue
-		}
-		if err := checkMCPCallDeclared(declared, call.server, call.name, "input["+strconv.Itoa(call.index)+"] runs"); err != nil {
-			return nil, err
-		}
-		calls[call.id] = call.server
-	}
-	return calls, nil
+	return nil
 }
 
 // redactResponsesToolCredentials writes the reply's copy of each tool, which the gateway builds

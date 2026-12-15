@@ -1,0 +1,2357 @@
+{
+	"shows": "Anthropic refuses each malformed part of a Messages request with 400 and a message that names the field by its path. The path holds the type of each block, source, tool, thinking setting, tool choice and cache setting, as in tools.0.custom.priority, but no role of a message and no type of a system block, an MCP server or an output format.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"priority": 1
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X2yu8erMw75kzZWBv"
+				}
+			}
+		},
+		{
+			"name": "a text block with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Hello.",
+									"priority": 1
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.text.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X3NU5HWAP12zJGg3M"
+				}
+			}
+		},
+		{
+			"name": "a block without a type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"text": "Hello."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.type: Field required"
+					},
+					"request_id": "req_011Ci35X3k3J5ksrP9eqvwUi"
+				}
+			}
+		},
+		{
+			"name": "a block of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								"Hello."
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0: Input should be an object"
+					},
+					"request_id": "req_011Ci35X47rt7HTaqtspiSed"
+				}
+			}
+		},
+		{
+			"name": "a block of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "poem"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0: Input tag 'poem' found using 'type' does not match any of the expected tags: 'bash_code_execution_tool_result', 'code_execution_tool_result', 'connector_text', 'container_upload', 'document', 'image', 'mid_conv_system', 'redacted_thinking', 'search_result', 'server_tool_use', 'text', 'text_editor_code_execution_tool_result', 'thinking', 'tool_result', 'tool_search_tool_result', 'tool_use', 'web_fetch_tool_result', 'web_search_tool_result'"
+					},
+					"request_id": "req_011Ci35X4ZeySVQ1zRJWswWE"
+				}
+			}
+		},
+		{
+			"name": "content of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35X4vEUFGCKg4VPvmhj"
+				}
+			}
+		},
+		{
+			"name": "an image source with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": {
+										"type": "base64",
+										"media_type": "image/png",
+										"data": "AA==",
+										"name": "a.png"
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.image.source.base64.name: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X5CrKBrGfnPPD9s5n"
+				}
+			}
+		},
+		{
+			"name": "an image source without a type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": {
+										"data": "AA=="
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.image.source.type: Field required"
+					},
+					"request_id": "req_011Ci35X5ag4uGdQN5Tp9sKF"
+				}
+			}
+		},
+		{
+			"name": "an image source of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": "AA=="
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.image.source: Input should be an object"
+					},
+					"request_id": "req_011Ci35X5wkUqgq3RJYf1vJS"
+				}
+			}
+		},
+		{
+			"name": "an image source of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": {
+										"type": "path"
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.image.source: Input tag 'path' found using 'type' does not match any of the expected tags: 'base64', 'file', 'url'"
+					},
+					"request_id": "req_011Ci35X6Eru3dAsuEDocxFh"
+				}
+			}
+		},
+		{
+			"name": "document citations with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "text",
+										"media_type": "text/plain",
+										"data": "a"
+									},
+									"citations": {
+										"enabled": true,
+										"priority": 1
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.document.citations.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X6XxzKg66uzkqWZ5n"
+				}
+			}
+		},
+		{
+			"name": "a tool result block with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_1",
+									"name": "lookup",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_1",
+									"content": [
+										{
+											"type": "text",
+											"text": "Hello.",
+											"priority": 1
+										}
+									]
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "lookup",
+							"input_schema": {
+								"type": "object"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2.content.0.tool_result.content.0.text.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X6toDsgkL4qQwsxMs"
+				}
+			}
+		},
+		{
+			"name": "thinking without its signature",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "a"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.thinking.signature: Field required"
+					},
+					"request_id": "req_011Ci35X7FP5tEdJJYaP749Q"
+				}
+			}
+		},
+		{
+			"name": "redacted thinking without its data",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "redacted_thinking"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.redacted_thinking.data: Field required"
+					},
+					"request_id": "req_011Ci35X7cxAHCQmj4Vdw4yo"
+				}
+			}
+		},
+		{
+			"name": "a message of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						"Hello."
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0: Input does not match the expected shape."
+					},
+					"request_id": "req_011Ci35X81X9m96WApXUyr6C"
+				}
+			}
+		},
+		{
+			"name": "a message with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello.",
+							"priority": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35X8NrCyzDMhHDvYyjW"
+				}
+			}
+		},
+		{
+			"name": "a message without a role",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.role: Field required"
+					},
+					"request_id": "req_011Ci35X8kAkJigtCftn9sE1"
+				}
+			}
+		},
+		{
+			"name": "a message of another role",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "tool",
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages: Unexpected role \"tool\". Allowed roles are \"user\", \"assistant\" or \"system\". For instructions on how to use tools, see https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview."
+					},
+					"request_id": "req_011Ci35X97FGa7ubz5CJgC63"
+				}
+			}
+		},
+		{
+			"name": "messages of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": {}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35X9Qc25ELFcD141HKq"
+				}
+			}
+		},
+		{
+			"name": "system of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"system": 1
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "system: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35X9mS9ihJTMQT7xx2w"
+				}
+			}
+		},
+		{
+			"name": "a system block with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"system": [
+						{
+							"type": "text",
+							"text": "Hello.",
+							"priority": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "system.0.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XA3ZNSmvUdPeDhAwr"
+				}
+			}
+		},
+		{
+			"name": "metadata of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"metadata": 1
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "metadata: Input does not match the expected shape."
+					},
+					"request_id": "req_011Ci35XAQ8uw7Q7MGvhDKRC"
+				}
+			}
+		},
+		{
+			"name": "metadata with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"metadata": {
+						"trace": "a"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "metadata.trace: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XAnheAnV1Nwpq6jt3"
+				}
+			}
+		},
+		{
+			"name": "stop sequences of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"stop_sequences": "a"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "stop_sequences: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35XB9XwESaGR6gdXm9t"
+				}
+			}
+		},
+		{
+			"name": "a stop sequence of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"stop_sequences": [
+						1
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "stop_sequences.0: Input should be a valid string"
+					},
+					"request_id": "req_011Ci35XBWcGCEnETVpBGp2b"
+				}
+			}
+		},
+		{
+			"name": "a model of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": 1,
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "model: Input should be a valid string"
+					},
+					"request_id": "req_011Ci35XBsgr2DcrKKTghRVY"
+				}
+			}
+		},
+		{
+			"name": "max_tokens of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": "1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "max_tokens: Input should be a valid integer"
+					},
+					"request_id": "req_011Ci35XCEmQtFtiapRpbArp"
+				}
+			}
+		},
+		{
+			"name": "temperature of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"temperature": "hot"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "temperature: Input should be a valid number"
+					},
+					"request_id": "req_011Ci35XCeL14ahyofMRBEnQ"
+				}
+			}
+		},
+		{
+			"name": "stream of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"stream": "yes"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "stream: Input should be a valid boolean"
+					},
+					"request_id": "req_011Ci35XD1QNZzJ6rzr7pAKY"
+				}
+			}
+		},
+		{
+			"name": "tools of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": {}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35XDNUjuuFuHguAktBm"
+				}
+			}
+		},
+		{
+			"name": "a tool of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						"lookup"
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0: Input should be an object"
+					},
+					"request_id": "req_011Ci35XDer3G3LL5uWrNBCF"
+				}
+			}
+		},
+		{
+			"name": "a tool with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "lookup",
+							"input_schema": {
+								"type": "object"
+							},
+							"priority": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.custom.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XE2AtWzNoWH1TtmmA"
+				}
+			}
+		},
+		{
+			"name": "a tool that names its type with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "lookup",
+							"input_schema": {
+								"type": "object"
+							},
+							"type": "custom",
+							"priority": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.custom.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XEPkDZay9tGBLaH3J"
+				}
+			}
+		},
+		{
+			"name": "a tool of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"name": "lookup",
+							"input_schema": {
+								"type": "object"
+							},
+							"type": "function"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0: Input tag 'function' found using 'type' does not match any of the expected tags: 'bash_20250124', 'browser_toolset_20260801', 'code_execution_20250522', 'code_execution_20250825', 'code_execution_20260120', 'code_execution_20260521', 'computer_toolset_20260801', 'custom', 'memory_20250818', 'text_editor_20250124', 'text_editor_20250429', 'text_editor_20250728', 'tool_search_tool_bm25', 'tool_search_tool_bm25_20251119', 'tool_search_tool_regex', 'tool_search_tool_regex_20251119', 'web_fetch_20250910', 'web_fetch_20260209', 'web_fetch_20260309', 'web_fetch_20260318', 'web_search_20250305', 'web_search_20260209', 'web_search_20260318'"
+					},
+					"request_id": "req_011Ci35XEkpxCSY6W6S2H4DE"
+				}
+			}
+		},
+		{
+			"name": "web search with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"priority": 1
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.web_search_20250305.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XF3SV1nRZW1pLP58H"
+				}
+			}
+		},
+		{
+			"name": "web search with domains of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"allowed_domains": "example.com"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.web_search_20250305.allowed_domains: Input should be a valid array"
+					},
+					"request_id": "req_011Ci35XFQWyvv5VMbW74nzB"
+				}
+			}
+		},
+		{
+			"name": "a web search location with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"street": "a"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.web_search_20250305.user_location.street: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XFmqyY1Gv7k9zL7Fa"
+				}
+			}
+		},
+		{
+			"name": "cache control with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"cache_control": {
+						"type": "ephemeral",
+						"scope": "a"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "cache_control.ephemeral.scope: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XG9fVDzi31EGbVP18"
+				}
+			}
+		},
+		{
+			"name": "cache control without a type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"cache_control": {
+						"ttl": "1h"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "cache_control.type: Field required"
+					},
+					"request_id": "req_011Ci35XGWFPkmyqq2izQn9H"
+				}
+			}
+		},
+		{
+			"name": "cache control of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"cache_control": {
+						"type": "permanent"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "cache_control: Input tag 'permanent' found using 'type' does not match any of the expected tags: 'ephemeral'"
+					},
+					"request_id": "req_011Ci35XGsKaX5izev2QwTpD"
+				}
+			}
+		},
+		{
+			"name": "cache control of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"cache_control": "ephemeral"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "cache_control: Input should be an object"
+					},
+					"request_id": "req_011Ci35XHG97jnm37YooLh6x"
+				}
+			}
+		},
+		{
+			"name": "cache control of a block with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Hello.",
+									"cache_control": {
+										"type": "ephemeral",
+										"scope": "a"
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.text.cache_control.ephemeral.scope: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XHZVYD7a2L5hLXwqR"
+				}
+			}
+		},
+		{
+			"name": "thinking of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "always"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking: Input tag 'always' found using 'type' does not match any of the expected tags: 'adaptive', 'between_tools', 'disabled', 'enabled'"
+					},
+					"request_id": "req_011Ci35XHv5dcXjaN7azsWn3"
+				}
+			}
+		},
+		{
+			"name": "thinking without a type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"budget_tokens": 1024
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.adaptive.budget_tokens: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XJHAC2XupgT3eAgGc"
+				}
+			}
+		},
+		{
+			"name": "thinking of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": "adaptive"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking: Input should be an object"
+					},
+					"request_id": "req_011Ci35XJejPib1yxwu2qZRX"
+				}
+			}
+		},
+		{
+			"name": "adaptive thinking with a budget",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "adaptive",
+						"budget_tokens": 1024
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.adaptive.budget_tokens: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XK246tgE2fjLk72RU"
+				}
+			}
+		},
+		{
+			"name": "adaptive thinking with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "adaptive",
+						"priority": 1
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.adaptive.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XKQNW4GsFQtreCExS"
+				}
+			}
+		},
+		{
+			"name": "disabled thinking with a budget",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "disabled",
+						"budget_tokens": 1024
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.disabled.budget_tokens: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XKgFEDeTvV2jEJTPF"
+				}
+			}
+		},
+		{
+			"name": "disabled thinking with a display",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "disabled",
+						"display": "omitted"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.disabled.display: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XL3ZxdCnEnhx3YH4S"
+				}
+			}
+		},
+		{
+			"name": "enabled thinking without a budget",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"thinking": {
+						"type": "enabled"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.enabled.budget_tokens: Field required"
+					},
+					"request_id": "req_011Ci35XLRPodwNUHcDdcMN2"
+				}
+			}
+		},
+		{
+			"name": "output config of another kind",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"output_config": "low"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config: Input does not match the expected shape."
+					},
+					"request_id": "req_011Ci35XLnU2bugJCbtwHE4W"
+				}
+			}
+		},
+		{
+			"name": "output config with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"output_config": {
+						"priority": 1
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XM8oSZFDZUTp7vQAr"
+				}
+			}
+		},
+		{
+			"name": "an output format with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"output_config": {
+						"format": {
+							"type": "json_schema",
+							"schema": {
+								"type": "object",
+								"additionalProperties": false
+							},
+							"priority": 1
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.format.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XMWNoTgjY3LkqpfMU"
+				}
+			}
+		},
+		{
+			"name": "an output format of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"output_config": {
+						"format": {
+							"type": "text"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.format.type: Input should be 'json_schema'"
+					},
+					"request_id": "req_011Ci35XMsDBUaMrAv5uPZHp"
+				}
+			}
+		},
+		{
+			"name": "service tier of another value",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"service_tier": "priority"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "service_tier: Input should be 'auto' or 'standard_only'"
+					},
+					"request_id": "req_011Ci35XNEHMtD2obkiY9k86"
+				}
+			}
+		},
+		{
+			"name": "speed of another value",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"speed": "turbo"
+				},
+				"headers": {
+					"anthropic-beta": "fast-mode-2026-02-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "speed: Input should be 'fast' or 'standard', got 'turbo'"
+					},
+					"request_id": "req_011Ci35XNbNC2hT8aEAruuLv"
+				}
+			}
+		},
+		{
+			"name": "an MCP server with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki",
+							"priority": 1
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers.0.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XNxgwNGZ1GkR81htm"
+				}
+			}
+		},
+		{
+			"name": "an MCP server without a type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers.0.type: Field required"
+					},
+					"request_id": "req_011Ci35XPKX84BW5skUqDsD5"
+				}
+			}
+		},
+		{
+			"name": "an MCP server of another type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "stdio",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers.0.type: Input should be 'url'"
+					},
+					"request_id": "req_011Ci35XPg6rshUHijVN3eEK"
+				}
+			}
+		},
+		{
+			"name": "an MCP server without a URL",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers.0.url: Field required"
+					},
+					"request_id": "req_011Ci35XQFaDDn2Caqj3uWiA"
+				}
+			}
+		},
+		{
+			"name": "an MCP server without a name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers.0.name: Field required"
+					},
+					"request_id": "req_011Ci35XQceyxU8m1ZKn4j1r"
+				}
+			}
+		},
+		{
+			"name": "two MCP servers of one name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						},
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "mcp_servers: MCP server names must be unique"
+					},
+					"request_id": "req_011Ci35XQxzRqRtAXasqMQR1"
+				}
+			}
+		},
+		{
+			"name": "an MCP server without its toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "MCP server 'wiki' is defined but not referenced by any `mcp_toolset` in `tools`."
+					},
+					"request_id": "req_011Ci35XRLK4JHMcCxsbWrf9"
+				}
+			}
+		},
+		{
+			"name": "a toolset without its server",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`mcp_toolset` references server 'wiki' which is not defined in `mcp_servers`."
+					},
+					"request_id": "req_011Ci35XRdB5yPxXNroAwX5d"
+				}
+			}
+		},
+		{
+			"name": "two toolsets of one server",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						},
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: Each MCP server can only be configured once. Duplicate server(s): wiki"
+					},
+					"request_id": "req_011Ci35XRzkQDTocDoqjRs9K"
+				}
+			}
+		},
+		{
+			"name": "a toolset without a server name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.mcp_toolset.mcp_server_name: Field required"
+					},
+					"request_id": "req_011Ci35XSN5L71nqZj9aDoPA"
+				}
+			}
+		},
+		{
+			"name": "a toolset with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"priority": 1
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.mcp_toolset.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XSju2TaY8VRsurQ14"
+				}
+			}
+		},
+		{
+			"name": "a toolset's tool with a field of its own",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.example.com",
+							"name": "wiki"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"configs": {
+								"ask": {
+									"enabled": true,
+									"priority": 1
+								}
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.mcp_toolset.configs.ask.priority: Extra inputs are not permitted"
+					},
+					"request_id": "req_011Ci35XT2ktsBo6YoS2y1bb"
+				}
+			}
+		}
+	]
+}

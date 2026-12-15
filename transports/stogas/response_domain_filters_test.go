@@ -122,11 +122,6 @@ func TestHostedToolResultURLsFollowDomainFiltersHoweverTheHostIsSpelled(t *testi
 		}
 		return err == nil
 	}
-	fetchAction := func(state *State, target string) bool {
-		return validProviderWebFetchAction(state, &schemas.ResponsesToolMessageActionStruct{
-			ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: target},
-		})
-	}
 	fetchResult := func(state *State, target string) bool {
 		return validProviderWebFetchResult(state, &schemas.ResponsesWebFetchCall{
 			ResultType: "web_fetch_result", URL: &target,
@@ -146,7 +141,6 @@ func TestHostedToolResultURLsFollowDomainFiltersHoweverTheHostIsSpelled(t *testi
 		{"OpenAI citation", `{"type":"web_search","filters":%s}`, citation},
 		{"Anthropic web search source", `{"type":"web_search_20250305","name":"web_search","filters":%s}`, webSearch},
 		{"Anthropic citation", `{"type":"web_search_20250305","name":"web_search","filters":%s}`, citation},
-		{"Anthropic web fetch", `{"type":"web_fetch_20250910","name":"web_fetch","filters":%s}`, fetchAction},
 		{"Anthropic web fetch result", `{"type":"web_fetch_20250910","name":"web_fetch","filters":%s}`, fetchResult},
 	}
 	for _, location := range locations {

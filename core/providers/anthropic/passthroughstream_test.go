@@ -514,9 +514,12 @@ func TestAnthropicWebFetchErrorResultRoundTrip(t *testing.T) {
 	msg := &schemas.ResponsesMessage{
 		ID:     &toolID,
 		Type:   schemas.Ptr(schemas.ResponsesMessageTypeWebFetchCall),
-		Status: schemas.Ptr("completed"),
+		Status: schemas.Ptr("failed"),
 		ResponsesToolMessage: &schemas.ResponsesToolMessage{
-			CallID:                &toolID,
+			CallID: &toolID,
+			Action: &schemas.ResponsesToolMessageActionStruct{
+				ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: "https://example.com"},
+			},
 			ResponsesWebFetchCall: carry,
 		},
 	}

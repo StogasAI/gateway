@@ -431,9 +431,8 @@ func TestWebSearch_PendingCallKeepsNoResultOnRequestRoundTrip(t *testing.T) {
 }
 
 // A search that did return keeps its web_search_tool_result, including one that found
-// nothing: an empty result is a finished search, not a pending one. The error case records
-// current behavior, not the contract: the error code is not kept in the neutral item, so
-// it replays as an empty result, which Anthropic accepts as a finished search.
+// nothing: an empty result is a finished search, not a pending one. A search that failed
+// keeps its error code in the neutral item and replays it.
 func TestWebSearch_FinishedCallKeepsResultOnRequestRoundTrip(t *testing.T) {
 	const use = `{"type":"server_tool_use","id":"srvtoolu_01Js","name":"web_search","input":{"query":"pod crashloop"}}`
 	cases := []struct {
@@ -446,7 +445,7 @@ func TestWebSearch_FinishedCallKeepsResultOnRequestRoundTrip(t *testing.T) {
 {"type":"web_search_result","url":"https://example.com/a","title":"A","encrypted_content":"enc"}]}`, "completed", 1},
 		{"no sources", `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01Js","content":[]}`, "completed", 0},
 		{"error", `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01Js","content":
-{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}`, "completed", 0},
+{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}`, "failed", 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -465,6 +464,10 @@ func TestWebSearch_FinishedCallKeepsResultOnRequestRoundTrip(t *testing.T) {
 			}
 			if result.Content == nil || len(result.Content.ContentBlocks) != tc.wantURLs {
 				t.Errorf("result content = %+v, want %d sources", result.Content, tc.wantURLs)
+			}
+			inner := result.Content.ContentObj
+			if failed := tc.wantStatus == "failed"; failed != (inner != nil && inner.ErrorCode != nil && *inner.ErrorCode == "max_uses_exceeded") {
+				t.Errorf("result error = %+v", inner)
 			}
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -489,10 +490,18 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	recorded := providerCapture(t, "google-cloud/responses-tools")
 	for _, muse := range googleMuse {
 		t.Run(muse.model, func(t *testing.T) {
-			for name, want := range map[string]int{"required 1": 1, "named 1": 1, "parallel calls": 2} {
+			for name, least := range map[string]int{"required 1": 1, "named 1": 1, "parallel calls": 2} {
 				took := exchange(t, recorded, muse.model+" "+name)
-				museSendsAsTaken(t, took)
-				if calls := museCalls(took.responsesReply(t)); len(calls) < want {
+				want := decodedJSON(t, took.Request.Body)
+				if name == "named 1" {
+					// The gateway also asks for one call of a named function
+					// (TestNamedFunctionIsCalledAlone).
+					want["parallel_tool_calls"] = false
+				}
+				if sent, _ := museSent(t, "/v1/responses", museClientRequest(t, took)); !reflect.DeepEqual(decodedJSON(t, json.RawMessage(sent)), want) {
+					t.Fatalf("%s: sent %s, Google took %s", name, sent, took.Request.Body)
+				}
+				if calls := museCalls(took.responsesReply(t)); len(calls) < least {
 					t.Fatalf("%s: the model called %v", name, calls)
 				}
 			}

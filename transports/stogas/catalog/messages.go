@@ -22,9 +22,9 @@ import (
 // A Messages request reaches planning, the Responses checks, policies, redaction, holds, records
 // and settlement in its Responses form, which core's typed conversion makes. Core writes it back as
 // each Claude hosting's Messages body. Its names are closed at every depth: messagesBody lists every
-// name that the gateway carries, and a refusal names the field as Anthropic's own API does, which
-// Claude Code's recovery matches before it retries without the capability. The values are checked
-// in the Responses form, as on the Responses route.
+// name that the gateway carries, and a refusal names the field in the words of Anthropic's own API
+// (capture anthropic/messages-refusals), which Claude Code's recovery matches before it retries
+// without the capability. The values are checked in the Responses form, as on the Responses route.
 
 // messagesKind is the JSON kind of a Messages value that the gateway reads no deeper, such as a
 // tool's input_schema (messagesAny).
@@ -45,12 +45,15 @@ type messagesObject map[string]any
 
 type messagesList struct{ item any }
 
-// messagesUnion is an object whose tag field, type or role, picks its shape. An object without the
-// tag takes the untagged shape when the union names one.
+// messagesUnion is an object whose tag field, type or role, picks its shape. The path of a refusal
+// holds the tag's value, as in tools.0.custom.priority, except where Anthropic reads a plain
+// object: a message, or an object that it knows in one shape, such as an MCP server. An object
+// without the tag takes the untagged shape when the union names one.
 type messagesUnion struct {
 	tag      string
 	shapes   map[string]messagesObject
 	untagged string
+	plain    bool
 	// dated gives the shape of a Claude web tool, whose tag names its version after a prefix such
 	// as web_search_. Every version takes one shape, and a version that this build does not know
 	// goes on with a customer's own credential (hostedToolUse.newVersions).
@@ -69,9 +72,11 @@ type messagesContent struct {
 type messagesMap struct{ value any }
 
 var (
-	messagesCacheControl = messagesObject{"type": messagesString, "ttl": messagesString}
-	messagesText         = messagesObject{"type": messagesString, "text": messagesString, "cache_control": messagesCacheControl}
-	messagesImage        = messagesObject{"type": messagesString, "cache_control": messagesCacheControl,
+	messagesCacheControl = messagesUnion{tag: "type", shapes: map[string]messagesObject{
+		"ephemeral": {"type": messagesString, "ttl": messagesString},
+	}}
+	messagesText  = messagesObject{"type": messagesString, "text": messagesString, "cache_control": messagesCacheControl}
+	messagesImage = messagesObject{"type": messagesString, "cache_control": messagesCacheControl,
 		"source": messagesUnion{tag: "type", shapes: map[string]messagesObject{
 			"base64": {"type": messagesString, "media_type": messagesString, "data": messagesString},
 			"url":    {"type": messagesString, "url": messagesString},
@@ -87,7 +92,7 @@ var (
 	messagesCodeExecutionFiles = messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
 		"code_execution_output": {"type": messagesString, "file_id": messagesString},
 	}}}
-	messagesSystemContent = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type",
+	messagesSystemContent = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", plain: true,
 		shapes: map[string]messagesObject{"text": messagesText}}}
 	// Claude names who made each tool call, which the client sends back with its message. The route
 	// takes no tool that code execution calls, so Claude makes every call itself.
@@ -191,7 +196,7 @@ var (
 	// inference_geo), and Stogas's own, which work as on the other routes.
 	messagesBody = messagesObject{
 		"model": messagesString,
-		"messages": messagesList{messagesUnion{tag: "role", shapes: map[string]messagesObject{
+		"messages": messagesList{messagesUnion{tag: "role", plain: true, shapes: map[string]messagesObject{
 			"user":      {"role": messagesString, "content": messagesBlocks},
 			"assistant": {"role": messagesString, "content": messagesAssistantBlocks},
 			"system": {"role": messagesString, "content": messagesSystemContent,
@@ -205,9 +210,18 @@ var (
 		"temperature":    messagesNumber,
 		"top_k":          messagesInteger,
 		"top_p":          messagesNumber,
-		"thinking":       messagesObject{"type": messagesString, "budget_tokens": messagesInteger, "display": messagesString},
-		"tools":          messagesTools,
-		"tool_choice":    messagesObject{"type": messagesString, "name": messagesString, "disable_parallel_tool_use": messagesBool},
+		"thinking": messagesUnion{tag: "type", untagged: "adaptive", shapes: map[string]messagesObject{
+			"adaptive": {"type": messagesString, "display": messagesString},
+			"enabled":  {"type": messagesString, "budget_tokens": messagesInteger, "display": messagesString},
+			"disabled": {"type": messagesString},
+		}},
+		"tools": messagesTools,
+		"tool_choice": messagesUnion{tag: "type", shapes: map[string]messagesObject{
+			"auto": {"type": messagesString, "disable_parallel_tool_use": messagesBool},
+			"any":  {"type": messagesString, "disable_parallel_tool_use": messagesBool},
+			"tool": {"type": messagesString, "name": messagesString, "disable_parallel_tool_use": messagesBool},
+			"none": {"type": messagesString},
+		}},
 		"output_config": messagesObject{"effort": messagesString, "task_budget": messagesAny,
 			"format": messagesObject{"type": messagesString, "schema": messagesAny}},
 		"context_management": messagesAny,
@@ -217,7 +231,7 @@ var (
 		"container":          messagesAny,
 		"fallbacks":          messagesAny,
 		"inference_geo":      messagesAny,
-		"mcp_servers": messagesList{messagesUnion{tag: "type", shapes: map[string]messagesObject{
+		"mcp_servers": messagesList{messagesUnion{tag: "type", plain: true, shapes: map[string]messagesObject{
 			"url": {"type": messagesString, "url": messagesString, "name": messagesString, "authorization_token": messagesString},
 		}}},
 		"policy":          messagesAny,
@@ -343,13 +357,13 @@ func checkMessagesValue(raw json.RawMessage, path string, shape any) error {
 	case messagesObject:
 		object, err := rawjson.Object(raw)
 		if err != nil {
-			return messagesError(path, "Input should be a valid dictionary")
+			return messagesError(path, "Input does not match the expected shape.")
 		}
 		return checkMessagesObject(object, path, shape)
 	case messagesMap:
 		object, err := rawjson.Object(raw)
 		if err != nil {
-			return messagesError(path, "Input should be a valid dictionary")
+			return messagesError(path, "Input should be an object")
 		}
 		for _, key := range slices.Sorted(maps.Keys(object)) {
 			if raw := object[key]; !rawJSONNull(raw) {
@@ -362,7 +376,7 @@ func checkMessagesValue(raw json.RawMessage, path string, shape any) error {
 	case messagesList:
 		items, err := rawjson.Array(raw)
 		if err != nil {
-			return messagesError(path, "Input should be a valid list")
+			return messagesError(path, "Input should be a valid array")
 		}
 		for index, item := range items {
 			if err := checkMessagesValue(item, messagesPath(path, strconv.Itoa(index)), shape.item); err != nil {
@@ -381,7 +395,7 @@ func checkMessagesValue(raw json.RawMessage, path string, shape any) error {
 		}
 		items, err := rawjson.Array(raw)
 		if err != nil {
-			return messagesError(path, "Input should be a valid list")
+			return messagesError(path, "Input should be a valid array")
 		}
 		for index, item := range items {
 			if err := shape.check(item, messagesPath(path, strconv.Itoa(index))); err != nil {
@@ -396,29 +410,39 @@ func checkMessagesValue(raw json.RawMessage, path string, shape any) error {
 func (u messagesUnion) check(raw json.RawMessage, path string) error {
 	object, err := rawjson.Object(raw)
 	if err != nil {
-		return messagesError(path, "Input should be a valid dictionary")
+		if u.plain {
+			return messagesError(path, "Input does not match the expected shape.")
+		}
+		return messagesError(path, "Input should be an object")
 	}
 	name := u.untagged
-	if tag, ok := object[u.tag]; ok && !rawJSONNull(tag) {
-		if err := checkMessagesKind(tag, messagesPath(path, u.tag), messagesString); err != nil {
-			return err
+	if tag := object[u.tag]; rawJSONValueSet(tag) {
+		if name = rawStringValue(tag); name == "" {
+			name = string(bytes.Trim(tag, ` "`))
 		}
-		name = rawStringValue(tag)
+	} else if name == "" {
+		return messagesError(messagesPath(path, u.tag), "Field required")
 	}
 	shape, ok := u.shapes[name]
 	if date := ClaudeWebToolDate(name); !ok && date != "" {
 		shape, ok = u.dated[strings.TrimSuffix(name, date)]
 	}
 	if !ok {
-		if name == "" {
-			return messagesError(path, "Unable to extract tag using discriminator '"+u.tag+"'")
-		}
 		expected := make([]string, 0, len(u.shapes))
 		for _, tag := range slices.Sorted(maps.Keys(u.shapes)) {
 			expected = append(expected, "'"+tag+"'")
 		}
+		switch {
+		case u.tag == "role":
+			return messagesError("messages", `Unexpected role "`+name+`". Allowed roles are "user", "assistant" or "system".`)
+		case u.plain:
+			return messagesError(messagesPath(path, u.tag), "Input should be "+strings.Join(expected, ", "))
+		}
 		return messagesError(path, fmt.Sprintf("Input tag '%s' found using '%s' does not match any of the expected tags: %s",
 			name, u.tag, strings.Join(expected, ", ")))
+	}
+	if !u.plain {
+		path = messagesPath(path, name)
 	}
 	return checkMessagesObject(object, path, shape)
 }
@@ -452,9 +476,14 @@ func checkMessagesKind(raw json.RawMessage, path string, kind messagesKind) erro
 			return messagesError(path, "Input should be a valid boolean")
 		}
 	case messagesStrings:
-		var values []string
-		if sonic.Unmarshal(raw, &values) != nil {
-			return messagesError(path, "Input should be a valid list of strings")
+		items, err := rawjson.Array(raw)
+		if err != nil {
+			return messagesError(path, "Input should be a valid array")
+		}
+		for index, item := range items {
+			if err := checkMessagesKind(item, messagesPath(path, strconv.Itoa(index)), messagesString); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -504,7 +533,7 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	}
 	speed := rawStringValue(fields["speed"])
 	if rawJSONValueSet(fields["speed"]) && speed != "standard" && speed != "fast" {
-		return nil, nil, messagesError("speed", "Input should be 'standard' or 'fast'")
+		return nil, nil, messagesError("speed", "Input should be 'fast' or 'standard', got '"+speed+"'")
 	}
 	var request anthropicprovider.AnthropicMessageRequest
 	if err := sonic.Unmarshal(body, &request); err != nil {
@@ -519,10 +548,18 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			path := "messages." + strconv.Itoa(m) + ".content." + strconv.Itoa(b)
 			switch {
 			case block.Type == anthropicprovider.AnthropicContentBlockTypeThinking && (block.Signature == nil || *block.Signature == ""):
-				return nil, nil, messagesError(path+".signature", "Field required")
+				return nil, nil, messagesError(path+".thinking.signature", "Field required")
 			case block.Type == anthropicprovider.AnthropicContentBlockTypeRedactedThinking && (block.Data == nil || *block.Data == ""):
-				return nil, nil, messagesError(path+".data", "Field required")
+				return nil, nil, messagesError(path+".redacted_thinking.data", "Field required")
 			}
+		}
+	}
+	if thinking := request.Thinking; thinking != nil {
+		switch {
+		case thinking.Type == "":
+			thinking.Type = "adaptive"
+		case thinking.Type == "enabled" && thinking.BudgetTokens == nil:
+			return nil, nil, messagesError("thinking.enabled.budget_tokens", "Field required")
 		}
 	}
 	// The route serves Claude alone, so core converts every request as Claude's, whatever the
@@ -576,15 +613,14 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 		if params.Text != nil {
 			put("text", params.Text)
 		}
-		if params.ToolChoice != nil {
-			put("tool_choice", params.ToolChoice)
-		}
-		if params.ParallelToolCalls != nil {
-			put("parallel_tool_calls", params.ParallelToolCalls)
-		}
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	if raw := fields["tool_choice"]; rawJSONValueSet(raw) {
+		if err := messagesToolChoice(raw, request.Tools, responses); err != nil {
+			return nil, nil, err
+		}
 	}
 	if raw := fields["tools"]; rawJSONValueSet(raw) {
 		if responses["tools"], err = messagesResponsesTools(raw, servers); err != nil {
@@ -592,6 +628,51 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 		}
 	}
 	return responses, ctx.GetUserValues(), nil
+}
+
+// messagesToolChoice writes a tool_choice into the Responses form: any as required, a named tool as
+// the selector of its kind, a client tool as a function and a web tool by its declared type, and
+// disable_parallel_tool_use as parallel_tool_calls. Anthropic counts no MCP server as a tool that
+// the request provides, so neither any nor a name can force one (capture anthropic/tool-choice).
+func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.AnthropicTool, responses map[string]json.RawMessage) error {
+	choice, err := rawjson.Object(raw)
+	if err != nil {
+		return err
+	}
+	switch rawStringValue(choice["type"]) {
+	case "any":
+		if !slices.ContainsFunc(tools, func(tool anthropicprovider.AnthropicTool) bool { return tool.MCPToolset == nil }) {
+			return messagesError("", "tool_choice.any may only be specified while providing tools")
+		}
+		responses["tool_choice"] = json.RawMessage(`"required"`)
+	case "tool":
+		if !rawJSONValueSet(choice["name"]) {
+			return messagesError("tool_choice.tool.name", "Field required")
+		}
+		name := rawStringValue(choice["name"])
+		index := slices.IndexFunc(tools, func(tool anthropicprovider.AnthropicTool) bool {
+			return tool.MCPToolset == nil && tool.Name == name
+		})
+		if index < 0 {
+			return messagesError("", "Tool '"+name+"' not found in provided tools")
+		}
+		selector := struct {
+			Type string `json:"type"`
+			Name string `json:"name,omitempty"`
+		}{"function", name}
+		if declared := tools[index].Type; declared != nil && ClaudeWebToolDate(string(*declared)) != "" {
+			selector.Type, selector.Name = string(*declared), ""
+		}
+		if responses["tool_choice"], err = sonic.Marshal(selector); err != nil {
+			return err
+		}
+	default:
+		responses["tool_choice"] = choice["type"]
+	}
+	if disabled := choice["disable_parallel_tool_use"]; rawJSONValueSet(disabled) {
+		responses["parallel_tool_calls"] = strconv.AppendBool(nil, !rawJSONTrue(disabled))
+	}
+	return nil
 }
 
 // messagesMCPServers checks the request's MCP servers against its mcp_toolset tools, as Anthropic
@@ -608,7 +689,7 @@ func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map
 		case server.Name == "":
 			return nil, messagesError(path+".name", "Field required")
 		case repeated:
-			return nil, messagesError(path+".name", "Another MCP server has this name")
+			return nil, messagesError("mcp_servers", "MCP server names must be unique")
 		}
 		servers[server.Name] = server
 	}
@@ -617,21 +698,20 @@ func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map
 		if tool.MCPToolset == nil {
 			continue
 		}
-		path := "tools." + strconv.Itoa(index) + ".mcp_server_name"
 		switch name := tool.MCPToolset.MCPServerName; {
 		case name == "":
-			return nil, messagesError(path, "Field required")
+			return nil, messagesError("tools."+strconv.Itoa(index)+".mcp_toolset.mcp_server_name", "Field required")
 		case servers[name].Name == "":
-			return nil, messagesError(path, "No server in mcp_servers has this name")
+			return nil, messagesError("", "`mcp_toolset` references server '"+name+"' which is not defined in `mcp_servers`.")
 		case used[name]:
-			return nil, messagesError(path, "Another mcp_toolset uses this server")
+			return nil, messagesError("tools", "Each MCP server can only be configured once. Duplicate server(s): "+name)
 		default:
 			used[name] = true
 		}
 	}
-	for index, server := range request.MCPServers {
+	for _, server := range request.MCPServers {
 		if !used[server.Name] {
-			return nil, messagesError("mcp_servers."+strconv.Itoa(index), "No mcp_toolset in tools uses this server")
+			return nil, messagesError("", "MCP server '"+server.Name+"' is defined but not referenced by any `mcp_toolset` in `tools`.")
 		}
 	}
 	return servers, nil
@@ -715,7 +795,7 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				}
 			}
 		case "mcp_toolset":
-			if out, err = messagesMCPTool(out, servers[rawStringValue(out["mcp_server_name"])], "tools."+strconv.Itoa(index)); err != nil {
+			if out, err = messagesMCPTool(out, servers[rawStringValue(out["mcp_server_name"])], "tools."+strconv.Itoa(index)+".mcp_toolset"); err != nil {
 				return nil, err
 			}
 		}

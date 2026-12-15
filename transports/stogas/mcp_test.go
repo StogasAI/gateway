@@ -379,9 +379,9 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 		output  []schemas.ResponsesMessage
 	}{
 		"undeclared server":   {unattended, []schemas.ResponsesMessage{mcpCall("mcp_1", "docs")}},
-		"server not chosen":   {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"mcp","server_label":"docs","server_url":"https://docs.example.com"}],"tool_choice":{"type":"mcp","server_label":"docs"}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
+		"server not allowed":  {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"mcp","server_label":"docs","server_url":"https://docs.example.com"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"docs"}]}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
 		"no MCP tool":         {`{"model":"provider:openai gpt-5.5","input":"hi"}`, []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki")}},
-		"hosted tool chosen":  {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"web_search"}],"tool_choice":{"type":"web_search"}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
+		"hosted tool allowed": {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"web_search"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
 		"calls above the cap": {unattended, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki"), mcpCall("mcp_2", "wiki"), mcpCall("mcp_3", "wiki")}},
 		"call still running":  {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.Status = schemas.Ptr("calling") })},
 		"call without name":   {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Name = nil })},
@@ -952,17 +952,27 @@ func TestClaudeMCPFailsWhereTheHostingDoesNotRunIt(t *testing.T) {
 // gateway gets it from core, whole or streamed, and returns the reply's output items.
 func claudeMCPReply(t *testing.T, ctx *schemas.BifrostContext, state *State, recorded providerExchange) ([]schemas.ResponsesMessage, error) {
 	t.Helper()
+	reply, err := claudeReply(t, ctx, state, recorded)
+	if reply == nil {
+		return nil, err
+	}
+	return reply.Output, err
+}
+
+// claudeReply is claudeMCPReply with the whole reply that ends the response or the stream.
+func claudeReply(t *testing.T, ctx *schemas.BifrostContext, state *State, recorded providerExchange) (*schemas.BifrostResponsesResponse, error) {
+	t.Helper()
 	if len(recorded.Response.Events) == 0 {
 		var message anthropicprovider.AnthropicMessageResponse
 		if err := json.Unmarshal(recorded.Response.Body, &message); err != nil {
 			t.Fatal(err)
 		}
 		reply := message.ToBifrostResponsesResponse(ctx)
-		return reply.Output, state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil)
+		return reply, state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil)
 	}
 	streamState := anthropicprovider.AcquireAnthropicResponsesStreamState()
 	defer anthropicprovider.ReleaseAnthropicResponsesStreamState(streamState)
-	var output []schemas.ResponsesMessage
+	var reply *schemas.BifrostResponsesResponse
 	sequence := 0
 	for _, data := range recorded.Response.Events {
 		var event anthropicprovider.AnthropicStreamEvent
@@ -978,8 +988,8 @@ func claudeMCPReply(t *testing.T, ctx *schemas.BifrostContext, state *State, rec
 				encoded, _ := json.Marshal(chunk)
 				return nil, fmt.Errorf("%s: %w", encoded, err)
 			}
-			if chunk.Type == schemas.ResponsesStreamResponseTypeCompleted {
-				output = chunk.Response.Output
+			if chunk.Type == schemas.ResponsesStreamResponseTypeCompleted || chunk.Type == schemas.ResponsesStreamResponseTypeIncomplete {
+				reply = chunk.Response
 			}
 			// The HTTP layer writes each event with its defaults before the next one is checked,
 			// which marks an added item in progress.
@@ -987,7 +997,7 @@ func claudeMCPReply(t *testing.T, ctx *schemas.BifrostContext, state *State, rec
 		}
 		sequence += len(chunks)
 	}
-	return output, nil
+	return reply, nil
 }
 
 // Claude's recorded replies pass the gateway's checks, whole and streamed, and each MCP call that
@@ -1137,12 +1147,9 @@ func decodedJSON(t *testing.T, value any) map[string]any {
 }
 
 // A Responses conversation with Claude's MCP connector gives Claude what the recorded Messages
-// conversation gave it: the server with its credential and the toolset, and each reply, as the
-// gateway returned it, as the blocks that Claude sent, whole or streamed. A call that Claude
-// deferred beside a client call and its result stay in their own assistant messages, and a
-// failed call's result and the thinking between calls come back as Claude wrote them. Claude
-// binds the thinking of a reply to the conversation before it, so a block that changes on its way
-// back can fail the next request.
+// conversation gave it. A call that Claude deferred beside a client call and its result stay in
+// their own assistant messages, and a failed call's result and the thinking between calls come back
+// as Claude wrote them.
 func TestClaudeMCPConversationsRoundTripThroughResponses(t *testing.T) {
 	for _, conversation := range []struct {
 		name, capture string
@@ -1160,8 +1167,23 @@ func TestClaudeMCPConversationsRoundTripThroughResponses(t *testing.T) {
 		{"thinking after a listing", "anthropic/mcp-tool-listing", []string{"listing before thinking", "thinking after a listing sent back"}},
 	} {
 		t.Run(conversation.name, func(t *testing.T) {
-			capture := providerCapture(t, conversation.capture)
-			first := claudeMCPAsTheGatewaySendsIt(t, exchange(t, capture, conversation.turns[0]).Request.Body)
+			claudeResponsesConversation(t, providerCapture(t, conversation.capture), conversation.turns)
+		})
+	}
+}
+
+// claudeResponsesConversation holds a recorded Messages conversation through the Responses route
+// and checks what Claude gets: the recorded request in each turn, with its servers, tools and
+// credentials, and at the end the last reply, as the gateway returned it, as the blocks that Claude
+// sent, whole or streamed. Claude binds the thinking of a reply to the conversation before it, so a
+// block that changes on its way back can fail the next request. It returns the items of each reply.
+func claudeResponsesConversation(t *testing.T, capture map[string]providerExchange, turns []string) [][]schemas.ResponsesMessage {
+	t.Helper()
+	first := claudeMCPAsTheGatewaySendsIt(t, exchange(t, capture, turns[0]).Request.Body)
+	tools := []any{}
+	for _, tool := range first["tools"].([]any) {
+		switch tool := tool.(map[string]any); {
+		case tool["type"] == "mcp_toolset":
 			server := first["mcp_servers"].([]any)[0].(map[string]any)
 			wiki := map[string]any{
 				"type": "mcp", "server_label": server["name"], "server_url": server["url"],
@@ -1170,79 +1192,113 @@ func TestClaudeMCPConversationsRoundTripThroughResponses(t *testing.T) {
 			if token, ok := server["authorization_token"]; ok {
 				wiki["authorization"] = token
 			}
-			tools := []any{wiki}
-			for _, tool := range first["tools"].([]any) {
-				if tool := tool.(map[string]any); tool["name"] == "get_weather" {
-					tools = append(tools, map[string]any{
-						"type": "function", "name": tool["name"], "description": tool["description"], "parameters": tool["input_schema"],
-					})
+			tools = append(tools, wiki)
+		case tool["input_schema"] != nil:
+			tools = append(tools, map[string]any{
+				"type": "function", "name": tool["name"], "description": tool["description"], "parameters": tool["input_schema"],
+			})
+		default:
+			// The Responses form of a web tool holds its domains in filters.
+			filters := map[string]any{}
+			for _, field := range []string{"allowed_domains", "blocked_domains"} {
+				if domains, ok := tool[field]; ok {
+					filters[field] = domains
+					delete(tool, field)
 				}
 			}
-			userText := first["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
-			input := []any{map[string]any{"role": "user", "content": userText}}
-			request := func() string {
-				encoded, err := json.Marshal(map[string]any{
-					"model": "anthropic-claude-haiku-5-5", "max_output_tokens": 1000,
-					"include": []string{"reasoning.encrypted_content"}, "tools": tools, "input": input,
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(encoded)
+			if len(filters) > 0 {
+				tool["filters"] = filters
 			}
-			var reply []any
-			for _, name := range conversation.turns {
-				recorded := exchange(t, capture, name)
-				fields, ctx, state := providerBody(t, "/v1/responses", request())
-				if differences := claudeMCPDifferences(claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body), decodedJSON(t, fields)); len(differences) > 0 {
-					t.Fatalf("%s:\n%s", name, strings.Join(differences, "\n"))
-				}
-				output, err := claudeMCPReply(t, ctx, state, recorded)
-				if err != nil {
-					t.Fatalf("%s: recorded reply refused: %v", name, err)
-				}
-				// The client sends the reply back with a result for each call of its own tool, or
-				// with its next message, as the recorded conversation did.
-				var results []any
-				for _, item := range output {
-					input = append(input, item)
-					if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeFunctionCall {
-						results = append(results, map[string]any{"type": "function_call_output", "call_id": *item.CallID, "output": "18 C"})
-					}
-				}
-				if len(results) == 0 {
-					results = []any{map[string]any{"role": "user", "content": "Thanks. Reply with OK."}}
-				}
-				input = append(input, results...)
-				if len(recorded.Response.Events) > 0 {
-					reply = anthropicStreamedContent(t, recorded.Response.Events)
-				} else {
-					reply = decodedJSON(t, recorded.Response.Body)["content"].([]any)
-				}
-			}
-			// A Responses request sends back only the thinking that starts a reply (core's
-			// leaveOutLaterThinking), which a listing before it leaves at the start.
-			var want []any
-			answered := false
-			for _, block := range reply {
-				kind := block.(map[string]any)["type"]
-				thinking := slices.Contains([]any{"thinking", "redacted_thinking"}, kind)
-				if thinking && answered {
-					continue
-				}
-				answered = answered || !thinking && kind != "mcp_tool_listing"
-				want = append(want, block)
-			}
-			fields, _, _ := providerBody(t, "/v1/responses", request())
-			messages := decodedJSON(t, fields)["messages"].([]any)
-			last := messages[len(messages)-2].(map[string]any)
-			var differences []string
-			jsonDifferences("content", want, last["content"], &differences)
-			if last["role"] != "assistant" || len(differences) > 0 {
-				t.Fatalf("the last reply came back as a %s message:\n%s", last["role"], strings.Join(differences, "\n"))
-			}
+			tools = append(tools, tool)
+		}
+	}
+	userText := first["messages"].([]any)[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
+	input := []any{map[string]any{"role": "user", "content": userText}}
+	request := func() string {
+		return encodeJSON(t, map[string]any{
+			"model": "anthropic-claude-haiku-5-5", "max_output_tokens": first["max_tokens"],
+			"include": []string{"reasoning.encrypted_content"}, "tools": tools, "input": input,
 		})
 	}
+	var reply []any
+	var outputs [][]schemas.ResponsesMessage
+	for _, name := range turns {
+		recorded := exchange(t, capture, name)
+		fields, ctx, state := providerBody(t, "/v1/responses", request())
+		sent := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
+		for _, message := range sent["messages"].([]any) {
+			if message := message.(map[string]any); message["role"] == "assistant" {
+				message["content"] = claudeReplySentBackByResponses(message["content"].([]any))
+			}
+		}
+		if differences := claudeMCPDifferences(sent, decodedJSON(t, fields)); len(differences) > 0 {
+			t.Fatalf("%s:\n%s", name, strings.Join(differences, "\n"))
+		}
+		output, err := claudeMCPReply(t, ctx, state, recorded)
+		if err != nil {
+			t.Fatalf("%s: recorded reply refused: %v", name, err)
+		}
+		outputs = append(outputs, output)
+		// The client sends the reply back with a result for each call of its own tool, or
+		// with its next message, as the recorded conversation did.
+		var results []any
+		for _, item := range output {
+			input = append(input, item)
+			if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeFunctionCall {
+				results = append(results, map[string]any{"type": "function_call_output", "call_id": *item.CallID, "output": "18 C"})
+			}
+		}
+		if len(results) == 0 {
+			results = []any{map[string]any{"role": "user", "content": "Thanks. Reply with OK."}}
+		}
+		input = append(input, results...)
+		if len(recorded.Response.Events) > 0 {
+			reply = anthropicStreamedContent(t, recorded.Response.Events)
+		} else {
+			reply = decodedJSON(t, recorded.Response.Body)["content"].([]any)
+		}
+	}
+	fields, _, _ := providerBody(t, "/v1/responses", request())
+	messages := decodedJSON(t, fields)["messages"].([]any)
+	last := messages[len(messages)-2].(map[string]any)
+	var differences []string
+	jsonDifferences("content", claudeReplySentBackByResponses(reply), last["content"], &differences)
+	if last["role"] != "assistant" || len(differences) > 0 {
+		t.Fatalf("the last reply came back as a %s message:\n%s", last["role"], strings.Join(differences, "\n"))
+	}
+	return outputs
+}
+
+// claudeReplySentBackByResponses gives the blocks of a reply as a Responses conversation sends them
+// back to Claude. One item holds a call and its result, so a result stands right after its call. Only
+// the thinking that starts the reply comes back (core's leaveOutLaterThinking), and a listing before
+// it leaves it at the start.
+func claudeReplySentBackByResponses(reply []any) []any {
+	var blocks []any
+	answered := false
+	for _, block := range withoutNulls(reply).([]any) {
+		block := block.(map[string]any)
+		switch block["type"] {
+		case "thinking", "redacted_thinking":
+			if answered {
+				continue
+			}
+		case "mcp_tool_listing":
+		default:
+			answered = true
+		}
+		if block["type"] == "tool_use" {
+			delete(block, "caller")
+		}
+		place := len(blocks)
+		for index, call := range blocks {
+			if id := call.(map[string]any)["id"]; id != nil && id == block["tool_use_id"] {
+				place = index + 1
+			}
+		}
+		blocks = slices.Insert(blocks, place, any(block))
+	}
+	return blocks
 }
 
 // A Messages client that sends back a reply with thinking between MCP calls gives Claude each block
@@ -1308,8 +1364,8 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 		{"OpenAI connector", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"mail","connector_id":"connector_gmail","require_approval":"never"}]}`, "tools[0].connector_id is not supported"},
 		{"tool filter", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","allowed_tools":{"tool_names":["search"],"read_only":true}}]}`, "allowed_tools must list the names of the tools that Claude may call"},
 		// Claude's tool_choice names no MCP server.
-		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "support only string tool_choice modes or named function selectors"},
-		{"an allowed server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"wiki"}]}}`, "support only string tool_choice modes or named function selectors"},
+		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
+		{"an allowed server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"wiki"}]}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
 		{"a cap on calls", `{` + model + `,"input":"hi","max_tool_calls":2,"tools":[` + wiki + `]}`, "max_tool_calls is not supported beside remote MCP tools on Claude"},
 		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "mcp_approval_request input items are not supported for Claude"},
 		{"a result without its call", request(wiki, result), "holds the result of an MCP call that the input does not hold before it"},
@@ -1318,7 +1374,7 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "runs a call to a tool that allowed_tools leaves out"},
 		{"a repeated call ID", request(wiki+`,`+weather, clientCall, deferred), "id repeats the ID of an MCP call before it"},
 		{"a result and an error", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":"a","error":{"type":"mcp_tool_execution_error","content":[]}}`), "must hold either output or error"},
-		{"a status that the result contradicts", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":"a","status":"failed"}`), "status must be in_progress for a call without a result"},
+		{"a status that the result contradicts", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":"a","status":"failed"}`), "status must be in_progress or incomplete for a call without a result, completed for one with output, or failed for one with error"},
 		{"an image in the result", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":[{"type":"input_image","image_url":"https://example.com/a.png"}]}`), "must be a text part"},
 		{"an error that OpenAI writes", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","error":{"type":"http_error","code":500,"message":"down"}}`), "error must be an mcp_tool_execution_error"},
 	} {

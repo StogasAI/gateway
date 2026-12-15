@@ -1348,34 +1348,13 @@ func responsesHostedToolChoiceAllowsCalls(raw map[string]json.RawMessage) bool {
 			return true
 		}
 		for _, tool := range allowed {
-			if responsesHostedSelector(raw, rawString(tool["type"])) {
+			if catalog.SelectsHostedTool(raw, rawString(tool["type"])) {
 				return true
 			}
 		}
 		return false
 	}
-	return responsesHostedSelector(raw, rawString(choice["type"]))
-}
-
-// responsesHostedSelector reports whether a tool_choice entry of this type selects a hosted tool. A
-// shell is hosted where the request lists one that runs in a container.
-func responsesHostedSelector(raw map[string]json.RawMessage, kind string) bool {
-	switch catalog.CanonicalResponsesToolType(kind) {
-	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
-		schemas.ResponsesToolTypeMCP, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter,
-		schemas.ResponsesToolTypeImageGeneration:
-		return true
-	case schemas.ResponsesToolTypeShell:
-		tools, _ := rawjson.Array(raw["tools"])
-		for _, rawTool := range tools {
-			if tool, err := rawjson.Object(rawTool); err == nil {
-				if hosted, _ := catalog.HostedToolOf(tool); hosted == catalog.HostedToolShell {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return catalog.SelectsHostedTool(raw, rawString(choice["type"]))
 }
 
 func validateResponsesToolChoice(state *State, raw json.RawMessage, tools []schemas.ResponsesTool) error {
@@ -1493,7 +1472,7 @@ func validateResponsesAllowedToolChoice(state *State, raw json.RawMessage, tools
 	seen := make(map[string]bool, len(allowedTools))
 	for index, allowed := range allowedTools {
 		path := fmt.Sprintf("tool_choice.tools[%d]", index)
-		toolType, err := validateResponsesAllowedToolType(state, rawString(allowed["type"]))
+		toolType, err := validateResponsesToolSelectorType(state, rawString(allowed["type"]))
 		if err != nil {
 			return err
 		}
@@ -1567,24 +1546,18 @@ func responsesRawHostedToolExists(state *State, rawType string) bool {
 	return false
 }
 
-// validateResponsesAllowedToolType checks the type of an allowed_tools entry. Claude gets the
-// list as the declarations that it names, so it takes Claude's hosted tools too, which no
-// selector can force.
-func validateResponsesAllowedToolType(state *State, rawType string) (schemas.ResponsesToolType, error) {
-	if responsesUsesAnthropicWire(state) {
-		switch toolType := catalog.CanonicalResponsesToolType(strings.TrimSpace(rawType)); toolType {
-		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch:
-			return toolType, nil
-		}
-	}
-	return validateResponsesToolSelectorType(state, rawType)
-}
-
+// validateResponsesToolSelectorType checks the type of a tool that tool_choice names or that its
+// allowed_tools list. Claude's tool_choice names a client tool or a web tool, and no MCP server
+// (capture anthropic/tool-choice).
 func validateResponsesToolSelectorType(state *State, rawType string) (schemas.ResponsesToolType, error) {
 	rawType = strings.TrimSpace(rawType)
 	toolType := catalog.CanonicalResponsesToolType(rawType)
-	if responsesUsesAnthropicWire(state) && rawType != "function" {
-		return toolType, invalidRequest("Anthropic-format deployments support only string tool_choice modes or named function selectors")
+	if responsesUsesAnthropicWire(state) {
+		switch {
+		case rawType == "function", toolType == schemas.ResponsesToolTypeWebSearch, toolType == schemas.ResponsesToolTypeWebFetch:
+			return toolType, nil
+		}
+		return toolType, invalidRequest("tool_choice can select only function, web_search and web_fetch tools on Claude")
 	}
 	switch toolType {
 	case schemas.ResponsesToolTypeFunction:
@@ -1592,7 +1565,7 @@ func validateResponsesToolSelectorType(state *State, rawType string) (schemas.Re
 			return toolType, nil
 		}
 	case schemas.ResponsesToolTypeCustom:
-		if rawType == "custom" && !responsesUsesAnthropicWire(state) {
+		if rawType == "custom" {
 			return toolType, nil
 		}
 	case schemas.ResponsesToolTypeWebSearch:
@@ -1881,6 +1854,9 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			if err := checkInputShape(item, path, shape); err != nil {
 				return err
 			}
+			if err := validateHostedCallCaller(item, path, "code_execution_caller"); err != nil {
+				return err
+			}
 			turn.call()
 		case "image_generation_call":
 			// Planning has reduced the call to its type and ID (catalog's keepImageCallIDs), which
@@ -1919,10 +1895,14 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 				itemType == "code_interpreter_call", validation.hostedShells[rawString(item["call_id"])]:
 				// A call that the deployment does not read never reaches it, so it takes no place
 				// in the turns that the deployment gets.
-				if !state.Resolution.ReadsHostedCallInput(itemRaw, validation.hostedShells[rawString(item["call_id"])]) {
+				reads, result := state.Resolution.ReadsHostedCallInput(itemRaw, validation.hostedShells[rawString(item["call_id"])])
+				if !reads {
 					continue
 				}
-				side = placementServerResult
+				side = placementAssistant
+				if result {
+					side = placementServerResult
+				}
 			case itemType == "function_call", itemType == "reasoning", role == "assistant":
 				side = placementAssistant
 			}
@@ -1944,11 +1924,9 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			return err
 		}
 		if stateUsesClaudeWire(state) {
-			calls, err := claudeDeferredMCPCalls(raw, state.Resolution.RawTools())
-			if err != nil {
+			if err := validateClaudeMCPCalls(raw, state.Resolution); err != nil {
 				return err
 			}
-			state.mcpDeferredCalls = calls
 		}
 	}
 	if state != nil {
@@ -2415,7 +2393,7 @@ var claudeCodeExecutionCallShape = inputShape{"type": inputText, "id": inputText
 	"code": inputText, "container_id": inputText, "outputs": inputObjects{"type": inputText, "logs": inputText},
 	"code_execution_tool_name": inputText, "code_execution_input": inputText, "code_execution_result_type": inputText,
 	"code_execution_stdout": inputText, "code_execution_stderr": inputText, "code_execution_return_code": inputInteger,
-	"code_execution_encrypted_stdout": inputText, "code_execution_error_code": inputText,
+	"code_execution_encrypted_stdout": inputText, "code_execution_error_code": inputText, "code_execution_caller": hostedCallCallerShape,
 	"code_execution_files": inputObjects{"file_id": inputText}, "code_execution_container_expires_at": inputText}
 
 // validateResponsesLocalToolCallInput checks a replayed shell_call or apply_patch_call. Each key

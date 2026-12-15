@@ -50,7 +50,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 			string(sent.Tools[2]["name"]) != `"lookup"` || sent.Tools[2]["type"] != nil {
 			t.Errorf("tools changed on Anthropic wire: %s", wire)
 		}
-		if forced && (sent.ToolChoice == nil || !sameJSON(t, sent.ToolChoice, []byte(`{"type":"tool","name":"str_replace_based_edit_tool"}`))) {
+		if forced && (sent.ToolChoice == nil || !sameJSON(t, sent.ToolChoice, []byte(`{"type":"tool","name":"str_replace_based_edit_tool","disable_parallel_tool_use":true}`))) {
 			t.Errorf("tool_choice changed on Anthropic wire: %s", sent.ToolChoice)
 		}
 		// Neither tool needs a beta header; only computer use does.
@@ -140,7 +140,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"an older editor":            {claude + `"tools":[{"type":"text_editor_20250124","name":"str_replace_editor"}]}`, "Claude takes bash_20250124 and text_editor_20250728"},
 		"computer use":               {claude + `"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}]}`, "computer tools are not supported"},
 		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, "memory tools are not supported"},
-		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "only string tool_choice modes or named function selectors"},
+		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
 		"a forced undeclared tool":   {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"function","name":"str_replace_based_edit_tool"}}`, "tool_choice selects an unknown function tool"},
 		"max_tool_calls":             {claude + `"tools":[` + anthropicBashTool + `],"max_tool_calls":2}`, "max_tool_calls"},
 		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "Only function, custom, namespace, shell, apply_patch"},

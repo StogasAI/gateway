@@ -3,6 +3,7 @@ package stogas
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"math"
 	"math/big"
 	"net/http"
@@ -145,15 +146,28 @@ func TestAnthropicResponsesToolAdmission(t *testing.T) {
 			t.Fatalf("expected Anthropic tool %s to reject", raw)
 		}
 	}
-	unpriced := testPricing()
-	delete(unpriced, meterAnthropicWebSearchCalls)
-	state.Resolution.Deployment.Pricing = unpriced
-	if err := adapter.ValidateRawResponsesToolType(state, mustObject(t, `{"type":"web_search"}`)); err == nil {
-		t.Fatal("expected web search on a route without a search price to reject")
+	// A search needs a price where one can run. tool_choice none lets Claude search no more, and a
+	// search that the input leaves waiting runs all the same.
+	const search = `{"type":"web_search_20250305","name":"web_search"}`
+	for _, test := range []struct {
+		name, request string
+		refused       bool
+	}{
+		{"a search", `"input":"hi"`, true},
+		{"no call", `"input":"hi","tool_choice":"none"`, false},
+		{"a waiting search", `"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},` +
+			`{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"Paris"}},` +
+			`{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}],"tool_choice":"none"`, true},
+	} {
+		unpriced := resolvedResponseValidationState(t, `{"model":"anthropic-claude-haiku-5-5",`+test.request+`,"tools":[`+search+`,{"type":"function","name":"look","parameters":{"type":"object"}}]}`)
+		unpriced.Resolution.Deployment.Pricing = maps.Clone(unpriced.Resolution.Deployment.Pricing)
+		delete(unpriced.Resolution.Deployment.Pricing, meterAnthropicWebSearchCalls)
+		if err := adapter.ValidateRawResponsesToolType(unpriced, mustObject(t, search)); (err != nil) != test.refused {
+			t.Errorf("%s on a route without a search price: %v", test.name, err)
+		}
 	}
 	// Routing keeps only deployments that run a listed tool, and the adapter refuses one that
 	// reaches it anyway.
-	state.Resolution.Deployment.Pricing = testPricing()
 	delete(state.Resolution.Deployment.HostedTools, catalog.HostedToolWebFetch)
 	err := adapter.ValidateRawResponsesToolType(state, mustObject(t, `{"type":"web_fetch_20250910","name":"web_fetch"}`))
 	if err == nil || err.Error() != "web_fetch is not available on deployment anthropic-test. Remove the tool or choose another deployment." {
@@ -436,12 +450,12 @@ func TestAnthropicFinalMeters(t *testing.T) {
 		t.Fatalf("expected settlement to preserve the observed quantity for terminal authorization checks, got %#v", anthropicFinalMeters(req))
 	}
 
+	// Claude runs a search that the input leaves waiting whatever tool_choice says.
 	req.ToolChoiceAllowsCalls = false
-	if meters := anthropicFinalMeters(req); len(meters) != 0 {
-		t.Fatalf("expected no settlement meter when tool_choice precludes hosted calls, got %#v", meters)
+	if meters := anthropicFinalMeters(req); findMeter(meters, meterAnthropicWebSearchCalls, "3") == nil {
+		t.Fatalf("expected the searches that ran under tool_choice none to settle, got %#v", meters)
 	}
 
-	req.ToolChoiceAllowsCalls = true
 	req.ToolTypes = []string{"web_fetch"}
 	req.ActualWebSearchCalls = 3
 	if meters := anthropicFinalMeters(req); len(meters) != 0 {

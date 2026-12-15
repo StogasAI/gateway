@@ -1,0 +1,2422 @@
+{
+	"shows": "Asked for two calls of get_weather and one of get_time under a tool_choice that names get_weather, OpenAI and Azure on both interfaces, and Grok, Gemma and DeepSeek on Agent Platform, call get_weather once. Gemini calls it twice, and Meta's Muse Ember calls it once for sure only with parallel_tool_calls false. A choice that names an MCP server binds OpenAI's model to its first call alone: after the server's result, the model calls a function.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "openai chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvGnXmrElguII4lGGVyfhi8u6gf0u",
+					"object": "chat.completion",
+					"created": 1797317975,
+					"model": "gpt-6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_0L50zjQwB0zHZ09GPL1a7WAj",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\":\"Paris\"}"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 168,
+						"completion_tokens": 17,
+						"total_tokens": 185,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "function",
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797317976,
+					"created_at": 1797317976,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0a0e70b523722ec8016b20e558182087d295f02a187eb6cf1a",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_4b38c6aa4ef34c17a4349e931d59c3dc",
+							"id": "fc_0a0e70b523722ec8016b20e558cb0c87d2a37d2065ee998ea3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": {
+						"name": "get_weather",
+						"type": "function"
+					},
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						},
+						{
+							"description": "Returns the local time in a city.",
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 86,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 104
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_vwlpdgWNKQXxgqrJbaUt6U6L",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797317977,
+					"id": "chatcmpl-EvGnZww9t3re6RkFGtruGkA54kegL",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261125110319-944682e4-prefill-r6-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 17,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 10,
+							"engine_ttft_ms": 214,
+							"engine_ttlt_ms": 391,
+							"pre_inference_ms": 130,
+							"service_tbt_ms": 11,
+							"service_ttft_ms": 824,
+							"service_ttlt_ms": 1007,
+							"user_visible_ttft_ms": 694
+						},
+						"prompt_tokens": 168,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 185
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "function",
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"name": "get_weather"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_016c9b6a16aa08a9016b20e55aafbc87d19957eaf7c88fca23",
+					"object": "response",
+					"created_at": 1797317978,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797317979,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 135,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 16,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_016c9b6a16aa08a9016b20e55b6cd887d18e9989460f6c02de",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_Fu8aFYSVqq547njedIXasgmy",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": {
+						"type": "function",
+						"name": "get_weather"
+					},
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						},
+						{
+							"type": "function",
+							"description": "Returns the local time in a city.",
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 86,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 104
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "google-cloud grok",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					},
+					"reasoning_effort": "low",
+					"max_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call-3cfb65b1-d24f-4f57-bd1e-22078691c97a-0",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797317980,
+					"id": "8d51ab18-dc74-415f-981a-18d484a0a5b6",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 12,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 44,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1391,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1280,
+							"image_tokens": 0,
+							"text_tokens": 1391
+						},
+						"total_tokens": 1447
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud google/gemma-4-26b-a4b-it-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					},
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_2e7931028f2f41a598036ab1",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797317981,
+					"id": "aa260a92-246d-4684-a9b3-dabe394b51b6",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 20,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 88,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 108
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud deepseek-ai/deepseek-v4.1-flash-1017-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					},
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_80800e2940a24173bfdee559",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797317982,
+					"id": "82bc0b94-34f8-4860-b270-12a13fac9a91",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 40,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 40,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 349,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 389
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								},
+								{
+									"name": "get_time",
+									"description": "Returns the local time in a city.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY",
+							"allowedFunctionNames": [
+								"get_weather"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_14715418519673034801"
+										},
+										"thoughtSignature": "AY89a194eg9jBT7q0iAVitVyVoY6YWhbEyXvJ1AjCNNlvyOiLQGAM/ab5Q4NNBU/V2aUlGOrZXNOfHsq8/2dNlqLeEEpCqUggoAarBKcyP4V33qWEBMLtPC11ZrSoRcaSQ0hG+aUqS4UirPgonn1/kd5ohXh8YAQL0gxTEIqVjZ9vlg7MbOdchK43ku2AbEkmvla15Ol0JBUKnKEtRiU"
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Rome"
+											},
+											"id": "call_14715418519673032810"
+										}
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 50,
+						"candidatesTokenCount": 32,
+						"totalTokenCount": 82,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 50
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-15T06:59:42.580329Z",
+					"responseId": "XuUga-m1I4qrotQPmtrmkA8"
+				}
+			}
+		},
+		{
+			"name": "google-cloud muse",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "function",
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"name": "get_weather"
+					},
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797317983,
+					"error": null,
+					"id": "resp_0eb635a632f523b1",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL399awmvjjnsMO8Aos0z6Ac5y19sknFpSF3aColCEwpEmQqYgoUCgzMVnditunbLzD0X4QQrOSFwg4SMAooDTypqozVDWNLDv9hzqYLtl1QhfLXbf8ZMcejvCdVXd1uLhhJnkQ2xRCl-LqxCBoYChDu1RICbBExoz0JyebM5y4bENP34cMCSxncS0ieKsgjvV0DA9-LMmCtIyhfibasSnGZW2lWmwHiO4tZOym2XUDmhExPEXtmYqeTSmVbZlH2nkPbauVP8RhszfcHla-FPsOIMU2OLD5I6--bP7n8RerKOZ7IDeHMuYaCzdk1UKAb-Cys6tJYqOIxTag0_u8AfLRU-qieQu7hNU2crleLtixXidByizRY8k4KArAZcqsjcQ9Mv6FpVIUEK5EgYPLFUC2WxlKzwZx5b6Kf8CsIQq5187tLzK3W93yEKRlkxtvcehtX0pBkvOSkiDFMe1h8F4NM8QoNke7MPPSQ4anjMlzAPE638Bgo7uEGkya0zPYVObjM7eN0EPdpa7i7QftaRePdktI75c8WE5nu9VTKRlhfKkE50gVGeHvvqSvlw4l4QuKjvw6F3ovw_0RB4E8I7UpE35s5ICqU7BEkBQFYV_iFwfX5K4Gwl8cV_ivEuKEnmxjePS8-XFQq9RRKXHNbsI6SHkBbiUdt2CLBJ9kijHDwo8I16R6w00jrAIKigRYOKmxuh_VnjS1weg3FvnW_o_Z-4fVwzYgoiCg3dWB3LynQlOqpSUTCQj2T3JSL9VT4uMJOey_kaz-IWUDLPSK44SCHZrLRCfyW0fHrmtsEGh9rhwBF1AuEs5rxbP8vAumeQ0edfFubdjWdDe0Q6wxY3EV0o_BFGU81sCHTz3TZ-MyYhxBqVDGeVT5LpvDLvFKSUnRI",
+							"id": "rs_0eb635a632f523b1:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_0eb635a632f523b1_1",
+							"id": "fc_0eb635a632f523b1_1",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_0eb635a632f523b1_2",
+							"id": "fc_0eb635a632f523b1_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_0eb635a632f523b1_3",
+							"id": "fc_0eb635a632f523b1_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tool_choice": {
+						"name": "get_weather",
+						"type": "function"
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						},
+						{
+							"description": "Returns the local time in a city.",
+							"name": "get_time",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 546,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 209,
+						"output_tokens_details": {
+							"reasoning_tokens": 70
+						},
+						"total_tokens": 755
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud muse, one call",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call get_weather for Paris, get_weather for Rome and get_time for Paris. Make all three calls at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "function",
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"name": "get_weather"
+					},
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"parallel_tool_calls": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1797317984,
+					"error": null,
+					"id": "resp_62975285e876b1cb",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1bn1HXa6N3y3nNPLSC_0TI4m-K2aKNqI8ZGliOgLZREmQqYgoUCgwcA6otPliUkFuw77AQn7CvjgsSMAootrUH2QuAFCaEct3sWDW91s5B8gG7nnQXz2I9rf26qNzhqoBghV2DMhDhtfGYDhoYChDUv00QKqFlcN47i4xAGOO9EJ-hpLsCv6ZwBmy-oFUK3ReTydFfkpkKEF8E1HH64LxifsP2_F5PEbGjyNLebGgB6kllw_eM7lMXVGwmdEao16JzR2PIlOEp9nY-RvnOtAYHlWDJfmBl1GJBnp-VKdMobGsY8mkWFzAMIXZgj7Dmcz0ePdOP5HAW0Lgb-MzDJe3maY6WFfdeRqTByAG_Rq6P8qfWkiK9ugPkNgLHjp24Ta3XnAv5EzsKNzGpj0ibUmcolYG1Aa7X0rZSxCqgMy256o8yqDb3_-qSvJ3IT-kYQoZEqxlyHFErL56Lrmkzde5WYVADJYq5GTKepLd8GNTpMWuBluZi2Ys8-jVQ_K7N7O4k_wtpKfgJay1u8s3QmBBZQQfebX0UzEXJWGLJTwKSnge2vwACbL2Ziqg-Gl7HEGhL-qJA3PP4gsgc1nX126LNZziCjAV-LNSynlMZyk5017mboUgcm-pa_ncZxZZa0KUSpEEqZPpPvKlg5m5fEav-wgKLjiUo9HjJshKrX9ZhjuNwDmAW4t3SoN1FUe6S_BhjLtGiQz2ROo9aKCwCGd45M1DGU7ktHoVT2yk8Br020U3RHLSxbOOjqc04qPD937tTa_77wGAtAZDPp4cZmWuPFx2ML0ZY9x3_whyDkKv-FCLTpXrP6YMrMed7Y2OJJ54dQnfGHdkRxlFLDLYs_oXDyuyvwMr7G6jTPQ168kntT_fJPrY2vTyOXYJn87_tpnFfOwOnJ_lqRXxnS-QHU7qHx5qtnFn11ng3rHloUF7QN6Wf7DDJIdZlL_sV--I_PJziDVtPBYJaAzJ12BBJsUHlZ1pUIXRDmjIHEriqxczLEsh9E-6CoK_POZKUa0RL-eixORJAqXWv745axUW2cEAUvIYpCKtKnL4QXRYBSFFGIBNl7Xw2mX97oN9Y5qj63Hze-YvfWtPzsHG4yoH7Bj51LEZjI9lmRgLTdIjUY3_FVTieyLw_7oKywNhSTb285J2ULCWyPgbiq_F61u1ESfG3OZQ2RznElJtaEuT-Uj99ItzKuIkHt8lNBFCgzjSyGol5_rIC5aS9CcRqj_SHNbr8R2dMQz05YDCBM6GlIgb4w-cKd1rN-u-bhbjIreF-Rclwc_NvGs8URINbQyG9Ift_NG-OCvRHNWAM5reg8WJH76jgIgoST54sJxRetm5wUopUN4RIV6mxthS6IpJs-Uwd8kHwFbVh9ls7REBhnJhaSqhNnmEcBFkK3NggqaX48_QfL1tLQ9qUaGikr1hqZe9wmE10D_0eqcXBTW6eALTqac2yl7H-WBe7FvA9kMkLP7m9M4he0jkv3h5Q3hSlY2AGQGH6azmEq_n9tCT1eN9cUkmVfLxqP1M3bxVnTStNdQiGVrVbcw2k9yEUWlSQEZ4u1Btg7XM4OrSwwnnIf-di4w4yiApHqQiFdlVMm11XzRwRHOOBg9KEkpTBMyV4tuNfD-agiBGmDxIlVbRI_Q1pTf4f0LBNmek-csxbIdA0mIuK3HegEJhRMRfWiAiUoZ5qB4xCH3c4DzbN_sDtI9wiyWMJKNoKZgQDOghIxIDPwffiNNtPHHHj8w5DNtKCavV8T9rLner8y2Jjq-kZhbb8821JLCbyfJ0dtGQDVI0ctVH60uigaoXf_78AHWy7nlVoDSePSgIDqTP9yzIFz8t6PxWr-EKNT_CXSff0OGdxPC2KTD2YrNDetgUEoYsuZoOL2KhtJZp9TpzNhPotZBnAq-CKb6KGb12yej303YoF9iEVZ7lMrcHnxVEds1ZfMdfo_t4FZgPTD61PXpsaiyagg32MCE5J1vJSNNFu6G8yNkoS30ELvasYNjR66jSiUCckWY2USCscArYlhUq9ujcIVFjjM9MXu5YW_gqeIL5Wy29P6d7ItooUit_4typtKu8U94ThlGz93x7keWC8J1fG1rYXhTO7PisNWDZh2fcYDhdnvrjmTjPJFTRbBEJuo_1w20soeTaEZ3qGvNosVAjdZtOHjbkUgknmAArSIBxoGjQadv_gatiapDfvr4esZE4yWpVgLhHnBcozRRETDRStfCjUEol4gQnGoKPS1yxHkNhjum8QJiCTjDvR3NuCpn_qQ-3G9wX1w_jNV8hgCPVx5OZHPPSpbhfGgxhpGDJcXSpBURHhDLCBQa4z_8IEkN1w2qXAwFZz-nBitnNE1L0wJSBvO4B-lv9jufKQTSfOPBhABwgmhlh7sMjQklCUXbrdI-dgLkoLZymB1wLUUDt95KodDruw5yhANBfSO3MsgAKUyZhG4PBMV89BdebIEZngw6YIZbFOQqIk0cKxKeo54pcLi6ThJnTaz_hHS1eBpwof0aMQGgH07owhEaFGEXWIkv0iiOHkLx9a0aL38KQwYcJ8PQ0HBZnOPel2m1AD1J7fYEkCwbmqVPlE1cyR9JqLgbbhZlNa1V9qex-QI9nDhSg_dHDgLlqgvvPohUdYi8VvkQbEcRJ1629_X1KPUxexYYxhRkwb_h84gA8IqE_7bWIde5bkoY0wu4-Ey5uv-m3CtITJBYA597jDNY7xA3ImQbGV12niA10NzSATpjmJyRJbd7OjcTu3l1lqRCTmr2fgqHVTzP-bZRqF1lk9-rbzgmCyD0ZnSMtBp8BZOPsAv680hQb77bfGiqSSd2MPNZBmGAgMVzqJkNVnVEdssfT1Ccf52oXc9IvDAy5xj-HOweRHNhcZuashSm8kHEOgprdTAnNv_8EuxT-8f6LJ5OZl-4Dzd5ThPvFMxVDjBXPQafmgL5Ojeri8L2tQ_OlVu_evSjdIgpSpzrbFdWopYbBy9wSQlV6o0sT-_u1iaA8_r5S0FNfz1GhgMRxWIg_tCHcOvca7uHWfZuY-XFFiOwAK1HsYUPM3uniD6Q-AH5S0Pg2Rx-j03ptsReMVWt0CpaNpIt1_XHFa4L5TMC5dWdZh19osq4Pwi-eD-k6NwC6BVAimWLue7paYj3ieX3climEQ8aozLe-nHqmI65eVCcGlhsIh_34p09uTX9mhP50sRZof399ceimp46jkocEfsIip5jUDyCKEiHWg_pHFk0kd4FyzzV5RW8-tbw95iFmeqQi4pWmwQf243RO5WjcXzxdo1ngFSqEfjyB_28pufxxwmH3gjvM1b9qf8EwDoLh4RWAOILqnGg120f-KBJcInndbqSnwnPKLAmz9KAfqbNMpJN6wt6URYeZbC-rOJfXWvemGiyNtFhzrqhAkeysaOczLRBtdigg6zuFP13RUe1ULOrbXG1drcjyHmrlSyKX-W_45gb1Xjk2SpzDJRweiXz1hnjvsKydbnaYEBxL1c-PPEPhbsVV9_pk1uaXzpf46ATTvylcl4h-_-BjSIpJV_k4-fOOYnkVihZR_S5K5kxevS4DnmPMY-2mRWvP_bZxUWztlQZizQkz5-V21o4FN7yj6nYfCJdZk7RVc1XwCQ1JWy5PyK6_zFT8CXg5Tjuj1j58RMlzbovmkkp7dfJ-b914BrayPC-dw-qU_TGwzhaVdPYp4dVktAdTizC9EBfqV6WeaSaBvPUrB4oSMl4Binv-UDkCbW6FeEPYnzTFucVoB-wMKQEnVCf_22mw8UjV5Uzdw6iLXv7eE0YfbrKRMOEkN0FgBg-oeoYod6jYOrdIjADm4Okky5M2g5E901oz01zGvoT1jCe6GCgL1yQByVdbE8eO0zWq9SApsJIKZThA2C7janEnYAPfKTkEEfF7tR0zoetVJNaxAmowJe5t4neKdy_z5EN_VaECBd7KdONTqQBeWxQ1u1HQdu7sZhF7Y7PtHmVd4_FFxrg1dpAcWs7gkV19PI2bB1wMq5eOZFhvvNISmP2QpA8N4ei3LVuT-8bj0F6MtGs0T6IcGL7gFQ-TaZ7b6mKOIbGSLNxaFusyzNpsx9GkQFsxK76f7hVBcm2m3jSzPGWQ-56krKDWXD3wDLaNeO_iVYb2IKUH7Vfds55Uxp1ePjHG4rvZQG2uMKCepKxzxFsKYbbKkGdP_bSwjaMz9S_LOMU8KJM5UTweZOQJry5OdqZHtfMSUo631lzH4TGTTNNEqFWbceMNsEDbM6wjeSFS6zpT77DUA6jVTmjL2DRBXt8YqMvyqmwElXAqT9xU0xae4R0e9psulkQh5M-5qeZ1kLBrpzCqlNUvQxfbVEWT-iqKQXCCMMzrrVS1hsvbP0HCcFTqRLHkWPYQ-HGOilXBB9iZwV3_fMP9m_Siobe0ZFjGd5z13NS3xvTnJLNhUplwe__sEZxAbnNSnI54aAdEftsRrVe0-_rBhlmfqxf_JmA94TCn0QsczF1ceKvflDoLSZ6nLosEXgB1-sjENThsiMPX77VC2guxN4G7mrMapl8h-DtQ9YW5Pge5Zg1G5Zy19u8Zmz8bFdhKQAwumUQTSDFG83kzg5HOW1We3YiIsnknf0If_1NGmJF6Yzp_2qFLOM12k5QnwohdOLlSXiw9F1djRm-n_2aTZb1sfVHu-Tk2-bm7M2swPtkWzjBhL73O8tIHnjM73KlI3RSoZLMFevAyDopwOUxTk7d2LbwMLLufD1FDp9ygmzc8bEFgeMuI1Db7tHzrt4kybZO-GoR-9MuRJJ73Cqa_Qeu9Arqpw7u9J6E7iCh0Ju0nk3dHnlExfXS8Cho8c_y5tndV265HvWNT8fLDzqS0WDtLZnojmN80jdkjsBpzxz1Bj4zy6uEh5awmh78Ekl_6lkKYdKgp9p7XgOGk6a6JTc2tElPQKig-GDHO2r0urdX9bn83EFgVAi1AFtxQYvDg3Cwin2h-bVlIFeErHMqtP_QhG9fcgujsdy1d2MLLCQgX6Nva7x5USp99FXRDRQHrsdaQ1jGQd-TV0HbshpYx21XqGQaXRjWeNE-sC9v8t1nrvSXWH5dUM_pYo3X84JUu3vv24mLfoMmSE4NRF4SBAqeaySTy2gfhqen0XgpUCBru7EHMSEgNYmBW5YfuV4GhQMMAveVExwvEcJIaUJF7XX6HrQAoosPgpITGYjVmCQ8C25VSMdIJXS_GDtPSzPIWOHSX-0Xrm7S0FiPBAPvFfWnyZsQMWs72cyL8JTacZWNfW0rfDlKLN1PgHZdAidM_z4mDSbEW4NafEe9ADC1v36-cFA_9iwtn8i4ZORnxnpWpXgl8oVzIJD0EudhvYq75DDeLGQdCFwK_rSkoBxDHs4peiM0o652zw_ppThUOFbi5tqKDNcpBVnKKCWVMwyOFvn_hYduZRlV-LNXfufjHLuRkDMb_4e6jLMSzHh0llEBnqzum4GxSj2iiePiPhvoKjAqPRgXSStB2GK02IAo5ZBU8EfnR3cUBsfxKy7D9ogEXpp0JOvPo_meJJwxy-BABnKMmX_2RdWDtxoQIxo6DRDnG4Qf1NisJSHBFiT-v-Hz6mrlDR_RJnnEHOIaWErz1SXImSCL_Up53_-x4cdrTlK-B7sfFuKPDl3nybYOlrq8heToCUcbjjP9APJozzI62SqauXHmlkP52GcJHgrue_gStcNYokB5bi9Nf-vaI8p_k",
+							"id": "rs_62975285e876b1cb:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_62975285e876b1cb_1",
+							"id": "fc_62975285e876b1cb_1",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": false,
+					"status": "completed",
+					"store": false,
+					"tool_choice": {
+						"name": "get_weather",
+						"type": "function"
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						},
+						{
+							"description": "Returns the local time in a city.",
+							"name": "get_time",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 546,
+						"input_tokens_details": {
+							"cached_tokens": 500
+						},
+						"output_tokens": 705,
+						"output_tokens_details": {
+							"reasoning_tokens": 656
+						},
+						"total_tokens": 1251
+					}
+				}
+			}
+		},
+		{
+			"name": "openai MCP server before a function",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						},
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "mcp",
+						"server_label": "wiki"
+					},
+					"input": "List the wiki topics of the repository openai/openai-node. After that, get the weather in Paris."
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0fbb3b6dbcdee00a016b20e563bf6887d289817c0b64142b15",
+					"object": "response",
+					"created_at": 1797317987,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797317991,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "mcpl_0fbb3b6dbcdee00a016b20e563e7e487d298ba606a5919918a",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						{
+							"id": "mcp_0fbb3b6dbcdee00a016b20e5654c3887d287e3df6cd8a29736",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/openai-node\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/openai-node:\n\n- 1 Overview\n- 2 Installation and Setup\n- 3 Core Client\n  - 3.1 OpenAI Client\n  - 3.2 Azure OpenAI Client\n- 4 API Resources\n  - 4.1 Responses API\n  - 4.2 Chat Completions\n  - 4.3 Embeddings\n  - 4.4 Audio Processing\n  - 4.5 Images\n  - 4.6 Moderations\n  - 4.7 Files\n  - 4.8 Models\n  - 4.9 Fine-tuning\n  - 4.10 Assistants API\n    - 4.10.1 Assistants\n    - 4.10.2 Threads\n    - 4.10.3 Messages\n    - 4.10.4 Runs\n  - 4.11 Realtime API\n  - 4.12 Conversations\n  - 4.13 Vector Stores\n  - 4.14 Evaluations\n  - 4.15 Batches\n  - 4.16 Videos\n  - 4.17 Containers\n  - 4.18 Webhooks\n  - 4.19 Administration\n  - 4.20 Skills\n- 5 Advanced Features\n  - 5.1 Streaming\n  - 5.2 Error Handling\n  - 5.3 Function Calling and Tools\n  - 5.4 Structured Outputs and Parsing\n  - 5.5 File Uploads and Utilities\n  - 5.6 Proxy Configuration\n  - 5.7 Workload Identity Authentication\n  - 5.8 ChatKit (Beta)\n- 6 Migration Guide\n- 7 Development and Testing\n  - 7.1 Build System\n  - 7.2 CI/CD Pipeline\n  - 7.3 Ecosystem Tests\n  - 7.4 Release Process\n  - 7.5 Testing Practices\n- 8 Glossary",
+							"server_label": "wiki"
+						},
+						{
+							"id": "fc_0fbb3b6dbcdee00a016b20e567031087d2ae34c2f4e6cefc42",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_VNp2gueBlOo2tyIHgS9IF6sa",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": {
+						"type": "mcp",
+						"name": null,
+						"server_label": "wiki"
+					},
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						},
+						{
+							"type": "mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"headers": null,
+							"require_approval": "never",
+							"server_description": null,
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 593,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 45,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 638
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai MCP server before a function, streamed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						},
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "mcp",
+						"server_label": "wiki"
+					},
+					"input": "List the wiki topics of the repository openai/openai-node. After that, get the weather in Paris.",
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_0ace27eeb99382fd016b20e56763c087d29c27e52af6ade2ba",
+							"object": "response",
+							"created_at": 1797317991,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "mcp",
+								"name": null,
+								"server_label": "wiki"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								},
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"headers": null,
+									"require_approval": "never",
+									"server_description": null,
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_0ace27eeb99382fd016b20e56763c087d29c27e52af6ade2ba",
+							"object": "response",
+							"created_at": 1797317991,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "mcp",
+								"name": null,
+								"server_label": "wiki"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								},
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"headers": null,
+									"require_approval": "never",
+									"server_description": null,
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "mcpl_0ace27eeb99382fd016b20e56791ec87d2a996e88a8fdde955",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": []
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.mcp_list_tools.in_progress",
+						"item_id": "mcpl_0ace27eeb99382fd016b20e56791ec87d2a996e88a8fdde955",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.mcp_list_tools.completed",
+						"item_id": "mcpl_0ace27eeb99382fd016b20e56791ec87d2a996e88a8fdde955",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "mcpl_0ace27eeb99382fd016b20e56791ec87d2a996e88a8fdde955",
+							"type": "mcp_list_tools",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"annotations": {
+										"read_only": false
+									},
+									"description": "Get a list of documentation topics for a GitHub repository.",
+									"input_schema": {
+										"type": "object",
+										"additionalProperties": false,
+										"properties": {
+											"repoName": {
+												"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+												"type": "string"
+											}
+										},
+										"required": [
+											"repoName"
+										]
+									},
+									"name": "read_wiki_structure"
+								}
+							]
+						},
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+							"type": "mcp_call",
+							"status": "in_progress",
+							"approval_request_id": null,
+							"arguments": "",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": null,
+							"server_label": "wiki"
+						},
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.mcp_call.in_progress",
+						"item_id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.mcp_call_arguments.delta",
+						"delta": "{\"repoName\":\"openai/openai-node\"}",
+						"item_id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+						"obfuscation": "3ejzem24nPhmGqa",
+						"output_index": 1,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.mcp_call_arguments.done",
+						"arguments": "{\"repoName\":\"openai/openai-node\"}",
+						"item_id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.mcp_call.completed",
+						"item_id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+						"output_index": 1,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+							"type": "mcp_call",
+							"status": "completed",
+							"approval_request_id": null,
+							"arguments": "{\"repoName\":\"openai/openai-node\"}",
+							"error": null,
+							"name": "read_wiki_structure",
+							"output": "Available pages for openai/openai-node:\n\n- 1 Overview\n- 2 Installation and Setup\n- 3 Core Client\n  - 3.1 OpenAI Client\n  - 3.2 Azure OpenAI Client\n- 4 API Resources\n  - 4.1 Responses API\n  - 4.2 Chat Completions\n  - 4.3 Embeddings\n  - 4.4 Audio Processing\n  - 4.5 Images\n  - 4.6 Moderations\n  - 4.7 Files\n  - 4.8 Models\n  - 4.9 Fine-tuning\n  - 4.10 Assistants API\n    - 4.10.1 Assistants\n    - 4.10.2 Threads\n    - 4.10.3 Messages\n    - 4.10.4 Runs\n  - 4.11 Realtime API\n  - 4.12 Conversations\n  - 4.13 Vector Stores\n  - 4.14 Evaluations\n  - 4.15 Batches\n  - 4.16 Videos\n  - 4.17 Containers\n  - 4.18 Webhooks\n  - 4.19 Administration\n  - 4.20 Skills\n- 5 Advanced Features\n  - 5.1 Streaming\n  - 5.2 Error Handling\n  - 5.3 Function Calling and Tools\n  - 5.4 Structured Outputs and Parsing\n  - 5.5 File Uploads and Utilities\n  - 5.6 Proxy Configuration\n  - 5.7 Workload Identity Authentication\n  - 5.8 ChatKit (Beta)\n- 6 Migration Guide\n- 7 Development and Testing\n  - 7.1 Build System\n  - 7.2 CI/CD Pipeline\n  - 7.3 Ecosystem Tests\n  - 7.4 Release Process\n  - 7.5 Testing Practices\n- 8 Glossary",
+							"server_label": "wiki"
+						},
+						"output_index": 1,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_jon6fgrVxVVzEPXCryyZFnge",
+							"name": "get_weather"
+						},
+						"output_index": 2,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"obfuscation": "mx8BFI7PB83e98",
+						"output_index": 2,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "city",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"obfuscation": "IloA2q1jg5Jn",
+						"output_index": 2,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "\":\"",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"obfuscation": "P0VEWWrnaR2jR",
+						"output_index": 2,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "Paris",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"obfuscation": "Oe2KxL4esNU",
+						"output_index": 2,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "\"}",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"obfuscation": "1GtrV5qpjPGBKY",
+						"output_index": 2,
+						"sequence_number": 17
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+						"output_index": 2,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_jon6fgrVxVVzEPXCryyZFnge",
+							"name": "get_weather"
+						},
+						"output_index": 2,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_0ace27eeb99382fd016b20e56763c087d29c27e52af6ade2ba",
+							"object": "response",
+							"created_at": 1797317991,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1797317994,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "mcpl_0ace27eeb99382fd016b20e56791ec87d2a996e88a8fdde955",
+									"type": "mcp_list_tools",
+									"server_label": "wiki",
+									"tools": [
+										{
+											"annotations": {
+												"read_only": false
+											},
+											"description": "Get a list of documentation topics for a GitHub repository.",
+											"input_schema": {
+												"type": "object",
+												"additionalProperties": false,
+												"properties": {
+													"repoName": {
+														"description": "GitHub repository in owner/repo format (e.g. \"facebook/react\").",
+														"type": "string"
+													}
+												},
+												"required": [
+													"repoName"
+												]
+											},
+											"name": "read_wiki_structure"
+										}
+									]
+								},
+								{
+									"id": "mcp_0ace27eeb99382fd016b20e569a18487d2b25048bfd2cc1fda",
+									"type": "mcp_call",
+									"status": "completed",
+									"approval_request_id": null,
+									"arguments": "{\"repoName\":\"openai/openai-node\"}",
+									"error": null,
+									"name": "read_wiki_structure",
+									"output": "Available pages for openai/openai-node:\n\n- 1 Overview\n- 2 Installation and Setup\n- 3 Core Client\n  - 3.1 OpenAI Client\n  - 3.2 Azure OpenAI Client\n- 4 API Resources\n  - 4.1 Responses API\n  - 4.2 Chat Completions\n  - 4.3 Embeddings\n  - 4.4 Audio Processing\n  - 4.5 Images\n  - 4.6 Moderations\n  - 4.7 Files\n  - 4.8 Models\n  - 4.9 Fine-tuning\n  - 4.10 Assistants API\n    - 4.10.1 Assistants\n    - 4.10.2 Threads\n    - 4.10.3 Messages\n    - 4.10.4 Runs\n  - 4.11 Realtime API\n  - 4.12 Conversations\n  - 4.13 Vector Stores\n  - 4.14 Evaluations\n  - 4.15 Batches\n  - 4.16 Videos\n  - 4.17 Containers\n  - 4.18 Webhooks\n  - 4.19 Administration\n  - 4.20 Skills\n- 5 Advanced Features\n  - 5.1 Streaming\n  - 5.2 Error Handling\n  - 5.3 Function Calling and Tools\n  - 5.4 Structured Outputs and Parsing\n  - 5.5 File Uploads and Utilities\n  - 5.6 Proxy Configuration\n  - 5.7 Workload Identity Authentication\n  - 5.8 ChatKit (Beta)\n- 6 Migration Guide\n- 7 Development and Testing\n  - 7.1 Build System\n  - 7.2 CI/CD Pipeline\n  - 7.3 Ecosystem Tests\n  - 7.4 Release Process\n  - 7.5 Testing Practices\n- 8 Glossary",
+									"server_label": "wiki"
+								},
+								{
+									"id": "fc_0ace27eeb99382fd016b20e56aea9487d284c1bde0921b11fc",
+									"type": "function_call",
+									"status": "completed",
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_jon6fgrVxVVzEPXCryyZFnge",
+									"name": "get_weather"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "mcp",
+								"name": null,
+								"server_label": "wiki"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								},
+								{
+									"type": "mcp",
+									"allowed_tools": [
+										"read_wiki_structure"
+									],
+									"headers": null,
+									"require_approval": "never",
+									"server_description": null,
+									"server_label": "wiki",
+									"server_url": "https://mcp.deepwiki.com/mcp"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 593,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 45,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 638
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 20
+					}
+				]
+			}
+		}
+	]
+}

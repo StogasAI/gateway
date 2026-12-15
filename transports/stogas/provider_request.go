@@ -79,6 +79,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			return catalog.ErrUnsupportedRequest
 		}
 		sanitizeChatProviderFields(ctx, chat, customerAccount, otherFormat, store)
+		if callsNamedToolAlone(ctx, resolution) {
+			chat.Params.ParallelToolCalls = new(false)
+		}
 		applyRequiredChatOutputLimit(ctx, resolution, chat)
 		body, bifrostErr = prepareChatProviderBody(ctx, chat, request.RequestType == schemas.ChatCompletionStreamRequest, resolution.Deployment.Hosting)
 		if bifrostErr == nil && otherFormat {
@@ -91,6 +94,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			return catalog.ErrUnsupportedRequest
 		}
 		sanitizeResponsesProviderFields(ctx, responses, customerAccount, otherFormat, store)
+		if callsNamedToolAlone(ctx, resolution) {
+			responses.Params.ParallelToolCalls = new(false)
+		}
 		applyRequiredResponsesOutputLimit(ctx, resolution, responses)
 		// Every interface takes the tools of the namespace functions as top-level tools. Anthropic's
 		// has no namespaces, and Meta's Muse models on Google Cloud take them but return a call to

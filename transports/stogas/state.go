@@ -121,7 +121,9 @@ type State struct {
 	chatToolCallIDs         map[string]uint16
 	// streamToolCall is the index of the one tool call that a stream delivers, once the stream
 	// starts it, to a client that asked for at most one (keepFirstStreamedToolCall).
-	streamToolCall         *uint16
+	streamToolCall *uint16
+	// droppedToolCalls is set once the gateway leaves out a later tool call of a reply to such a client.
+	droppedToolCalls       bool
 	providerToolSet        *providerToolSet
 	responsesToolCallIDs   map[string]string
 	responsesToolCalls     int
@@ -151,9 +153,6 @@ type State struct {
 	responsesHostedShellCalls map[string]bool
 	// hostedCalls holds each hosted tool that the reply's items call.
 	hostedCalls map[catalog.HostedTool]bool
-	// mcpDeferredCalls holds the server of each MCP call that Claude deferred from the previous
-	// reply and runs in this request, by call ID (claudeDeferredMCPCalls).
-	mcpDeferredCalls map[string]string
 
 	// chatFinishReason and chatRefusal describe the validated Chat choice, and
 	// chatOutput keeps streamed content for the structured output check up to

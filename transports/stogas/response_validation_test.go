@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -707,6 +708,52 @@ func TestProviderResponsesStopDetailsAreProviderBoundAndSafe(t *testing.T) {
 	}
 }
 
+// Core gives no status to a reply that Claude ended for a reason that the Responses API has no word
+// for: a paused turn, a pause after compaction, or a reason that a later API adds. The client gets a
+// completed reply whose stop_reason says why it ended, whole and streamed.
+func TestRepliesThatClaudeEndsForItsOwnReasonsAreCompleted(t *testing.T) {
+	const request = `{"model":"anthropic-claude-sonnet-4-6","input":"hi","context_management":{"edits":[{"type":"compact_20260112","pause_after_compaction":true}]}}`
+	text := []string{`{"type":"text","text":""}`, `{"type":"text_delta","text":"Still working."}`, `{"type":"text","text":"Still working."}`}
+	for reason, block := range map[string][]string{
+		"pause_turn":    text,
+		"future_reason": text,
+		"compaction":    {`{"type":"compaction","content":null}`, `{"type":"compaction_delta","content":"Summary."}`, `{"type":"compaction","content":"Summary."}`},
+	} {
+		var whole, streamed providerExchange
+		whole.Response.Body = json.RawMessage(`{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[` + block[2] +
+			`],"stop_reason":"` + reason + `","usage":{"input_tokens":10,"output_tokens":5}}`)
+		streamed.Response.Events = []json.RawMessage{
+			json.RawMessage(`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"stop_reason":null,"usage":{"input_tokens":10,"output_tokens":1}}}`),
+			json.RawMessage(`{"type":"content_block_start","index":0,"content_block":` + block[0] + `}`),
+			json.RawMessage(`{"type":"content_block_delta","index":0,"delta":` + block[1] + `}`),
+			json.RawMessage(`{"type":"content_block_stop","index":0}`),
+			json.RawMessage(`{"type":"message_delta","delta":{"stop_reason":"` + reason + `","stop_sequence":null},"usage":{"output_tokens":5}}`),
+			json.RawMessage(`{"type":"message_stop"}`),
+		}
+		for form, recorded := range map[string]providerExchange{"whole": whole, "streamed": streamed} {
+			_, ctx, state := providerBody(t, "/v1/responses", request)
+			reply, err := claudeReply(t, ctx, state, recorded)
+			if err != nil {
+				t.Errorf("%s, %s: %v", reason, form, err)
+			} else if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusCompleted || reply.StopReason == nil || *reply.StopReason != reason || len(reply.Output) != 1 {
+				t.Errorf("%s, %s: the client gets %s", reason, form, encodeJSON(t, reply))
+			}
+		}
+	}
+
+	// A reply without a status and without a reason is broken, and so is another provider's.
+	for request, reason := range map[string]*string{
+		`{"model":"anthropic-claude-sonnet-4-6","input":"hi"}`: nil,
+		`{"model":"provider:openai gpt-5.5","input":"hi"}`:     schemas.Ptr("pause_turn"),
+	} {
+		reply := validUnaryResponsesProviderResponse("resp_1")
+		reply.Status, reply.StopReason = nil, reason
+		if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), reply); !errors.Is(err, ErrProviderResponseMalformed) {
+			t.Errorf("%s: a reply without a status passes: %v", request, err)
+		}
+	}
+}
+
 func TestProviderResponsesToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 	request := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`
 	response := func(name string) *schemas.BifrostResponsesResponse {
@@ -815,7 +862,6 @@ func TestProviderHostedToolPayloadsUseExactSafeUnions(t *testing.T) {
 	pageURL := "https://example.com/weather"
 	pattern := "temperature"
 	searchState := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search"}]}`)
-	fetchState := resolvedResponseValidationState(t, `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch"}]}`)
 	validSearch := &schemas.ResponsesToolMessageActionStruct{
 		ResponsesWebSearchToolCallAction: &schemas.ResponsesWebSearchToolCallAction{
 			Type: "search", Query: &query, Queries: []string{query},
@@ -866,21 +912,23 @@ func TestProviderHostedToolPayloadsUseExactSafeUnions(t *testing.T) {
 		}
 	}
 
-	validFetch := &schemas.ResponsesToolMessageActionStruct{
-		ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: pageURL},
-	}
-	if !validProviderWebFetchAction(fetchState, validFetch) {
-		t.Fatal("valid web fetch action was rejected")
+	// Claude can write any address, and one that Anthropic does not fetch comes back as an error.
+	for _, address := range []string{pageURL, "javascript:alert(1)", "example.com", ""} {
+		if !validProviderWebFetchAction(&schemas.ResponsesToolMessageActionStruct{
+			ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: address},
+		}) {
+			t.Fatalf("web fetch of %q was rejected", address)
+		}
 	}
 	for _, action := range []*schemas.ResponsesToolMessageActionStruct{
 		{ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "", URL: pageURL}},
-		{ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: "javascript:alert(1)"}},
+		{ResponsesWebFetchToolCallAction: &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: "https://example.com/\x00"}},
 		{
 			ResponsesWebFetchToolCallAction:  &schemas.ResponsesWebFetchToolCallAction{Type: "fetch", URL: pageURL},
 			ResponsesWebSearchToolCallAction: &schemas.ResponsesWebSearchToolCallAction{Type: "search", Query: &query},
 		},
 	} {
-		if validProviderWebFetchAction(fetchState, action) {
+		if validProviderWebFetchAction(action) {
 			t.Fatalf("malformed web fetch action was accepted: %#v", action)
 		}
 	}
@@ -1038,9 +1086,15 @@ func TestProviderHostedToolTerminalItemsRequireCompleteEvidence(t *testing.T) {
 	if metersForState(streamState)["hosted_tool_calls"].Quantity != "1" {
 		t.Fatal("failed hosted call was lost or counted again at completion")
 	}
-	errorResponse.Output[0].ResponsesToolMessage.ResponsesWebFetchCall.ErrorCode = schemas.Ptr("internal_debug_bypass")
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, fetchRequest), errorResponse); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("unknown web fetch error = %v, want malformed provider response", err)
+	// Anthropic adds error codes, so every short text passes as one.
+	for code, valid := range map[string]bool{
+		"url_not_allowed": true, "a_code_of_a_later_api": true, "": false, "a\x00b": false, strings.Repeat("a", 1025): false,
+	} {
+		errorResponse.Output[0].ResponsesToolMessage.ResponsesWebFetchCall.ErrorCode = &code
+		err := validateProviderResponsesResponse(resolvedResponseValidationState(t, fetchRequest), errorResponse)
+		if valid && err != nil || !valid && !errors.Is(err, ErrProviderResponseMalformed) {
+			t.Errorf("a fetch with the error code %.30q: %v", code, err)
+		}
 	}
 }
 

@@ -35,7 +35,7 @@ type requestTools struct {
 //
 // Data handling joins only the reached ones, which can get request content: each that the model
 // may call, each whose call the input leaves for the provider to run before the model writes
-// (callsBeforeTurn), and a container tool whose container gets files or skills. Reading a
+// (waitingCalls), and a container tool whose container gets files or skills. Reading a
 // server's tools sends none of the request, and a container that no code runs in and that gets
 // no files holds none of it.
 type hostedToolUse struct {
@@ -43,6 +43,8 @@ type hostedToolUse struct {
 	// first lists the reached tools whose calls run before the model writes. They run whatever
 	// tool_choice says, and in this request whatever its reply shows.
 	first []HostedTool
+	// waiting reads those calls from the input, once.
+	waiting func() waitingCalls
 	// codeRuns reports whether the model may call a container tool, whose code can reach the
 	// network that the container allows, and filled whether a container tool puts files or skills
 	// in its container before any code runs.
@@ -135,13 +137,17 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		for _, kind := range callable {
 			types[CanonicalResponsesToolType(kind)] = true
 		}
-		callsFirst := sync.OnceValue(func() []HostedTool { return callsBeforeTurn(raw["input"]) })
+		result.hosted.waiting = sync.OnceValue(func() waitingCalls { return readWaitingCalls(raw["input"]) })
+		callsFirst := sync.OnceValue(func() []HostedTool { return result.hosted.waiting().first() })
 		for _, entry := range list {
 			kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"]))
 			hosted, isHosted := HostedToolOf(entry.Tool)
 			if isHosted {
 				container := hosted == HostedToolCodeInterpreter || hosted == HostedToolShell
-				first := slices.Contains(callsFirst(), hosted)
+				// A run of Claude's code can call each web tool that lets code call it.
+				codeCalls := WebToolLetsCodeCall(entry.Tool)
+				codeFirst := codeCalls && slices.Contains(callsFirst(), HostedToolCodeInterpreter)
+				first := codeFirst || slices.Contains(callsFirst(), hosted)
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
@@ -168,11 +174,14 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				// A Claude web tool that code may call runs Anthropic's code execution wherever the
 				// tool itself runs. Its container is Anthropic's own, which reaches no network and
 				// gets no files from the request, so only the tool's offer states what it keeps.
-				if WebToolLetsCodeCall(entry.Tool) {
+				if codeCalls {
 					result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolCodeInterpreter)
 					if types[kind] || first {
 						result.hosted.enabled = addHostedTool(result.hosted.enabled, HostedToolCodeInterpreter)
 						result.hosted.reached = addHostedTool(result.hosted.reached, HostedToolCodeInterpreter)
+					}
+					if codeFirst {
+						result.hosted.first = addHostedTool(result.hosted.first, HostedToolCodeInterpreter)
 					}
 				}
 			}
@@ -237,37 +246,6 @@ func containerGetsContent(tool map[string]json.RawMessage) bool {
 	files, _ := rawjson.Array(object["file_ids"])
 	skills, _ := rawjson.Array(object["skills"])
 	return len(files) > 0 || len(skills) > 0
-}
-
-// callsBeforeTurn lists the hosted tools of the calls that a Responses input leaves for the
-// provider to run before the model writes, whatever tool_choice says: an MCP call that an approval
-// approves (mcp_approval_response), and a call without a result, which Claude deferred beside a
-// client tool's call or in a paused turn: an MCP call, or a web search or fetch that has not
-// finished. JSON spells a type plainly or with \u escapes, so input without either holds none.
-func callsBeforeTurn(input json.RawMessage) []HostedTool {
-	if !bytes.Contains(input, []byte("mcp_")) && !bytes.Contains(input, []byte("web_")) && !bytes.Contains(input, []byte(`\u`)) {
-		return nil
-	}
-	var tools []HostedTool
-	items, _ := rawjson.Array(input)
-	for _, raw := range items {
-		item, _ := rawObjectValue(raw)
-		switch kind := rawStringValue(item["type"]); kind {
-		case "mcp_approval_response":
-			if rawJSONTrue(item["approve"]) {
-				tools = addHostedTool(tools, HostedToolMCP)
-			}
-		case "mcp_call":
-			if !rawJSONValueSet(item["output"]) && !rawJSONValueSet(item["error"]) {
-				tools = addHostedTool(tools, HostedToolMCP)
-			}
-		case "web_search_call", "web_fetch_call":
-			if status := rawStringValue(item["status"]); status == "in_progress" || status == "searching" {
-				tools = addHostedTool(tools, HostedTool(strings.TrimSuffix(kind, "_call")))
-			}
-		}
-	}
-	return tools
 }
 
 // NamespacedTool is a tool that a Responses request declares, at the top level or in a namespace.

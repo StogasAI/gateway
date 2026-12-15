@@ -601,6 +601,10 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		keep := r.readsHostedCall(&item, tool)
 		return item, keep, !keep
 	}
+	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall && item.ID != nil &&
+		UsesClaudeWire(r.Provider, r.Deployment.ModelID) && r.claudeLost(*item.ID) {
+		return item, false, true
+	}
 	// A server's tool list is only a record of what the provider fetched. Claude's connector
 	// takes it back from the listing version on, and without it asks the server again. It refuses
 	// the list of a server that the request does not declare (capture anthropic/mcp-tool-listing),

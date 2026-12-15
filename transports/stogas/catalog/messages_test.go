@@ -4,7 +4,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,51 +47,91 @@ func messagesFields(t *testing.T, body string) map[string]json.RawMessage {
 	return fields
 }
 
-// A Messages body that Anthropic's API would refuse gets Anthropic's words, which name the field,
-// so that Claude Code can tell which capability to leave out.
+// recordedMessages reads the exchanges of a capture of Anthropic's Messages API.
+func recordedMessages(t *testing.T, id string) []recordedMessage {
+	t.Helper()
+	data, err := os.ReadFile("../testdata/provider/" + id + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capture struct {
+		Exchanges []recordedMessage `json:"exchanges"`
+	}
+	if err := json.Unmarshal(data, &capture); err != nil || len(capture.Exchanges) == 0 {
+		t.Fatalf("%s: %d exchanges, err = %v", id, len(capture.Exchanges), err)
+	}
+	return capture.Exchanges
+}
+
+type recordedMessage struct {
+	Name    string `json:"name"`
+	Request struct {
+		Body json.RawMessage `json:"body"`
+	} `json:"request"`
+	Response struct {
+		Status int `json:"status"`
+		Body   struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		} `json:"body"`
+	} `json:"response"`
+}
+
+// A Messages body that Anthropic's API refuses gets Anthropic's words, which name the field, so
+// that Claude Code can tell which capability to leave out. The list of the types that a field
+// takes is the route's own, which is shorter than Anthropic's.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
+	// The route sends these on: the checks of every route refuse the first in their own words, and
+	// the others depend on the model, which Anthropic or routing refuses.
+	later := []string{
+		"an output format of another type", "any with a thinking budget",
+		"any on a model that takes no forced tool", "web fetch that only code may call",
+	}
+	checked := 0
+	for _, id := range []string{"anthropic/messages-refusals", "anthropic/tool-choice"} {
+		for _, recorded := range recordedMessages(t, id) {
+			_, _, err := messagesToResponses(recorded.Request.Body, messagesFields(t, string(recorded.Request.Body)))
+			if recorded.Response.Status == http.StatusOK || slices.Contains(later, recorded.Name) {
+				if err != nil {
+					t.Errorf("%s: %v", recorded.Name, err)
+				}
+				continue
+			}
+			checked++
+			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
+			// Anthropic's refusal of a role goes on with a link to its guide for tools.
+			want, _, _ = strings.Cut(want, " For instructions on how to use tools")
+			var refusal APIError
+			if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest ||
+				!strings.HasPrefix(refusal.Message, want) || !listed && refusal.Message != want {
+				t.Errorf("%s: %v, want %q", recorded.Name, err, want)
+			}
+		}
+	}
+	if checked < 80 {
+		t.Errorf("checked %d refusals", checked)
+	}
+}
+
+// The route refuses in Anthropic's form what Anthropic takes and the gateway does not.
+func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 	const message = `"messages":[{"role":"user","content":"hi"}]`
 	const mcpServer = `{"type":"url","url":"https://mcp.example.com","name":"wiki"}`
-	const mcpToolset = `{"type":"mcp_toolset","mcp_server_name":"wiki"}`
 	for _, test := range []struct {
 		name, body, want string
 	}{
-		{"an unknown field", `{"model":"m","max_tokens":1,` + message + `,"betas":[]}`,
-			"betas: Extra inputs are not permitted"},
-		{"an unknown field in a block",
-			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"hi","priority":1}]}]}`,
-			"messages.0.content.0.priority: Extra inputs are not permitted"},
-		{"an unknown block type",
+		{"a block that it does not read",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"container_upload","file_id":"f"}]}]}`,
 			"messages.0.content.0: Input tag 'container_upload' found using 'type' does not match any of the expected tags: "},
-		{"an unknown tool type", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"memory_20250818","name":"memory"}]}`,
+		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"memory_20250818","name":"memory"}]}`,
 			"tools.0: Input tag 'memory_20250818' found using 'type' does not match any of the expected tags: "},
-		{"a value of another kind", `{"model":"m","max_tokens":"1",` + message + `}`, "max_tokens: Input should be a valid integer"},
 		{"no output token limit", `{"model":"m",` + message + `}`, "max_tokens: Field required"},
-		{"thinking without its signature",
-			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"a"}]}]}`,
-			"messages.0.content.0.signature: Field required"},
-		{"Priority Tier", `{"model":"m","max_tokens":1,` + message + `,"service_tier":"priority"}`,
-			"service_tier: Input should be 'auto' or 'standard_only'"},
-		{"an MCP server without its toolset", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `]}`,
-			"mcp_servers.0: No mcp_toolset in tools uses this server"},
-		{"a toolset without its server", `{"model":"m","max_tokens":1,` + message + `,"tools":[` + mcpToolset + `]}`,
-			"tools.0.mcp_server_name: No server in mcp_servers has this name"},
-		{"two servers of one name", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `,` + mcpServer + `],"tools":[` + mcpToolset + `]}`,
-			"mcp_servers.1.name: Another MCP server has this name"},
-		{"two toolsets of one server", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[` + mcpToolset + `,` + mcpToolset + `]}`,
-			"tools.1.mcp_server_name: Another mcp_toolset uses this server"},
-		{"a server without a URL", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"url","name":"wiki"}],"tools":[` + mcpToolset + `]}`,
-			"mcp_servers.0.url: Field required"},
-		{"a server of another type", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"stdio","url":"https://mcp.example.com","name":"wiki"}],"tools":[` + mcpToolset + `]}`,
-			"mcp_servers.0: Input tag 'stdio' found using 'type' does not match any of the expected tags: "},
-		{"a toolset setting of its own", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"ask":{"enabled":true,"priority":1}}}]}`,
-			"tools.0.configs.ask.priority: Extra inputs are not permitted"},
 		// A tool search that loads an MCP server's tools is unreviewed.
 		{"deferred loading of every tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"defer_loading":true}}]}`,
-			"tools.0.default_config.defer_loading: Deferred loading of MCP tools is not supported"},
+			"tools.0.mcp_toolset.default_config.defer_loading: Deferred loading of MCP tools is not supported"},
 		{"deferred loading of one tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"ask":{"defer_loading":true}}}]}`,
-			"tools.0.configs.ask.defer_loading: Deferred loading of MCP tools is not supported"},
+			"tools.0.mcp_toolset.configs.ask.defer_loading: Deferred loading of MCP tools is not supported"},
 		// Claude writes an MCP call and its result in its own message, and Anthropic refuses them in
 		// the client's (capture anthropic/mcp-connector).
 		{"an MCP result from the client",
@@ -96,13 +139,49 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			"messages.0.content.0: Input tag 'mcp_tool_result' found using 'type' does not match any of the expected tags: "},
 		{"an MCP result with an image",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`,
-			"messages.0.content.0.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
+			"messages.0.content.0.mcp_tool_result.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
 	} {
 		_, _, err := messagesToResponses([]byte(test.body), messagesFields(t, test.body))
 		var refusal APIError
-		if !errors.As(err, &refusal) || refusal.StatusCode != 400 || !strings.HasPrefix(refusal.Message, test.want) {
+		if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest || !strings.HasPrefix(refusal.Message, test.want) {
 			t.Errorf("%s: %v, want %q", test.name, err, test.want)
 		}
+	}
+}
+
+// A tool_choice reads as on the Responses route, so that policies, holds, routing and the checks of
+// the reply apply to it: any requires a tool, a name selects the tool that the request lists under
+// it, a web tool by its type, and disable_parallel_tool_use asks for one call.
+func TestMessagesToolChoice(t *testing.T) {
+	const tools = `"tools":[{"name":"lookup","input_schema":{"type":"object"}},{"type":"bash_20250124","name":"bash"},` +
+		`{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20260209","name":"web_fetch"}]`
+	for _, test := range []struct{ choice, want, parallel string }{
+		{`{"type":"auto"}`, `"auto"`, ``},
+		{`{"type":"none"}`, `"none"`, ``},
+		{`{"type":"any"}`, `"required"`, ``},
+		{`{"type":"any","disable_parallel_tool_use":true}`, `"required"`, `false`},
+		{`{"type":"auto","disable_parallel_tool_use":false}`, `"auto"`, `true`},
+		{`{"type":"auto","disable_parallel_tool_use":null}`, `"auto"`, ``},
+		{`{"type":"tool","name":"lookup"}`, `{"type":"function","name":"lookup"}`, ``},
+		{`{"type":"tool","name":"bash","disable_parallel_tool_use":true}`, `{"type":"function","name":"bash"}`, `false`},
+		{`{"type":"tool","name":"web_search"}`, `{"type":"web_search_20250305"}`, ``},
+		{`{"type":"tool","name":"web_fetch"}`, `{"type":"web_fetch_20260209"}`, ``},
+		{`null`, ``, ``},
+	} {
+		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],` + tools + `,"tool_choice":` + test.choice + `}`
+		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		if err != nil {
+			t.Errorf("%s: %v", test.choice, err)
+			continue
+		}
+		if got := string(responses["tool_choice"]); got != test.want || string(responses["parallel_tool_calls"]) != test.parallel {
+			t.Errorf("%s: tool_choice %s and parallel_tool_calls %s, want %s and %s", test.choice, got, responses["parallel_tool_calls"], test.want, test.parallel)
+		}
+	}
+	// A function of the client's own that is named as a web tool stays a function.
+	body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"web_search","input_schema":{"type":"object"}}],"tool_choice":{"type":"tool","name":"web_search"}}`
+	if responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body)); err != nil || string(responses["tool_choice"]) != `{"type":"function","name":"web_search"}` {
+		t.Errorf("a function named web_search: tool_choice = %s, err = %v", responses["tool_choice"], err)
 	}
 }
 

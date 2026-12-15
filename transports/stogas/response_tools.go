@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -65,18 +66,18 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 	// Only a reply that the provider cut holds an unfinished call, or no call that the request required.
 	cut := response.Status != nil && *response.Status == schemas.ResponsesResponseStatusIncomplete
 	seenIDs := make(map[string]struct{}, len(response.Output))
-	deferredMCPCall := false
+	waits := false
 	for index := range response.Output {
 		item := &response.Output[index]
 		observed, err := validateProviderResponsesItem(state, item)
 		if err != nil {
 			return err
 		}
-		if terminal && claudeDeferredMCPCall(state, item) {
-			deferredMCPCall = true
-		} else if terminal && (validateProviderResponsesTerminalItem(item, false) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
+		if terminal && (validateProviderResponsesTerminalItem(state, item, false) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
 			return ErrProviderResponseMalformed
 		}
+		_, result := claudeCallBlocks(state, item)
+		waits = waits || !result
 		if _, duplicate := seenIDs[observed.id]; duplicate {
 			return ErrProviderResponseMalformed
 		}
@@ -87,7 +88,7 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 		if terminal && state != nil && state.responsesStreamSeen {
 			streamItem, ok := state.responsesItems[index]
 			if !ok || !streamItem.done || !sameProviderResponsesItem(streamItem, observed) ||
-				validateProviderResponsesCompletedStreamItem(streamItem, providerResponsesStreamedItem(state, response, index)) != nil {
+				validateProviderResponsesCompletedStreamItem(state, streamItem, providerResponsesStreamedItem(state, response, index)) != nil {
 				return ErrProviderResponseMalformed
 			}
 		}
@@ -104,11 +105,33 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 			return ErrProviderResponseMalformed
 		}
 	}
-	// Claude defers an MCP call only beside a call of a client tool, which ends its reply.
-	if deferredMCPCall && state.responsesClientCalls == 0 {
+	// Beside a call of a client's tool Claude leaves its own tools' calls to the next request. Any
+	// other whole reply that holds a call without a result gives a reason such as pause_turn.
+	if terminal && waits && !cut && state.responsesClientCalls == 0 && (response.StopReason == nil ||
+		stringInSet(*response.StopReason, string(schemas.BifrostFinishReasonStop), string(schemas.BifrostFinishReasonToolCalls))) {
 		return ErrProviderResponseMalformed
 	}
 	return sanitizeProviderResponsesEcho(state, response)
+}
+
+// claudeCallBlocks reports whether an output item holds a hosted tool's call and whether it holds
+// the call's result. An item from another provider counts as both. Claude can end a reply before a
+// call has its result: the next request runs a call that stands beside a call of a client's tool or
+// in a paused turn (in_progress), and the end of a cut reply can cut a call (incomplete). The result
+// of a call that the request sent back opens the next reply, as an item without the call.
+func claudeCallBlocks(state *State, item *schemas.ResponsesMessage) (call, result bool) {
+	if !responsesUsesAnthropicWire(state) || item == nil || item.Type == nil {
+		return true, true
+	}
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall,
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall:
+		if item.Status != nil && *item.Status == "incomplete" {
+			return true, false
+		}
+		return anthropicprovider.ServerCallBlocks(item)
+	}
+	return true, true
 }
 
 // providerResponsesStateEchoed reports a reply that keeps only the provider state that the request
@@ -615,12 +638,11 @@ func validateProviderResponsesOutputItemEvent(state *State, response *schemas.Bi
 		state.observeResponsesToolCall(item, time.Now())
 		return nil
 	}
-	// A call that Claude deferred ends its reply in progress.
-	deferred := claudeDeferredMCPCall(state, response.Item)
-	if !exists || prior.done || response.Item.Status != nil && *response.Item.Status == "in_progress" && !deferred ||
+	_, result := claudeCallBlocks(state, response.Item)
+	if !exists || prior.done || response.Item.Status != nil && *response.Item.Status == "in_progress" && result ||
 		!sameProviderResponsesItem(prior, item) ||
-		!deferred && validateProviderResponsesTerminalItem(response.Item, responsesUsesAnthropicWire(state)) != nil ||
-		validateProviderResponsesCompletedStreamItem(prior, response.Item) != nil {
+		validateProviderResponsesTerminalItem(state, response.Item, responsesUsesAnthropicWire(state)) != nil ||
+		validateProviderResponsesCompletedStreamItem(state, prior, response.Item) != nil {
 		return ErrProviderResponseMalformed
 	}
 	fingerprint, err := providerResponsesCompletedItemFingerprint(response.Item)
@@ -720,9 +742,13 @@ func providerShellCommands(item *schemas.ResponsesMessage) []string {
 // openai/tool-call-cut-at-output-limit). beforeStopReason says that the item ends in a stream
 // before the reply's stop reason arrives, as on Anthropic's wire, where core completes each item
 // and marks the last one incomplete in the terminal response.
-func validateProviderResponsesTerminalItem(item *schemas.ResponsesMessage, beforeStopReason bool) error {
+func validateProviderResponsesTerminalItem(state *State, item *schemas.ResponsesMessage, beforeStopReason bool) error {
 	if item == nil || item.Type == nil {
 		return ErrProviderResponseMalformed
+	}
+	if call, result := claudeCallBlocks(state, item); !call || !result {
+		// The item's own check has read all that the call or the result alone holds.
+		return nil
 	}
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeMCPApprovalRequest:
@@ -846,6 +872,9 @@ func providerResponsesStreamedItem(state *State, response *schemas.BifrostRespon
 	}
 	streamed := *item
 	streamed.Status = schemas.Ptr("completed")
+	if _, result := claudeCallBlocks(state, item); !result {
+		streamed.Status = schemas.Ptr("in_progress")
+	}
 	return &streamed
 }
 
@@ -855,7 +884,7 @@ func providerResponsesItemIncompleteCall(item *schemas.ResponsesMessage) bool {
 		item.Status != nil && *item.Status == "incomplete"
 }
 
-func validateProviderResponsesCompletedStreamItem(streamItem providerResponsesItem, finalItem *schemas.ResponsesMessage) error {
+func validateProviderResponsesCompletedStreamItem(state *State, streamItem providerResponsesItem, finalItem *schemas.ResponsesMessage) error {
 	for _, part := range streamItem.parts {
 		if part == nil || !part.done {
 			return ErrProviderResponseMalformed
@@ -910,14 +939,17 @@ func validateProviderResponsesCompletedStreamItem(streamItem providerResponsesIt
 			return ErrProviderResponseMalformed
 		}
 	}
-	switch streamItem.itemType {
-	case schemas.ResponsesMessageTypeWebSearchCall:
-		if streamItem.stage != 5 {
-			return ErrProviderResponseMalformed
-		}
-	case schemas.ResponsesMessageTypeWebFetchCall:
-		if streamItem.stage != 3 {
-			return ErrProviderResponseMalformed
+	// Only a call that ran in this reply streams each stage of its run.
+	if call, result := claudeCallBlocks(state, finalItem); call && result {
+		switch streamItem.itemType {
+		case schemas.ResponsesMessageTypeWebSearchCall:
+			if streamItem.stage != 5 {
+				return ErrProviderResponseMalformed
+			}
+		case schemas.ResponsesMessageTypeWebFetchCall:
+			if streamItem.stage != 3 {
+				return ErrProviderResponseMalformed
+			}
 		}
 	}
 	if len(streamItem.parts) != 0 && !providerResponsesFinalContentMatches(streamItem.parts, finalItem) {
@@ -1443,7 +1475,8 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 	}
 	shellOutput := itemType == schemas.ResponsesMessageTypeShellCallOutput
 	image := itemType == schemas.ResponsesMessageTypeImageGenerationCall
-	if tool.Execution != nil || tool.Output != nil && !shellOutput || tool.Error != nil && !image ||
+	if tool.Execution != nil || tool.Output != nil && !shellOutput ||
+		tool.Error != nil && !image && itemType != schemas.ResponsesMessageTypeWebSearchCall ||
 		tool.ResponsesComputerToolCallOutput != nil || tool.ServerLabel != nil ||
 		tool.ResponsesImageGenerationCall != nil && !image || tool.ResponsesMCPListTools != nil ||
 		tool.ResponsesMCPApprovalResponse != nil || tool.ResponsesAdvisorCall != nil ||
@@ -1513,7 +1546,7 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 		// Claude's code execution, which calls a web tool, names its call and returns what the code
 		// wrote. OpenAI's code interpreter names only its container.
 		if claudeCodeExecutionAllowed(state) {
-			if !validClaudeCodeExecutionCall(tool) {
+			if !validClaudeCodeExecutionCall(state, tool) {
 				return ErrProviderResponseMalformed
 			}
 			break
@@ -1579,12 +1612,12 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 	case schemas.ResponsesMessageTypeWebSearchCall:
 		if tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.ResponsesCustomToolCall != nil ||
 			tool.ResponsesWebFetchCall != nil || !validProviderWebSearchAction(state, tool.Action) ||
-			!validProviderToolCaller(state, tool.Caller) {
+			!validProviderToolCaller(state, tool.Caller) || !validProviderToolError(tool.Error) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesMessageTypeWebFetchCall:
 		if tool.Name != nil || tool.Namespace != nil || tool.Arguments != nil || tool.ResponsesCustomToolCall != nil ||
-			!validProviderWebFetchAction(state, tool.Action) || !validProviderToolCaller(state, tool.Caller) ||
+			!validProviderWebFetchAction(tool.Action) || !validProviderToolCaller(state, tool.Caller) ||
 			!validProviderWebFetchResult(state, tool.ResponsesWebFetchCall) {
 			return ErrProviderResponseMalformed
 		}
@@ -1700,7 +1733,7 @@ func validProviderWebSearchAction(state *State, action *schemas.ResponsesToolMes
 	if search == nil || action.ResponsesComputerToolCallAction != nil || action.ResponsesWebFetchToolCallAction != nil ||
 		action.ResponsesLocalShellToolCallAction != nil || action.ResponsesMCPApprovalRequestAction != nil ||
 		len(search.ImageQueries) != 0 || len(search.Queries) > maxProviderResponseItems ||
-		len(search.Sources) > maxProviderResponseItems || !validOptionalProviderText(search.Query, 64*1024, false) ||
+		len(search.Sources) > maxProviderResponseItems || !validOptionalProviderText(search.Query, 64*1024, true) ||
 		!validOptionalProviderText(search.Pattern, 64*1024, false) {
 		return false
 	}
@@ -1774,13 +1807,15 @@ func validProviderWebSearchResults(state *State, raw json.RawMessage) bool {
 	return true
 }
 
-func validProviderWebFetchAction(state *State, action *schemas.ResponsesToolMessageActionStruct) bool {
+// validProviderWebFetchAction checks the address that Claude wrote for a fetch, which can be any
+// text: Anthropic fetches no address outside the tool's domains, and the call then holds its error.
+// validProviderWebFetchResult checks the address of a page that it fetched.
+func validProviderWebFetchAction(action *schemas.ResponsesToolMessageActionStruct) bool {
 	if action == nil {
 		return true
 	}
 	fetch := action.ResponsesWebFetchToolCallAction
-	return fetch != nil && fetch.Type == "fetch" && validProviderHTTPURL(fetch.URL) &&
-		providerResponsesURLAllowed(state, schemas.ResponsesToolTypeWebFetch, fetch.URL) &&
+	return fetch != nil && fetch.Type == "fetch" && validProviderText(fetch.URL, 64*1024, true) &&
 		action.ResponsesComputerToolCallAction == nil && action.ResponsesWebSearchToolCallAction == nil &&
 		action.ResponsesLocalShellToolCallAction == nil && action.ResponsesMCPApprovalRequestAction == nil
 }
@@ -1802,9 +1837,7 @@ func validProviderWebFetchResult(state *State, result *schemas.ResponsesWebFetch
 		}
 	case "web_fetch_tool_result_error":
 		return result.URL == nil && result.RetrievedAt == nil && result.Document == nil && result.ErrorCode != nil &&
-			stringInSet(*result.ErrorCode, "invalid_tool_input", "url_too_long", "url_not_allowed",
-				"url_not_in_prior_context", "url_not_accessible", "unsupported_content_type",
-				"too_many_requests", "max_uses_exceeded", "unavailable")
+			validProviderText(*result.ErrorCode, 1024, false)
 	default:
 		return false
 	}
@@ -1823,18 +1856,20 @@ func validProviderWebFetchResult(state *State, result *schemas.ResponsesWebFetch
 }
 
 // Calls of hosted tools come back in the shape that replies return them: a web search with its
-// action and, from Claude, its results, Claude's web fetch with the page that it got, or OpenAI's
-// web search and file search with the results that include asked for.
+// action and, from Claude, its results or the search's error, Claude's web fetch with the page that
+// it got, or OpenAI's web search and file search with the results that include asked for.
 var (
-	webSearchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
-		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "query": inputText,
+	hostedCallCallerShape = inputShape{"type": inputText, "tool_id": inputText}
+	webSearchCallShape    = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
+		"tool_caller": hostedCallCallerShape, "action": inputShape{"type": inputText, "query": inputText,
 			"queries": inputTexts, "url": inputText, "pattern": inputText, "sources": inputObjects{"type": inputText,
 				"url": inputText, "title": inputText, "encrypted_content": inputText, "page_age": inputText}},
 		"results": inputObjects{"type": inputText, "url": inputText, "title": inputText, "snippet": inputText,
 			"image_url": inputText, "thumbnail_url": inputText, "source_website_url": inputText, "caption": inputText,
-			"image_width": inputInteger, "image_height": inputInteger, "thumbnail_width": inputInteger, "thumbnail_height": inputInteger}}
+			"image_width": inputInteger, "image_height": inputInteger, "thumbnail_width": inputInteger, "thumbnail_height": inputInteger},
+		"error": inputShape{"type": inputText, "code": inputText}}
 	webFetchCallShape = inputShape{"type": inputText, "id": inputText, "status": inputText, "call_id": inputText,
-		"tool_caller": inputShape{"type": inputText, "tool_id": inputText}, "action": inputShape{"type": inputText, "url": inputText},
+		"tool_caller": hostedCallCallerShape, "action": inputShape{"type": inputText, "url": inputText},
 		"web_fetch_result_type": inputText, "web_fetch_result_url": inputText, "web_fetch_retrieved_at": inputText,
 		"web_fetch_error_code": inputText, "web_fetch_document": inputShape{"type": inputText, "title": inputText,
 			"source": inputShape{"type": inputText, "media_type": inputText, "data": inputText}}}
@@ -1877,14 +1912,18 @@ func validateResponsesHostedCallInput(item map[string]json.RawMessage, path, ite
 			return err
 		}
 	}
-	// A reply returns the calls that the model made itself and, from Claude, those that its code
-	// execution made, which name that call.
-	if caller, ok := rawObject(item["tool_caller"]); ok {
+	return validateHostedCallCaller(item, path, "tool_caller")
+}
+
+// validateHostedCallCaller checks who made a call that a reply returned: the model itself or, from
+// Claude, its code execution, which the caller names by its call.
+func validateHostedCallCaller(item map[string]json.RawMessage, path, key string) error {
+	if caller, ok := rawObject(item[key]); ok {
 		switch kind := rawString(caller["type"]); {
 		case kind == "direct" && !rawJSONValueSet(caller["tool_id"]):
 		case kind == catalog.ClaudeCodeCaller && rawString(caller["tool_id"]) != "":
 		default:
-			return invalidRequest(path + ".tool_caller must be direct, or " + catalog.ClaudeCodeCaller + " with the tool_id of its call")
+			return invalidRequest(path + "." + key + " must be direct, or " + catalog.ClaudeCodeCaller + " with the tool_id of its call")
 		}
 	}
 	return nil
@@ -2014,10 +2053,8 @@ func validProviderRFC3339(value string) bool {
 	return err == nil
 }
 
-// Anthropic reports tools that the model called itself as "direct". Requests
-// cannot enable code execution, so no other caller is valid.
-// validProviderToolCaller checks who made a web search or web fetch call: the model itself, or the
-// code execution call that it names, where the request's tool lets code call it.
+// validProviderToolCaller checks who made a call of a Claude web tool or of its code execution: the
+// model itself, or the code execution call that it names, where the request's tool lets code call it.
 func validProviderToolCaller(state *State, caller *schemas.ResponsesToolCaller) bool {
 	if caller == nil || caller.Type == "direct" && caller.ToolID == nil {
 		return true
@@ -2042,7 +2079,7 @@ func validProviderCodeContainer(state *State, container *schemas.ResponsesRespon
 // validClaudeCodeExecutionCall checks a call of Claude's code execution: the code that Claude
 // wrote, and what the run returned once it ended, which is its output, an output that Anthropic
 // encrypted, or an error code. A streamed call starts without its code and its container.
-func validClaudeCodeExecutionCall(tool *schemas.ResponsesToolMessage) bool {
+func validClaudeCodeExecutionCall(state *State, tool *schemas.ResponsesToolMessage) bool {
 	call, run := tool.ResponsesCodeInterpreterToolCall, tool.ResponsesCodeExecutionCall
 	if tool.CallID == nil || !validProviderResponseID(*tool.CallID) || call == nil || run == nil ||
 		!validOptionalProviderText(call.Code, maxProviderResponseBodySize, true) ||
@@ -2064,10 +2101,10 @@ func validClaudeCodeExecutionCall(tool *schemas.ResponsesToolMessage) bool {
 	// code execution that calls a web tool has none of them.
 	if run.FileType != nil || run.FileContent != nil || run.StartLine != nil || run.NumLines != nil || run.TotalLines != nil ||
 		run.IsFileUpdate != nil || run.OldStart != nil || run.OldLines != nil || run.NewStart != nil || run.NewLines != nil ||
-		run.Lines != nil || run.ErrorMessage != nil || run.Caller != nil {
+		run.Lines != nil || run.ErrorMessage != nil {
 		return false
 	}
-	return validProviderText(run.ToolName, maxProviderResponseIDBytes, false) &&
+	return validProviderToolCaller(state, run.Caller) && validProviderText(run.ToolName, maxProviderResponseIDBytes, false) &&
 		validOptionalProviderText(run.Input, maxProviderResponseBodySize, true) &&
 		(run.ResultType == "" || validProviderText(run.ResultType, maxProviderResponseIDBytes, false)) &&
 		validOptionalProviderText(run.Stdout, maxProviderResponseBodySize, true) &&
@@ -2091,6 +2128,13 @@ func validateAndRecordProviderResponsesToolCall(state *State, item *schemas.Resp
 		return ErrProviderResponseMalformed
 	}
 	if state == nil {
+		return nil
+	}
+	if call, result := claudeCallBlocks(state, item); result && !call {
+		// The reply that made the call counted it.
+		if tool, _ := calledHostedTool(item); state.Resolution.WaitingCalls()[observed.id] != tool || observed.callID != observed.id {
+			return ErrProviderResponseMalformed
+		}
 		return nil
 	}
 	if state.responsesToolCallIDs == nil {
@@ -2811,18 +2855,26 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 		}
 	}
 	chat := resolution.Route == catalog.RouteChat
+	types := resolution.CallableToolTypes()
 	// An object tool_choice can limit named calls to selected tools; nil leaves all of them.
 	var selected map[providerToolName]bool
-	choice := resolution.RawBody()["tool_choice"]
+	choice := catalog.LimitingToolChoice(resolution.RawBody())
 	if mode, ok := rawStringValue(choice); ok {
 		if mode == "none" {
-			return tools
+			selected = map[providerToolName]bool{}
 		}
 	} else if object, ok := rawObject(choice); ok {
-		selected = selectedProviderTools(chat, object)
+		if resolution.Messages {
+			// Claude can call other tools beside the one that a Messages request names, and the
+			// client gets its reply as it wrote it (capture anthropic/tool-choice). On the other
+			// interfaces a named tool is called alone (namesClientTool).
+			types = resolution.ToolTypes()
+		} else {
+			selected = selectedProviderTools(chat, object)
+		}
 	}
 	if !chat {
-		for _, rawType := range catalog.EffectiveResponsesToolTypes(resolution.RawBody(), resolution.ToolTypes()) {
+		for _, rawType := range types {
 			tools.types[catalog.CanonicalResponsesToolType(rawType)] = true
 		}
 	}
@@ -2893,9 +2945,6 @@ func selectedProviderTools(chat bool, object map[string]json.RawMessage) map[pro
 		return selected
 	}
 	kind := catalog.CanonicalResponsesToolType(rawString(object["type"]))
-	if kind == schemas.ResponsesToolTypeMCP {
-		return map[providerToolName]bool{selectedProviderToolName(object): true}
-	}
 	if kind != schemas.ResponsesToolTypeFunction && kind != schemas.ResponsesToolTypeCustom {
 		return nil
 	}

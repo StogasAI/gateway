@@ -1,0 +1,231 @@
+package anthropic
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+// Blocks of Claude's own tools and of one client tool, as an assistant message holds them.
+const (
+	clientCall   = `{"type":"tool_use","id":"toolu_01","name":"kubectl","input":{"args":"get pods"}}`
+	fetchCall    = `{"type":"server_tool_use","id":"srvtoolu_01fetch","name":"web_fetch","input":{"url":"https://example.com"}}`
+	fetchResult  = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_result","url":"https://example.com","content":{"type":"document","source":{"type":"text","media_type":"text/plain","data":"Page."},"title":"A"},"retrieved_at":"2026-12-15T07:51:01+00:00"}}`
+	fetchError   = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_tool_result_error","error_code":"url_not_allowed"}}`
+	searchCall   = `{"type":"server_tool_use","id":"srvtoolu_01search","name":"web_search","input":{"query":"pods"}}`
+	searchResult = `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01search","content":[{"type":"web_search_result","title":"A","url":"https://example.com/a","encrypted_content":"enc"}]}`
+	searchNone   = `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01search","content":[]}`
+	searchError  = `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01search","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}`
+	codeCall     = `{"type":"server_tool_use","id":"srvtoolu_01code","name":"code_execution","input":{"code":"print(1)"}}`
+	codeResult   = `{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01code","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"content":[]}}`
+	codeFetch    = `{"type":"server_tool_use","id":"srvtoolu_01fetch","name":"web_fetch","input":{"url":"https://example.com"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
+	codeFetched  = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_tool_result_error","error_code":"url_not_allowed"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
+	mcpCall      = `{"type":"mcp_tool_use","id":"mcptoolu_01","name":"ask","server_name":"wiki","input":{"q":"pods"}}`
+	mcpResult    = `{"type":"mcp_tool_result","tool_use_id":"mcptoolu_01","is_error":false,"content":[{"type":"text","text":"Answer."}]}`
+	cutSearch    = `{"type":"server_tool_use","id":"srvtoolu_01search","name":"web_search","input":{}}`
+	finalText    = `{"type":"text","text":"Done."}`
+)
+
+// serverCallStream gives the events that stream a message: each call's input in a delta, each
+// result whole, and no end for a call that the output limit cut.
+func serverCallStream(t *testing.T, stopReason string, blocks []string) []string {
+	t.Helper()
+	marshal := func(value any) string {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
+	events := []string{`{"type":"message_start","message":{"id":"msg_01","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"usage":{"input_tokens":5,"output_tokens":1}}}`}
+	for index, raw := range blocks {
+		var block map[string]any
+		if err := json.Unmarshal([]byte(raw), &block); err != nil {
+			t.Fatal(err)
+		}
+		var delta map[string]any
+		switch input := block["input"].(type) {
+		case map[string]any:
+			if len(input) > 0 {
+				delta = map[string]any{"type": "input_json_delta", "partial_json": marshal(input)}
+			}
+			block["input"] = map[string]any{}
+		default:
+			if text, ok := block["text"]; ok {
+				delta = map[string]any{"type": "text_delta", "text": text}
+				block["text"] = ""
+			}
+		}
+		events = append(events, marshal(map[string]any{"type": "content_block_start", "index": index, "content_block": block}))
+		if delta != nil {
+			events = append(events, marshal(map[string]any{"type": "content_block_delta", "index": index, "delta": delta}))
+		}
+		if cut := stopReason == "max_tokens" && index == len(blocks)-1 && block["input"] != nil; !cut {
+			events = append(events, marshal(map[string]any{"type": "content_block_stop", "index": index}))
+		}
+	}
+	return append(events,
+		`{"type":"message_delta","delta":{"stop_reason":"`+stopReason+`","stop_sequence":null},"usage":{"output_tokens":20}}`,
+		`{"type":"message_stop"}`)
+}
+
+// serverCallItems lists the items of a reply with their status and with the blocks that a call holds.
+func serverCallItems(items []schemas.ResponsesMessage) string {
+	var list []string
+	for index := range items {
+		item := &items[index]
+		entry := string(*item.Type)
+		if item.Status != nil {
+			entry += " " + *item.Status
+		}
+		if strings.HasSuffix(string(*item.Type), "_call") && *item.Type != schemas.ResponsesMessageTypeFunctionCall {
+			switch call, result := ServerCallBlocks(item); {
+			case call && !result:
+				entry += " call"
+			case result && !call:
+				entry += " result"
+			}
+		}
+		list = append(list, entry)
+	}
+	return strings.Join(list, ", ")
+}
+
+// Claude can start several calls of its own tools before the first result, leaves a call unrun
+// beside a client tool's call or in a paused turn, and opens the next message with its result. A
+// reply gives each call one item, whole and streamed, whose status says what became of the call:
+// in_progress for one that the next request runs, incomplete for one that the output limit cut,
+// and failed for one whose result is an error.
+func TestServerCallsBecomeItems(t *testing.T) {
+	for name, test := range map[string]struct {
+		stopReason string
+		blocks     []string
+		want       string
+	}{
+		"two calls at once": {"end_turn", []string{fetchCall, searchCall, fetchResult, searchResult, finalText},
+			"web_fetch_call completed, web_search_call completed, message completed"},
+		"calls that fail": {"end_turn", []string{fetchCall, searchCall, fetchError, searchError, finalText},
+			"web_fetch_call failed, web_search_call failed, message completed"},
+		"calls left unrun": {"tool_use", []string{clientCall, fetchCall, searchCall, codeCall, mcpCall},
+			"function_call completed, web_fetch_call in_progress call, web_search_call in_progress call, code_interpreter_call in_progress call, mcp_call in_progress call"},
+		"a paused turn": {"pause_turn", []string{fetchCall, searchCall, fetchResult},
+			"web_fetch_call completed, web_search_call in_progress call"},
+		"late results": {"end_turn", []string{fetchResult, searchResult, codeResult, mcpResult, finalText},
+			"web_fetch_call completed result, web_search_call completed result, code_interpreter_call completed result, mcp_call completed result, message completed"},
+		"late results that failed": {"end_turn", []string{fetchError, searchError, finalText},
+			"web_fetch_call failed result, web_search_call failed result, message completed"},
+		"a late search that found nothing": {"end_turn", []string{searchNone, finalText}, "web_search_call completed result, message completed"},
+		"a search that found nothing":      {"end_turn", []string{searchCall, searchNone, finalText}, "web_search_call completed, message completed"},
+		"code that fetches for this reply": {"end_turn", []string{codeFetch, codeFetched, codeResult, finalText},
+			"web_fetch_call failed, code_interpreter_call completed result, message completed"},
+		"a search that the limit cut":  {"max_tokens", []string{finalText, cutSearch}, "message completed, web_search_call incomplete"},
+		"a fetch that ended the reply": {"max_tokens", []string{fetchCall, fetchResult}, "web_fetch_call completed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
+			defer cancel()
+			var whole AnthropicMessageResponse
+			if err := json.Unmarshal([]byte(`{"id":"msg_01","type":"message","role":"assistant","model":"claude-haiku-5-5","stop_reason":"`+test.stopReason+
+				`","usage":{"input_tokens":5,"output_tokens":20},"content":[`+strings.Join(test.blocks, ",")+`]}`), &whole); err != nil {
+				t.Fatal(err)
+			}
+			if got := serverCallItems(whole.ToBifrostResponsesResponse(ctx).Output); got != test.want {
+				t.Errorf("whole: %s\nwant   %s", got, test.want)
+			}
+
+			state := AcquireAnthropicResponsesStreamState()
+			defer ReleaseAnthropicResponsesStreamState(state)
+			sequence := 0
+			done := map[int]*schemas.ResponsesMessage{}
+			for _, raw := range serverCallStream(t, test.stopReason, test.blocks) {
+				var event AnthropicStreamEvent
+				if err := json.Unmarshal([]byte(raw), &event); err != nil {
+					t.Fatal(err)
+				}
+				chunks, bifrostErr, _ := event.ToBifrostResponsesStream(ctx, sequence, state)
+				if bifrostErr != nil {
+					t.Fatal(bifrostErr.Error.Message)
+				}
+				sequence += len(chunks)
+				for _, chunk := range chunks {
+					switch chunk.Type {
+					case schemas.ResponsesStreamResponseTypeOutputItemDone:
+						if done[*chunk.OutputIndex] != nil {
+							t.Errorf("item %d ends twice", *chunk.OutputIndex)
+						}
+						done[*chunk.OutputIndex] = chunk.Item
+					case schemas.ResponsesStreamResponseTypeCompleted, schemas.ResponsesStreamResponseTypeIncomplete:
+						if got := serverCallItems(chunk.Response.Output); got != test.want {
+							t.Errorf("streamed: %s\nwant      %s", got, test.want)
+						}
+						if len(done) != len(chunk.Response.Output) {
+							t.Errorf("%d of %d items end in the stream", len(done), len(chunk.Response.Output))
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// A request gives Claude each block where the client sent it, because Claude checks a thinking block
+// against every block before it. A result that does not follow its call stays in its own place.
+func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
+	const clientResult = `{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"3 pods"}]}`
+	const thanks = `{"role":"user","content":"thanks"}`
+	for name, test := range map[string]struct {
+		followUp string
+		blocks   []string
+	}{
+		"two calls at once":           {thanks, []string{fetchCall, searchCall, fetchResult, searchResult, finalText}},
+		"each result after its call":  {thanks, []string{fetchCall, fetchResult, searchCall, searchError, finalText}},
+		"calls left unrun":            {clientResult, []string{clientCall, fetchCall, searchCall, codeCall, mcpCall}},
+		"late results":                {thanks, []string{fetchError, searchResult, codeResult, mcpResult, finalText}},
+		"a search that found nothing": {thanks, []string{searchCall, searchNone, finalText}},
+		"code that fetched":           {thanks, []string{codeCall, codeFetch, codeFetched, codeResult, finalText}},
+		"a search that the limit cut": {"", []string{finalText, cutSearch}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, blocks := webSearchRequestRoundTrip(t, webSearchTurnBody("claude-haiku-5-5", "["+strings.Join(test.blocks, ",")+"]", test.followUp))
+			if len(blocks) != len(test.blocks) {
+				t.Fatalf("Claude gets %v, want %d blocks", webSearchBlockTypes(blocks), len(test.blocks))
+			}
+			for index, block := range blocks {
+				encoded, err := json.Marshal(block)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got, want map[string]any
+				if json.Unmarshal(encoded, &got) != nil || json.Unmarshal([]byte(test.blocks[index]), &want) != nil {
+					t.Fatalf("block %d: %s", index, encoded)
+				}
+				for _, field := range []string{"type", "id", "tool_use_id", "name", "input", "content", "caller"} {
+					gotField, _ := json.Marshal(got[field])
+					wantField, _ := json.Marshal(want[field])
+					if string(gotField) != string(wantField) {
+						t.Errorf("block %d has %s %s, want %s", index, field, gotField, wantField)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A tool_choice that selects a web tool by its type names that tool for Claude, whatever the version
+// of the type.
+func TestWebToolSelectorNamesClaudesTool(t *testing.T) {
+	for selector, want := range map[string]string{
+		"web_search": "web_search", "web_search_20250305": "web_search", "web_search_20260209": "web_search",
+		"web_fetch": "web_fetch", "web_fetch_20250910": "web_fetch",
+	} {
+		got := convertResponsesToolChoiceToAnthropic(&schemas.ResponsesToolChoice{
+			ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceType(selector)},
+		})
+		if got == nil || got.Type != "tool" || got.Name != want {
+			t.Errorf("%s: Claude gets %+v, want the tool %s", selector, got, want)
+		}
+	}
+}

@@ -3128,7 +3128,7 @@ type ResponsesWebSearchToolCallAction struct {
 	URL     *string                                        `json:"url,omitempty"` // Common URL field (OpenPage, Find)
 	Query   *string                                        `json:"query,omitempty"`
 	Queries []string                                       `json:"queries,omitempty"`
-	Sources []ResponsesWebSearchToolCallActionSearchSource `json:"sources,omitempty"`
+	Sources []ResponsesWebSearchToolCallActionSearchSource `json:"sources,omitzero"` // nil is omitted, and [] says that the search found no page
 	Pattern *string                                        `json:"pattern,omitempty"`
 
 	// Gemini only

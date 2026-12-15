@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bytedance/sonic"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
@@ -663,10 +664,9 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 // a route that runs the tool takes its steps, and only in the form that its provider reads: OpenAI
 // takes web searches with their IDs (openAIWebSearchCallID), file searches with their results, and
 // every call of its own code interpreter and of a hosted shell, with the shell's outputs; Claude
-// takes web searches with the encrypted content of every result, web fetches with what they got,
-// and the calls of its own code execution. Codex
-// keeps only a search's query, so Claude does not read a search that Codex sends back. A file
-// search without its results names a stored reply's search, whose results OpenAI would read where
+// takes the calls of its own tools with their results (claudeReadsResult), and each call that it
+// left unrun, where its result comes later in the input or the request runs it (waitingCalls). A
+// file search without its results names a stored reply's search, whose results OpenAI would read where
 // no input check can, and which it refuses when the reply was not stored (capture
 // openai/file-search). The steps that the deployment does not read go, as reasoning that it does
 // not read goes.
@@ -675,24 +675,24 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 	if _, runs := r.Deployment.HostedTools[tool]; !runs || call == nil {
 		return false
 	}
-	// Claude's code execution names its own tool, and OpenAI's code interpreter names none.
-	claudeCode := call.ResponsesCodeExecutionCall != nil && call.ResponsesCodeExecutionCall.ToolName != ""
 	switch {
 	case UsesClaudeWire(r.Provider, r.Deployment.ModelID):
-		if tool == HostedToolCodeInterpreter {
-			return claudeCode
+		if item.ID == nil || r.claudeLost(*item.ID) {
+			return false
 		}
 		// A call that code execution made names that call, which only a deployment that runs
 		// code execution takes back.
 		if call.Caller != nil && call.Caller.Type != "direct" {
-			if _, runs := r.Deployment.HostedTools[HostedToolCodeInterpreter]; !runs {
+			if _, runs := r.Deployment.HostedTools[HostedToolCodeInterpreter]; !runs || r.claudeLost(codeCallerID(item)) {
 				return false
 			}
 		}
-		if tool == HostedToolWebFetch {
-			return call.ResponsesWebFetchCall != nil && call.ResponsesWebFetchCall.ResultType != ""
+		// Another provider's search that found nothing holds no result that shows whose it is.
+		if tool == HostedToolWebSearch && !strings.HasPrefix(*item.ID, "srvtoolu_") {
+			return false
 		}
-		return call.Action != nil && claudeSearchResults(call.Action.ResponsesWebSearchToolCallAction)
+		_, result := anthropicprovider.ServerCallBlocks(item)
+		return !result || claudeReadsResult(call, tool)
 	case r.RunsOpenAIModel() && r.WireRoute() == RouteResponses:
 		switch tool {
 		case HostedToolFileSearch:
@@ -700,7 +700,8 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 		case HostedToolWebSearch:
 			return item.ID != nil && openAIWebSearchCallID(*item.ID)
 		case HostedToolCodeInterpreter:
-			return !claudeCode
+			// Claude's code execution names its own tool, and OpenAI's code interpreter names none.
+			return call.ResponsesCodeExecutionCall == nil || call.ResponsesCodeExecutionCall.ToolName == ""
 		case HostedToolShell:
 			return true
 		}
@@ -709,32 +710,20 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 }
 
 // ReadsHostedCallInput reports whether the deployment takes back a hosted call item as the client
-// sent it, so that the checks of the input's order skip a call that the deployment never gets.
-// shellCall marks a step of a hosted shell, whose output alone does not show where it ran.
-func (r *ResolvedRequest) ReadsHostedCallInput(raw json.RawMessage, shellCall bool) bool {
+// sent it, so that the checks of the input's order skip a call that the deployment never gets, and
+// whether the item holds the call's result, after which the provider's turn can end. shellCall
+// marks a step of a hosted shell, whose output alone does not show where it ran.
+func (r *ResolvedRequest) ReadsHostedCallInput(raw json.RawMessage, shellCall bool) (reads, result bool) {
 	var item schemas.ResponsesMessage
 	if sonic.Unmarshal(raw, &item) != nil {
-		return false
+		return false, false
 	}
 	if shellCall {
-		return r.readsHostedCall(&item, HostedToolShell)
+		return r.readsHostedCall(&item, HostedToolShell), true
 	}
 	tool, hosted := hostedCallTool(&item, nil)
-	return hosted && r.readsHostedCall(&item, tool)
-}
-
-// claudeSearchResults reports whether a web search holds Claude's results, each with its encrypted
-// content, which is what Claude reads of them.
-func claudeSearchResults(search *schemas.ResponsesWebSearchToolCallAction) bool {
-	if search == nil || len(search.Sources) == 0 {
-		return false
-	}
-	for _, source := range search.Sources {
-		if source.EncryptedContent == nil || *source.EncryptedContent == "" {
-			return false
-		}
-	}
-	return true
+	call, result := anthropicprovider.ServerCallBlocks(&item)
+	return hosted && r.readsHostedCall(&item, tool), result || !call
 }
 
 // openAIWebSearchCallID reports whether core sends a web search call to OpenAI with its ID: ws_ and
@@ -798,14 +787,44 @@ func CanonicalResponsesToolType(rawType string) schemas.ResponsesToolType {
 	}
 }
 
-// EffectiveResponsesToolTypes lists the declared tool types that tool_choice leaves callable:
-// none for "none", those that allowed_tools or a forced tool names, and otherwise all of them.
-func EffectiveResponsesToolTypes(rawBody map[string]json.RawMessage, declared []string) []string {
-	if rawBody == nil {
-		return declared
+// SelectsHostedTool reports whether a tool_choice entry of this type selects a tool that the
+// provider runs. A shell is hosted where the request lists one that runs in a container.
+func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool {
+	switch CanonicalResponsesToolType(rawType) {
+	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
+		schemas.ResponsesToolTypeMCP, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter,
+		schemas.ResponsesToolTypeImageGeneration:
+		return true
+	case schemas.ResponsesToolTypeShell:
+		tools, _ := rawjson.Array(rawBody["tools"])
+		for _, rawTool := range tools {
+			if tool, ok := rawObjectValue(rawTool); ok {
+				if hosted, _ := HostedToolOf(tool); hosted == HostedToolShell {
+					return true
+				}
+			}
+		}
 	}
-	choiceRaw, ok := rawBody["tool_choice"]
-	if !ok || len(choiceRaw) == 0 || string(choiceRaw) == "null" {
+	return false
+}
+
+// LimitingToolChoice returns a request's tool_choice as it limits the calls of the reply. A choice
+// of a tool that the provider runs binds only the first call: the model goes on after its result
+// and can call every other tool (captures anthropic/tool-choice and openai/named-tool-choice), so
+// it limits the reply as required does.
+func LimitingToolChoice(rawBody map[string]json.RawMessage) json.RawMessage {
+	choice := rawBody["tool_choice"]
+	if object, ok := rawObjectValue(choice); ok && SelectsHostedTool(rawBody, rawStringValue(object["type"])) {
+		return json.RawMessage(`"required"`)
+	}
+	return choice
+}
+
+// EffectiveResponsesToolTypes lists the declared tool types that tool_choice leaves callable: none
+// for "none", those that allowed_tools or a forced client tool names, and otherwise all of them.
+func EffectiveResponsesToolTypes(rawBody map[string]json.RawMessage, declared []string) []string {
+	choiceRaw := LimitingToolChoice(rawBody)
+	if !rawJSONValueSet(choiceRaw) {
 		return declared
 	}
 	trimmed := strings.TrimSpace(string(choiceRaw))
