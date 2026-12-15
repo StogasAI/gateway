@@ -218,6 +218,8 @@ type routingTrace struct {
 	reached map[pairChoice]bool
 	// Credentials with one policy share the removal of the group's first one.
 	groups map[pairGroup]RemovedCandidate
+	// filters holds the filter that rules out each model by its own facts, or -1 (rulesOut).
+	filters map[string]int
 }
 
 type pairGroup struct {
@@ -246,6 +248,37 @@ func (t *routingTrace) removeProvider(provider schemas.ModelProvider, reason str
 
 func (t *routingTrace) removeSelection(selection routingSelection, reason string, origin *policy.Origin) {
 	t.remove(RemovedCandidate{Reason: reason, Provider: selection.provider, Deployment: selection.deployment.ID, Model: selection.deployment.ModelID, Origin: origin})
+}
+
+// rulesOut records and reports that the query's policy removes a deployment whatever credential
+// calls it: by its lists, or, where a selection has several models, by a filter that is false for
+// the model.
+func (t *routingTrace) rulesOut(snap *snapshot, q routingQuery, sel modelSelection, selection routingSelection) bool {
+	if !policyAllowsSelection(q.policy, selection) {
+		t.removeSelection(selection, RemovedLists, listsOrigin(q.policy, selection.deployment))
+		return true
+	}
+	if sel.model != "" || sel.deployment != "" {
+		return false
+	}
+	modelID := selection.deployment.ModelID
+	filter, found := t.filters[modelID]
+	if !found {
+		filter = q.refusingFilter(snap, modelID)
+		if t.filters == nil {
+			t.filters = make(map[string]int)
+		}
+		t.filters[modelID] = filter
+	}
+	if filter < 0 {
+		return false
+	}
+	removed := RemovedCandidate{Reason: RemovedFilter, Provider: selection.provider, Deployment: selection.deployment.ID, Model: modelID, Expression: q.policy.Routing.Query.Filters[filter].Source}
+	if origin, ok := q.policy.FilterOrigin(filter); ok {
+		removed.Origin = &origin
+	}
+	t.remove(removed)
+	return true
 }
 
 // removePair records a credential's removal. The other credentials of its

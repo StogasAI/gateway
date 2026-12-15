@@ -34,8 +34,12 @@ func testDeploymentAt(provider schemas.ModelProvider, model string, route Route,
 	if err != nil {
 		return Deployment{}, false
 	}
+	selections, err := snap.routingSelections(routingQuery{now: time.Now(), route: route, variant: want}, selection)
+	if err != nil {
+		return Deployment{}, false
+	}
 	var found Deployment
-	for _, candidate := range snap.routingSelections(route, selection, want, nil, nil, nil, time.Now()) {
+	for _, candidate := range selections {
 		if candidate.provider == provider && (found.ID == "" || len(candidate.deployment.ID) < len(found.ID)) {
 			found = candidate.deployment
 		}
@@ -463,6 +467,105 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 	}
 }
 
+// One request reaches at most maxSelections deployments, counted after the policies' lists and the
+// filters that a model's own facts fail, so its cost does not grow with the catalog. A list or a
+// filter that admits one model serves a request that names none, and a refusal names the variant or
+// the policy that left nothing, however many deployments the catalog holds.
+func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
+	loadTestCatalog(t)
+	snap := active.Load()
+	original := snap.graph.Deployments["openai-gpt-5.6-sol"]
+	const more = "openai-more"
+	model := snap.graph.Models[original.ModelID]
+	model.Aliases, model.GroupIDs = nil, []string{more}
+	snap.graph.Models[more] = model
+	for n := range maxSelections {
+		deployment := *original
+		deployment.ModelID = more
+		snap.graph.Deployments[fmt.Sprintf("%s-%d", more, n)] = &deployment
+	}
+	snap.index = newSelectorIndex(snap.graph)
+	resolve := func(fields, routing string) (*ResolvedRequest, error) {
+		return ResolveRequest(RequestInput{
+			Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello"` + fields + `}`),
+			Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+routing+`}}`),
+		})
+	}
+	for _, fields := range []string{``, `,"model":"author:openai"`, `,"model":"provider:openai"`, `,"service_tier":"default"`} {
+		_, err := resolve(fields, ``)
+		if refusal, ok := err.(APIError); !ok || refusal.Code != "invalid_request" || refusal.Param != "model" || !strings.HasPrefix(refusal.Message, "More than 8192 deployments") {
+			t.Fatalf("%q: %v, want the bound", fields, err)
+		}
+	}
+	for fields, routing := range map[string]string{
+		`,"model":"gpt-5.6-sol"`:     ``,
+		``:                           `,"models":{"allow":["gpt-5.6-sol"]}`,
+		`,"service_tier":"flex"`:     `,"models":{"deny":["openai-more"]},"providers":{"allow":["openai"]}`,
+		`,"model":"provider:openai"`: `,"deployments":{"allow":["openai-gpt-5.6-sol"]}`,
+		`,"model":"group:gpt-5.6 provider:openai"`: ``,
+		` `:                        `,"filter":"model.id == 'gpt-5.6-sol' && deployment.contextWindowTokens > 1000"`,
+		`,"model":"author:openai"`: `,"filter":"author.id == 'openai' && !('openai-more' in model.groupIds)"`,
+		`,"model":"openai-more-7"`: ``,
+	} {
+		if _, err := resolve(fields, routing); err != nil {
+			t.Fatalf("%q with %q: %v", fields, routing, err)
+		}
+	}
+	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"models":{"allow":["openai-more"]}`); err != ErrServiceTierUnavailable {
+		t.Fatalf("a tier that the model lacks: %v", err)
+	}
+	for _, routing := range []string{`,"models":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
+		if _, err := resolve(``, routing); PublicError(err).Message != "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy." {
+			t.Fatalf("%q admits nothing: %v", routing, err)
+		}
+	}
+}
+
+// A filter rules out a model by the model's own facts only when it fails for each deployment of the
+// model, whatever the filter asks of the rest. has() reads a fact that is not known yet as absent,
+// so a filter that asks it of a deployment waits for the deployment.
+func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
+	loadTestCatalog(t)
+	snap, now := activeState(), time.Now()
+	candidates, err := snap.routingSelections(routingQuery{now: now, route: RouteResponses}, modelSelection{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for filter, narrows := range map[string]bool{
+		"'claude' in model.groupIds":                                                                 true,
+		"author.id == 'openai'":                                                                      true,
+		"model.groupIds.exists(group, group == 'gpt-5.6')":                                           true,
+		"'claude' in model.groupIds && deployment.contextWindowTokens >= 1000000":                    true,
+		"deployment.contextWindowTokens >= 1000000 && !('claude' in model.groupIds)":                 true,
+		"request.estimatedTextTokens < 1000 && author.id == 'openai'":                                true,
+		"has(model.releaseDate) && model.releaseDate >= '2026-01-01'":                                true,
+		"'claude' in model.groupIds || deployment.contextWindowTokens >= 1000000":                    false,
+		"deployment.contextWindowTokens >= 1000000 ? 'claude' in model.groupIds : model.openWeights": false,
+		"has(deployment.retirementDate) && model.releaseDate >= '2000-01-01'":                        false,
+		"!has(deployment.retirementDate) && 'claude' in model.groupIds":                              false,
+		"has(deployment.dataHandling.retentionDays) || 'claude' in model.groupIds":                   false,
+		"deployment.modelId == model.id":                                                             false,
+		"deployment.contextWindowTokens >= 1000000":                                                  false,
+		"provider.id == 'openai'":                                                                    false,
+	} {
+		query := routingQuery{now: now, policy: composedPolicy(t, `{"routing":{"filter":`+strconv.Quote(filter)+`}}`)}
+		refused := 0
+		for _, candidate := range candidates {
+			if query.refusingFilter(snap, candidate.deployment.ModelID) < 0 {
+				continue
+			}
+			refused++
+			values, _ := newResolvedPolicyValues(&ResolvedRequest{Deployment: candidate.deployment, policyTime: now, policyFacts: &requestFacts{estimatedTextTokens: func() int { return 10 }}})
+			if index, known, err := query.policy.Routing.Query.FirstFailure(values); index != 0 || !known || err != nil {
+				t.Fatalf("%q rules out %s, but not %s: %d %t %v", filter, candidate.deployment.ModelID, candidate.deployment.ID, index, known, err)
+			}
+		}
+		if (refused > 0) != narrows || refused == len(candidates) {
+			t.Fatalf("%q ruled out %d of %d deployments", filter, refused, len(candidates))
+		}
+	}
+}
+
 // The model field names what serves a request by a bare ID, OpenRouter's author/model form or
 // typed terms, and matches IDs whatever their case, dots or underscores.
 func TestModelFieldTerms(t *testing.T) {
@@ -474,8 +577,12 @@ func TestModelFieldTerms(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", field, err)
 		}
+		selections, err := snap.routingSelections(routingQuery{now: time.Now(), route: RouteResponses}, selection)
+		if err != nil {
+			t.Fatalf("%s: %v", field, err)
+		}
 		seen := map[string]bool{}
-		for _, candidate := range snap.routingSelections(RouteResponses, selection, variant{}, nil, nil, nil, time.Now()) {
+		for _, candidate := range selections {
 			seen[string(candidate.provider)] = true
 		}
 		return slices.Sorted(maps.Keys(seen))
@@ -738,9 +845,7 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	chutes.ModelID = "gpt-5.6-sol"
 	chutes.Upstream.Model = "gpt-5.6-sol"
 	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes
-	chutesRoute := snap.graph.Routes["chutes-chat-completions-tee"]
-	chutesRoute.DeploymentIDs = append(chutesRoute.DeploymentIDs, "chutes-gpt-5.6-sol")
-	snap.graph.Routes["chutes-chat-completions-tee"] = chutesRoute
+	snap.index = newSelectorIndex(snap.graph)
 
 	// OpenAI cannot stream here. The copied Chutes price is lower than every
 	// Azure price, so it leads unless Azure is ranked first.
@@ -770,9 +875,7 @@ func TestOutputLimitBelowALeastLimitSkipsOnlyTheDeploymentsThatRefuseIt(t *testi
 	chutes.ModelID = "gpt-5.6-sol"
 	chutes.Upstream.Model = "gpt-5.6-sol"
 	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes
-	chutesRoute := snap.graph.Routes["chutes-chat-completions-tee"]
-	chutesRoute.DeploymentIDs = append(chutesRoute.DeploymentIDs, "chutes-gpt-5.6-sol")
-	snap.graph.Routes["chutes-chat-completions-tee"] = chutesRoute
+	snap.index = newSelectorIndex(snap.graph)
 
 	for _, test := range []struct {
 		path, fields, want, refusal string

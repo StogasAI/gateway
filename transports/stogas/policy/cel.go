@@ -163,6 +163,11 @@ type CELExpression struct {
 	// every candidate of a request reads alike (requestWideFacts), so a
 	// request evaluates them once.
 	shared bool
+	// model is set on checked expressions that read the candidate's model or its author and test no
+	// other record's fact for presence, so a filter among them can be false for a model whatever
+	// deployment serves it (Query.Refuses). A fact that is missing reads as unknown, but has() reads
+	// it as absent.
+	model bool
 	// random marks a sort criterion that is one random(weight) call.
 	random bool
 	// work is the policy that evaluations charge.
@@ -253,6 +258,9 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	var validationErr error
 	candidate := false
+	// readsModel says that the expression reads the model or its author, and testsOther that it
+	// tests a fact of another record for presence.
+	readsModel, testsOther := false, false
 	patternBytes := 0
 	// joined holds the calls that join two lists, and collected those of them
 	// that a map or filter macro wrote to collect its result.
@@ -270,6 +278,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		if expression.Kind() == ast.IdentKind {
 			read := checked.NativeRep().GetType(expression.ID())
 			candidate = candidate || candidateCELType(read)
+			readsModel = readsModel || modelCELType(read)
 			if read.TypeName() == celNodeTypeName("request") {
 				requestReads++
 			}
@@ -283,6 +292,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 			if parent.IsExactType(cel.DynType) {
 				validationErr = configError("conditional settings require typed field access")
 			}
+			testsOther = testsOther || selection.IsTestOnly() && !modelCELType(parent)
 		}
 		// Every list holds text, numbers or booleans. cel-go charges a
 		// comparison of two lists by their length alone, and a map or a list
@@ -397,7 +407,8 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err != nil {
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
-	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
+	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, model: readsModel && !testsOther,
+		shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
 	expression.bytes += int64(patternBytes)
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
@@ -742,6 +753,13 @@ var requestWideFacts = map[string]bool{
 	"bodyBytes": true, "clientTools": true, "estimatedTextTokens": true, "hostedTools": true, "interface": true, "mcpServers": true,
 	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "storedInput": true,
 	"systemMessages": true, "time": true,
+}
+
+// modelCELType says whether a value is the candidate's model or author, or an object in one.
+func modelCELType(value *cel.Type) bool {
+	path, ok := strings.CutPrefix(value.TypeName(), celNodeTypeName(""))
+	root, _, _ := strings.Cut(path, ".")
+	return ok && (root == "model" || root == "author")
 }
 
 func candidateCELType(value *cel.Type) bool {

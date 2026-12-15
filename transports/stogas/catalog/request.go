@@ -1421,25 +1421,23 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.messages {
 		selectionRoute = RouteMessages
 	}
-	selections, requested, err := routingSelectionsForRequest(input.now, selectionRoute, base.Model, base.variant, throughResponses, input.AvailableCredentials, input.trace)
+	query := routingQuery{
+		now: input.now, route: selectionRoute, model: base.Model, variant: base.variant, throughResponses: throughResponses,
+		credentials: input.AvailableCredentials, policy: input.Policy, budget: input.policyBudget, trace: input.trace,
+	}
+	selections, requested, err := query.selections()
 	if err != nil {
 		return nil, err
 	}
-	selections, routedOut := filterRoutingSelectionsByPolicy(selections, input.Policy, input.trace)
 	if len(selections) == 0 {
 		// The variant, a credential or the key's allowed nodes left no deployment. Try the
 		// model's other variants to find which field to name, and otherwise name the policies
 		// whose lists removed the deployments.
-		err := base.variant.unavailable(func(other variant) bool {
-			inVariant, _, err := routingSelectionsForRequest(input.now, selectionRoute, base.Model, other, throughResponses, input.AvailableCredentials, nil)
-			if err != nil {
-				return false
+		err := base.variant.unavailable(query.reaches)
+		if errors.Is(err, ErrModelUnavailable) {
+			if routedOut := query.routedOut(); len(routedOut) > 0 {
+				return nil, routingRefusal(routedOut)
 			}
-			admitted, _ := filterRoutingSelectionsByPolicy(inVariant, input.Policy, nil)
-			return len(admitted) > 0
-		})
-		if errors.Is(err, ErrModelUnavailable) && len(routedOut) > 0 {
-			return nil, routingRefusal(routedOut)
 		}
 		return nil, err
 	}

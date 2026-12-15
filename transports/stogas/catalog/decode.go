@@ -150,8 +150,9 @@ type partGraph struct {
 }
 
 // compiledCatalog is a release as the gateway reads it at an instant: each place with the places
-// that directly contain it, the companies, the graph, how each dated state changes it, the day that each
-// selector of a record that has retired retired, and every path that the root summarizes.
+// that directly contain it, the companies, the graph, how each dated state changes it, the day that
+// each selector of a record that has retired retired, and every path that the root summarizes, by
+// model.
 type compiledCatalog struct {
 	Locations map[string][]string `json:"locations"`
 	Companies map[string]company  `json:"companies"`
@@ -159,17 +160,17 @@ type compiledCatalog struct {
 	Schedule  []scheduleEntry     `json:"schedule"`
 	Retired   map[string]string   `json:"retired"`
 	// Unsupported holds each selector that names only what Stogas does not serve.
-	Unsupported map[string]bool `json:"unsupported"`
-	Paths       []servedPath    `json:"-"`
+	Unsupported map[string]bool         `json:"unsupported"`
+	Paths       map[string][]servedPath `json:"-"`
 }
 
 // servedPath is a deployment through one of its routes, current or retired, as the root
 // summarizes it: what a model field can name of it, and the date on which it stops serving, the
 // earlier of the deployment's and the route's. Groups hold every group that contains the model.
 type servedPath struct {
-	author, provider, route, model, deployment string
-	groups                                     []string
-	retirementDate                             *string
+	author, provider, route, deployment string
+	groups                              []string
+	retirementDate                      *string
 	// unsupported says that Stogas does not serve the deployment.
 	unsupported bool
 }

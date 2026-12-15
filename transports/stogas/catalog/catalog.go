@@ -29,14 +29,11 @@ func RouteReasoningEfforts(routeID, modelID string) ([]string, bool) {
 	if state == nil {
 		return nil, false
 	}
-	for _, id := range state.graph.Routes[routeID].DeploymentIDs {
-		if deployment := state.graph.Deployments[id]; deployment != nil && deployment.ModelID == modelID {
-			if served, ok := deployment.Routes[routeID]; ok {
-				return served.ReasoningEfforts, true
-			}
-		}
+	ids := state.index.deployments[modelID][routeID]
+	if len(ids) == 0 {
+		return nil, false
 	}
-	return nil, false
+	return state.graph.Deployments[ids[0]].Routes[routeID].ReasoningEfforts, true
 }
 
 // activeState returns the state of the active catalog in effect now.
@@ -83,12 +80,10 @@ func servesAt(deployment *compiledDeployment, route compiledRoute, now time.Time
 // only in its tier and reasoning mode. The provider's model name can differ, because Azure sells
 // Claude Fast as its own model; the catalog allows one such deployment.
 func (s *snapshot) sibling(routeNode compiledRoute, current *compiledDeployment, tier, mode string, at time.Time) string {
-	for _, candidateID := range routeNode.DeploymentIDs {
-		candidate, ok := s.graph.Deployments[candidateID]
-		if ok &&
-			servesAt(candidate, routeNode, at) &&
+	for _, candidateID := range s.index.deployments[current.ModelID][routeNode.ID] {
+		candidate := s.graph.Deployments[candidateID]
+		if servesAt(candidate, routeNode, at) &&
 			candidate.Upstream.ServiceTier == tier &&
-			candidate.ModelID == current.ModelID &&
 			candidate.Upstream.ReasoningMode == mode &&
 			candidate.Hosting == current.Hosting &&
 			candidate.Upstream.ModelFormat == current.Upstream.ModelFormat &&

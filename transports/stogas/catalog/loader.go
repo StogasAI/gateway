@@ -13,7 +13,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -560,11 +559,11 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	}, nil
 }
 
-// servedPaths lists every deployment of the root through each of its routes, current or retired,
-// so a model field names the day on which what it selects stopped serving, whether that was
+// servedPaths lists, for each model, every deployment of the root through each of its routes,
+// current or retired, so a model field names the day on which what it selects stopped serving, whether that was
 // before the release loaded or after.
-func servedPaths(summaries rootSummaries) ([]servedPath, error) {
-	paths := make([]servedPath, 0, len(summaries.Deployments))
+func servedPaths(summaries rootSummaries) (map[string][]servedPath, error) {
+	paths := make(map[string][]servedPath, len(summaries.Models))
 	groups := make(map[string][]string, len(summaries.Models))
 	for deploymentID, deployment := range summaries.Deployments {
 		model, ok := summaries.Models[deployment.ModelID]
@@ -587,10 +586,9 @@ func servedPaths(summaries rootSummaries) ([]servedPath, error) {
 			if route.RetirementDate != nil && (date == nil || *route.RetirementDate < *date) {
 				date = route.RetirementDate
 			}
-			paths = append(paths, servedPath{
-				author: model.AuthorID, provider: route.ProviderID, route: routeID, model: deployment.ModelID,
-				deployment: deploymentID, groups: groups[deployment.ModelID], retirementDate: date,
-				unsupported: !deployment.Serves(),
+			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
+				author: model.AuthorID, provider: route.ProviderID, route: routeID, deployment: deploymentID,
+				groups: groups[deployment.ModelID], retirementDate: date, unsupported: !deployment.Serves(),
 			})
 		}
 	}
@@ -774,7 +772,7 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 			modelSelectors[alias] = modelID
 		}
 	}
-	graph.Routes = indexedRoutes(graph)
+	nameRoutes(graph.Routes)
 	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph), places: places, companies: companies}
 	if err := validatePolicyVocabulary(state, graph); err != nil {
 		return nil, err
@@ -788,6 +786,7 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 // deployments that read them, need checking again.
 func (base *snapshot) datedState(entry compiledGraph) (*snapshot, error) {
 	priceRoutes(entry.Deployments)
+	nameRoutes(entry.Routes)
 	graph, err := scheduledGraph(base.graph, entry)
 	if err != nil {
 		return nil, err
@@ -800,9 +799,6 @@ func (base *snapshot) datedState(entry compiledGraph) (*snapshot, error) {
 	}
 	if err := validateCompanies(entry, base.companies); err != nil {
 		return nil, err
-	}
-	if len(entry.Deployments) > 0 || len(entry.Routes) > 0 {
-		graph.Routes = indexedRoutes(graph)
 	}
 	state := &snapshot{graph: graph, modelSelectors: base.modelSelectors, index: base.index, places: base.places, companies: base.companies}
 	if err := validatePolicyVocabulary(state, entry); err != nil {
@@ -831,17 +827,12 @@ func priceRoutes(deployments map[string]*compiledDeployment) {
 	}
 }
 
-// indexedRoutes returns a graph's routes, each with its ID and its deployments in serving order.
-func indexedRoutes(graph compiledGraph) map[string]compiledRoute {
-	routeDeployments := routeDeploymentsForGraph(graph)
-	routes := make(map[string]compiledRoute, len(graph.Routes))
-	for routeID, route := range graph.Routes {
+// nameRoutes gives each route its ID.
+func nameRoutes(routes map[string]compiledRoute) {
+	for routeID, route := range routes {
 		route.ID = routeID
-		route.DeploymentIDs = routeDeployments[routeID]
-		sortDeploymentIDs(route.DeploymentIDs, graph.Deployments)
 		routes[routeID] = route
 	}
-	return routes
 }
 
 // scheduledGraph returns the base graph with an entry's nodes in place of the base nodes. An
@@ -1730,16 +1721,6 @@ func validDate(value string) bool {
 	return err == nil && parsed.Format(time.DateOnly) == value
 }
 
-func routeDeploymentsForGraph(graph compiledGraph) map[string][]string {
-	out := make(map[string][]string, len(graph.Routes))
-	for deploymentID, deployment := range graph.Deployments {
-		for routeID := range deployment.Routes {
-			out[routeID] = append(out[routeID], deploymentID)
-		}
-	}
-	return out
-}
-
 func hasAnyKey[A, B any](left map[string]A, right map[string]B) bool {
 	for key := range left {
 		if _, ok := right[key]; ok {
@@ -1771,18 +1752,4 @@ func listsAcceptedInterfaces(listed, served []string) bool {
 		}
 	}
 	return len(listed) > 0
-}
-
-func sortDeploymentIDs(ids []string, deployments map[string]*compiledDeployment) {
-	sort.SliceStable(ids, func(i, j int) bool {
-		left := deployments[ids[i]]
-		right := deployments[ids[j]]
-		if left.ModelID != right.ModelID {
-			return ids[i] < ids[j]
-		}
-		if left.Upstream.ServiceTier != right.Upstream.ServiceTier {
-			return tierRank(left.Upstream.ServiceTier) < tierRank(right.Upstream.ServiceTier)
-		}
-		return ids[i] < ids[j]
-	})
 }

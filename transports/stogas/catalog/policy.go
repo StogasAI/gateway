@@ -109,33 +109,115 @@ type policyNode struct {
 	fields any
 }
 
-// routingSelectionsForRequest returns the deployments that the request's model field selects at
-// the variant, and the selection as policies read it. It returns no deployment when the variant,
-// a credential or the interface leaves none, and the caller names the field.
-func routingSelectionsForRequest(
-	now time.Time,
-	route Route,
-	requestedModel string,
-	want variant,
-	throughResponses func() bool,
-	availableCredentials map[string][]int,
-	trace *routingTrace,
-) ([]routingSelection, string, error) {
-	snap := stateAt(now)
+// routingQuery is what a request selects deployments by: its interface, its model field, the
+// variant that it asks for, the credentials that it can use and the policy that applies to it.
+type routingQuery struct {
+	now     time.Time
+	route   Route
+	model   string
+	variant variant
+	// throughResponses, which may be nil, reports a Chat Completions request that deployments with
+	// both interfaces serve through Responses (chatThroughResponses).
+	throughResponses func() bool
+	// credentials holds the credentials of each provider, or is nil for a request that any serves.
+	credentials map[string][]int
+	policy      *policy.Config
+	budget      *policy.CELBudget
+	trace       *routingTrace
+}
+
+// selection reads the query's model field in the catalog state in effect at its time.
+func (q routingQuery) selection() (*snapshot, modelSelection, error) {
+	snap := stateAt(q.now)
 	if snap == nil {
-		return nil, "", ErrCatalogUnavailable
+		return nil, modelSelection{}, ErrCatalogUnavailable
 	}
-	selection, err := snap.parseModelSelection(requestedModel)
+	selection, err := snap.parseModelSelection(q.model)
+	return snap, selection, err
+}
+
+// lists returns the routing lists of the query's policy, which admit every record without one.
+func (q routingQuery) lists() *policy.Routing {
+	if q.policy == nil {
+		return &policy.Routing{}
+	}
+	return &q.policy.Routing
+}
+
+// refusingFilter returns the first of the policy's filters that is false for a model whatever
+// deployment serves it, or -1.
+func (q routingQuery) refusingFilter(snap *snapshot, modelID string) int {
+	if q.policy == nil {
+		return -1
+	}
+	return q.policy.Routing.Query.Refuses(func() policy.Values {
+		model := snap.graph.Models[modelID]
+		return &resolvedPolicyValues{now: q.now, budget: q.budget, names: snap.index.policyNames, root: map[string]policyNode{
+			"author": {id: model.AuthorID, fields: snap.graph.Authors[model.AuthorID]},
+			"model":  {id: modelID, fields: model},
+		}}
+	})
+}
+
+// selections returns the deployments that the query reaches, without those that the policy's lists
+// or a model's own facts rule out, and the model field's selection as policies read it. It returns
+// no deployment when the variant, a credential, the interface or the policy leaves none, and the
+// caller names which.
+func (q routingQuery) selections() ([]routingSelection, string, error) {
+	snap, selection, err := q.selection()
 	if err != nil {
 		return nil, "", err
 	}
-	selections := snap.routingSelections(route, selection, want, throughResponses, availableCredentials, trace, now)
-	if len(selections) == 0 {
-		if err := snap.unservedSelection(selection, now); err != nil {
-			return nil, "", err
-		}
+	selections, err := snap.routingSelections(q, selection)
+	if err == nil && len(selections) == 0 {
+		err = snap.unservedSelection(selection, q.now)
+	}
+	if err != nil {
+		return nil, "", err
 	}
 	return selections, selection.String(), nil
+}
+
+// reaches says whether the query reaches a deployment at another variant.
+func (q routingQuery) reaches(other variant) bool {
+	q.variant, q.trace = other, nil
+	snap, selection, err := q.selection()
+	if err != nil {
+		return false
+	}
+	for range snap.candidates(q, selection) {
+		return true
+	}
+	return false
+}
+
+// routedOut names the policies whose lists and filters rule out deployments that the query would
+// reach without them.
+func (q routingQuery) routedOut() []routingOrigin {
+	snap, selection, err := q.selection()
+	if err != nil || q.policy == nil {
+		return nil
+	}
+	open := q
+	open.policy, open.trace = nil, nil
+	var origins []routingOrigin
+	filters := make(map[string]int)
+	for routeNode, id := range snap.candidates(open, selection) {
+		modelID := snap.graph.Deployments[id].ModelID
+		if origin, ok := q.policy.ListsOrigin(snap.index.policyNames, snap.graph.Models[modelID].AuthorID, modelID, id, routeNode.ID, routeNode.ProviderID); ok {
+			origins = appendRoutingOrigin(origins, q.policy, &origin)
+			continue
+		}
+		filter, found := filters[modelID]
+		if !found {
+			filter = q.refusingFilter(snap, modelID)
+			filters[modelID] = filter
+		}
+		if origin, ok := q.policy.FilterOrigin(filter); filter >= 0 && ok {
+			origins = appendRoutingOrigin(origins, q.policy, &origin)
+		}
+	}
+	return origins
 }
 
 // Strict provider choices are eligibility filters. Ordering is applied after
@@ -165,25 +247,6 @@ func filterProviderSelections(now time.Time, selections []routingSelection, pref
 		return nil, ErrProviderSelection
 	}
 	return kept, nil
-}
-
-// filterRoutingSelectionsByPolicy keeps the selections that config's routing lists admit, and
-// names the policies whose lists removed the others.
-func filterRoutingSelectionsByPolicy(selections []routingSelection, config *policy.Config, trace *routingTrace) ([]routingSelection, []routingOrigin) {
-	filtered := selections[:0]
-	var routedOut []routingOrigin
-	for _, selection := range selections {
-		if policyAllowsSelection(config, selection) {
-			filtered = append(filtered, selection)
-			continue
-		}
-		origin := listsOrigin(config, selection.deployment)
-		routedOut = appendRoutingOrigin(routedOut, config, origin)
-		if trace != nil {
-			trace.removeSelection(selection, RemovedLists, origin)
-		}
-	}
-	return filtered, routedOut
 }
 
 func policyAllowsSelection(config *policy.Config, selection routingSelection) bool {

@@ -338,6 +338,29 @@ func (q *Query) FirstFailure(values Values) (index int, known bool, err error) {
 	return -1, true, nil
 }
 
+// Refuses returns the index of the first filter that is false for a model whatever deployment
+// serves it, or -1, reading the model and its author alone from the values that facts returns. A
+// request that names no model leaves such a model out before it reads the model's deployments. A
+// filter that fails here refuses nothing, since it fails again for each candidate.
+func (q *Query) Refuses(facts func() Values) int {
+	if q == nil {
+		return -1
+	}
+	var values Values
+	for i, filter := range q.Filters {
+		if !filter.model || slices.Contains(q.Filters[:i], filter) {
+			continue
+		}
+		if values == nil {
+			values = facts()
+		}
+		if known, matches, _, err := filter.Evaluate(values, policyTime(values)); err == nil && known && !matches {
+			return i
+		}
+	}
+	return -1
+}
+
 // Sort returns indexes in order and, for each position after the first,
 // whether that candidate ties the one before it on every criterion. Missing
 // values and unlisted IDs sort last in either direction, and tied candidates

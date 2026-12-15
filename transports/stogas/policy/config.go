@@ -351,13 +351,24 @@ func (r *Routing) HasLists() bool {
 // reading each listed name as names reads it. An ID that the catalog in effect
 // does not list matches nothing.
 func (r *Routing) Admits(names *Names, authorID, modelID, deploymentID, routeID, providerID string) bool {
-	ids := [len(routingLists)]string{authorID, modelID, deploymentID, routeID, providerID}
-	for kind, list := range routingLists {
-		if !(*list.lists(r)).admitsNamed(list.noun, names, ids[kind]) {
-			return false
-		}
-	}
-	return true
+	return r.AdmitsModel(names, authorID, modelID) && r.AdmitsRoute(names, routeID, providerID) &&
+		r.AdmitsDeployment(names, deploymentID)
+}
+
+// AdmitsModel reports whether the lists accept a model and its author, as Admits does. Lists that
+// refuse one refuse every deployment of the model.
+func (r *Routing) AdmitsModel(names *Names, authorID, modelID string) bool {
+	return r.Authors.admitsNamed("author", names, authorID) && r.Models.admitsNamed("model", names, modelID)
+}
+
+// AdmitsRoute reports whether the lists accept a route and its provider, as Admits does.
+func (r *Routing) AdmitsRoute(names *Names, routeID, providerID string) bool {
+	return r.Routes.admitsNamed("route", names, routeID) && r.Providers.admitsNamed("provider", names, providerID)
+}
+
+// AdmitsDeployment reports whether the lists accept a deployment, as Admits does.
+func (r *Routing) AdmitsDeployment(names *Names, deploymentID string) bool {
+	return r.Deployments.admitsNamed("deployment", names, deploymentID)
 }
 
 func (r *Routing) validateLists() error {

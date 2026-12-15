@@ -334,12 +334,12 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			active.Store(snap)
 			for _, check := range retirement.checks {
 				if when == "before" {
-					_, _, err := routingSelectionsForRequest(retirement.ends.Add(-time.Nanosecond), retirement.route, check.field, check.want, nil, nil, nil)
+					_, _, err := routingQuery{now: retirement.ends.Add(-time.Nanosecond), route: retirement.route, model: check.field, variant: check.want}.selections()
 					if apiErr, ok := err.(APIError); ok && apiErr.Code == "model_retired" {
 						t.Fatalf("%q retired before %s: %v", check.field, retirement.ends, err)
 					}
 				}
-				_, _, err := routingSelectionsForRequest(retirement.ends, retirement.route, check.field, check.want, nil, nil, nil)
+				_, _, err := routingQuery{now: retirement.ends, route: retirement.route, model: check.field, variant: check.want}.selections()
 				apiErr, retired := err.(APIError)
 				retired = retired && apiErr.Code == "model_retired"
 				switch {
@@ -396,7 +396,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 			"provider:openai gpt-5.5-2026-04-23":        false,
 			"route:openai-responses gpt-5.5-2026-04-23": false,
 		} {
-			_, _, err := routingSelectionsForRequest(time.Now(), RouteResponses, field, variant{}, nil, nil, nil)
+			_, _, err := routingQuery{now: time.Now(), route: RouteResponses, model: field}.selections()
 			if got := err == modelUnsupported(); got != unsupported {
 				t.Fatalf("loaded %s: %q: %v, want it unserved: %t", when, field, err, unsupported)
 			}
@@ -412,7 +412,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	}
 	active.Store(snap)
 	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-us", "azure-gpt-oss-120b-us route:openai-batch"} {
-		if _, _, err := routingSelectionsForRequest(retired, RouteResponses, field, variant{}, nil, nil, nil); err != modelRetired("2127-09-15") {
+		if _, _, err := (routingQuery{now: retired, route: RouteResponses, model: field}).selections(); err != modelRetired("2127-09-15") {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}
 	}
@@ -425,7 +425,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 	retired, now := "2127-01-15", time.Date(2128, time.January, 1, 0, 0, 0, 0, time.UTC)
 	path := func(deployment string, unsupported bool, date *string) servedPath {
-		return servedPath{model: "m", deployment: deployment, route: "r", unsupported: unsupported, retirementDate: date}
+		return servedPath{author: "x", deployment: deployment, route: "r", unsupported: unsupported, retirementDate: date}
 	}
 	for _, test := range []struct {
 		paths []servedPath
@@ -436,12 +436,16 @@ func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 		{[]servedPath{path("a", true, nil), path("c", false, &retired), path("d", false, nil)}, nil},
 		{[]servedPath{path("a", true, nil), path("d", false, nil)}, nil},
 	} {
-		snap := &snapshot{index: &selectorIndex{paths: test.paths}}
-		if err := snap.unservedSelection(modelSelection{model: "m"}, now); err != test.want {
-			t.Fatalf("%+v: %v, want %v", test.paths, err, test.want)
+		snap := &snapshot{index: &selectorIndex{paths: map[string][]servedPath{"m": test.paths}}}
+		for _, selection := range []modelSelection{{model: "m"}, {author: "x"}} {
+			if err := snap.unservedSelection(selection, now); err != test.want {
+				t.Fatalf("%+v: %v, want %v", test.paths, err, test.want)
+			}
 		}
-		if err := snap.unservedSelection(modelSelection{model: "other"}, now); err != nil {
-			t.Fatalf("a selection of no path: %v", err)
+		for _, selection := range []modelSelection{{model: "other"}, {author: "y"}} {
+			if err := snap.unservedSelection(selection, now); err != nil {
+				t.Fatalf("a selection of no path: %v", err)
+			}
 		}
 	}
 }
@@ -483,7 +487,7 @@ func TestDeploymentOutlivesOneOfItsRoutes(t *testing.T) {
 		t.Fatalf("retired route %s is still in the graph", retiring)
 	}
 	route, ok := snap.graph.Routes[staying]
-	if !ok || !slices.Contains(route.DeploymentIDs, deploymentID) {
+	if !ok || !slices.Contains(snap.index.deployments[snap.graph.Deployments[deploymentID].ModelID][staying], deploymentID) {
 		t.Fatalf("%s no longer serves %s", staying, deploymentID)
 	}
 	if _, ok := snap.deploymentFromCompiledAt(deploymentID, route, after); !ok {
@@ -501,8 +505,8 @@ func TestRoutesServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
 	route := routes[0]
 	now := time.Now()
 	deploymentID := ""
-	for _, id := range route.DeploymentIDs {
-		if deploymentAvailableAt(snap.graph.Deployments[id], now) {
+	for id, deployment := range snap.graph.Deployments {
+		if _, served := deployment.Routes[route.ID]; served && deploymentAvailableAt(deployment, now) {
 			deploymentID = id
 			break
 		}

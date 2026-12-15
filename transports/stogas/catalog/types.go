@@ -484,7 +484,6 @@ type compiledRoute struct {
 	StogasManaged shown `json:"stogasManaged"`
 
 	ID              string          `json:"-"`
-	DeploymentIDs   []string        `json:"-"`
 	DocumentFormats DocumentFormats `json:"documentFormats"`
 	// Interface is the provider's API at the route, and AcceptedInterfaces are the client APIs
 	// whose requests the gateway takes on it.

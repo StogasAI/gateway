@@ -10,6 +10,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // These synthetic variants measure catalog capacity, not provider availability.
@@ -194,4 +196,68 @@ func BenchmarkCatalogReleaseRetained(b *testing.B) {
 	b.ReportMetric(float64(size), "artifact_bytes")
 	b.ReportMetric(float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)), "retained_heap_bytes")
 	runtime.KeepAlive(release)
+}
+
+// BenchmarkSelection finds the deployments that a model field names in catalogs where most
+// deployments are of other models, and the error for a model that no deployment serves.
+func BenchmarkSelection(b *testing.B) {
+	for _, count := range []int{1000, 10000, 100000} {
+		snap := testSnapshot(b)
+		ids := slices.Sorted(maps.Keys(snap.graph.Deployments))
+		for n := len(ids); n < count; n++ {
+			original := snap.graph.Deployments[ids[n%len(ids)]]
+			deployment := *original
+			deployment.ModelID = fmt.Sprintf("%s-bench-%05d", original.ModelID, n/8)
+			if _, ok := snap.graph.Models[deployment.ModelID]; !ok {
+				model := snap.graph.Models[original.ModelID]
+				model.Aliases, model.GroupIDs = nil, []string{model.GroupIDs[0] + "-bench"}
+				snap.graph.Models[deployment.ModelID] = model
+			}
+			snap.graph.Deployments[fmt.Sprintf("%s-bench-%06d", ids[n%len(ids)], n)] = &deployment
+		}
+		snap.index = newSelectorIndex(snap.graph)
+		snap.index.paths = map[string][]servedPath{}
+		for modelID, routes := range snap.index.deployments {
+			for routeID, deployments := range routes {
+				for _, id := range deployments {
+					snap.index.paths[modelID] = append(snap.index.paths[modelID], servedPath{route: routeID, deployment: id, unsupported: true})
+				}
+			}
+		}
+		now := time.Now()
+		one, err := policy.CompileSource([]byte(`{"routing":{"models":{"allow":["gpt-5.6-sol"]}}}`))
+		if err != nil {
+			b.Fatal(err)
+		}
+		admitsOne, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: one}})
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, test := range []struct {
+			name      string
+			selection modelSelection
+			policy    *policy.Config
+		}{
+			{"model", modelSelection{model: "gpt-5.6-sol"}, nil},
+			{"group", modelSelection{group: "gpt-5.6"}, nil},
+			{"every, one admitted", modelSelection{}, admitsOne},
+		} {
+			b.Run(fmt.Sprintf("%s/%d", test.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					if selections, err := snap.routingSelections(routingQuery{now: now, route: RouteResponses, policy: test.policy}, test.selection); err != nil || len(selections) == 0 {
+						b.Fatalf("%d deployments: %v", len(selections), err)
+					}
+				}
+			})
+		}
+		b.Run(fmt.Sprintf("unserved/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if snap.unservedSelection(modelSelection{model: "gpt-5.6-sol"}, now) == nil {
+					b.Fatal("the model is served")
+				}
+			}
+		})
+	}
 }
