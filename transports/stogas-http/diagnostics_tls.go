@@ -28,7 +28,9 @@ func (s *Server) diagnosticsTLSConfig() (*tls.Config, error) {
 	copy(drainExpected[:], drainPin)
 	config := s.ordinaryTLSConfig()
 	config.MinVersion = tls.VersionTLS13
-	config.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+	// The monitor is the only client and our own code, so the one group is the strongest that
+	// Go has, with no hybrid of a 256-bit curve beside it.
+	config.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}
 	config.ClientAuth = tls.RequireAnyClientCert
 	config.VerifyConnection = func(state tls.ConnectionState) error {
 		if len(state.PeerCertificates) == 1 && sha256.Sum256(state.PeerCertificates[0].RawSubjectPublicKeyInfo) == drainExpected {

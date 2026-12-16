@@ -75,13 +75,15 @@ func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 		name        string
 		certificate *tls.Certificate
 		maxVersion  uint16
-		classical   bool
+		groups      []tls.CurveID
 		allowed     bool
 	}{
 		{name: "missing"},
 		{name: "valid", certificate: &valid, allowed: true},
 		{name: "TLS 1.2", certificate: &valid, maxVersion: tls.VersionTLS12},
-		{name: "classical TLS 1.3", certificate: &valid, classical: true},
+		{name: "classical TLS 1.3", certificate: &valid, groups: []tls.CurveID{tls.X25519}},
+		{name: "classical P-384", certificate: &valid, groups: []tls.CurveID{tls.CurveP384}},
+		{name: "hybrid of a 256-bit curve", certificate: &valid, groups: []tls.CurveID{tls.X25519MLKEM768}},
 		{name: "other key", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth))},
 		{name: "expired", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(-2*time.Hour), now.Add(-time.Hour), x509.ExtKeyUsageClientAuth))},
 		{name: "future", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(time.Hour), now.Add(2*time.Hour), x509.ExtKeyUsageClientAuth))},
@@ -90,9 +92,7 @@ func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			clientTLS := &tls.Config{RootCAs: roots, ServerName: "example.com", MaxVersion: test.maxVersion}
-			if test.classical {
-				clientTLS.CurvePreferences = []tls.CurveID{tls.X25519}
-			}
+			clientTLS.CurvePreferences = test.groups
 			if test.certificate != nil {
 				clientTLS.Certificates = []tls.Certificate{*test.certificate}
 			}
