@@ -127,7 +127,8 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
 	case "chutes-deepseek-v4-pro-0813-unknown-hosted",
 		"chutes-deepseek-v4.1-flash-1017-unknown-hosted",
-		"chutes-deepseek-v4.1-flash-1017-uncensored":
+		"chutes-deepseek-v4.1-flash-1017-uncensored",
+		"chutes-deepseek-v4.1-flash-1214":
 		// Chutes passes both to DeepSeek's chat template, which reasons less at low than at high and
 		// not at all with the switch off (captures chutes/deepseek-reasoning-efforts and
 		// chutes/tee-reasoning-controls).

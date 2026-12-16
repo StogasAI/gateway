@@ -368,8 +368,8 @@ func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
 	})
 }
 
-// The chutes that Chutes added on its TEE route in November 2026 take the controls that recorded
-// requests showed (capture chutes/tee-reasoning-controls).
+// The chutes that Chutes added on its TEE route in November and December 2026 take the controls that
+// recorded requests showed (capture chutes/tee-reasoning-controls).
 func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 	catalogtest.UseFallback(t)
 	assertChutesReasoningWire(t, []chutesReasoningWireCase{
@@ -379,6 +379,9 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		{model: "qwen3.8-27b-uncensored", requested: "high", wantEffort: "xhigh", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "medium", wantEffort: "high", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored", requested: "max", wantEffort: "max", wantThinking: true},
+		{model: "deepseek-v4.1-flash-1214", requested: "none", wantEffort: "none", wantThinking: false},
+		{model: "deepseek-v4.1-flash-1214", requested: "low", wantEffort: "low", wantThinking: true},
+		{model: "deepseek-v4.1-flash-1214", requested: "xhigh", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored", requested: "none", wantEffort: "low", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored", requested: "xhigh", wantEffort: "max", wantThinking: true},
 		{model: "gemma-4-26b-a4b", requested: "none", wantThinking: false},
