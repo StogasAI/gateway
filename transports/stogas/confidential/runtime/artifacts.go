@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,9 +36,12 @@ func evidenceOrigins(environment string) []string {
 	return nil
 }
 
+// newEvidenceClient requires X25519MLKEM768, the strongest group that the evidence origins
+// offer (Cloudflare and CloudFront, measured December 16, 2026).
 func newEvidenceClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxResponseHeaderBytes = 16 * 1024
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
 	transport.HTTP2 = http2health.Config()
 	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return errors.New("evidence redirects are not permitted")

@@ -83,7 +83,7 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 			t.Error(err)
 		}
 	})
-	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, 2*time.Minute, batcher)
+	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 			t.Fatal("reused identity or oversized setup")
 		}
 		lastID = session.ID()
-		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 || binary.BigEndian.Uint32(response[42:46]) != 120 {
+		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 {
 			t.Fatal("wrong setup metadata")
 		}
 		client := setupClient(t, seed, hello, response, setup.boot.Document)
@@ -274,9 +274,9 @@ func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 	})
 }
 
-// Both limits reach the client as whole seconds of the authenticated setup, and neither may be
+// The idle time reaches the client as whole seconds of the authenticated setup, and it may not be
 // zero.
-func TestSetupConfigurationTakesWholeSecondsOfIdleTimeAndLifetime(t *testing.T) {
+func TestSetupConfigurationTakesWholeSecondsOfIdleTime(t *testing.T) {
 	batcher, err := attest.NewBatcher(&setupReporter{}, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
@@ -284,14 +284,11 @@ func TestSetupConfigurationTakesWholeSecondsOfIdleTimeAndLifetime(t *testing.T) 
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
 	boot := attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}
 	for _, invalid := range []time.Duration{0, time.Second - 1, 1500 * time.Millisecond, (1 << 32) * time.Second} {
-		if _, err := NewServerSetup(attest.Production, boot, invalid, time.Minute, batcher); err == nil {
+		if _, err := NewServerSetup(attest.Production, boot, invalid, batcher); err == nil {
 			t.Fatalf("accepted an idle time of %v", invalid)
 		}
-		if _, err := NewServerSetup(attest.Production, boot, time.Minute, invalid, batcher); err == nil {
-			t.Fatalf("accepted a lifetime of %v", invalid)
-		}
 	}
-	if _, err := NewServerSetup(attest.Production, boot, time.Second, (1<<32-1)*time.Second, batcher); err != nil {
+	if _, err := NewServerSetup(attest.Production, boot, (1<<32-1)*time.Second, batcher); err != nil {
 		t.Fatal(err)
 	}
 }

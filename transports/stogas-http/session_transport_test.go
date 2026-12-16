@@ -89,7 +89,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
 	boot := attest.BootEvidence{Document: []byte(`{"fixture":"HTTP adapter only"}`), Inclusion: []byte(`{}`)}
-	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, 2*time.Minute, batcher)
+	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -861,7 +861,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 			t.Fatal(err)
 		}
 		defer batcher.Close(context.Background())
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, 2*time.Minute, batcher)
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -956,7 +956,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { close(blocked); _ = batcher.Close(context.Background()) }()
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, 2*time.Minute, batcher)
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
 		if err != nil {
 			t.Fatal(err)
 		}

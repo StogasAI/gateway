@@ -3,6 +3,7 @@ package provision
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,10 +19,13 @@ import (
 const DefaultMaxResponseBytes = 160 * 1024
 
 // defaultClient closes a connection to Control that stops answering, so a
-// retried registration does not wait on it.
+// retried registration does not wait on it. Cloudflare's edge ends the
+// connection and offers no stronger group than X25519MLKEM768, so that one is
+// required and no classical exchange is accepted.
 var defaultClient = func() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.HTTP2 = http2health.Config()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
 	return &http.Client{Transport: transport}
 }()
 

@@ -24,14 +24,12 @@ import (
 )
 
 const (
-	// A drain waits for every session to expire, so this bounds how long an
-	// idle client keeps a draining VM. A new session costs one setup request.
-	sessionIdleTimeout = time.Minute
-	// A session admits no request this long after setup, however busy it is. A
-	// stolen session state then reads or sends nothing after it, and needs a new
-	// attested setup, as WireGuard's two-minute rekey does. A busy client pays
-	// one setup this often, and a drain ends within it.
-	sessionLifetime = 2 * time.Minute
+	// A session ends this long after its last request ends, and a session in use
+	// has no other limit: its ratchet replaces the keys on every exchange of turns.
+	// A pause of this length between two turns of a conversation still finds the
+	// session. A drain waits for every session to expire, so this also bounds how
+	// long an idle client keeps a draining VM.
+	sessionIdleTimeout = 5 * time.Minute
 	// An ended session's keys stay in memory until the next sweep erases them.
 	sessionSweepInterval = 15 * time.Second
 	maxStartupWait       = 30 * time.Second
@@ -224,7 +222,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		cleanupBatcher()
 		return nil, err
 	}
-	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, sessionLifetime, batcher)
+	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, batcher)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err

@@ -11,9 +11,9 @@ import (
 var ErrSessionCapacity = errors.New("encrypted session capacity exhausted")
 
 // The SDK stops sending on a session once the idle hint has passed since it
-// sent the session's last request, or the lifetime since it began the setup.
-// The store keeps the session this much longer, the SDK's ceiling for opening a
-// connection, so that a request sent just before then still finds it.
+// sent the session's last request. The store keeps the session this much
+// longer, the SDK's ceiling for opening a connection, so that a request sent
+// just before then still finds it.
 const deliveryAllowance = 15 * time.Second
 
 // SessionReservation charges the listener's aggregate memory budget before
@@ -24,7 +24,6 @@ type SessionReservation func() (release func(), ok bool)
 type storedSession struct {
 	session  *ServerSession
 	release  func()
-	created  time.Time
 	lastUsed time.Time
 	pins     int // Includes starts that are still authenticating.
 	active   int // Authenticated requests only; rejected starts never extend idle time.
@@ -101,8 +100,7 @@ func (s *Store) Open(ctx context.Context, hello []byte) ([32]byte, []byte, error
 		session.Close()
 		return [32]byte{}, nil, err
 	}
-	now := time.Now()
-	entry := &storedSession{session: session, release: release, created: now, lastUsed: now}
+	entry := &storedSession{session: session, release: release, lastUsed: time.Now()}
 	entry.idle = s.idle.PushBack(entry)
 	s.sessions[session.ID()] = entry
 	s.stats.Open++
@@ -286,12 +284,9 @@ func (s *Store) Diagnostics() SessionDiagnostics {
 }
 
 // Index helpers run under mu. A retired entry remains charged until cleanup
-// and its last authentication attempt or admitted request have finished. A
-// session past its lifetime ends even while requests are active: each admitted
-// request keeps its own ciphers until its response ends.
+// and its last authentication attempt or admitted request have finished.
 func (s *Store) expired(entry *storedSession, now time.Time) bool {
-	return now.Sub(entry.created) >= time.Duration(s.setup.lifetimeSeconds)*time.Second+deliveryAllowance ||
-		entry.active == 0 && now.Sub(entry.lastUsed) >= time.Duration(s.setup.idleSeconds)*time.Second+deliveryAllowance
+	return entry.active == 0 && now.Sub(entry.lastUsed) >= time.Duration(s.setup.idleSeconds)*time.Second+deliveryAllowance
 }
 
 func (s *Store) retire(id [32]byte, entry *storedSession) {

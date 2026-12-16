@@ -73,7 +73,7 @@ func testServerSession(t testing.TB) (*ServerSession, *ref.Session) {
 		t.Fatal(err)
 	}
 	bootHash := sha512.Sum512([]byte("gateway channel test"))
-	prepared, err := verifier.PrepareChannelSetup(1, 600, 120, bootHash, client.Hello)
+	prepared, err := verifier.PrepareChannelSetup(1, 600, bootHash, client.Hello)
 	if err != nil {
 		t.Fatal(err)
 	}
