@@ -79,7 +79,7 @@ var preferences = []struct {
 	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheRetention = nil }, func(p *schemas.ResponsesParameters) { p.PromptCacheRetention = nil })
 	}},
-	{"prompt_cache_options", (*ResolvedRequest).marksPromptCache, func(r *ResolvedRequest) {
+	{"prompt_cache_options", (*ResolvedRequest).takesPromptCacheOptions, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheOptions = nil }, func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = nil })
 	}},
 	// Without automatic truncation, input that exceeds the context window fails as it does by
@@ -150,6 +150,39 @@ func (r *ResolvedRequest) takesResponsesControls() bool {
 // aws/chat-completions-prompt-caching), and Claude takes its own cache_control instead.
 func (r *ResolvedRequest) marksPromptCache() bool {
 	return !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && r.Deployment.Capabilities.ExplicitPromptCaching
+}
+
+// takesPromptCacheOptions reports whether the deployment takes the request's prompt_cache_options:
+// one that takes OpenAI's explicit marks, and Gemini where the options ask for no cache write. The
+// explicit mode without a breakpoint writes nothing on OpenAI and on Kimi (capture
+// aws/chat-completions-prompt-caching), and Gemini has a switch of its own that does the same
+// (capture google-cloud/generate-content-cache-control). Gemini takes no breakpoint, so a request
+// that marks one wants a cache, which Gemini writes by default.
+func (r *ResolvedRequest) takesPromptCacheOptions() bool {
+	return r.marksPromptCache() || r.RunsGeminiModel() && r.writesNoPromptCache()
+}
+
+// writesNoPromptCache reports whether the request's prompt_cache_options ask for no cache write:
+// the explicit mode in a request without a breakpoint.
+func (r *ResolvedRequest) writesNoPromptCache() bool {
+	explicit := func(options *schemas.PromptCacheOptions) bool {
+		return options != nil && options.Mode != nil && *options.Mode == "explicit"
+	}
+	switch {
+	case r.chat != nil:
+		return explicit(r.chat.PromptCacheOptions) && !slices.ContainsFunc(r.chat.Messages, func(message openaiprovider.OpenAIMessage) bool {
+			return message.Content != nil && slices.ContainsFunc(message.Content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
+				return block.PromptCacheBreakpoint != nil
+			})
+		})
+	case r.responses != nil:
+		marked := func(block schemas.ResponsesMessageContentBlock) bool { return block.PromptCacheBreakpoint != nil }
+		return explicit(r.responses.PromptCacheOptions) && !slices.ContainsFunc(r.responses.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
+			return item.Content != nil && slices.ContainsFunc(item.Content.ContentBlocks, marked) ||
+				item.ResponsesToolMessage != nil && item.Output != nil && slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, marked)
+		})
+	}
+	return false
 }
 
 // PromptCacheTTL12h is the longer lifetime of OpenAI's explicit cache writes, which cost twice the

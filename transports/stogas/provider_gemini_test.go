@@ -175,7 +175,8 @@ func geminiRecordedText(t *testing.T, recorded providerExchange) string {
 // recordings. Gemini 3.8 Flash ignores temperature, top_p and top_k, and Agent Platform has no
 // field for an end user, store or metadata, so none of them reaches it. A final assistant message
 // stays, which Gemini 3.5 Flash continued. Google fetched each image and file URL, whatever it
-// held, such as an MP3 that the request calls an image.
+// held, such as an MP3 that the request calls an image. The explicit cache mode without a
+// breakpoint turns cache writes off, and a prompt cache key is Google's session ID.
 func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "google-cloud/generate-content-request-fields")
@@ -183,6 +184,8 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	files := providerCapture(t, "google-cloud/generate-content-files")
 	stream := providerCapture(t, "google-cloud/generate-content-stream")
 	caching := providerCapture(t, "google-cloud/generate-content-implicit-caching")
+	cacheControl := providerCapture(t, "google-cloud/generate-content-cache-control")
+	session := providerCapture(t, "google-cloud/generate-content-session-id")
 	trailing := providerCapture(t, "google-cloud/generate-content-trailing-model-turn")
 	invent := geminiRecordedText(t, exchange(t, fields, "gemini-3.1-flash-lite: seed 7, run 1"))
 	file := func(name, question string) string {
@@ -210,6 +213,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 			`,{"type":"input_text","text":` + geminiRecordedText(t, exchange(t, files, name)) + `}]}],"max_output_tokens":2000,"reasoning":{"effort":"low"}}`
 	}
 	arithmetic := `"messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_completion_tokens":4000`
+	ok := `"messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"`
 	for _, test := range []struct {
 		took   providerExchange
 		path   string
@@ -250,6 +254,14 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 			`{"model":"google-cloud-gemini-3.5-flash","messages":[{"role":"user","content":"Name one primary color. Answer with one short sentence."},{"role":"assistant","content":"The primary color I name is"}],"max_completion_tokens":500,"reasoning_effort":"minimal"}`},
 		{exchange(t, caching, "first request"), geminiChatPath,
 			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":` + geminiRecordedText(t, exchange(t, caching, "first request")) + `}],"max_completion_tokens":2000,"reasoning_effort":"low"}`},
+		{exchange(t, cacheControl, "gemini-3.8-flash: cache writes off"), geminiChatPath,
+			`{"model":"google-cloud-gemini-3.8-flash",` + ok + `,"prompt_cache_options":{"mode":"explicit"}}`},
+		{exchange(t, cacheControl, "gemini-3.8-flash: cache writes off"), geminiResponsesPath,
+			`{"model":"google-cloud-gemini-3.8-flash","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`},
+		{exchange(t, session, "gemini-3.1-flash-lite: session_id"), geminiChatPath,
+			`{"model":"google-cloud-gemini-3.1-flash-lite",` + ok + `,"prompt_cache_key":"contract-review-v3"}`},
+		{exchange(t, session, "gemini-3.1-flash-lite: session_id in a stream"), geminiResponsesPath,
+			`{"model":"google-cloud-gemini-3.1-flash-lite","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"stream":true,"prompt_cache_key":"contract-review-v3"}`},
 	} {
 		t.Run(test.took.Name, func(t *testing.T) {
 			if test.took.Response.Status != http.StatusOK {
@@ -880,6 +892,60 @@ func TestGeminiBillsWhatGoogleReports(t *testing.T) {
 			}
 			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
 				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+			}
+		})
+	}
+}
+
+// TestGeminiHoldsTheCacheWritesThatItCanMake prices cache writes in the hold of a Gemini deployment
+// that charges for them, unless the request turns them off. Gemini takes no breakpoint, so a request
+// that marks one keeps the cache that Gemini writes by default.
+func TestGeminiHoldsTheCacheWritesThatItCanMake(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		chatMark      = `{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}`
+		responsesMark = `[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]`
+		explicit      = `,"prompt_cache_options":{"mode":"explicit"}`
+	)
+	chat := func(message, options string) string { return `"messages":[` + message + `]` + options }
+	for _, test := range []struct {
+		name, path, body string
+		writes           bool
+	}{
+		{"no options", geminiChatPath, chat(`{"role":"user","content":"hi"}`, ""), true},
+		{"the implicit mode", geminiChatPath, chat(`{"role":"user","content":"hi"}`, `,"prompt_cache_options":{"mode":"implicit","ttl":"30m"}`), true},
+		{"the explicit mode", geminiChatPath, chat(`{"role":"user","content":"hi"}`, explicit), false},
+		{"the explicit mode with a breakpoint", geminiChatPath, chat(chatMark, explicit), true},
+		{"the explicit mode on Responses", geminiResponsesPath, `"input":"hi"` + explicit, false},
+		{"the explicit mode with a breakpoint on Responses", geminiResponsesPath, `"input":[{"role":"user","content":` + responsesMark + `}]` + explicit, true},
+		{"the explicit mode with a breakpoint in a tool result", geminiResponsesPath,
+			`"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":` + responsesMark + `}]` + explicit, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, err := resolveGoogleState(t, test.path, `{"model":"google-cloud-gemini-3.8-flash",`+test.body+`}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state.Resolution.Deployment.Pricing = clonePricing(state.Resolution.Deployment.Pricing)
+			state.Resolution.Deployment.Pricing[billing.MeterCacheWriteInputTokens] = map[string]string{billing.RatePerMillionTokens: "1000"}
+			if err := state.Adapter.EstimateHold(state); err != nil {
+				t.Fatal(err)
+			}
+			if held := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWriteInputTokens) != nil; held != test.writes {
+				t.Errorf("hold prices cache writes: %t, want %t: %#v", held, test.writes, state.Hold.Meters)
+			}
+			var sent struct {
+				CacheControl *struct{ Mode string } `json:"cacheControl"`
+			}
+			body, _ := sentToGoogle(t, state)
+			if err := json.Unmarshal(body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if off := sent.CacheControl != nil && sent.CacheControl.Mode == "OFF"; off == test.writes {
+				t.Errorf("cache writes off: %t, want %t: %s", off, !test.writes, body)
+			}
+			if _, kept := state.Resolution.RawBody()["prompt_cache_options"]; kept == test.writes {
+				t.Errorf("the request's record keeps prompt_cache_options: %t, want %t", kept, !test.writes)
 			}
 		})
 	}

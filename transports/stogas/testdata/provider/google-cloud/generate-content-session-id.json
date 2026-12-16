@@ -1,0 +1,339 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini takes session_id as text, whole, in a stream and in a multi-region, although Google's API definition leaves the field out, and refuses a number there and a field that it does not know with 400.",
+	"recorded": "2026-12-16",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: session_id",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"session_id": "contract-review-v3"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Cogitations on Your Instruction**\n\nAlright, let's unpack what's going on here from my perspective. You've presented me with a very specific, concise directive: \"Reply with OK.\" My initial processing of this command is straightforward. I analyze the request, and it's unequivocally clear. There's no ambiguity, no nuance that requires deep interpretation. The intent is purely transactional – you want a confirmation, a signal that I've received and understood your instruction, and that I am capable of executing it precisely.\n\nTherefore, my thought process leads me to a single, optimal response. The goal is to demonstrate immediate comprehension and absolute adherence. No elaboration is required, no creative deviation. The most direct and accurate way to fulfill your request is to echo it back, verbatim. This confirms my understanding and my ability to perform as instructed. It's a pure execution of a command, a simple acknowledgment of receipt and capability.\n\n",
+										"thought": true
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"totalTokenCount": 65,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"thoughtsTokenCount": 61
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-16T02:46:30.704594Z",
+					"responseId": "hvsha9KAK4eTsbwP-vq7-Q0"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: session_id in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"session_id": "contract-review-v3"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "**Acknowledging the Directive**\n\nI've considered the straightforward instruction. My current focus is on executing it directly and efficiently, ensuring complete adherence to the prompt's simple requirement.\n\n",
+											"thought": true
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-16T02:46:32.243268Z",
+						"responseId": "iPsha8TsDqiSsbwPyI7b-QM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "**Refining the Summary**\n\nI'm continuing to distill the essence of my evolving thoughts into these concise updates. The aim is to capture the most pertinent recent progress without redundancy, ensuring each update adds value for your expert perspective.\n\n",
+											"thought": true
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-16T02:46:32.243268Z",
+						"responseId": "iPsha8TsDqiSsbwPyI7b-QM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a1/WBAjQcUiCBU/F2Q+9Etu2UkK2mkBrCPVkX6SbM8Z5QWJrg480CgCZAAp/R9LfhZYP4vov1rMXosQPmlF+RF0tm0iz5MIwN9J9PwSmXWVQTC+EtZI64ml0DcWsLa+cveaGV2PvWLQZbD+zvdgV/uNTYKZWK5Gxv7Kj0a8ez3w1Vj4YClxOvGMlmumv2OIQxIwnxotvRGEBzRLhIODJ36MqAjmb0uUMMn9VV3blaOfRLvyUWnMMoWEBo1wCNNRE4+d6SH2MzwIUt/faMvLH1R94xKA/AwJ+TGtBwIk/Mli3MqZ+wMqzM1PwzWpDzBNN/DY/qW3f1fjfsXBZcN720G2Xqoz1NvpGfwZiYVqyG9elDMILm0p2lJjHUphHueoFRiXWd4pv9oAdHZRQmfE1Oq0Y+UCeF3Fh+vZ0QzmzyMmuk6GVFODi5GlxL9s3Iyu6xgG9ZEWbIh37XVdBNq39KDfLMv/2L7F1D0XpiswSD9NV2x+2eWmqH7fF1BrehHM5XAjvHEs/s42p0zhxyhRZoflM/YSs7xz+gltvWrAAupvCJiMMJMFLSicJ5TqzfZzbOcc7mpPvH8gKaCu0q/WtCML268BSE2le7Q=="
+										}
+									]
+								},
+								"finishReason": "MAX_TOKENS"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 4,
+							"totalTokenCount": 65,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 4
+								}
+							],
+							"thoughtsTokenCount": 61
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-16T02:46:32.243268Z",
+						"responseId": "iPsha8TsDqiSsbwPyI7b-QM"
+					}
+				]
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: session_id in a multi-region",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/eu/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"session_id": "contract-review-v3"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a1+AqXZBS6OPOrQEQpeO1P0eVjBOJ1UIQz+julAPXvwjjpAzVB7R+dniCGXgb0k49A2/rkwZOB4+93HAI/Ki2FRKgxFqldOJMV0rERR6u74kAvY9x70aExgxDq9rATArfa/Tc9kUUTmBEtHjXtq0T8DQAKkcPcM8Xku2K/0LtO+WyGTP1+rcSyiOkYkZAxLMmLdaV9tkLQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 5,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-16T02:46:33.834373Z",
+					"responseId": "ifsha8X2MqeNssgP8sPqsQE"
+				}
+			}
+		},
+		{
+			"name": "session_id as a number",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"session_id": 1
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'session_id' (TYPE_STRING), ",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "session_id",
+										"description": "Invalid value at 'session_id' (TYPE_STRING), "
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "an unknown field",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"session_name": "contract-review-v3"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"session_name\": Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"description": "Invalid JSON payload received. Unknown name \"session_name\": Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

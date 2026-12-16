@@ -404,7 +404,8 @@ func coreThoughtSignatures(request *schemas.BifrostChatRequest) *schemas.Bifrost
 
 // prepareGeminiChatBody builds the generateContent body with core's converter, then writes what
 // core leaves out or approximates: the request's exact thinking level, which the catalog lists
-// per model; seed and top_k; and thought summaries as the reasoning display asks.
+// per model; seed and top_k; thought summaries as the reasoning display asks; and the request's
+// prompt cache key and switch for cache writes, in Google's fields.
 func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest) ([]byte, *schemas.BifrostError) {
 	request = coreThoughtSignatures(request)
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
@@ -441,6 +442,14 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	}
 	if params.TopK != nil {
 		set("generationConfig.topK", *params.TopK)
+	}
+	// The options reach Gemini only where they ask for no cache write
+	// (catalog.ResolvedRequest.KeepCarriedPreferences). The request still reads the cache.
+	if params.PromptCacheOptions != nil {
+		set("cacheControl", map[string]string{"mode": "OFF"})
+	}
+	if params.PromptCacheKey != nil {
+		set("session_id", *params.PromptCacheKey)
 	}
 	// The request's hosted tools, which Chat Completions cannot carry, as Gemini's own tools.
 	if state, ok := StateFrom(ctx); ok {
