@@ -88,10 +88,10 @@ func newTestByokChecker(server *httptest.Server, google googleSignIn, now time.T
 	client := &http.Client{Transport: http.DefaultTransport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	awsClient := &http.Client{Transport: redirectAll{server}, CheckRedirect: client.CheckRedirect}
+	fallback := &http.Client{Transport: redirectAll{server}, CheckRedirect: client.CheckRedirect}
 	return &byokChecker{
 		openAIBaseURL: server.URL, anthropicBaseURL: server.URL, chutesAPIBaseURL: server.URL,
-		client: client, aws: awsClient, google: google, now: func() time.Time { return now },
+		client: client, hybridOrP384: fallback, google: google, now: func() time.Time { return now },
 		slots: newCheckSlots(byokCheckLimit),
 	}
 }
@@ -481,8 +481,8 @@ func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
 	)
 	target := &billing.CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", StorageLocation: "US"}
 	checker := func(signIn azureSignIn) *byokChecker {
+		// Only the client that also takes P-384 reaches the server here, as only it reaches Azure.
 		c := newTestByokChecker(server, nil, time.Now())
-		c.client = &http.Client{Transport: redirectAll{server}, CheckRedirect: c.client.CheckRedirect}
 		if signIn != nil {
 			c.azure = signIn
 		}
@@ -564,7 +564,7 @@ func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
 
 	// Azure names each resource in DNS, so a name that does not resolve is no resource.
 	absent := checker(nil)
-	absent.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	absent.hybridOrP384 = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: "stogas-east.openai.azure.com", IsNotFound: true}
 	})}
 	if got := absent.check(ctx, testOrganizationID, "azure", key, target); got != refusal(azureEndpointAbsent) {

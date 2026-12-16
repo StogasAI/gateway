@@ -78,15 +78,16 @@ type byokChecker struct {
 	openAIBaseURL    string
 	anthropicBaseURL string
 	chutesAPIBaseURL string
-	// client reaches OpenAI, Anthropic, Chutes and Azure, which take post-quantum key exchange;
-	// aws reaches AWS, whose endpoints offer TLS 1.3 with classical key exchange.
-	client *http.Client
-	aws    *http.Client
-	google googleSignIn
-	azure  azureSignIn
-	roles  awsRoleSignIn
-	now    func() time.Time
-	slots  *checkSlots
+	// client reaches OpenAI, Anthropic and Chutes, which take post-quantum key exchange;
+	// hybridOrP384 reaches AWS and Azure, whose endpoints can offer no hybrid, as the catalog's
+	// routes state for requests.
+	client       *http.Client
+	hybridOrP384 *http.Client
+	google       googleSignIn
+	azure        azureSignIn
+	roles        awsRoleSignIn
+	now          func() time.Time
+	slots        *checkSlots
 }
 
 // newByokChecker reaches each provider as requests do. The runtime sets google and azure once
@@ -98,17 +99,17 @@ func newByokChecker(config Config) (*byokChecker, error) {
 	}
 	production := confidentialProduction(config)
 	modern := &tls.Config{MinVersion: tls.VersionTLS12}
-	awsTLS := &tls.Config{MinVersion: tls.VersionTLS12}
+	fallback := &tls.Config{MinVersion: tls.VersionTLS12}
 	if production {
 		modern = providerUtils.RequirePostQuantumKeyExchange(nil)
-		awsTLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
+		fallback = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
 	}
 	return &byokChecker{
 		openAIBaseURL:    strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
 		anthropicBaseURL: strings.TrimRight(defaultString(config.AnthropicBaseURL, "https://api.anthropic.com"), "/"),
 		chutesAPIBaseURL: chutesAPIBaseURL,
 		client:           byokCheckClient(modern),
-		aws:              byokCheckClient(awsTLS),
+		hybridOrP384:     byokCheckClient(fallback),
 		now:              time.Now,
 		slots:            newCheckSlots(byokCheckLimit),
 	}, nil
@@ -373,7 +374,7 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	request.Header.Set("Accept", "application/json")
-	response, err := c.client.Do(request)
+	response, err := c.hybridOrP384.Do(request)
 	if err != nil {
 		// Azure names each resource in DNS, so a name that does not resolve is no resource.
 		var dns *net.DNSError
@@ -462,7 +463,7 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 		}
 		request.Header.Set("Authorization", "Bearer "+credential.APIKey)
 	}
-	return c.read("aws", c.aws, request)
+	return c.read("aws", c.hybridOrP384, request)
 }
 
 // checkGoogle signs in to Google anew, bypassing the token cache, so a key that Google disabled
