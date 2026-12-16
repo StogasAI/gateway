@@ -2,9 +2,7 @@ package catalog
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -34,21 +32,21 @@ func readTestCatalog() ([]byte, map[string][]byte, error) {
 	return ReadBuild(files)
 }
 
-// testFiles is the test catalog's root and every part that it names, by SHA-256 in hex.
+// testFiles is the test catalog's root and every file that it names, by SHA-256 in hex.
 func testFiles(tb testing.TB) ([]byte, map[string][]byte) {
 	tb.Helper()
-	root, parts, err := readTestCatalog()
+	root, files, err := readTestCatalog()
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return root, parts
+	return root, files
 }
 
 // testSnapshot reads the test catalog with every record, as a gateway reads its fallback.
 func testSnapshot(tb testing.TB) *snapshot {
 	tb.Helper()
-	root, parts := testFiles(tb)
-	snap, err := snapshotFromFiles(root, parts, Identity{}, time.Time{})
+	root, files := testFiles(tb)
+	snap, err := snapshotFromFiles(root, files, Identity{}, time.Time{})
 	if err != nil {
 		tb.Fatalf("parse the test catalog: %v", err)
 	}
@@ -56,18 +54,18 @@ func testSnapshot(tb testing.TB) *snapshot {
 }
 
 // testCatalogJSON is the test catalog as the gateway reads it, with every record, as one
-// document: the graph, each dated state's changes and the selectors that have retired. Tests
-// change it and read it with snapshotFromCatalogBytes.
+// document: the graph, the chain hashes, each dated state's changes and the selectors that have
+// retired. Tests change it and read it with snapshotFromCatalogBytes.
 var testCatalogJSON = func() []byte {
-	root, parts, err := readTestCatalog()
+	root, files, err := readTestCatalog()
 	if err != nil {
 		panic(err)
 	}
-	files, err := partFiles(root)
+	named, err := namedFiles(root)
 	if err != nil {
 		panic(err)
 	}
-	compiled, err := assemble(root, files, parts, time.Time{})
+	compiled, err := assemble(root, named, files, time.Time{})
 	if err != nil {
 		panic(err)
 	}
@@ -80,11 +78,11 @@ var testCatalogJSON = func() []byte {
 
 // TestMain makes the test catalog the active catalog, as a gateway reads its fallback.
 func TestMain(m *testing.M) {
-	root, parts, err := readTestCatalog()
+	root, files, err := readTestCatalog()
 	if err != nil {
 		panic(err)
 	}
-	snap, err := snapshotFromFiles(root, parts, Identity{}, time.Time{})
+	snap, err := snapshotFromFiles(root, files, Identity{}, time.Time{})
 	if err != nil {
 		panic(err)
 	}
@@ -107,33 +105,38 @@ func useFallback(tb testing.TB) *snapshot {
 
 func snapshotFromCatalogBytes(data []byte) (*snapshot, error) {
 	var compiled compiledCatalog
-	if err := decodeStrict(data, &compiled, sharedJSON[Pricing]()); err != nil {
+	if err := decodeStrict(data, &compiled); err != nil {
 		return nil, fmt.Errorf("decode catalog: %w", err)
 	}
 	return snapshotFromCompiled(compiled)
 }
 
-// testRelease is a release's root and parts as JSON values. A test changes them and then writes
-// them, which names each part in the root by its new digest and size.
+// testRelease is a release's root, parts and chain hashes as JSON values. A test changes them and
+// then writes them, which names each file in the root by its new digest and size.
 type testRelease struct {
-	root  map[string]any
-	parts []map[string]any
+	root   map[string]any
+	parts  []map[string]any
+	chains map[string]any
 }
 
 func testCatalogRelease(tb testing.TB) testRelease {
 	tb.Helper()
-	root, parts := testFiles(tb)
+	root, files := testFiles(tb)
 	var release testRelease
 	if err := json.Unmarshal(root, &release.root); err != nil {
 		tb.Fatal(err)
 	}
-	for _, file := range release.root["parts"].([]any) {
-		var part map[string]any
-		if err := json.Unmarshal(parts[file.(map[string]any)["sha256"].(string)], &part); err != nil {
+	read := func(named any) map[string]any {
+		var file map[string]any
+		if err := json.Unmarshal(files[named.(map[string]any)["sha256"].(string)], &file); err != nil {
 			tb.Fatal(err)
 		}
-		release.parts = append(release.parts, part)
+		return file
 	}
+	for _, part := range release.root["parts"].([]any) {
+		release.parts = append(release.parts, read(part))
+	}
+	release.chains = read(release.root["chains"])
 	return release
 }
 
@@ -141,35 +144,51 @@ func (r testRelease) summary(kind, id string) map[string]any {
 	return r.root["summaries"].(map[string]any)[kind].(map[string]any)[id].(map[string]any)
 }
 
-// records are the records of one kind in the part where the summary of a model, route or
-// deployment places it.
+// part is the part where the summary of a model, route or deployment places it.
+func (r testRelease) part(kind, id string) map[string]any {
+	return r.parts[int(r.summary(kind, id)["part"].(float64))]
+}
+
+// records are the records of one kind in the part of a model, route or deployment.
 func (r testRelease) records(kind, id string) map[string]any {
-	part := r.parts[int(r.summary(kind, id)["part"].(float64))]
-	return part["graph"].(map[string]any)[kind].(map[string]any)
+	return r.part(kind, id)["graph"].(map[string]any)[kind].(map[string]any)
 }
 
 func (r testRelease) record(kind, id string) map[string]any {
 	return r.records(kind, id)[id].(map[string]any)
 }
 
+// setFact gives a deployment a value of a shared fact of its own on every route.
+func (r testRelease) setFact(id, field string, value any) {
+	facts := r.part("deployments", id)["facts"].(map[string]any)
+	facts[field] = append(facts[field].([]any), value)
+	for _, route := range r.record("deployments", id)["routes"].(map[string]any) {
+		route.(map[string]any)[field] = len(facts[field].([]any)) - 1
+	}
+}
+
 func (r testRelease) files(tb testing.TB) ([]byte, map[string][]byte) {
 	tb.Helper()
-	parts := make(map[string][]byte, len(r.parts))
-	for index, part := range r.parts {
-		data, err := json.Marshal(part)
+	files := make(map[string][]byte, len(r.parts)+1)
+	write := func(named any, value map[string]any) {
+		data, err := json.Marshal(value)
 		if err != nil {
 			tb.Fatal(err)
 		}
-		sum := sha256.Sum256(data)
-		file := r.root["parts"].([]any)[index].(map[string]any)
-		file["sha256"], file["size"] = hex.EncodeToString(sum[:]), len(data)
-		parts[file["sha256"].(string)] = data
+		name := hexDigest(data)
+		file := named.(map[string]any)
+		file["sha256"], file["size"] = name, len(data)
+		files[name] = data
 	}
+	for index, part := range r.parts {
+		write(r.root["parts"].([]any)[index], part)
+	}
+	write(r.root["chains"], r.chains)
 	root, err := json.Marshal(r.root)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return root, parts
+	return root, files
 }
 
 // The test catalog's last dated part holds the records that retire last, on 2128-03-11, so it
@@ -177,35 +196,42 @@ func (r testRelease) files(tb testing.TB) ([]byte, map[string][]byte) {
 var datedPartLeaves = time.Date(2128, time.March, 12, 12, 0, 0, 0, time.UTC)
 
 func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
-	root, parts := testFiles(t)
-	files, err := partFiles(root)
+	root, files := testFiles(t)
+	named, err := namedFiles(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Parts of what Stogas does not serve come last and are never in effect.
-	served := slices.DeleteFunc(slices.Clone(files), func(file PartFile) bool { return !file.Serves() })
-	if len(served) == len(files) || files[len(files)-1].Serves() {
+	served := slices.DeleteFunc(slices.Clone(named.Parts), func(part partFile) bool { return !part.Serves() })
+	if len(served) == len(named.Parts) || named.Parts[len(named.Parts)-1].Serves() {
 		t.Fatal("the test catalog's last part does not list what Stogas does not serve")
 	}
-	dated := served[len(served)-1]
-	if dated.Through == nil || *dated.Through != "2128-03-11" {
-		t.Fatalf("the test catalog's last part that Stogas serves is not the dated one: %#v", dated)
+	var dated, undated []File
+	for _, part := range served {
+		switch {
+		case part.Through == nil:
+			undated = append(undated, part.File)
+		case *part.Through == "2128-03-11":
+			dated = append(dated, part.File)
+		}
+	}
+	if len(dated) != 1 {
+		t.Fatalf("%d parts of the test catalog that Stogas serves leave last, want one", len(dated))
 	}
 	// Dated parts whose records all retired earlier have left already.
-	undated := slices.DeleteFunc(slices.Clone(served), func(file PartFile) bool { return file.Through != nil })
 	before := datedPartLeaves.Add(-time.Nanosecond)
-	inEffect, err := PartsInEffect(root, before)
-	if err != nil || len(inEffect) != len(undated)+1 || inEffect[len(inEffect)-1].SHA256 != dated.SHA256 {
-		t.Fatalf("parts in effect before the dated part leaves: %v, %v", inEffect, err)
+	inEffect, err := FilesInEffect(root, before)
+	if err != nil || len(inEffect) != len(undated)+2 || !slices.Contains(inEffect, dated[0]) || !slices.Contains(inEffect, named.Chains) {
+		t.Fatalf("files in effect before the dated part leaves: %v, %v", inEffect, err)
 	}
-	if after, err := PartsInEffect(root, datedPartLeaves); err != nil || len(after) != len(undated) ||
-		after[len(after)-1].SHA256 == dated.SHA256 {
-		t.Fatalf("parts in effect once the dated part leaves: %v, %v", after, err)
+	after, err := FilesInEffect(root, datedPartLeaves)
+	if err != nil || !slices.Equal(after, append(slices.Clone(undated), named.Chains)) {
+		t.Fatalf("files in effect once the dated part leaves: %v, %v", after, err)
 	}
 
 	// Until then, the part's records that have not retired serve, and the others name the day
 	// that they retired.
-	snap, err := snapshotFromFiles(root, parts, Identity{}, before)
+	snap, err := snapshotFromFiles(root, files, Identity{}, before)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,9 +256,9 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 
 	// Once the part leaves, the release loads without it, and every one of its records names
 	// the day that it retired.
-	held := make(map[string][]byte, len(undated))
-	for _, file := range undated {
-		held[file.SHA256] = parts[file.SHA256]
+	held := make(map[string][]byte, len(after))
+	for _, file := range after {
+		held[file.SHA256] = files[file.SHA256]
 	}
 	if _, err := snapshotFromFiles(root, held, Identity{}, before); err == nil || !strings.Contains(err.Error(), "in effect but missing") {
 		t.Fatalf("a release without a part in effect loaded: %v", err)
@@ -249,8 +275,8 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 	if _, err := snap.parseModelSelection("azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
 		t.Fatalf("azure-gpt-6-luna: %v, want it retired on 2128-03-11", err)
 	}
-	if _, ok := snap.parts[dated.SHA256]; ok || len(snap.parts) != len(held) {
-		t.Fatal("the release holds a part that it did not come with")
+	if _, ok := snap.files[dated[0].SHA256]; ok || len(snap.files) != len(held) {
+		t.Fatal("the release holds a file that it did not come with")
 	}
 }
 
@@ -258,7 +284,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 // for every kind of term and their combinations, whether the day ended while the release served or
 // before it loaded. What still serves somewhere does not.
 func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
-	root, parts := testFiles(t)
+	root, files := testFiles(t)
 	noon := func(year int, month time.Month, day int) time.Time {
 		return time.Date(year, month, day, 12, 0, 0, 0, time.UTC)
 	}
@@ -315,16 +341,16 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 	}} {
 		loaded := map[string]time.Time{"before": retirement.ends.Add(-time.Hour), "at": retirement.ends}
 		for when, at := range loaded {
-			held := parts
+			held := files
 			if when == "at" {
 				// Once a part's records have all retired, a release comes without it.
-				files, err := PartsInEffect(root, at)
+				inEffect, err := FilesInEffect(root, at)
 				if err != nil {
 					t.Fatal(err)
 				}
-				held = make(map[string][]byte, len(files))
-				for _, file := range files {
-					held[file.SHA256] = parts[file.SHA256]
+				held = make(map[string][]byte, len(inEffect))
+				for _, file := range inEffect {
+					held[file.SHA256] = files[file.SHA256]
 				}
 			}
 			snap, err := snapshotFromFiles(root, held, Identity{}, at)
@@ -363,21 +389,21 @@ const (
 // reason, while a model that Stogas serves elsewhere goes on. The gateway never reads the part
 // that holds these records, so a release loads without it.
 func TestUnservedSelectionsAreRefused(t *testing.T) {
-	root, parts := testFiles(t)
-	files, err := partFiles(root)
+	root, files := testFiles(t)
+	named, err := namedFiles(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := maps.Clone(parts)
-	for _, file := range files {
-		if !file.Serves() {
-			delete(held, file.SHA256)
+	held := maps.Clone(files)
+	for _, part := range named.Parts {
+		if !part.Serves() {
+			delete(held, part.SHA256)
 		}
 	}
-	if len(held) == len(parts) {
+	if len(held) == len(files) {
 		t.Fatal("the test catalog has no part of what Stogas does not serve")
 	}
-	for when, loaded := range map[string]map[string][]byte{"with every part": parts, "without the unserved part": held} {
+	for when, loaded := range map[string]map[string][]byte{"with every part": files, "without the unserved part": held} {
 		snap, err := snapshotFromFiles(root, loaded, Identity{}, time.Time{})
 		if err != nil {
 			t.Fatalf("load %s: %v", when, err)
@@ -477,9 +503,9 @@ func TestDeploymentOutlivesOneOfItsRoutes(t *testing.T) {
 			release.record("deployments", id)["retirementDate"] = date
 		}
 	}
-	root, parts := release.files(t)
+	root, files := release.files(t)
 	after := time.Date(2127, time.June, 2, 12, 0, 0, 0, time.UTC)
-	snap, err := snapshotFromFiles(root, parts, Identity{}, after)
+	snap, err := snapshotFromFiles(root, files, Identity{}, after)
 	if err != nil {
 		t.Fatalf("the release did not load once one route of %s retired: %v", deploymentID, err)
 	}
@@ -561,11 +587,12 @@ func TestDeploymentsServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
 	}
 }
 
-func TestPartFilesCheckWhatARootNames(t *testing.T) {
+func TestNamedFilesCheckWhatARootNames(t *testing.T) {
 	name := func(n int) string { return fmt.Sprintf("%064x", n) }
 	part := func(n, size int, through string) string {
 		return `{"sha256":"` + name(n) + `","size":` + strconv.Itoa(size) + `,"through":` + through + `}`
 	}
+	const chains = 4096
 	parts := func(count, size int) string {
 		listed := make([]string, count)
 		for n := range count {
@@ -573,31 +600,43 @@ func TestPartFilesCheckWhatARootNames(t *testing.T) {
 		}
 		return strings.Join(listed, ",")
 	}
-	root := func(parts string) []byte {
-		return []byte(`{"schema":"` + catalogSchema + `","parts":[` + parts + `]}`)
+	rootWithChains := func(parts, chains string) []byte {
+		return []byte(`{"schema":"` + catalogSchema + `","parts":[` + parts + `],"chains":` + chains + `}`)
 	}
-	listed, err := partFiles(root(part(1, 1, "null") + "," + part(2, 3, `"2028-02-29"`)))
-	if want := []PartFile{{name(1), 1, nil, Serving{}}, {name(2), 3, stringPointer("2028-02-29"), Serving{}}}; err != nil || !reflect.DeepEqual(listed, want) {
-		t.Fatalf("listed %v, want %v: %v", listed, want, err)
+	chainsFile := func(n, size int) string {
+		return `{"sha256":"` + name(n) + `","size":` + strconv.Itoa(size) + `}`
+	}
+	root := func(parts string) []byte { return rootWithChains(parts, chainsFile(chains, 1)) }
+	named, err := namedFiles(root(part(1, 1, "null") + "," + part(2, 3, `"2028-02-29"`)))
+	if want := (rootFiles{
+		Schema: catalogSchema,
+		Parts:  []partFile{{File: File{name(1), 1}}, {File: File{name(2), 3}, Through: stringPointer("2028-02-29")}},
+		Chains: File{name(chains), 1},
+	}); err != nil || !reflect.DeepEqual(named, want) {
+		t.Fatalf("named %v, want %v: %v", named, want, err)
 	}
 	const mebibyte = 1024 * 1024
 	for problem, test := range map[string]struct {
 		root    []byte
 		message string
 	}{
-		"another schema":      {[]byte(`{"schema":"stogas.catalog.v8","parts":[]}`), "unsupported"},
-		"no root":             {nil, "size is outside"},
-		"a large root":        {append(root(""), bytes.Repeat([]byte(" "), rootSizeLimit)...), "size is outside"},
-		"an uppercase digest": {root(`{"sha256":"` + strings.Repeat("A", 64) + `","size":1,"through":null}`), "invalid part"},
-		"a short digest":      {root(`{"sha256":"` + strings.Repeat("a", 63) + `","size":1,"through":null}`), "invalid part"},
-		"an empty part":       {root(part(1, 0, "null")), "invalid part"},
-		"a large part":        {root(part(1, mebibyte+1, "null")), "invalid part"},
-		"a repeated part":     {root(part(1, 1, "null") + "," + part(1, 1, "null")), "invalid part"},
-		"an impossible date":  {root(part(1, 1, `"2027-02-29"`)), "invalid part"},
-		"a time for a date":   {root(part(1, 1, `"2027-02-28T00:00:00Z"`)), "invalid part"},
-		"a large catalog":     {root(parts(128, mebibyte)), "exceeds"},
+		"another schema":                      {[]byte(`{"schema":"stogas.catalog.v8","parts":[]}`), "unsupported"},
+		"no root":                             {nil, "size is outside"},
+		"a large root":                        {append(root(""), bytes.Repeat([]byte(" "), rootSizeLimit)...), "size is outside"},
+		"an uppercase digest":                 {root(`{"sha256":"` + strings.Repeat("A", 64) + `","size":1,"through":null}`), "invalid part"},
+		"a short digest":                      {root(`{"sha256":"` + strings.Repeat("a", 63) + `","size":1,"through":null}`), "invalid part"},
+		"an empty part":                       {root(part(1, 0, "null")), "invalid part"},
+		"a large part":                        {root(part(1, mebibyte+1, "null")), "invalid part"},
+		"a repeated part":                     {root(part(1, 1, "null") + "," + part(1, 1, "null")), "invalid part"},
+		"an impossible date":                  {root(part(1, 1, `"2027-02-29"`)), "invalid part"},
+		"a time for a date":                   {root(part(1, 1, `"2027-02-28T00:00:00Z"`)), "invalid part"},
+		"a large catalog":                     {root(parts(256, mebibyte)), "exceeds"},
+		"no chain hashes":                     {rootWithChains(part(1, 1, "null"), "null"), "invalid file of chain hashes"},
+		"a part as the chain hashes":          {rootWithChains(part(1, 1, "null"), chainsFile(1, 1)), "invalid file of chain hashes"},
+		"a large file of chain hashes":        {rootWithChains(part(1, 1, "null"), chainsFile(chains, 32*mebibyte+1)), "invalid file of chain hashes"},
+		"chain hashes that make it too large": {rootWithChains(parts(240, mebibyte), chainsFile(chains, 16*mebibyte)), "exceeds"},
 	} {
-		if _, err := partFiles(test.root); err == nil || !strings.Contains(err.Error(), test.message) {
+		if _, err := namedFiles(test.root); err == nil || !strings.Contains(err.Error(), test.message) {
 			t.Fatalf("a root with %s was accepted: %v", problem, err)
 		}
 	}
@@ -610,7 +649,7 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		message string
 	}{
 		"a record in another part": {func(r testRelease) {
-			r.summary("deployments", "anthropic-claude-fable-5")["part"] = 1
+			r.summary("deployments", "chutes-kimi-k3")["part"] = 1
 		}, "places elsewhere"},
 		"a missing record": {func(r testRelease) {
 			delete(r.records("deployments", deployment), deployment)
@@ -623,40 +662,68 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 			r.record("deployments", deployment)["retirementDate"] = "2128-03-12"
 		}, "retires after its part"},
 		"a record that never retires in a dated part": {func(r testRelease) {
-			r.summary("routes", "azure-responses")["retirementDate"] = nil
+			delete(r.summary("routes", "azure-responses"), "retirementDate")
 		}, "retires after its part"},
 		"a deployment whose date differs from its summary": {func(r testRelease) {
 			r.record("deployments", deployment)["retirementDate"] = "2128-03-10"
 		}, "another date than its summary"},
-		"a summary that says Stogas does not serve a record in a part of served records": {func(r testRelease) {
-			summary := r.summary("models", "deepseek-v4-flash-0423")
-			summary["stogasByok"], summary["stogasManaged"] = false, false
-		}, "differ on whether Stogas serves it"},
-		"a summary that says Stogas serves a record in a part of unserved records": {func(r testRelease) {
-			r.summary("deployments", unsupportedDeployment)["stogasManaged"] = true
-		}, "differ on whether Stogas serves it"},
+		"a deployment that Stogas serves in other ways than its part": {func(r testRelease) {
+			r.record("deployments", deployment)["stogasManaged"] = true
+		}, "differ on how Stogas serves it"},
 		"a group in the graph that Stogas does not serve": {func(r testRelease) {
 			group := r.summary("groups", "gpt-5.5")
 			group["stogasByok"], group["stogasManaged"] = false, false
 		}, "but Stogas does not serve it"},
 		"a deployment served with Stogas's own account where the gateway holds none": {func(r testRelease) {
-			r.record("deployments", deployment)["stogasManaged"] = true
+			// Every record of the part says so, as a build would write it.
+			r.root["parts"].([]any)[int(r.summary("deployments", deployment)["part"].(float64))].(map[string]any)["stogasManaged"] = true
+			for _, record := range r.records("deployments", deployment) {
+				record.(map[string]any)["stogasManaged"] = true
+			}
 		}, "which the gateway does not hold"},
 		"Stogas's own account with a prompt cache for each account": {func(r testRelease) {
-			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
-				route.(map[string]any)["dataHandling"].(map[string]any)["isolatedPromptCache"] = true
-			}
+			route := r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
+			handling := maps.Clone(r.part("deployments", "chutes-kimi-k3")["facts"].(map[string]any)["dataHandling"].([]any)[int(route["dataHandling"].(float64))].(map[string]any))
+			handling["isolatedPromptCache"] = true
+			r.setFact("chutes-kimi-k3", "dataHandling", handling)
 		}, "which every customer shares"},
 		"Stogas's own account with remote MCP": {func(r testRelease) {
-			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
-				route.(map[string]any)["hostedTools"] = map[string]any{"mcp": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}}
-			}
+			r.setFact("chutes-kimi-k3", "hostedTools", map[string]any{"mcp": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}})
 		}, "offers hosted tools on Stogas's own account"},
 		"Stogas's own account with web search": {func(r testRelease) {
-			for _, route := range r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any) {
-				route.(map[string]any)["hostedTools"] = map[string]any{"web_search": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}}
-			}
+			r.setFact("chutes-kimi-k3", "hostedTools", map[string]any{"web_search": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}})
 		}, "offers hosted tools on Stogas's own account"},
+		"a fact that its part does not hold": {func(r testRelease) {
+			for _, route := range r.record("deployments", deployment)["routes"].(map[string]any) {
+				route.(map[string]any)["sampling"] = 9999
+			}
+		}, "names a fact that its part does not hold"},
+		"a deployment that names no price list": {func(r testRelease) {
+			delete(r.record("deployments", deployment), "pricing")
+		}, "names a fact that its part does not hold"},
+		"a route that names no data handling": {func(r testRelease) {
+			for _, route := range r.record("deployments", deployment)["routes"].(map[string]any) {
+				delete(route.(map[string]any), "dataHandling")
+			}
+		}, "names a fact that its part does not hold"},
+		"a negative position": {func(r testRelease) {
+			r.record("deployments", deployment)["pricing"] = -1
+		}, "decode catalog part"},
+		"a deployment without chain hashes": {func(r testRelease) {
+			delete(r.chains["graph"].(map[string]any), deployment)
+		}, "invalid chain hash"},
+		"a route without a chain hash": {func(r testRelease) {
+			clear(r.chains["graph"].(map[string]any)[deployment].(map[string]any))
+		}, "invalid chain hash"},
+		"chain hashes that change when the root lists no state": {func(r testRelease) {
+			r.chains["schedule"] = []any{map[string]any{"start": "2027-01-01T00:00:00Z", "graph": map[string]any{}}}
+		}, "does not list"},
+		"another schema of chain hashes": {func(r testRelease) {
+			r.chains["schema"] = "stogas.catalog.chains.v8"
+		}, "unsupported"},
+		"an unknown member of the chain hashes": {func(r testRelease) {
+			r.chains["notes"] = ""
+		}, "unknown"},
 		"a change that the root does not list": {func(r testRelease) {
 			r.parts[0]["schedule"] = []any{map[string]any{"start": "2027-01-01T00:00:00Z", "graph": map[string]any{}}}
 		}, "does not list"},
@@ -676,35 +743,42 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		t.Run(problem, func(t *testing.T) {
 			release := testCatalogRelease(t)
 			test.change(release)
-			root, parts := release.files(t)
-			if _, err := snapshotFromFiles(root, parts, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), test.message) {
+			root, files := release.files(t)
+			if _, err := snapshotFromFiles(root, files, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), test.message) {
 				t.Fatalf("error = %v, want %q", err, test.message)
 			}
 		})
 	}
 
-	root, parts := testCatalogRelease(t).files(t)
-	if _, err := snapshotFromFiles(root, parts, Identity{}, time.Time{}); err != nil {
+	release := testCatalogRelease(t)
+	root, files := release.files(t)
+	if _, err := snapshotFromFiles(root, files, Identity{}, time.Time{}); err != nil {
 		t.Fatalf("the rewritten test catalog was refused: %v", err)
 	}
+	chains := release.root["chains"].(map[string]any)["sha256"].(string)
+	withoutChains := maps.Clone(files)
+	delete(withoutChains, chains)
+	if _, err := snapshotFromFiles(root, withoutChains, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), "chain hashes is missing") {
+		t.Fatalf("a release without its chain hashes loaded: %v", err)
+	}
 	for problem, change := range map[string]func(map[string][]byte){
-		"a changed part": func(parts map[string][]byte) {
-			for name, data := range parts {
-				parts[name] = append(bytes.Clone(data[:len(data)-1]), ' ')
+		"a changed file": func(files map[string][]byte) {
+			for name, data := range files {
+				files[name] = append(bytes.Clone(data[:len(data)-1]), ' ')
 				return
 			}
 		},
-		"a part that the root does not name": func(parts map[string][]byte) {
-			parts[strings.Repeat("0", 64)] = []byte(`{}`)
+		"a file that the root does not name": func(files map[string][]byte) {
+			files[strings.Repeat("0", 64)] = []byte(`{}`)
 		},
 	} {
-		changed := maps.Clone(parts)
+		changed := maps.Clone(files)
 		change(changed)
 		if _, err := snapshotFromFiles(root, changed, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), "the root") {
 			t.Fatalf("a release with %s loaded: %v", problem, err)
 		}
 	}
-	if _, err := snapshotFromFiles(root, parts, Identity{Sequence: 1, Digest: "sha256:" + strings.Repeat("0", 64)}, time.Time{}); err == nil ||
+	if _, err := snapshotFromFiles(root, files, Identity{Sequence: 1, Digest: "sha256:" + strings.Repeat("0", 64)}, time.Time{}); err == nil ||
 		!strings.Contains(err.Error(), "does not match the signed release") {
 		t.Fatalf("a root under another digest loaded: %v", err)
 	}
@@ -713,18 +787,21 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 func TestActiveCatalogServesTheRootWithItsRelease(t *testing.T) {
 	prior := active.Load()
 	t.Cleanup(func() { active.Store(prior) })
-	root, parts := testFiles(t)
-	sum := sha256.Sum256(root)
-	identity := Identity{Sequence: 7, Digest: "sha256:" + hex.EncodeToString(sum[:])}
-	if err := InstallApproved(root, parts, identity, time.Now()); err != nil {
+	root, files := testFiles(t)
+	identity := Identity{Sequence: 7, Digest: "sha256:" + hexDigest(root)}
+	if err := InstallApproved(root, files, identity, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	served, ok := ActiveCatalog()
 	if !ok {
 		t.Fatal("the active catalog is unavailable")
 	}
+	text, err := served.Text()
+	if err != nil || len(text) != served.Size() || hexDigest(text) != served.Tag() {
+		t.Fatalf("the served root is %d bytes with digest %s, want %d and %s: %v", len(text), hexDigest(text), served.Size(), served.Tag(), err)
+	}
 	var got, want map[string]any
-	if err := json.Unmarshal(served, &got); err != nil {
+	if err := json.Unmarshal(text, &got); err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(root, &want); err != nil {
@@ -734,12 +811,13 @@ func TestActiveCatalogServesTheRootWithItsRelease(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("the served root differs from the root with its release")
 	}
-	for name, data := range parts {
-		if held, ok := ActiveCatalogPart(name); !ok || !bytes.Equal(held, data) {
-			t.Fatalf("part %s is not served", name)
+	for name, data := range files {
+		file, ok := ActiveFile(name)
+		if text, err := file.Text(); !ok || err != nil || !bytes.Equal(text, data) || file.Tag() != name {
+			t.Fatalf("file %s is not served: %v", name, err)
 		}
 	}
-	if _, ok := ActiveCatalogPart(strings.Repeat("0", 64)); ok {
-		t.Fatal("a part that the release did not come with was served")
+	if _, ok := ActiveFile(strings.Repeat("0", 64)); ok {
+		t.Fatal("a file that the release did not come with was served")
 	}
 }

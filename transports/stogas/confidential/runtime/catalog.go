@@ -10,8 +10,8 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// partDownloads is how many parts of a catalog download at once.
-const partDownloads = 8
+// fileDownloads is how many files of a catalog download at once.
+const fileDownloads = 8
 
 // Catalog failure classes double as readiness reasons. They are fixed text because
 // the fleet monitor discards reasons it does not recognize.
@@ -90,8 +90,8 @@ func (e *currentEvidence) refusedCatalogSequences() []uint64 {
 	return sequences
 }
 
-// installCatalog installs an approved release with the parts in effect now: those that hold a
-// record that has not retired.
+// installCatalog installs an approved release with the files in effect now: its chain hashes, and
+// the parts that hold a record that has not retired.
 func (e *currentEvidence) installCatalog(parent context.Context, approved approvedCatalog) error {
 	release := approved.Release
 	ctx, cancel := context.WithTimeout(parent, evidenceAcquisitionTimeout+transferTime(release.RootSizeBytes))
@@ -101,29 +101,33 @@ func (e *currentEvidence) installCatalog(parent context.Context, approved approv
 		return errors.Join(errCatalogUnavailable, err)
 	}
 	now := e.now()
-	files, err := catalog.PartsInEffect(root, now)
+	inEffect, err := catalog.FilesInEffect(root, now)
 	if err != nil {
 		return errors.Join(errCatalogIncompatible, err)
 	}
-	parts, err := e.parts(parent, files)
+	files, err := e.files(parent, inEffect)
 	if err != nil {
 		return errors.Join(errCatalogUnavailable, err)
 	}
-	if err := catalog.InstallApproved(root, parts, approved.identity(), now); err != nil {
+	if err := catalog.InstallApproved(root, files, approved.identity(), now); err != nil {
 		return errors.Join(errCatalogIncompatible, err)
 	}
 	return nil
 }
 
-// parts gets each of a root's parts that files names. The active release supplies each part
-// that it shares with the new one, so a release downloads only the parts that changed.
-func (e *currentEvidence) parts(parent context.Context, files []catalog.PartFile) (map[string][]byte, error) {
-	parts := make(map[string][]byte, len(files))
-	var missing []catalog.PartFile
+// files gets each file of a root that inEffect names. The active release supplies each one that it
+// shares with the new one, so a release downloads only the files that changed.
+func (e *currentEvidence) files(parent context.Context, inEffect []catalog.File) (map[string][]byte, error) {
+	files := make(map[string][]byte, len(inEffect))
+	var missing []catalog.File
 	var size int64
-	for _, file := range files {
-		if data, ok := catalog.ActiveCatalogPart(file.SHA256); ok {
-			parts[file.SHA256] = data
+	for _, file := range inEffect {
+		if active, ok := catalog.ActiveFile(file.SHA256); ok {
+			data, err := active.Text()
+			if err != nil {
+				return nil, err
+			}
+			files[file.SHA256] = data
 			continue
 		}
 		missing = append(missing, file)
@@ -133,10 +137,10 @@ func (e *currentEvidence) parts(parent context.Context, files []catalog.PartFile
 	defer cancel()
 	downloaded := make([][]byte, len(missing))
 	group, groupContext := errgroup.WithContext(ctx)
-	group.SetLimit(partDownloads)
+	group.SetLimit(fileDownloads)
 	for index, file := range missing {
 		group.Go(func() error {
-			// The root checked each size against the limit of a part.
+			// Reading the root checked each size against its limit.
 			data, err := e.artifact(groupContext, "sha256:"+file.SHA256, file.Size, file.Size)
 			downloaded[index] = data
 			return err
@@ -146,9 +150,9 @@ func (e *currentEvidence) parts(parent context.Context, files []catalog.PartFile
 		return nil, err
 	}
 	for index, file := range missing {
-		parts[file.SHA256] = downloaded[index]
+		files[file.SHA256] = downloaded[index]
 	}
-	return parts, nil
+	return files, nil
 }
 
 // artifact downloads a catalog file that evidence names as sha256:<digest>.

@@ -23,8 +23,11 @@ type AccountOption struct {
 	// those deployments.
 	StogasByok shown `json:"stogasByok"`
 	// Group names a setting with several values: a credential holds one option of a group at most.
+	// Options that state one fact of one record share a group, so a request never has two answers
+	// for a fact, and the order in which options apply changes nothing.
 	Group *string `json:"group"`
-	// Routes are the provider's routes whose requests the option covers.
+	// Routes are the provider's routes whose requests the option covers. An option that changes
+	// something else on other routes has an entry for each set of routes.
 	Routes       []string                  `json:"routes"`
 	DataHandling AccountOptionDataHandling `json:"dataHandling"`
 	// Grants are the certifications that hold once the account has taken the option up, each for
@@ -32,45 +35,54 @@ type AccountOption struct {
 	Grants []string `json:"grants"`
 }
 
-// AccountOptionDataHandling holds the facts that an option sets, each as a whole value. An unset
-// field leaves the deployment's value.
+// AccountOptionDataHandling holds the facts that an option states, each of which takes the place of
+// the deployment's. An unset field leaves the deployment's value.
 type AccountOptionDataHandling struct {
 	StorageLocation   string `json:"storageLocation,omitzero"`
 	RetentionDays     *int   `json:"retentionDays,omitzero"`
 	TrainingUse       *bool  `json:"trainingUse,omitzero"`
 	ZeroDataRetention *bool  `json:"zeroDataRetention,omitzero"`
-	// SharedWith lists the companies that receive request content under the option, which join
-	// the deployment's.
+	// SharedWith lists every company that receives request content under the option, empty when it
+	// ends the sharing. Nil leaves the deployment's.
 	SharedWith []string `json:"sharedWith,omitzero"`
+	// Certifications lists the deployment's certifications that still cover its requests under the
+	// option. Nil leaves the deployment's.
+	Certifications []string `json:"certifications,omitzero"`
 }
 
 const eligibleSuffix = "-eligible"
 
 // AppliedOptions returns, in the provider's order, the options among held that reach the
-// deployment. An account holds one option of a group at most, so a credential that states several of one group states no fact
-// that an account can have, and none of them applies.
+// deployment. An account holds one option of a group at most, so a credential that states several
+// of one group, whether or not each reaches the deployment, states no fact that an account can
+// have, and none of them applies.
 func (d Deployment) AppliedOptions(held []string) []string {
 	var applied []string
-	var groups []*string
 	for _, option := range d.AccountOptions {
-		if slices.Contains(held, option.ID) {
+		if !slices.Contains(held, option.ID) {
+			continue
+		}
+		others := option.Group != nil && slices.ContainsFunc(held, func(id string) bool {
+			return id != option.ID && d.optionGroups[id] == *option.Group
+		})
+		if !others {
 			applied = append(applied, option.ID)
-			groups = append(groups, option.Group)
 		}
 	}
-	stated := make(map[string]int)
-	for _, group := range groups {
-		if group != nil {
-			stated[*group]++
+	return applied
+}
+
+// groupOptions gives each provider the group of each of its options that has one.
+func groupOptions(providers map[string]compiledProvider) {
+	for id, provider := range providers {
+		provider.optionGroups = make(map[string]string)
+		for _, option := range provider.AccountOptions {
+			if option.Group != nil {
+				provider.optionGroups[option.ID] = *option.Group
+			}
 		}
+		providers[id] = provider
 	}
-	kept := applied[:0]
-	for i, option := range applied {
-		if groups[i] == nil || stated[*groups[i]] == 1 {
-			kept = append(kept, option)
-		}
-	}
-	return kept
 }
 
 // sameOptionNames says whether two states of a provider have the same account options in the same
@@ -103,8 +115,9 @@ func optionsKey(applied []string) string {
 	return strings.Join(applied, " ")
 }
 
-// set writes the facts that the option sets over those of a deployment that hosting runs. The
-// hosting receives every request already, so an option that shares content with it adds nothing.
+// set puts each fact that the option states in the place of the deployment's, which hosting runs.
+// The hosting receives every request already, so a list of recipients leaves it out, as the list of
+// the deployment itself does.
 func (o AccountOption) set(handling *DataHandling, hosting string) {
 	effect := o.DataHandling
 	if effect.StorageLocation != "" {
@@ -121,8 +134,11 @@ func (o AccountOption) set(handling *DataHandling, hosting string) {
 	if effect.ZeroDataRetention != nil {
 		handling.ZeroDataRetention = *effect.ZeroDataRetention
 	}
-	if shared := slices.DeleteFunc(slices.Clone(effect.SharedWith), func(company string) bool { return company == hosting }); len(shared) > 0 {
-		handling.SharedWith = slices.Compact(slices.Sorted(slices.Values(slices.Concat(handling.SharedWith, shared))))
+	if effect.SharedWith != nil {
+		handling.SharedWith = slices.DeleteFunc(slices.Clone(effect.SharedWith), func(company string) bool { return company == hosting })
+	}
+	if effect.Certifications != nil {
+		handling.Certifications = slices.Clone(effect.Certifications)
 	}
 }
 
@@ -142,25 +158,27 @@ func grant(handling *DataHandling, options []AccountOption) {
 	})
 }
 
-// optionsNamed returns the provider's options with the IDs that a deployment's route record lists.
-func (p compiledProvider) optionsNamed(ids []string) []AccountOption {
+// optionsNamed returns the provider's options with the IDs that a deployment's record of a route
+// lists, each as it is on that route.
+func (p compiledProvider) optionsNamed(ids []string, routeID string) []AccountOption {
 	var options []AccountOption
 	for _, option := range p.AccountOptions {
-		if slices.Contains(ids, option.ID) {
+		if slices.Contains(ids, option.ID) && slices.Contains(option.Routes, routeID) {
 			options = append(options, option)
 		}
 	}
 	return options
 }
 
-// validateReachingOptions checks the account options that the route record of a deployment that
-// hosting runs lists: each is an option of the provider, once, in the provider's order, each
-// option that the deployment requires is among them, and with any one of them the record keeps the
-// facts that every record must. The catalog's build decides which options reach a record.
-func validateReachingOptions(owner string, required []string, record compiledDeploymentRoute, provider compiledProvider, hosting string) error {
-	options := provider.optionsNamed(record.AccountOptions)
+// validateReachingOptions checks the account options that the record of a route of a deployment that
+// hosting runs lists: each is an option of the provider that covers the route, once, in the
+// provider's order, each option that the deployment requires is among them, and with any one of them
+// the record keeps the facts that every record must. The catalog's build decides which options reach
+// a record.
+func validateReachingOptions(owner string, required []string, routeID string, record compiledDeploymentRoute, provider compiledProvider, hosting string) error {
+	options := provider.optionsNamed(record.AccountOptions, routeID)
 	if !slices.EqualFunc(options, record.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
-		return fmt.Errorf("%s lists account options that are not its provider's, in its provider's order", owner)
+		return fmt.Errorf("%s lists account options that do not cover it, in its provider's order", owner)
 	}
 	// A credential can hold only an option that reaches the record, so a required one that does
 	// not would leave the deployment without any credential.
@@ -180,15 +198,26 @@ func validateReachingOptions(owner string, required []string, record compiledDep
 }
 
 // validateAccountOptions checks what the gateway's own lookups need of a provider's options: each
-// ID is one that a policy can name, once for the provider. The catalog's build owns every other
-// rule of an option.
+// ID is one that a policy can name, its entries belong to one group, and one of them at most covers
+// a route. The catalog's build owns every other rule of an option.
 func validateAccountOptions(providerID string, provider compiledProvider) error {
-	seen := make(map[string]bool, len(provider.AccountOptions))
+	first := make(map[string]AccountOption, len(provider.AccountOptions))
+	covered := make(map[string]bool)
 	for _, option := range provider.AccountOptions {
-		if !policy.ValidFieldValue("credential.accountOptions", option.ID) || seen[option.ID] {
-			return fmt.Errorf("provider %s account option %q has an invalid or repeated ID", providerID, option.ID)
+		if !policy.ValidFieldValue("credential.accountOptions", option.ID) {
+			return fmt.Errorf("provider %s account option %q has an invalid ID", providerID, option.ID)
 		}
-		seen[option.ID] = true
+		if entry, ok := first[option.ID]; !ok {
+			first[option.ID] = option
+		} else if entry.Name != option.Name || !equalStrings(entry.Group, option.Group) {
+			return fmt.Errorf("provider %s account option %s has entries with other names or groups", providerID, option.ID)
+		}
+		for _, route := range option.Routes {
+			if covered[option.ID+" "+route] {
+				return fmt.Errorf("provider %s account option %s covers route %s twice", providerID, option.ID, route)
+			}
+			covered[option.ID+" "+route] = true
+		}
 	}
 	return nil
 }

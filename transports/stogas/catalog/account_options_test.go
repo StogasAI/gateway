@@ -30,18 +30,25 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	if got := deployment.AppliedOptions(held); !slices.Equal(got, []string{held[1], held[0]}) {
 		t.Fatalf("applied options %v, want the deployment's two in the provider's order", got)
 	}
-	// Two options of one group are two values of one setting, which no account has.
+	// Two options of one group are two values of one setting, which no account has, whether or not
+	// both reach the deployment.
 	retention := "data-retention"
-	grouped := deployment
-	grouped.AccountOptions = []AccountOption{zeroRetention, {ID: "modified-abuse-monitoring", Group: &retention, Routes: []string{"responses"},
-		DataHandling: AccountOptionDataHandling{TrainingUse: &no}}, agreement}
-	grouped.AccountOptions[0].Group = &retention
+	monitoring := AccountOption{ID: "modified-abuse-monitoring", Group: &retention, Routes: []string{"responses"},
+		DataHandling: AccountOptionDataHandling{RetentionDays: days(0)}}
+	grouping := zeroRetention
+	grouping.Group = &retention
+	providers := map[string]compiledProvider{"openai": {AccountOptions: []AccountOption{grouping, monitoring, agreement}}}
+	groupOptions(providers)
 	both := append(slices.Clone(held), "modified-abuse-monitoring")
-	if got := grouped.AppliedOptions(both); !slices.Equal(got, []string{held[0]}) {
-		t.Fatalf("applied options %v, want neither option of the group that the credential states twice", got)
-	}
-	if got := grouped.AppliedOptions(held); !slices.Equal(got, []string{held[1], held[0]}) {
-		t.Fatalf("applied options %v, want the one stated option of the group", got)
+	for _, reaching := range [][]AccountOption{{grouping, monitoring, agreement}, {grouping, agreement}} {
+		grouped := deployment
+		grouped.AccountOptions, grouped.optionGroups = reaching, providers["openai"].optionGroups
+		if got := grouped.AppliedOptions(both); !slices.Equal(got, []string{held[0]}) {
+			t.Fatalf("applied options %v, want neither option of the group that the credential states twice", got)
+		}
+		if got := grouped.AppliedOptions(held); !slices.Equal(got, []string{held[1], held[0]}) {
+			t.Fatalf("applied options %v, want the one stated option of the group", got)
+		}
 	}
 	alone := deployment.EffectiveDataHandling(held, nil, false, false)
 	if alone.StorageLocation != "none" || *alone.RetentionDays != 0 || !alone.ZeroDataRetention ||
@@ -63,20 +70,32 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	if *deployment.DataHandling.RetentionDays != 30 || len(deployment.DataHandling.Certifications) != 2 {
 		t.Fatal("the options changed the deployment's own facts")
 	}
-	// An option that shares content adds its companies to the deployment's, once each and in order.
+	// Each fact that an option states takes the place of the deployment's. A list of recipients can
+	// name a company, as Google's program names Anthropic, or be empty, as an agreement that ends
+	// the sharing is, and certifications can narrow.
 	program := AccountOption{ID: "cyber-verification-program", Routes: []string{"messages"},
-		DataHandling: AccountOptionDataHandling{RetentionDays: days(30), SharedWith: []string{"anthropic"}}}
-	shared := Deployment{DataHandling: DataHandling{StorageLocation: "unknown", SharedWith: []string{"google", "anthropic"}, Certifications: []string{}},
-		AccountOptions: []AccountOption{program}}
-	enrolled := shared.EffectiveDataHandling([]string{program.ID}, nil, false, false)
-	if !slices.Equal(enrolled.SharedWith, []string{"anthropic", "google"}) || *enrolled.RetentionDays != 30 {
-		t.Fatalf("an option that shares content: %+v", enrolled)
+		DataHandling: AccountOptionDataHandling{StorageLocation: "unknown", RetentionDays: days(30), ZeroDataRetention: &no,
+			SharedWith: []string{"anthropic"}, Certifications: []string{}}}
+	private := AccountOption{ID: "legacy-zero-data-retention", Routes: []string{"messages"},
+		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes, SharedWith: []string{}}}
+	kept := Deployment{DataHandling: DataHandling{StorageLocation: "none", RetentionDays: days(0), TrainingUse: &no, ZeroDataRetention: true,
+		SharedWith: []string{}, Certifications: []string{"soc2-type2", "hipaa-eligible"}}, AccountOptions: []AccountOption{program, agreement}}
+	enrolled := kept.EffectiveDataHandling([]string{program.ID, agreement.ID}, nil, false, false)
+	if !slices.Equal(enrolled.SharedWith, []string{"anthropic"}) || *enrolled.RetentionDays != 30 || enrolled.StorageLocation != "unknown" ||
+		enrolled.ZeroDataRetention || len(enrolled.Certifications) != 0 {
+		t.Fatalf("a program that shares content and leaves the provider's certifications: %+v", enrolled)
 	}
-	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"google", "anthropic"}) || got.RetentionDays != nil {
+	shared := Deployment{DataHandling: DataHandling{StorageLocation: "unknown", RetentionDays: days(30), TrainingUse: &no,
+		SharedWith: []string{"anthropic"}, Certifications: []string{}}, AccountOptions: []AccountOption{private}}
+	ended := shared.EffectiveDataHandling([]string{private.ID}, nil, false, false)
+	if ended.SharedWith == nil || len(ended.SharedWith) != 0 || *ended.RetentionDays != 0 || !ended.ZeroDataRetention {
+		t.Fatalf("an agreement that ends the sharing: %+v", ended)
+	}
+	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"anthropic"}) || *got.RetentionDays != 30 {
 		t.Fatalf("the option changed the facts of an account without it: %+v", got)
 	}
-	// The company that runs the model receives every request already, so sharing with it adds
-	// nothing, as for Mythos that Anthropic runs for Google Cloud.
+	// The company that runs the model receives every request already, so naming it adds nothing, as
+	// for Claude that Anthropic runs for Google Cloud.
 	hosted := Deployment{Hosting: "anthropic", DataHandling: DataHandling{StorageLocation: "US", SharedWith: []string{}, Certifications: []string{}},
 		AccountOptions: []AccountOption{program}}
 	if got := hosted.EffectiveDataHandling([]string{program.ID}, nil, false, false); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
@@ -171,7 +190,20 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 		{ID: "zero-data-retention", Routes: []string{"messages"},
 			DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes}},
 		{ID: "business-associate-agreement", Routes: []string{"messages", "batch"}, Grants: []string{"hipaa"}},
+		{ID: "cyber-verification-program", Routes: []string{"messages"}, DataHandling: AccountOptionDataHandling{RetentionDays: days(60)}},
+		{ID: "cyber-verification-program", Routes: []string{"batch"}},
+		{ID: "batch-access", Routes: []string{"batch"}},
 	}}
+	if err := validateAccountOptions("anthropic", provider); err != nil {
+		t.Fatal(err)
+	}
+	// Each entry of an option has what the option changes on its own routes.
+	for route, want := range map[string]*int{"messages": days(60), "batch": nil} {
+		options := provider.optionsNamed([]string{"cyber-verification-program"}, route)
+		if len(options) != 1 || (options[0].DataHandling.RetentionDays == nil) != (want == nil) {
+			t.Fatalf("the program on %s: %+v", route, options)
+		}
+	}
 	record := func(options ...string) compiledDeploymentRoute {
 		return compiledDeploymentRoute{AccountOptions: options,
 			DataHandling: DataHandling{StorageLocation: "US", RetentionDays: days(30), TrainingUse: &no, Certifications: []string{}}}
@@ -188,14 +220,41 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 		{name: "a required option that reaches the record", record: record("zero-data-retention"), required: []string{"zero-data-retention"}, valid: true},
 		{name: "a required option that does not reach the record", record: record("zero-data-retention"), required: []string{"business-associate-agreement"}},
 		{name: "no option", record: record(), valid: true},
+		{name: "an option with an entry for each route", record: record("cyber-verification-program"), valid: true},
+		{name: "an option of another route", record: record("batch-access")},
 		{name: "another provider's option", record: record("modified-abuse-monitoring")},
 		{name: "out of the provider's order", record: record("business-associate-agreement", "zero-data-retention")},
 		{name: "an option listed twice", record: record("zero-data-retention", "zero-data-retention")},
 		{name: "zero data retention with unknown training use", record: unknownTraining},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateReachingOptions("record", test.required, test.record, provider, "anthropic")
+			err := validateReachingOptions("record", test.required, "messages", test.record, provider, "anthropic")
 			if (err == nil) != test.valid {
+				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
+			}
+		})
+	}
+}
+
+// An option can have an entry for each set of routes, and no more than one entry answers for a route.
+func TestEntriesOfOneOptionCoverSeparateRoutes(t *testing.T) {
+	group := "data-retention"
+	entry := func(name string, group *string, routes ...string) AccountOption {
+		return AccountOption{ID: "cyber-verification-program", Name: name, Group: group, Routes: routes}
+	}
+	for _, test := range []struct {
+		name    string
+		options []AccountOption
+		valid   bool
+	}{
+		{name: "separate routes", options: []AccountOption{entry("Program", nil, "messages"), entry("Program", nil, "batch")}, valid: true},
+		{name: "one route twice", options: []AccountOption{entry("Program", nil, "messages"), entry("Program", nil, "batch", "messages")}},
+		{name: "another name", options: []AccountOption{entry("Program", nil, "messages"), entry("Other", nil, "batch")}},
+		{name: "another group", options: []AccountOption{entry("Program", nil, "messages"), entry("Program", &group, "batch")}},
+		{name: "an ID that no policy can name", options: []AccountOption{{ID: "Not an ID", Routes: []string{"messages"}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateAccountOptions("google-cloud", compiledProvider{AccountOptions: test.options}); (err == nil) != test.valid {
 				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
 			}
 		})

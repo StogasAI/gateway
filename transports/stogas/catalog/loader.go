@@ -23,14 +23,16 @@ import (
 )
 
 const (
-	catalogSchema     = "stogas.catalog.v1"
-	catalogPartSchema = "stogas.catalog.part.v1"
-	// Evidence approves a release by the digest of its root, and the root names each part by
-	// digest and size. The build refuses a larger root, part or catalog, so the gateway refuses
-	// one before it downloads it.
+	catalogSchema       = "stogas.catalog.v1"
+	catalogPartSchema   = "stogas.catalog.part.v1"
+	catalogChainsSchema = "stogas.catalog.chains.v1"
+	// Evidence approves a release by the digest of its root, and the root names each file by
+	// digest and size. The build refuses a larger root, part, file of chain hashes or catalog, so
+	// the gateway refuses one before it downloads it.
 	rootSizeLimit     = 16 * 1024 * 1024
 	partSizeLimit     = 1024 * 1024
-	catalogSizeLimit  = 128 * 1024 * 1024
+	chainsSizeLimit   = 32 * 1024 * 1024
+	catalogSizeLimit  = 256 * 1024 * 1024
 	maxAliasesPerNode = 8
 )
 
@@ -188,12 +190,12 @@ var callPricingMeters = map[string]bool{
 	meterOpenAIResponsesFileSearchCalls:                   true,
 }
 
-// The fallback is a build's root and every part that it names.
+// The fallback is a build's root and every file that it names.
 //
 //go:embed fallback
 var fallbackFiles embed.FS
 
-// Fallback returns the build that the gateway embeds: its root and every part that it names, by
+// Fallback returns the build that the gateway embeds: its root and every file that it names, by
 // SHA-256 in hex.
 func Fallback() ([]byte, map[string][]byte, error) {
 	files, err := fs.Sub(fallbackFiles, "fallback")
@@ -203,133 +205,163 @@ func Fallback() ([]byte, map[string][]byte, error) {
 	return ReadBuild(files)
 }
 
-// ReadBuild reads a build's root and every part that it names, by SHA-256 in hex, from the files
+// ReadBuild reads a build's root and every file that it names, by SHA-256 in hex, from the files
 // that the catalog's build writes.
-func ReadBuild(files fs.FS) ([]byte, map[string][]byte, error) {
-	root, err := fs.ReadFile(files, "catalog.json")
+func ReadBuild(build fs.FS) ([]byte, map[string][]byte, error) {
+	root, err := fs.ReadFile(build, "catalog.json")
 	if err != nil {
 		return nil, nil, fmt.Errorf("read catalog root: %w", err)
 	}
-	named, err := partFiles(root)
+	named, err := namedFiles(root)
 	if err != nil {
 		return nil, nil, err
 	}
-	parts := make(map[string][]byte, len(named))
-	for _, file := range named {
-		if parts[file.SHA256], err = fs.ReadFile(files, "catalog.parts/"+file.SHA256+".json"); err != nil {
-			return nil, nil, fmt.Errorf("read catalog part: %w", err)
+	files := make(map[string][]byte, len(named.Parts)+1)
+	for _, file := range named.all() {
+		if files[file.SHA256], err = fs.ReadFile(build, "catalog.parts/"+file.SHA256+".json"); err != nil {
+			return nil, nil, fmt.Errorf("read catalog file: %w", err)
 		}
 	}
-	return root, parts, nil
+	return root, files, nil
 }
 
 // loadSnapshot reads the fallback with every record, so that no date can stop a gateway from
 // starting; requests still refuse each record once it retires.
 func loadSnapshot() (*snapshot, error) {
-	root, parts, err := Fallback()
+	root, files, err := Fallback()
 	if err != nil {
 		return nil, err
 	}
-	return snapshotFromFiles(root, parts, Identity{}, time.Time{})
+	return snapshotFromFiles(root, files, Identity{}, time.Time{})
 }
 
-// PartFile names a part by the SHA-256, in hex, and size of its bytes, with the latest date
-// that one of its records retires, or none while one of them never does, and how Stogas serves
-// its records; the gateway never reads a part of records that Stogas does not serve.
-type PartFile struct {
-	SHA256  string  `json:"sha256"`
-	Size    int64   `json:"size"`
+// File names a file of a release by the SHA-256, in hex, and size of its bytes.
+type File struct {
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// partFile names a part, with the latest date that one of its records retires, or none while one
+// of them never does, and how Stogas serves its records; the gateway never reads a part of
+// records that Stogas does not serve.
+type partFile struct {
+	File
 	Through *string `json:"through"`
 	Serving
 }
 
-// partFiles reads the parts that a root names, after checking the root's size and schema, each
-// part's name, size and date, and the size of the root with every part.
-func partFiles(root []byte) ([]PartFile, error) {
+// rootFiles are the files that a root names: its parts and its file of chain hashes.
+type rootFiles struct {
+	Schema string     `json:"schema"`
+	Parts  []partFile `json:"parts"`
+	Chains File       `json:"chains"`
+}
+
+// all lists every file.
+func (f rootFiles) all() []File {
+	files := make([]File, 0, len(f.Parts)+1)
+	for _, part := range f.Parts {
+		files = append(files, part.File)
+	}
+	return append(files, f.Chains)
+}
+
+// namedFiles reads the files that a root names, after checking the root's size and schema, each
+// file's name and size, each part's date, and the size of the root with every file.
+func namedFiles(root []byte) (rootFiles, error) {
 	if len(root) == 0 || len(root) > rootSizeLimit {
-		return nil, errors.New("catalog root size is outside the accepted range")
+		return rootFiles{}, errors.New("catalog root size is outside the accepted range")
 	}
-	var listing struct {
-		Schema string     `json:"schema"`
-		Parts  []PartFile `json:"parts"`
+	var named rootFiles
+	if err := json.Unmarshal(root, &named); err != nil {
+		return rootFiles{}, fmt.Errorf("decode catalog root: %w", err)
 	}
-	if err := json.Unmarshal(root, &listing); err != nil {
-		return nil, fmt.Errorf("decode catalog root: %w", err)
+	if named.Schema != catalogSchema {
+		return rootFiles{}, fmt.Errorf("catalog schema %q is unsupported", named.Schema)
 	}
-	if listing.Schema != catalogSchema {
-		return nil, fmt.Errorf("catalog schema %q is unsupported", listing.Schema)
-	}
-	seen := make(map[string]bool, len(listing.Parts))
+	seen := make(map[string]bool, len(named.Parts)+1)
 	total := int64(len(root))
-	for _, file := range listing.Parts {
+	valid := func(file File, limit int64) bool {
 		decoded, err := hex.DecodeString(file.SHA256)
 		if err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != file.SHA256 ||
-			seen[file.SHA256] || file.Size < 1 || file.Size > partSizeLimit ||
-			(file.Through != nil && !validDate(*file.Through)) {
-			return nil, errors.New("catalog root names an invalid part")
+			seen[file.SHA256] || file.Size < 1 || file.Size > limit {
+			return false
 		}
 		seen[file.SHA256] = true
 		total += file.Size
+		return true
+	}
+	for _, part := range named.Parts {
+		if !valid(part.File, partSizeLimit) || part.Through != nil && !validDate(*part.Through) {
+			return rootFiles{}, errors.New("catalog root names an invalid part")
+		}
+	}
+	if !valid(named.Chains, chainsSizeLimit) {
+		return rootFiles{}, errors.New("catalog root names an invalid file of chain hashes")
 	}
 	if total > catalogSizeLimit {
-		return nil, errors.New("catalog exceeds the accepted size")
+		return rootFiles{}, errors.New("catalog exceeds the accepted size")
 	}
-	return listing.Parts, nil
+	return named, nil
 }
 
-// PartsInEffect lists the parts of a root that the gateway reads at an instant: each part that
-// holds records that Stogas serves, not all of which retire by then.
-func PartsInEffect(root []byte, at time.Time) ([]PartFile, error) {
-	files, err := partFiles(root)
+// FilesInEffect lists the files of a root that the gateway reads at an instant: the chain hashes,
+// and each part that holds records that Stogas serves, not all of which retire by then.
+func FilesInEffect(root []byte, at time.Time) ([]File, error) {
+	named, err := namedFiles(root)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(files, func(file PartFile) bool { return !inEffect(file, at) }), nil
+	named.Parts = slices.DeleteFunc(named.Parts, func(part partFile) bool { return !part.inEffect(at) })
+	return named.all(), nil
 }
 
 // inEffect says whether the gateway reads a part at an instant.
-func inEffect(file PartFile, at time.Time) bool {
-	return file.Serves() && !retiredAt(file.Through, at)
+func (f partFile) inEffect(at time.Time) bool {
+	return f.Serves() && !retiredAt(f.Through, at)
 }
 
 // retiredAt says whether a record that retires on a date, or never when there is none, has
-// retired at an instant: once the date has ended everywhere on Earth, at 12:00 UTC on the next
-// day. A provider that names a date can mean its start or its end in any time zone, so the
-// gateway never stops a record before the provider does.
+// retired at an instant.
 func retiredAt(date *string, at time.Time) bool {
-	return date != nil && *date <= at.Add(-36*time.Hour).UTC().Format(time.DateOnly)
+	return date != nil && *date <= endedDay(at)
 }
 
-// snapshotFromFiles reads a release at an instant from its root and parts, which holds some of
-// the parts that the root names, by SHA-256 in hex, including each part in effect then. The
-// snapshot serves the parts that it was given.
-func snapshotFromFiles(root []byte, parts map[string][]byte, identity Identity, at time.Time) (*snapshot, error) {
-	files, err := partFiles(root)
+// endedDay is the last date that has ended everywhere on Earth at an instant, which each date
+// does at 12:00 UTC on the next day. A provider that names a date can mean its start or its end
+// in any time zone, so the gateway never stops a record before the provider does.
+func endedDay(at time.Time) string {
+	return at.Add(-36 * time.Hour).UTC().Format(time.DateOnly)
+}
+
+// snapshotFromFiles reads a release at an instant from its root and files, which holds some of
+// the files that the root names, by SHA-256 in hex, including each one in effect then. The
+// snapshot serves the files that it was given.
+func snapshotFromFiles(root []byte, files map[string][]byte, identity Identity, at time.Time) (*snapshot, error) {
+	named, err := namedFiles(root)
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(root)
-	if digest := "sha256:" + hex.EncodeToString(sum[:]); identity.Digest == "" {
+	if digest := "sha256:" + hexDigest(root); identity.Digest == "" {
 		identity.Digest = digest
 	} else if identity.Digest != digest {
 		return nil, errors.New("catalog root digest does not match the signed release")
 	}
-	held := make(map[string][]byte, len(parts))
-	for _, file := range files {
-		data, ok := parts[file.SHA256]
+	given := 0
+	for _, file := range named.all() {
+		data, ok := files[file.SHA256]
 		if !ok {
 			continue
 		}
-		sum := sha256.Sum256(data)
-		if int64(len(data)) != file.Size || hex.EncodeToString(sum[:]) != file.SHA256 {
-			return nil, errors.New("catalog part differs from the root")
+		if int64(len(data)) != file.Size || hexDigest(data) != file.SHA256 {
+			return nil, errors.New("catalog file differs from the root")
 		}
-		held[file.SHA256] = bytes.Clone(data)
+		given++
 	}
-	if len(held) != len(parts) {
-		return nil, errors.New("catalog part is not in the root")
+	if given != len(files) {
+		return nil, errors.New("catalog file is not in the root")
 	}
-	compiled, err := assemble(root, files, held, at)
+	compiled, err := assemble(root, named, files, at)
 	if err != nil {
 		return nil, err
 	}
@@ -337,11 +369,17 @@ func snapshotFromFiles(root []byte, parts map[string][]byte, identity Identity, 
 	if err != nil {
 		return nil, err
 	}
-	served := servedRoot(root, identity)
+	served := newDocument(servedRoot(root, identity))
+	documents := fileDocuments(files)
 	for _, state := range base.states() {
-		state.identity, state.served, state.parts = identity, served, held
+		state.identity, state.served, state.files = identity, served, documents
 	}
 	return base, nil
+}
+
+func hexDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // assemble reads a release at an instant: the authors and providers that the root holds whole,
@@ -349,12 +387,12 @@ func snapshotFromFiles(root []byte, parts map[string][]byte, identity Identity, 
 // deployment, with their changes in each dated state. Each selector of a deployment, model, group
 // or route that has retired keeps the day that it retired, and every path that the root
 // summarizes keeps the day that it stops serving.
-func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at time.Time) (compiledCatalog, error) {
-	prices := sharedJSON[Pricing]()
+func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time.Time) (compiledCatalog, error) {
 	var root catalogRoot
-	if err := decodeStrict(rootData, &root, prices); err != nil {
+	if err := decodeStrict(rootData, &root); err != nil {
 		return compiledCatalog{}, fmt.Errorf("decode catalog root: %w", err)
 	}
+	parts := named.Parts
 	summaries := root.Summaries
 	kinds := []struct {
 		name      string
@@ -362,19 +400,15 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 	}{{"model", summaries.Models}, {"route", summaries.Routes}, {"deployment", summaries.Deployments}}
 	// A part's date bounds the dates of its records, so a part that leaves holds no record that
 	// still serves.
-	records := make([]int, len(files))
+	records := make([]int, len(parts))
 	for _, kind := range kinds {
 		for id, summary := range kind.summaries {
-			if summary.Part < 0 || summary.Part >= len(files) {
+			if summary.Part < 0 || summary.Part >= len(parts) {
 				return compiledCatalog{}, fmt.Errorf("%s %s names no part of the root", kind.name, id)
 			}
-			date, through := summary.RetirementDate, files[summary.Part].Through
+			date, through := summary.RetirementDate, parts[summary.Part].Through
 			if (date != nil && !validDate(*date)) || (through != nil && (date == nil || *date > *through)) {
 				return compiledCatalog{}, fmt.Errorf("%s %s retires after its part", kind.name, id)
-			}
-			// A record that Stogas does not serve sits in a part that the gateway never reads.
-			if summary.Serves() != files[summary.Part].Serves() {
-				return compiledCatalog{}, fmt.Errorf("%s %s and its part differ on whether Stogas serves it", kind.name, id)
 			}
 			records[summary.Part]++
 		}
@@ -391,24 +425,24 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 		starts[entry.Start] = position
 	}
 	changes := make([]compiledGraph, len(root.Schedule))
-	for index, file := range files {
-		if !inEffect(file, at) {
+	for index, file := range parts {
+		if !file.inEffect(at) {
 			continue
 		}
-		data, ok := parts[file.SHA256]
+		data, ok := files[file.SHA256]
 		if !ok {
 			return compiledCatalog{}, fmt.Errorf("catalog part %d is in effect but missing", index)
 		}
 		var part catalogPart
-		if err := decodeStrict(data, &part, prices); err != nil {
+		if err := decodeStrict(data, &part); err != nil {
 			return compiledCatalog{}, fmt.Errorf("decode catalog part %d: %w", index, err)
 		}
 		if part.Schema != catalogPartSchema {
 			return compiledCatalog{}, fmt.Errorf("catalog part schema %q is unsupported", part.Schema)
 		}
 		// Each record in the part, and each of its changes, belongs to a summary that places it
-		// here.
-		placed := func(changed partGraph) error {
+		// here, and Stogas serves each deployment in the ways that the part says.
+		read := func(changed partGraph) (map[string]*compiledDeployment, error) {
 			for _, kind := range []struct {
 				name string
 				ids  iter.Seq[string]
@@ -420,45 +454,53 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 			} {
 				for id := range kind.ids {
 					if summary, ok := kind.in[id]; !ok || summary.Part != index {
-						return fmt.Errorf("catalog part %d holds %s %s that the root places elsewhere", index, kind.name, id)
+						return nil, fmt.Errorf("catalog part %d holds %s %s that the root places elsewhere", index, kind.name, id)
 					}
 				}
 			}
-			return nil
+			for id, deployment := range changed.Deployments {
+				if deployment.Serving != file.Serving {
+					return nil, fmt.Errorf("deployment %s and its part differ on how Stogas serves it", id)
+				}
+			}
+			if err := inAncestorGroups(changed.Models, summaries.Groups); err != nil {
+				return nil, err
+			}
+			return part.Facts.deployments(changed.Deployments)
 		}
-		if err := placed(part.Graph); err != nil {
-			return compiledCatalog{}, err
-		}
-		if err := inAncestorGroups(part.Graph.Models, summaries.Groups); err != nil {
+		deployments, err := read(part.Graph)
+		if err != nil {
 			return compiledCatalog{}, err
 		}
 		if len(part.Graph.Models)+len(part.Graph.Routes)+len(part.Graph.Deployments) != records[index] {
 			return compiledCatalog{}, fmt.Errorf("catalog part %d omits a record", index)
 		}
-		for id, deployment := range part.Graph.Deployments {
+		for id, deployment := range deployments {
 			if !equalDates(deployment.RetirementDate, summaries.Deployments[id].RetirementDate) {
 				return compiledCatalog{}, fmt.Errorf("deployment %s retires on another date than its summary", id)
 			}
 		}
 		maps.Copy(graph.Models, part.Graph.Models)
 		maps.Copy(graph.Routes, part.Graph.Routes)
-		maps.Copy(graph.Deployments, part.Graph.Deployments)
+		maps.Copy(graph.Deployments, deployments)
 		for _, entry := range part.Schedule {
 			position, ok := starts[entry.Start]
 			if !ok {
 				return compiledCatalog{}, fmt.Errorf("catalog part %d changes records from %s, which the root does not list", index, entry.Start)
 			}
-			if err := placed(entry.Graph); err != nil {
-				return compiledCatalog{}, err
-			}
-			if err := inAncestorGroups(entry.Graph.Models, summaries.Groups); err != nil {
+			deployments, err := read(entry.Graph)
+			if err != nil {
 				return compiledCatalog{}, err
 			}
 			changed := &changes[position]
 			changed.Models = merged(changed.Models, entry.Graph.Models)
 			changed.Routes = merged(changed.Routes, entry.Graph.Routes)
-			changed.Deployments = merged(changed.Deployments, entry.Graph.Deployments)
+			changed.Deployments = merged(changed.Deployments, deployments)
 		}
+	}
+	chains, err := readChains(files[named.Chains.SHA256], starts)
+	if err != nil {
+		return compiledCatalog{}, err
 	}
 	retired := make(map[string]string)
 	for id, summary := range summaries.Deployments {
@@ -503,21 +545,22 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 			unsupported[selector] = true
 		}
 	}
+	// A record that Stogas does not serve sits in a part that the gateway never reads.
 	for id, summary := range summaries.Deployments {
-		unserved(id, summary.Serves())
+		unserved(id, parts[summary.Part].Serves())
 	}
 	for id, summary := range summaries.Routes {
-		unserved(routeSelector(id), summary.Serves())
+		unserved(routeSelector(id), parts[summary.Part].Serves())
 	}
 	for id, summary := range summaries.Models {
 		for _, selector := range append([]string{id}, summary.Aliases...) {
-			unserved(selector, summary.Serves())
+			unserved(selector, parts[summary.Part].Serves())
 		}
 	}
 	for id, group := range summaries.Groups {
 		unserved(groupSelector(id), group.Serves())
 	}
-	paths, err := servedPaths(summaries)
+	paths, err := servedPaths(summaries, parts)
 	if err != nil {
 		return compiledCatalog{}, err
 	}
@@ -547,22 +590,53 @@ func assemble(rootData []byte, files []PartFile, parts map[string][]byte, at tim
 			Models:      inGraph(changed.Models, graph.Models),
 			Providers:   entry.Summaries.Providers,
 			Routes:      inGraph(changed.Routes, graph.Routes),
-		}}
+		}, Chains: inGraph(chains.changes[position], graph.Deployments)}
 	}
 	locations := make(map[string][]string, len(root.Locations))
 	for id, node := range root.Locations {
 		locations[id] = node.ParentIDs
 	}
 	return compiledCatalog{
-		Locations: locations, Companies: root.Companies, Graph: graph, Schedule: schedule,
-		Retired: retired, Unsupported: unsupported, Paths: paths,
+		Locations: locations, Companies: root.Companies, Graph: graph, Chains: inGraph(chains.base, graph.Deployments),
+		Schedule: schedule, Retired: retired, Unsupported: unsupported, Paths: paths,
 	}, nil
+}
+
+// releaseChains are the chain hashes of a release: those of its graph, and those that change in
+// each dated state that the root lists, in its order.
+type releaseChains struct {
+	base    chainHashes
+	changes []chainHashes
+}
+
+// readChains reads a release's file of chain hashes. starts holds the position of each dated
+// state by when it starts.
+func readChains(data []byte, starts map[string]int) (releaseChains, error) {
+	if data == nil {
+		return releaseChains{}, errors.New("catalog file of chain hashes is missing")
+	}
+	var file catalogChains
+	if err := decodeStrict(data, &file); err != nil {
+		return releaseChains{}, fmt.Errorf("decode catalog chain hashes: %w", err)
+	}
+	if file.Schema != catalogChainsSchema {
+		return releaseChains{}, fmt.Errorf("catalog chains schema %q is unsupported", file.Schema)
+	}
+	chains := releaseChains{base: file.Graph, changes: make([]chainHashes, len(starts))}
+	for _, entry := range file.Schedule {
+		position, ok := starts[entry.Start]
+		if !ok {
+			return releaseChains{}, fmt.Errorf("catalog chain hashes change from %s, which the root does not list", entry.Start)
+		}
+		chains.changes[position] = entry.Graph
+	}
+	return chains, nil
 }
 
 // servedPaths lists, for each model, every deployment of the root through each of its routes,
 // current or retired, so a model field names the day on which what it selects stopped serving, whether that was
 // before the release loaded or after.
-func servedPaths(summaries rootSummaries) (map[string][]servedPath, error) {
+func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]servedPath, error) {
 	paths := make(map[string][]servedPath, len(summaries.Models))
 	groups := make(map[string][]string, len(summaries.Models))
 	for deploymentID, deployment := range summaries.Deployments {
@@ -588,7 +662,7 @@ func servedPaths(summaries rootSummaries) (map[string][]servedPath, error) {
 			}
 			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
 				author: model.AuthorID, provider: route.ProviderID, route: routeID, deployment: deploymentID,
-				groups: groups[deployment.ModelID], retirementDate: date, unsupported: !deployment.Serves(),
+				groups: groups[deployment.ModelID], retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
 			})
 		}
 	}
@@ -706,6 +780,49 @@ func (base *snapshot) live(selector string) bool {
 	return live
 }
 
+// valueChecks remembers the result of each check of a single value, because a release repeats most
+// of its values across many records.
+type valueChecks struct {
+	// fields holds, for each policy field, whether it can have a value.
+	fields map[string]map[string]bool
+	rates  map[string]bool
+}
+
+func newValueChecks() *valueChecks {
+	return &valueChecks{fields: make(map[string]map[string]bool), rates: make(map[string]bool)}
+}
+
+// field returns the first of some values that a policy field cannot have, or false when it can have
+// each one.
+func (c *valueChecks) field(path string, values []string) (string, bool) {
+	known, ok := c.fields[path]
+	if !ok {
+		known = make(map[string]bool)
+		c.fields[path] = known
+	}
+	for _, value := range values {
+		valid, checked := known[value]
+		if !checked {
+			valid = policy.ValidFieldValue(path, value)
+			known[value] = valid
+		}
+		if !valid {
+			return value, true
+		}
+	}
+	return "", false
+}
+
+// rate reports whether a price is an exact amount of dollars.
+func (c *valueChecks) rate(price string) bool {
+	valid, checked := c.rates[price]
+	if !checked {
+		_, valid = billing.ParseRate(price)
+		c.rates[price] = valid
+	}
+	return valid
+}
+
 // snapshotFromCompiled validates a release's base state and each dated state, and indexes them
 // for requests.
 func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
@@ -718,9 +835,16 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 			return nil, fmt.Errorf("company %s is invalid or headquartered in %q, which is not a country of the catalog", id, country)
 		}
 	}
-	base, err := stateFromGraph(catalog.Graph, places, catalog.Companies)
+	checks := newValueChecks()
+	base, err := stateFromGraph(catalog.Graph, places, catalog.Companies, checks)
 	if err != nil {
 		return nil, err
+	}
+	base.chains = catalog.Chains
+	for id, deployment := range base.graph.Deployments {
+		if !base.chains.hashed(id, deployment) {
+			return nil, fmt.Errorf("deployment %s has an invalid chain hash on a route", id)
+		}
 	}
 	if err := validateRetired(catalog.Retired, base); err != nil {
 		return nil, err
@@ -728,15 +852,23 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 	if err := validateUnsupported(catalog.Unsupported, base); err != nil {
 		return nil, err
 	}
+	before := base
 	for index, entry := range catalog.Schedule {
 		if entry.Start.IsZero() || (index > 0 && !entry.Start.After(catalog.Schedule[index-1].Start)) {
 			return nil, fmt.Errorf("catalog schedule entry %d does not start after the entry before it", index)
 		}
-		state, err := base.datedState(entry.Graph)
+		state, err := before.datedState(entry.Graph, checks)
 		if err != nil {
 			return nil, fmt.Errorf("catalog state from %s: %w", entry.Start.Format(time.RFC3339), err)
 		}
+		state.chains = overlay(before.chains, entry.Chains)
+		for id := range entry.Chains {
+			if !state.chains.hashed(id, base.graph.Deployments[id]) {
+				return nil, fmt.Errorf("deployment %s has an invalid chain hash on a route from %s", id, entry.Start.Format(time.RFC3339))
+			}
+		}
 		base.schedule = append(base.schedule, datedState{start: entry.Start, state: state})
+		before = state
 	}
 	base.index.retired = normalizedRetired(catalog.Retired)
 	base.index.unsupported = normalizedRetired(catalog.Unsupported)
@@ -754,9 +886,10 @@ func (base *snapshot) states() []*snapshot {
 }
 
 // stateFromGraph validates the base catalog state and indexes it for requests.
-func stateFromGraph(graph compiledGraph, places *location.Places, companies map[string]company) (*snapshot, error) {
+func stateFromGraph(graph compiledGraph, places *location.Places, companies map[string]company, checks *valueChecks) (*snapshot, error) {
+	groupOptions(graph.Providers)
 	priceRoutes(graph.Deployments)
-	if err := validateCompiledGraph(graph); err != nil {
+	if err := validateCompiledGraph(graph, checks); err != nil {
 		return nil, err
 	}
 	if err := validateLocations(graph, places); err != nil {
@@ -774,34 +907,35 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 	}
 	nameRoutes(graph.Routes)
 	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph), places: places, companies: companies}
-	if err := validatePolicyVocabulary(state, graph); err != nil {
+	if err := validatePolicyVocabulary(state, graph, checks); err != nil {
 		return nil, err
 	}
 	return state, nil
 }
 
-// datedState returns the state that a schedule entry makes of the base state. The entry keeps
-// every ID, alias and link, so the state shares the base's selectors, and the checks across
-// nodes that the base passed still hold; only the nodes that the entry changes, and the
+// datedState returns the state that a schedule entry makes of the state before it. The entry keeps
+// every ID, alias and link, so the state shares the selectors of the one before, and the checks
+// across nodes that it passed still hold; only the nodes that the entry changes, and the
 // deployments that read them, need checking again.
-func (base *snapshot) datedState(entry compiledGraph) (*snapshot, error) {
+func (before *snapshot) datedState(entry compiledGraph, checks *valueChecks) (*snapshot, error) {
+	groupOptions(entry.Providers)
 	priceRoutes(entry.Deployments)
 	nameRoutes(entry.Routes)
-	graph, err := scheduledGraph(base.graph, entry)
+	graph, err := scheduledGraph(before.graph, entry)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateScheduledNodes(graph, entry); err != nil {
+	if err := validateScheduledNodes(graph, entry, checks); err != nil {
 		return nil, err
 	}
-	if err := validateLocations(entry, base.places); err != nil {
+	if err := validateLocations(entry, before.places); err != nil {
 		return nil, err
 	}
-	if err := validateCompanies(entry, base.companies); err != nil {
+	if err := validateCompanies(entry, before.companies); err != nil {
 		return nil, err
 	}
-	state := &snapshot{graph: graph, modelSelectors: base.modelSelectors, index: base.index, places: base.places, companies: base.companies}
-	if err := validatePolicyVocabulary(state, entry); err != nil {
+	state := &snapshot{graph: graph, modelSelectors: before.modelSelectors, index: before.index, places: before.places, companies: before.companies}
+	if err := validatePolicyVocabulary(state, entry, checks); err != nil {
 		return nil, err
 	}
 	return state, nil
@@ -835,50 +969,55 @@ func nameRoutes(routes map[string]compiledRoute) {
 	}
 }
 
-// scheduledGraph returns the base graph with an entry's nodes in place of the base nodes. An
-// entry changes facts about nodes; it never adds one or changes an ID, alias or link.
-func scheduledGraph(base, entry compiledGraph) (compiledGraph, error) {
+// scheduledGraph returns a graph with an entry's nodes in place of its own. An entry changes facts
+// about nodes; it never adds one or changes an ID, alias or link.
+func scheduledGraph(before, entry compiledGraph) (compiledGraph, error) {
 	for id, author := range entry.Authors {
-		if current, ok := base.Authors[id]; !ok || !slices.Equal(author.Aliases, current.Aliases) {
+		if current, ok := before.Authors[id]; !ok || !slices.Equal(author.Aliases, current.Aliases) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds author %s or changes its names", id)
 		}
 	}
 	for id, provider := range entry.Providers {
-		if current, ok := base.Providers[id]; !ok || !slices.Equal(provider.Aliases, current.Aliases) ||
+		if current, ok := before.Providers[id]; !ok || !slices.Equal(provider.Aliases, current.Aliases) ||
 			!sameOptionNames(provider, current) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds provider %s or changes its names", id)
 		}
 	}
 	for id, model := range entry.Models {
-		current, ok := base.Models[id]
+		current, ok := before.Models[id]
 		if !ok || !slices.Equal(model.Aliases, current.Aliases) ||
 			model.AuthorID != current.AuthorID || !slices.Equal(model.GroupIDs, current.GroupIDs) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds model %s or changes its names or links", id)
 		}
 	}
 	for id, route := range entry.Routes {
-		if current, ok := base.Routes[id]; !ok || route.ProviderID != current.ProviderID {
+		if current, ok := before.Routes[id]; !ok || route.ProviderID != current.ProviderID {
 			return compiledGraph{}, fmt.Errorf("a dated state adds route %s or changes its provider", id)
 		}
 	}
 	for id, deployment := range entry.Deployments {
-		current, ok := base.Deployments[id]
+		current, ok := before.Deployments[id]
 		if !ok || deployment.ModelID != current.ModelID || !sameKeys(deployment.Routes, current.Routes) {
 			return compiledGraph{}, fmt.Errorf("a dated state adds deployment %s or changes its links", id)
 		}
 	}
 	return compiledGraph{
-		Authors:     overlay(base.Authors, entry.Authors),
-		Deployments: overlay(base.Deployments, entry.Deployments),
-		Models:      overlay(base.Models, entry.Models),
-		Providers:   overlay(base.Providers, entry.Providers),
-		Routes:      overlay(base.Routes, entry.Routes),
+		Authors:     overlay(before.Authors, entry.Authors),
+		Deployments: overlay(before.Deployments, entry.Deployments),
+		Models:      overlay(before.Models, entry.Models),
+		Providers:   overlay(before.Providers, entry.Providers),
+		Routes:      overlay(before.Routes, entry.Routes),
 	}, nil
 }
 
 // validateScheduledNodes checks a dated state's changed nodes and each deployment that reads a
 // changed model or route.
-func validateScheduledNodes(graph, entry compiledGraph) error {
+func validateScheduledNodes(graph, entry compiledGraph, checks *valueChecks) error {
+	for providerID, provider := range entry.Providers {
+		if err := validateAccountOptions(providerID, provider); err != nil {
+			return err
+		}
+	}
 	for modelID, model := range entry.Models {
 		if err := validateCompiledModel(modelID, model); err != nil {
 			return err
@@ -889,13 +1028,24 @@ func validateScheduledNodes(graph, entry compiledGraph) error {
 			return err
 		}
 	}
-	for deploymentID, deployment := range graph.Deployments {
-		_, changed := entry.Deployments[deploymentID]
-		_, modelChanged := entry.Models[deployment.ModelID]
-		if !changed && !modelChanged && !hasAnyKey(deployment.Routes, entry.Routes) {
-			continue
+	changed := entry.Deployments
+	if len(entry.Providers)+len(entry.Models)+len(entry.Routes) > 0 {
+		changed = make(map[string]*compiledDeployment)
+		for deploymentID, deployment := range graph.Deployments {
+			_, listed := entry.Deployments[deploymentID]
+			_, modelChanged := entry.Models[deployment.ModelID]
+			providerChanged := false
+			for routeID := range deployment.Routes {
+				_, ok := entry.Providers[graph.Routes[routeID].ProviderID]
+				providerChanged = providerChanged || ok
+			}
+			if listed || modelChanged || providerChanged || hasAnyKey(deployment.Routes, entry.Routes) {
+				changed[deploymentID] = deployment
+			}
 		}
-		if err := validateCompiledDeployment(graph, make(selectorRegistry), deploymentID, deployment); err != nil {
+	}
+	for deploymentID, deployment := range changed {
+		if err := validateCompiledDeployment(graph, make(selectorRegistry), checks, deploymentID, deployment); err != nil {
 			return err
 		}
 	}
@@ -911,6 +1061,16 @@ func overlay[T any](base, entry map[string]T) map[string]T {
 	return merged
 }
 
+// hashed says whether each route of a deployment has the hash of its chain.
+func (c chainHashes) hashed(id string, deployment *compiledDeployment) bool {
+	for routeID := range deployment.Routes {
+		if !validSHA256Digest(c[id][routeID]) {
+			return false
+		}
+	}
+	return true
+}
+
 func validSHA256Digest(value string) bool {
 	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+sha256.Size*2 {
 		return false
@@ -919,7 +1079,7 @@ func validSHA256Digest(value string) bool {
 	return err == nil
 }
 
-func validateCompiledGraph(graph compiledGraph) error {
+func validateCompiledGraph(graph compiledGraph, checks *valueChecks) error {
 	if len(graph.Authors) == 0 ||
 		len(graph.Models) == 0 ||
 		len(graph.Providers) == 0 ||
@@ -940,7 +1100,7 @@ func validateCompiledGraph(graph compiledGraph) error {
 	if err := validateCompiledRoutes(graph); err != nil {
 		return err
 	}
-	return validateCompiledDeployments(graph, selectors)
+	return validateCompiledDeployments(graph, selectors, checks)
 }
 
 // selectorRegistry holds the owner of each selector of one namespace by its normalized form,
@@ -1055,16 +1215,16 @@ func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRo
 	return nil
 }
 
-func validateCompiledDeployments(graph compiledGraph, selectors selectorRegistry) error {
+func validateCompiledDeployments(graph compiledGraph, selectors selectorRegistry, checks *valueChecks) error {
 	for deploymentID, deployment := range graph.Deployments {
-		if err := validateCompiledDeployment(graph, selectors, deploymentID, deployment); err != nil {
+		if err := validateCompiledDeployment(graph, selectors, checks, deploymentID, deployment); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry, deploymentID string, deployment *compiledDeployment) error {
+func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry, checks *valueChecks, deploymentID string, deployment *compiledDeployment) error {
 	model, ok := graph.Models[deployment.ModelID]
 	if !ok {
 		return fmt.Errorf("deployment %s references unknown model %s", deploymentID, deployment.ModelID)
@@ -1109,26 +1269,23 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		if len(route.HostedTools) > 0 && deployment.StogasManaged {
 			return fmt.Errorf("%s offers hosted tools on Stogas's own account", owner)
 		}
-		if !validSHA256Digest(route.ChainHash) {
-			return fmt.Errorf("%s has an invalid resolved chain", owner)
-		}
 		if !uniqueNonEmpty(route.InputModalities) {
 			return fmt.Errorf("%s has invalid modalities", owner)
 		}
 		if err := validateDocumentFormats(route.DocumentFormats); err != nil {
 			return fmt.Errorf("%s: %w", owner, err)
 		}
-		if formats := graph.Routes[routeID].DocumentFormats; !allIn(route.DocumentFormats.MediaTypes, formats.MediaTypes) ||
-			!allIn(route.DocumentFormats.Extensions, formats.Extensions) {
+		if formats := graph.Routes[routeID].DocumentFormats; !sortedIn(route.DocumentFormats.MediaTypes, formats.MediaTypes) ||
+			!sortedIn(route.DocumentFormats.Extensions, formats.Extensions) {
 			return fmt.Errorf("%s reads a document format that its route does not", owner)
 		}
 		if err := validateDeploymentDataHandling(owner, route.DataHandling); err != nil {
 			return err
 		}
-		if err := validateReachingOptions(owner, deployment.RequiredAccountOptions, route, graph.Providers[providerID], deployment.Hosting); err != nil {
+		if err := validateReachingOptions(owner, deployment.RequiredAccountOptions, routeID, route, graph.Providers[providerID], deployment.Hosting); err != nil {
 			return err
 		}
-		if err := validateDeploymentPricing(owner, providerID, deployment.ModelID, route); err != nil {
+		if err := validateDeploymentPricing(owner, providerID, deployment.ModelID, route, checks); err != nil {
 			return err
 		}
 		wire := toolWireOpenAI
@@ -1502,6 +1659,19 @@ func allIn(values, allowed []string) bool {
 	return true
 }
 
+// sortedIn reports whether every value of a sorted list is in another sorted list.
+func sortedIn(values, allowed []string) bool {
+	for _, value := range values {
+		for len(allowed) > 0 && allowed[0] < value {
+			allowed = allowed[1:]
+		}
+		if len(allowed) == 0 || allowed[0] != value {
+			return false
+		}
+	}
+	return true
+}
+
 // uniqueNonEmpty accepts a list with at least one value and no repeats. The policy vocabulary
 // pass checks the values themselves.
 func uniqueNonEmpty(values []string) bool {
@@ -1515,7 +1685,7 @@ func uniqueNonEmpty(values []string) bool {
 	return len(seen) > 0
 }
 
-func validateDeploymentPricing(owner, providerID, modelID string, route compiledDeploymentRoute) error {
+func validateDeploymentPricing(owner, providerID, modelID string, route compiledDeploymentRoute, checks *valueChecks) error {
 	pricing := route.Pricing
 	for _, required := range []string{
 		billing.MeterInputTokens,
@@ -1532,15 +1702,15 @@ func validateDeploymentPricing(owner, providerID, modelID string, route compiled
 	for meterKey, rates := range pricing {
 		switch {
 		case tokenPricingMeters[meterKey]:
-			if !validTokenRates(rates) {
+			if !checks.tokenRates(rates) {
 				return fmt.Errorf("%s has invalid token rates for %s", owner, meterKey)
 			}
 		case callPricingMeters[meterKey]:
-			if !validExactRates(rates, billing.RatePerThousandCalls) {
+			if !checks.exactRates(rates, billing.RatePerThousandCalls) {
 				return fmt.Errorf("%s has invalid call rates for %s", owner, meterKey)
 			}
 		case meterKey == meterOpenAIChatCompletionSearchPreviewModelCalls:
-			if !validExactRates(
+			if !checks.exactRates(
 				rates,
 				ratePerThousandSearchContextLowCalls,
 				ratePerThousandSearchContextMediumCalls,
@@ -1576,7 +1746,7 @@ func validateDeploymentPricing(owner, providerID, modelID string, route compiled
 	return nil
 }
 
-func validTokenRates(rates map[string]string) bool {
+func (c *valueChecks) tokenRates(rates map[string]string) bool {
 	if _, ok := rates[billing.RatePerMillionTokens]; !ok {
 		return false
 	}
@@ -1584,19 +1754,19 @@ func validTokenRates(rates map[string]string) bool {
 		if _, isContextRate := billing.ContextCutoff(key); key != billing.RatePerMillionTokens && !isContextRate {
 			return false
 		}
-		if _, ok := billing.ParseRate(raw); !ok {
+		if !c.rate(raw) {
 			return false
 		}
 	}
 	return true
 }
 
-func validExactRates(rates map[string]string, keys ...string) bool {
+func (c *valueChecks) exactRates(rates map[string]string, keys ...string) bool {
 	if len(rates) != len(keys) {
 		return false
 	}
 	for _, key := range keys {
-		if _, ok := billing.ParseRate(rates[key]); !ok {
+		if !c.rate(rates[key]) {
 			return false
 		}
 	}

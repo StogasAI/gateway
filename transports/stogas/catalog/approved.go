@@ -13,27 +13,27 @@ func ActiveMatchesApproved(identity Identity) bool {
 	return current != nil && current.identity == identity
 }
 
-// ActiveCatalogPart is a part that the active release came with, by SHA-256 in hex. A new
-// release downloads only the parts that changed.
-func ActiveCatalogPart(sha256 string) ([]byte, bool) {
+// ActiveFile is a file that the active release came with, by SHA-256 in hex. A new release
+// downloads only the files that changed.
+func ActiveFile(sha256 string) (Document, bool) {
 	current := active.Load()
 	if current == nil {
-		return nil, false
+		return Document{}, false
 	}
-	part, ok := current.parts[sha256]
-	return part, ok
+	file, ok := current.files[sha256]
+	return file, ok
 }
 
 // InstallApproved installs a release that the shared offline verifier selected, as it stands at
 // an instant. The caller must authenticate the complete approval set before supplying the
-// identity, whose digest is the root's. The root names each part by SHA-256, so parts need no
-// approval of their own, and parts must hold each one in effect then. Parsing and replacement
+// identity, whose digest is the root's. The root names each file by SHA-256, so files need no
+// approval of their own, and files must hold each one in effect then. Parsing and replacement
 // remain atomic, including an approved rollback.
-func InstallApproved(root []byte, parts map[string][]byte, identity Identity, at time.Time) error {
+func InstallApproved(root []byte, files map[string][]byte, identity Identity, at time.Time) error {
 	if identity.Sequence == 0 || identity.Digest == "" || len(root) > rootSizeLimit {
 		return errors.New("invalid approved catalog size or identity")
 	}
-	candidate, err := snapshotFromFiles(root, parts, identity, at)
+	candidate, err := snapshotFromFiles(root, files, identity, at)
 	if err != nil {
 		return err
 	}

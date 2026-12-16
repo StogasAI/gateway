@@ -17,10 +17,9 @@ deployments:
   # https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure
   retirementDate: 2127-08-24
   notes: Grok on Azure applies max_tokens and max_completion_tokens to the answer alone and reasons past them, up to the deployment's output limit, so a request can produce more tokens than its limit.
-  overrides:
-    contextWindowTokens: 200000
-    capabilities:
-      explicitPromptCaching: false
+  contextWindowTokens: 200000
+  capabilities:
+    explicitPromptCaching: false
   pricing:
     input_tokens:
       per_mill_tokens: '2'

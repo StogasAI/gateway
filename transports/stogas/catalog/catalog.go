@@ -266,7 +266,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		ID:        deploymentID,
 		ModelID:   deployment.ModelID,
 		RouteID:   route.ID,
-		ChainHash: served.ChainHash,
+		ChainHash: s.chains[deploymentID][route.ID],
 		Hosting:   deployment.Hosting,
 		Upstream: Upstream{
 			Model:          deployment.Upstream.Model,
@@ -301,7 +301,8 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		Sampling:               served.Sampling,
 		DataHandling:           served.DataHandling,
 		HostedTools:            served.HostedTools,
-		AccountOptions:         s.graph.Providers[route.ProviderID].optionsNamed(served.AccountOptions),
+		AccountOptions:         s.graph.Providers[route.ProviderID].optionsNamed(served.AccountOptions, route.ID),
+		optionGroups:           s.graph.Providers[route.ProviderID].optionGroups,
 		Locations:              s.places,
 		RequiredAccountOptions: deployment.RequiredAccountOptions,
 		WeightPrecision:        deployment.WeightPrecision,

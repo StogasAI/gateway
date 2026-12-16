@@ -7,13 +7,12 @@ deployments:
     modelFormat: Fireworks
     modelVersion: '1'
     deploymentType: data_zone_standard_us
-  overrides:
-    capabilities:
-      parallelFunctionCalling: false
-      explicitPromptCaching: false
-      structuredOutputs: false
-    dataHandling:
-      processingLocation: unknown
+  capabilities:
+    parallelFunctionCalling: false
+    explicitPromptCaching: false
+    structuredOutputs: false
+  dataHandling:
+    processingLocation: unknown
   pricing:
     input_tokens:
       per_mill_tokens: '1.54'

@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"time"
 )
 
@@ -13,41 +14,20 @@ type shown struct{}
 func (*shown) UnmarshalJSONFrom(decoder *jsontext.Decoder) error { return decoder.SkipValue() }
 
 // decodeStrict decodes a file of a release, refusing any member that the gateway does not know.
-// Records share each distinct price list that prices decodes, so a release decodes each once.
-func decodeStrict(data []byte, value any, prices *json.Unmarshalers) error {
-	return json.Unmarshal(data, value, json.RejectUnknownMembers(true), json.WithUnmarshalers(prices))
-}
-
-func sharedJSON[T any]() *json.Unmarshalers {
-	pool := make(map[string]T)
-	return json.UnmarshalFromFunc(func(decoder *jsontext.Decoder, destination *T) error {
-		raw, err := decoder.ReadValue()
-		if err != nil {
-			return err
-		}
-		if existing, ok := pool[string(raw)]; ok {
-			*destination = existing
-			return nil
-		}
-		var value T
-		if err := json.Unmarshal(raw, &value, json.RejectUnknownMembers(true)); err != nil {
-			return err
-		}
-		pool[string(raw)] = value
-		*destination = value
-		return nil
-	})
+func decodeStrict(data []byte, value any) error {
+	return json.Unmarshal(data, value, json.RejectUnknownMembers(true))
 }
 
 // catalogRoot is a release's root: the places that data handling names, the companies that
 // records name, a summary of every record, current or retired, the parts that hold the records
-// that are not whole in it, and the dated states.
+// that are not whole in it, the file of chain hashes, and the dated states.
 type catalogRoot struct {
 	Schema    string                  `json:"schema"`
 	Locations map[string]locationNode `json:"locations"`
 	Companies map[string]company      `json:"companies"`
 	Summaries rootSummaries           `json:"summaries"`
-	Parts     []PartFile              `json:"parts"`
+	Parts     []partFile              `json:"parts"`
+	Chains    File                    `json:"chains"`
 	Periods   shown                   `json:"periods"`
 	Schedule  []rootState             `json:"schedule"`
 }
@@ -63,9 +43,9 @@ type rootSummaries struct {
 }
 
 // summary is what the gateway reads of a model, route or deployment in the root: the part that
-// holds it, the date that it retires, a model's aliases, which still name it once it retires, and
-// what links it to the others: a model's author and groups, a
-// route's provider, and a deployment's model and routes. The rest repeat the record.
+// holds it, which also says how Stogas serves it, the date that it retires, a model's aliases,
+// which still name it once it retires, and what links it to the others: a model's author and
+// groups, a route's provider, and a deployment's model and routes. The rest repeat the record.
 type summary struct {
 	AcceptedInterfaces shown `json:"acceptedInterfaces"`
 	Interface          shown `json:"interface"`
@@ -81,7 +61,6 @@ type summary struct {
 	ProviderID     string   `json:"providerId"`
 	RetirementDate *string  `json:"retirementDate"`
 	RouteIDs       []string `json:"routeIds"`
-	Serving
 }
 
 // groupSummary is what the gateway reads of a group: the groups that contain it and the date on
@@ -118,8 +97,8 @@ type company struct {
 	HeadquarteredCountry string `json:"headquarteredCountry"`
 }
 
-// rootState is a dated state as the root lists it: when it starts, and the summaries that
-// differ then. The parts hold the records that differ.
+// rootState is a dated state as the root lists it: when it starts, and the summaries that change
+// then, as they are from then on. The parts hold the records that change.
 type rootState struct {
 	Start     string `json:"start"`
 	Summaries struct {
@@ -132,10 +111,11 @@ type rootState struct {
 	} `json:"summaries"`
 }
 
-// catalogPart holds some of a release's models, routes and deployments, and how they differ in
-// each dated state that changes them.
+// catalogPart holds some of a release's models, routes and deployments, and those that change in
+// each dated state that changes one, as they are from then on.
 type catalogPart struct {
 	Schema   string    `json:"schema"`
+	Facts    partFacts `json:"facts"`
 	Graph    partGraph `json:"graph"`
 	Schedule []struct {
 		Start string    `json:"start"`
@@ -144,19 +124,118 @@ type catalogPart struct {
 }
 
 type partGraph struct {
-	Models      map[string]compiledModel       `json:"models"`
-	Routes      map[string]compiledRoute       `json:"routes"`
-	Deployments map[string]*compiledDeployment `json:"deployments"`
+	Models      map[string]compiledModel  `json:"models"`
+	Routes      map[string]compiledRoute  `json:"routes"`
+	Deployments map[string]partDeployment `json:"deployments"`
 }
 
+// partFacts holds each distinct value of the facts that the deployments of a part share. They name
+// it by its position here, and no reader changes it.
+type partFacts struct {
+	AccountOptions   [][]string                       `json:"accountOptions"`
+	Capabilities     []Capabilities                   `json:"capabilities"`
+	DataHandling     []DataHandling                   `json:"dataHandling"`
+	DocumentFormats  []DocumentFormats                `json:"documentFormats"`
+	HostedTools      []map[HostedTool]HostedToolOffer `json:"hostedTools"`
+	InputLimits      []InputLimits                    `json:"inputLimits"`
+	InputModalities  [][]string                       `json:"inputModalities"`
+	Pricing          []Pricing                        `json:"pricing"`
+	ReasoningEfforts [][]string                       `json:"reasoningEfforts"`
+	Sampling         []Sampling                       `json:"sampling"`
+}
+
+// partDeployment is a deployment as its part holds it, which names its shared facts by position.
+type partDeployment struct {
+	compiledDeployment
+	Pricing position                       `json:"pricing"`
+	Routes  map[string]partDeploymentRoute `json:"routes"`
+}
+
+type partDeploymentRoute struct {
+	AccountOptions   position `json:"accountOptions"`
+	Capabilities     position `json:"capabilities"`
+	DataHandling     position `json:"dataHandling"`
+	DocumentFormats  position `json:"documentFormats"`
+	HostedTools      position `json:"hostedTools"`
+	InputLimits      position `json:"inputLimits"`
+	InputModalities  position `json:"inputModalities"`
+	ReasoningEfforts position `json:"reasoningEfforts"`
+	Sampling         position `json:"sampling"`
+}
+
+// position is the place of a value in one of the lists of partFacts, counted from one, so that a
+// record which leaves one out names no value.
+type position uint32
+
+func (p *position) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var index uint16
+	if err := json.UnmarshalDecode(decoder, &index); err != nil {
+		return err
+	}
+	*p = position(index) + 1
+	return nil
+}
+
+// deployments gives each deployment of a graph the facts that it names.
+func (f *partFacts) deployments(held map[string]partDeployment) (map[string]*compiledDeployment, error) {
+	deployments := make(map[string]*compiledDeployment, len(held))
+	for id, named := range held {
+		deployment := named.compiledDeployment
+		ok := fact(&deployment.Pricing, f.Pricing, named.Pricing)
+		deployment.Routes = make(map[string]compiledDeploymentRoute, len(named.Routes))
+		for routeID, named := range named.Routes {
+			var route compiledDeploymentRoute
+			ok = ok && fact(&route.AccountOptions, f.AccountOptions, named.AccountOptions) &&
+				fact(&route.Capabilities, f.Capabilities, named.Capabilities) &&
+				fact(&route.DataHandling, f.DataHandling, named.DataHandling) &&
+				fact(&route.DocumentFormats, f.DocumentFormats, named.DocumentFormats) &&
+				fact(&route.HostedTools, f.HostedTools, named.HostedTools) &&
+				fact(&route.InputLimits, f.InputLimits, named.InputLimits) &&
+				fact(&route.InputModalities, f.InputModalities, named.InputModalities) &&
+				fact(&route.ReasoningEfforts, f.ReasoningEfforts, named.ReasoningEfforts) &&
+				fact(&route.Sampling, f.Sampling, named.Sampling)
+			deployment.Routes[routeID] = route
+		}
+		if !ok {
+			return nil, fmt.Errorf("deployment %s names a fact that its part does not hold", id)
+		}
+		deployments[id] = &deployment
+	}
+	return deployments, nil
+}
+
+// fact sets a record's fact to the value at a position, or returns false where there is none.
+func fact[T any](into *T, values []T, at position) bool {
+	if at == 0 || int(at) > len(values) {
+		return false
+	}
+	*into = values[at-1]
+	return true
+}
+
+// catalogChains is a release's file of chain hashes: the hash of the chain of each deployment that
+// Stogas serves on each of its routes, and those that change in each dated state that changes one.
+type catalogChains struct {
+	Schema   string      `json:"schema"`
+	Graph    chainHashes `json:"graph"`
+	Schedule []struct {
+		Start string      `json:"start"`
+		Graph chainHashes `json:"graph"`
+	} `json:"schedule"`
+}
+
+// chainHashes holds the hash of each chain by deployment and route.
+type chainHashes map[string]map[string]string
+
 // compiledCatalog is a release as the gateway reads it at an instant: each place with the places
-// that directly contain it, the companies, the graph, how each dated state changes it, the day that
-// each selector of a record that has retired retired, and every path that the root summarizes, by
-// model.
+// that directly contain it, the companies, the graph with the hash of each of its chains, what each
+// dated state changes of both, the day that each selector of a record that has retired retired, and
+// every path that the root summarizes, by model.
 type compiledCatalog struct {
 	Locations map[string][]string `json:"locations"`
 	Companies map[string]company  `json:"companies"`
 	Graph     compiledGraph       `json:"graph"`
+	Chains    chainHashes         `json:"chains"`
 	Schedule  []scheduleEntry     `json:"schedule"`
 	Retired   map[string]string   `json:"retired"`
 	// Unsupported holds each selector that names only what Stogas does not serve.
@@ -175,9 +254,11 @@ type servedPath struct {
 	unsupported bool
 }
 
-// A schedule entry lists every node that differs from the base graph from Start until the
-// next entry starts.
+// A schedule entry lists every node that changes at Start, as it is from then on, and the hashes of
+// each deployment whose chains change then, which a change to another node of the chain can do too.
+// So each state is the one before it with what its entry lists.
 type scheduleEntry struct {
-	Start time.Time     `json:"start"`
-	Graph compiledGraph `json:"graph"`
+	Start  time.Time     `json:"start"`
+	Graph  compiledGraph `json:"graph"`
+	Chains chainHashes   `json:"chains"`
 }

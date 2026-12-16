@@ -659,22 +659,22 @@ func candidatePolicyIDs(candidate *ResolvedRequest) policyIDs {
 // validatePolicyVocabulary rejects a value of a changed node that policies read but cannot name,
 // because a policy that compares a field with a value outside its vocabulary fails at save. A
 // deployment's values differ by route. Requests set the request fields.
-func validatePolicyVocabulary(state *snapshot, changed compiledGraph) error {
+func validatePolicyVocabulary(state *snapshot, changed compiledGraph, checks *valueChecks) error {
 	paths := make(map[string][]string)
 	for _, path := range policy.VocabularyPaths() {
 		root, _, _ := strings.Cut(path, ".")
 		paths[root] = append(paths[root], path)
 	}
-	if err := validateNodeVocabulary("author", changed.Authors, paths["author"]); err != nil {
+	if err := validateNodeVocabulary("author", changed.Authors, paths["author"], checks); err != nil {
 		return err
 	}
-	if err := validateNodeVocabulary("model", changed.Models, paths["model"]); err != nil {
+	if err := validateNodeVocabulary("model", changed.Models, paths["model"], checks); err != nil {
 		return err
 	}
-	if err := validateNodeVocabulary("provider", changed.Providers, paths["provider"]); err != nil {
+	if err := validateNodeVocabulary("provider", changed.Providers, paths["provider"], checks); err != nil {
 		return err
 	}
-	if err := validateNodeVocabulary("route", changed.Routes, paths["route"]); err != nil {
+	if err := validateNodeVocabulary("route", changed.Routes, paths["route"], checks); err != nil {
 		return err
 	}
 	for _, deploymentID := range slices.Sorted(maps.Keys(changed.Deployments)) {
@@ -684,7 +684,7 @@ func validatePolicyVocabulary(state *snapshot, changed compiledGraph) error {
 			if !ok {
 				return fmt.Errorf("deployment %s route %s is not readable by policies", deploymentID, routeID)
 			}
-			if err := validateVocabulary("deployment "+deploymentID+" route "+routeID, values, paths["deployment"]); err != nil {
+			if err := validateVocabulary("deployment "+deploymentID+" route "+routeID, values, paths["deployment"], checks); err != nil {
 				return err
 			}
 		}
@@ -692,17 +692,17 @@ func validatePolicyVocabulary(state *snapshot, changed compiledGraph) error {
 	return nil
 }
 
-func validateNodeVocabulary[T any](root string, nodes map[string]T, paths []string) error {
+func validateNodeVocabulary[T any](root string, nodes map[string]T, paths []string, checks *valueChecks) error {
 	for _, id := range slices.Sorted(maps.Keys(nodes)) {
 		values := &resolvedPolicyValues{root: map[string]policyNode{root: {id: id, fields: nodes[id]}}}
-		if err := validateVocabulary(root+" "+id, values, paths); err != nil {
+		if err := validateVocabulary(root+" "+id, values, paths, checks); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateVocabulary(owner string, values *resolvedPolicyValues, paths []string) error {
+func validateVocabulary(owner string, values *resolvedPolicyValues, paths []string, checks *valueChecks) error {
 	for _, path := range paths {
 		value, ok := values.resolveField(path)
 		if !ok {
@@ -712,10 +712,8 @@ func validateVocabulary(owner string, values *resolvedPolicyValues, paths []stri
 		if value.Type == "string" {
 			items = []string{value.String}
 		}
-		for _, item := range items {
-			if !policy.ValidFieldValue(path, item) {
-				return fmt.Errorf("%s has %s %q outside the policy vocabulary", owner, path, item)
-			}
+		if item, invalid := checks.field(path, items); invalid {
+			return fmt.Errorf("%s has %s %q outside the policy vocabulary", owner, path, item)
 		}
 	}
 	return nil

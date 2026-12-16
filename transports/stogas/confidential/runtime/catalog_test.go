@@ -139,8 +139,8 @@ func TestRejectedCatalogIsNotDownloadedAgain(t *testing.T) {
 }
 
 func TestRefusedCatalogLeavesOlderApprovedCatalogInUse(t *testing.T) {
-	root, parts := testCatalog(t)
-	artifacts := maps.Clone(parts)
+	root, files := testCatalog(t)
+	artifacts := maps.Clone(files)
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
@@ -192,44 +192,52 @@ func TestRefusedCatalogLeavesOlderApprovedCatalogInUse(t *testing.T) {
 	}
 }
 
-// testCatalog is the test catalog: its root and every part that it names, by SHA-256 in hex.
-func testCatalog(t *testing.T) (root []byte, parts map[string][]byte) {
+// testCatalog is the test catalog: its root and every file that it names, by SHA-256 in hex.
+func testCatalog(t *testing.T) (root []byte, files map[string][]byte) {
 	t.Helper()
-	root, parts, err := catalogtest.Files()
+	root, files, err := catalogtest.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return root, parts
+	return root, files
 }
 
-// changedCatalog is the test catalog with an author renamed in its root and a space after
-// each part at the given positions, which the root names by their new digests and sizes. It
-// returns the root, every part, and the parts that changed.
-func changedCatalog(t *testing.T, author string, positions ...int) (root []byte, parts map[string][]byte, changed []string) {
+// changedCatalog is the test catalog with an author renamed in its root and a space after its
+// file of chain hashes and after the part at each given position, which the root names by their
+// new digests and sizes. A part changes the hash of each chain that it holds, so no release
+// changes one without that file. It returns the root, every file, and the files that changed.
+func changedCatalog(t *testing.T, author string, positions ...int) (root []byte, files map[string][]byte, changed []string) {
 	t.Helper()
-	original, parts := testCatalog(t)
+	original, files := testCatalog(t)
 	var listed map[string]any
 	if err := json.Unmarshal(original, &listed); err != nil {
 		t.Fatal(err)
 	}
 	listed["summaries"].(map[string]any)["authors"].(map[string]any)["anthropic"].(map[string]any)["name"] = author
+	var named []any
+	if len(positions) > 0 {
+		named = append(named, listed["chains"])
+	}
 	for _, position := range positions {
-		file := listed["parts"].([]any)[position].(map[string]any)
-		data := append(bytes.Clone(parts[file["sha256"].(string)]), ' ')
-		delete(parts, file["sha256"].(string))
+		named = append(named, listed["parts"].([]any)[position])
+	}
+	for _, entry := range named {
+		file := entry.(map[string]any)
+		data := append(bytes.Clone(files[file["sha256"].(string)]), ' ')
+		delete(files, file["sha256"].(string))
 		sum := sha256.Sum256(data)
 		file["sha256"], file["size"] = hex.EncodeToString(sum[:]), len(data)
-		parts[file["sha256"].(string)] = data
+		files[file["sha256"].(string)] = data
 		changed = append(changed, file["sha256"].(string))
 	}
 	root, err := json.Marshal(listed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return root, parts, changed
+	return root, files, changed
 }
 
-func TestNewCatalogDownloadsOnlyThePartsThatChanged(t *testing.T) {
+func TestNewCatalogDownloadsOnlyTheFilesThatChanged(t *testing.T) {
 	hexDigest := func(data []byte) string {
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
@@ -250,8 +258,8 @@ func TestNewCatalogDownloadsOnlyThePartsThatChanged(t *testing.T) {
 	gateway.Release.Sequence = 4
 	e.summary.Gateways = []approvedGateway{gateway}
 	// The active catalog is process state; no other test approves these bytes as catalogs 20 to 22.
-	root, parts := testCatalog(t)
-	if err := catalog.InstallApproved(root, parts, catalog.Identity{Sequence: 20, Digest: "sha256:" + hexDigest(root)}, e.now()); err != nil {
+	root, files := testCatalog(t)
+	if err := catalog.InstallApproved(root, files, catalog.Identity{Sequence: 20, Digest: "sha256:" + hexDigest(root)}, e.now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, release := range []struct {
@@ -262,9 +270,9 @@ func TestNewCatalogDownloadsOnlyThePartsThatChanged(t *testing.T) {
 		{sequence: 21, author: "First"},
 		{sequence: 22, author: "Second", positions: []int{0}},
 	} {
-		root, parts, changed := changedCatalog(t, release.author, release.positions...)
+		root, files, changed := changedCatalog(t, release.author, release.positions...)
 		artifacts[hexDigest(root)] = root
-		maps.Copy(artifacts, parts)
+		maps.Copy(artifacts, files)
 		approved := approvedCatalog{ID: "catalog-" + strconv.FormatUint(release.sequence, 10)}
 		approved.Release.Sequence, approved.Release.MinimumGatewaySequence = release.sequence, 4
 		approved.Release.RootDigest, approved.Release.RootSizeBytes = "sha256:"+hexDigest(root), int64(len(root))
@@ -273,18 +281,20 @@ func TestNewCatalogDownloadsOnlyThePartsThatChanged(t *testing.T) {
 		if err := e.updateCatalog(t.Context(), "gateway"); err != nil || !approved.active() {
 			t.Fatalf("catalog %d was not installed: %v", release.sequence, err)
 		}
-		// The release shares every other part with the one before it.
-		if want := append([]string{hexDigest(root)}, changed...); !slices.Equal(requested, want) {
+		// The release shares every other file with the one before it. Downloads run side by side.
+		slices.Sort(requested)
+		if want := slices.Sorted(slices.Values(append(changed, hexDigest(root)))); !slices.Equal(requested, want) {
 			t.Fatalf("catalog %d downloaded %v, want %v", release.sequence, requested, want)
 		}
-		// A gateway holds only the parts in effect; it never reads one it does not serve.
-		inEffect, err := catalog.PartsInEffect(root, e.now())
+		// A gateway holds only the files in effect; it never reads a part that it does not serve.
+		inEffect, err := catalog.FilesInEffect(root, e.now())
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, file := range inEffect {
-			if held, ok := catalog.ActiveCatalogPart(file.SHA256); !ok || !bytes.Equal(held, parts[file.SHA256]) {
-				t.Fatalf("catalog %d does not hold its part %s", release.sequence, file.SHA256)
+			held, ok := catalog.ActiveFile(file.SHA256)
+			if text, err := held.Text(); !ok || err != nil || !bytes.Equal(text, files[file.SHA256]) {
+				t.Fatalf("catalog %d does not hold its file %s: %v", release.sequence, file.SHA256, err)
 			}
 		}
 	}

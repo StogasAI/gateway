@@ -85,6 +85,7 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 		t.Fatalf("unexpected fallback identity: %#v", snap.identity)
 	}
 	var listed struct {
+		Parts     []Serving                             `json:"parts"`
 		Summaries map[string]map[string]json.RawMessage `json:"summaries"`
 	}
 	if err := json.Unmarshal(root, &listed); err != nil {
@@ -93,9 +94,16 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 	unserved := 0
 	for _, summaries := range listed.Summaries {
 		for id, summary := range summaries {
-			var fields Serving
+			var fields struct {
+				Part *int `json:"part"`
+				Serving
+			}
 			if err := json.Unmarshal(summary, &fields); err != nil {
 				t.Fatal(err)
+			}
+			// The part of a model, route or deployment says how Stogas serves it.
+			if fields.Part != nil {
+				fields.Serving = listed.Parts[*fields.Part]
 			}
 			if !fields.Serves() {
 				delete(summaries, id)
@@ -276,16 +284,16 @@ func TestSnapshotValidationRejectsEndToEndEncryptionWithoutTEE(t *testing.T) {
 
 func TestSnapshotReadsOnlyCurrentSchema(t *testing.T) {
 	release := testCatalogRelease(t)
-	for _, schema := range []struct{ root, part string }{
-		{"stogas.catalog.v2", "stogas.catalog.part.v2"},
-		{"stogas.catalog.v1", "stogas.catalog.part.v1"},
+	for _, schema := range []struct{ root, part, chains string }{
+		{"stogas.catalog.v2", "stogas.catalog.part.v2", "stogas.catalog.chains.v2"},
+		{"stogas.catalog.v1", "stogas.catalog.part.v1", "stogas.catalog.chains.v1"},
 	} {
-		release.root["schema"] = schema.root
+		release.root["schema"], release.chains["schema"] = schema.root, schema.chains
 		for _, part := range release.parts {
 			part["schema"] = schema.part
 		}
-		root, parts := release.files(t)
-		_, err := snapshotFromFiles(root, parts, Identity{}, time.Time{})
+		root, files := release.files(t)
+		_, err := snapshotFromFiles(root, files, Identity{}, time.Time{})
 		if (schema.root == catalogSchema) != (err == nil) {
 			t.Fatalf("%s release: accepted %v, error %v", schema.root, schema.root == catalogSchema, err)
 		}
@@ -1260,11 +1268,7 @@ func TestRetiredAnthropicOpus41IsNotRoutableOrListed(t *testing.T) {
 		}
 	}
 
-	models, ok := PublicModelsPayload()
-	if !ok {
-		t.Fatal("public model list unavailable")
-	}
-	for _, model := range models.Data {
+	for _, model := range activeState().publicModels(time.Now()).Data {
 		if strings.Contains(model.ID, "claude-opus-4-1") || model.ID == "claude-opus-4.1" {
 			t.Fatalf("retired Claude Opus 4.1 selector remained listed: %q", model.ID)
 		}
@@ -1380,12 +1384,8 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		}
 	}
 
-	models, ok := PublicModelsPayload()
-	if !ok {
-		t.Fatal("public model list unavailable")
-	}
 	listed := map[string]bool{}
-	for _, model := range models.Data {
+	for _, model := range activeState().publicModels(time.Now()).Data {
 		listed[model.ID] = true
 	}
 	// Every group with an available deployment is listed as group:<id>, even one whose newest
@@ -1635,7 +1635,7 @@ func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 	if identity := resolution.CatalogIdentity(); identity != snap.identity {
 		t.Fatalf("catalog identity = %#v, want %#v", identity, snap.identity)
 	}
-	expectedHash := snap.graph.Deployments[resolution.Deployment.ID].Routes["openai-responses"].ChainHash
+	expectedHash := snap.chains[resolution.Deployment.ID]["openai-responses"]
 	if !validSHA256Digest(expectedHash) || resolution.Deployment.ChainHash != expectedHash {
 		t.Fatalf("request selected the wrong historical chain: %s", resolution.Deployment.ChainHash)
 	}
@@ -1666,19 +1666,11 @@ func TestCatalogStatesDataHandlingOnRoutes(t *testing.T) {
 				}
 			}
 		}
-		deployments, _ := graph["deployments"].(map[string]any)
-		for id, deployment := range deployments {
-			if _, ok := deployment.(map[string]any)["dataHandling"]; ok {
-				t.Fatalf("deployment %s states data handling outside its routes", id)
-			}
-			for routeID, route := range deployment.(map[string]any)["routes"].(map[string]any) {
-				var handling DataHandling
-				encoded, _ := json.Marshal(route.(map[string]any)["dataHandling"])
-				if err := json.Unmarshal(encoded, &handling); err != nil {
-					t.Fatal(err)
-				}
-				if err := validateDeploymentDataHandling(id+" route "+routeID, handling); err != nil {
-					t.Fatal(err)
+		// The deployments' routes name these by position.
+		for position, handling := range part["facts"].(map[string]any)["dataHandling"].([]any) {
+			for field := range fields {
+				if _, ok := handling.(map[string]any)[field]; !ok {
+					t.Fatalf("data handling %d lacks %s", position, field)
 				}
 			}
 		}
@@ -1831,15 +1823,24 @@ func TestSnapshotValidationRequiresBoundedInputCeiling(t *testing.T) {
 
 func TestSnapshotValidationRequiresEachResolvedChain(t *testing.T) {
 	for _, hash := range []string{"", "invalid", "sha256:" + strings.Repeat("a", 63)} {
-		var whole compiledCatalog
-		if err := decodeStrict(testCatalogJSON, &whole, sharedJSON[Pricing]()); err != nil {
-			t.Fatal(err)
-		}
-		route := whole.Graph.Deployments["openai-gpt-5.5-2026-04-23"].Routes["openai-responses"]
-		route.ChainHash = hash
-		whole.Graph.Deployments["openai-gpt-5.5-2026-04-23"].Routes["openai-responses"] = route
-		if err := validateCompiledGraph(whole.Graph); err == nil {
-			t.Fatalf("invalid historical chain was accepted: %q", hash)
+		for state, change := range map[string]func(*compiledCatalog, map[string]string){
+			"base": func(whole *compiledCatalog, hashes map[string]string) {
+				whole.Chains["openai-gpt-5.5-2026-04-23"] = hashes
+			},
+			"dated": func(whole *compiledCatalog, hashes map[string]string) {
+				whole.Schedule = []scheduleEntry{{Start: time.Now(), Chains: chainHashes{"openai-gpt-5.5-2026-04-23": hashes}}}
+			},
+		} {
+			var whole compiledCatalog
+			if err := decodeStrict(testCatalogJSON, &whole); err != nil {
+				t.Fatal(err)
+			}
+			hashes := maps.Clone(whole.Chains["openai-gpt-5.5-2026-04-23"])
+			hashes["openai-responses"] = hash
+			change(&whole, hashes)
+			if _, err := snapshotFromCompiled(whole); err == nil || !strings.Contains(err.Error(), "invalid chain hash") {
+				t.Fatalf("the %s state accepted the chain hash %q: %v", state, hash, err)
+			}
 		}
 	}
 }

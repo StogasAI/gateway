@@ -1,112 +1,82 @@
 package catalog
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
 	"fmt"
 	"maps"
 	"runtime"
 	"slices"
-	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// These synthetic variants measure catalog capacity, not provider availability.
-func scaleCatalogBytes(b *testing.B, count int) []byte {
-	b.Helper()
-	var source compiledCatalog
-	if err := decodeStrict(testCatalogJSON, &source, sharedJSON[Pricing]()); err != nil {
-		b.Fatal(err)
+// scaleRelease is the test catalog with copies of its deployments and their models under other IDs,
+// to at least count deployments, of which each model has as many as in the real catalog. The copies
+// of a part are a part of their own, with its shared facts, as the build writes a catalog. They
+// measure capacity, not what providers offer.
+func scaleRelease(tb testing.TB, count int) testRelease {
+	tb.Helper()
+	release := testCatalogRelease(tb)
+	summaries, hashes := release.root["summaries"].(map[string]any), release.chains["graph"].(map[string]any)
+	kinds := map[string]map[string]any{}
+	for _, kind := range []string{"models", "deployments"} {
+		kinds[kind] = summaries[kind].(map[string]any)
 	}
-	ids := make([]string, 0, len(source.Graph.Deployments))
-	for id := range source.Graph.Deployments {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	original := make(map[string]*compiledDeployment, len(ids))
-	for _, id := range ids {
-		original[id] = source.Graph.Deployments[id]
-	}
-	eligible := make([]string, 0, len(ids))
-	for _, id := range ids {
-		deployment := original[id]
-		provider := source.Graph.Routes[sortedRouteIDs(deployment)[0]].ProviderID
-		if _, ok := original[provider+"-"+deployment.ModelID]; ok {
-			eligible = append(eligible, id)
+	templates := slices.Clone(release.parts)
+	const copiesOfModel = 4
+	for copies := 0; len(kinds["deployments"]) < count; copies++ {
+		renamed := func(kind, id string) string {
+			n := copies
+			if kind == "models" {
+				n /= copiesOfModel
+			}
+			return fmt.Sprintf("%s-copy-%04d", id, n)
 		}
-	}
-	if len(eligible) == 0 {
-		b.Fatal("no templates with an existing canonical base")
-	}
-	for n := len(ids); n < count; n++ {
-		id := eligible[n%len(eligible)]
-		source.Graph.Deployments[fmt.Sprintf("%s-bench-%06d", id, n)] = original[id]
-	}
-	data, err := json.Marshal(source)
-	if err != nil {
-		b.Fatal(err)
-	}
-	return data
-}
-
-func BenchmarkCatalogScaleDecode(b *testing.B) {
-	for _, count := range []int{1000, 10000, 100000} {
-		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			data := scaleCatalogBytes(b, count)
-			for _, method := range []struct {
-				name   string
-				decode func([]byte) (compiledCatalog, error)
-			}{
-				{"standard", func(data []byte) (compiledCatalog, error) {
-					var value compiledCatalog
-					err := jsonv2.Unmarshal(data, &value, jsonv2.RejectUnknownMembers(true))
-					return value, err
-				}},
-				{"shared", func(data []byte) (compiledCatalog, error) {
-					var value compiledCatalog
-					err := decodeStrict(data, &value, sharedJSON[Pricing]())
-					return value, err
-				}},
-			} {
-				b.Run(method.name, func(b *testing.B) {
-					b.ReportAllocs()
-					b.SetBytes(int64(len(data)))
-					// A second collection clears temporary encoder buffers from sync.Pool.
-					runtime.GC()
-					runtime.GC()
-					var before runtime.MemStats
-					runtime.ReadMemStats(&before)
-					b.ResetTimer()
-					var decoded compiledCatalog
-					for n := 0; n < b.N; n++ {
-						var err error
-						decoded, err = method.decode(data)
-						if err != nil {
-							b.Fatal(err)
+		for index, template := range templates {
+			named := release.root["parts"].([]any)[index].(map[string]any)
+			if named["through"] != nil || named["stogasByok"] == false && named["stogasManaged"] == false {
+				continue
+			}
+			graph := map[string]any{}
+			for kind, listed := range kinds {
+				if kind == "models" && copies%copiesOfModel != 0 {
+					continue
+				}
+				records, _ := template["graph"].(map[string]any)[kind].(map[string]any)
+				held := map[string]any{}
+				for id, record := range records {
+					record, summary := maps.Clone(record.(map[string]any)), maps.Clone(listed[id].(map[string]any))
+					for _, value := range []map[string]any{record, summary} {
+						if kind == "models" {
+							value["aliases"] = []any{}
+						} else {
+							value["modelId"] = renamed("models", value["modelId"].(string))
 						}
 					}
-					b.StopTimer()
-					b.ReportMetric(float64(len(data)), "catalog_bytes")
-					runtime.GC()
-					runtime.GC()
-					var after runtime.MemStats
-					runtime.ReadMemStats(&after)
-					b.ReportMetric(float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)), "retained_heap_bytes")
-					runtime.KeepAlive(data)
-					runtime.KeepAlive(decoded)
-				})
+					summary["part"] = len(release.parts)
+					name := renamed(kind, id)
+					held[name], listed[name] = record, summary
+					if kind == "deployments" {
+						hashes[name] = hashes[id]
+					}
+				}
+				graph[kind] = held
 			}
-		})
+			release.parts = append(release.parts, map[string]any{
+				"schema": template["schema"], "facts": template["facts"], "graph": graph, "schedule": []any{},
+			})
+			release.root["parts"] = append(release.root["parts"].([]any), maps.Clone(named))
+		}
 	}
+	return release
 }
 
 func BenchmarkCatalogScaleLoad(b *testing.B) {
-	for _, count := range []int{1000, 10000} {
+	for _, count := range []int{1000, 10000, 100000} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			benchmarkCatalogLoad(b, scaleCatalogBytes(b, count))
+			benchmarkCatalogLoad(b, scaleRelease(b, count))
 		})
 	}
 }
@@ -116,74 +86,48 @@ func BenchmarkCatalogScaleLoad(b *testing.B) {
 func BenchmarkCatalogScaleDatedStates(b *testing.B) {
 	for _, states := range []int{0, 8, 32} {
 		b.Run(fmt.Sprint(states), func(b *testing.B) {
-			var catalog compiledCatalog
-			if err := decodeStrict(scaleCatalogBytes(b, 10000), &catalog, sharedJSON[Pricing]()); err != nil {
-				b.Fatal(err)
+			release := scaleRelease(b, 10000)
+			ids := slices.Sorted(maps.Keys(release.root["summaries"].(map[string]any)["deployments"].(map[string]any)))
+			ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.Contains(id, "-copy-") })
+			schedule := func(file map[string]any, entry map[string]any) {
+				file["schedule"] = append(file["schedule"].([]any), entry)
 			}
-			ids := slices.Sorted(maps.Keys(catalog.Graph.Deployments))
-			start := time.Date(2030, time.January, 1, 0, 0, 0, 0, time.UTC)
 			for n := range states {
-				catalog.Schedule = append(catalog.Schedule, scheduleEntry{
-					Start: start.AddDate(0, 0, n),
-					Graph: compiledGraph{Deployments: map[string]*compiledDeployment{ids[n]: catalog.Graph.Deployments[ids[n]]}},
-				})
+				id := ids[n]
+				start := time.Date(2130, time.January, 1+n, 0, 0, 0, 0, time.UTC).Format(time.RFC3339)
+				schedule(release.root, map[string]any{"start": start, "summaries": map[string]any{}})
+				part := release.parts[release.summary("deployments", id)["part"].(int)]
+				record := part["graph"].(map[string]any)["deployments"].(map[string]any)[id]
+				schedule(part, map[string]any{"start": start, "graph": map[string]any{"deployments": map[string]any{id: record}}})
+				schedule(release.chains, map[string]any{"start": start, "graph": map[string]any{id: release.chains["graph"].(map[string]any)[id]}})
 			}
-			data, err := json.Marshal(catalog)
-			if err != nil {
-				b.Fatal(err)
-			}
-			benchmarkCatalogLoad(b, data)
+			benchmarkCatalogLoad(b, release)
 		})
 	}
 }
 
-func benchmarkCatalogLoad(b *testing.B, data []byte) {
+// benchmarkCatalogLoad loads a release as a gateway installs one, and measures what the gateway
+// holds of it afterward.
+func benchmarkCatalogLoad(b *testing.B, release testRelease) {
+	root, files := release.files(b)
+	release = testRelease{}
+	size := len(root)
+	for _, file := range files {
+		size += len(file)
+	}
+	now := time.Now()
 	b.ReportAllocs()
-	b.SetBytes(int64(len(data)))
+	b.SetBytes(int64(size))
 	// A second collection clears temporary encoder buffers from sync.Pool.
 	runtime.GC()
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
 	b.ResetTimer()
-	var decoded *snapshot
+	var loaded *snapshot
 	for n := 0; n < b.N; n++ {
 		var err error
-		decoded, err = snapshotFromCatalogBytes(data)
-		if err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.StopTimer()
-	b.ReportMetric(float64(len(data)), "catalog_bytes")
-	runtime.GC()
-	runtime.GC()
-	var after runtime.MemStats
-	runtime.ReadMemStats(&after)
-	b.ReportMetric(float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)), "retained_heap_bytes")
-	runtime.KeepAlive(data)
-	runtime.KeepAlive(decoded)
-}
-
-// Requests pin the release they resolved against, including its root and
-// parts. Measure that ownership separately from load-time allocations.
-func BenchmarkCatalogReleaseRetained(b *testing.B) {
-	root, parts := testFiles(b)
-	size := len(root)
-	for _, part := range parts {
-		size += len(part)
-	}
-	now := time.Now()
-	b.ReportAllocs()
-	runtime.GC()
-	runtime.GC()
-	var before runtime.MemStats
-	runtime.ReadMemStats(&before)
-	b.ResetTimer()
-	var release *snapshot
-	for n := 0; n < b.N; n++ {
-		var err error
-		release, err = snapshotFromFiles(root, parts, Identity{}, now)
+		loaded, err = snapshotFromFiles(root, files, Identity{}, now)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -193,9 +137,11 @@ func BenchmarkCatalogReleaseRetained(b *testing.B) {
 	runtime.GC()
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
-	b.ReportMetric(float64(size), "artifact_bytes")
+	b.ReportMetric(float64(size), "release_bytes")
 	b.ReportMetric(float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)), "retained_heap_bytes")
-	runtime.KeepAlive(release)
+	runtime.KeepAlive(root)
+	runtime.KeepAlive(files)
+	runtime.KeepAlive(loaded)
 }
 
 // BenchmarkSelection finds the deployments that a model field names in catalogs where most

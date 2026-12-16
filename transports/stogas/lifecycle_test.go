@@ -1493,29 +1493,33 @@ func meterQuantity(meter *catalog.MeterEstimate) string {
 // which include each part in effect.
 func activeCatalogRecords(t *testing.T, kind string) json.RawMessage {
 	t.Helper()
-	root, ok := catalog.ActiveCatalog()
+	active, ok := catalog.ActiveCatalog()
 	if !ok {
 		t.Fatal("the active catalog is unavailable")
 	}
-	files, err := catalog.PartsInEffect(root, time.Now())
+	root, err := active.Text()
 	if err != nil {
-		t.Fatalf("decode the active catalog's parts: %v", err)
+		t.Fatalf("read the active catalog: %v", err)
 	}
-	records := map[string]json.RawMessage{}
-	for _, file := range files {
-		data, ok := catalog.ActiveCatalogPart(file.SHA256)
+	inEffect, err := catalog.FilesInEffect(root, time.Now())
+	if err != nil {
+		t.Fatalf("list the active catalog's files: %v", err)
+	}
+	files := map[string][]byte{}
+	for _, file := range inEffect {
+		held, ok := catalog.ActiveFile(file.SHA256)
 		if !ok {
-			t.Fatalf("catalog part %s is unavailable", file.SHA256)
+			t.Fatalf("catalog file %s is unavailable", file.SHA256)
 		}
-		var part struct {
-			Graph map[string]map[string]json.RawMessage `json:"graph"`
+		if files[file.SHA256], err = held.Text(); err != nil {
+			t.Fatalf("read catalog file %s: %v", file.SHA256, err)
 		}
-		if err := json.Unmarshal(data, &part); err != nil {
-			t.Fatalf("decode catalog part %s: %v", file.SHA256, err)
-		}
-		maps.Copy(records, part.Graph[kind])
 	}
-	data, err := json.Marshal(records)
+	records, err := catalogtest.Records(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(records[kind])
 	if err != nil {
 		t.Fatal(err)
 	}

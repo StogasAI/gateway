@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,25 @@ func catalogWithSchedule(t *testing.T, schedule []map[string]any) []byte {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
+	// The build hashes the chains of each deployment that a state changes, and a deployment that
+	// returns to its record in the graph gets back its hashes.
+	graph, hashes := whole["graph"].(map[string]any)["deployments"].(map[string]any), whole["chains"].(map[string]any)
+	for _, entry := range schedule {
+		chains := map[string]any{}
+		deployments, _ := entry["graph"].(map[string]any)["deployments"].(map[string]any)
+		for id, deployment := range deployments {
+			if reflect.DeepEqual(deployment, graph[id]) {
+				chains[id] = hashes[id]
+				continue
+			}
+			changed := map[string]any{}
+			for routeID := range deployment.(map[string]any)["routes"].(map[string]any) {
+				changed[routeID] = promotedChainHash
+			}
+			chains[id] = changed
+		}
+		entry["chains"] = chains
+	}
 	whole["schedule"] = schedule
 	data, err := json.Marshal(whole)
 	if err != nil {
@@ -26,8 +46,7 @@ func catalogWithSchedule(t *testing.T, schedule []map[string]any) []byte {
 	return data
 }
 
-// promotedDeployment returns a base deployment whose output costs 10 USD per million tokens, with
-// the chains that the build compiles for a changed state.
+// promotedDeployment returns a base deployment whose output costs 10 USD per million tokens.
 func promotedDeployment(t *testing.T, deploymentID string) map[string]any {
 	t.Helper()
 	var whole map[string]any
@@ -36,9 +55,6 @@ func promotedDeployment(t *testing.T, deploymentID string) map[string]any {
 	}
 	deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)[deploymentID].(map[string]any)
 	deployment["pricing"].(map[string]any)[billing.MeterOutputTokens] = map[string]any{billing.RatePerMillionTokens: "10"}
-	for _, route := range deployment["routes"].(map[string]any) {
-		route.(map[string]any)["chainHash"] = promotedChainHash
-	}
 	return deployment
 }
 
@@ -46,31 +62,45 @@ func outputRate(deployment Deployment) string {
 	return deployment.Pricing[billing.MeterOutputTokens][billing.RatePerMillionTokens]
 }
 
-func TestScheduledStatesApplyFromTheirStartUntilTheNextEntry(t *testing.T) {
+func TestChangesApplyFromTheirStartUntilALaterEntryChangesTheNodeAgain(t *testing.T) {
+	const sol, fast = "openai-gpt-5.6-sol", "openai-gpt-5.6-sol-fast"
 	snap, err := snapshotFromCatalogBytes(catalogWithSchedule(t, []map[string]any{
 		{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
-			"openai-gpt-5.6-sol": promotedDeployment(t, "openai-gpt-5.6-sol"),
+			sol: promotedDeployment(t, sol),
 		}}},
-		{"start": "2026-12-01T00:00:00Z", "graph": map[string]any{}},
+		{"start": "2026-11-15T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
+			fast: promotedDeployment(t, fast),
+		}}},
+		{"start": "2026-12-01T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
+			sol: catalogNode(t, "deployments", sol),
+		}}},
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		at     time.Time
-		output string
-		chain  bool
+		at                   time.Time
+		output, fastOutput   string
+		promoted, fastChange bool
 	}{
-		{at: time.Date(2026, 10, 31, 23, 59, 59, 0, time.UTC), output: "20"},
-		{at: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), output: "10", chain: true},
-		{at: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), output: "20"},
+		{at: time.Date(2026, 10, 31, 23, 59, 59, 0, time.UTC), output: "20", fastOutput: "40"},
+		{at: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), output: "10", promoted: true, fastOutput: "40"},
+		// A date that changes another deployment leaves the promotion in effect.
+		{at: time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), output: "10", promoted: true, fastOutput: "10", fastChange: true},
+		{at: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), output: "20", fastOutput: "10", fastChange: true},
 	} {
 		state := snap.at(test.at)
-		deployment, ok := state.deploymentFromCompiledAt("openai-gpt-5.6-sol", state.graph.Routes["openai-responses"], test.at)
-		if !ok || outputRate(deployment) != test.output ||
-			deployment.Pricing[billing.MeterInputTokens][billing.RatePerMillionTokens] != "4" ||
-			(deployment.ChainHash == promotedChainHash) != test.chain {
-			t.Fatalf("%s: unexpected deployment %#v", test.at, deployment)
+		for id, want := range map[string]struct {
+			output   string
+			promoted bool
+		}{sol: {test.output, test.promoted}, fast: {test.fastOutput, test.fastChange}} {
+			deployment, ok := state.deploymentFromCompiledAt(id, state.graph.Routes["openai-responses"], test.at)
+			if !ok || outputRate(deployment) != want.output || (deployment.ChainHash == promotedChainHash) != want.promoted {
+				t.Fatalf("%s: unexpected deployment %s %#v", test.at, id, deployment)
+			}
+			if base := snap.chains[id]["openai-responses"]; !want.promoted && deployment.ChainHash != base {
+				t.Fatalf("%s: %s has hash %s, want the base graph's %s", test.at, id, deployment.ChainHash, base)
+			}
 		}
 	}
 
@@ -78,12 +108,12 @@ func TestScheduledStatesApplyFromTheirStartUntilTheNextEntry(t *testing.T) {
 	// in, even after that state ends.
 	started := time.Date(2026, 11, 30, 23, 59, 59, 0, time.UTC)
 	state := snap.at(started)
-	fast, ok := state.deploymentFromCompiledAt("openai-gpt-5.6-sol-fast", state.graph.Routes["openai-responses"], started)
+	fastDeployment, ok := state.deploymentFromCompiledAt(fast, state.graph.Routes["openai-responses"], started)
 	if !ok {
 		t.Fatal("Fast deployment unavailable")
 	}
-	standard, ok := StandardTierDeployment(schemas.OpenAI, RouteResponses, fast)
-	if !ok || standard.ID != "openai-gpt-5.6-sol" || outputRate(standard) != "10" || standard.ChainHash != promotedChainHash {
+	standard, ok := StandardTierDeployment(schemas.OpenAI, RouteResponses, fastDeployment)
+	if !ok || standard.ID != sol || outputRate(standard) != "10" || standard.ChainHash != promotedChainHash {
 		t.Fatalf("Standard settlement ignored the state the request started in: %#v", standard)
 	}
 }

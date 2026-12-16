@@ -6,8 +6,7 @@ deployments:
     chuteId: 7aa5e899-c0ba-5482-af48-d3f31d635c9f
     gpuCount: 1
   weightPrecision: fp8
-  overrides:
-    contextWindowTokens: 262144
+  contextWindowTokens: 262144
   pricing:
     input_tokens:
       per_mill_tokens: '0.25'

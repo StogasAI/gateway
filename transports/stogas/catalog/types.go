@@ -156,6 +156,8 @@ type Deployment struct {
 	// AccountOptions are the options of the provider that reach the deployment on its route.
 	// One that a credential holds sets its facts over DataHandling.
 	AccountOptions []AccountOption
+	// optionGroups gives the group of each of the provider's options that has one, by its ID.
+	optionGroups map[string]string
 	// Locations are the places of the catalog that the deployment belongs to, which say what
 	// lies within each data handling location.
 	Locations *location.Places
@@ -235,11 +237,14 @@ type snapshot struct {
 	modelSelectors map[string]string
 	// index finds the IDs that a request's model field names.
 	index *selectorIndex
+	// chains holds the hash of the chain of each deployment on each of its routes.
+	chains chainHashes
 	// served is the root with the identity of its release, as readers fetch it.
-	served []byte
-	// parts holds each part of the root that the release came with, by SHA-256 in hex.
-	parts    map[string][]byte
-	schedule []datedState
+	served Document
+	// files holds each file of the root that the release came with, by SHA-256 in hex.
+	files     map[string]Document
+	modelList modelList
+	schedule  []datedState
 	// places are the catalog's locations, and companies its companies, which every state shares.
 	places    *location.Places
 	companies map[string]company
@@ -310,7 +315,6 @@ type compiledDeploymentRoute struct {
 	// the route, in the provider's order.
 	AccountOptions []string     `json:"accountOptions"`
 	Capabilities   Capabilities `json:"capabilities"`
-	ChainHash      string       `json:"chainHash"`
 	DataHandling   DataHandling `json:"dataHandling"`
 	// DocumentFormats are the route's document formats that the provider reads for the deployment's
 	// model, which can be fewer than the route's.
@@ -409,10 +413,11 @@ type compiledUpstream struct {
 }
 
 type compiledModel struct {
-	// Readers show these. A model's limits, modalities and capabilities are defaults that its
-	// deployments and their routes already hold.
+	// Readers show these. A model's limits, modalities, capabilities and data handling are
+	// defaults that its deployments and their routes already hold.
 	Capabilities                shown `json:"capabilities"`
 	ContextWindowTokens         shown `json:"contextWindowTokens"`
+	DataHandling                shown `json:"dataHandling"`
 	InputLimits                 shown `json:"inputLimits"`
 	InputModalities             shown `json:"inputModalities"`
 	KnowledgeCutoff             shown `json:"knowledgeCutoff"`
@@ -428,18 +433,15 @@ type compiledModel struct {
 	SuccessorIDs                shown `json:"successorIds"`
 	WeightsURL                  shown `json:"weightsUrl"`
 
-	Aliases         []string `json:"aliases"`
-	AuthorID        string   `json:"authorId"`
-	GroupIDs        []string `json:"groupIds"`
-	MaxOutputTokens int      `json:"maxOutputTokens"`
-	// MinimumRetentionDays is the retention that the model's developer requires wherever the
-	// model runs. The catalog's build applies it to every record, and readers show it.
-	MinimumRetentionDays *int                `json:"minimumRetentionDays"`
-	Name                 string              `json:"name"`
-	OpenWeights          bool                `json:"openWeights"`
-	Reasoning            string              `json:"reasoning"`
-	ReasoningEfforts     []string            `json:"reasoningEfforts"`
-	ReasoningMaxTokens   *ReasoningMaxTokens `json:"reasoningMaxTokens"`
+	Aliases            []string            `json:"aliases"`
+	AuthorID           string              `json:"authorId"`
+	GroupIDs           []string            `json:"groupIds"`
+	MaxOutputTokens    int                 `json:"maxOutputTokens"`
+	Name               string              `json:"name"`
+	OpenWeights        bool                `json:"openWeights"`
+	Reasoning          string              `json:"reasoning"`
+	ReasoningEfforts   []string            `json:"reasoningEfforts"`
+	ReasoningMaxTokens *ReasoningMaxTokens `json:"reasoningMaxTokens"`
 	// RefusalsRemoved says that the model's publisher removed the refusals of the model that it
 	// comes from. Policies read it, because a team can require or forbid such a model.
 	RefusalsRemoved bool   `json:"refusalsRemoved"`
@@ -453,11 +455,13 @@ type compiledProvider struct {
 	// AccountOptions are the agreements and settings of a customer's account that change how the
 	// provider handles requests. A credential holds the ones that its account has taken up.
 	AccountOptions []AccountOption `json:"accountOptions"`
-	Notes          shown           `json:"notes"`
-	RetirementDate shown           `json:"retirementDate"`
-	StogasByok     shown           `json:"stogasByok"`
-	StogasManaged  shown           `json:"stogasManaged"`
-	Aliases        []string        `json:"aliases"`
+	// optionGroups gives the group of each option that has one, by its ID. The loader derives it.
+	optionGroups   map[string]string
+	Notes          shown    `json:"notes"`
+	RetirementDate shown    `json:"retirementDate"`
+	StogasByok     shown    `json:"stogasByok"`
+	StogasManaged  shown    `json:"stogasManaged"`
+	Aliases        []string `json:"aliases"`
 	// CompanyID names the provider's company, whose headquarters HeadquarteredCountry repeats.
 	CompanyID            string `json:"companyId"`
 	HeadquarteredCountry string `json:"headquarteredCountry"`

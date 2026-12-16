@@ -4,10 +4,9 @@ deployments:
   upstream:
     model: claude-fable-5-1
     inferenceGeo: global
-  overrides:
-    dataHandling:
-      storageLocation: unknown
-      retentionDays: 30
+  dataHandling:
+    storageLocation: unknown
+    retentionDays: 30
   pricing:
     input_tokens:
       per_mill_tokens: '10'

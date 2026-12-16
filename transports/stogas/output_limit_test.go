@@ -30,25 +30,29 @@ type limitDeployment struct {
 // routes.
 func embeddedDeployments(t *testing.T) map[string]limitDeployment {
 	t.Helper()
-	_, parts, err := catalog.Fallback()
+	_, files, err := catalog.Fallback()
 	if err != nil {
 		t.Fatal(err)
 	}
-	type part struct {
-		Graph struct {
-			Deployments map[string]limitDeployment `json:"deployments"`
-			Routes      map[string]limitRoute      `json:"routes"`
-		} `json:"graph"`
+	records, err := catalogtest.Records(files)
+	if err != nil {
+		t.Fatal(err)
 	}
 	deployments := map[string]limitDeployment{}
-	routes := map[string]limitRoute{}
-	for _, raw := range parts {
-		var document part
-		if err := json.Unmarshal(raw, &document); err != nil {
+	for id, record := range records["deployments"] {
+		var deployment limitDeployment
+		if err := json.Unmarshal(record, &deployment); err != nil {
 			t.Fatal(err)
 		}
-		maps.Copy(deployments, document.Graph.Deployments)
-		maps.Copy(routes, document.Graph.Routes)
+		deployments[id] = deployment
+	}
+	routes := map[string]limitRoute{}
+	for id, record := range records["routes"] {
+		var route limitRoute
+		if err := json.Unmarshal(record, &route); err != nil {
+			t.Fatal(err)
+		}
+		routes[id] = route
 	}
 	for _, deployment := range deployments {
 		for id := range deployment.Routes {

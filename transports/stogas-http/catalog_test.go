@@ -1,10 +1,14 @@
 package stogashttp
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,15 +16,25 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-func TestCatalogServesEveryPartThatItsRootNames(t *testing.T) {
-	server := &Server{}
-	get := func(path string) *requestContext {
-		ctx := newTestRequest(t)
-		ctx.request.Method = http.MethodGet
-		testRequestURI(ctx, path)
-		return ctx
+func catalogRequest(t *testing.T, path string, headers map[string]string) *requestContext {
+	t.Helper()
+	ctx := newTestRequest(t)
+	ctx.request.Method = http.MethodGet
+	testRequestURI(ctx, path)
+	for name, value := range headers {
+		ctx.request.Header.Set(name, value)
 	}
-	current := get("/v1/catalog")
+	return ctx
+}
+
+func hexDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
+	server := &Server{}
+	current := catalogRequest(t, "/v1/catalog", nil)
 	server.catalog(current)
 	var payload struct {
 		Digest   string  `json:"digest"`
@@ -36,29 +50,82 @@ func TestCatalogServesEveryPartThatItsRootNames(t *testing.T) {
 	if payload.Digest != identity.Digest || payload.Sequence == nil || *payload.Sequence != identity.Sequence || payload.Schema != "stogas.catalog.v1" {
 		t.Fatalf("catalog names %s %v %s, want the active release", payload.Digest, payload.Sequence, payload.Schema)
 	}
-	files, err := catalog.PartsInEffect(body, time.Time{})
-	if err != nil || len(files) == 0 {
+	files, err := catalog.FilesInEffect(body, time.Time{})
+	if err != nil || len(files) < 2 {
 		t.Fatalf("the catalog names no parts: %v", err)
 	}
 	paths := []string{catalogPartsPath + strings.Repeat("0", 64), catalogPartsPath}
 	for _, file := range files {
-		ctx := get(catalogPartsPath + file.SHA256)
+		ctx := catalogRequest(t, catalogPartsPath+file.SHA256, nil)
 		server.catalogPart(ctx)
 		response := testResponse(ctx)
-		sum := sha256.Sum256(response.Body.Bytes())
-		if response.Code != http.StatusOK || hex.EncodeToString(sum[:]) != file.SHA256 || int64(response.Body.Len()) != file.Size {
-			t.Fatalf("part %s = %d with other bytes", file.SHA256, response.Code)
+		if response.Code != http.StatusOK || hexDigest(response.Body.Bytes()) != file.SHA256 || int64(response.Body.Len()) != file.Size {
+			t.Fatalf("file %s = %d with other bytes", file.SHA256, response.Code)
 		}
 		if response.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
-			t.Fatalf("part %s is not cacheable: %q", file.SHA256, response.Header().Get("Cache-Control"))
+			t.Fatalf("file %s is not cacheable: %q", file.SHA256, response.Header().Get("Cache-Control"))
 		}
 		paths = append(paths, catalogPartsPath+file.SHA256+".json")
 	}
 	for _, path := range paths {
-		ctx := get(path)
+		ctx := catalogRequest(t, path, nil)
 		server.catalogPart(ctx)
 		if testResponse(ctx).Code != http.StatusNotFound {
 			t.Fatalf("%s = %d, want 404", path, testResponse(ctx).Code)
+		}
+	}
+}
+
+// Each public document goes out compressed to a client that accepts gzip, as text to any other and
+// in an encrypted session, whose client never learns of an encoding, and not at all to a client that
+// holds its current version.
+func TestPublicDocumentsAreCompressedAndRevalidated(t *testing.T) {
+	server := &Server{}
+	for path, handler := range map[string]requestHandler{"/v1/catalog": server.catalog, "/v1/models": server.models} {
+		plain := catalogRequest(t, path, nil)
+		handler(plain)
+		text, tag := testResponse(plain).Body.Bytes(), testResponse(plain).Header().Get("ETag")
+		if !json.Valid(text) || tag != `W/"`+hexDigest(text)+`"` || testResponse(plain).Header().Get("Vary") != "Accept-Encoding" ||
+			testResponse(plain).Header().Get("Content-Length") != strconv.Itoa(len(text)) {
+			t.Fatalf("%s: %d bytes with %v", path, len(text), testResponse(plain).Header())
+		}
+		for accepts, compressed := range map[string]bool{
+			"gzip": true, "br, GZIP;q=0.5": true, "*": true, "gzip; q=0": false, "*, gzip;q=0.000": false, "identity": false, "br": false, "": false,
+		} {
+			ctx := catalogRequest(t, path, map[string]string{"Accept-Encoding": accepts})
+			handler(ctx)
+			response := testResponse(ctx)
+			body := response.Body.Bytes()
+			if response.Header().Get("Content-Length") != strconv.Itoa(len(body)) || (response.Header().Get("Content-Encoding") == "gzip") != compressed {
+				t.Fatalf("%s for %q: %d bytes with %v", path, accepts, len(body), response.Header())
+			}
+			if compressed {
+				reader, err := gzip.NewReader(bytes.NewReader(body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if body, err = io.ReadAll(reader); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !bytes.Equal(body, text) {
+				t.Fatalf("%s for %q differs from its text", path, accepts)
+			}
+		}
+		for names, held := range map[string]bool{
+			tag: true, strings.TrimPrefix(tag, "W/"): true, `"other", ` + tag: true, "*": true, `"other"`: false, `W/"other"`: false,
+		} {
+			ctx := catalogRequest(t, path, map[string]string{"If-None-Match": names})
+			handler(ctx)
+			if response := testResponse(ctx); (response.Code == http.StatusNotModified) != held || (response.Body.Len() == 0) != held || response.Header().Get("ETag") != tag {
+				t.Fatalf("%s with If-None-Match %s = %d with %d bytes", path, names, response.Code, response.Body.Len())
+			}
+		}
+		encrypted := catalogRequest(t, path, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tag})
+		encrypted.encrypted = true
+		handler(encrypted)
+		if response := testResponse(encrypted); response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), text) {
+			t.Fatalf("%s in an encrypted session = %d without its text", path, response.Code)
 		}
 	}
 }

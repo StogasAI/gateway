@@ -12,9 +12,8 @@ deployments:
   upstream:
     model: claude-fable-5-1
     inferenceGeo: global
-  overrides:
-    dataHandling:
-      sharedWith: [anthropic]
+  dataHandling:
+    sharedWith: [anthropic]
   pricing:
     input_tokens:
       per_mill_tokens: '10'

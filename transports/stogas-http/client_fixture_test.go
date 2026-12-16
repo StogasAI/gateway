@@ -93,17 +93,17 @@ func TestMain(m *testing.M) {
 }
 
 // The tests read the test catalog. Client conformance serves the catalog that its suite names,
-// with every part that its root names.
+// with every file that its root names.
 func installFixtureCatalog() error {
 	dir := os.Getenv("STOGAS_CLIENT_FIXTURE_CATALOG_DIR")
 	if dir == "" {
 		return catalogtest.Install()
 	}
-	root, parts, err := catalog.ReadBuild(os.DirFS(dir))
+	root, files, err := catalog.ReadBuild(os.DirFS(dir))
 	if err != nil {
 		return err
 	}
-	return catalog.InstallApproved(root, parts, catalog.Identity{
+	return catalog.InstallApproved(root, files, catalog.Identity{
 		Sequence: 1,
 		Digest:   fmt.Sprintf("sha256:%x", sha256.Sum256(root)),
 	}, time.Now())

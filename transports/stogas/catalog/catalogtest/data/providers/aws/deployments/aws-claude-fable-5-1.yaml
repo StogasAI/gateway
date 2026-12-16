@@ -9,10 +9,9 @@ deployments:
   upstream:
     model: global.anthropic.claude-fable-5-1
     inferenceGeo: global
-  overrides:
-    dataHandling:
-      storageLocation: world
-      retentionDays: 30
+  dataHandling:
+    storageLocation: world
+    retentionDays: 30
   pricing:
     input_tokens:
       per_mill_tokens: '10'

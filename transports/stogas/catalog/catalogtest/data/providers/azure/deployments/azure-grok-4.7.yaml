@@ -18,9 +18,8 @@ deployments:
   # and https://docs.x.ai/docs/models/grok-4.7
   retirementDate: 2127-10-05
   notes: Grok on Azure applies max_tokens and max_completion_tokens to the answer alone and reasons past them, up to the deployment's output limit, so a request can produce more tokens than its limit.
-  overrides:
-    capabilities:
-      explicitPromptCaching: false
+  capabilities:
+    explicitPromptCaching: false
   pricing:
     input_tokens:
       per_mill_tokens: '2'

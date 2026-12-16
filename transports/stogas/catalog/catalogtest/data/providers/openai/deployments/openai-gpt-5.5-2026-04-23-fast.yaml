@@ -4,8 +4,7 @@ deployments:
   upstream:
     model: gpt-5.5-2026-04-23
     serviceTier: fast
-  overrides:
-    contextWindowTokens: 272000
+  contextWindowTokens: 272000
   pricing:
     input_tokens:
       per_mill_tokens: '12.5'

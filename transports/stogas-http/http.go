@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -147,35 +148,89 @@ func (s *Server) diagnostics(ctx *requestContext) {
 }
 
 func (s *Server) catalog(ctx *requestContext) {
-	payload, ok := catalog.ActiveCatalog()
+	root, ok := catalog.ActiveCatalog()
 	if !ok {
 		s.writeCatalogError(ctx, catalog.ErrCatalogUnavailable)
 		return
 	}
-	s.writeResponse(ctx, http.StatusOK, "application/json", payload)
+	s.writeDocument(ctx, root)
 }
 
-// catalogPartsPath serves each part that the active release came with, by its SHA-256 in hex.
+// catalogPartsPath serves each file that the active release came with, by its SHA-256 in hex.
 const catalogPartsPath = "/v1/catalog/parts/"
 
 func (s *Server) catalogPart(ctx *requestContext) {
-	part, ok := catalog.ActiveCatalogPart(strings.TrimPrefix(ctx.request.URL.Path, catalogPartsPath))
+	file, ok := catalog.ActiveFile(strings.TrimPrefix(ctx.request.URL.Path, catalogPartsPath))
 	if !ok {
 		s.notFound(ctx)
 		return
 	}
-	// The path names the part's bytes, so they never change.
+	// The path names the file's bytes, so they never change.
 	ctx.writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	s.writeResponse(ctx, http.StatusOK, "application/json", part)
+	s.writeDocument(ctx, file)
 }
 
 func (s *Server) models(ctx *requestContext) {
-	payload, ok := catalog.PublicModelsPayload()
+	models, ok := catalog.PublicModels()
 	if !ok {
 		s.writeCatalogError(ctx, catalog.ErrCatalogUnavailable)
 		return
 	}
-	s.writeJSON(ctx, http.StatusOK, payload)
+	s.writeDocument(ctx, models)
+}
+
+// writeDocument sends a public document, compressed to a client that accepts gzip, or tells a
+// client that holds its current version so. An encrypted session carries no header that names
+// either, so its client gets the text.
+func (s *Server) writeDocument(ctx *requestContext, document catalog.Document) {
+	header := ctx.writer.Header()
+	// The tag names the text, which the compressed form only carries, so it is a weak one.
+	tag := `W/"` + document.Tag() + `"`
+	header.Set("ETag", tag)
+	header.Set("Vary", "Accept-Encoding")
+	if !ctx.encrypted && namesTag(ctx.request.Header.Values("If-None-Match"), tag) {
+		ctx.writer.WriteHeader(http.StatusNotModified)
+		return
+	}
+	header.Set("Content-Type", "application/json")
+	if !ctx.encrypted && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
+		header.Set("Content-Encoding", "gzip")
+		header.Set("Content-Length", strconv.Itoa(len(document.Gzip())))
+		_, _ = boundedResponse(ctx).Write(document.Gzip())
+		return
+	}
+	header.Set("Content-Length", strconv.Itoa(document.Size()))
+	_, _ = document.WriteTo(boundedResponse(ctx))
+}
+
+// namesTag reports whether an If-None-Match header names a weak entity tag.
+func namesTag(values []string, tag string) bool {
+	for value := range strings.SplitSeq(strings.Join(values, ","), ",") {
+		if value = strings.TrimSpace(value); value == "*" || "W/"+strings.TrimPrefix(value, "W/") == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// acceptsGzip reports whether an Accept-Encoding header accepts gzip: by name, or else with *, and
+// with a weight above zero.
+func acceptsGzip(values []string) bool {
+	accepts := false
+	for value := range strings.SplitSeq(strings.Join(values, ","), ",") {
+		coding, parameter, _ := strings.Cut(value, ";")
+		coding = strings.ToLower(strings.TrimSpace(coding))
+		if coding != "gzip" && coding != "*" {
+			continue
+		}
+		name, weight, weighted := strings.Cut(strings.TrimSpace(parameter), "=")
+		accepted := !weighted || !strings.EqualFold(strings.TrimSpace(name), "q") || strings.Trim(strings.TrimSpace(weight), "0.") != ""
+		if coding == "gzip" {
+			return accepted
+		}
+		accepts = accepted
+	}
+	return accepts
 }
 
 func (s *Server) inference(ctx *requestContext) {
