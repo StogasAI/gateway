@@ -10,9 +10,9 @@ import (
 )
 
 // Outcomes of a secret's use with its provider before Control stores it. Accepted may carry a
-// problem that leaves the credential usable, such as an Azure application without a role on its
-// resource yet. Rejected means that the provider or the secret refused the credential, which
-// trying again does not change, and unavailable that the probe could not tell.
+// problem that leaves the credential usable, such as an Azure resource that lists no models.
+// Rejected means that the provider or the secret refused the credential, which trying again does
+// not change, and unavailable that the probe could not tell.
 const (
 	storedByokAccepted    = "accepted"
 	storedByokRejected    = "rejected"

@@ -468,9 +468,10 @@ func (s *fakeAzureSignIn) SignIn(_ context.Context, credential azureauth.Credent
 	return "azure-token", nil
 }
 
-// An Azure credential's check lists the models of the resource at its endpoint: with the API key,
-// or with a token from a new sign-in. It reads nothing else of the account.
-func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
+// An Azure credential's check lists the models of the resource at its endpoint with the API key.
+// An application signs in anew and asks the endpoint without its token, because a refusal of the
+// token would lock the application out of the resource. The check reads nothing else of the account.
+func TestByokCheckTestsAnAzureSignInAndItsEndpoint(t *testing.T) {
 	status := http.StatusOK
 	server, seen := byokCheckTestServer(t, &status)
 	ctx := context.Background()
@@ -500,7 +501,7 @@ func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
 	if failure := checker(signIn).check(ctx, testOrganizationID, "azure", app, target); failure != (byokFailure{}) {
 		t.Fatalf("application: %+v", failure)
 	}
-	if r := seen()[1]; r.path != "/openai/v1/models" || r.header.Get("Authorization") != "Bearer azure-token" || r.header.Get("api-key") != "" {
+	if r := seen()[1]; r.path != "/openai/v1/models" || r.header.Get("Authorization") != "" || r.header.Get("api-key") != "" {
 		t.Fatalf("application request = %+v", r)
 	}
 	// The sign-in asks for the scope that requests use and names the organization, whose token a
@@ -524,9 +525,9 @@ func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
 	}{
 		{"a key that the resource does not know", key, nil, 401, refusal(azureKeyRejected), false},
 		{"a key that the resource refuses", key, nil, 403, refusal(azureKeyRefused), false},
-		// Entra accepted the application, and a new role takes minutes to apply, so it stays usable.
-		{"an application without a role", app, &fakeAzureSignIn{}, 401, byokFailure{message: azureAppRefused, usable: true}, false},
-		{"an application that a firewall refuses", app, &fakeAzureSignIn{}, 403, byokFailure{message: azureAppRefused, usable: true}, false},
+		// Entra accepted the application, and the resource answered a request without its token.
+		{"an application at a resource that asks for a sign-in", app, &fakeAzureSignIn{}, 401, byokFailure{}, false},
+		{"an application at a resource that a firewall closes", federated, &fakeAzureSignIn{}, 403, byokFailure{}, false},
 		{"a resource without the model list", key, nil, 404, byokFailure{message: azureModelsUnlisted, usable: true}, false},
 		{"a throttled read", key, nil, 429, unavailable, false},
 		{"an outage", key, nil, 503, unavailable, false},

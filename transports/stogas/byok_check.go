@@ -43,10 +43,8 @@ const (
 	// An application without a client secret signs in with the organization's token.
 	azureFederationRejected = "Azure did not accept this organization's token for this tenant and client ID. Add a federated credential with the issuer, subject and audience to the application."
 	azureKeyRejected        = "Azure did not accept this API key at the endpoint. Check that the key and the endpoint belong to the same resource."
-	// A new role takes minutes to apply, so the credential is saved and shows this until a check passes.
-	azureAppRefused     = "Azure refused the application at this endpoint. Give it the Foundry User role on the resource, and allow access from all networks."
-	azureKeyRefused     = "Azure refused this API key at the endpoint. Allow key authentication and access from all networks on the resource."
-	azureEndpointAbsent = "No Azure resource answers at this endpoint. Check the resource name."
+	azureKeyRefused         = "Azure refused this API key at the endpoint. Allow key authentication and access from all networks on the resource."
+	azureEndpointAbsent     = "No Azure resource answers at this endpoint. Check the resource name."
 	// Requests need no model list, so a resource without one keeps its credential.
 	azureModelsUnlisted = "Azure listed no models at this endpoint, so the credential is unverified."
 )
@@ -336,10 +334,15 @@ func (c *byokChecker) check(ctx context.Context, organizationID, provider, secre
 	return unverified(byokUnavailable(provider))
 }
 
-// checkAzure lists the models of the resource at the credential's endpoint, which needs no
-// deployment: with the API key, or with a token from a new sign-in to Entra, bypassing the token
-// cache, so an application whose secret expired or was deleted fails now. It reads nothing else
-// of the account: which deployments the credential calls is what its owner states.
+// checkAzure tests the sign-in and that a resource answers at the credential's endpoint. An API key
+// lists the resource's models, the one free call that tests a key. An application signs in to
+// Entra anew, bypassing the token cache, so an application whose secret expired or was deleted
+// fails now, and the check then asks the endpoint without the token. Azure refuses an identity for
+// 30 minutes once it has refused it, and it refuses an identity in the first minutes after its
+// role was assigned, so a check that sent the token when its owner had just given the role would
+// lock the application out. A missing role or a closed network therefore shows on requests, in
+// Azure's own words. The check reads nothing else of the account: which deployments the
+// credential calls is what its owner states.
 func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret string, registered *billing.CloudTarget) byokFailure {
 	credential, err := parseAzureByokCredential(secret)
 	if err != nil {
@@ -358,7 +361,7 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 		if c.azure == nil {
 			return unverified(byokUnavailable("azure"))
 		}
-		token, err := c.azure.SignIn(ctx, azureauth.Credential{
+		_, err := c.azure.SignIn(ctx, azureauth.Credential{
 			TenantID: credential.TenantID, ClientID: credential.ClientID, Secret: credential.ClientSecret,
 			Scope: azureDataScope, OrganizationID: organizationID,
 		})
@@ -371,7 +374,6 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 		default:
 			return unverified(byokUnavailable("azure"))
 		}
-		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	request.Header.Set("Accept", "application/json")
 	response, err := c.hybridOrP384.Do(request)
@@ -385,20 +387,19 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, byokCheckResponseLimit))
+	if credential.APIKey == "" {
+		// The request carried no sign-in, so any answer shows only that the resource exists.
+		return byokFailure{}
+	}
 	switch status := response.StatusCode; {
 	case status >= 200 && status < 300:
 		return byokFailure{}
-	case status == http.StatusUnauthorized && credential.APIKey != "":
+	case status == http.StatusUnauthorized:
 		return refusal(azureKeyRejected)
-	case status == http.StatusForbidden && credential.APIKey != "":
+	case status == http.StatusForbidden:
 		// Azure knows the key and refuses its request: the resource turned key authentication off,
 		// or its network rules keep the gateway out. Requests would fail the same way.
 		return refusal(azureKeyRefused)
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		// Entra accepted the application, so the resource refuses it: it has no role there, which
-		// Azure can take minutes to apply, or the resource's network rules keep the gateway out.
-		// The credential is saved with what to do, because a role that was just given serves soon.
-		return byokFailure{message: azureAppRefused, usable: true}
 	case status == http.StatusNotFound:
 		return byokFailure{message: azureModelsUnlisted, usable: true}
 	default:

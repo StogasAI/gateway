@@ -202,9 +202,9 @@ func TestByokCheckAcceptsAnOpenAIKeyThatMayNotListModels(t *testing.T) {
 	}
 }
 
-// A probe of an Azure credential lists the models at the endpoint that Control would store. An
-// application that Entra accepts and the resource does not yet is saved with what is missing,
-// because a new role takes minutes to apply.
+// A probe of an Azure credential asks the endpoint that Control would store: an API key lists its
+// models, and an application that Entra accepts is saved whatever the resource answers a request
+// without its token.
 func TestProbeStoredByokReadsTheAzureResource(t *testing.T) {
 	status := http.StatusOK
 	server, seen := byokCheckTestServer(t, &status)
@@ -218,11 +218,12 @@ func TestProbeStoredByokReadsTheAzureResource(t *testing.T) {
 	}{
 		{storedTestApp, &fakeAzureSignIn{}, 200, `{"outcome":"accepted","message":null}`},
 		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 200, `{"outcome":"accepted","message":null}`},
-		{storedTestApp, &fakeAzureSignIn{}, 403, `{"outcome":"accepted","message":"` + azureAppRefused + `"}`},
+		{storedTestApp, &fakeAzureSignIn{}, 403, `{"outcome":"accepted","message":null}`},
+		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 404, `{"outcome":"accepted","message":"` + azureModelsUnlisted + `"}`},
 		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 401, `{"outcome":"rejected","message":"` + azureKeyRejected + `"}`},
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrCredential}, 200, `{"outcome":"rejected","message":"` + azureAppRejected + `"}`},
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrUnavailable}, 200, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
-		{storedTestApp, &fakeAzureSignIn{}, 503, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
+		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 503, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
 		{`{"clientId":"x"}`, &fakeAzureSignIn{}, 200, `{"outcome":"rejected","message":"The secret is not a valid Azure credential"}`},
 	} {
 		status = test.status
