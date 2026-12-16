@@ -161,8 +161,9 @@ func TestIPAdmissionConcurrencyAndBoundedChurn(t *testing.T) {
 	if wait, err := l.allow(candidate, false, now.Add(2*time.Second)); wait != 0 || err != nil {
 		t.Fatalf("full allowance eviction: %v %v", wait, err)
 	}
-	if l.diagnostics().Entries != 1 || l.diagnostics().CapacityRejected != 1 {
-		t.Fatal("table did not recover within its bound")
+	if diagnostics := l.diagnostics(); diagnostics.Entries != 1 || diagnostics.CapacityRejected != 1 ||
+		diagnostics.LastCapacityRejectedAt == nil || !diagnostics.LastCapacityRejectedAt.Equal(now) {
+		t.Fatalf("table did not recover within its bound: %+v", diagnostics)
 	}
 }
 

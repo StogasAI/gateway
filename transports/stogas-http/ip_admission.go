@@ -57,6 +57,8 @@ type ipAdmission struct {
 	shards           [ipAdmissionShards]ipAdmissionShard
 	request, setup   ipAdmissionCounters
 	capacityRejected atomic.Uint64
+	// The monitor warns while refusals of a full table keep coming, so it needs the latest.
+	lastCapacityRejected atomic.Int64
 	// An onion service relay forwards every Tor client from its one address, and
 	// Tor's own limits apply to those clients instead.
 	relay netip.Addr
@@ -109,6 +111,7 @@ func (l *ipAdmission) allow(remote string, setup bool, now time.Time) (time.Dura
 			}
 			if len(shard.entries) >= ipAdmissionEntriesPerShard {
 				l.capacityRejected.Add(1)
+				l.lastCapacityRejected.Store(now.UnixMilli())
 				return time.Second, errIPAdmission
 			}
 		}
@@ -161,11 +164,12 @@ type ipBudgetDiagnostics struct {
 	LastRejectedAt *time.Time `json:"lastRejectedAt,omitempty"`
 }
 type ipAdmissionDiagnostics struct {
-	Entries          int                 `json:"entries"`
-	MaximumEntries   int                 `json:"maximumEntries"`
-	CapacityRejected uint64              `json:"capacityRejected"`
-	Request          ipBudgetDiagnostics `json:"request"`
-	Setup            ipBudgetDiagnostics `json:"setup"`
+	Entries                int                 `json:"entries"`
+	MaximumEntries         int                 `json:"maximumEntries"`
+	CapacityRejected       uint64              `json:"capacityRejected"`
+	LastCapacityRejectedAt *time.Time          `json:"lastCapacityRejectedAt,omitempty"`
+	Request                ipBudgetDiagnostics `json:"request"`
+	Setup                  ipBudgetDiagnostics `json:"setup"`
 }
 
 func (l *ipAdmission) diagnostics() ipAdmissionDiagnostics {
@@ -182,6 +186,10 @@ func (l *ipAdmission) diagnostics() ipAdmissionDiagnostics {
 		shard.Unlock()
 	}
 	result.CapacityRejected = l.capacityRejected.Load()
+	if value := l.lastCapacityRejected.Load(); value != 0 {
+		timestamp := time.UnixMilli(value).UTC()
+		result.LastCapacityRejectedAt = &timestamp
+	}
 	for _, item := range []struct {
 		source *ipAdmissionCounters
 		target *ipBudgetDiagnostics
