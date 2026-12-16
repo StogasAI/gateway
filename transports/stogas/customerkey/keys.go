@@ -87,16 +87,20 @@ type MissingError struct{ Labels, Unregistered, IDs []string }
 
 func (e *MissingError) Error() string {
 	var parts []string
-	if len(e.Labels) > 0 {
-		parts = append(parts, "Supply the registered encryption keys labeled "+strings.Join(e.Labels, ", "))
+	switch len(e.Labels) {
+	case 0:
+	case 1:
+		parts = append(parts, "Send the encryption key labeled "+e.Labels[0]+" with the request")
+	default:
+		parts = append(parts, "Send the encryption keys labeled "+strings.Join(e.Labels, ", ")+" with the request")
 	}
-	// A request can supply only registered roots, so it cannot supply these.
+	// A request can send only registered roots, so these need a registration first.
 	switch len(e.Unregistered) {
 	case 0:
 	case 1:
-		parts = append(parts, "Register the encryption key "+e.Unregistered[0]+" again, or encrypt the policy settings that use it with a registered key")
+		parts = append(parts, "Register the encryption key "+e.Unregistered[0]+", then send it with the request")
 	default:
-		parts = append(parts, "Register the encryption keys "+strings.Join(e.Unregistered, ", ")+" again, or encrypt the policy settings that use them with a registered key")
+		parts = append(parts, "Register the encryption keys "+strings.Join(e.Unregistered, ", ")+", then send them with the request")
 	}
 	return strings.Join(parts, ". ")
 }

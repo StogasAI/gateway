@@ -4488,7 +4488,7 @@ func tokenHoldCapacity(state *State, input bool) (int, bool) {
 
 func TestMissingRootErrorNamesTheLabels(t *testing.T) {
 	public := PublicBillingErrorFor(&customerkey.MissingError{Labels: []string{"billing", "prod"}})
-	if public.StatusCode != 400 || public.Code != "encryption_key_required" || public.Message != "Supply the registered encryption keys labeled billing, prod" {
+	if public.StatusCode != 400 || public.Code != "encryption_key_required" || public.Message != "Send the encryption keys labeled billing, prod with the request" {
 		t.Fatalf("public error = %+v", public)
 	}
 }
