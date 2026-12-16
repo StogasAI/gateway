@@ -6,6 +6,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -27,7 +28,7 @@ func sealTest(t *testing.T, root []byte, organizationID, purpose, plaintext stri
 	rand.Read(salt)
 	rand.Read(nonce)
 	context := strings.Join([]string{"stogas.customer-content.v1", organizationID, purpose, keyID}, "\x00")
-	derived, err := hkdf.Key(sha256.New, root, salt, context, 32)
+	derived, err := hkdf.Key(sha512.New, root, salt, context, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -429,7 +430,7 @@ func sealTestByokSecret(t *testing.T, root []byte, keyID, organizationID, purpos
 	t.Helper()
 	salt, nonce := make([]byte, 32), make([]byte, 12)
 	context := strings.Join([]string{"stogas.customer-content.v1", organizationID, purpose, keyID}, "\x00")
-	derived, err := hkdf.Key(sha256.New, root, salt, context, 32)
+	derived, err := hkdf.Key(sha512.New, root, salt, context, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -99,7 +99,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					}
 					defer key.Clear()
 					// Independently generated with Node crypto for this organization and purpose.
-					const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"MUgKUlBwNjuw0aMvsAVKMdfwJ_mzeyhYggR0-E20ahBYWNcbmyo_HmA"}`
+					const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"ZZtvYWHITqpm04c_N1hLCbwVBaAADJlLQzS6feqybcgsFUy97vUt1K0"}`
 					document := []byte(`{"plugins":{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}}`)
 					if _, missingErr := policy.OpenSource(document, "org-test", nil); missingErr == nil {
 						t.Fatal("encrypted redaction accepted without key")
@@ -182,8 +182,8 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 	}
 	defer key.Clear()
 	const id = "0198f4cc-6c25-7000-8000-000000000001"
-	// Node crypto fixture: HKDF-SHA256 + AES-256-GCM, bound to org-test/byok/openai.
-	const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","nonce":"CQkJCQkJCQkJCQkJ","blob":"tWrhodGoOpIuR8FHpvQEq_u8kTS4r0HPEkvwKUzCaZz2SGH2mXN4"}`
+	// Node crypto fixture: HKDF-SHA512 + AES-256-GCM, bound to org-test/byok/openai.
+	const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","nonce":"CQkJCQkJCQkJCQkJ","blob":"n0anUTDjY6y9tb_PkL4wuAytyQVkSkdu4_7tdHtFfQiA2RtNstKg"}`
 	snapshot := &billing.KeyConfigSnapshot{
 		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
 		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}},

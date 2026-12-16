@@ -2,7 +2,6 @@ package billing
 
 import (
 	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
@@ -45,7 +44,7 @@ func parseSignedAPIKey(rawKey string, apiKeyPepper string) (*APIKeyClaims, error
 
 	payload := body[:apiKeyPayloadBytes]
 	actualMAC := body[apiKeyPayloadBytes:]
-	hasher := hmac.New(sha256.New, []byte(apiKeyPepper))
+	hasher := hmac.New(sha512.New, []byte(apiKeyPepper))
 	_, _ = hasher.Write(payload)
 	expectedMAC := hasher.Sum(nil)[:apiKeyMACBytes]
 	if !hmac.Equal(actualMAC, expectedMAC) {
@@ -105,11 +104,11 @@ func hasSignedAPIKeyShape(rawKey string) bool {
 }
 
 // apiKeyPepperFingerprint names a pepper without revealing it: the first eight
-// bytes of its HMAC-SHA256 over a fixed label, in hex. Control and the monitor's
+// bytes of its HMAC-SHA512 over a fixed label, in hex. Control and the monitor's
 // probe key name theirs the same way, so the monitor can see a gateway whose
 // pepper differs from Control's and so refuses every key that Control issues.
 func apiKeyPepperFingerprint(apiKeyPepper string) string {
-	hasher := hmac.New(sha256.New, []byte(apiKeyPepper))
+	hasher := hmac.New(sha512.New, []byte(apiKeyPepper))
 	_, _ = hasher.Write([]byte("stogas api key pepper fingerprint v1"))
 	return hex.EncodeToString(hasher.Sum(nil)[:8])
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"strings"
@@ -110,7 +111,7 @@ func (k *Key) Open(e Envelope, organizationID, purpose string, maxPlaintext int)
 		return nil, ErrEnvelope
 	}
 	context := strings.Join([]string{"stogas.customer-content.v1", organizationID, purpose, e.KeyID}, "\x00")
-	derived, err := hkdf.Key(sha256.New, k.material[:], salt, context, 32)
+	derived, err := hkdf.Key(sha512.New, k.material[:], salt, context, 32)
 	if err != nil {
 		return nil, ErrEnvelope
 	}

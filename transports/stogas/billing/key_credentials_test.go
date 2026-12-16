@@ -298,7 +298,7 @@ func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
 		PolicySnapshot: PolicySnapshot{Config: &policy.Config{}},
 		Credentials: map[string][]CredentialSelection{"openai": {{Mode: "stored", ID: id, Credential: &CachedCredential{
 			ID: id, OrganizationID: "org-test", Provider: "openai", Kind: "stored", Enabled: true,
-			EncryptedSecret: "v1.AAECAwQFBgcICQoL.M5UHaC_cZlPfCGItSfcUCDWzgSAaM5hTU7KSERrvi3SeVgsdZ4HR",
+			EncryptedSecret: "v1.AAECAwQFBgcICQoL.XPi2mGK0ozGAt6aSno3MV5agc_ect5VRipyp9lhsPZJSnkpNCflU",
 		}}}},
 	}
 	prepared, err := service.PrepareCredential(snapshot, "openai", 0, nil)

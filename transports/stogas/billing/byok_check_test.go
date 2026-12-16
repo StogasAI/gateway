@@ -4,7 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -119,7 +119,7 @@ func sealTestEnvelope(t testing.TB, root []byte, keyID, organizationID, purpose,
 	salt, nonce := make([]byte, 32), make([]byte, 12)
 	salt[0], nonce[0] = 1, 2
 	context := strings.Join([]string{"stogas.customer-content.v1", organizationID, purpose, keyID}, "\x00")
-	derived, err := hkdf.Key(sha256.New, root, salt, context, 32)
+	derived, err := hkdf.Key(sha512.New, root, salt, context, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

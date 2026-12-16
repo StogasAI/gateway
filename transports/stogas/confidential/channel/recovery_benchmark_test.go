@@ -109,11 +109,11 @@ func BenchmarkHybridRecoveryExchange(b *testing.B) {
 			b.Fatal(err)
 		}
 		public := private.PublicKey()
-		enc, sender, err := hpke.NewSender(public, hpke.HKDFSHA384(), hpke.ExportOnly(), []byte("benchmark recovery"))
+		enc, sender, err := hpke.NewSender(public, hpke.HKDFSHA512(), hpke.ExportOnly(), []byte("benchmark recovery"))
 		if err != nil {
 			b.Fatal(err)
 		}
-		receiver, err := hpke.NewRecipient(enc, private, hpke.HKDFSHA384(), hpke.ExportOnly(), []byte("benchmark recovery"))
+		receiver, err := hpke.NewRecipient(enc, private, hpke.HKDFSHA512(), hpke.ExportOnly(), []byte("benchmark recovery"))
 		if err != nil {
 			b.Fatal(err)
 		}

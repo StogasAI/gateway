@@ -12,7 +12,7 @@ func TestByokDecryptorMatchesControlWebCryptoFormat(t *testing.T) {
 	}
 
 	plaintext, err := decryptor.decrypt(
-		"v1.AAECAwQFBgcICQoL.M5UHaC_cZlPfCGItSfcUCDWzgSAaM5hTU7KSERrvi3SeVgsdZ4HR",
+		"v1.AAECAwQFBgcICQoL.XPi2mGK0ozGAt6aSno3MV5agc_ect5VRipyp9lhsPZJSnkpNCflU",
 		"0198f4cc-6c25-7000-8000-000000000001",
 		"org-test",
 		"openai",
@@ -30,7 +30,7 @@ func TestByokDecryptorBindsEveryScopeField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newByokDecryptor returned error: %v", err)
 	}
-	ciphertext := "v1.AAECAwQFBgcICQoL.M5UHaC_cZlPfCGItSfcUCDWzgSAaM5hTU7KSERrvi3SeVgsdZ4HR"
+	ciphertext := "v1.AAECAwQFBgcICQoL.XPi2mGK0ozGAt6aSno3MV5agc_ect5VRipyp9lhsPZJSnkpNCflU"
 
 	for _, tc := range []struct {
 		name           string

@@ -3,7 +3,7 @@ package billing
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -47,7 +47,7 @@ func newByokDecryptor(masterSecret string) (*byokDecryptor, error) {
 
 func deriveByokKey(masterSecret string, salt string, info string) ([]byte, error) {
 	key := make([]byte, 32)
-	reader := hkdf.New(sha256.New, []byte(masterSecret), []byte(salt), []byte(info))
+	reader := hkdf.New(sha512.New, []byte(masterSecret), []byte(salt), []byte(info))
 	if _, err := io.ReadFull(reader, key); err != nil {
 		clear(key)
 		return nil, err

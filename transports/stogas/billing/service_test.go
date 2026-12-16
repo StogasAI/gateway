@@ -2,7 +2,7 @@ package billing
 
 import (
 	"crypto/hmac"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -60,15 +60,15 @@ func TestParseSignedAPIKey(t *testing.T) {
 // in their tests too.
 func TestAPIKeyPepperFingerprint(t *testing.T) {
 	for pepper, want := range map[string]string{
-		"test-pepper-0123456789abcdef0123456789":  "a0c5e3f1e838e326",
-		"another-pepper-0123456789abcdef01234567": "4093c9c8af3c8bf1",
+		"test-pepper-0123456789abcdef0123456789":  "e3a76ccf41e688ec",
+		"another-pepper-0123456789abcdef01234567": "a9353af22703edf8",
 	} {
 		if got := apiKeyPepperFingerprint(pepper); got != want {
 			t.Fatalf("fingerprint of %q = %s, want %s", pepper, got, want)
 		}
 	}
 	service := &Service{apiKeyPepperFingerprint: apiKeyPepperFingerprint("test-pepper-0123456789abcdef0123456789")}
-	if got := service.Diagnostics().APIKeyPepperFingerprint; got != "a0c5e3f1e838e326" {
+	if got := service.Diagnostics().APIKeyPepperFingerprint; got != "e3a76ccf41e688ec" {
 		t.Fatalf("diagnostics fingerprint = %q", got)
 	}
 }
@@ -156,7 +156,7 @@ func resignTestAPIKey(t testing.TB, secret string, rawKey string, change func(pa
 }
 
 func signTestAPIKeyPayload(secret string, payload []byte) string {
-	hasher := hmac.New(sha256.New, []byte(secret))
+	hasher := hmac.New(sha512.New, []byte(secret))
 	_, _ = hasher.Write(payload)
 	return apiKeyPrefix + base64.RawURLEncoding.EncodeToString(append(payload, hasher.Sum(nil)[:apiKeyMACBytes]...))
 }

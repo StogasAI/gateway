@@ -164,7 +164,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			enc, sender, err := hpke.NewSender(recipient, hpke.HKDFSHA384(), hpke.AES256GCM(), []byte("stogas.secret-release.v1"))
+			enc, sender, err := hpke.NewSender(recipient, hpke.HKDFSHA512(), hpke.AES256GCM(), []byte("stogas.secret-release.v1"))
 			if err != nil {
 				t.Fatal(err)
 			}
