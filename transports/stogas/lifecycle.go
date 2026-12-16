@@ -27,6 +27,7 @@ type PublicBillingError struct {
 type billingAuthorizer interface {
 	Authorize(ctx context.Context, request gatewaybilling.HoldRequest) (*gatewaybilling.Authorization, error)
 	FinalizeRequest(authorization *gatewaybilling.Authorization, event *gatewaybilling.RequestEvent) error
+	StopAzureTarget(ctx context.Context, organizationID, bindingID, observed string) error
 }
 
 func PublicBillingErrorFor(err error) PublicBillingError {
@@ -181,15 +182,12 @@ type azureTokenSource interface {
 }
 
 // applyUpstreamCredentials installs the request-scoped provider credential and
-// binds provider-owned target names before the provider body is serialized, and
-// starts the credential's check when its hold found it due; tests without
-// checks skip that.
+// binds provider-owned target names before the provider body is serialized.
 func applyUpstreamCredentials(
 	ctx *schemas.BifrostContext,
 	state *State,
 	azureTokens azureTokenSource,
 	signIns cloudSignIns,
-	checks *dueChecks,
 ) error {
 	if ctx == nil || state == nil || state.Authorization == nil || state.Resolution == nil {
 		return gatewaybilling.ErrByok
@@ -228,34 +226,34 @@ func applyUpstreamCredentials(
 			}
 		case schemas.Azure:
 			var err error
-			var deploymentName string
-			directKey, deploymentName, err = azureDirectKey(authorization, state.Resolution)
+			var credential azureByokCredential
+			directKey, credential, err = azureDirectKey(authorization, state.Resolution)
 			if err != nil {
 				return err
 			}
-			if err := state.Resolution.SetWireModel(deploymentName); err != nil {
+			if err := state.Resolution.SetWireModel(directKey.Models[0]); err != nil {
 				return gatewaybilling.ErrByok
 			}
-			if azureTokens == nil {
-				return gatewaybilling.ErrGatewayUnavailable
+			// An API key travels in the key itself. Core's own sign-in keeps every
+			// application for the life of the process, so the provider never
+			// receives a client secret. It reads a token for each attempt from the
+			// signer instead, where a rejected sign-in fails the attempt as the
+			// provider's own 401 would.
+			if credential.APIKey == "" {
+				if azureTokens == nil {
+					return gatewaybilling.ErrGatewayUnavailable
+				}
+				signIn := azureauth.Credential{
+					TenantID:       credential.TenantID,
+					ClientID:       credential.ClientID,
+					Secret:         credential.ClientSecret,
+					Scope:          azureDataScope,
+					OrganizationID: authorization.OrganizationID,
+				}
+				ctx.SetValue(schemas.BifrostContextKeyRequestSigner, bearerSigner(func() (string, error) { return azureTokens.Token(ctx, signIn) }))
 			}
-			azure := directKey.AzureKeyConfig
-			signIn := azureauth.Credential{
-				TenantID:       azure.TenantID.GetValue(),
-				ClientID:       azure.ClientID.GetValue(),
-				Secret:         azure.ClientSecret.GetValue(),
-				Scope:          azure.Scopes[0],
-				OrganizationID: authorization.OrganizationID,
-			}
-			// Core's own sign-in keeps every credential for the life of the
-			// process, so the provider never receives the client secret. It reads
-			// a token for each attempt from the signer instead, where a rejected
-			// sign-in fails the attempt as the provider's own 401 would.
-			azure.ClientID, azure.ClientSecret, azure.TenantID = nil, nil, nil
-			ctx.SetValue(schemas.BifrostContextKeyRequestSigner, bearerSigner(func() (string, error) { return azureTokens.Token(ctx, signIn) }))
 		}
 		ctx.SetValue(schemas.BifrostContextKeyDirectKey, directKey)
-		checks.start(authorization)
 	}
 	return nil
 }
@@ -343,6 +341,11 @@ func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State)
 		return
 	}
 	finalizeExportMetrics(state)
+	// The last call ran on the bound pair, and a reply names what served it whatever became of the
+	// request afterwards.
+	if attempts := event.ProviderAttempts; len(attempts) > 0 {
+		stopMismatchedAzureTarget(billing, state, string(attempts[len(attempts)-1].ProviderModel))
+	}
 	if err := billing.FinalizeRequest(state.Authorization, event); err != nil {
 		reason, errorType := "finalization_failed", safeOperationalErrorType(err)
 		var settlementErr *gatewaybilling.SettlementError

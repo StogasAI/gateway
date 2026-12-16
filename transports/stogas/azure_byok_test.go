@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maximhq/bifrost/core/network"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -42,7 +41,6 @@ func azureTestBinding() billing.AzureBinding {
 		ModelVersion:       "2026-07-09",
 		ProcessingLocation: "world",
 		StorageLocation:    "US",
-		TokenScope:         azureDataScope,
 	}
 }
 
@@ -72,35 +70,26 @@ func azureTestResolution() *catalog.ResolvedRequest {
 }
 
 func TestAzureCredentialEligibilityUsesOnlyLiveCompatibleBindings(t *testing.T) {
-	now := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
-		name    string
-		change  func(*billing.AzureBinding)
-		expired bool
-		want    error
+		name   string
+		change func(*billing.AzureBinding)
+		want   error
 	}{
-		{"compatible", func(*billing.AzureBinding) {}, false, nil},
-		{"expired", func(*billing.AzureBinding) {}, true, billing.ErrByokTarget},
-		{"wrong model", func(b *billing.AzureBinding) { b.ModelName = "other" }, false, billing.ErrByokTarget},
-		{"wrong version", func(b *billing.AzureBinding) { b.ModelVersion = "2026-07-10" }, false, billing.ErrByokTarget},
-		{"wrong format", func(b *billing.AzureBinding) { b.ModelFormat = "Anthropic" }, false, billing.ErrByokTarget},
-		{"wrong hosting", func(b *billing.AzureBinding) { b.Hosting = "anthropic" }, false, billing.ErrByokTarget},
-		{"wrong deployment type", func(b *billing.AzureBinding) { b.DeploymentType = "data_zone_standard_us" }, false, billing.ErrByokTarget},
-		{"untrusted endpoint", func(b *billing.AzureBinding) { b.Endpoint = "https://example.com" }, false, billing.ErrByokTarget},
-		{"wrong scope", func(b *billing.AzureBinding) { b.TokenScope = "https://example.com/.default" }, false, billing.ErrByokTarget},
+		{"compatible", func(*billing.AzureBinding) {}, nil},
+		{"wrong model", func(b *billing.AzureBinding) { b.ModelName = "other" }, billing.ErrByokTarget},
+		{"wrong version", func(b *billing.AzureBinding) { b.ModelVersion = "2026-07-10" }, billing.ErrByokTarget},
+		{"wrong format", func(b *billing.AzureBinding) { b.ModelFormat = "Anthropic" }, billing.ErrByokTarget},
+		{"wrong hosting", func(b *billing.AzureBinding) { b.Hosting = "anthropic" }, billing.ErrByokTarget},
+		{"wrong deployment type", func(b *billing.AzureBinding) { b.DeploymentType = "data_zone_standard_us" }, billing.ErrByokTarget},
+		{"untrusted endpoint", func(b *billing.AzureBinding) { b.Endpoint = "https://example.com" }, billing.ErrByokTarget},
+		{"a name that Azure gives no deployment", func(b *billing.AzureBinding) { b.DeploymentName = "customer sol" }, billing.ErrByokTarget},
+		{"a name of 65 characters", func(b *billing.AzureBinding) { b.DeploymentName = strings.Repeat("a", 65) }, billing.ErrByokTarget},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binding := azureTestBinding()
 			test.change(&binding)
-			var expires *time.Time
-			if test.expired {
-				// The retirement date ended everywhere on Earth 36 hours after it began in UTC.
-				value := now.Add(-36 * time.Hour)
-				expires = &value
-			}
-			binding.ModelDeprecationAt = expires
 			snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"azure": {{Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}}}}
-			target := CredentialTarget(snapshot, now)
+			target := CredentialTarget(snapshot)
 			if _, got := target(schemas.Azure, 0, azureTestResolution().Deployment); got != (test.want == nil) {
 				t.Fatalf("eligible=%v want=%v", got, test.want == nil)
 			}
@@ -112,22 +101,21 @@ func TestAzureCredentialEligibilityUsesOnlyLiveCompatibleBindings(t *testing.T) 
 }
 
 func TestAzureCredentialEligibilityRetainsMultipleTargetsAndRequestVariants(t *testing.T) {
-	now := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	bindings := []billing.AzureCredentialBinding{
 		{AzureBinding: azureTestBinding()},
 		{AzureBinding: azureTestBinding()},
 	}
-	bindings[0].ModelDeprecationAt = &now
+	bindings[0].Endpoint = "https://example.com"
 	bindings[1].DeploymentName = "another-target"
 	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
 		"azure": {{Credential: &billing.CachedCredential{Bindings: bindings}}},
 	}}
-	target := CredentialTarget(snapshot, now)
+	target := CredentialTarget(snapshot)
 	deployment := azureTestResolution().Deployment
 	deployment.Upstream.ServiceTier = catalog.TierFast
 	deployment.Upstream.ReasoningMode = "pro"
 	if _, serves := target(schemas.Azure, 0, deployment); !serves {
-		t.Fatal("an expired target hid a live target supporting the same request variants")
+		t.Fatal("an unusable target hid a usable target supporting the same request variants")
 	}
 	deployment.DataHandling.ProcessingLocation = "eu"
 	if _, serves := target(schemas.Azure, 0, deployment); serves {
@@ -176,7 +164,7 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/messages",
 				AvailableCredentials: available,
-				CredentialTarget:     CredentialTarget(snapshot, time.Now()),
+				CredentialTarget:     CredentialTarget(snapshot),
 				CredentialOptions:    CredentialAccountOptions(snapshot),
 			})
 			if test.code != "" {
@@ -217,7 +205,7 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(body), Method: "POST", Path: "/v1/responses",
 			AvailableCredentials: map[string][]int{"azure": {0}},
-			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
+			CredentialTarget:     CredentialTarget(snapshot),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -284,7 +272,7 @@ func TestAzureResourceGeographyNarrowsStorage(t *testing.T) {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"azure": {0}},
-			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
+			CredentialTarget:     CredentialTarget(snapshot),
 		})
 		if place == "US" {
 			if err == nil {
@@ -316,40 +304,11 @@ func TestAzureOnlyCredentialSelectsItsConfiguredDeploymentWithoutSecretAccess(t 
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(body), Method: "POST", Path: path,
 			AvailableCredentials: map[string][]int{"azure": {0}},
-			CredentialTarget:     CredentialTarget(snapshot, time.Now()),
+			CredentialTarget:     CredentialTarget(snapshot),
 		})
 		if err != nil || resolved == nil || resolved.Deployment.ID != "azure-gpt-5.6-sol" {
 			t.Fatalf("result=%v error=%v", resolved, err)
 		}
-	}
-}
-
-// A target serves until its retirement date has ended everywhere on Earth, as the catalog reads its
-// own retirement dates.
-func TestAzureTargetsServeUntilTheirRetirementDateHasEndedEverywhere(t *testing.T) {
-	retires := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	ends := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-	binding := azureTestBinding()
-	binding.ModelDeprecationAt = &retires
-	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
-		"azure": {{Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}},
-	}}
-	deployment := azureTestResolution().Deployment
-	for _, test := range []struct {
-		at   time.Time
-		want bool
-	}{
-		{retires.Add(-time.Hour), true},
-		{retires, true},
-		{ends.Add(-time.Second), true},
-		{ends, false},
-	} {
-		if _, got := CredentialTarget(snapshot, test.at)(schemas.Azure, 0, deployment); got != test.want {
-			t.Errorf("at %s: serves = %v, want %v", test.at, got, test.want)
-		}
-	}
-	if azureRetired(nil, ends) {
-		t.Fatal("a target without a retirement date retired")
 	}
 }
 
@@ -366,12 +325,22 @@ func TestParseAzureByokCredential(t *testing.T) {
 		t.Fatalf("federated Azure credential = %#v, err=%v", parsed, err)
 	}
 
+	// A resource's API key signs in by itself.
+	key := `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`
+	if parsed, err := parseAzureByokCredential(key); err != nil || parsed.APIKey != "azure-api-key" || parsed.ClientID != "" {
+		t.Fatalf("Azure API key = %#v, err=%v", parsed, err)
+	}
+
 	tests := map[string]string{
-		"secret with space": strings.Replace(valid, "azure-client-secret", "azure secret", 1),
-		"unknown schema":    strings.Replace(valid, azureByokSchema, "unknown", 1),
-		"unknown field":     strings.Replace(valid, `"schema"`, `"extra":true,"schema"`, 1),
-		"invalid client ID": strings.Replace(valid, "00000000-0000-4000-8000-000000000002", "client", 1),
-		"trailing JSON":     valid + `{}`,
+		"secret with space":        strings.Replace(valid, "azure-client-secret", "azure secret", 1),
+		"a key and an application": strings.Replace(valid, `"schema"`, `"apiKey":"azure-api-key","schema"`, 1),
+		"a key with a tenant":      strings.Replace(key, `"schema"`, `"tenantId":"00000000-0000-4000-8000-000000000001","schema"`, 1),
+		"a key with a space":       strings.Replace(key, "azure-api-key", "azure key", 1),
+		"neither":                  `{"schema":"` + azureByokSchema + `"}`,
+		"unknown schema":           strings.Replace(valid, azureByokSchema, "unknown", 1),
+		"unknown field":            strings.Replace(valid, `"schema"`, `"extra":true,"schema"`, 1),
+		"invalid client ID":        strings.Replace(valid, "00000000-0000-4000-8000-000000000002", "client", 1),
+		"trailing JSON":            valid + `{}`,
 	}
 	for name, raw := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -389,18 +358,27 @@ func TestAzureDirectKeyUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}
-	key, deploymentName, err := azureDirectKey(authorization, azureTestResolution())
+	key, credential, err := azureDirectKey(authorization, azureTestResolution())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if deploymentName != "customer-sol" || !key.Models.IsAllowed("customer-sol") {
-		t.Fatalf("wire model was not bound: key=%#v model=%q", key, deploymentName)
+	if !slices.Equal([]string(key.Models), []string{"customer-sol"}) {
+		t.Fatalf("wire model was not bound: key=%#v", key)
 	}
+	// Core never receives an application's secret: the caller's signer adds a token instead.
 	if key.Value.GetValue() != "" || key.AzureKeyConfig == nil ||
 		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint ||
-		key.AzureKeyConfig.ClientSecret.GetValue() != "azure-client-secret" ||
-		len(key.AzureKeyConfig.Scopes) != 1 || key.AzureKeyConfig.Scopes[0] != azureDataScope {
+		key.AzureKeyConfig.ClientSecret != nil || key.AzureKeyConfig.ClientID != nil || key.AzureKeyConfig.TenantID != nil ||
+		credential.ClientSecret != "azure-client-secret" {
 		t.Fatalf("unexpected Azure direct key: %#v", key)
+	}
+	// An API key is the key's own value, which core sends in the header of the model's API.
+	keyed := *authorization
+	keyed.UpstreamByokSecret = `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`
+	if key, credential, err = azureDirectKey(&keyed, azureTestResolution()); err != nil ||
+		key.Value.GetValue() != "azure-api-key" || credential.APIKey != "azure-api-key" ||
+		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
+		t.Fatalf("Azure API key direct key: %#v, %v", key, err)
 	}
 
 	for _, upstream := range []catalog.Upstream{
@@ -409,8 +387,8 @@ func TestAzureDirectKeyUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
 	} {
 		resolution := azureTestResolution()
 		resolution.Deployment.Upstream = upstream
-		if _, selected, variantErr := azureDirectKey(authorization, resolution); variantErr != nil || selected != "customer-sol" {
-			t.Fatalf("request control variant selected %q, err=%v", selected, variantErr)
+		if selected, _, variantErr := azureDirectKey(authorization, resolution); variantErr != nil || selected.Models[0] != "customer-sol" {
+			t.Fatalf("request control variant selected %v, err=%v", selected.Models, variantErr)
 		}
 	}
 }
@@ -470,7 +448,7 @@ func TestAzureDirectKeyRejectsTargetOrEndpointSubstitution(t *testing.T) {
 	}
 }
 
-func TestAzureDirectKeyAcceptsNarrowerDiscoveredLocations(t *testing.T) {
+func TestAzureDirectKeyAcceptsNarrowerLocations(t *testing.T) {
 	binding := azureTestBinding()
 	binding.ProcessingLocation = "eu"
 	binding.StorageLocation = "SE"
@@ -478,13 +456,13 @@ func TestAzureDirectKeyAcceptsNarrowerDiscoveredLocations(t *testing.T) {
 	resolution.Deployment.DataHandling.ProcessingLocation = "eu"
 	resolution.Deployment.DataHandling.StorageLocation = "europe"
 
-	_, deploymentName, err := azureDirectKey(&billing.Authorization{
+	key, _, err := azureDirectKey(&billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}, resolution)
-	if err != nil || deploymentName != binding.DeploymentName {
-		t.Fatalf("narrower Azure binding was rejected: deployment=%q err=%v", deploymentName, err)
+	if err != nil || key.Models[0] != binding.DeploymentName {
+		t.Fatalf("narrower Azure binding was rejected: key=%#v err=%v", key, err)
 	}
 }
 
@@ -567,14 +545,14 @@ func TestAzureDirectKeySupportsInstantProjectBinding(t *testing.T) {
 	resolution := azureTestResolution()
 	resolution.Deployment.ID = "azure-gpt-5.6-sol-instant"
 	resolution.Deployment.Upstream.DeploymentType = "instant"
-	key, wireModel, err := azureDirectKey(&billing.Authorization{
+	key, _, err := azureDirectKey(&billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}, resolution)
-	if err != nil || wireModel != binding.DeploymentName || key.AzureKeyConfig == nil ||
+	if err != nil || key.Models[0] != binding.DeploymentName || key.AzureKeyConfig == nil ||
 		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
-		t.Fatalf("instant binding = %#v, model=%q, err=%v", key, wireModel, err)
+		t.Fatalf("instant binding = %#v, err=%v", key, err)
 	}
 
 	binding.Endpoint = "https://example.services.ai.azure.com"
@@ -615,7 +593,7 @@ func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
 		}
 		signIns++
 		return fmt.Sprintf("token-%d", signIns), nil
-	}), cloudSignIns{}, nil); err != nil {
+	}), cloudSignIns{}); err != nil {
 		t.Fatal(err)
 	}
 	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
@@ -625,6 +603,19 @@ func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
 	}
 	if directKey.AzureKeyConfig.ClientID != nil || directKey.AzureKeyConfig.ClientSecret != nil || directKey.AzureKeyConfig.TenantID != nil {
 		t.Fatal("Azure SDK credentials retained")
+	}
+	// An API key needs no sign-in and no signer: the key's value reaches Azure as it is.
+	keyed := &State{Pair: Pair{Authorization: &billing.Authorization{
+		AzureBinding: &binding, UpstreamByok: "00000000-0000-8000-8000-000000000001",
+		UpstreamByokSecret: `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`,
+	}, Resolution: azureTestResolution()}}
+	keyedCtx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	if err := applyUpstreamCredentials(keyedCtx, keyed, nil, cloudSignIns{}); err != nil {
+		t.Fatal(err)
+	}
+	if installed, _ := keyedCtx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key); installed.Value.GetValue() != "azure-api-key" ||
+		keyedCtx.Value(schemas.BifrostContextKeyRequestSigner) != nil || keyed.Resolution.Model != "customer-sol" {
+		t.Fatalf("Azure API key was not installed: %#v", installed)
 	}
 	// No sign-in runs before the first attempt, and each attempt reads the token
 	// current when it starts.
@@ -645,7 +636,7 @@ func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
 	ctx = schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	if err := applyUpstreamCredentials(ctx, state, azureTokenFunc(func(context.Context, azureauth.Credential) (string, error) {
 		return "", azureauth.ErrCredential
-	}), cloudSignIns{}, nil); err != nil {
+	}), cloudSignIns{}); err != nil {
 		t.Fatal(err)
 	}
 	signer, _ = ctx.Value(schemas.BifrostContextKeyRequestSigner).(schemas.RequestSigner)

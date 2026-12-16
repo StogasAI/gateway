@@ -253,7 +253,8 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 		t.Fatal("accepted invalid key identifier")
 	}
 
-	// AWS and Google Cloud credentials route by their target; no other credential has one.
+	// AWS and Google Cloud credentials route by their target, an Azure credential names its
+	// endpoint, and no other credential has a target.
 	for _, test := range []struct {
 		provider string
 		target   *CloudTarget
@@ -266,7 +267,13 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 		{"google-cloud", &CloudTarget{Hosting: []string{"google"}}, true},
 		{"google-cloud", &CloudTarget{Hosting: []string{"google"}, Region: "us-east-1"}, false},
 		{"google-cloud", &CloudTarget{Hosting: []string{"amazon", "anthropic", "google"}}, false},
+		{"google-cloud", &CloudTarget{Hosting: []string{"google"}, Endpoint: "https://stogas-east.openai.azure.com"}, false},
 		{"openai", &CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}, false},
+		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", StorageLocation: "US", InstantProject: "stogas"}, true},
+		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com"}, true},
+		{"azure", nil, false},
+		{"azure", &CloudTarget{StorageLocation: "US"}, false},
+		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", Hosting: []string{"microsoft"}}, false},
 	} {
 		credentials := valid()
 		selection := credentials["openai"][0]
@@ -278,7 +285,7 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 }
 
 func TestCredentialBindingsRejectMalformedSnapshotsDuringDecode(t *testing.T) {
-	for _, raw := range []string{`{"bindings":[}`, `{"bindings":{}}`, `{"bindings":[{"modelDeprecationAt":"invalid"}]}`} {
+	for _, raw := range []string{`{"bindings":[}`, `{"bindings":{}}`, `{"bindings":[{"deploymentName":1}]}`} {
 		var credential CachedCredential
 		if json.Unmarshal([]byte(raw), &credential) == nil {
 			t.Fatal("accepted malformed credential target metadata")

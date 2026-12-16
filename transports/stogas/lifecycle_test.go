@@ -53,6 +53,9 @@ type fakeBillingAuthorizer struct {
 	requests    []billing.HoldRequest
 	errors      []error
 	finalEvents []billing.RequestEvent
+	// stops receives each stop of an Azure target, which runs beside the request.
+	stops   chan [3]string
+	stopErr error
 }
 
 func (f *fakeBillingAuthorizer) Authorize(_ context.Context, request billing.HoldRequest) (*billing.Authorization, error) {
@@ -67,6 +70,13 @@ func (f *fakeBillingAuthorizer) Authorize(_ context.Context, request billing.Hol
 func (f *fakeBillingAuthorizer) FinalizeRequest(authorization *billing.Authorization, event *billing.RequestEvent) error {
 	f.finalEvents = append(f.finalEvents, *event)
 	return nil
+}
+
+func (f *fakeBillingAuthorizer) StopAzureTarget(_ context.Context, organizationID, bindingID, observed string) error {
+	if f.stops != nil {
+		f.stops <- [3]string{organizationID, bindingID, observed}
+	}
+	return f.stopErr
 }
 
 // The limits on input cost, output cost and reasoning tokens read these parts of the hold.
@@ -243,7 +253,7 @@ func TestApplyUpstreamCredentialsAllowsManagedAndByokChutes(t *testing.T) {
 			Resolution:    &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
 		},
 	}
-	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); err != nil {
+	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
 
@@ -256,7 +266,7 @@ func TestApplyUpstreamCredentialsAllowsManagedAndByokChutes(t *testing.T) {
 			Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
 		},
 	}
-	if err := applyUpstreamCredentials(ctx, byokState, nil, cloudSignIns{}, nil); err != nil {
+	if err := applyUpstreamCredentials(ctx, byokState, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("Chutes BYOK returned error: %v", err)
 	}
 	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
@@ -287,7 +297,7 @@ func TestApplyUpstreamCredentialsSendsHostSecretReferencesLiterally(t *testing.T
 				Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
 			},
 		}
-		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); err != nil {
+		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 			t.Fatalf("%s: ApplyUpstreamCredentials returned error: %v", secret, err)
 		}
 		directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
@@ -315,7 +325,7 @@ func TestApplyUpstreamCredentialsInstallsBYOKKey(t *testing.T) {
 				},
 			}
 
-			if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); err != nil {
+			if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 				t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 			}
 			directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
@@ -349,7 +359,7 @@ func TestApplyUpstreamCredentialsUsesPassThroughCredentialHashAttribution(t *tes
 		},
 	}
 
-	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); err != nil {
+	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
 	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
@@ -375,7 +385,7 @@ func TestApplyUpstreamCredentialsRejectsIncompleteBYOKAuthorization(t *testing.T
 		},
 	}
 
-	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); !errors.Is(err, billing.ErrByok) {
+	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 		t.Fatalf("ApplyUpstreamCredentials error = %v, want BYOK failure", err)
 	}
 	if directKey := ctx.Value(schemas.BifrostContextKeyDirectKey); directKey != nil {
@@ -396,7 +406,7 @@ func TestApplyUpstreamCredentialsRejectsUnsafeProviderCredential(t *testing.T) {
 			},
 		}
 
-		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}, nil); !errors.Is(err, billing.ErrByok) {
+		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 			t.Fatalf("credential %q: ApplyUpstreamCredentials error = %v, want BYOK failure", secret, err)
 		}
 		if directKey := ctx.Value(schemas.BifrostContextKeyDirectKey); directKey != nil {

@@ -16,15 +16,14 @@ import (
 // that it signed for the one use as the API key, and the secret sealed as it would store it, or for
 // a check an empty object.
 const (
-	storedByokProbePath     = "/v1/byok/stored/probe"
-	storedAzureAccountsPath = "/v1/byok/stored/azure-accounts"
-	storedByokCheckPath     = "/v1/byok/stored/check"
-	// A sealed secret of 8 KiB with 64 subscription IDs fits with room to spare.
+	storedByokProbePath = "/v1/byok/stored/probe"
+	storedByokCheckPath = "/v1/byok/stored/check"
+	// A sealed secret of 8 KiB and its target fit with room to spare.
 	storedByokMaxBody = 16 << 10
 )
 
 func isStoredByokPath(path string) bool {
-	return path == storedByokProbePath || path == storedAzureAccountsPath || path == storedByokCheckPath
+	return path == storedByokProbePath || path == storedByokCheckPath
 }
 
 func (s *Server) probeStoredByok(ctx *requestContext) {
@@ -41,27 +40,6 @@ func (s *Server) probeStoredByok(ctx *requestContext) {
 		return
 	}
 	result, err := s.runtime.ProbeStoredByok(ctx.request.Context(), credential.Stored, request)
-	if err != nil {
-		s.writeBillingError(ctx, err)
-		return
-	}
-	s.writeJSON(ctx, http.StatusOK, result)
-}
-
-func (s *Server) listStoredAzureAccounts(ctx *requestContext) {
-	credential, ok := s.requireInferenceEnvelope(ctx)
-	if !ok {
-		return
-	}
-	var request stogas.StoredAzureAccountsRequest
-	if !s.decodeStoredByokRequest(ctx, &request) {
-		return
-	}
-	if s.runtime == nil || credential.Stored == nil {
-		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
-		return
-	}
-	result, err := s.runtime.ListStoredAzureAccounts(ctx.request.Context(), credential.Stored, request)
 	if err != nil {
 		s.writeBillingError(ctx, err)
 		return

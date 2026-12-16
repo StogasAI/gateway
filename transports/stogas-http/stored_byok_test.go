@@ -12,8 +12,7 @@ import (
 // sends no other, so anything else is a mistake that the gateway refuses before it opens a secret.
 func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 	const (
-		account      = `"azureAccountId":"/subscriptions/00000000-0000-4000-8000-000000000003/resourcegroups/stogas/providers/microsoft.cognitiveservices/accounts/stogas-east"`
-		subscription = `"subscriptionIds":["00000000-0000-4000-8000-000000000003"]`
+		target = `"target":{"endpoint":"https://stogas-east.openai.azure.com","storageLocation":"US"}`
 	)
 	grant := &billing.StoredByokGrant{
 		OrganizationID: "0196f0f4-0000-7000-8000-000000000001", ByokID: "0196f0f4-0000-7000-8000-000000000002",
@@ -24,12 +23,11 @@ func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 		valid            bool
 	}{
 		{"a probe", storedByokProbePath, `{"secret":"v1.a.b"}`, true},
-		{"an Azure probe", storedByokProbePath, `{"secret":"v1.a.b",` + account + `}`, true},
-		{"an account listing", storedAzureAccountsPath, `{"secret":"v1.a.b",` + subscription + "}\n", true},
+		{"an Azure probe", storedByokProbePath, `{"secret":"v1.a.b",` + target + "}\n", true},
 		{"an unknown field", storedByokProbePath, `{"secret":"v1.a.b","provider":"openai"}`, false},
 		{"a check's start in a probe", storedByokProbePath, `{"secret":"v1.a.b","startedAt":"2026-11-03T12:00:00.123Z"}`, false},
-		{"a listing's field in a probe", storedByokProbePath, `{"secret":"v1.a.b",` + subscription + `}`, false},
-		{"a probe's field in a listing", storedAzureAccountsPath, `{"secret":"v1.a.b",` + subscription + `,` + account + `}`, false},
+		{"an account in a probe", storedByokProbePath, `{"secret":"v1.a.b","azureAccountId":"/subscriptions/00000000-0000-4000-8000-000000000003"}`, false},
+		{"an unknown field of the target", storedByokProbePath, `{"secret":"v1.a.b","target":{"endpoint":"https://stogas-east.openai.azure.com","accountId":"a"}}`, false},
 		{"a second value", storedByokProbePath, `{"secret":"v1.a.b"} {}`, false},
 		{"trailing text", storedByokProbePath, `{"secret":"v1.a.b"}x`, false},
 		{"an array", storedByokProbePath, `[{"secret":"v1.a.b"}]`, false},
@@ -44,12 +42,7 @@ func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 			testRequestBody(ctx, test.body)
 			ctx.credential = &apiCredential{Stored: grant}
 			server := &Server{}
-			switch path, _, _ := strings.Cut(test.path, "?"); path {
-			case storedByokProbePath:
-				server.probeStoredByok(ctx)
-			default:
-				server.listStoredAzureAccounts(ctx)
-			}
+			server.probeStoredByok(ctx)
 			// Without a runtime, a request that parses stops where it needs the gateway's keys.
 			response := testResponse(ctx)
 			want, code := http.StatusBadRequest, `"invalid_request"`

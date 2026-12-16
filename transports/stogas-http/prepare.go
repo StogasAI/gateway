@@ -208,7 +208,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int {
 			return keyConfig.DrawCredentials(string(provider), indexes, seed)
 		},
-		CredentialTarget: stogas.CredentialTarget(keyConfig, startedAt),
+		CredentialTarget: stogas.CredentialTarget(keyConfig),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return keyConfig.CredentialKind(string(provider), index)
 		},

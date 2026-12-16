@@ -7,9 +7,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Control asks a gateway to use a secret before it stores the secret: to probe the secret with its
-// provider, and to list the Azure accounts that an application can read. Control sends the secret
-// sealed as it would store it, and nothing is recorded. Control also asks a gateway to check a
+// Control asks a gateway to probe a secret with its provider before it stores the secret. Control
+// sends the secret sealed as it would store it, and nothing is recorded. Control also asks a gateway to check a
 // stored credential, which the gateway reads from the database and records the check on. All run
 // here, so they reach the provider from the fleet's addresses, which a provider account's IP
 // allowlist can admit, as requests do. Control's grant names the organization, credential and
@@ -22,11 +21,9 @@ const (
 	// A sealed secret of the largest secret that a credential holds.
 	storedByokMaxEnvelope = 8 << 10
 
-	// The uses that a grant allows: probing a secret, listing the accounts that an Azure
-	// application can read, and checking a stored credential.
-	StoredByokProbe         = "probe"
-	StoredByokAzureAccounts = "azure-accounts"
-	StoredByokCheck         = "check"
+	// The uses that a grant allows: probing a secret, and checking a stored credential.
+	StoredByokProbe = "probe"
+	StoredByokCheck = "check"
 )
 
 var (
@@ -79,8 +76,7 @@ func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, now time.Tim
 	byok, byokErr := uuid.Parse(claims.Byok)
 	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
 	_, knownProvider := credentialProviders[claims.Provider]
-	allowed := claims.Scope == StoredByokProbe || claims.Scope == StoredByokCheck ||
-		claims.Scope == StoredByokAzureAccounts && claims.Provider == "azure"
+	allowed := claims.Scope == StoredByokProbe || claims.Scope == StoredByokCheck
 	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
 	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
 	now = now.UTC()

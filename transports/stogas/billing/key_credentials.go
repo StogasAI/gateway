@@ -37,12 +37,18 @@ type CachedCredential struct {
 	azureBindings   map[azureBindingKey][]*AzureCredentialBinding
 }
 
-// CloudTarget is the public part of an AWS or Google Cloud credential: who may
-// run the model for it, and for AWS the Region it calls. Routing reads it
-// without the secret, and the gateway checks it against the secret before use.
+// CloudTarget is the public part of an AWS, Azure or Google Cloud credential, which its owner
+// states. For AWS and Google Cloud it says who may run the model for the credential, and for AWS
+// the Region it calls; routing reads it without the secret, and the gateway checks it against the
+// secret before use. For Azure it names the resource's endpoint, which a check calls; the
+// credential's targets carry what requests need.
 type CloudTarget struct {
-	Hosting []string `json:"hosting"`
-	Region  string   `json:"region,omitempty"`
+	Hosting  []string `json:"hosting,omitempty"`
+	Region   string   `json:"region,omitempty"`
+	Endpoint string   `json:"endpoint,omitempty"`
+	// StorageLocation and InstantProject are an Azure credential's, which Control reads.
+	StorageLocation string `json:"storageLocation,omitempty"`
+	InstantProject  string `json:"instantProject,omitempty"`
 }
 
 // AzureCredentialBinding is decoded once with the immutable credential
@@ -74,6 +80,10 @@ func (t UpstreamTarget) azureBindingKey() azureBindingKey {
 	return azureBindingKey{t.ModelFormat, t.Model, t.ModelVersion, t.Hosting, t.DeploymentType}
 }
 
+// azureInstant is the deployment type of Instant access, which has one target for every model:
+// the credential's project, which serves each Instant model under the model's own name.
+const azureInstant = "instant"
+
 // AzureBindingLookup reuses the immutable credential's index across API keys
 // and requests. Uncached snapshots build it once for the caller's selection pass.
 func (c *CachedCredential) AzureBindingLookup() func(UpstreamTarget) []*AzureCredentialBinding {
@@ -82,8 +92,23 @@ func (c *CachedCredential) AzureBindingLookup() func(UpstreamTarget) []*AzureCre
 		index = indexAzureBindings(c.Bindings)
 	}
 	return func(target UpstreamTarget) []*AzureCredentialBinding {
-		return index[target.azureBindingKey()]
+		if target.DeploymentType != azureInstant {
+			return index[target.azureBindingKey()]
+		}
+		projects := index[azureBindingKey{hosting: target.Hosting, deploymentType: azureInstant}]
+		if len(projects) == 0 {
+			return nil
+		}
+		return []*AzureCredentialBinding{{AzureBinding: projects[0].AzureBinding.InstantModel(target)}}
 	}
+}
+
+// InstantModel is the Instant target of a project as it serves one model: Azure takes the model's
+// name with its version as the deployment name on the project's endpoint.
+func (b AzureBinding) InstantModel(target UpstreamTarget) AzureBinding {
+	b.ModelFormat, b.ModelName, b.ModelVersion = target.ModelFormat, target.Model, target.ModelVersion
+	b.DeploymentName = target.Model + "-" + target.ModelVersion
+	return b
 }
 
 type credentialPolicyRecord struct {
@@ -217,11 +242,7 @@ func (s *KeyConfigSnapshot) AzureHolders(target UpstreamTarget, usable func(Azur
 			if !usable(binding.AzureBinding) {
 				continue
 			}
-			held = append(append(append(held, binding.ProcessingLocation...), ' '), binding.StorageLocation...)
-			if binding.ModelDeprecationAt != nil {
-				held = binding.ModelDeprecationAt.AppendFormat(append(held, ' '), time.RFC3339Nano)
-			}
-			held = append(held, '\n')
+			held = append(append(append(append(held, binding.ProcessingLocation...), ' '), binding.StorageLocation...), '\n')
 		}
 		if len(held) == 0 {
 			continue
@@ -590,9 +611,17 @@ func validateCredentials(claims *APIKeyClaims, credentials map[string][]Credenti
 				if credential.Policy.Scope != policy.CredentialScope || credential.Policy.ID != credential.ID || credential.Policy.Revision < 1 || len(credential.Policy.Source) == 0 {
 					return errors.New("invalid credential policy")
 				}
-				// Routing reads an AWS or Google Cloud credential's target instead of its secret.
-				if cloud != (credential.Target != nil) ||
-					cloud && (len(credential.Target.Hosting) == 0 || len(credential.Target.Hosting) > 2 || (provider == "aws") != (credential.Target.Region != "")) {
+				// Routing reads an AWS or Google Cloud credential's target instead of its secret, and
+				// an Azure credential's names the endpoint of its resource.
+				target := credential.Target
+				switch {
+				case provider == "azure":
+					if target == nil || target.Endpoint == "" || len(target.Hosting) != 0 || target.Region != "" {
+						return errors.New("invalid credential target")
+					}
+				case cloud != (target != nil),
+					cloud && (len(target.Hosting) == 0 || len(target.Hosting) > 2 || (provider == "aws") != (target.Region != "") ||
+						target.Endpoint != "" || target.StorageLocation != "" || target.InstantProject != ""):
 					return errors.New("invalid credential target")
 				}
 			default:

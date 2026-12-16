@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -353,23 +354,19 @@ type fakeByokCheckStore struct {
 	target   *billing.ByokCheckTarget
 	readErr  error
 	recorded []string
-	// discoveries lists what each recorded check discovered, nil when it read no deployments.
-	discoveries []*billing.AzureDiscoveryResult
-	targets     *billing.AzureTargetCounts
-	record      error
+	record   error
 }
 
 func (s *fakeByokCheckStore) ByokCheckTarget(context.Context, *billing.ByokCheckGrant) (*billing.ByokCheckTarget, error) {
 	return s.target, s.readErr
 }
 
-func (s *fakeByokCheckStore) RecordByokCheck(_ context.Context, _ *billing.ByokCheckTarget, failure string, discovery *billing.AzureDiscoveryResult) (*billing.ByokCheckRecord, error) {
+func (s *fakeByokCheckStore) RecordByokCheck(_ context.Context, _ *billing.ByokCheckTarget, failure string) (time.Time, error) {
 	s.recorded = append(s.recorded, failure)
-	s.discoveries = append(s.discoveries, discovery)
 	if s.record != nil {
-		return nil, s.record
+		return time.Time{}, s.record
 	}
-	return &billing.ByokCheckRecord{CheckedAt: time.Date(2026, time.November, 3, 12, 0, 1, 0, time.UTC), AzureTargets: s.targets}, nil
+	return time.Date(2026, time.November, 3, 12, 0, 1, 0, time.UTC), nil
 }
 
 func TestCheckByokRecordsWhatTheProviderAnswered(t *testing.T) {
@@ -454,6 +451,10 @@ func sealTestByokSecret(t *testing.T, root []byte, keyID, organizationID, purpos
 	return string(encoded)
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) { return f(request) }
+
 type fakeAzureSignIn struct {
 	err   error
 	calls []azureauth.Credential
@@ -464,99 +465,110 @@ func (s *fakeAzureSignIn) SignIn(_ context.Context, credential azureauth.Credent
 	if s.err != nil {
 		return "", s.err
 	}
-	return "arm-token", nil
+	return "azure-token", nil
 }
 
-// An Azure credential's check signs in anew and discovers the account's targets, so the dashboard
-// counts them as it counts a stored credential's.
-func TestCheckByokDiscoversAnAzureAccount(t *testing.T) {
+// An Azure credential's check lists the models of the resource at its endpoint: with the API key,
+// or with a token from a new sign-in. It reads nothing else of the account.
+func TestByokCheckListsTheModelsOfAnAzureResource(t *testing.T) {
 	status := http.StatusOK
-	server, _ := byokCheckTestServer(t, &status)
+	server, seen := byokCheckTestServer(t, &status)
 	ctx := context.Background()
-	root := make([]byte, 32)
-	keys, err := customerkey.ParseKeys(map[string]string{"prod": base64.RawURLEncoding.EncodeToString(root)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	organizationID := "0196f0f4-0000-7000-8000-000000000001"
-	app := `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
-	federatedApp := `{"clientId":"00000000-0000-4000-8000-000000000002","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
-	startedAt := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
-	target := func(accountID, plaintext string) *billing.ByokCheckTarget {
-		return &billing.ByokCheckTarget{
-			Grant:    billing.ByokCheckGrant{OrganizationID: organizationID},
-			Provider: "azure", EncryptionKeyID: keys["prod"].ID(),
-			EncryptedSecret: sealTestByokSecret(t, root, keys["prod"].ID(), organizationID, "byok/azure", plaintext),
-			Registered:      map[string]string{"prod": keys["prod"].ID()},
-			AzureAccountID:  accountID,
-			StartedAt:       startedAt,
-		}
-	}
-	check := func(name string, plaintext string, signIn *fakeAzureSignIn) (*fakeByokCheckStore, *ByokCheckResult, azureDiscoveryCase, *azureDiscoveryARM) {
-		t.Helper()
-		entry := azureDiscoveryCaseNamed(t, name)
-		arm, client := serveAzureDiscoveryCase(t, entry)
-		checker := newTestByokChecker(server, nil, startedAt)
-		checker.arm = client
+	const (
+		app       = `{"clientId":"00000000-0000-4000-8000-000000000002","clientSecret":"azure-client-secret","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
+		federated = `{"clientId":"00000000-0000-4000-8000-000000000002","schema":"stogas.azure-byok.v1","tenantId":"00000000-0000-4000-8000-000000000001"}`
+		key       = `{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`
+	)
+	target := &billing.CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", StorageLocation: "US"}
+	checker := func(signIn azureSignIn) *byokChecker {
+		c := newTestByokChecker(server, nil, time.Now())
+		c.client = &http.Client{Transport: redirectAll{server}, CheckRedirect: c.client.CheckRedirect}
 		if signIn != nil {
-			checker.azure = signIn
+			c.azure = signIn
 		}
-		store := &fakeByokCheckStore{target: target(entry.AccountID, plaintext), targets: &billing.AzureTargetCounts{Serving: 4, Stopped: 1}}
-		result, err := checkByok(ctx, store, checker, &billing.ByokCheckGrant{}, keys)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(store.recorded) != 1 || result.AzureTargets == nil || *result.AzureTargets != *store.targets {
-			t.Fatalf("%s: recorded %q, result %+v", name, store.recorded, result)
-		}
-		return store, result, entry, arm
+		return c
 	}
 
-	signIn := &fakeAzureSignIn{}
-	store, result, entry, _ := check("named-deployments", app, signIn)
-	if store.recorded[0] != "" || result.CheckError != nil {
-		t.Fatalf("a discovered account recorded %q", store.recorded[0])
+	if failure := checker(nil).check(ctx, testOrganizationID, "azure", key, target); failure != (byokFailure{}) {
+		t.Fatalf("API key: %+v", failure)
 	}
+	if r := seen()[0]; r.method != http.MethodGet || r.host != "stogas-east.openai.azure.com" || r.path != "/openai/v1/models" ||
+		r.header.Get("api-key") != "azure-api-key" || r.header.Get("Authorization") != "" {
+		t.Fatalf("API key request = %+v", r)
+	}
+	signIn := &fakeAzureSignIn{}
+	if failure := checker(signIn).check(ctx, testOrganizationID, "azure", app, target); failure != (byokFailure{}) {
+		t.Fatalf("application: %+v", failure)
+	}
+	if r := seen()[1]; r.path != "/openai/v1/models" || r.header.Get("Authorization") != "Bearer azure-token" || r.header.Get("api-key") != "" {
+		t.Fatalf("application request = %+v", r)
+	}
+	// The sign-in asks for the scope that requests use and names the organization, whose token a
+	// federated application accepts.
 	if len(signIn.calls) != 1 || signIn.calls[0] != (azureauth.Credential{
 		TenantID: "00000000-0000-4000-8000-000000000001", ClientID: "00000000-0000-4000-8000-000000000002",
-		Secret: "azure-client-secret", Scope: armScope,
+		Secret: "azure-client-secret", Scope: azureDataScope, OrganizationID: testOrganizationID,
 	}) {
 		t.Fatalf("sign-ins = %+v", signIn.calls)
 	}
-	discovery := store.discoveries[0]
-	var bindings []azureDiscoveredBinding
-	if discovery == nil || json.Unmarshal(discovery.Bindings, &bindings) != nil {
-		t.Fatalf("discovery = %+v", discovery)
-	}
-	assertSameJSON(t, "bindings", bindings, entry.Outcome.Result.Bindings)
-	assertSameJSON(t, "deployments", discovery.Deployments, entry.Outcome.Result.Deployments)
 
-	// A missing data role keeps the targets and records why requests fail.
-	store, result, _, _ = check("no-data-role", app, &fakeAzureSignIn{})
-	if store.recorded[0] != azureRoleMissing || store.discoveries[0] == nil || result.CheckError == nil || *result.CheckError != azureRoleMissing {
-		t.Fatalf("no data role: recorded %q", store.recorded[0])
-	}
-
-	// Failures record their message and keep the targets of the last discovery.
+	unavailable := unverified(byokUnavailable("azure"))
 	for _, test := range []struct {
-		name, plaintext string
-		signIn          *fakeAzureSignIn
-		want            string
+		name   string
+		secret string
+		signIn azureSignIn
+		status int
+		want   byokFailure
+		// The check stops before it reaches the resource.
+		unsent bool
 	}{
-		{"account-denied", app, &fakeAzureSignIn{}, azureAccountDenied},
-		{"named-deployments", app, &fakeAzureSignIn{err: azureauth.ErrCredential}, azureAppRejected},
-		// An application without a client secret signs in with the organization's token.
-		{"named-deployments", federatedApp, &fakeAzureSignIn{err: azureauth.ErrCredential}, azureFederationRejected},
-		{"named-deployments", app, &fakeAzureSignIn{err: azureauth.ErrUnavailable}, azureAppUnavailable},
-		{"named-deployments", app, nil, azureAppUnavailable},
-		{"named-deployments", `{"clientId":"x"}`, &fakeAzureSignIn{}, "The decrypted secret is not a valid Azure application. Encrypt it again with stogas encrypt --credential azure."},
+		{"a key that the resource does not know", key, nil, 401, refusal(azureKeyRejected), false},
+		{"a key that the resource refuses", key, nil, 403, refusal(azureKeyRefused), false},
+		// Entra accepted the application, and a new role takes minutes to apply, so it stays usable.
+		{"an application without a role", app, &fakeAzureSignIn{}, 401, byokFailure{message: azureAppRefused, usable: true}, false},
+		{"an application that a firewall refuses", app, &fakeAzureSignIn{}, 403, byokFailure{message: azureAppRefused, usable: true}, false},
+		{"a resource without the model list", key, nil, 404, byokFailure{message: azureModelsUnlisted, usable: true}, false},
+		{"a throttled read", key, nil, 429, unavailable, false},
+		{"an outage", key, nil, 503, unavailable, false},
+		{"a redirect", key, nil, 302, unavailable, false},
+		{"a rejected secret", app, &fakeAzureSignIn{err: azureauth.ErrCredential}, 200, refusal(azureAppRejected), true},
+		{"a rejected organization token", federated, &fakeAzureSignIn{err: azureauth.ErrCredential}, 200, refusal(azureFederationRejected), true},
+		{"Entra unavailable", app, &fakeAzureSignIn{err: azureauth.ErrUnavailable}, 200, unavailable, true},
+		{"a gateway without sign-ins", app, nil, 200, unavailable, true},
+		{"a secret that is no credential", `{"clientId":"x"}`, &fakeAzureSignIn{}, 200, invalidSecret("azure"), true},
 	} {
-		store, _, _, arm := check(test.name, test.plaintext, test.signIn)
-		answered, unexpected := arm.counts()
-		if store.recorded[0] != test.want || store.discoveries[0] != nil || len(unexpected) > 0 ||
-			(test.want != azureAccountDenied && answered != 0) {
-			t.Fatalf("%s: recorded %q with %+v after %d Azure reads", test.want, store.recorded[0], store.discoveries[0], answered)
+		status = test.status
+		before := len(seen())
+		if got := checker(test.signIn).check(ctx, testOrganizationID, "azure", test.secret, target); got != test.want {
+			t.Fatalf("%s: %+v, want %+v", test.name, got, test.want)
 		}
+		if sent := len(seen()) - before; (sent == 0) != test.unsent {
+			t.Fatalf("%s: %d requests reached the resource", test.name, sent)
+		}
+	}
+
+	// A credential reaches only the endpoint that Azure gives a resource, and needs one.
+	status = http.StatusOK
+	before := len(seen())
+	for _, registered := range []*billing.CloudTarget{
+		nil, {}, {Endpoint: "https://example.com"}, {Endpoint: "https://stogas-east.openai.azure.com/path"},
+		{Endpoint: "http://stogas-east.openai.azure.com"}, {Endpoint: "https://a.b.openai.azure.com"},
+	} {
+		if got := checker(nil).check(ctx, testOrganizationID, "azure", key, registered); !got.rejected || !got.target {
+			t.Fatalf("target %+v: %+v", registered, got)
+		}
+	}
+	if len(seen()) != before {
+		t.Fatal("a credential without a valid endpoint reached a host")
+	}
+
+	// Azure names each resource in DNS, so a name that does not resolve is no resource.
+	absent := checker(nil)
+	absent.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, &net.DNSError{Err: "no such host", Name: "stogas-east.openai.azure.com", IsNotFound: true}
+	})}
+	if got := absent.check(ctx, testOrganizationID, "azure", key, target); got != refusal(azureEndpointAbsent) {
+		t.Fatalf("an absent resource: %+v", got)
 	}
 }
 

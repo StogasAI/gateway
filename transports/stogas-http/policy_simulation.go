@@ -396,7 +396,7 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 	return catalog.RequestInput{
 		Policy:               config.Config,
 		AvailableCredentials: available,
-		CredentialTarget:     stogas.CredentialTarget(config, now),
+		CredentialTarget:     stogas.CredentialTarget(config),
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {
 			return config.CredentialKind(string(provider), index)
 		},

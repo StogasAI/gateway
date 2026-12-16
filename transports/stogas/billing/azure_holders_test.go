@@ -5,7 +5,6 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
@@ -20,7 +19,6 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 	if err := catalogtest.Install(); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	random := rand.New(rand.NewPCG(5, 8))
 	served, sharing := 0, 0
 	for _, id := range []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-claude-opus-5-5-anthropic-hosted"} {
@@ -43,16 +41,17 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 					DeploymentName: "customer", DeploymentType: deployment.Upstream.DeploymentType, Endpoint: "https://example.openai.azure.com", Hosting: deployment.Hosting,
 					ModelFormat: deployment.Upstream.ModelFormat, ModelName: deployment.Upstream.Model, ModelVersion: deployment.Upstream.ModelVersion,
 					ProcessingLocation: []string{"world", "eu", "SE", "unknown"}[random.IntN(4)], StorageLocation: []string{"US", "SE", "DE", "unknown", "nowhere"}[random.IntN(5)],
-					TokenScope: "https://ai.azure.com/.default",
+				}
+				// A credential's Instant project serves every Instant model, and names none.
+				if binding.DeploymentType == "instant" {
+					binding.ModelFormat, binding.ModelName, binding.ModelVersion, binding.DeploymentName = "", "", "", ""
+					binding.Endpoint = "https://example.services.ai.azure.com/api/projects/stogas"
 				}
 				switch random.IntN(8) {
 				case 0:
 					binding.ModelVersion = "other"
 				case 1:
 					binding.Endpoint = "https://example.com"
-				case 2:
-					retires := now.AddDate(0, 0, random.IntN(5)-2)
-					binding.ModelDeprecationAt = &retires
 				}
 				credentials[index].Credential.Bindings = append(credentials[index].Credential.Bindings, billing.AzureCredentialBinding{AzureBinding: binding})
 			}
@@ -71,7 +70,7 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 			serves  bool
 		}
 		answers := make(map[int]answer)
-		target := stogas.CredentialTarget(snapshot, now)
+		target := stogas.CredentialTarget(snapshot)
 		for index := range credentials {
 			storage, serves := target(schemas.Azure, index, deployment)
 			number, holds := numbers[index]

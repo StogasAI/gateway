@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, limit_each, check_due, byok_fee_bps"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, limit_each, byok_fee_bps"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -97,8 +97,6 @@ type authorizeRow struct {
 	// LimitName, LimitRule and LimitEach name the policy limit that refused the
 	// request, the rule that holds it, if any, and what it counts on its own.
 	LimitName, LimitRule, LimitEach *string
-	// CheckDue says that the customer credential's check is due.
-	CheckDue bool
 	// ByokFeeBPS is the organization's BYOK fee in basis points, with an authorized request.
 	ByokFeeBPS *int32
 }
@@ -107,7 +105,7 @@ func (r *authorizeRow) fields() []any {
 	return []any{
 		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.MemberFolderID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
-		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.LimitEach, &r.CheckDue, &r.ByokFeeBPS,
+		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.LimitEach, &r.ByokFeeBPS,
 	}
 }
 
@@ -128,19 +126,9 @@ type Authorization struct {
 	UserID             string
 	UpstreamByok       string
 	UpstreamByokSecret string
-	// UpstreamByokEnvelope is a customer credential's secret as the credential stores it, so a
-	// check records only while the credential holds the secret that it used, UpstreamByokStored
-	// says that Stogas stores it, and UpstreamByokTarget is an AWS or Google Cloud credential's
-	// target.
-	UpstreamByokEnvelope string
-	UpstreamByokStored   bool
-	UpstreamByokTarget   *CloudTarget
-	// CheckDue says that the customer credential's check is due, which the gateway runs beside
-	// the request.
-	CheckDue     bool
-	AzureBinding *AzureBinding
-	// AzureAccountID is the account that an Azure credential connects.
-	AzureAccountID     string
+	// UpstreamByokTarget is the public target of an AWS, Azure or Google Cloud credential.
+	UpstreamByokTarget *CloudTarget
+	AzureBinding       *AzureBinding
 	UpstreamTargetJSON string
 	// PostgreSQL spreads an organization's requests over time at its platform
 	// request rate: a request admitted beyond it calls no provider before
@@ -173,15 +161,11 @@ type AzureBinding struct {
 	ModelVersion       string `json:"modelVersion"`
 	ProcessingLocation string `json:"processingLocation"`
 	StorageLocation    string `json:"storageLocation"`
-	TokenScope         string `json:"tokenScope"`
-	// ModelDeprecationAt is when Azure retires the model version, nil when Azure named no date.
-	ModelDeprecationAt *time.Time `json:"modelDeprecationAt"`
 }
 
 type azureBoundBinding struct {
-	AccountID string       `json:"accountId"`
-	Binding   AzureBinding `json:"binding"`
-	Schema    string       `json:"schema"`
+	Binding AzureBinding `json:"binding"`
+	Schema  string       `json:"schema"`
 }
 
 // takeBinding takes the Azure target that a hold bound to a credential of the mode and provider,
@@ -201,17 +185,13 @@ func (a *Authorization) bindAzure(raw *string) bool {
 		return false
 	}
 	a.AzureBinding = &bound.Binding
-	a.AzureAccountID = bound.AccountID
 	return true
 }
 
 // held takes the customer credential that the hold bound, with the secret that the request opened.
-func (a *Authorization) held(credential *CachedCredential, secret string, checkDue bool) {
+func (a *Authorization) held(credential *CachedCredential, secret string) {
 	a.UpstreamByokSecret = secret
-	a.UpstreamByokEnvelope = credential.EncryptedSecret
-	a.UpstreamByokStored = credential.Kind == "stored"
 	a.UpstreamByokTarget = credential.Target
-	a.CheckDue = checkDue
 }
 
 // parseAzureBoundBinding reads the binding that the hold function wrote. It accepts keys that it
@@ -228,7 +208,6 @@ func parseAzureBoundBinding(raw string) (azureBoundBinding, error) {
 		return azureBoundBinding{}, errors.New("invalid Azure binding: trailing JSON")
 	}
 	if value.Schema != "stogas.azure-binding.v1" ||
-		value.AccountID == "" ||
 		value.Binding.ID == "" ||
 		value.Binding.DeploymentName == "" ||
 		value.Binding.DeploymentType == "" ||
@@ -238,8 +217,7 @@ func parseAzureBoundBinding(raw string) (azureBoundBinding, error) {
 		value.Binding.ModelName == "" ||
 		value.Binding.ModelVersion == "" ||
 		value.Binding.ProcessingLocation == "" ||
-		value.Binding.StorageLocation == "" ||
-		value.Binding.TokenScope == "" {
+		value.Binding.StorageLocation == "" {
 		return azureBoundBinding{}, errors.New("invalid Azure binding")
 	}
 	return value, nil
@@ -270,7 +248,7 @@ type Service struct {
 	settleQuery                string
 	keepFailedLogQuery         string
 	byokCheckTargetQuery       string
-	claimByokCheckQuery        string
+	stopAzureTargetQuery       string
 	recordByokCheckQuery       string
 	// Each hold records the boot that owns it, so Control can release the
 	// holds of a boot that stopped.
@@ -324,9 +302,9 @@ func NewService(
 		toolQueries:             make(chan struct{}, poolConns/3),
 		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json, $3::json"),
 		keepFailedLogQuery:      db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
-		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, azure_account_id, encryption_keys, checked_at, started_at", "$1::text, $2::text, $3::uuid"),
-		claimByokCheckQuery:     db.functionQuery("gateway_claim_byok_check", "claimed, checked_at, started_at", "$1::text, $2::uuid"),
-		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at, azure_targets", "$1::text, $2::text, $3::uuid, $4::text, $5::timestamptz, $6::text, $7::boolean, $8::timestamptz, $9::jsonb, $10::jsonb, $11::jsonb"),
+		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, encryption_keys", "$1::text, $2::text, $3::uuid"),
+		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at", "$1::text, $2::text, $3::uuid, $4::text, $5::text, $6::boolean"),
+		stopAzureTargetQuery:    db.functionQuery("gateway_stop_azure_target", "*", "$1::text, $2::uuid, $3::text"),
 		inferenceTokenPublicKey: publicKey,
 		nodeID:                  nodeID,
 		apiKeyPepper:            apiKeyPepper,
@@ -342,7 +320,7 @@ func NewService(
 		service.settleQuery,
 		service.keepFailedLogQuery,
 		service.byokCheckTargetQuery,
-		service.claimByokCheckQuery,
+		service.stopAzureTargetQuery,
 		service.recordByokCheckQuery,
 	); err != nil {
 		db.Close()
@@ -716,7 +694,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			if !authorization.takeBinding(selection.Mode, providerKey, row.UpstreamByokBinding) {
 				return authorization, ErrByok
 			}
-			authorization.held(credential, prepared.Secret, row.CheckDue)
+			authorization.held(credential, prepared.Secret)
 		} else if selection.Mode == "encrypted" {
 			credential := selection.Credential
 			if credential == nil || credential.ID != upstreamByok || !encryptionKeys.Matches(credential.EncryptionKeyID) {
@@ -728,7 +706,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 				}
 				return authorization, customerkey.ErrKey
 			}
-			authorization.held(credential, prepared.Secret, row.CheckDue)
+			authorization.held(credential, prepared.Secret)
 
 		} else if upstreamByok != ManagedUpstreamByok || !authorization.takeBinding("managed", providerKey, row.UpstreamByokBinding) {
 			return authorization, ErrByok

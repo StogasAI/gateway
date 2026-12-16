@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -27,20 +27,28 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
 )
 
-// Gateways check every credential and record the result: a member has a customer-encrypted one
-// checked, which only a gateway can open, Control has a stored one checked, and a request runs the
-// check of the credential that it uses once that check is due (due_checks.go). A check makes the
-// cheapest read that the provider
-// answers for the credential. A 2xx answer accepts it, a 4xx answer other than 408, 409, 425 and
-// 429 rejects it, and anything else leaves it unverified. An Azure credential's check signs in to
-// Entra anew and discovers the account's targets.
+// Gateways check a credential when a person saves it or asks for a check, and record the result:
+// a member has a customer-encrypted one checked, which only a gateway can open, and Control has a
+// stored one checked. Requests never start a check, and nothing schedules one. A check makes the
+// cheapest read that the provider answers for the credential. A 2xx answer accepts it, a 4xx
+// answer other than 408, 409, 425 and 429 rejects it, and anything else leaves it unverified.
 const (
 	byokCheckTimeout = 8 * time.Second
-	// The slots bound the checks in flight, and so the Azure discoveries, whose reads request
-	// admission does not count.
+	// The slots bound the checks in flight, which request admission does not count.
 	byokCheckLimit         = 4
 	byokCheckResponseLimit = 64 << 10
 	stsRequestBody         = "Action=GetCallerIdentity&Version=2011-06-15"
+
+	azureAppRejected = "Azure did not accept this tenant, client ID, and client secret"
+	// An application without a client secret signs in with the organization's token.
+	azureFederationRejected = "Azure did not accept this organization's token for this tenant and client ID. Add a federated credential with the issuer, subject and audience to the application."
+	azureKeyRejected        = "Azure did not accept this API key at the endpoint. Check that the key and the endpoint belong to the same resource."
+	// A new role takes minutes to apply, so the credential is saved and shows this until a check passes.
+	azureAppRefused     = "Azure refused the application at this endpoint. Give it the Foundry User role on the resource, and allow access from all networks."
+	azureKeyRefused     = "Azure refused this API key at the endpoint. Allow key authentication and access from all networks on the resource."
+	azureEndpointAbsent = "No Azure resource answers at this endpoint. Check the resource name."
+	// Requests need no model list, so a resource without one keeps its credential.
+	azureModelsUnlisted = "Azure listed no models at this endpoint, so the credential is unverified."
 )
 
 var byokProviderNames = map[string]string{
@@ -48,13 +56,10 @@ var byokProviderNames = map[string]string{
 }
 
 // ByokCheckResult is a recorded check. CheckError is nil when the provider accepted the
-// credential, and otherwise the message that the dashboard shows for it. AzureTargets counts an
-// Azure credential's model matches after the check, as the dashboard does, and is nil for other
-// providers.
+// credential, and otherwise the message that the dashboard shows for it.
 type ByokCheckResult struct {
-	CheckedAt    time.Time                  `json:"checkedAt"`
-	CheckError   *string                    `json:"checkError"`
-	AzureTargets *billing.AzureTargetCounts `json:"azureTargets"`
+	CheckedAt  time.Time `json:"checkedAt"`
+	CheckError *string   `json:"checkError"`
 }
 
 type googleSignIn interface {
@@ -73,12 +78,10 @@ type byokChecker struct {
 	openAIBaseURL    string
 	anthropicBaseURL string
 	chutesAPIBaseURL string
-	// client reaches OpenAI, Anthropic and Chutes, which take post-quantum key exchange; aws
-	// reaches AWS, whose endpoints offer TLS 1.3 with classical key exchange.
+	// client reaches OpenAI, Anthropic, Chutes and Azure, which take post-quantum key exchange;
+	// aws reaches AWS, whose endpoints offer TLS 1.3 with classical key exchange.
 	client *http.Client
 	aws    *http.Client
-	// arm reads Azure Resource Manager as the gateway's checks of Azure deployments do.
-	arm    *http.Client
 	google googleSignIn
 	azure  azureSignIn
 	roles  awsRoleSignIn
@@ -94,7 +97,6 @@ func newByokChecker(config Config) (*byokChecker, error) {
 		return nil, err
 	}
 	production := confidentialProduction(config)
-	armClient, _ := accesstoken.NewClient(false)
 	modern := &tls.Config{MinVersion: tls.VersionTLS12}
 	awsTLS := &tls.Config{MinVersion: tls.VersionTLS12}
 	if production {
@@ -107,7 +109,6 @@ func newByokChecker(config Config) (*byokChecker, error) {
 		chutesAPIBaseURL: chutesAPIBaseURL,
 		client:           byokCheckClient(modern),
 		aws:              byokCheckClient(awsTLS),
-		arm:              armClient,
 		now:              time.Now,
 		slots:            newCheckSlots(byokCheckLimit),
 	}, nil
@@ -141,6 +142,8 @@ type byokFailure struct {
 	invalid  bool
 	// The secret cannot serve the target that the credential names.
 	target bool
+	// The provider accepted the credential, and the message names what still stops its requests.
+	usable bool
 }
 
 func refusal(message string) byokFailure { return byokFailure{message: message, rejected: true} }
@@ -162,7 +165,7 @@ func (r *Runtime) CheckByok(ctx context.Context, grant *billing.ByokCheckGrant, 
 
 type byokCheckStore interface {
 	ByokCheckTarget(context.Context, *billing.ByokCheckGrant) (*billing.ByokCheckTarget, error)
-	RecordByokCheck(context.Context, *billing.ByokCheckTarget, string, *billing.AzureDiscoveryResult) (*billing.ByokCheckRecord, error)
+	RecordByokCheck(context.Context, *billing.ByokCheckTarget, string) (time.Time, error)
 }
 
 func checkByok(ctx context.Context, store byokCheckStore, checker *byokChecker, grant *billing.ByokCheckGrant, keys customerkey.Keys) (*ByokCheckResult, error) {
@@ -174,27 +177,19 @@ func checkByok(ctx context.Context, store byokCheckStore, checker *byokChecker, 
 	if err != nil {
 		return nil, err
 	}
-	found, failure, err := checker.run(ctx, grant.OrganizationID, target.Provider, secret, target.Target, target.AzureAccountID, target.StartedAt)
+	failure, err := checker.run(ctx, grant.OrganizationID, target.Provider, secret, target.Target)
 	if err != nil {
 		return nil, err
 	}
-	message, discovery := failure.message, (*billing.AzureDiscoveryResult)(nil)
-	if found != nil {
-		message, discovery = azureDiscoveryOutcome(found, nil)
-	}
-	record, err := store.RecordByokCheck(ctx, target, message, discovery)
+	checkedAt, err := store.RecordByokCheck(ctx, target, failure.message)
 	if err != nil {
 		return nil, err
 	}
-	result := &ByokCheckResult{CheckedAt: record.CheckedAt, AzureTargets: record.AzureTargets}
-	if message != "" {
-		result.CheckError = &message
-	}
-	return result, nil
+	return &ByokCheckResult{CheckedAt: checkedAt, CheckError: optionalMessage(failure.message)}, nil
 }
 
 // checkSlots bounds the checks that a gateway runs at once to byokCheckLimit and shares them between
-// organizations, as an Azure discovery can hold a slot for 25 seconds:
+// organizations, as a check can hold a slot for byokCheckTimeout:
 //   - An organization that holds a slot never takes the last free one, which stays for an
 //     organization that holds none. Alone, an organization runs all slots but one.
 //   - A slot that frees goes to the waiting organization that holds the fewest, and among equals to
@@ -287,20 +282,14 @@ func (s *checkSlots) release(organizationID string) {
 	}
 }
 
-// run checks an organization's credential while it holds one of the checker's slots. For an Azure
-// credential, it discovers the targets of the account accountID from startedAt, the database's
-// time, and returns what the discovery found when it read the account.
-func (c *byokChecker) run(ctx context.Context, organizationID, provider, secret string, registered *billing.CloudTarget, accountID string, startedAt time.Time) (*azureDiscovery, byokFailure, error) {
+// run checks an organization's credential while it holds one of the checker's slots.
+func (c *byokChecker) run(ctx context.Context, organizationID, provider, secret string, registered *billing.CloudTarget) (byokFailure, error) {
 	release, err := c.slots.take(ctx, organizationID)
 	if err != nil {
-		return nil, byokFailure{}, err
+		return byokFailure{}, err
 	}
 	defer release()
-	if provider == "azure" {
-		found, failure := c.discover(ctx, organizationID, secret, accountID, startedAt)
-		return found, failure, nil
-	}
-	return nil, c.check(ctx, organizationID, provider, secret, registered), nil
+	return c.check(ctx, organizationID, provider, secret, registered), nil
 }
 
 // check returns why the provider did not accept secret, the zero value when it did.
@@ -340,70 +329,80 @@ func (c *byokChecker) check(ctx context.Context, organizationID, provider, secre
 		return c.checkAWS(ctx, organizationID, secret, registered)
 	case "google-cloud":
 		return c.checkGoogle(ctx, organizationID, secret, registered)
+	case "azure":
+		return c.checkAzure(ctx, organizationID, secret, registered)
 	}
 	return unverified(byokUnavailable(provider))
 }
 
-// discover signs in to Entra anew with the application in secret, bypassing the token cache, so
-// an application whose secret expired or was deleted fails now. It then discovers the targets of
-// the account from startedAt, the database's time.
-func (c *byokChecker) discover(ctx context.Context, organizationID, secret, accountID string, startedAt time.Time) (*azureDiscovery, byokFailure) {
-	app, err := parseAzureByokCredential(secret)
+// checkAzure lists the models of the resource at the credential's endpoint, which needs no
+// deployment: with the API key, or with a token from a new sign-in to Entra, bypassing the token
+// cache, so an application whose secret expired or was deleted fails now. It reads nothing else
+// of the account: which deployments the credential calls is what its owner states.
+func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret string, registered *billing.CloudTarget) byokFailure {
+	credential, err := parseAzureByokCredential(secret)
 	if err != nil {
-		return nil, invalidSecret("azure")
+		return invalidSecret("azure")
 	}
-	// The sign-in and the discovery share the discovery's bound, so the wait has one.
-	ctx, cancel := context.WithTimeout(ctx, azureDiscoveryTimeout)
-	defer cancel()
-	token, failure := c.signIn(ctx, organizationID, app)
-	if failure.message != "" {
-		return nil, failure
+	if registered == nil || !usableAzureBinding(billing.AzureBinding{DeploymentName: "models", Endpoint: registered.Endpoint}) {
+		return byokFailure{message: "The credential has no valid endpoint. Add it again.", rejected: true, target: true}
 	}
-	found, err := discoverAzure(ctx, c.arm, token, accountID, startedAt)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, registered.Endpoint+"/openai/v1/models", nil)
 	if err != nil {
-		return nil, azureDiscoveryFailure(err)
+		return unverified(byokUnavailable("azure"))
 	}
-	return found, byokFailure{}
-}
-
-// signIn returns an Azure Resource Manager token for an organization's app, signed in anew.
-func (c *byokChecker) signIn(ctx context.Context, organizationID string, app azureByokCredential) (string, byokFailure) {
-	if c.azure == nil {
-		return "", unverified(azureAppUnavailable)
+	if credential.APIKey != "" {
+		request.Header.Set("api-key", credential.APIKey)
+	} else {
+		if c.azure == nil {
+			return unverified(byokUnavailable("azure"))
+		}
+		token, err := c.azure.SignIn(ctx, azureauth.Credential{
+			TenantID: credential.TenantID, ClientID: credential.ClientID, Secret: credential.ClientSecret,
+			Scope: azureDataScope, OrganizationID: organizationID,
+		})
+		switch {
+		case err == nil:
+		case errors.Is(err, azureauth.ErrCredential) && credential.ClientSecret == "":
+			return refusal(azureFederationRejected)
+		case errors.Is(err, azureauth.ErrCredential):
+			return refusal(azureAppRejected)
+		default:
+			return unverified(byokUnavailable("azure"))
+		}
+		request.Header.Set("Authorization", "Bearer "+token)
 	}
-	token, err := c.azure.SignIn(ctx, azureauth.Credential{TenantID: app.TenantID, ClientID: app.ClientID, Secret: app.ClientSecret, Scope: armScope, OrganizationID: organizationID})
-	switch {
-	case err == nil:
-		return token, byokFailure{}
-	case errors.Is(err, azureauth.ErrCredential):
-		return "", refusal(azureSignInRejected(app.ClientSecret))
+	request.Header.Set("Accept", "application/json")
+	response, err := c.client.Do(request)
+	if err != nil {
+		// Azure names each resource in DNS, so a name that does not resolve is no resource.
+		var dns *net.DNSError
+		if errors.As(err, &dns) && dns.IsNotFound {
+			return refusal(azureEndpointAbsent)
+		}
+		return unverified(byokUnavailable("azure"))
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, byokCheckResponseLimit))
+	switch status := response.StatusCode; {
+	case status >= 200 && status < 300:
+		return byokFailure{}
+	case status == http.StatusUnauthorized && credential.APIKey != "":
+		return refusal(azureKeyRejected)
+	case status == http.StatusForbidden && credential.APIKey != "":
+		// Azure knows the key and refuses its request: the resource turned key authentication off,
+		// or its network rules keep the gateway out. Requests would fail the same way.
+		return refusal(azureKeyRefused)
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		// Entra accepted the application, so the resource refuses it: it has no role there, which
+		// Azure can take minutes to apply, or the resource's network rules keep the gateway out.
+		// The credential is saved with what to do, because a role that was just given serves soon.
+		return byokFailure{message: azureAppRefused, usable: true}
+	case status == http.StatusNotFound:
+		return byokFailure{message: azureModelsUnlisted, usable: true}
 	default:
-		return "", unverified(azureAppUnavailable)
+		return unverified(byokUnavailable("azure"))
 	}
-}
-
-// azureDiscoveryFailure is a discovery that stopped, as a check reports it.
-func azureDiscoveryFailure(err error) byokFailure {
-	var problem *azureDiscoveryError
-	return byokFailure{message: azureDiscoveryMessage(err), rejected: errors.As(err, &problem) && problem.rejected}
-}
-
-// azureDiscoveryOutcome is a discovery as a check records it: the message, empty when nothing is
-// wrong, and what the discovery found, nil when it read no deployments. A problem that leaves the
-// targets in place, such as a missing data role, comes with them.
-func azureDiscoveryOutcome(found *azureDiscovery, err error) (string, *billing.AzureDiscoveryResult) {
-	if err != nil {
-		return azureDiscoveryMessage(err), nil
-	}
-	bindings := found.Bindings
-	if bindings == nil {
-		bindings = []azureDiscoveredBinding{}
-	}
-	encoded, err := json.Marshal(bindings)
-	if err != nil {
-		return azureDiscoveryUnavailable, nil
-	}
-	return found.CheckError, &billing.AzureDiscoveryResult{Bindings: encoded, Deployments: found.Deployments, AccountOptions: found.AccountOptions}
 }
 
 // checkAWS makes the cheapest request that each AWS credential can: a role is assumed anew with
@@ -554,14 +553,12 @@ func openAIMissingScope(body []byte) bool {
 		strings.HasPrefix(strings.ToLower(strings.TrimSpace(refusal.Error.Message)), "you have insufficient permissions for this operation")
 }
 
-// byokCredentialName names what a provider's secret is: AWS and Google Cloud take a credential
-// document rather than an API key, and Azure an application's tenant, client ID and secret.
+// byokCredentialName names what a provider's secret is: AWS, Azure and Google Cloud take a
+// credential document rather than one API key.
 func byokCredentialName(provider string) string {
 	switch provider {
-	case "aws", "google-cloud":
+	case "aws", "azure", "google-cloud":
 		return "credential"
-	case "azure":
-		return "application"
 	}
 	return "API key"
 }
@@ -574,15 +571,6 @@ const (
 	googleProviderRejected       = "Google Cloud did not accept this organization's token. Check the provider's path and its issuer URL."
 	googleServiceAccountRejected = "Google Cloud did not let this organization act as the service account. Grant the subject roles/iam.workloadIdentityUser on it."
 )
-
-// azureSignInRejected says what Entra refused: an application's client secret, or the
-// organization's token when the application has none.
-func azureSignInRejected(clientSecret string) string {
-	if clientSecret == "" {
-		return azureFederationRejected
-	}
-	return azureAppRejected
-}
 
 func byokRejected(provider string) string {
 	return byokProviderNames[provider] + " did not accept this " + byokCredentialName(provider) + " or configuration"

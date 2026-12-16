@@ -384,9 +384,6 @@
 	"holds": {
 		"azure encrypted": {
 			"binding": {
-				"accountId": {
-					"type": "string"
-				},
 				"binding.deploymentName": {
 					"type": "string"
 				},
@@ -415,9 +412,6 @@
 					"type": "string"
 				},
 				"binding.storageLocation": {
-					"type": "string"
-				},
-				"binding.tokenScope": {
 					"type": "string"
 				},
 				"schema": {
@@ -427,9 +421,6 @@
 		},
 		"azure in places": {
 			"binding": {
-				"accountId": {
-					"type": "string"
-				},
 				"binding.deploymentName": {
 					"type": "string"
 				},
@@ -458,9 +449,6 @@
 					"type": "string"
 				},
 				"binding.storageLocation": {
-					"type": "string"
-				},
-				"binding.tokenScope": {
 					"type": "string"
 				},
 				"schema": {
@@ -470,9 +458,6 @@
 		},
 		"azure stored": {
 			"binding": {
-				"accountId": {
-					"type": "string"
-				},
 				"binding.deploymentName": {
 					"type": "string"
 				},
@@ -501,9 +486,6 @@
 					"type": "string"
 				},
 				"binding.storageLocation": {
-					"type": "string"
-				},
-				"binding.tokenScope": {
 					"type": "string"
 				},
 				"schema": {

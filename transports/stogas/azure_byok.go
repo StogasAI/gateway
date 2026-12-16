@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -14,20 +13,23 @@ import (
 )
 
 const (
-	azureByokSchema        = "stogas.azure-byok.v1"
-	azureDeploymentNameMax = 256
-	azureDataScope         = "https://ai.azure.com/.default"
+	azureByokSchema = "stogas.azure-byok.v1"
+	// The scope of the token that an application's requests to a resource carry.
+	azureDataScope = "https://ai.azure.com/.default"
 )
 
 var (
 	azureProjectPathPattern = regexp.MustCompile(`^/api/projects/[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$`)
 	azureUUIDPattern        = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	// The names that Azure gives deployments, and that an Instant model and version form.
+	azureDeploymentNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 )
 
-// azureByokCredential is the application that signs in to an account: with its
-// client secret, or without one when the application holds a federated
-// credential that trusts the organization's federation issuer.
+// azureByokCredential signs in to a resource: with the resource's API key, or as an
+// application, with its client secret or, without one, with the organization's token, which a
+// federated credential of the application trusts.
 type azureByokCredential struct {
+	APIKey       string `json:"apiKey"`
 	ClientID     string `json:"clientId"`
 	ClientSecret string `json:"clientSecret"`
 	Schema       string `json:"schema"`
@@ -36,10 +38,10 @@ type azureByokCredential struct {
 
 // CredentialTarget reads each credential's cached public target metadata, without decrypting its
 // secret or contacting the provider: whether its target serves a deployment and, for an Azure
-// credential, the place where the resource of its deployment keeps data at rest, its Azure
-// geography, which narrows the deployment's storage. The hold still checks the selected credential
+// credential, the place where its resource keeps data at rest, the Azure geography that its owner
+// states, which narrows the deployment's storage. The hold still checks the selected credential
 // and chooses its live binding atomically, within that place (billingUpstreamTarget).
-func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(schemas.ModelProvider, int, catalog.Deployment) (string, bool) {
+func CredentialTarget(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) (string, bool) {
 	selections := snapshot.Credentials["azure"]
 	lookups := make([]func(billing.UpstreamTarget) []*billing.AzureCredentialBinding, len(selections))
 	for index, selection := range selections {
@@ -68,9 +70,6 @@ func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(s
 			return "", false
 		}
 		for _, item := range lookups[index](credentialTarget(deployment)) {
-			if azureRetired(item.ModelDeprecationAt, now) {
-				continue
-			}
 			if binding := servingBinding(item.AzureBinding, deployment); validAzureBinding(binding, deployment) {
 				return binding.StorageLocation, true
 			}
@@ -91,12 +90,12 @@ func CredentialHolders(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelPr
 }
 
 // CredentialAccountOptions gives the account options that each assigned credential holds for
-// requests to a deployment: those that its owner declares or its provider reported, and for an
-// Azure credential the options that the deployment requires. An Azure account creates each
-// deployment itself, and Azure lets it create one of a model that needs approval only once the
-// account has that approval, so a deployment in the account shows that it holds one of the
-// options. Azure does not say which, so the credential counts all of them.
-// Routing asks only about the deployments that the account holds (CredentialTarget).
+// requests to a deployment: those that its owner declares, and for an Azure credential the options
+// that the deployment requires. Azure lets an account create a deployment of a model that needs
+// approval only once the account has that approval, so a deployment that answers shows that its
+// account holds one of the options, and one that does not exist refuses the call. Azure does not
+// say which option, so the credential counts all of them.
+// Routing asks only about the deployments that the credential's targets name (CredentialTarget).
 func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) []string {
 	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) []string {
 		held := snapshot.AccountOptions(string(provider), index)
@@ -140,9 +139,8 @@ func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.Resolv
 }
 
 // BindHeldAccount binds an Azure pair to the deployment that its hold chose and reports whether
-// that changed the body. After a check finds another deployment serving, or the owner turns one
-// off, the cache can name the previous one for up to the cache's lifetime; a deployment in another
-// resource also leaves out the encrypted reasoning that the pair kept for the previous one.
+// that changed the body. After the owner saves the credential's targets, the cache can name a
+// model's previous deployment for up to the cache's lifetime.
 func BindHeldAccount(snapshot *billing.KeyConfigSnapshot, state *State, wireModel string) bool {
 	if state.Authorization == nil || state.Authorization.AzureBinding == nil {
 		return false
@@ -169,46 +167,31 @@ func ValidatePreparedCredential(credential *billing.PreparedCredential, provider
 	return nil
 }
 
-// azureRetired says whether the model version that Azure retires on a date has retired at now:
-// once that date has ended everywhere on Earth, at 12:00 UTC on the next day, as the catalog reads
-// its own retirement dates. Azure names a date, which can begin or end in any time zone, and a
-// deployment that Azure stops earlier answers with a retirement that moves the request on.
-// PostgreSQL's azure_target_serves is the same rule.
-func azureRetired(retiresAt *time.Time, now time.Time) bool {
-	if retiresAt == nil {
-		return false
-	}
-	day := retiresAt.UTC()
-	return !now.Before(time.Date(day.Year(), day.Month(), day.Day(), 36, 0, 0, 0, time.UTC))
-}
-
-func azureDirectKey(authorization *billing.Authorization, resolution *catalog.ResolvedRequest) (schemas.Key, string, error) {
+// azureDirectKey is the key that calls the deployment of a hold's binding, with the credential
+// that signs in for it.
+func azureDirectKey(authorization *billing.Authorization, resolution *catalog.ResolvedRequest) (schemas.Key, azureByokCredential, error) {
 	if authorization == nil || resolution == nil || resolution.Provider != schemas.Azure || authorization.AzureBinding == nil {
-		return schemas.Key{}, "", billing.ErrByok
+		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
 	}
 	credential, err := parseAzureByokCredential(authorization.UpstreamByokSecret)
 	if err != nil {
-		return schemas.Key{}, "", billing.ErrByok
+		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
 	}
 	binding := servingBinding(*authorization.AzureBinding, resolution.Deployment)
 	if !validAzureBinding(binding, resolution.Deployment) {
-		return schemas.Key{}, "", billing.ErrByok
+		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
 	}
+	// Core sends an API key in the header that the model's API reads. An application's requests
+	// carry a token instead, which the caller's signer adds (applyUpstreamCredentials).
 	return schemas.Key{
-		ID:     authorization.UpstreamByok,
-		Name:   authorization.UpstreamByok,
-		Value:  literalSecret(""),
-		Models: schemas.WhiteList{binding.DeploymentName},
-		AzureKeyConfig: &schemas.AzureKeyConfig{
-			ClientID:     schemas.Ptr(literalSecret(credential.ClientID)),
-			ClientSecret: schemas.Ptr(literalSecret(credential.ClientSecret)),
-			Endpoint:     literalSecret(binding.Endpoint),
-			Scopes:       []string{binding.TokenScope},
-			TenantID:     schemas.Ptr(literalSecret(credential.TenantID)),
-		},
-		Weight:  1,
-		Enabled: schemas.Ptr(true),
-	}, binding.DeploymentName, nil
+		ID:             authorization.UpstreamByok,
+		Name:           authorization.UpstreamByok,
+		Value:          literalSecret(credential.APIKey),
+		Models:         schemas.WhiteList{binding.DeploymentName},
+		AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(binding.Endpoint)},
+		Weight:         1,
+		Enabled:        schemas.Ptr(true),
+	}, credential, nil
 }
 
 func parseAzureByokCredential(raw string) (azureByokCredential, error) {
@@ -218,18 +201,24 @@ func parseAzureByokCredential(raw string) (azureByokCredential, error) {
 	}
 	credential.ClientID = strings.ToLower(strings.TrimSpace(credential.ClientID))
 	credential.TenantID = strings.ToLower(strings.TrimSpace(credential.TenantID))
-	if credential.Schema != azureByokSchema ||
-		!azureUUIDPattern.MatchString(credential.ClientID) ||
-		!azureUUIDPattern.MatchString(credential.TenantID) ||
-		(credential.ClientSecret != "" && !validUpstreamAPIKey(credential.ClientSecret)) {
+	valid := credential.Schema == azureByokSchema
+	if credential.APIKey != "" {
+		valid = valid && validUpstreamAPIKey(credential.APIKey) &&
+			credential.ClientID == "" && credential.ClientSecret == "" && credential.TenantID == ""
+	} else {
+		valid = valid && azureUUIDPattern.MatchString(credential.ClientID) &&
+			azureUUIDPattern.MatchString(credential.TenantID) &&
+			(credential.ClientSecret == "" || validUpstreamAPIKey(credential.ClientSecret))
+	}
+	if !valid {
 		return azureByokCredential{}, errors.New("invalid Azure BYOK")
 	}
 	return credential, nil
 }
 
-// servingBinding is a binding as it serves a deployment. ARM records only where the account is,
-// which says where Microsoft keeps content under terms that commit to a retention. The record's
-// own storage place therefore stands in three cases: a no-storage guarantee, which makes the
+// servingBinding is a binding as it serves a deployment. The credential states only where its
+// resource is, which says where Microsoft keeps content under terms that commit to a retention.
+// The record's own storage place therefore stands in three cases: a no-storage guarantee, which makes the
 // account's place inapplicable; terms that leave retention open, as a preview's, Flex's and
 // Instant's do, since they commit to no place either; and a company that also receives the
 // content, as Anthropic does for Claude, and keeps it under its own terms.
@@ -256,9 +245,9 @@ func validAzureBinding(binding billing.AzureBinding, deployment catalog.Deployme
 }
 
 // usableAzureBinding reports whether the gateway can call a target, whichever deployment it serves:
-// its name, its scope and its endpoint have a form that Azure gives them.
+// its name and its endpoint have a form that Azure gives them.
 func usableAzureBinding(binding billing.AzureBinding) bool {
-	if binding.TokenScope != azureDataScope || !validAzureDeploymentName(binding.DeploymentName) {
+	if !azureDeploymentNamePattern.MatchString(binding.DeploymentName) {
 		return false
 	}
 	parsed, err := url.Parse(binding.Endpoint)
@@ -284,18 +273,6 @@ func trustedAzureInferenceHost(host string) bool {
 		}
 	}
 	return false
-}
-
-func validAzureDeploymentName(value string) bool {
-	if len(value) == 0 || len(value) > azureDeploymentNameMax {
-		return false
-	}
-	for index := 0; index < len(value); index++ {
-		if value[index] < 0x20 || value[index] > 0x7e {
-			return false
-		}
-	}
-	return true
 }
 
 func validUpstreamAPIKey(value string) bool {

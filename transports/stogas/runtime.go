@@ -33,10 +33,7 @@ type Runtime struct {
 	awsRoles     *awsauth.Cache
 	googleTokens *googleauth.Cache
 	byokChecks   *byokChecker
-	dueChecks    *dueChecks
-	// stopChecks stops the checks that requests started and waits for them to end.
-	stopChecks func()
-	cancel     context.CancelFunc
+	cancel       context.CancelFunc
 }
 
 // NewRuntime starts the providers and billing. nodeID names the boot that owns
@@ -100,8 +97,6 @@ func NewRuntime(ctx context.Context, config Config, nodeID string) (*Runtime, er
 	byokChecks.google = googleTokens
 	byokChecks.azure = azureTokens
 	byokChecks.roles = awsRoles
-	checksCtx, stopChecks := context.WithCancel(runtimeCtx)
-	dueChecks := newDueChecks(checksCtx, billingService, byokChecks)
 	return &Runtime{
 		client:       client,
 		billing:      billingService,
@@ -110,12 +105,7 @@ func NewRuntime(ctx context.Context, config Config, nodeID string) (*Runtime, er
 		googleTokens: googleTokens,
 		awsRoles:     awsRoles,
 		byokChecks:   byokChecks,
-		dueChecks:    dueChecks,
-		stopChecks: func() {
-			stopChecks()
-			dueChecks.wait()
-		},
-		cancel: cancel,
+		cancel:       cancel,
 	}, nil
 }
 
@@ -123,7 +113,7 @@ func (r *Runtime) ApplyUpstreamCredentials(ctx *schemas.BifrostContext, state *S
 	if r == nil {
 		return billing.ErrGatewayUnavailable
 	}
-	return applyUpstreamCredentials(ctx, state, r.azureTokens, cloudSignIns{google: r.googleTokens, roles: r.awsRoles}, r.dueChecks)
+	return applyUpstreamCredentials(ctx, state, r.azureTokens, cloudSignIns{google: r.googleTokens, roles: r.awsRoles})
 }
 
 func (r *Runtime) AzureAuthDiagnostics() azureauth.Diagnostics {
@@ -206,10 +196,6 @@ func (r *Runtime) BillingDiagnostics() billing.DiagnosticsSnapshot {
 func (r *Runtime) Close() {
 	if r == nil {
 		return
-	}
-	// Checks record through billing, so they end first.
-	if r.stopChecks != nil {
-		r.stopChecks()
 	}
 	if r.client != nil {
 		r.client.Shutdown()

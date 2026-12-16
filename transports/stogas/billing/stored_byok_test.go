@@ -43,11 +43,6 @@ func TestParseStoredByokGrant(t *testing.T) {
 	if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, now.Add(-20*time.Second)); err != nil {
 		t.Fatalf("grant issued within the clock skew: %v", err)
 	}
-	accounts := claims
-	accounts.Provider, accounts.Scope = "azure", StoredByokAzureAccounts
-	if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, accounts), key.public, now); err != nil || grant.Scope != StoredByokAzureAccounts {
-		t.Fatalf("Azure account listing grant = %#v, %v", grant, err)
-	}
 	check := claims
 	check.Scope = StoredByokCheck
 	if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, check), key.public, now); err != nil || grant.Scope != StoredByokCheck {
@@ -55,14 +50,14 @@ func TestParseStoredByokGrant(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*storedByokGrantClaims){
-		"another audience":          func(c *storedByokGrantClaims) { c.Audience = byokCheckGrantAudience },
-		"another scope":             func(c *storedByokGrantClaims) { c.Scope = byokCheckGrantScope },
-		"account listing of OpenAI": func(c *storedByokGrantClaims) { c.Scope = StoredByokAzureAccounts },
-		"unknown provider":          func(c *storedByokGrantClaims) { c.Provider = "mistral" },
-		"uppercase provider":        func(c *storedByokGrantClaims) { c.Provider = "OpenAI" },
-		"another issuer":            func(c *storedByokGrantClaims) { c.Issuer = "https://example.com" },
-		"expired":                   func(c *storedByokGrantClaims) { c.ExpiresAt = now.Unix() },
-		"longer than a minute":      func(c *storedByokGrantClaims) { c.ExpiresAt = now.Add(time.Minute + time.Second).Unix() },
+		"another audience":     func(c *storedByokGrantClaims) { c.Audience = byokCheckGrantAudience },
+		"another scope":        func(c *storedByokGrantClaims) { c.Scope = byokCheckGrantScope },
+		"a removed scope":      func(c *storedByokGrantClaims) { c.Scope = "azure-accounts" },
+		"unknown provider":     func(c *storedByokGrantClaims) { c.Provider = "mistral" },
+		"uppercase provider":   func(c *storedByokGrantClaims) { c.Provider = "OpenAI" },
+		"another issuer":       func(c *storedByokGrantClaims) { c.Issuer = "https://example.com" },
+		"expired":              func(c *storedByokGrantClaims) { c.ExpiresAt = now.Unix() },
+		"longer than a minute": func(c *storedByokGrantClaims) { c.ExpiresAt = now.Add(time.Minute + time.Second).Unix() },
 		"issued in the future": func(c *storedByokGrantClaims) {
 			c.IssuedAt = now.Add(time.Minute).Unix()
 			c.ExpiresAt = now.Add(90 * time.Second).Unix()
