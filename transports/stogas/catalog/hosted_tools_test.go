@@ -301,13 +301,13 @@ func TestPoliciesReadHostedToolDataHandling(t *testing.T) {
 func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testing.T) {
 	loadTestCatalog(t)
 	aws := map[string][]int{"aws": {0}}
-	bedrock := func(_ schemas.ModelProvider, _ int, _ Route, deployment Deployment) (string, bool) {
+	bedrock := func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 		return "", !strings.HasSuffix(deployment.ID, "-anthropic-hosted")
 	}
-	nothing := func(schemas.ModelProvider, int, Route, Deployment) (string, bool) { return "", false }
+	nothing := func(schemas.ModelProvider, int, Deployment) (string, bool) { return "", false }
 	for _, test := range []struct {
 		name     string
-		eligible func(schemas.ModelProvider, int, Route, Deployment) (string, bool)
+		eligible func(schemas.ModelProvider, int, Deployment) (string, bool)
 		want     string
 	}{
 		{"a credential that reaches only Bedrock", bedrock,
@@ -330,14 +330,14 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		{routingSelection{provider: ProviderAWS, deployment: Deployment{ID: "reached"}}, limit},
 	}}
 	input := RequestInput{AvailableCredentials: map[string][]int{"aws": {0, 1}},
-		CredentialTarget: func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {
+		CredentialTarget: func(_ schemas.ModelProvider, index int, deployment Deployment) (string, bool) {
 			return "", deployment.ID == "reached" && index == 1
 		}}
-	if err := variants.ruledOutError(input, RouteResponses); !reflect.DeepEqual(err, error(limit)) {
+	if err := variants.ruledOutError(input); !reflect.DeepEqual(err, error(limit)) {
 		t.Fatalf("error %v", err)
 	}
 	input.AvailableCredentials["aws"] = []int{0}
-	if err := variants.ruledOutError(input, RouteResponses); err != nil {
+	if err := variants.ruledOutError(input); err != nil {
 		t.Fatalf("a credential that reaches no ruled-out deployment got %v", err)
 	}
 }

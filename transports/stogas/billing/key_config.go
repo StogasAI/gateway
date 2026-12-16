@@ -169,8 +169,13 @@ type KeyConfigSnapshot struct {
 	credentialRefs        []*sharedCredential
 	conditionalSources    map[string]*sharedPolicySource
 	credentialPolicies    map[string]*PolicySnapshot
+	index                 *credentialIndex
 	owner                 *keyConfigCache
 	retained              bool
+	// memory is what MemoryBytes found when the cache had made as many redaction builds. A policy
+	// that joins the snapshot clears it.
+	memory       int64
+	memoryBuilds uint64
 	// failure is why a policy in Versions does not compile. Like other refusals from cached
 	// settings, it lasts until the entry expires, so a client that retries reaches neither
 	// PostgreSQL nor the compiler.
@@ -424,6 +429,7 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 		},
 		CredentialsGeneration: *row.CredentialsGeneration,
 		Credentials:           row.Credentials,
+		index:                 indexCredentials(row.Credentials),
 	}, nil
 }
 

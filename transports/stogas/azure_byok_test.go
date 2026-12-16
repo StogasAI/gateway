@@ -101,10 +101,10 @@ func TestAzureCredentialEligibilityUsesOnlyLiveCompatibleBindings(t *testing.T) 
 			binding.ModelDeprecationAt = expires
 			snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"azure": {{Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}}}}
 			target := CredentialTarget(snapshot, now)
-			if _, got := target(schemas.Azure, 0, catalog.RouteChat, azureTestResolution().Deployment); got != (test.want == nil) {
+			if _, got := target(schemas.Azure, 0, azureTestResolution().Deployment); got != (test.want == nil) {
 				t.Fatalf("eligible=%v want=%v", got, test.want == nil)
 			}
-			if storage, serves := target(schemas.OpenAI, 0, catalog.RouteChat, catalog.Deployment{}); !serves || storage != "" {
+			if storage, serves := target(schemas.OpenAI, 0, catalog.Deployment{}); !serves || storage != "" {
 				t.Fatal("Azure target metadata affected another provider")
 			}
 		})
@@ -126,11 +126,11 @@ func TestAzureCredentialEligibilityRetainsMultipleTargetsAndRequestVariants(t *t
 	deployment := azureTestResolution().Deployment
 	deployment.Upstream.ServiceTier = catalog.TierFast
 	deployment.Upstream.ReasoningMode = "pro"
-	if _, serves := target(schemas.Azure, 0, catalog.RouteChat, deployment); !serves {
+	if _, serves := target(schemas.Azure, 0, deployment); !serves {
 		t.Fatal("an expired target hid a live target supporting the same request variants")
 	}
 	deployment.DataHandling.ProcessingLocation = "eu"
-	if _, serves := target(schemas.Azure, 0, catalog.RouteChat, deployment); serves {
+	if _, serves := target(schemas.Azure, 0, deployment); serves {
 		t.Fatal("matching model identity bypassed the requested processing boundary")
 	}
 }
@@ -344,7 +344,7 @@ func TestAzureTargetsServeUntilTheirRetirementDateHasEndedEverywhere(t *testing.
 		{ends.Add(-time.Second), true},
 		{ends, false},
 	} {
-		if _, got := CredentialTarget(snapshot, test.at)(schemas.Azure, 0, catalog.RouteChat, deployment); got != test.want {
+		if _, got := CredentialTarget(snapshot, test.at)(schemas.Azure, 0, deployment); got != test.want {
 			t.Errorf("at %s: serves = %v, want %v", test.at, got, test.want)
 		}
 	}

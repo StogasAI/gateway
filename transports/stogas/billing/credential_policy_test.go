@@ -283,6 +283,55 @@ func TestDifferentCredentialIdentitiesShareOnePolicyDocument(t *testing.T) {
 	}
 }
 
+// A key keeps what MemoryBytes found, because each request asks, and measures it again once a policy
+// joins the key, a dictionary is built or a request opens an encrypted plugin.
+func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
+	raw, organization, key := encryptedPolicyFixture(t)
+	var cache keyConfigCache
+	defer cache.close()
+	literal := func(text string) json.RawMessage {
+		return json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["` + text + `"]}]}}}`)
+	}
+	snapshot := credentialPolicySnapshot(t, &cache, organization, literal("ROOT_PRIVATE"), map[string][]json.RawMessage{"openai": {raw[0], literal("CREDENTIAL_PRIVATE")}})
+	snapshot.EncryptionKeys = registryOf(key)
+	last := int64(0)
+	grew := func(step string) {
+		t.Helper()
+		kept := snapshot.MemoryBytes()
+		if kept != snapshot.MemoryBytes() || kept <= last {
+			t.Fatalf("%s: %d bytes after %d", step, kept, last)
+		}
+		snapshot.memory = 0
+		if measured := snapshot.MemoryBytes(); measured != kept {
+			t.Fatalf("%s: the key kept %d bytes and holds %d", step, kept, measured)
+		}
+		last = kept
+	}
+	grew("the key's settings")
+	encrypted, err := snapshot.PolicyForCredential("openai", 0, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	grew("a credential's policy")
+	active, err := encrypted.Config.Activate(conditionalPolicyValues{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := snapshot.ActivePlugins(active, key); err != nil {
+		t.Fatal(err)
+	}
+	grew("an encrypted plugin")
+	plain, err := snapshot.PolicyForCredential("openai", 1, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	grew("another credential's policy")
+	if _, err := plain.RedactionPolicy(); err != nil {
+		t.Fatal(err)
+	}
+	grew("a dictionary")
+}
+
 // A request's credentials can each bring a policy near the size of one
 // source. They have no total, so every alternative composes.
 func TestCredentialAlternativesHaveNoSharedBound(t *testing.T) {

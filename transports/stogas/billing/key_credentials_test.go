@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCredentialSelectionRequiresTheOrganizationKey(t *testing.T) {
@@ -421,5 +422,64 @@ func TestOnlyABalancedListDrawsItsOrder(t *testing.T) {
 		if got := balanced.DrawCredentials("openai", []int{0, 2}, func() uint64 { return seed }); len(got) != 2 || slices.Contains(got, 1) {
 			t.Fatalf("seed %d drew %v from indexes 0 and 2", seed, got)
 		}
+	}
+}
+
+// Two credentials share a class exactly when routing reads nothing different about them. Routing
+// reads what Azure accounts hold from their holders instead.
+func TestCredentialClassesSplitWhatRoutingReads(t *testing.T) {
+	now := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	past, future, shared := now, now.Add(time.Hour), &sharedCredentialPolicy{}
+	credential := func(number int, change func(*CredentialSelection)) CredentialSelection {
+		id := fmt.Sprint("credential-", number)
+		selection := CredentialSelection{Mode: "stored", ID: id, Credential: &CachedCredential{
+			ID: id, EncryptedSecret: "sealed " + id, AccountOptions: []string{"zero-data-retention"},
+			Target: &CloudTarget{Hosting: []string{"aws"}, Region: "us-east-1"}, policySource: shared,
+		}}
+		selection.Credential.Policy.Enabled = true
+		change(&selection)
+		return selection
+	}
+	same := func(*CredentialSelection) {}
+	expires := func(at *time.Time) func(*CredentialSelection) {
+		return func(s *CredentialSelection) { s.Credential.Policy.ExpiresAt = at }
+	}
+	var selections []CredentialSelection
+	for number, change := range []func(*CredentialSelection){
+		// The first four differ only in their secret, their deployments and the day that they expire.
+		same, same, expires(&future), func(s *CredentialSelection) {
+			s.Credential.Bindings = []AzureCredentialBinding{{AzureBinding: AzureBinding{DeploymentName: "one"}}}
+		},
+		expires(&past),
+		func(s *CredentialSelection) { s.Mode, s.ID, s.Credential = "managed", "", nil },
+		func(s *CredentialSelection) { s.Mode = "encrypted" },
+		func(s *CredentialSelection) { s.Mode, s.Credential.EncryptionKeyID = "encrypted", "key" },
+		func(s *CredentialSelection) { s.Credential.AccountOptions = nil },
+		func(s *CredentialSelection) { s.Credential.AccountOptions = []string{"claude-mythos-access"} },
+		func(s *CredentialSelection) { s.Credential.Target = nil },
+		func(s *CredentialSelection) { s.Credential.Target.Region = "us-west-2" },
+		func(s *CredentialSelection) { s.Credential.Target.Hosting = []string{"aws", "anthropic"} },
+		func(s *CredentialSelection) { s.Credential.Policy.Enabled = false },
+		func(s *CredentialSelection) { s.Credential.policySource = &sharedCredentialPolicy{} },
+	} {
+		selections = append(selections, credential(number, change))
+	}
+	const alike = 4
+	snapshot := SnapshotOf(map[string][]CredentialSelection{"openai": {selections[0]}, "aws": selections})
+	seen := make(map[int]int)
+	for index := range selections {
+		class := snapshot.CredentialClass("aws", index, now)
+		first, found := seen[class]
+		if shares := index > 0 && index < alike; found != shares {
+			t.Errorf("credential %d has the class of credential %d: %v, want %v", index, first, found, shares)
+		}
+		if !found {
+			seen[class] = index
+		}
+	}
+	// A credential leaves its class once it expires.
+	if before, after := snapshot.CredentialClass("aws", 2, now), snapshot.CredentialClass("aws", 2, future); before == after ||
+		after != snapshot.CredentialClass("aws", 4, now) {
+		t.Errorf("classes of a credential before and after it expires: %d, %d", before, after)
 	}
 }

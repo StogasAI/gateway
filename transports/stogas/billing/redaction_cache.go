@@ -185,7 +185,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 			if snapshot.conditionalSources == nil {
 				snapshot.conditionalSources = map[string]*sharedPolicySource{}
 			}
-			snapshot.conditionalSources[source.cacheKey] = source
+			snapshot.conditionalSources[source.cacheKey], snapshot.memory = source, 0
 			source.refs++
 			c.bytes += conditionalReferenceBytes(source)
 			c.trimLocked()

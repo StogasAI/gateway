@@ -28,9 +28,10 @@ func BenchmarkRoutingCredentialAlternatives(b *testing.B) {
 			snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
 			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: deployment}
 		}
-		for _, count := range []int{1, 64, 1000} {
-			b.Run(fmt.Sprintf("deployments_%d/credentials_%d", deployments, count), func(b *testing.B) {
-				indexes := make([]int, count)
+		// A key's credentials share one class, or each has a policy of its own.
+		for _, key := range []struct{ count, classes int }{{1, 1}, {64, 1}, {1000, 1}, {1000, 1000}} {
+			b.Run(fmt.Sprintf("deployments_%d/credentials_%d/classes_%d", deployments, key.count, key.classes), func(b *testing.B) {
+				indexes := make([]int, key.count)
 				for index := range indexes {
 					indexes[index] = index
 				}
@@ -38,7 +39,8 @@ func BenchmarkRoutingCredentialAlternatives(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
 					variants := &requestVariants{base: RequestPolicy{Config: config}, selections: selections}
-					input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), Policy: config, AvailableCredentials: map[string][]int{"openai": indexes}}
+					input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), Policy: config, AvailableCredentials: map[string][]int{"openai": indexes},
+						CredentialClass: func(_ schemas.ModelProvider, index int) int { return index % key.classes }}
 					if err := planFirstPair(input, base.policyModel, variants); err != nil {
 						b.Fatalf("unexpected routing result: %v", err)
 					}

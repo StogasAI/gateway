@@ -237,10 +237,18 @@ type RequestInput struct {
 	// CredentialTarget reads a credential's cached target metadata without secrets: whether its
 	// target serves the deployment, and the place where the target keeps data at rest when it
 	// states one, as an Azure resource keeps it in its geography, or "". That place narrows the
-	// deployment's storage for the pair. It gets the route on which the gateway calls the provider,
-	// since a provider's replies can report more on one route than another. Nil serves every
-	// deployment from the deployment's own places.
-	CredentialTarget func(schemas.ModelProvider, int, Route, Deployment) (storage string, serves bool)
+	// deployment's storage for the pair. Nil serves every deployment from the deployment's own
+	// places.
+	CredentialTarget func(schemas.ModelProvider, int, Deployment) (storage string, serves bool)
+	// CredentialClass numbers the class of a credential. Credentials of one class have the same
+	// kind, account options, encryption key and policy, and the same target where the provider has
+	// no holders, so the first ones of a class show what the others could do. Nil puts each in a
+	// class of its own.
+	CredentialClass func(schemas.ModelProvider, int) int
+	// CredentialHolders lists the only credentials whose targets can serve a deployment, for a
+	// provider whose accounts hold deployments of their own, and reports false for any other. Nil
+	// asks CredentialTarget about every credential.
+	CredentialHolders func(schemas.ModelProvider, Deployment) (holders []billing.CredentialHolder, only bool)
 	// CredentialKind gives a credential's kind, which policies read as credential.kind:
 	// CredentialManaged for Stogas's own, or stored or encrypted for a customer's own. Routing
 	// pairs each credential only with the deployments that Stogas serves with its kind, and only a

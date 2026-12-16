@@ -217,7 +217,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
 			}
 			if test.eligible != nil {
-				input.CredentialTarget = func(_ schemas.ModelProvider, index int, _ Route, deployment Deployment) (string, bool) {
+				input.CredentialTarget = func(_ schemas.ModelProvider, index int, deployment Deployment) (string, bool) {
 					return "", test.eligible(index, deployment.ID)
 				}
 			}

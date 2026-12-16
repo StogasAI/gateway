@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -97,22 +96,130 @@ func (v *requestVariants) inputLanguage() (string, time.Duration) {
 
 // ruledOutError gives the error of the first deployment that the request's own content ruled
 // out and that an available credential reaches, or nil when the credentials reach none.
-func (v *requestVariants) ruledOutError(input RequestInput, route Route) error {
+func (v *requestVariants) ruledOutError(input RequestInput) error {
 	for _, out := range v.ruledOut {
-		indexes := []int{0}
-		if input.AvailableCredentials != nil {
-			indexes = input.AvailableCredentials[string(out.selection.provider)]
-		}
-		for _, index := range indexes {
+		for _, index := range input.credentials(out.selection.provider) {
 			if input.CredentialTarget == nil {
 				return out.err
 			}
-			if _, serves := input.CredentialTarget(out.selection.provider, index, out.selection.deployment.WireRoute(route), out.selection.deployment); serves {
+			if _, serves := input.CredentialTarget(out.selection.provider, index, out.selection.deployment); serves {
 				return out.err
 			}
 		}
 	}
 	return nil
+}
+
+// credentials lists the available credentials of a provider in preference order.
+func (input *RequestInput) credentials(provider schemas.ModelProvider) []int {
+	if input.AvailableCredentials == nil {
+		return []int{0}
+	}
+	return input.AvailableCredentials[string(provider)]
+}
+
+// maxPairs is how many pairs a request can call.
+const maxPairs = 1 + policy.MaxFallbacks
+
+// credentialPool holds what a plan reads once about a provider's credentials, of which a key can
+// assign thousands. A credential's place is its position in the order that the request tries them.
+type credentialPool struct {
+	// indexes gives the credential at each place, classes its class, and kinds its kind.
+	indexes, classes []int
+	kinds            []string
+	// byok counts the customer's own credentials.
+	byok int
+	// all lists every place, and first only those that a deployment can use (firstOfClass).
+	all, first []int
+	// places gives the place of each credential by its index, or -1. Only holding reads it.
+	places []int
+}
+
+// pool reads a provider's credentials. A balanced list draws its order once for each request.
+func (input *RequestInput) pool(provider schemas.ModelProvider, seed func() uint64) *credentialPool {
+	pool := &credentialPool{indexes: input.credentials(provider)}
+	if input.OrderCredentials != nil {
+		pool.indexes = input.OrderCredentials(provider, pool.indexes, seed)
+	}
+	pool.all, pool.classes, pool.kinds = make([]int, len(pool.indexes)), make([]int, len(pool.indexes)), make([]string, len(pool.indexes))
+	for place, index := range pool.indexes {
+		pool.all[place], pool.classes[place], pool.kinds[place] = place, place, CredentialStored
+		if input.CredentialClass != nil {
+			pool.classes[place] = input.CredentialClass(provider, index)
+		}
+		if input.CredentialKind != nil {
+			pool.kinds[place] = input.CredentialKind(provider, index)
+		}
+		if pool.kinds[place] != CredentialManaged {
+			pool.byok++
+		}
+	}
+	pool.first = firstOfClass(pool.all, func(place int) int { return pool.classes[place] })
+	return pool
+}
+
+// firstOfClass keeps the first credentials of each class. Routing treats those of a class alike, so
+// once the first ones fill a deployment's pairs or cannot serve it, the rest add none.
+func firstOfClass[Credential any, Class comparable](credentials []Credential, class func(Credential) Class) []Credential {
+	if len(credentials) <= maxPairs {
+		return credentials
+	}
+	var first []Credential
+	kept := make(map[Class]int)
+	for _, credential := range credentials {
+		if class := class(credential); kept[class] < maxPairs {
+			kept[class]++
+			first = append(first, credential)
+		}
+	}
+	return first
+}
+
+// holding lists the places that a deployment can use among the credentials that hold it, and
+// reports whether another, of a kind that Stogas serves it with, does not hold it.
+func (p *credentialPool) holding(holders []billing.CredentialHolder, deployment Deployment) (places []int, others bool) {
+	if p.places == nil {
+		p.places = slices.Repeat([]int{-1}, slices.Max(p.indexes)+1)
+		for place, index := range p.indexes {
+			p.places[index] = place
+		}
+	}
+	served := 0
+	if deployment.ServesWith(true) {
+		served += p.byok
+	}
+	if deployment.ServesWith(false) {
+		served += len(p.all) - p.byok
+	}
+	type placed struct{ place, class, target int }
+	held := make([]placed, 0, len(holders))
+	for _, holder := range holders {
+		if holder.Index >= len(p.places) || p.places[holder.Index] < 0 {
+			continue
+		}
+		if place := p.places[holder.Index]; deployment.ServesWith(p.kinds[place] != CredentialManaged) {
+			held = append(held, placed{place, p.classes[place], holder.Target})
+		}
+	}
+	slices.SortFunc(held, func(a, b placed) int { return a.place - b.place })
+	for _, credential := range firstOfClass(held, func(credential placed) [2]int { return [2]int{credential.class, credential.target} }) {
+		places = append(places, credential.place)
+	}
+	return places, len(held) < served
+}
+
+// candidateFacts are what policies read about a pair besides its deployment: its credential's kind
+// and account options, and the place where the credential's target keeps data.
+type candidateFacts struct{ kind, options, storage string }
+
+// factsCandidate is a deployment under one set of these facts, with the values that policies read.
+type factsCandidate struct {
+	request ResolvedRequest
+	values  *resolvedPolicyValues
+	// retained counts its candidates. A sort ranks credentials only by these facts, so those that
+	// share them are tried in assignment order, and later ones cannot fit within the request's
+	// pairs once they are full.
+	retained int
 }
 
 // pairChoice is one deployment and credential in routing order.
@@ -229,20 +336,12 @@ func StopsPlan(err error) bool {
 // Routing examines metadata and complete candidate policies. No body transform,
 // token count, or credential decryption is part of catalog enumeration.
 func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
-	const maxPairs = 1 + policy.MaxFallbacks
 	trace := input.trace
 	seed := variants.orderSeed(input.OrderSeed)
 	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections, seed: seed}
+	// credentials gives the places of each candidate's credentials in their provider's pool.
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
-	// ranks orders each deployment's credentials, which a balanced list ranks once for each
-	// provider.
-	type rankKey struct {
-		provider   schemas.ModelProvider
-		deployment string
-		index      int
-	}
-	ranks := make(map[rankKey]int)
-	draws := make(map[schemas.ModelProvider][]int)
+	pools := make(map[schemas.ModelProvider]*credentialPool)
 	var firstErr error
 	// attachmentPairs are the pairs that cannot read an attachment of the request.
 	var attachmentPairs []attachmentPair
@@ -323,38 +422,33 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
 			tools: variants.tools, policyFacts: variants.facts, providerState: variants.providerState.on(selection.deployment),
 		}
-		indexes := []int{0}
-		if input.AvailableCredentials != nil {
-			indexes = input.AvailableCredentials[string(selection.provider)]
+		pool := pools[selection.provider]
+		if pool == nil {
+			pool = input.pool(selection.provider, seed)
+			pools[selection.provider] = pool
 		}
-		if input.OrderCredentials != nil {
-			drawn, found := draws[selection.provider]
-			if !found {
-				drawn = input.OrderCredentials(selection.provider, indexes, seed)
-				draws[selection.provider] = drawn
+		places := pool.all
+		if !trace.recording() {
+			places = pool.first
+			if input.CredentialHolders != nil && len(pool.all) > maxPairs {
+				if holders, only := input.CredentialHolders(selection.provider, selection.deployment); only {
+					var others bool
+					places, others = pool.holding(holders, selection.deployment)
+					targetRemoved = targetRemoved || others
+				}
 			}
-			indexes = drawn
+			trace.skip(len(pool.all) - len(places))
 		}
-		// The credentials of a deployment that share a policy, a kind, account options and the place
-		// where their target keeps data share one candidate. These are facts that policies read, so
-		// each set of them has its own values.
-		type credentialFacts struct{ kind, options, storage string }
+		// The credentials of a deployment that share a policy and these facts share one candidate.
+		// Policies read the facts, so each set of them has its own values.
 		type pairGroup struct {
 			config *policy.Config
-			facts  credentialFacts
+			facts  candidateFacts
 		}
 		groups := make(map[pairGroup]*ResolvedRequest)
-		valuesFor := make(map[credentialFacts]*resolvedPolicyValues)
-		// retained counts the candidates of each kind and set of options. A sort ranks
-		// credentials only by those facts, so those that share them are tried in assignment
-		// order, and later ones cannot fit within the request's pairs once they are full.
-		retained := make(map[credentialFacts]int)
-		for rank, index := range indexes {
-			ranks[rankKey{selection.provider, selection.deployment.ID, index}] = rank
-			kind := CredentialStored
-			if input.CredentialKind != nil {
-				kind = input.CredentialKind(selection.provider, index)
-			}
+		byFacts := make(map[candidateFacts]*factsCandidate)
+		for _, place := range places {
+			index, kind := pool.indexes[place], pool.kinds[place]
 			byok := kind != CredentialManaged
 			if !selection.deployment.ServesWith(byok) {
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialKind})
@@ -363,7 +457,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			storage := ""
 			if input.CredentialTarget != nil {
 				var serves bool
-				if storage, serves = input.CredentialTarget(selection.provider, index, selection.deployment.WireRoute(route), selection.deployment); !serves {
+				if storage, serves = input.CredentialTarget(selection.provider, index, selection.deployment); !serves {
 					targetRemoved = true
 					trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialTarget})
 					continue
@@ -408,26 +502,28 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				continue
 			}
 			original := value.Config
-			withCredential := template
-			withCredential.credentialKind, withCredential.accountOptions = kind, options
-			if storage != "" {
-				withCredential.Deployment.DataHandling.StorageLocation = storage
-			}
-			group := pairGroup{original, credentialFacts{kind, optionsKey(options), storage}}
-			if _, found := groups[group]; !found && retained[group.facts] == maxPairs {
+			group := pairGroup{original, candidateFacts{kind, optionsKey(options), storage}}
+			existing, found := groups[group]
+			facts := byFacts[group.facts]
+			if !found && facts != nil && facts.retained == maxPairs {
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedPairLimit})
 				continue
 			}
-			values, found := valuesFor[group.facts]
-			if !found {
-				values, _ = newResolvedPolicyValues(&withCredential)
-				valuesFor[group.facts] = values
+			if facts == nil {
+				facts = &factsCandidate{request: template}
+				facts.request.credentialKind, facts.request.accountOptions = kind, options
+				if storage != "" {
+					facts.request.Deployment.DataHandling.StorageLocation = storage
+				}
+				facts.values, _ = newResolvedPolicyValues(&facts.request)
+				byFacts[group.facts] = facts
 			}
+			values := facts.values
 			// Policies cannot read a deployment whose nodes the catalog graph lacks.
 			if values == nil {
 				continue
 			}
-			if existing, found := groups[group]; found {
+			if found {
 				switch {
 				case existing == nil:
 					trace.removeGrouped(selection, index, original)
@@ -436,10 +532,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 					existing.CredentialIndex = index
 					candidates.add(existing, pending[existing])
 					delete(pending, existing)
-					credentials[existing] = []int{index}
-					retained[group.facts]++
+					credentials[existing] = []int{place}
+					facts.retained++
 				case len(credentials[existing]) < maxPairs:
-					credentials[existing] = append(credentials[existing], index)
+					credentials[existing] = append(credentials[existing], place)
 				default:
 					trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedPairLimit})
 				}
@@ -546,7 +642,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 					continue
 				}
 			}
-			candidate := withCredential
+			candidate := facts.request
 			candidate.CredentialIndex, candidate.policy = index, value.Config
 			// A simulation shows how a request routes, which report-only rules never change.
 			if value.Config != nil && len(value.Config.ReportOnlyRules) > 0 && trace == nil {
@@ -561,8 +657,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				continue
 			}
 			candidates.add(&candidate, values)
-			credentials[&candidate] = []int{index}
-			retained[group.facts]++
+			credentials[&candidate] = []int{place}
+			facts.retained++
 		}
 	}
 	// A pair that fails a request without its keys fails it only once every candidate is known,
@@ -623,7 +719,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		return nil, refusal
 	}
 	if len(candidates.filtered) == 0 && targetRemoved && !targetPassed {
-		if err := variants.ruledOutError(input, route); err != nil {
+		if err := variants.ruledOutError(input); err != nil {
 			return nil, err
 		}
 		return nil, ErrByokTargetUnavailable
@@ -644,7 +740,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// credential list orders its credentials, which the sort can also rank apart.
 	type orderedPair struct {
 		pairChoice
-		group int
+		group, place int
 	}
 	var pairs []orderedPair
 	var deployments []deploymentKey
@@ -653,15 +749,11 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		// back into the original preference order for this deployment.
 		start := len(pairs)
 		for _, candidate := range group {
-			for _, index := range credentials[candidate] {
-				pairs = append(pairs, orderedPair{pairChoice{candidate, index}, g})
+			for _, place := range credentials[candidate] {
+				pairs = append(pairs, orderedPair{pairChoice{candidate, pools[candidate.Provider].indexes[place]}, g, place})
 			}
 		}
-		added := pairs[start:]
-		rank := func(pair orderedPair) int {
-			return ranks[rankKey{pair.candidate.Provider, pair.candidate.Deployment.ID, pair.index}]
-		}
-		sort.SliceStable(added, func(i, j int) bool { return rank(added[i]) < rank(added[j]) })
+		slices.SortFunc(pairs[start:], func(a, b orderedPair) int { return a.place - b.place })
 		if key := (deploymentKey{group[0].Provider, group[0].Deployment.ID}); !slices.Contains(deployments, key) {
 			deployments = append(deployments, key)
 		}

@@ -232,14 +232,23 @@ type pairGroup struct {
 const maxRemovedCandidates = 1000
 
 func (t *routingTrace) remove(entry RemovedCandidate) {
-	if t == nil {
-		return
+	if t.recording() {
+		t.removed = append(t.removed, entry)
+	} else {
+		t.skip(1)
 	}
-	if len(t.removed) == maxRemovedCandidates {
-		t.truncated++
-		return
+}
+
+// recording reports whether the trace still lists what routing removes.
+func (t *routingTrace) recording() bool {
+	return t != nil && len(t.removed) < maxRemovedCandidates
+}
+
+// skip counts candidates that routing removed without a record.
+func (t *routingTrace) skip(count int) {
+	if t != nil {
+		t.truncated += count
 	}
-	t.removed = append(t.removed, entry)
 }
 
 func (t *routingTrace) removeProvider(provider schemas.ModelProvider, reason string) {

@@ -70,6 +70,10 @@ func indexAzureBindings(bindings []AzureCredentialBinding) map[azureBindingKey][
 	return index
 }
 
+func (t UpstreamTarget) azureBindingKey() azureBindingKey {
+	return azureBindingKey{t.ModelFormat, t.Model, t.ModelVersion, t.Hosting, t.DeploymentType}
+}
+
 // AzureBindingLookup reuses the immutable credential's index across API keys
 // and requests. Uncached snapshots build it once for the caller's selection pass.
 func (c *CachedCredential) AzureBindingLookup() func(UpstreamTarget) []*AzureCredentialBinding {
@@ -78,7 +82,7 @@ func (c *CachedCredential) AzureBindingLookup() func(UpstreamTarget) []*AzureCre
 		index = indexAzureBindings(c.Bindings)
 	}
 	return func(target UpstreamTarget) []*AzureCredentialBinding {
-		return index[azureBindingKey{target.ModelFormat, target.Model, target.ModelVersion, target.Hosting, target.DeploymentType}]
+		return index[target.azureBindingKey()]
 	}
 }
 
@@ -87,6 +91,10 @@ type credentialPolicyRecord struct {
 	policySourceRecord
 	Enabled   bool       `json:"enabled"`
 	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+func (r *credentialPolicyRecord) expired(now time.Time) bool {
+	return r.ExpiresAt != nil && !now.Before(*r.ExpiresAt)
 }
 
 type CredentialSelection struct {
@@ -129,6 +137,107 @@ func (s *KeyConfigSnapshot) CredentialKind(provider string, index int) string {
 		return ""
 	}
 	return s.Credentials[provider][index].Mode
+}
+
+// credentialIndex lets a request read the credentials of a key that assigns many without visiting
+// each one for each deployment. A snapshot never changes, so its requests share what they find.
+type credentialIndex struct {
+	// classes numbers the class of each provider's credentials (CredentialClass).
+	classes func() map[string][]int
+	mu      sync.Mutex
+	// holders lists the Azure credentials that hold each target that a request asked for.
+	holders map[azureBindingKey][]CredentialHolder
+}
+
+// CredentialHolder is an assigned credential, by index, whose accounts hold a target. Two with one
+// Target keep it in the same places until the same day, so a deployment can use both or neither.
+type CredentialHolder struct{ Index, Target int }
+
+// indexCredentials indexes a snapshot's credentials when a request first reads them.
+func indexCredentials(credentials map[string][]CredentialSelection) *credentialIndex {
+	return &credentialIndex{classes: sync.OnceValue(func() map[string][]int {
+		type facts struct {
+			mode, encryptionKey, options, hosting, region string
+			policy                                        *sharedCredentialPolicy
+			enabled                                       bool
+		}
+		classes := make(map[string][]int, len(credentials))
+		for provider, selections := range credentials {
+			numbers := make(map[facts]int)
+			classes[provider] = make([]int, len(selections))
+			for index, selection := range selections {
+				read := facts{mode: selection.Mode}
+				if credential := selection.Credential; credential != nil {
+					read.encryptionKey, read.options = credential.EncryptionKeyID, strings.Join(credential.AccountOptions, " ")
+					read.policy, read.enabled = credential.policySource, credential.Policy.Enabled
+					if target := credential.Target; target != nil {
+						read.hosting, read.region = strings.Join(target.Hosting, " "), target.Region
+					}
+				}
+				number, found := numbers[read]
+				if !found {
+					number = len(numbers)
+					numbers[read] = number
+				}
+				classes[provider][index] = number
+			}
+		}
+		return classes
+	})}
+}
+
+// CredentialClass numbers the class of an assigned credential at now. Two of one class differ only
+// in their secret, in the day that they expire and in what Azure accounts hold (AzureHolders). No
+// rule can exclude a credential, so one policy text gives every credential the same settings.
+func (s *KeyConfigSnapshot) CredentialClass(provider string, index int, now time.Time) int {
+	class := 2 * s.index.classes()[provider][index]
+	if credential := s.Credentials[provider][index].Credential; credential != nil && credential.Policy.expired(now) {
+		class++
+	}
+	return class
+}
+
+// AzureHolders lists the assigned Azure credentials whose accounts hold a usable binding of a
+// target.
+func (s *KeyConfigSnapshot) AzureHolders(target UpstreamTarget, usable func(AzureBinding) bool) []CredentialHolder {
+	s.index.mu.Lock()
+	defer s.index.mu.Unlock()
+	key := target.azureBindingKey()
+	holders, found := s.index.holders[key]
+	if found {
+		return holders
+	}
+	numbers := make(map[string]int)
+	for index, selection := range s.Credentials["azure"] {
+		if selection.Credential == nil {
+			continue
+		}
+		var held []byte
+		for _, binding := range selection.Credential.AzureBindingLookup()(target) {
+			if !usable(binding.AzureBinding) {
+				continue
+			}
+			held = append(append(append(held, binding.ProcessingLocation...), ' '), binding.StorageLocation...)
+			if binding.ModelDeprecationAt != nil {
+				held = binding.ModelDeprecationAt.AppendFormat(append(held, ' '), time.RFC3339Nano)
+			}
+			held = append(held, '\n')
+		}
+		if len(held) == 0 {
+			continue
+		}
+		number, found := numbers[string(held)]
+		if !found {
+			number = len(numbers)
+			numbers[string(held)] = number
+		}
+		holders = append(holders, CredentialHolder{index, number})
+	}
+	if s.index.holders == nil {
+		s.index.holders = make(map[azureBindingKey][]CredentialHolder)
+	}
+	s.index.holders[key] = holders
+	return holders
 }
 
 // AccountOptions gives the account options, by their catalog IDs, that an assigned customer
@@ -550,7 +659,7 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 		return nil, ErrByok
 	}
 	record := selection.Credential.Policy
-	if record.ExpiresAt != nil && !now.Before(*record.ExpiresAt) {
+	if record.expired(now) {
 		return nil, policyResultErrors["credential_expired"]
 	}
 	if !record.Enabled {
@@ -604,7 +713,7 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	if previous := s.credentialPolicies[selection.ID]; previous != nil {
 		return previous, nil
 	}
-	s.credentialPolicies[selection.ID] = compiled
+	s.credentialPolicies[selection.ID], s.memory = compiled, 0
 	if s.retained {
 		c.retainPolicyLocked(compiled)
 		c.indexSourcesLocked(s.Claims, compiled)

@@ -39,7 +39,7 @@ type azureByokCredential struct {
 // credential, the place where the resource of its deployment keeps data at rest, its Azure
 // geography, which narrows the deployment's storage. The hold still checks the selected credential
 // and chooses its live binding atomically, within that place (billingUpstreamTarget).
-func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(schemas.ModelProvider, int, catalog.Route, catalog.Deployment) (string, bool) {
+func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(schemas.ModelProvider, int, catalog.Deployment) (string, bool) {
 	selections := snapshot.Credentials["azure"]
 	lookups := make([]func(billing.UpstreamTarget) []*billing.AzureCredentialBinding, len(selections))
 	for index, selection := range selections {
@@ -57,7 +57,7 @@ func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(s
 			cloudTargets[provider] = append(cloudTargets[provider], target)
 		}
 	}
-	return func(provider schemas.ModelProvider, index int, _ catalog.Route, deployment catalog.Deployment) (string, bool) {
+	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) (string, bool) {
 		if targets, cloud := cloudTargets[provider]; cloud || provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud {
 			return "", index >= 0 && index < len(targets) && cloudTargetServes(provider, targets[index], deployment)
 		}
@@ -76,6 +76,17 @@ func CredentialTarget(snapshot *billing.KeyConfigSnapshot, now time.Time) func(s
 			}
 		}
 		return "", false
+	}
+}
+
+// CredentialHolders lists the Azure credentials whose accounts hold a deployment. Any credential of
+// another provider can serve one, as CredentialTarget decides.
+func CredentialHolders(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, catalog.Deployment) ([]billing.CredentialHolder, bool) {
+	return func(provider schemas.ModelProvider, deployment catalog.Deployment) ([]billing.CredentialHolder, bool) {
+		if provider != schemas.Azure {
+			return nil, false
+		}
+		return snapshot.AzureHolders(credentialTarget(deployment), usableAzureBinding), true
 	}
 }
 
@@ -232,17 +243,22 @@ func servingBinding(binding billing.AzureBinding, deployment catalog.Deployment)
 
 func validAzureBinding(binding billing.AzureBinding, deployment catalog.Deployment) bool {
 	upstream, dataHandling, places := deployment.Upstream, deployment.DataHandling, deployment.Locations
-	if binding.TokenScope != azureDataScope ||
-		!validAzureDeploymentName(binding.DeploymentName) ||
-		!places.Valid(binding.ProcessingLocation, false) ||
-		!places.Valid(binding.StorageLocation, true) ||
-		!places.Within(binding.ProcessingLocation, dataHandling.ProcessingLocation) ||
-		!places.Within(binding.StorageLocation, dataHandling.StorageLocation) ||
-		binding.DeploymentType != upstream.DeploymentType ||
-		binding.Hosting != deployment.Hosting ||
-		binding.ModelFormat != upstream.ModelFormat ||
-		binding.ModelName != upstream.Model ||
-		binding.ModelVersion != upstream.ModelVersion {
+	return places.Valid(binding.ProcessingLocation, false) &&
+		places.Valid(binding.StorageLocation, true) &&
+		places.Within(binding.ProcessingLocation, dataHandling.ProcessingLocation) &&
+		places.Within(binding.StorageLocation, dataHandling.StorageLocation) &&
+		binding.DeploymentType == upstream.DeploymentType &&
+		binding.Hosting == deployment.Hosting &&
+		binding.ModelFormat == upstream.ModelFormat &&
+		binding.ModelName == upstream.Model &&
+		binding.ModelVersion == upstream.ModelVersion &&
+		usableAzureBinding(binding)
+}
+
+// usableAzureBinding reports whether the gateway can call a target, whichever deployment it serves:
+// its name, its scope and its endpoint have a form that Azure gives them.
+func usableAzureBinding(binding billing.AzureBinding) bool {
+	if binding.TokenScope != azureDataScope || !validAzureDeploymentName(binding.DeploymentName) {
 		return false
 	}
 	parsed, err := url.Parse(binding.Endpoint)

@@ -129,7 +129,9 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 	copy.owner, copy.retained = c, false
 	copy.credentialRefs = nil
 	copy.conditionalSources = nil
+	copy.memory = 0
 	copy.Credentials = make(map[string][]CredentialSelection, len(snapshot.Credentials))
+	copy.index = indexCredentials(copy.Credentials)
 	contents := make(map[string]sharedCredential, len(snapshot.Credentials))
 	sources := make(map[string]*sharedCredentialPolicy)
 	for provider, selections := range snapshot.Credentials {
@@ -221,8 +223,7 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 	weight := int64(keyConfigEntryBytes + len(key))
 	for _, selections := range snapshot.Credentials {
 		for _, selection := range selections {
-			// Per-key selections and reference slices are not part of the shared ciphertext.
-			weight += int64(64 + len(selection.ID) + len(selection.Mode))
+			weight += selectionBytes(selection)
 		}
 	}
 	entry := keyConfigCacheEntry{key: key, expiresAt: now.Add(keyConfigCacheTTL), snapshot: snapshot, weight: weight}
@@ -238,6 +239,16 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 	c.bytes += entry.weight
 	c.trimLocked()
 	return snapshot
+}
+
+// selectionBytes is what a key holds for an assigned credential besides the content that keys
+// share: the selection, its reference and class, and its places among the holders of its targets.
+func selectionBytes(selection CredentialSelection) int64 {
+	bytes := int64(64 + len(selection.ID) + len(selection.Mode))
+	if selection.Credential != nil {
+		bytes += int64(len(selection.Credential.Bindings)) * int64(unsafe.Sizeof(CredentialHolder{}))
+	}
+	return bytes
 }
 
 func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
@@ -418,6 +429,10 @@ func (s *KeyConfigSnapshot) MemoryBytes() int64 {
 	}
 	s.owner.mu.Lock()
 	defer s.owner.mu.Unlock()
+	// Each request asks, under a lock that every key shares, and a key can hold many credentials.
+	if s.memory > 0 && s.memoryBuilds == s.owner.planStats.Builds {
+		return s.memory
+	}
 	total := int64(keyConfigEntryBytes)
 	seen := make(map[any]bool)
 	add := func(identity any, bytes int64) {
@@ -460,7 +475,7 @@ func (s *KeyConfigSnapshot) MemoryBytes() int64 {
 	}
 	for _, selections := range s.Credentials {
 		for _, selection := range selections {
-			total += int64(64 + len(selection.ID) + len(selection.Mode))
+			total += selectionBytes(selection)
 		}
 	}
 	for _, credential := range s.credentialRefs {
@@ -474,6 +489,7 @@ func (s *KeyConfigSnapshot) MemoryBytes() int64 {
 		addSource(source)
 		total += conditionalReferenceBytes(source)
 	}
+	s.memory, s.memoryBuilds = total, s.owner.planStats.Builds
 	return total
 }
 

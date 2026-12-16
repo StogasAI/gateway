@@ -401,6 +401,10 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 			return config.CredentialKind(string(provider), index)
 		},
 		CredentialOptions: stogas.CredentialAccountOptions(config),
+		CredentialHolders: stogas.CredentialHolders(config),
+		CredentialClass: func(provider schemas.ModelProvider, index int) int {
+			return config.CredentialClass(string(provider), index, now)
+		},
 		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
 			selected, err := config.SimulatedPolicyForCredential(string(provider), index, now)
 			if err != nil {
