@@ -246,7 +246,7 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 		for i, outcome := range exportconfig.Outcomes {
 			dropped.due[i] = dropped.due[i] || position < d.Rate(outcome)
 		}
-		size += len(d.URL) + len(d.SigningSecret) + deliveryStateBytes
+		size += len(d.URL) + len(d.SigningSecret) + len(d.PreviousSigningSecret) + deliveryStateBytes
 		for key, value := range d.Headers {
 			size += len(key) + len(value)
 		}
@@ -273,7 +273,7 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 		if position >= d.Reach() {
 			continue
 		}
-		copy := exportconfig.Destination{URL: strings.Clone(d.URL), Headers: make(map[string]string, len(d.Headers)), SigningSecret: strings.Clone(d.SigningSecret), Format: d.Format, SampleBy: d.SampleBy}
+		copy := exportconfig.Destination{URL: strings.Clone(d.URL), Headers: make(map[string]string, len(d.Headers)), SigningSecret: strings.Clone(d.SigningSecret), PreviousSigningSecret: strings.Clone(d.PreviousSigningSecret), Format: d.Format, SampleBy: d.SampleBy}
 		for key, value := range d.Headers {
 			copy.Headers[strings.Clone(key)] = strings.Clone(value)
 		}
@@ -370,7 +370,7 @@ func (c *Capture) Hold() *Held {
 	c.Discard()
 	size := len(h.response)
 	for _, d := range h.destinations {
-		size += len(d.URL) + len(d.SigningSecret)
+		size += len(d.URL) + len(d.SigningSecret) + len(d.PreviousSigningSecret)
 		for key, value := range d.Headers {
 			size += len(key) + len(value)
 		}

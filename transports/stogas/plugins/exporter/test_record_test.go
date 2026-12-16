@@ -166,6 +166,42 @@ func TestSignedRecordsVerifyAsStandardWebhooks(t *testing.T) {
 	}
 }
 
+// While a destination changes its secret, each record carries a signature for the new secret and
+// one for the previous secret, so a receiver that checks either accepts it.
+func TestPreviousSecretSignsBesideTheNewOne(t *testing.T) {
+	receiver, received := testReceiver(t, func(string) int { return 200 })
+	keys := [][]byte{[]byte("0123456789abcdef0123456789abcdef"), []byte("the previous key of 24 b")}
+	destination := exportconfig.Destination{
+		URL:                   receiver.URL,
+		SigningSecret:         exportconfig.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[0]),
+		PreviousSigningSecret: exportconfig.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[1]),
+	}
+	if err := destination.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	e := New(context.Background(), testOptions(true, 16<<20))
+	defer e.Close()
+	capture := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "request-id", "", Trace{})
+	capture.Finish("request-id", "success", testRecord("request-id"))
+	await(t, func() bool { return e.Diagnostics().Delivered == 1 })
+	got := received()
+	if len(got) != 1 {
+		t.Fatalf("receiver got %d requests", len(got))
+	}
+	request := got[0]
+	id, timestamp := request.headers.Get("Webhook-Id"), request.headers.Get("Webhook-Timestamp")
+	want := make([]string, len(keys))
+	for i, key := range keys {
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(id + "." + timestamp + "."))
+		mac.Write(request.body)
+		want[i] = "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	}
+	if got := request.headers.Get("Webhook-Signature"); got != strings.Join(want, " ") {
+		t.Fatalf("signatures %q, want %q", got, strings.Join(want, " "))
+	}
+}
+
 // A failed test names what its owner can change, and a hosted gateway tests no address that
 // delivery would refuse.
 func TestTestRecordNamesWhyNoAnswerCame(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -206,22 +207,27 @@ func (c deliveryClient) request(ctx context.Context, d destination, entries []en
 	req.Header.Set("Idempotency-Key", first.requestID)
 	req.ContentLength = size
 	// Signed destinations take JSON, which goes one record at a time.
-	if key := d.SigningKey(); key != nil {
+	if keys := d.SigningKeys(); keys != nil {
 		first.mu.Lock()
 		defer first.mu.Unlock()
 		if first.released {
 			return nil, nil
 		}
 		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(first.requestID + "." + timestamp + "."))
-		for _, part := range first.payloads[live[0].form].parts {
-			mac.Write(part)
+		signatures := make([]string, len(keys))
+		for i, key := range keys {
+			mac := hmac.New(sha256.New, key)
+			mac.Write([]byte(first.requestID + "." + timestamp + "."))
+			for _, part := range first.payloads[live[0].form].parts {
+				mac.Write(part)
+			}
+			signatures[i] = "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 		}
-		// The specification names the headers in lower case, which HTTP/2 sends anyway.
+		// The specification names the headers in lower case, which HTTP/2 sends anyway, and
+		// separates the signatures of several secrets with spaces.
 		req.Header["webhook-id"] = []string{first.requestID}
 		req.Header["webhook-timestamp"] = []string{timestamp}
-		req.Header["webhook-signature"] = []string{"v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))}
+		req.Header["webhook-signature"] = []string{strings.Join(signatures, " ")}
 	}
 	return req, live
 }

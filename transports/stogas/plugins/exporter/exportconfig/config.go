@@ -59,21 +59,38 @@ type Config struct {
 // SampleBy empty places each request by itself. SigningSecret signs each JSON
 // record as the Standard Webhooks specification says, so that a receiver can
 // check a record without a secret that travels with it; OTLP receivers
-// authenticate by headers and take none.
+// authenticate by headers and take none. PreviousSigningSecret signs each
+// record beside it while receivers move to a new secret, as the specification
+// has a sender sign with the current and an old key during a rotation.
 type Destination struct {
-	URL           string            `json:"url"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	SigningSecret string            `json:"signingSecret,omitempty"`
-	Format        string            `json:"format,omitempty"`
-	Content       *Content          `json:"content,omitempty"`
-	Sample        *Sample           `json:"sample,omitempty"`
-	SampleBy      string            `json:"sampleBy,omitempty"`
+	URL                   string            `json:"url"`
+	Headers               map[string]string `json:"headers,omitempty"`
+	SigningSecret         string            `json:"signingSecret,omitempty"`
+	PreviousSigningSecret string            `json:"previousSigningSecret,omitempty"`
+	Format                string            `json:"format,omitempty"`
+	Content               *Content          `json:"content,omitempty"`
+	Sample                *Sample           `json:"sample,omitempty"`
+	SampleBy              string            `json:"sampleBy,omitempty"`
 }
 
-// SigningKey is the key of the destination's signatures, nil without a signing
-// secret or for one that validation would refuse.
-func (d Destination) SigningKey() []byte {
-	encoded, ok := strings.CutPrefix(d.SigningSecret, SigningSecretPrefix)
+// SigningKeys are the keys of the destination's signatures: its signing
+// secret's, then its previous secret's. None without a signing secret or for
+// secrets that validation would refuse.
+func (d Destination) SigningKeys() [][]byte {
+	current := signingKey(d.SigningSecret)
+	if current == nil {
+		return nil
+	}
+	if previous := signingKey(d.PreviousSigningSecret); previous != nil {
+		return [][]byte{current, previous}
+	}
+	return [][]byte{current}
+}
+
+// signingKey is the key that a signing secret writes, nil for no secret or one
+// that is not `whsec_` and the Base64 of 24 to 64 bytes.
+func signingKey(secret string) []byte {
+	encoded, ok := strings.CutPrefix(secret, SigningSecretPrefix)
 	if !ok {
 		return nil
 	}
@@ -327,7 +344,10 @@ func (d *Destination) Validate() error {
 	if d.Format != "" && d.Format != FormatOTLPGenAI141 && d.Format != FormatOTLPGenAI01 {
 		return ErrConfig
 	}
-	if d.SigningSecret != "" && (d.Format != "" || d.SigningKey() == nil) {
+	if d.SigningSecret != "" && (d.Format != "" || signingKey(d.SigningSecret) == nil) {
+		return ErrConfig
+	}
+	if d.PreviousSigningSecret != "" && (d.SigningSecret == "" || d.PreviousSigningSecret == d.SigningSecret || signingKey(d.PreviousSigningSecret) == nil) {
 		return ErrConfig
 	}
 	if d.SampleBy != "" && d.SampleBy != SampleBySession {

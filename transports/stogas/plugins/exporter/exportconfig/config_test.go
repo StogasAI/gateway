@@ -424,6 +424,10 @@ func TestSigningSecretValidation(t *testing.T) {
 		"no prefix":        {Destination{URL: "https://a.example/", SigningSecret: strings.TrimPrefix(secret(32), SigningSecretPrefix)}, false},
 		"not Base64":       {Destination{URL: "https://a.example/", SigningSecret: SigningSecretPrefix + "not base64!"}, false},
 		"OTLP":             {Destination{URL: "https://a.example/", SigningSecret: secret(32), Format: FormatOTLPGenAI01}, false},
+		"previous secret":  {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(24)}, true},
+		"previous alone":   {Destination{URL: "https://a.example/", PreviousSigningSecret: secret(32)}, false},
+		"previous same":    {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(32)}, false},
+		"previous invalid": {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(23)}, false},
 		"signature header": {Destination{URL: "https://a.example/", Headers: map[string]string{"Webhook-Signature": "v1,forged"}}, false},
 		"id header":        {Destination{URL: "https://a.example/", Headers: map[string]string{"webhook-id": "1"}}, false},
 	} {
