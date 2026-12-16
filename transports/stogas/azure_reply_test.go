@@ -56,6 +56,8 @@ func azureReplyState(binding *billing.AzureBinding, served string) *State {
 func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T) {
 	binding := azureTestBinding()
 	binding.ID = "019a0000-0000-7000-8000-00000000000a"
+	// The gateway remembers a stopped target for its lifetime, which a repeated test shares.
+	t.Cleanup(func() { stoppedAzureTargets.release(binding.ID) })
 	authorizer := &fakeBillingAuthorizer{stops: make(chan [3]string, 8)}
 	wait := func() [3]string {
 		t.Helper()
@@ -96,6 +98,7 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 	// Another target of the credential is stopped by its own reply only.
 	other := azureTestBinding()
 	other.ID = "019a0000-0000-7000-8000-00000000000b"
+	t.Cleanup(func() { stoppedAzureTargets.release(other.ID) })
 	authorizer.stopErr = errors.New("database unavailable")
 	FinalizeState(context.Background(), authorizer, azureReplyState(&other, "gpt-5.6-terra-2026-07-09"))
 	if stop := wait(); stop[1] != other.ID {

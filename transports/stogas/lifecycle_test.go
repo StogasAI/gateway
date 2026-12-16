@@ -73,10 +73,12 @@ func (f *fakeBillingAuthorizer) FinalizeRequest(authorization *billing.Authoriza
 }
 
 func (f *fakeBillingAuthorizer) StopAzureTarget(_ context.Context, organizationID, bindingID, observed string) error {
+	// A test sets the error once it has received the stop, so the write reads it first.
+	err := f.stopErr
 	if f.stops != nil {
 		f.stops <- [3]string{organizationID, bindingID, observed}
 	}
-	return f.stopErr
+	return err
 }
 
 // The limits on input cost, output cost and reasoning tokens read these parts of the hold.
