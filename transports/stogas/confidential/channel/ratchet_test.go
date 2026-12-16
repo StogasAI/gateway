@@ -183,7 +183,7 @@ func BenchmarkRatchetWarmStart(b *testing.B) {
 }
 func BenchmarkRatchetMaximumUnauthenticatedGap(b *testing.B) {
 	for _, gap := range []uint64{0, 32, ReplayWindow - 1} {
-		for _, size := range []int{1, MaxRecordPlaintext - 2 - MaxRatchetHeaderBytes} {
+		for _, size := range []int{1, MaxRecordPlaintext - 2 - maxRatchetHeaderBytes} {
 			b.Run(fmt.Sprintf("gap=%d/plaintext=%d", gap, size), func(b *testing.B) {
 				benchmarkUnauthenticatedStart(b, gap, size)
 			})
@@ -215,13 +215,13 @@ func BenchmarkRecordAdmissionBaseline(b *testing.B) {
 	key, id := [32]byte{1}, [32]byte{2}
 	b.ReportAllocs()
 	for number := 0; number < b.N; number++ {
-		client := newRecords(referenceMessage{secret: key, header: make([]byte, MaxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
+		client := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
 		encoded, _ := client.seal(Metadata, []byte("m"))
-		incoming := newRecords(referenceMessage{secret: key, header: make([]byte, MaxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
+		incoming := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
 		if _, _, err := incoming.open(encoded); err != nil {
 			b.Fatal(err)
 		}
-		outgoing := newRecords(referenceMessage{secret: key, header: make([]byte, MaxRatchetHeaderBytes)}, id, uint64(number), responseDirection)
+		outgoing := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), responseDirection)
 		incoming.fail(ErrClosed)
 		outgoing.fail(ErrClosed)
 	}

@@ -2,7 +2,7 @@ package channel
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	"math"
@@ -26,11 +26,15 @@ const (
 	clientSetupBytes = len(setupHeader) + 1 + 32 + hybridKEMBytes
 	// The second exchange: a FrodoKEM-1344 public key and an X448 key from the client, and a
 	// FrodoKEM-1344 ciphertext and an X448 key in reply.
-	x448Bytes              = 56
-	secondHelloBytes       = 21520 + x448Bytes
-	secondReplyBytes       = 21696 + x448Bytes
-	serverSetupPrefixBytes = len(setupHeader) + 32 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
-	MaxServerSetupBytes    = serverSetupPrefixBytes + secondReplyBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
+	x448Bytes        = 56
+	secondHelloBytes = 21520 + x448Bytes
+	secondReplyBytes = 21696 + x448Bytes
+	// The response prefix of key exchange 1: the header, the session ID, the idle time and
+	// lifetime, the hybrid encapsulation and the ratchet key, a P-384 and an ML-KEM-1024 key.
+	// Key exchange 2's ratchet key adds an X448 key, and its prefix ends with the second
+	// exchange's reply.
+	serverSetupPrefixBytes = len(setupHeader) + 32 + 4 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
+	MaxServerSetupBytes    = serverSetupPrefixBytes + x448Bytes + secondReplyBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
 
 // The key exchanges of a session's setup, by their number in its header.
@@ -57,15 +61,21 @@ func ClientSetupBytes(prefix [6]byte) (int, bool) {
 // ServerSetup retains verified immutable boot evidence, not session secrets.
 // Aggregate setup memory and deadline admission surround Accept at the listener.
 type ServerSetup struct {
-	environment attest.Environment
-	boot        attest.BootEvidence
-	bootHash    [32]byte
-	idleSeconds uint32
-	batcher     *attest.Batcher
+	environment     attest.Environment
+	boot            attest.BootEvidence
+	bootHash        [64]byte
+	idleSeconds     uint32
+	lifetimeSeconds uint32
+	batcher         *attest.Batcher
 }
 
-func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, idle time.Duration, batcher *attest.Batcher) (*ServerSetup, error) {
-	if environment != attest.Production && environment != attest.Staging || batcher == nil || idle < time.Second || idle%time.Second != 0 || idle/time.Second > math.MaxUint32 {
+// NewServerSetup takes the idle time after which a session ends, and the lifetime after which
+// it admits no request however busy it is, both in whole seconds.
+func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, idle, lifetime time.Duration, batcher *attest.Batcher) (*ServerSetup, error) {
+	seconds := func(duration time.Duration) bool {
+		return duration >= time.Second && duration%time.Second == 0 && duration/time.Second <= math.MaxUint32
+	}
+	if environment != attest.Production && environment != attest.Staging || batcher == nil || !seconds(idle) || !seconds(lifetime) {
 		return nil, errors.New("invalid encrypted session setup configuration")
 	}
 	// A busy batch must fit the same evidence bound as native certificates.
@@ -73,7 +83,7 @@ func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, id
 		return nil, err
 	}
 	boot = attest.BootEvidence{Document: slices.Clone(boot.Document), Inclusion: slices.Clone(boot.Inclusion)}
-	return &ServerSetup{environment: environment, boot: boot, bootHash: sha256.Sum256(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher}, nil
+	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), lifetimeSeconds: uint32(lifetime / time.Second), batcher: batcher}, nil
 }
 
 // Accept creates the exchange locally, then quotes that exact exchange through
@@ -84,7 +94,7 @@ func (s *ServerSetup) Accept(ctx context.Context, hello []byte) (*ServerSession,
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	prepared, err := verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+	prepared, err := verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.lifetimeSeconds, s.bootHash, hello)
 	if err != nil {
 		return nil, nil, err
 	}

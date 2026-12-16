@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -67,7 +67,7 @@ func TestNativeIssuerBindsActualTLSKeyAndCopiedBootEvidence(t *testing.T) {
 			if string(evidence.Document) != document {
 				return errors.New("boot evidence changed")
 			}
-			leaf := ref.TLSLeaf(byte(Production), sha256.Sum256(evidence.Document), [32]byte{1}, sha256.Sum256(certificate.RawSubjectPublicKeyInfo))
+			leaf := ref.TLSLeaf(byte(Production), sha512.Sum512(evidence.Document), [32]byte{1}, sha512.Sum512(certificate.RawSubjectPublicKeyInfo))
 			return ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90]))
 		}
 		return errors.New("missing attestation")

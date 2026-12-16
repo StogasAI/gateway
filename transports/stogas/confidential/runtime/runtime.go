@@ -27,7 +27,14 @@ const (
 	// A drain waits for every session to expire, so this bounds how long an
 	// idle client keeps a draining VM. A new session costs one setup request.
 	sessionIdleTimeout = time.Minute
-	maxStartupWait     = 30 * time.Second
+	// A session admits no request this long after setup, however busy it is. A
+	// stolen session state then reads or sends nothing after it, and needs a new
+	// attested setup, as WireGuard's two-minute rekey does. A busy client pays
+	// one setup this often, and a drain ends within it.
+	sessionLifetime = 2 * time.Minute
+	// An ended session's keys stay in memory until the next sweep erases them.
+	sessionSweepInterval = 15 * time.Second
+	maxStartupWait       = 30 * time.Second
 )
 
 var (
@@ -217,7 +224,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		cleanupBatcher()
 		return nil, err
 	}
-	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, batcher)
+	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, sessionLifetime, batcher)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err
@@ -302,7 +309,7 @@ func (r *Runtime) run(ctx context.Context) {
 	// cause a Control/evidence request on every cleanup tick.
 	timer := time.NewTimer(jitter(evidencePollInterval))
 	defer timer.Stop()
-	idle := time.NewTicker(time.Minute)
+	idle := time.NewTicker(sessionSweepInterval)
 	defer idle.Stop()
 	for {
 		select {

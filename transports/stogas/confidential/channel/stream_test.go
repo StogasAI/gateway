@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func requestWire(t *testing.T, root, id [32]byte, initialPublic [referencePublicBytes]byte, number uint64, body []byte) []byte {
+func requestWire(t *testing.T, root, id [32]byte, initialPublic []byte, number uint64, body []byte) []byte {
 	t.Helper()
 	encoder := newRecords(requestMessageFor(root, number, initialPublic), id, number, requestDirection)
 	defer encoder.fail(ErrClosed)
@@ -113,7 +113,7 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		length, _ := RecordSize(original[start : start+4])
 		ends = append(ends, start+1, start+3, start+4, start+length-17, start+length-1)
 		if start == RequestPrefixBytes {
-			ends = append(ends, start+5, start+6, start+6+MaxRatchetHeaderBytes-1)
+			ends = append(ends, start+5, start+6, start+6+referenceHeaderBytes-1)
 		}
 		start += length
 		if start < len(original) {

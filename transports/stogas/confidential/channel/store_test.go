@@ -27,7 +27,7 @@ func storeFixture(t *testing.T, reporter *setupReporter) (*Store, *atomic.Int64)
 	return store, retained
 }
 
-func openStoredSession(t *testing.T, store *Store) ([32]byte, [32]byte, [referencePublicBytes]byte) {
+func openStoredSession(t *testing.T, store *Store) ([32]byte, [32]byte, []byte) {
 	t.Helper()
 	vector, hello := setupVector(t)
 	id, response, err := store.Open(context.Background(), hello)
@@ -35,16 +35,11 @@ func openStoredSession(t *testing.T, store *Store) ([32]byte, [32]byte, [referen
 		t.Fatal(err)
 	}
 	seed, _ := hex.DecodeString(vector.Seed)
-	recipient, transcript := setupRecipient(t, seed, hello, response, store.setup.boot.Document)
-	root, err := recipient.Export(rootDomain+string(transcript[:]), 32)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer clear(root)
-	return id, [32]byte(root), [referencePublicBytes]byte(response[serverSetupPrefixBytes-referencePublicBytes : serverSetupPrefixBytes])
+	client := setupClient(t, seed, hello, response, store.setup.boot.Document)
+	return id, client.Root, client.Initial
 }
 
-func storedStart(t *testing.T, root, id [32]byte, initialPublic [referencePublicBytes]byte, number uint64) []byte {
+func storedStart(t *testing.T, root, id [32]byte, initialPublic []byte, number uint64) []byte {
 	t.Helper()
 	encoder := newRecords(requestMessageFor(root, number, initialPublic), id, number, requestDirection)
 	defer encoder.fail(ErrClosed)
@@ -94,6 +89,8 @@ func TestStoreCapacityAndRemovalRetainActiveOwnership(t *testing.T) {
 func TestStoreIdleExpiryCountsOnlyAuthenticatedActivity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, retained := storeFixture(t, &setupReporter{})
+		// This test outlasts the lifetime, which another test covers.
+		store.setup.lifetimeSeconds = 3600
 		id, root, initialPublic := openStoredSession(t, store)
 		defer clear(root[:])
 		expiry := time.Duration(store.setup.idleSeconds)*time.Second + deliveryAllowance
@@ -141,6 +138,8 @@ func TestStoreIdleExpiryCountsOnlyAuthenticatedActivity(t *testing.T) {
 func TestStoreSealKeepsSessionsWithoutRefusalsExtendingThem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, _ := storeFixture(t, &setupReporter{})
+		// This test outlasts the lifetime, which another test covers.
+		store.setup.lifetimeSeconds = 3600
 		id, root, initialPublic := openStoredSession(t, store)
 		defer clear(root[:])
 		admitted, _, err := store.AcceptStart(id, 0, storedStart(t, root, id, initialPublic, 0))
@@ -171,6 +170,61 @@ func TestStoreSealKeepsSessionsWithoutRefusalsExtendingThem(t *testing.T) {
 		time.Sleep(time.Second)
 		if store.ExpireIdle() != 0 || store.Diagnostics().Expired != 1 {
 			t.Fatal("a request after the seal extended the session")
+		}
+	})
+}
+
+// Use renews a session's idle time but never its lifetime. Once the lifetime and the delivery
+// allowance have passed since setup, the session admits no request, and its admitted requests
+// still finish with their own keys.
+func TestStoreLifetimeEndsBusySessionsButNotTheirAdmittedRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store, retained := storeFixture(t, &setupReporter{})
+		id, root, initialPublic := openStoredSession(t, store)
+		defer clear(root[:])
+		end := time.Duration(store.setup.lifetimeSeconds)*time.Second + deliveryAllowance
+		step := time.Duration(store.setup.idleSeconds) * time.Second / 2
+		number := uint64(0)
+		start := func() (*ServerRequest, error) {
+			request, _, err := store.AcceptStart(id, number, storedStart(t, root, id, initialPublic, number))
+			number++
+			return request, err
+		}
+		var elapsed time.Duration
+		for ; elapsed+step < end; elapsed += step {
+			time.Sleep(step)
+			request, err := start()
+			if err != nil {
+				t.Fatalf("a busy session ended %v after setup: %v", elapsed+step, err)
+			}
+			request.Close()
+		}
+		admitted, err := start()
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(end - elapsed - time.Second)
+		last, err := start()
+		if err != nil {
+			t.Fatalf("the session ended before its lifetime and the delivery allowance: %v", err)
+		}
+		last.Close()
+		time.Sleep(time.Second)
+		if store.ExpireIdle() != 0 {
+			t.Fatal("a session outlived its lifetime")
+		}
+		if got := store.Diagnostics(); got.Open != 0 || got.Expired != 1 || got.Active != 1 || got.Retained != 1 {
+			t.Fatalf("lifetime expiry diagnostics: %+v", got)
+		}
+		if _, err := start(); !errors.Is(err, ErrClosed) {
+			t.Fatalf("an ended session admitted a request: %v", err)
+		}
+		if _, err := admitted.Seal(Metadata, []byte("response")); err != nil {
+			t.Fatalf("the lifetime cut off an admitted response: %v", err)
+		}
+		admitted.Close()
+		if retained.Load() != 0 || store.Diagnostics().Retained != 0 {
+			t.Fatal("the ended session kept its memory after its last request")
 		}
 	})
 }

@@ -4,7 +4,7 @@ package channel
 // independent Go client. The ServerSession tests above cover the gateway wrapper.
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	"sync"
@@ -23,8 +23,8 @@ func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession,
 	if err != nil {
 		t.Fatal(err)
 	}
-	bootHash := sha256.Sum256([]byte("synthetic boot document"))
-	prepared, err := verifier.PrepareChannelSetup(environment, 600, bootHash, client.Hello)
+	bootHash := sha512.Sum512([]byte("synthetic boot document"))
+	prepared, err := verifier.PrepareChannelSetup(environment, 600, 120, bootHash, client.Hello)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if setup.ID != prepared.ID || setup.Transcript != prepared.Transcript || setup.IdleSeconds != 600 {
+	if setup.ID != prepared.ID || setup.Transcript != prepared.Transcript || setup.IdleSeconds != 600 || setup.LifetimeSeconds != 120 {
 		t.Fatal("quote transcript omitted or changed a setup field")
 	}
 	return prepared.Session, setup

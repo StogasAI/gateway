@@ -3,8 +3,7 @@ package channel
 import (
 	"bytes"
 	"context"
-	"crypto/hpke"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -20,14 +19,6 @@ import (
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
-)
-
-// This independent Go HPKE consumer pins the public setup contract.
-const (
-	setupInfoDomain    = "stogas.e2ee.setup.v1\x00"
-	transcriptDomain   = "stogas.e2ee.transcript.v1\x00"
-	rootDomain         = "stogas.e2ee.root.v1\x00"
-	confirmationDomain = "stogas.e2ee.confirmation.v1\x00"
 )
 
 type setupReporter struct {
@@ -92,32 +83,26 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 			t.Error(err)
 		}
 	})
-	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, batcher)
+	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, 2*time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return setup
 }
 
-func setupRecipient(t *testing.T, seed, hello, response, boot []byte) (*hpke.Recipient, [32]byte) {
+// setupClient completes a reply with the verifier's independent Go client, which pins the public
+// setup contract.
+func setupClient(t *testing.T, seed, hello, response, boot []byte) *ref.Session {
 	t.Helper()
-	key, err := hpke.MLKEM1024P384().NewPrivateKey(seed)
+	client, err := ref.NewSetup(1, seed)
+	if err != nil || !bytes.Equal(client.Hello, hello) {
+		t.Fatal("the reference hello differs from the vector", err)
+	}
+	session, err := client.Complete(response[:serverSetupPrefixBytes+32], sha512.Sum512(boot))
 	if err != nil {
 		t.Fatal(err)
 	}
-	infoHash := sha256.Sum256(hello)
-	info := append([]byte(setupInfoDomain), infoHash[:]...)
-	recipient, err := hpke.NewRecipient(response[42:serverSetupPrefixBytes-referencePublicBytes], key, hpke.HKDFSHA384(), hpke.ExportOnly(), info)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := sha256.New()
-	hash.Write([]byte(transcriptDomain))
-	hash.Write(hello)
-	hash.Write(response[:serverSetupPrefixBytes])
-	bootHash := sha256.Sum256(boot)
-	hash.Write(bootHash[:])
-	return recipient, [32]byte(hash.Sum(nil))
+	return session
 }
 
 func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
@@ -136,29 +121,21 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 			t.Fatal("reused identity or oversized setup")
 		}
 		lastID = session.ID()
-		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 {
+		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 || binary.BigEndian.Uint32(response[42:46]) != 120 {
 			t.Fatal("wrong setup metadata")
 		}
-		recipient, transcript := setupRecipient(t, seed, hello, response, setup.boot.Document)
-		confirmation, err := recipient.Export(confirmationDomain+string(transcript[:]), 32)
-		if err != nil || !bytes.Equal(confirmation, response[serverSetupPrefixBytes:serverSetupPrefixBytes+32]) {
-			t.Fatalf("possession confirmation: %v", err)
-		}
-		root, err := recipient.Export(rootDomain+string(transcript[:]), 32)
-		if err != nil {
-			t.Fatal(err)
-		}
+		client := setupClient(t, seed, hello, response, setup.boot.Document)
 		// The quoted evidence must commit this exact transcript and boot.
 		evidence, err := ref.ParseSessionEvidence(response[serverSetupPrefixBytes+32+4:])
 		if err != nil || !bytes.Equal(evidence.Document, setup.boot.Document) {
 			t.Fatal("setup evidence differs", err)
 		}
-		leaf := ref.E2EELeaf(byte(attest.Production), sha256.Sum256(setup.boot.Document), transcript)
+		leaf := ref.E2EELeaf(byte(attest.Production), sha512.Sum512(setup.boot.Document), client.Transcript)
 		if err := ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90])); err != nil {
 			t.Fatal(err)
 		}
 		for _, number := range []uint64{0, 2, 1} {
-			encoder := newRecords(requestMessageFor([32]byte(root), number, [referencePublicBytes]byte(response[serverSetupPrefixBytes-referencePublicBytes:serverSetupPrefixBytes])), session.ID(), number, requestDirection)
+			encoder := newRecords(requestMessage(client, number), session.ID(), number, requestDirection)
 			request, metadata, err := session.AcceptStart(number, sealRecord(t, encoder, Metadata, []byte("credentials")))
 			if err != nil || string(metadata) != "credentials" {
 				t.Fatalf("request establishment: %v", err)
@@ -224,9 +201,9 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 }
 
 // The linked SDK core owns the second key exchange, whose client the SDK's own tests run. Here
-// the gateway admits its sizes and returns the larger reply; every 21,520 bytes are a FrodoKEM
-// public key, and the X448 key is the curve's base point, because the core refuses a point of
-// low order such as zero.
+// the gateway admits its sizes and returns the larger reply, whose ratchet key adds an X448 key
+// before the second exchange's reply; every 21,520 bytes are a FrodoKEM public key, and the X448
+// key is the curve's base point, because the core refuses a point of low order such as zero.
 func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 	_, hello := setupVector(t)
 	setup := newSetup(t, &setupReporter{})
@@ -236,7 +213,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 		hello  []byte
 		header string
 		extra  int
-	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", secondReplyBytes}} {
+	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", x448Bytes + secondReplyBytes}} {
 		size, ok := ClientSetupBytes([6]byte(test.hello))
 		if !ok || size != len(test.hello) {
 			t.Fatalf("setup header %x names %d bytes", test.hello[:6], size)
@@ -295,4 +272,26 @@ func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 		}
 		close(block)
 	})
+}
+
+// Both limits reach the client as whole seconds of the authenticated setup, and neither may be
+// zero.
+func TestSetupConfigurationTakesWholeSecondsOfIdleTimeAndLifetime(t *testing.T) {
+	batcher, err := attest.NewBatcher(&setupReporter{}, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
+	boot := attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}
+	for _, invalid := range []time.Duration{0, time.Second - 1, 1500 * time.Millisecond, (1 << 32) * time.Second} {
+		if _, err := NewServerSetup(attest.Production, boot, invalid, time.Minute, batcher); err == nil {
+			t.Fatalf("accepted an idle time of %v", invalid)
+		}
+		if _, err := NewServerSetup(attest.Production, boot, time.Minute, invalid, batcher); err == nil {
+			t.Fatalf("accepted a lifetime of %v", invalid)
+		}
+	}
+	if _, err := NewServerSetup(attest.Production, boot, time.Second, (1<<32-1)*time.Second, batcher); err != nil {
+		t.Fatal(err)
+	}
 }

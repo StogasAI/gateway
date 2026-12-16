@@ -160,7 +160,7 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 		}
 		if config.Attack == "body" {
 			root, public := sessionTestSetupKeys(t, seed, hello, setupWire, []byte(`{"fixture":"HTTP adapter only"}`))
-			peer := ref.New(root, &ref.Keys{Public: [ref.PublicBytes]byte(public)}, true)
+			peer := ref.New(root, &ref.Keys{Public: public}, true)
 			var message ref.Message
 			for request := range uint64(config.Gap) + 1 {
 				message = peer.Send(request, bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32))
@@ -327,9 +327,10 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 	fmt.Printf("SESSION_HTTP_DOS_PROBE=%s\n", result)
 }
 
-// Only a session ID is needed; neither its root nor any account key is used.
+// Only a session ID is needed; neither its root nor any account key is used. The header has the
+// size of the session's key exchange, so the gateway tries to authenticate it.
 func forgedSessionStart(id [32]byte) []byte {
-	header := make([]byte, channel.MaxRatchetHeaderBytes)
+	header := make([]byte, ref.P384MLKEM1024.HeaderBytes())
 	record := binary.BigEndian.AppendUint32(nil, uint32(6+len(header)+18))
 	record = binary.BigEndian.AppendUint16(record, uint16(len(header)))
 	record = append(record, header...)

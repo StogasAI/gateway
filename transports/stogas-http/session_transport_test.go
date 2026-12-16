@@ -4,8 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/hpke"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
@@ -90,7 +89,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
 	boot := attest.BootEvidence{Document: []byte(`{"fixture":"HTTP adapter only"}`), Inclusion: []byte(`{}`)}
-	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher)
+	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, 2*time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,34 +126,22 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	return f
 }
 
+// sessionTestSetupKeys completes a setup reply with the verifier's independent Go client and
+// returns the session root and the gateway's first ratchet key.
 func sessionTestSetupKeys(t testing.TB, seed, hello, wire, boot []byte) ([]byte, []byte) {
 	t.Helper()
-	const prefixSize = 6 + 32 + 4 + 1568 + 97 + ref.PublicBytes
-	if len(wire) < prefixSize {
+	client, err := ref.NewSetup(1, seed)
+	if err != nil || !bytes.Equal(client.Hello, hello) {
+		t.Fatal("the reference hello differs from the vector", err)
+	}
+	if len(wire) < ref.SetupPrefixBytes+32 {
 		t.Fatal("short setup response")
 	}
-	key, err := hpke.MLKEM1024P384().NewPrivateKey(seed)
+	session, err := client.Complete(wire[:ref.SetupPrefixBytes+32], sha512.Sum512(boot))
 	if err != nil {
 		t.Fatal(err)
 	}
-	helloHash := sha256.Sum256(hello)
-	info := append([]byte("stogas.e2ee.setup.v1\x00"), helloHash[:]...)
-	recipient, err := hpke.NewRecipient(wire[42:prefixSize-ref.PublicBytes], key, hpke.HKDFSHA384(), hpke.ExportOnly(), info)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := sha256.New()
-	hash.Write([]byte("stogas.e2ee.transcript.v1\x00"))
-	hash.Write(hello)
-	hash.Write(wire[:prefixSize])
-	bootHash := sha256.Sum256(boot)
-	hash.Write(bootHash[:])
-	root, err := recipient.Export("stogas.e2ee.root.v1\x00"+string(hash.Sum(nil)), 32)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root, bytes.Clone(wire[prefixSize-ref.PublicBytes : prefixSize])
-
+	return bytes.Clone(session.Root[:]), session.Initial
 }
 
 func (f *sessionHTTPFixture) post(t *testing.T, wire []byte, owner bool) *http.Response {
@@ -183,7 +170,7 @@ type sessionTestCipher struct {
 }
 
 func (f *sessionHTTPFixture) referenceClient() *ref.Peer {
-	return ref.New(f.root, &ref.Keys{Public: [ref.PublicBytes]byte(f.initialPublic)}, true)
+	return ref.New(f.root, &ref.Keys{Public: f.initialPublic}, true)
 }
 func (f *sessionHTTPFixture) cipher(t *testing.T, number uint64, direction byte) *sessionTestCipher {
 	t.Helper()
@@ -301,7 +288,7 @@ func readSessionRecord(t *testing.T, input io.Reader, decoder *sessionTestCipher
 	}
 	aad := prefix[:]
 	if decoder.counter == 0 {
-		if len(encoded) < 2+ref.HeaderBytes+17 {
+		if len(encoded) < 2+ref.P384MLKEM1024.HeaderBytes()+17 {
 			t.Fatal("short first response frame")
 		}
 		headerEnd := 2 + int(binary.BigEndian.Uint16(encoded[:2]))
@@ -874,7 +861,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 			t.Fatal(err)
 		}
 		defer batcher.Close(context.Background())
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, 2*time.Minute, batcher)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -969,7 +956,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { close(blocked); _ = batcher.Close(context.Background()) }()
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, 2*time.Minute, batcher)
 		if err != nil {
 			t.Fatal(err)
 		}

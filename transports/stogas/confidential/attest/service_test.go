@@ -3,7 +3,7 @@ package attest
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -69,12 +69,12 @@ func startQuote(b *Batcher, ctx context.Context, leaf Leaf) <-chan quoteOutcome 
 	return result
 }
 
-func testTranscript(i int) [32]byte {
-	return sha256.Sum256(binary.BigEndian.AppendUint32(nil, uint32(i)))
+func testTranscript(i int) [64]byte {
+	return sha512.Sum512(binary.BigEndian.AppendUint32(nil, uint32(i)))
 }
 
 func testLeaf(i int) Leaf {
-	leaf, err := E2EESessionLeaf(Production, [32]byte{17}, testTranscript(i))
+	leaf, err := E2EESessionLeaf(Production, [64]byte{17}, testTranscript(i))
 	if err != nil {
 		panic(err)
 	}
@@ -163,7 +163,7 @@ func verifyChannel(t *testing.T, outcome quoteOutcome, i int) *ChannelQuote {
 		t.Fatal("quote failed", outcome.err)
 	}
 	quote := outcome.quote
-	if err := ref.VerifyBatchProof(ref.E2EELeaf(byte(Production), [32]byte{17}, testTranscript(i)), quote.Proof, [64]byte(quote.Report[0x50:0x90])); err != nil {
+	if err := ref.VerifyBatchProof(ref.E2EELeaf(byte(Production), [64]byte{17}, testTranscript(i)), quote.Proof, [64]byte(quote.Report[0x50:0x90])); err != nil {
 		t.Fatal(err)
 	}
 	return quote

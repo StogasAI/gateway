@@ -4,7 +4,7 @@ package channel
 // The verifier's own conformance suite covers later alternating turns.
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
@@ -17,7 +17,13 @@ const (
 	requestDirection  direction = 1
 	responseDirection direction = 2
 )
-const referencePublicBytes = ref.PublicBytes
+
+// The reference client sets up key exchange 1, whose ratchet keys are a P-384 and an ML-KEM-1024
+// key, and so whose headers are that suite's.
+var referenceHeaderBytes = ref.P384MLKEM1024.HeaderBytes()
+
+// Key exchange 2's ratchet header, the larger one, bounds a request's first record.
+var maxRatchetHeaderBytes = ref.P384X448MLKEM1024.HeaderBytes()
 
 type referenceMessage struct {
 	secret [32]byte
@@ -25,7 +31,7 @@ type referenceMessage struct {
 }
 type referenceChainState = ref.Peer
 
-func referenceChainFor(root [32]byte, public [referencePublicBytes]byte) referenceChainState {
+func referenceChainFor(root [32]byte, public []byte) referenceChainState {
 	return *ref.New(root[:], &ref.Keys{Public: public}, true)
 }
 func referenceChain(client *ref.Session) referenceChainState {
@@ -39,7 +45,7 @@ func referenceStep(chain *referenceChainState, number uint64) (referenceMessage,
 	message := next.Send(number-1, bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32))
 	return referenceMessage{[32]byte(message.Secret), message.Header}, next
 }
-func requestMessageFor(root [32]byte, number uint64, public [referencePublicBytes]byte) referenceMessage {
+func requestMessageFor(root [32]byte, number uint64, public []byte) referenceMessage {
 	chain := referenceChainFor(root, public)
 	var message referenceMessage
 	for i := uint64(0); i <= number; i++ {
@@ -52,7 +58,7 @@ func requestMessage(client *ref.Session, number uint64) referenceMessage {
 }
 
 // The first send fixes the client's turn keys; the response nonce is its request number.
-func referenceResponseSecret(root [32]byte, public [referencePublicBytes]byte, header []byte, number uint64) [32]byte {
+func referenceResponseSecret(root [32]byte, public []byte, header []byte, number uint64) [32]byte {
 	chain := referenceChainFor(root, public)
 	_, chain = referenceStep(&chain, 1)
 	return [32]byte(chain.Receive(ref.Message{Header: header, Request: number}))
@@ -66,8 +72,8 @@ func testServerSession(t testing.TB) (*ServerSession, *ref.Session) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bootHash := sha256.Sum256([]byte("gateway channel test"))
-	prepared, err := verifier.PrepareChannelSetup(1, 600, bootHash, client.Hello)
+	bootHash := sha512.Sum512([]byte("gateway channel test"))
+	prepared, err := verifier.PrepareChannelSetup(1, 600, 120, bootHash, client.Hello)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +90,7 @@ type records struct {
 	sequence      uint64
 	header        []byte
 	root          *[32]byte
-	initialPublic [referencePublicBytes]byte
+	initialPublic []byte
 	id            [32]byte
 	number        uint64
 	direction     direction
@@ -102,7 +108,7 @@ func newRecords(message referenceMessage, id [32]byte, number uint64, direction 
 func responseRecords(client *ref.Session, number uint64) *records {
 	return responseRecordsFor(client.Root, client.ID, client.Initial, number)
 }
-func responseRecordsFor(root, id [32]byte, initialPublic [referencePublicBytes]byte, number uint64) *records {
+func responseRecordsFor(root, id [32]byte, initialPublic []byte, number uint64) *records {
 	r := newRecords(referenceMessage{}, id, number, responseDirection)
 	r.root, r.initialPublic = &root, initialPublic
 	return r
@@ -125,7 +131,7 @@ func (r *records) open(encoded []byte) (Kind, []byte, error) {
 	}
 	offset := 4
 	if r.sequence == 0 {
-		if len(encoded) < 6+ref.HeaderBytes+17 {
+		if len(encoded) < 6+referenceHeaderBytes+17 {
 			return 0, nil, ErrRecord
 		}
 		offset = 6 + int(binary.BigEndian.Uint16(encoded[4:6]))

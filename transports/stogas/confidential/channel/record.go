@@ -8,11 +8,10 @@ import (
 )
 
 const (
-	MaxRecordBytes        = 64 * 1024
-	RecordOverhead        = 4 + 1 + 16
-	MaxRecordPlaintext    = MaxRecordBytes - RecordOverhead
-	MaxRequestBodyBytes   = 128 * 1024 * 1024
-	MaxRatchetHeaderBytes = 2320 + 16
+	MaxRecordBytes      = 64 * 1024
+	RecordOverhead      = 4 + 1 + 16
+	MaxRecordPlaintext  = MaxRecordBytes - RecordOverhead
+	MaxRequestBodyBytes = 128 * 1024 * 1024
 )
 
 var (

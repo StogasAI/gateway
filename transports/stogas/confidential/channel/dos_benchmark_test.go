@@ -43,7 +43,7 @@ func dosCPUSeconds() float64 {
 // valid-shaped header and invalid tag. The same bytes can be submitted again.
 func dosForgedStart(t testing.TB, number uint64) []byte {
 	t.Helper()
-	encoder := newRecords(referenceMessage{secret: [32]byte{99}, header: make([]byte, MaxRatchetHeaderBytes)}, [32]byte{2}, number, requestDirection)
+	encoder := newRecords(referenceMessage{secret: [32]byte{99}, header: make([]byte, maxRatchetHeaderBytes)}, [32]byte{2}, number, requestDirection)
 	encoded, err := encoder.seal(Metadata, []byte{0})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 		t.Fatal("ClientHello capture failed", err)
 	}
 	probe.hello = slices.Clone(wire.output.Bytes())
-	probe.e2ee, err = NewServerSetup(attest.Production, boot, time.Minute, batcher)
+	probe.e2ee, err = NewServerSetup(attest.Production, boot, time.Minute, 2*time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}

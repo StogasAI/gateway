@@ -5,7 +5,7 @@ import (
 	"crypto"
 	"crypto/mldsa"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -37,7 +37,7 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		return nil, err
 	}
 	boot = BootEvidence{Document: append([]byte(nil), boot.Document...), Inclusion: append([]byte(nil), boot.Inclusion...)}
-	bootHash := sha256.Sum256(boot.Document)
+	bootHash := sha512.Sum512(boot.Document)
 	return func(ctx context.Context, challenge [32]byte) (*tls.Certificate, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -50,7 +50,7 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		if err != nil {
 			return nil, err
 		}
-		leaf, err := NativeTLSLeaf(environment, bootHash, challenge, sha256.Sum256(spki))
+		leaf, err := NativeTLSLeaf(environment, bootHash, challenge, sha512.Sum512(spki))
 		if err != nil {
 			return nil, err
 		}
