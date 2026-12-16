@@ -668,7 +668,9 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
 			CatalogChainHash: NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: NullableString("sha256:" + strings.Repeat("e", 64)),
-			Provider: NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", maxErrorCodeBytes)),
+			// The catalog's IDs have at most 128 characters.
+			Deployment: NullableString(strings.Repeat("d", 128)),
+			Provider:   NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", maxErrorCodeBytes)),
 			StartMS: count, LatencyMS: count,
 			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
 			ProviderModel: NullableString(quotes(maxProviderModelBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),

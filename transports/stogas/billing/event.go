@@ -77,6 +77,7 @@ type EventInput struct {
 }
 
 type ProviderAttemptInput struct {
+	Deployment               string
 	CatalogChainHash         string
 	ResolvedCatalogChainHash string
 	Provider                 string
@@ -289,6 +290,7 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 		previousStartMS = startMS
 		attempts[index] = ProviderAttempt{
 			Provider:                 NullableString(boundedTelemetryValue(observed.Provider, maxProviderNameBytes)),
+			Deployment:               NullableString(observed.Deployment),
 			CatalogChainHash:         NullableString(observed.CatalogChainHash),
 			ResolvedCatalogChainHash: NullableString(changedCatalogResolution(observed.ResolvedCatalogChainHash, observed.CatalogChainHash)),
 			Status:                   providerAttemptStatus(observed.Error, observed.Response, observed.Refusal),

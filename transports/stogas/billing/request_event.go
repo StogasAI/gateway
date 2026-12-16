@@ -11,7 +11,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 )
 
-// ProviderAttempt is one provider call. ProviderRequestID is the ID from the provider's response
+// ProviderAttempt is one provider call. Deployment is the ID of the deployment that CatalogChainHash
+// is a chain of: the hash fixes the terms of the call, and the ID stays the same when they change, so
+// a reader groups calls by it. ProviderRequestID is the ID from the provider's response
 // headers, which its support asks for. ProviderResponseID is the ID of the provider's reply, which
 // the client also received. ProviderModel is the model that the provider reported serving.
 // ProviderAttestation holds what the gateway verified about the provider's machine before it sent
@@ -23,6 +25,7 @@ type ProviderAttempt struct {
 	CatalogChainHash         NullableString    `json:"catalog_chain_hash"`
 	ResolvedCatalogChainHash NullableString    `json:"resolved_catalog_chain_hash"`
 	Provider                 NullableString    `json:"provider"`
+	Deployment               NullableString    `json:"deployment"`
 	Status                   string            `json:"status"`
 	StatusCode               *int              `json:"status_code"`
 	ErrorCode                NullableString    `json:"error_code"`
@@ -450,7 +453,7 @@ type EventMeters map[string]EventMeter
 // deployment comes near this number. The largest log is measured with this many.
 const MaxEventMeters = 64
 
-// The largest log that clients and providers can cause is about 165 KiB
+// The largest log that clients and providers can cause is about 167 KiB
 // (TestLargestRequestLogFitsTheLimit), and 176 KiB leaves room for catalogs that name
 // more companies and account options. Postgres checks its text, with the hold
 // binding, against 256 KiB. That text adds a space after each colon and comma, which

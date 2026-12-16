@@ -41,6 +41,7 @@ type ProviderAttempt struct {
 	CatalogChainHash         billing.NullableString `json:"catalog_chain_hash"`
 	ResolvedCatalogChainHash billing.NullableString `json:"resolved_catalog_chain_hash"`
 	Provider                 billing.NullableString `json:"provider"`
+	Deployment               billing.NullableString `json:"deployment"`
 	Status                   string                 `json:"status"`
 	StatusCode               *int                   `json:"status_code"`
 	ErrorCode                billing.NullableString `json:"error_code"`
@@ -80,7 +81,7 @@ func Select(event *billing.RequestEvent) Metadata {
 	for index, attempt := range event.ProviderAttempts {
 		metadata.ProviderAttempts[index] = ProviderAttempt{
 			CatalogChainHash: attempt.CatalogChainHash, ResolvedCatalogChainHash: attempt.ResolvedCatalogChainHash,
-			Provider: attempt.Provider, Status: attempt.Status, StatusCode: attempt.StatusCode, ErrorCode: attempt.ErrorCode,
+			Provider: attempt.Provider, Deployment: attempt.Deployment, Status: attempt.Status, StatusCode: attempt.StatusCode, ErrorCode: attempt.ErrorCode,
 			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
 			ProviderModel: attempt.ProviderModel, ProviderAttestation: attempt.ProviderAttestation,

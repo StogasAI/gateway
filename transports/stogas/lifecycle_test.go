@@ -1218,8 +1218,12 @@ func TestOpenAIFastDowngradeUsesActualDeploymentForBillingAndEvidence(t *testing
 			if len(attempts) != attemptCount || string(attempts[attemptCount-1].ResolvedCatalogChainHash) != resolution.Deployment.ChainHash {
 				t.Fatalf("original Fast selection was lost: %#v", attempts)
 			}
-			if attemptCount == 2 && attempts[0].ResolvedCatalogChainHash != "" {
-				t.Fatal("unchanged attempt repeated its selected chain")
+			// Each attempt names the deployment of its own chain.
+			if ran := attempts[attemptCount-1].Deployment; string(ran) != actual.ID {
+				t.Fatalf("final deployment = %q, want the actual standard-tier deployment %s", ran, actual.ID)
+			}
+			if attemptCount == 2 && (attempts[0].ResolvedCatalogChainHash != "" || string(attempts[0].Deployment) != resolution.Deployment.ID) {
+				t.Fatalf("the first attempt changed its selection: %#v", attempts[0])
 			}
 		})
 	}

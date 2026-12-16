@@ -237,6 +237,7 @@ type providerResponsesAnnotation struct {
 }
 
 type providerAttemptObservation struct {
+	Deployment       string
 	CatalogChainHash string
 	Provider         string
 	Byok             string
@@ -407,7 +408,7 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	// The request's owner binds another pair only between provider calls.
 	attempt := providerAttemptObservation{StartedAt: startedAt}
 	if s.Resolution != nil {
-		attempt.CatalogChainHash = s.Resolution.Deployment.ChainHash
+		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
 		attempt.AccountOptions = s.Resolution.AccountOptions()
 		handling := s.Resolution.EffectiveDataHandling()
 		attempt.DataHandling = &handling
@@ -525,6 +526,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 			Byok:                     attempt.Byok,
 			AccountOptions:           attempt.AccountOptions,
 			DataHandling:             loggedDataHandling(attempt.DataHandling),
+			Deployment:               attempt.Deployment,
 			CatalogChainHash:         attempt.CatalogChainHash,
 			ResolvedCatalogChainHash: attempt.CatalogChainHash,
 			StartedAt:                attempt.StartedAt,
@@ -537,7 +539,8 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	// The final outcome belongs to the last call, which ran on the bound pair.
 	finalAttempt := &attempts[len(attempts)-1]
 	if s.Resolution != nil && finalAttempt.CatalogChainHash == s.Resolution.Deployment.ChainHash {
-		finalAttempt.CatalogChainHash = ExecutionDeployment(s).ChainHash
+		ran := ExecutionDeployment(s)
+		finalAttempt.Deployment, finalAttempt.CatalogChainHash = ran.ID, ran.ChainHash
 	}
 	if finalAttempt.CompletedAt.IsZero() {
 		finalAttempt.CompletedAt = maxProviderAttemptTime(s.ProviderCompletedAt, finalAttempt.StartedAt)

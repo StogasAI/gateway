@@ -60,7 +60,7 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 		PolicyVersions: &versions, NodeID: "node", GatewayVersion: "v1.2.3",
 		ProviderAttempts: []billing.ProviderAttempt{{
 			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("d", 64)),
-			Provider: "chutes", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
+			Provider: "chutes", Deployment: "chutes-deepseek", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
 			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model",
 			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha256": strings.Repeat("9", 64)},
 			FinishReason:        "stop", Byok: &credential, AccountOptions: []string{"option"},
