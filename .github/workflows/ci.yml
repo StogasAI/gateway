@@ -10,9 +10,11 @@ permissions:
   contents: read
 
 # A newer push to a ref cancels the run before it. A release runs these jobs
-# itself, so no release waits for a run that a push can cancel.
+# itself, so no release waits for a run that a push can cancel. A rerun of a
+# run's failed jobs takes a group of its own, so it neither cancels a newer
+# push's run nor waits for one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ fromJSON(github.run_attempt) > 1 && format('-rerun-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
