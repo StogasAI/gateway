@@ -2,11 +2,16 @@ package inputfiles
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/rc4"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"os"
 	"os/exec"
 	"strconv"
@@ -82,12 +87,13 @@ func testPDF(encrypted, opens bool, pages ...string) []byte {
 }
 
 func TestPDFText(t *testing.T) {
-	text, err := extractPDF(testPDF(false, true, "Invoice 4471 (paid)", "", `Total: 12\50`))
+	left := PDFTime
+	text, err := extractPDF(t.Context(), testPDF(false, true, "Invoice 4471 (paid)", "", `Total: 12\50`), &left)
 	if want := "## Page 1\n\nInvoice 4471 (paid)\n\n## Page 2\n\n[This page has no text]\n\n## Page 3\n\nTotal: 12\\50"; err != nil || text != want {
 		t.Fatalf("got %q, %v; want %q", text, err, want)
 	}
 	// A file that only limits printing opens with the empty password, as in a viewer.
-	if text, err := extractPDF(testPDF(true, true, "Board minutes")); err != nil || text != "## Page 1\n\nBoard minutes" {
+	if text, err := extractPDF(t.Context(), testPDF(true, true, "Board minutes"), &left); err != nil || text != "## Page 1\n\nBoard minutes" {
 		t.Fatalf("an encrypted file that opens without a password: %q, %v", text, err)
 	}
 	many := make([]string, pdfPages+1)
@@ -111,8 +117,62 @@ func TestPDFText(t *testing.T) {
 		"bytes that are no PDF": {[]byte("%PDF-1.7\nnothing that a reader can parse"), errPDFUnreadable},
 		"no bytes":              {nil, errPDFUnreadable},
 	} {
-		if text, err := extractPDF(test.file); err != test.want || text != "" {
+		left := PDFTime
+		if text, err := extractPDF(t.Context(), test.file, &left); err != test.want || text != "" {
 			t.Errorf("%s: got %.40q, %v; want %v", name, text, err, test.want)
+		}
+	}
+}
+
+// The PDFs of one request share their processor time, so that many files cost no more than one,
+// and a request that has ended reads none.
+func TestPDFsOfARequestShareTheirTime(t *testing.T) {
+	file := testPDF(false, true, "Invoice 4471")
+	left := time.Nanosecond
+	if text, err := extractPDF(t.Context(), file, &left); err != nil || text == "" || left >= 0 {
+		t.Fatalf("the file that the time allows: %q, %v, %s left", text, err, left)
+	}
+	if text, err := extractPDF(t.Context(), file, &left); err != errPDFSeconds || text != "" {
+		t.Fatalf("a file after the time is used: %q, %v", text, err)
+	}
+	payload := base64.StdEncoding.EncodeToString(file)
+	part := `{"type":"input_file","file_data":"data:application/pdf;base64,` + payload + `","filename":"a.pdf"}`
+	fields := func() map[string]json.RawMessage {
+		return map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[` + part + "," + part + `]}]`)}
+	}
+	extract := func(filetype.Type) bool { return true }
+	left = time.Nanosecond
+	_, err := Process(fields(), true, Options{Extract: extract, PDFTime: &left})
+	var refused *PartError
+	if !errors.As(err, &refused) || refused.Path != "input[0].content[1]" || !strings.Contains(refused.Reason, "20 seconds") {
+		t.Fatalf("the second file of a request without time: %v", err)
+	}
+	if stats, err := Process(fields(), true, Options{Extract: extract}); err != nil || stats.Extracted != 2 {
+		t.Fatalf("two files within the time: %+v, %v", stats, err)
+	}
+
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	left = PDFTime
+	if text, err := extractPDF(gone, file, &left); !errors.Is(err, context.Canceled) || text != "" {
+		t.Fatalf("a request that has ended: %q, %v", text, err)
+	}
+	left = PDFTime
+	_, err = Process(fields(), true, Options{Extract: extract, ReadPDF: func(read func(context.Context)) error {
+		read(gone)
+		return nil
+	}})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("a request that has ended: %v", err)
+	}
+}
+
+// A text takes more room as a JSON string, which the request reserves before it writes one.
+func TestJSONGrowthBoundsTheEncodedText(t *testing.T) {
+	for _, text := range []string{"", "plain", "a\"b\\c", "\x01\x02\x1f", "line\nbreak\ttab", "é\u2028\U0001F600"} {
+		encoded, err := json.Marshal(text)
+		if err != nil || len(encoded)-len(`""`)-len(text) > jsonGrowth(text) {
+			t.Errorf("%q grows by %d, bound %d, %v", text, len(encoded)-2-len(text), jsonGrowth(text), err)
 		}
 	}
 }

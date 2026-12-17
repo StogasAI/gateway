@@ -6,6 +6,7 @@ package inputfiles
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -73,11 +74,22 @@ type Options struct {
 	// Reserve admits the worst-case JSON expansion before decoding text or allocating its
 	// replacement containers.
 	Reserve func(int) error
+	// ReadPDF calls read, which waits for the separate program that reads a PDF, once there is room
+	// for one more, with the context that ends the program when the request ends. Nil calls it at
+	// once.
+	ReadPDF func(read func(context.Context)) error
+	// PDFTime is the processor time that the PDFs of the request have left, which each reader
+	// takes its own from. Nil gives the files of this call PDFTime.
+	PDFTime *time.Duration
 }
 
 // Process borrows unchanged JSON.
 func Process(fields map[string]json.RawMessage, responses bool, options Options) (Stats, error) {
 	p := processor{Options: options}
+	if p.PDFTime == nil {
+		left := PDFTime
+		p.PDFTime = &left
+	}
 	if err := replaceBlocks(fields, responses, func(path string, block map[string]json.RawMessage) (json.RawMessage, error) {
 		return p.block(path, block, responses)
 	}); err != nil {
@@ -617,6 +629,24 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	return replacement, true, err
 }
 
+// jsonGrowth bounds how many bytes longer a text is as a JSON string: an escape of a control
+// character has five more, that of a quote or a backslash one, and that of a line or paragraph
+// separator, which some encoders escape, three.
+func jsonGrowth(text string) int {
+	growth := 0
+	for index := range len(text) {
+		switch character := text[index]; {
+		case character < 0x20:
+			growth += 5
+		case character == '"' || character == '\\':
+			growth++
+		case character == 0xe2 && strings.HasPrefix(text[index+1:], "\x80") && index+2 < len(text) && text[index+2]|1 == 0xa9:
+			growth += 3
+		}
+	}
+	return growth
+}
+
 // extracted records a file that became prompt text.
 func (p *processor) extracted(started time.Time) {
 	p.stats.Extracted++
@@ -645,8 +675,18 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 	}
 	var text string
 	if fileType.Family == filetype.PDF {
-		if text, err = extractPDF(decoded); err == nil {
-			err = retain(len(text))
+		asked := time.Now()
+		read := func(request context.Context) {
+			// Waiting for room is not extraction.
+			started = started.Add(time.Since(asked))
+			if text, err = extractPDF(request, decoded, p.PDFTime); err == nil {
+				err = retain(len(text))
+			}
+		}
+		if p.ReadPDF == nil {
+			read(context.Background())
+		} else if full := p.ReadPDF(read); full != nil {
+			return nil, full
 		}
 	} else {
 		text, err = extractOffice(decoded, officeMediaTypes[fileType.MediaType], retain)
@@ -659,6 +699,10 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 	case errors.As(err, &reason):
 		return refuse(string(reason))
 	case err != nil:
+		return nil, err
+	}
+	// The text takes more room as a JSON string.
+	if err := retain(jsonGrowth(text)); err != nil {
 		return nil, err
 	}
 	p.stats.InlineBytes += len(decoded)

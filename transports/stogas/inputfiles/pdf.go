@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,10 +47,17 @@ const (
 	// pdfMemoryBytes bounds the reader's address space. The largest of the measured files, a
 	// 492-page standard, needs about 400 MiB.
 	pdfMemoryBytes = 1 << 30
-	// pdfSeconds bounds the processor time of one file, and twice that its time on the clock.
-	// The slowest measured file that is not a loop, 492 pages, takes four seconds.
+	// pdfSeconds bounds the processor time of the PDFs of one request, and twice what is left of
+	// it the time of one file on the clock. The slowest measured file that is not a loop, 492
+	// pages, takes four seconds.
 	pdfSeconds = 20
 )
+
+// PDFMaxTime is the longest that one file takes to read, on the clock.
+const PDFMaxTime = 2 * PDFTime
+
+// PDFTime is the processor time that the PDFs of one request have together (Options.PDFTime).
+const PDFTime = pdfSeconds * time.Second
 
 const (
 	errPDFUnreadable = readError("is not a readable PDF")
@@ -59,11 +65,11 @@ const (
 	errPDFText       = readError("holds more than the 8 MiB of text that text extraction reads")
 	errPDFPassword   = readError("needs a password")
 	errPDFMemory     = readError("needs more than the 1 GiB of memory that text extraction gives a PDF")
-	errPDFSeconds    = readError("takes more than the 20 seconds that text extraction gives a PDF")
+	errPDFSeconds    = readError("takes more than the 20 seconds that text extraction gives the PDFs of a request")
 	errPDFScanned    = readError("is a PDF without text, such as a scan")
 )
 
-// ErrPDFBusy refuses a PDF while every reader has been busy for as long as one file may take.
+// ErrPDFBusy refuses a PDF that found no room for a reader in time (Options.ReadPDF).
 var ErrPDFBusy = errors.New("PDF text extraction is busy")
 
 // ErrPDFUnavailable is a failure of the reader itself, not of the file.
@@ -78,10 +84,6 @@ var pdfReader = sync.OnceValue(func() string {
 	return "/stogas/pdftext"
 })
 
-// pdfReaders bounds the readers that run at once to half the processors, which also bounds their
-// memory: each takes a processor and up to pdfMemoryBytes outside the gateway's own memory.
-var pdfReaders = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))
-
 // The exit statuses of stogas-pdftext.
 const (
 	pdfExitUnreadable = iota + 1
@@ -92,20 +94,21 @@ const (
 	pdfExitNotConfined
 )
 
-// extractPDF returns the text of a PDF's pages, each under a heading with its number.
-func extractPDF(file []byte) (string, error) {
-	wait := time.NewTimer(pdfSeconds * time.Second)
-	defer wait.Stop()
-	select {
-	case pdfReaders <- struct{}{}:
-		defer func() { <-pdfReaders }()
-	case <-wait.C:
-		return "", capacityError{ErrPDFBusy}
+// extractPDF returns the text of a PDF's pages, each under a heading with its number. The reader
+// ends with the request, and takes from left the processor time that it used.
+func extractPDF(request context.Context, file []byte, left *time.Duration) (string, error) {
+	if err := request.Err(); err != nil {
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*pdfSeconds*time.Second)
+	if *left <= 0 {
+		return "", errPDFSeconds
+	}
+	// The reader counts whole seconds.
+	seconds := int((*left + time.Second - 1) / time.Second)
+	ctx, cancel := context.WithTimeout(request, 2*time.Duration(seconds)*time.Second)
 	defer cancel()
 	reader := exec.CommandContext(ctx, pdfReader(),
-		strconv.Itoa(pdfPages), strconv.Itoa(pdfTextBytes), strconv.Itoa(pdfMemoryBytes), strconv.Itoa(pdfSeconds))
+		strconv.Itoa(pdfPages), strconv.Itoa(pdfTextBytes), strconv.Itoa(pdfMemoryBytes), strconv.Itoa(seconds))
 	// The reader gets no environment and, as every descriptor of the gateway closes on exec,
 	// only its three pipes.
 	reader.Env = []string{}
@@ -125,8 +128,13 @@ func extractPDF(file []byte) (string, error) {
 		_, _ = io.Copy(io.Discard, out)
 	}
 	err = reader.Wait()
+	if state := reader.ProcessState; state != nil {
+		*left -= state.UserTime() + state.SystemTime()
+	}
 	var exit *exec.ExitError
 	switch {
+	case request.Err() != nil:
+		return "", request.Err()
 	case ctx.Err() == context.DeadlineExceeded:
 		return "", errPDFSeconds
 	case readErr != nil && readErr != errPDFUnreadable, err == nil:

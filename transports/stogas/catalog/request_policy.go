@@ -63,11 +63,11 @@ type requestVariants struct {
 	selections    []routingSelection
 	reserveBody   func(int) error
 	// pause and readPDF are RequestInput.Pause and RequestInput.ReadPDF.
-	pause      func() error
-	readPDF    func(func(context.Context)) error
+	pause   func() error
+	readPDF func(func(context.Context)) error
 	// pdfTime is the processor time that the PDFs of the request have left. Every pair reads
 	// them again, one pair at a time, so the pairs share it.
-	pdfTime time.Duration
+	pdfTime    time.Duration
 	inputBytes int
 	// organizationID keys the pseudonyms of the identifiers that a policy redacts.
 	organizationID string
