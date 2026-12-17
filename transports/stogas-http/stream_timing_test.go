@@ -69,7 +69,9 @@ func recordedChunks(t *testing.T, recorded recordedExchange, path string) [][]*s
 
 // replayStream gives the client of a request a recorded stream, one of the provider's events a
 // second, under an output idle limit, and returns what the client read and when its stream ended.
-// It runs in a synctest bubble.
+// The provider's stream ends there too, as a stopped call's does, and the request's state is read
+// only after the call has ended, because the call writes it until then. It runs in a synctest
+// bubble.
 func replayStream(t *testing.T, state *stogas.State, events [][]*schemas.BifrostStreamChunk, idle time.Duration) (string, time.Duration) {
 	t.Helper()
 	ctx := newTestRequest(t)
@@ -79,7 +81,8 @@ func replayStream(t *testing.T, state *stogas.State, events [][]*schemas.Bifrost
 	startCall(ctx.responseWait, idle)
 	state.StartedAt = time.Now()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
+	ended := make(chan struct{})
+	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, func() { close(ended) })
 	defer reader.Close()
 	go func() {
 		defer close(stream)
@@ -99,7 +102,10 @@ func replayStream(t *testing.T, state *stogas.State, events [][]*schemas.Bifrost
 		}
 	}()
 	body := readResponseBodyStream(t, reader)
-	return body, time.Since(state.StartedAt)
+	took := time.Since(state.StartedAt)
+	cancel()
+	<-ended
+	return body, took
 }
 
 // recordedRequest is the body that the provider received, for the deployment.
@@ -194,7 +200,8 @@ func TestAStreamTimesItsFirstOutputAndItsFirstToken(t *testing.T) {
 // TestClaudesHeldEventsRestartTheIdleLimit replays a filtered web search, for which Claude writes
 // code for twenty seconds. Core makes no chunk of that code until its block ends, but a Messages
 // client gets each of Claude's events, so the output idle limit starts again with each. It ends a
-// stream that only sends pings.
+// stream that only sends pings: the client gets the timeout, which stays the gateway's failure in
+// the record whatever the provider's call ends with afterwards.
 func TestClaudesHeldEventsRestartTheIdleLimit(t *testing.T) {
 	recorded := readExchange(t, "anthropic/web-search-dynamic-filtering", "filtered streamed")
 	body := recordedRequest(t, recorded, "anthropic-claude-haiku-5-5")
@@ -217,7 +224,8 @@ func TestClaudesHeldEventsRestartTheIdleLimit(t *testing.T) {
 		state, events := preparedState(t, "/v1/messages", body), recordedChunks(t, recorded, "/v1/messages")
 		synctest.Test(t, func(t *testing.T) {
 			reply, ended := replayStream(t, state, events, idle)
-			if failure := state.ResponseError(); failure == nil || *failure.Error.Code != "request_timeout" || ended != 2*time.Second+idle {
+			failure := state.ProcessingError
+			if failure == nil || *failure.Error.Code != "request_timeout" || !strings.Contains(reply, "request_timeout") || ended != 2*time.Second+idle {
 				t.Fatalf("the stream ended after %v with %+v: %s", ended, failure, reply)
 			}
 		})
