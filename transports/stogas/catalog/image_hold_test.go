@@ -53,3 +53,68 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 		t.Fatalf("an image beside a file holds %d, want the input limit %d", held, limit)
 	}
 }
+
+// Audio holds its length where the bytes state it, the longest audio that the provider takes
+// where they do not, and the whole input limit where the catalog states no such length.
+func TestAudioHoldsItsLength(t *testing.T) {
+	// Ten seconds of 16-bit samples at 8,000 a second, behind a 44-byte header that is padded to
+	// 45 bytes so that its encoding joins the samples'.
+	wav := "UklGRgAAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAAA" + strings.Repeat("AAAA", 160000/3)
+	hold := func(t *testing.T, path, model, parts string) (int, Deployment) {
+		t.Helper()
+		body := `{"model":"` + model + `","messages":[{"role":"user","content":[{"type":"text","text":"Describe."}` + parts + `]}]}`
+		if path == "/v1/responses" {
+			body = `{"model":"` + model + `","input":[{"role":"user","content":[{"type":"input_text","text":"Describe."}` + parts + `]}]}`
+		}
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved.InputTokenLimit(), resolved.Deployment
+	}
+	const gemini, astra = "provider:google-cloud google-cloud-gemini-3.5-flash", "provider:openai gpt-5.6-sol"
+	// The catalog states the longest audio of a request for a model that reads audio on OpenAI's
+	// Responses route, 20 minutes.
+	sol, longestSeconds := loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"], 1200
+	for routeID, route := range sol.Routes {
+		route.InputModalities = []string{"text", "image", "audio"}
+		route.InputLimits.Audio.Seconds = &longestSeconds
+		sol.Routes[routeID] = route
+	}
+	chat := `,{"type":"input_audio","input_audio":{"data":"` + wav + `","format":"wav"}}`
+	text, _ := hold(t, "/v1/chat/completions", gemini, "")
+	one, deployment := hold(t, "/v1/chat/completions", gemini, chat)
+	two, _ := hold(t, "/v1/chat/completions", gemini, chat+chat)
+	// Eleven seconds: the header's bytes round the ten up.
+	if each := one - text; each < 11*AudioHoldTokensPerSecond || each > 11*AudioHoldTokensPerSecond+16 || two-one != each {
+		t.Fatalf("one clip holds %d and two hold %d over %d of text, want %d for each", one, two, text, 11*AudioHoldTokensPerSecond)
+	}
+	// A clip that states no length holds the whole input where the provider's longest audio fills it.
+	if held, _ := hold(t, "/v1/chat/completions", gemini, `,{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}`); held != deployment.MaxInputTokens {
+		t.Fatalf("audio of no stated length holds %d, want the input limit %d", held, deployment.MaxInputTokens)
+	}
+	response := `,{"type":"input_audio","audio_url":"data:audio/wav;base64,` + wav + `"}`
+	text, _ = hold(t, "/v1/responses", astra, "")
+	one, deployment = hold(t, "/v1/responses", astra, response)
+	if each := one - text; each < 11*AudioHoldTokensPerSecond || each > 11*AudioHoldTokensPerSecond+16 {
+		t.Fatalf("one clip holds %d over %d of text, want %d", one, text, 11*AudioHoldTokensPerSecond)
+	}
+	longest := longestSeconds * AudioHoldTokensPerSecond
+	if longest >= deployment.MaxInputTokens/2 {
+		t.Fatalf("the longest audio holds %d of an input of %d, so the case below shows nothing", longest, deployment.MaxInputTokens)
+	}
+	for _, part := range []string{
+		`,{"type":"input_audio","file_id":"file-1"}`,
+		`,{"type":"input_audio","audio_url":"data:audio/ogg;base64,T2dnUwAC"}`,
+		// The length of one clip does not bound another's.
+		response + `,{"type":"input_audio","file_id":"file-1"}`,
+	} {
+		if held, _ := hold(t, "/v1/responses", astra, part); held < text+longest || held > text+longest+32 {
+			t.Fatalf("%s holds %d, want the provider's longest audio, %d over %d of text", part[:60], held, longest, text)
+		}
+	}
+	// A file beside the audio leaves the whole input held.
+	if held, _ := hold(t, "/v1/responses", astra, response+`,{"type":"input_file","file_id":"file-1"}`); held != deployment.MaxInputTokens {
+		t.Fatalf("audio beside a file holds %d, want the input limit %d", held, deployment.MaxInputTokens)
+	}
+}

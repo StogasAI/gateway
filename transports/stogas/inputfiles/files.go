@@ -1,7 +1,8 @@
 // Package inputfiles inspects declared attachments without fetching remote
 // resources. Only opted-in files are expanded: UTF-8 text, the XML of Office
 // files, and the pages of PDFs, which a separate program reads. Content
-// sniffing reads no more than a payload's first 512 bytes.
+// sniffing reads no more than a payload's first 512 bytes, and inline audio
+// gives its length from its headers.
 package inputfiles
 
 import (
@@ -35,11 +36,15 @@ type Stats struct {
 	// there is none: a URL, a file ID, or a file that stays one, unless it is a text file, which
 	// Text reads. An Office file or a PDF that stays a file is opaque.
 	Opaque string
-	// Images counts the opaque attachments that are image parts, and Uncounted names the first
-	// opaque attachment that is none, or is "": a model's author documents the most tokens that
-	// one image costs, and no such number for a file.
-	Images    int
-	Uncounted string
+	// Images counts the opaque attachments that are image parts. AudioSeconds is the longest
+	// that the inline audio plays whose bytes state it, and Audio counts the other audio parts.
+	// Uncounted names the first opaque attachment that is neither, or is "": a model's author
+	// documents the most tokens that one image costs and providers count audio by its length,
+	// and no such number exists for a file.
+	Images       int
+	Audio        int
+	AudioSeconds int
+	Uncounted    string
 	// Extracted counts the files that became prompt text, and ExtractionTime is what reading
 	// them took.
 	Extracted      int
@@ -454,7 +459,8 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	kind := stringField(block, "type")
 	var file map[string]json.RawMessage
 	var data, sourceURL, id, audioType string
-	document, image := false, false
+	document, image, audio := false, false, false
+	length := audioLength{}
 	switch {
 	case !responses && kind == "file":
 		var err error
@@ -474,14 +480,18 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	case responses && (kind == "input_image" || kind == "computer_screenshot"):
 		sourceURL, id, image = stringField(block, "image_url"), stringField(block, "file_id"), true
 	case !responses && kind == "input_audio":
-		audio, err := rawjson.Object(block["input_audio"])
+		part, err := rawjson.Object(block["input_audio"])
 		if err != nil {
 			return nil, refuse("input_audio must be an object")
 		}
-		data = stringField(audio, "data")
-		audioType = AudioMediaType(stringField(audio, "format"))
+		data, audio = stringField(part, "data"), true
+		audioType = AudioMediaType(stringField(part, "format"))
 	case responses && kind == "input_audio":
-		sourceURL, id = stringField(block, "audio_url"), stringField(block, "file_id")
+		sourceURL, id, audio = stringField(block, "audio_url"), stringField(block, "file_id"), true
+		// A format describes raw samples, which no header precedes.
+		if format, err := rawjson.Object(block["format"]); err == nil {
+			_ = sonic.Unmarshal(format["sample_rate"], &length.rawRate)
+		}
 	default:
 		return nil, nil
 	}
@@ -522,12 +532,12 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	}
 	if id != "" {
 		p.stats.IDs++
-		p.opaque(path, image)
+		p.opaque(path, image, audio)
 		return nil, nil
 	}
 	if sourceURL != "" {
 		p.stats.URLs++
-		p.opaque(path, image)
+		p.opaque(path, image, audio)
 		return nil, nil
 	}
 	if document && data != "" {
@@ -548,13 +558,25 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		}
 	}
 	// A bounded decoder validates and counts binary input without retaining a
-	// second decoded file. No image or media parser runs here.
-	count, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(payload)))
+	// second decoded file. No image or media decoder runs here: audio that a file part declares
+	// or an audio part holds gives its length from its headers alone.
+	sink := io.Discard
+	if audio = audio || document && strings.HasPrefix(mediaType, "audio/"); audio {
+		sink = &length
+	}
+	count, err := io.Copy(sink, base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(payload)))
 	if err != nil {
 		return nil, refuse("has invalid base64")
 	}
 	p.stats.InlineBytes += int(count)
-	p.opaque(path, image)
+	if seconds, ok := length.seconds(); audio && ok {
+		p.stats.AudioSeconds += seconds
+		if p.stats.Opaque == "" {
+			p.stats.Opaque = path
+		}
+		return nil, nil
+	}
+	p.opaque(path, image, audio)
 	return nil, nil
 }
 
@@ -599,7 +621,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		// The provider decides whether it reads text in another encoding, which the gateway
 		// cannot count.
 		if !valid {
-			p.opaque(path, false)
+			p.opaque(path, false, false)
 		} else if p.Text != nil {
 			p.Text(string(decoded))
 		}
@@ -766,13 +788,16 @@ func textBlock(path string, block, file map[string]json.RawMessage, responses bo
 	return sonic.Marshal(replacement)
 }
 
-func (p *processor) opaque(path string, image bool) {
+func (p *processor) opaque(path string, image, audio bool) {
 	if p.stats.Opaque == "" {
 		p.stats.Opaque = path
 	}
-	if image {
+	switch {
+	case image:
 		p.stats.Images++
-	} else if p.stats.Uncounted == "" {
+	case audio:
+		p.stats.Audio++
+	case p.stats.Uncounted == "":
 		p.stats.Uncounted = path
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"github.com/maximhq/bifrost/transports/stogas/tokenizer"
 )
@@ -42,6 +43,11 @@ const (
 	// OpenAI image holds half of 48,169: the least that keeps a hold at most half below the true
 	// cost, as billing allows.
 	openAIImageHoldTokens = 24085
+	// AudioHoldTokensPerSecond is what a second of audio holds. OpenAI counts 20 tokens for a
+	// second (https://developers.openai.com/api/docs/guides/audio, capture
+	// openai/audio-understanding) and Gemini 32
+	// (https://ai.google.dev/gemini-api/docs/audio, December 17, 2026).
+	AudioHoldTokensPerSecond = 50
 )
 
 type inputHoldStats struct {
@@ -137,19 +143,33 @@ func imageHoldTokens(author string) int {
 	return ImageHoldTokens
 }
 
-// withImageHold adds what images cost to a text estimate, within the deployment's input limit.
-func withImageHold(text func(Deployment) (int, error), images int) func(Deployment) (int, error) {
+// withMediaHold adds what images and audio cost to a text estimate, within the deployment's
+// input limit. Audio counts by its length: what the inline files state, or, when some part states
+// none, the longest audio that the provider takes in one request, and the deployment's whole
+// input where the catalog holds no such limit.
+func withMediaHold(text func(Deployment) (int, error), files inputfiles.Stats) func(Deployment) (int, error) {
 	return func(deployment Deployment) (int, error) {
 		estimate, err := text(deployment)
-		if err != nil || images == 0 {
+		if err != nil {
 			return estimate, err
 		}
-		perImage := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID)
 		limit := deployment.MaxInputTokens
-		if limit > 0 && images > (limit-estimate)/perImage {
-			return limit, nil
+		seconds := files.AudioSeconds
+		if files.Audio > 0 {
+			longest := deployment.snapshot.graph.Deployments[deployment.ID].Routes[deployment.RouteID].InputLimits.Audio.Seconds
+			if longest == nil {
+				return limit, nil
+			}
+			seconds = max(seconds, *longest)
 		}
-		return estimate + images*perImage, nil
+		perImage := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID)
+		for _, part := range [2][2]int{{files.Images, perImage}, {seconds, AudioHoldTokensPerSecond}} {
+			if limit > 0 && part[0] > (limit-estimate)/part[1] {
+				return limit, nil
+			}
+			estimate += part[0] * part[1]
+		}
+		return estimate, nil
 	}
 }
 
@@ -411,9 +431,9 @@ func collectTextLike(raw json.RawMessage, stats *inputHoldStats) {
 }
 
 func collectTextObject(object map[string]json.RawMessage, stats *inputHoldStats) {
-	// An attachment holds no text: imageHoldTokens covers what the model reads of an image, the
-	// text of a text file that stays a file comes from file processing, and any other file or audio
-	// holds the deployment's whole input.
+	// An attachment holds no text: withMediaHold covers what the model reads of an image and of
+	// audio, the text of a text file that stays a file comes from file processing, and any other
+	// file holds the deployment's whole input.
 	switch rawStringValue(object["type"]) {
 	case "image_url", "input_image", "computer_screenshot", "file", "input_file", "input_audio":
 		return
