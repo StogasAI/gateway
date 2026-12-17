@@ -16,7 +16,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -97,12 +96,19 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			return nil
 		}
 	}
-	fields, ok := s.decodeBody(ctx, credential)
-	if !ok {
+	decodeStarted := time.Now()
+	s.jsonDecode.start()
+	fields, err := catalog.DecodeRequestBody(ctx.body, lease.admitJSON)
+	decoded := time.Since(decodeStarted)
+	s.jsonDecode.finish(decoded, uint64(len(ctx.body)))
+	if err != nil {
+		if errors.Is(err, errRequestMemoryCapacity) {
+			s.writeRequestMemoryCapacity(ctx)
+			return nil
+		}
+		s.writeCatalogError(ctx, err)
 		return nil
 	}
-	// The place ends with the first preparation, when this function returns.
-	defer func() { ctx.share.leave() }()
 	// A refusal before the plan resolves logs the type that the body asks for.
 	ctx.requestType = requestTypeOf(ctx.request.URL.Path, fields)
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
@@ -110,7 +116,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeBillingError(ctx, err)
 		return nil
 	}
-	keyConfig, err := s.keyConfigForCredential(credential, ctx.share.outside)
+	keyConfig, err := s.keyConfigForCredential(credential)
 	if keyConfig != nil {
 		ctx.policyVersions = keyConfig.Logged
 		if credential.Token != nil && keyConfig.Claims != nil {
@@ -119,16 +125,19 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	}
 	if err != nil {
 		credential.EncryptionKeys.Clear()
-		if !cancelledLocally(err) {
-			s.writeBillingError(ctx, err)
-		}
+		s.writeBillingError(ctx, err)
 		return nil
 	}
-	if !s.admitPreparation(ctx, shareOrganization(credential, keyConfig), preparation) {
+	// Selection is the first work that an organization's own policies make
+	// expensive, so the request takes its turn before it. The place ends with
+	// the first preparation, when this function returns.
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, keyConfig))
+	if !ok {
 		credential.EncryptionKeys.Clear()
 		return nil
 	}
-	ticket := ctx.share
+	defer ticket.leave()
+	ticket.charge(decoded)
 	run := &providerRun{
 		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ticket,
 		policyMemory: s.memory.newLease(requestLifetimeMemory), preparation: preparation,
@@ -136,7 +145,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	}
 	if err := run.accountPolicyMemory(); err != nil {
 		run.releasePlan()
-		s.writeLocalError(ctx, err)
+		s.writeRequestMemoryCapacity(ctx)
 		return nil
 	}
 	if keyConfig.Config.DeniedAt(startedAt.UTC()) {
@@ -192,15 +201,16 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			}
 			return compiled, nil
 		},
-		ReserveBody: func(bytes int) error { return lease.resize(max(bodyCapacity, bytes)) },
-		Pause:       ticket.pause,
+		ReserveBody: func(bytes int) error {
+			if !lease.resize(max(bodyCapacity, bytes)) {
+				return errRequestMemoryCapacity
+			}
+			return nil
+		},
 		ReadPDF: func(read func(context.Context)) error {
 			// A client that leaves ends the reader of its file.
-			err := ticket.read(func() { read(ctx.request.Context()) })
-			if errors.Is(err, errCPUShare) {
-				return inputfiles.ErrPDFBusy
-			}
-			return err
+			read(ctx.request.Context())
+			return nil
 		},
 		CompileRequestPolicy: func(raw []byte) (*policy.Request, error) {
 			compiled, err := policy.CompileRequest(raw, keyConfig.Claims.OrganizationID, credential.EncryptionKeys)
@@ -290,7 +300,11 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		run.finishPreprocessing()
 		run.plan = first
 		run.releasePlan()
-		s.writeLocalError(ctx, err)
+		if errors.Is(err, errRequestMemoryCapacity) {
+			s.writeRequestMemoryCapacity(ctx)
+			return nil
+		}
+		s.writeCatalogError(ctx, err)
 		return nil
 	}
 	ctx.requestType = string(first.RequestType)
@@ -335,15 +349,14 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	return run
 }
 
-// keyConfigForCredential runs what waits for the database in outside.
-func (s *Server) keyConfigForCredential(credential apiCredential, outside func(func() error) error) (*billing.KeyConfigSnapshot, error) {
+func (s *Server) keyConfigForCredential(credential apiCredential) (*billing.KeyConfigSnapshot, error) {
 	if s == nil || s.runtime == nil || s.runtime.Billing() == nil {
 		return nil, billing.ErrGatewayUnavailable
 	}
 	if credential.Token != nil {
-		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys, outside)
+		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys)
 	}
-	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys, outside)
+	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys)
 }
 
 // shareOrganization names the organization whose CPU share a request uses.

@@ -360,12 +360,12 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			active.Store(snap)
 			for _, check := range retirement.checks {
 				if when == "before" {
-					_, _, err := routingQuery{now: retirement.ends.Add(-time.Nanosecond), route: retirement.route, model: check.field, variant: check.want}.selections()
+					_, _, err := routingQuery{now: retirement.ends.Add(-time.Nanosecond), state: stateAt(retirement.ends.Add(-time.Nanosecond)), route: retirement.route, model: check.field, variant: check.want}.selections()
 					if apiErr, ok := err.(APIError); ok && apiErr.Code == "model_retired" {
 						t.Fatalf("%q retired before %s: %v", check.field, retirement.ends, err)
 					}
 				}
-				_, _, err := routingQuery{now: retirement.ends, route: retirement.route, model: check.field, variant: check.want}.selections()
+				_, _, err := routingQuery{now: retirement.ends, state: stateAt(retirement.ends), route: retirement.route, model: check.field, variant: check.want}.selections()
 				apiErr, retired := err.(APIError)
 				retired = retired && apiErr.Code == "model_retired"
 				switch {
@@ -422,7 +422,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 			"provider:openai gpt-5.5-2026-04-23":        false,
 			"route:openai-responses gpt-5.5-2026-04-23": false,
 		} {
-			_, _, err := routingQuery{now: time.Now(), route: RouteResponses, model: field}.selections()
+			_, _, err := routingQuery{now: time.Now(), state: stateAt(time.Now()), route: RouteResponses, model: field}.selections()
 			if got := err == modelUnsupported(); got != unsupported {
 				t.Fatalf("loaded %s: %q: %v, want it unserved: %t", when, field, err, unsupported)
 			}
@@ -438,7 +438,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	}
 	active.Store(snap)
 	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-us", "azure-gpt-oss-120b-us route:openai-batch"} {
-		if _, _, err := (routingQuery{now: retired, route: RouteResponses, model: field}).selections(); err != modelRetired("2127-09-15") {
+		if _, _, err := (routingQuery{now: retired, state: stateAt(retired), route: RouteResponses, model: field}).selections(); err != modelRetired("2127-09-15") {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}
 	}

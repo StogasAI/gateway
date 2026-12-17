@@ -54,8 +54,6 @@ type requestContext struct {
 	providerRan atomic.Bool
 	// finalize settles a finished inference after its response is complete.
 	finalize func()
-	// share is the request's place among the requests that prepare, once it has one.
-	share *shareTicket
 }
 
 // client is where the request came from. Behind the load balancer its address

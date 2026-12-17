@@ -171,11 +171,15 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "Routing simulations need a dashboard session", "type": "permission_denied"}})
 		return
 	}
-	fields, ok := s.decodeBody(ctx, credential)
-	if !ok {
+	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
+	if err != nil {
+		if errors.Is(err, errRequestMemoryCapacity) {
+			s.writeRequestMemoryCapacity(ctx)
+			return
+		}
+		s.writeCatalogError(ctx, err)
 		return
 	}
-	defer func() { ctx.share.leave() }()
 	var input struct {
 		Interface     string
 		Model         string
@@ -240,9 +244,8 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
-	ctx.share.leave()
 	config, applied, err := s.runtime.Billing().SimulationConfig(ctx.request.Context(), credential.Token, input.Policy)
-	if errors.Is(err, billing.ErrInvalidAPIKey) || errors.Is(err, billing.ErrDashboardKeyDenied) || errors.Is(err, billing.ErrRateLimit) ||
+	if errors.Is(err, billing.ErrInvalidAPIKey) || errors.Is(err, billing.ErrDashboardKeyDenied) ||
 		errors.Is(err, billing.ErrGatewayUnavailable) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		s.writeBillingError(ctx, err)
 		return
@@ -263,9 +266,12 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return
 	}
 	ctx.claims = config.Claims
-	if !s.enterShare(ctx, shareOrganization(credential, config)) {
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, config))
+	if !ok {
 		return
 	}
+	defer ticket.leave()
+	defer ticket.chargeSince(time.Now())
 	if input.EncryptionKeys != nil {
 		seen := make(map[string]bool, len(*input.EncryptionKeys))
 		for _, label := range *input.EncryptionKeys {
@@ -308,7 +314,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	}
 	chains := map[simulationCandidate]*billing.PolicyVersions{}
 	routing := keyRoutingInput(config, now, chains)
-	routing.Arrival, routing.Stated, routing.Pause = arrival, stated, ctx.share.pause
+	routing.Arrival, routing.Stated = arrival, stated
 	// The key's own lists refuse a whole request, before its routing. The routing of one that they
 	// refuse runs as if they did not, for the facts that its policies read.
 	refusal, refused := catalog.AccessRefusal(config.Config, arrival, stated)
@@ -340,9 +346,6 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return nil
 	}
 	simulation := catalog.SimulateRouting(routing, route, input.Model, input.ServiceTier, input.ReasoningMode, input.Tools, input.ToolChoice)
-	if cancelledLocally(simulation.Err) {
-		return
-	}
 	facts := arrival.Facts()
 	matters := func(fact string, read bool) {
 		entry := simulationFact{Read: read}

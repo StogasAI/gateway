@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -23,11 +24,15 @@ func (s *Server) keyDeployments(ctx *requestContext) {
 		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "A key's deployments need a dashboard session", "type": "permission_denied"}})
 		return
 	}
-	fields, ok := s.decodeBody(ctx, credential)
-	if !ok {
+	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
+	if err != nil {
+		if errors.Is(err, errRequestMemoryCapacity) {
+			s.writeRequestMemoryCapacity(ctx)
+			return
+		}
+		s.writeCatalogError(ctx, err)
 		return
 	}
-	defer func() { ctx.share.leave() }()
 	if len(fields) != 0 || ctx.request.URL.RawQuery != "" {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Send an empty JSON object", "type": "invalid_request_error"}})
 		return
@@ -36,16 +41,18 @@ func (s *Server) keyDeployments(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
-	ctx.share.leave()
 	config, _, err := s.runtime.Billing().SimulationConfig(ctx.request.Context(), credential.Token, nil)
 	if err != nil {
 		s.writeBillingError(ctx, err)
 		return
 	}
 	ctx.claims = config.Claims
-	if !s.enterShare(ctx, shareOrganization(credential, config)) {
+	ticket, ok := s.enterShare(ctx, shareOrganization(credential, config))
+	if !ok {
 		return
 	}
+	defer ticket.leave()
+	defer ticket.chargeSince(time.Now())
 	now := time.Now().UTC()
 	routing := keyRoutingInput(config, now, nil)
 	deployments, ok := catalog.ServedDeployments(&routing, now)

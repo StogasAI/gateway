@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,7 +70,7 @@ const (
 	errPDFScanned    = readError("is a PDF without text, such as a scan")
 )
 
-// ErrPDFBusy refuses a PDF that found no room for a reader in time (Options.ReadPDF).
+// ErrPDFBusy refuses a PDF while every reader has been busy for as long as one file may take.
 var ErrPDFBusy = errors.New("PDF text extraction is busy")
 
 // ErrPDFUnavailable is a failure of the reader itself, not of the file.
@@ -83,6 +84,10 @@ var pdfReader = sync.OnceValue(func() string {
 	}
 	return "/stogas/pdftext"
 })
+
+// pdfReaders bounds the readers that run at once to half the processors, which also bounds their
+// memory: each takes a processor and up to pdfMemoryBytes outside the gateway's own memory.
+var pdfReaders = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))
 
 // The exit statuses of stogas-pdftext.
 const (
@@ -102,6 +107,16 @@ func extractPDF(request context.Context, file []byte, left *time.Duration) (stri
 	}
 	if *left <= 0 {
 		return "", errPDFSeconds
+	}
+	wait := time.NewTimer(pdfSeconds * time.Second)
+	defer wait.Stop()
+	select {
+	case pdfReaders <- struct{}{}:
+		defer func() { <-pdfReaders }()
+	case <-request.Done():
+		return "", request.Err()
+	case <-wait.C:
+		return "", capacityError{ErrPDFBusy}
 	}
 	// The reader counts whole seconds.
 	seconds := int((*left + time.Second - 1) / time.Second)

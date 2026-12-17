@@ -755,7 +755,7 @@ func mustRouting(t *testing.T, filter string, order []policy.Sort) *policy.Query
 
 // A policy that uses up its expression allowance names the deployments that the request reaches,
 // because its filters run once for each, and a group's caller learns that one model reaches fewer.
-func TestWorkLimitRefusalNamesTheDeploymentsThatTheRequestReaches(t *testing.T) {
+func TestWorkLimitRefusalAsksForOneOfSeveralModels(t *testing.T) {
 	snap := testSnapshot(t)
 	previous := active.Swap(snap)
 	t.Cleanup(func() { active.Store(previous) })
@@ -789,10 +789,10 @@ func TestWorkLimitRefusalNamesTheDeploymentsThatTheRequestReaches(t *testing.T) 
 		}
 		return PublicError(err).Message
 	}
-	if got, want := refusal(1), "The organization policy exceeded its expression work limit on the 10000 deployments that can serve this request. Reduce the cost of its conditions, filters and sort expressions."; got != want {
+	if got, want := refusal(1), "The organization policy is too complex for this request. Simplify its expressions."; got != want {
 		t.Fatalf("model refusal = %q", got)
 	}
-	if got, want := refusal(4), "The organization policy exceeded its expression work limit on the 10000 deployments of the 4 models that can serve this request. Request one of the models, or reduce the cost of the policy's conditions, filters and sort expressions."; got != want {
+	if got, want := refusal(4), "The organization policy is too complex for this request. Request one model, or simplify the policy's expressions."; got != want {
 		t.Fatalf("group refusal = %q", got)
 	}
 }
