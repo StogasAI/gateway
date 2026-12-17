@@ -442,12 +442,10 @@ func (c *ClientConnectionChecker) checkLiveConnection(conn *client.Client, clien
 	}
 
 	var newTools map[string]schemas.ChatTool
-	var seq uint64
 	listErr := ExecuteWithRetry(context.Background(), func() error {
 		attemptCtx, cancel := context.WithTimeout(context.Background(), c.timeout)
 		defer cancel()
 		var err error
-		seq = c.manager.beginDiscovery(c.clientID)
 		newTools, err = c.manager.runListToolsWithHooks(c.markAsCheck(attemptCtx), conn, clientName)
 		return err
 	}, ProbeRetryConfig, c.logger)
@@ -464,9 +462,9 @@ func (c *ClientConnectionChecker) checkLiveConnection(conn *client.Client, clien
 		c.recordFailure(clientName, schemas.MCPConnectionFailureStageListTools, listErr, connGeneration)
 		return false
 	}
-	c.manager.writeBackDiscovery(c.clientID, connGeneration, seq, discovery, false)
-	// A stream that dropped while this check ran leaves the connection dead, so the caller reconnects.
-	return c.recordSuccess(clientName, connGeneration)
+	c.manager.writeBackDiscovery(c.clientID, connGeneration, discovery, false)
+	c.recordSuccess(clientName, connGeneration)
+	return true
 }
 
 // checkPerCall runs the per-call/ephemeral discovery cycle for auth types
@@ -474,12 +472,10 @@ func (c *ClientConnectionChecker) checkLiveConnection(conn *client.Client, clien
 // per-attempt-timeout reasoning as checkLiveConnection above.
 func (c *ClientConnectionChecker) checkPerCall(config *schemas.MCPClientConfig, connGeneration uint64) bool {
 	var discovery *schemas.MCPDiscovery
-	var seq uint64
 	err := ExecuteWithRetry(context.Background(), func() error {
 		attemptCtx, cancel := context.WithTimeout(context.Background(), c.timeout)
 		defer cancel()
 		var innerErr error
-		seq = c.manager.beginDiscovery(c.clientID)
 		discovery, innerErr = c.manager.performAdminToolDiscovery(attemptCtx, config, c.timeout)
 		return innerErr
 	}, ProbeRetryConfig, c.logger)
@@ -488,7 +484,7 @@ func (c *ClientConnectionChecker) checkPerCall(config *schemas.MCPClientConfig, 
 		return false
 	}
 
-	c.manager.writeBackDiscovery(c.clientID, connGeneration, seq, discovery, true)
+	c.manager.writeBackDiscovery(c.clientID, connGeneration, discovery, true)
 	c.recordSuccess(config.Name, connGeneration)
 	return true
 }
@@ -526,11 +522,8 @@ func (c *ClientConnectionChecker) recordFailure(clientName string, stage schemas
 // single success is enough to recover — asymmetric on purpose: slow and
 // deliberate into Unstable (respecting the retry budget), instant back out
 // of it once a check actually proves the connection is fine again.
-//
-// It reports false when the write was refused because this connection's stream
-// was lost (see setState), which a check that had its answer first cannot repair.
-func (c *ClientConnectionChecker) recordSuccess(clientName string, connGeneration uint64) bool {
-	return c.setState(schemas.MCPConnectionStateHealthy, connGeneration, "", nil)
+func (c *ClientConnectionChecker) recordSuccess(clientName string, connGeneration uint64) {
+	c.setState(schemas.MCPConnectionStateHealthy, connGeneration, "", nil)
 }
 
 // setState is the guarded writer every transition in this file funnels
@@ -553,34 +546,23 @@ func (c *ClientConnectionChecker) recordSuccess(clientName string, connGeneratio
 // accepted write rather than only on a transition, so a long outage keeps a
 // current "last attempt" timestamp. A Healthy write clears the record. Both
 // are ignored for a Healthy state.
-//
-// A Healthy write is refused, and reported as false, while the client's
-// failure record says that this connection's SSE stream was lost: the answer
-// that the check read came before the loss, or a check that began after it
-// could not have had one, so the connection is dead either way. Every other
-// write reports true, also when a guard above dropped it.
-func (c *ClientConnectionChecker) setState(state schemas.MCPConnectionState, connGeneration uint64, stage schemas.MCPConnectionFailureStage, err error) bool {
+func (c *ClientConnectionChecker) setState(state schemas.MCPConnectionState, connGeneration uint64, stage schemas.MCPConnectionFailureStage, err error) {
 	c.manager.mu.Lock()
 	clientState, exists := c.manager.clientMap[c.clientID]
 	if !exists {
 		c.manager.mu.Unlock()
-		return true
+		return
 	}
 	if clientState.ConnGeneration != connGeneration {
 		c.manager.mu.Unlock()
 		c.logger.Debug("%s Skipping state write for %s: connection was replaced during check", MCPLogPrefix, c.clientID)
-		return true
+		return
 	}
 	if clientState.State == schemas.MCPConnectionStateDisabled ||
 		clientState.State == schemas.MCPConnectionStateNeedsReauth ||
 		clientState.State == schemas.MCPConnectionStatePendingVerification {
 		c.manager.mu.Unlock()
-		return true
-	}
-	if state == schemas.MCPConnectionStateHealthy && clientState.LastFailure != nil &&
-		clientState.LastFailure.Stage == schemas.MCPConnectionFailureStageTransportLost {
-		c.manager.mu.Unlock()
-		return false
+		return
 	}
 	oldState := clientState.State
 	stateChanged := oldState != state
@@ -614,7 +596,6 @@ func (c *ClientConnectionChecker) setState(state schemas.MCPConnectionState, con
 			cb(c.clientID, name, oldState, state)
 		}
 	}
-	return true
 }
 
 // ConnectionCheckerManager manages one ClientConnectionChecker per client —

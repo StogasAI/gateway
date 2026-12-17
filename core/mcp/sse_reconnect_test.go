@@ -50,10 +50,6 @@ func TestSSEStreamDropped_CheckerReconnects(t *testing.T) {
 		ConnectionString:     schemas.NewSecretVar(ts.URL + "/sse"),
 		ToolsToExecute:       []string{"*"},
 		ToolExecutionTimeout: 3 * time.Second,
-		// On 2026-07-28 the server's answer to the listen stream starts a check
-		// right after connect. A drop during that check lets it reconnect before
-		// the state below can be read.
-		MaxProtocolVersion: schemas.MCPProtocolVersion20251125,
 	}
 	require.NoError(t, m.connectToMCPClient(context.Background(), config))
 	// Registered after ts.Close above so it runs BEFORE it (t.Cleanup is LIFO):
