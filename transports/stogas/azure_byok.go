@@ -69,8 +69,12 @@ func CredentialTarget(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelPro
 		if index < 0 || index >= len(lookups) || lookups[index] == nil {
 			return "", false
 		}
-		binding, serves := servingAzureBinding(lookups[index], deployment)
-		return binding.StorageLocation, serves
+		for _, item := range lookups[index](credentialTarget(deployment)) {
+			if binding := servingBinding(item.AzureBinding, deployment); validAzureBinding(binding, deployment) {
+				return binding.StorageLocation, true
+			}
+		}
+		return "", false
 	}
 }
 
@@ -81,7 +85,7 @@ func CredentialHolders(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelPr
 		if provider != schemas.Azure {
 			return nil, false
 		}
-		return snapshot.AzureHolders(credentialTargets(deployment), usableAzureBinding), true
+		return snapshot.AzureHolders(credentialTarget(deployment), usableAzureBinding), true
 	}
 }
 
@@ -105,70 +109,33 @@ func CredentialAccountOptions(snapshot *billing.KeyConfigSnapshot) func(schemas.
 	}
 }
 
-// credentialTargets names a catalog deployment by the fields that select an Azure credential's
-// deployments for it: a target for each version of the model that the deployment serves, in the
-// catalog's order. An Instant project serves a model under its first version alone.
-func credentialTargets(deployment catalog.Deployment) []billing.UpstreamTarget {
+// credentialTarget names a catalog deployment by the fields that select an Azure credential's
+// deployments for it.
+func credentialTarget(deployment catalog.Deployment) billing.UpstreamTarget {
 	upstream := deployment.Upstream
-	versions := upstream.ModelVersions
-	if upstream.DeploymentType == azureInstant && len(versions) > 1 {
-		versions = versions[:1]
+	return billing.UpstreamTarget{
+		ModelFormat: upstream.ModelFormat, Model: upstream.Model, ModelVersion: upstream.ModelVersion,
+		Hosting: deployment.Hosting, DeploymentType: upstream.DeploymentType,
 	}
-	targets := make([]billing.UpstreamTarget, len(versions))
-	for i, version := range versions {
-		targets[i] = billing.UpstreamTarget{
-			ModelFormat: upstream.ModelFormat, Model: upstream.Model, ModelVersion: version,
-			Hosting: deployment.Hosting, DeploymentType: upstream.DeploymentType,
-		}
-	}
-	return targets
-}
-
-// azureInstant is the deployment type of Instant access, whose project serves each model.
-const azureInstant = "instant"
-
-// servingAzureBinding is the deployment of an Azure credential that serves a catalog deployment: the
-// first valid one in the order of the catalog's versions, as it serves the deployment. Routing,
-// the account that a pair binds and the hold all take this one, so an account that holds two
-// versions of a model always calls the same deployment.
-func servingAzureBinding(lookup func(billing.UpstreamTarget) []*billing.AzureCredentialBinding, deployment catalog.Deployment) (billing.AzureBinding, bool) {
-	for _, target := range credentialTargets(deployment) {
-		for _, item := range lookup(target) {
-			if binding := servingBinding(item.AzureBinding, deployment); validAzureBinding(binding, deployment) {
-				return binding, true
-			}
-		}
-	}
-	return billing.AzureBinding{}, false
 }
 
 // BindAccount gives a pair the tag of the provider account that its credential reaches
 // (billing.KeyConfigSnapshot.AccountTag), which binds the encrypted reasoning that the pair returns
-// and takes back. An Azure pair reaches the deployment that serves it in the cached credential
-// until its hold chooses the live one (BindHeldAccount).
+// and takes back. An Azure pair reaches the deployment that serves it in the cached credential, of
+// which the database gives one, until its hold chooses the live one (BindHeldAccount).
 func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) {
-	endpoint := ""
-	// The hold takes the cached deployment unless it changed since, so the body names it before
-	// the hold.
-	if binding, cached := cachedAzureBinding(snapshot, resolution); cached {
-		endpoint = binding.Endpoint
-		_ = resolution.SetWireModel(binding.DeploymentName)
+	provider, index, endpoint := string(resolution.Provider), resolution.CredentialIndex, ""
+	if provider == "azure" && snapshot.UsesBYOK(provider, index) {
+		if credential := snapshot.Credentials[provider][index].Credential; credential != nil {
+			// The cache holds the one deployment that serves the target, which the hold also takes
+			// unless it changed since, so the body names it before the hold. An invalid name fails there.
+			if bindings := credential.AzureBindingLookup()(credentialTarget(resolution.Deployment)); len(bindings) > 0 {
+				endpoint = bindings[0].Endpoint
+				_ = resolution.SetWireModel(bindings[0].DeploymentName)
+			}
+		}
 	}
-	resolution.SetAccountTag(snapshot.AccountTag(string(resolution.Provider), resolution.CredentialIndex, endpoint))
-}
-
-// cachedAzureBinding is the deployment that serves an Azure pair in the cached customer credential
-// (servingAzureBinding).
-func cachedAzureBinding(snapshot *billing.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) (billing.AzureBinding, bool) {
-	provider, index := string(resolution.Provider), resolution.CredentialIndex
-	if provider != "azure" || !snapshot.UsesBYOK(provider, index) {
-		return billing.AzureBinding{}, false
-	}
-	credential := snapshot.Credentials[provider][index].Credential
-	if credential == nil {
-		return billing.AzureBinding{}, false
-	}
-	return servingAzureBinding(credential.AzureBindingLookup(), resolution.Deployment)
+	resolution.SetAccountTag(snapshot.AccountTag(provider, index, endpoint))
 }
 
 // BindHeldAccount binds an Azure pair to the deployment that its hold chose and reports whether
@@ -273,7 +240,7 @@ func validAzureBinding(binding billing.AzureBinding, deployment catalog.Deployme
 		binding.Hosting == deployment.Hosting &&
 		binding.ModelFormat == upstream.ModelFormat &&
 		binding.ModelName == upstream.Model &&
-		slices.Contains(upstream.ModelVersions, binding.ModelVersion) &&
+		binding.ModelVersion == upstream.ModelVersion &&
 		usableAzureBinding(binding)
 }
 
@@ -292,7 +259,7 @@ func usableAzureBinding(binding billing.AzureBinding) bool {
 		return false
 	}
 	isProjectEndpoint := azureProjectPathPattern.MatchString(parsed.Path)
-	if binding.DeploymentType == azureInstant {
+	if binding.DeploymentType == "instant" {
 		return isProjectEndpoint && strings.HasSuffix(host, ".services.ai.azure.com")
 	}
 	return parsed.Path == "" || parsed.Path == "/"

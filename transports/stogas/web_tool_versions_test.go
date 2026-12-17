@@ -16,7 +16,7 @@ import (
 // on Google Cloud that Anthropic manages, and Microsoft Foundry where Anthropic hosts the model.
 var claudeCodeExecutionDeployments = []string{
 	"anthropic-claude-haiku-5-5", "aws-claude-fable-5-1-anthropic-hosted", "google-cloud-claude-fable-5-1-anthropic-hosted",
-	"azure-claude-haiku-5-5-anthropic-hosted",
+	"azure-claude-haiku-5-5-v1-anthropic-hosted",
 }
 
 // Each request of captures anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering
@@ -200,15 +200,15 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
 		{name: "model whose code calls no tools, called directly", deployment: "anthropic-claude-haiku-4-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, tools: []string{"web_fetch"}},
-		{name: "hosting without code execution", deployment: "azure-claude-haiku-5-5", fields: `,"type":"web_fetch_20260318"`,
+		{name: "hosting without code execution", deployment: "azure-claude-haiku-5-5-v2", fields: `,"type":"web_fetch_20260318"`,
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
-		{name: "hosting without code execution, basic version", deployment: "azure-claude-haiku-5-5",
+		{name: "hosting without code execution, basic version", deployment: "azure-claude-haiku-5-5-v2",
 			fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
 		// Microsoft's own hosting runs the basic version alone, whoever may call the tool.
-		{name: "hosting that runs the basic version alone", deployment: "azure-claude-haiku-5-5",
+		{name: "hosting that runs the basic version alone", deployment: "azure-claude-haiku-5-5-v2",
 			fields:  `,"type":"web_fetch_20260318","allowed_callers":["direct"]`,
 			refusal: "No deployment for this request runs web_fetch_20260318."},
-		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "azure-claude-haiku-5-5",
+		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "azure-claude-haiku-5-5-v2",
 			fields:  `,"type":"web_fetch_20270101","allowed_callers":["direct"]`,
 			refusal: "No deployment for this request runs web_fetch_20270101."},
 	} {

@@ -56,7 +56,7 @@ func wireMessages(t *testing.T, state *State) []map[string]json.RawMessage {
 }
 
 func TestResponsesReachChatOnlyDeploymentsThroughChatCompletions(t *testing.T) {
-	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-fireworks-hosted-us"} {
+	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-v1-fireworks-hosted-us"} {
 		t.Run(model, func(t *testing.T) {
 			state := bridgedState(t, `{"model":"`+model+`","instructions":"Be brief.","input":[{"role":"developer","content":"Use tools."},{"role":"user","content":[{"type":"input_text","text":"Find a1."}]}],"max_output_tokens":300,"stream":true,`+bridgedTestTools+`}`)
 			resolution := state.Resolution
@@ -290,7 +290,7 @@ func TestBridgedRequestsRefuseToolChoicesThatTheToolsCannotMeet(t *testing.T) {
 		{"an undeclared allowed function", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"missing"}]}`, "tool_choice selects an unknown function tool"},
 		{"an allowed function beside an undeclared one", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"},{"type":"function","name":"missing"}]}`, "tool_choice selects an unknown function tool"},
 	} {
-		for _, model := range []string{"chutes-glm-5.2", "azure-gpt-oss-120b"} {
+		for _, model := range []string{"chutes-glm-5.2", "azure-gpt-oss-120b-v1"} {
 			t.Run(test.name+" on "+model, func(t *testing.T) {
 				err := bridgedValidationError(t, `{"model":"`+model+`","input":"hi",`+test.body+`}`)
 				if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -682,7 +682,7 @@ func TestBridgedRequestsKeepOnlyReasoningTheDeploymentTakesBack(t *testing.T) {
 		`{"type":"reasoning","id":"rs_2","summary":[],"encrypted_content":"opaque"},` +
 		`{"type":"reasoning","id":"rs_3","summary":[{"type":"summary_text","text":"Plan."}],"encrypted_content":"` + claudeThinkingContent(t, "Plan.") + `"},` +
 		`{"role":"assistant","content":[{"type":"output_text","text":"Hello."}]},{"role":"user","content":"again"}]`
-	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-fireworks-hosted-us"} {
+	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-v1-fireworks-hosted-us"} {
 		t.Run(model, func(t *testing.T) {
 			messages := wireMessages(t, bridgedState(t, `{"model":"`+model+`",`+input+`}`))
 			if len(messages) != 3 || string(messages[1]["content"]) != `"Hello."` || string(messages[1]["reasoning"]) != `"Thinking."` ||

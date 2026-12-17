@@ -147,11 +147,11 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-claude-opus-4-8-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
+			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
 		},
 		{
 			path: "/v1/responses",
-			body: `{"model":"azure-claude-opus-4-8-anthropic-hosted","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_output_tokens":64,"stop_sequences":["END"],"top_k":40}`,
+			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_output_tokens":64,"stop_sequences":["END"],"top_k":40}`,
 		},
 	}
 
@@ -237,7 +237,7 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 func TestAzureClaudeSendsStructuredOutputsNatively(t *testing.T) {
 	const schema = `{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}`
 	const parameters = `{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],"additionalProperties":false}`
-	for _, model := range []string{"azure-claude-opus-4-8", "azure-claude-opus-4-8-anthropic-hosted"} {
+	for _, model := range []string{"azure-claude-opus-4-8-v2", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		for path, body := range map[string]string{
 			"/v1/chat/completions": `{"model":"` + model + `","messages":[{"role":"user","content":"hi"}],"tool_choice":"auto",` +
 				`"tools":[{"type":"function","function":{"name":"lookup","parameters":` + parameters + `,"strict":true}}],` +
@@ -308,7 +308,7 @@ func TestAzureClaudeWithCustomDeploymentNameUsesAnthropicEndpoint(t *testing.T) 
 	}))
 	t.Cleanup(server.Close)
 
-	state := resolveAzureState(t, "/v1/chat/completions", `{"model":"azure-claude-opus-4-8-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64}`)
+	state := resolveAzureState(t, "/v1/chat/completions", `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64}`)
 	if err := state.Resolution.SetWireModel(deploymentName); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 	state := resolveAzureState(
 		t,
 		"/v1/chat/completions",
-		`{"model":"azure-claude-opus-4-8-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":64,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
+		`{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":64,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
 	)
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
@@ -378,7 +378,7 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 // Claude on Azure runs Anthropic's web search, which Foundry bills per call, so Azure counts and
 // prices the calls as Anthropic's API does.
 func TestAzureClaudeBillsWebSearchCallsAsAnthropicDoes(t *testing.T) {
-	state := resolveAzureState(t, "/v1/responses", `{"model":"azure-claude-opus-4-8-anthropic-hosted","input":"Search the news.","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3,"max_output_tokens":64}`)
+	state := resolveAzureState(t, "/v1/responses", `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"Search the news.","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3,"max_output_tokens":64}`)
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -409,10 +409,10 @@ func TestAzureClaudeBillsWebSearchCallsAsAnthropicDoes(t *testing.T) {
 func TestAzureOtherFormatsSendWhatAzureTook(t *testing.T) {
 	recorded := providerCapture(t, "azure/other-model-formats-request-fields")
 	for deployment, model := range map[string]string{
-		"azure-grok-4.7":           "grok-4.7",
-		"azure-kimi-k3.1-pro":      "kimi-k3.1-pro",
-		"azure-mistral-large-2512": "mistral-large-3",
-		"azure-mistral-large-4":    "mistral-large-4",
+		"azure-grok-4.7-v1":           "grok-4.7",
+		"azure-kimi-k3.1-pro":         "kimi-k3.1-pro",
+		"azure-mistral-large-2512-v1": "mistral-large-3",
+		"azure-mistral-large-4-v1":    "mistral-large-4",
 	} {
 		t.Run(model, func(t *testing.T) {
 			took := exchange(t, recorded, model+" max_tokens and a system message")
@@ -430,7 +430,7 @@ func TestAzureOtherFormatsSendWhatAzureTook(t *testing.T) {
 // result, whose name the model would otherwise not see.
 func TestAzureMistralRequestsLeaveOutWhatAzureRefused(t *testing.T) {
 	recorded := providerCapture(t, "azure/other-model-formats-request-fields")
-	for deployment, model := range map[string]string{"azure-mistral-large-2512": "mistral-large-3", "azure-mistral-large-4": "mistral-large-4"} {
+	for deployment, model := range map[string]string{"azure-mistral-large-2512-v1": "mistral-large-3", "azure-mistral-large-4-v1": "mistral-large-4"} {
 		names := []string{"safety_identifier", "store", "user", "name", "developer message", "assistant reasoning_content", "assistant reasoning"}
 		if model == "mistral-large-3" {
 			names = append(names, "max_completion_tokens")
@@ -473,7 +473,12 @@ func TestAzureOtherFormatsHoldWhatTheyGenerate(t *testing.T) {
 			if err := json.Unmarshal(reply.Request.Body, &request); err != nil || json.Unmarshal(request["model"], &model) != nil {
 				t.Fatalf("decode request: %v", err)
 			}
-			request["model"], _ = json.Marshal("azure-" + model)
+			// The recording's Azure deployments ran version 1 of the models whose versions are numbered.
+			deployment := map[string]string{
+				"grok-4.6": "azure-grok-4.6-v1", "grok-4.7": "azure-grok-4.7-v1",
+				"kimi-k3.1-pro": "azure-kimi-k3.1-pro", "mistral-large-4": "azure-mistral-large-4-v1",
+			}[model]
+			request["model"], _ = json.Marshal(deployment)
 			body, _ := json.Marshal(request)
 			state := resolveAzureState(t, "/v1/chat/completions", string(body))
 			if err := state.Adapter.EstimateHold(state); err != nil {
@@ -500,12 +505,12 @@ func TestAzureOtherFormatsHoldWhatTheyGenerate(t *testing.T) {
 // azureOtherFormatDeployments names the catalog deployment of each model that the recordings of
 // Azure's other model formats call by its Azure deployment name.
 var azureOtherFormatDeployments = map[string]string{
-	"grok-4.6":           "azure-grok-4.6",
-	"grok-4.7":           "azure-grok-4.7",
+	"grok-4.6":           "azure-grok-4.6-v1",
+	"grok-4.7":           "azure-grok-4.7-v1",
 	"kimi-k3.1-pro":      "azure-kimi-k3.1-pro",
-	"mistral-large-3":    "azure-mistral-large-2512",
-	"mistral-large-4":    "azure-mistral-large-4",
-	"mistral-medium-3-5": "azure-mistral-medium-3-5",
+	"mistral-large-3":    "azure-mistral-large-2512-v1",
+	"mistral-large-4":    "azure-mistral-large-4-v1",
+	"mistral-medium-3-5": "azure-mistral-medium-3-5-v1",
 }
 
 // resolveRecordedAzureRequest resolves a recorded request to Azure as a client's request for the
@@ -703,7 +708,7 @@ func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 	} {
 		t.Run(test.reasoning, func(t *testing.T) {
 			state := resolveAzureState(t, "/v1/chat/completions",
-				`{"model":"azure-minimax-m3-fireworks-hosted-us","messages":[{"role":"user","content":"hi"}],`+test.reasoning+`}`)
+				`{"model":"azure-minimax-m3-v1-fireworks-hosted-us","messages":[{"role":"user","content":"hi"}],`+test.reasoning+`}`)
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.RequestType)
 			request, err := state.Resolution.ToBifrost(ctx)

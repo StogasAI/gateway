@@ -21,7 +21,7 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 	}
 	random := rand.New(rand.NewPCG(5, 8))
 	served, sharing := 0, 0
-	for _, id := range []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-claude-opus-5-5-anthropic-hosted", "azure-gpt-oss-120b"} {
+	for _, id := range []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-claude-opus-5-5-v1-anthropic-hosted"} {
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: []byte(`{"model":"` + id + `","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions",
 		})
@@ -36,12 +36,10 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 				credentials[index] = billing.CredentialSelection{Mode: "managed"}
 				continue
 			}
-			// A credential can hold a deployment of each version of the model, in any order.
-			versions := deployment.Upstream.ModelVersions
 			for range random.IntN(4) {
 				binding := billing.AzureBinding{
 					DeploymentName: "customer", DeploymentType: deployment.Upstream.DeploymentType, Endpoint: "https://example.openai.azure.com", Hosting: deployment.Hosting,
-					ModelFormat: deployment.Upstream.ModelFormat, ModelName: deployment.Upstream.Model, ModelVersion: versions[random.IntN(len(versions))],
+					ModelFormat: deployment.Upstream.ModelFormat, ModelName: deployment.Upstream.Model, ModelVersion: deployment.Upstream.ModelVersion,
 					ProcessingLocation: []string{"world", "eu", "SE", "unknown"}[random.IntN(4)], StorageLocation: []string{"US", "SE", "DE", "unknown", "nowhere"}[random.IntN(5)],
 				}
 				// A credential's Instant project serves every Instant model, and names none.

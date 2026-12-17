@@ -316,7 +316,7 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	loadTestCatalog(t)
 	text := strings.Repeat("Quarterly revenue rose 4% ✓ ", 400)
 	body := func(content string) string {
-		return `{"model":"azure-claude-haiku-5-5","max_tokens":16,"messages":[{"role":"user","content":[` + content + `]},` +
+		return `{"model":"azure-claude-haiku-5-5-v2","max_tokens":16,"messages":[{"role":"user","content":[` + content + `]},` +
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read","input":{}}]},` +
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + content + `]}]}]}`
 	}

@@ -104,7 +104,7 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"listing without tools", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki"}]}`, "tools must list the server's tools"},
 		{"call without name", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_call","id":"mcp_1","server_label":"wiki","arguments":"{}"}]}`, "name is required"},
 		// Azure's Chat Completions route runs no remote MCP.
-		{"Azure chat model", `{"model":"azure-mistral-large-2512","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
+		{"Azure chat model", `{"model":"azure-mistral-large-2512-v1","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
 		{"replayed item without a deployment that runs MCP", `{"model":"aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
 			"input items are supported only on deployments that run remote MCP tools"},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
@@ -699,7 +699,7 @@ func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 // Anthropic manages, and both hostings of Microsoft Foundry.
 var claudeMCPDeployments = []string{
 	"anthropic-claude-haiku-5-5", "aws-claude-fable-5-1-anthropic-hosted", "google-cloud-claude-haiku-4-5-anthropic-hosted",
-	"azure-claude-haiku-5-5", "azure-claude-haiku-5-5-anthropic-hosted",
+	"azure-claude-haiku-5-5-v2", "azure-claude-haiku-5-5-v1-anthropic-hosted",
 }
 
 // claudeMCPAsTheGatewaySendsIt decodes a recorded Messages request in the form in which the gateway

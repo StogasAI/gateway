@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: gpt-5.5
     modelFormat: OpenAI
-    modelVersions: ['2026-04-24']
+    modelVersion: '2026-04-24'
     deploymentType: instant
   retirementDate: 2127-10-26
   # Microsoft caps the GPT-5.5 Responses prompt and output together at about 922,000 tokens.

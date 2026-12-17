@@ -14,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -136,10 +137,14 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 			provider = string(cloud)
 		}
 	}
-	// The model is the deployment ID without its provider and its offering or geography.
+	// The model is the deployment ID without its provider, its offering or geography and its
+	// numbered Azure version.
 	model := strings.TrimPrefix(deploymentID, provider+"-")
 	for _, suffix := range []string{"-anthropic-hosted", "-us-east5", "-us", "-eu", "-jp", "-au", "-in", "-ca"} {
 		model = strings.TrimSuffix(model, suffix)
+	}
+	if provider == string(schemas.Azure) {
+		model = azureVersionPart.ReplaceAllString(model, "")
 	}
 	body := `{` + extra + `"model":"provider:` + provider + ` ` + model + `"}`
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -157,6 +162,9 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	}
 	return NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider)), nil
 }
+
+// azureVersionPart is the numbered Azure version that an Azure deployment ID names after the model.
+var azureVersionPart = regexp.MustCompile(`-v[1-9][0-9]*$`)
 
 func cloudDeployment(t *testing.T, deploymentID string) catalog.Deployment {
 	t.Helper()
@@ -755,9 +763,9 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		{"google-cloud-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":"hi","tools":[{"type":"web_search"}],`, ""},
 		// A Claude file ID names a file in Anthropic's Files API, which only Anthropic's hosting has.
 		{"aws-claude-fable-5-1", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
-		{"azure-claude-haiku-5-5", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
+		{"azure-claude-haiku-5-5-v2", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
 		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
-		{"azure-claude-haiku-5-5-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
+		{"azure-claude-haiku-5-5-v1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
 		// Gemini on Google Cloud has no Files API either.
 		{"google-cloud-gemini-3.8-flash", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"text","text":"Summarize."},{"type":"file","file":{"file_id":"gs://bucket/doc.pdf"}}]}],`, "messages[0].content[1] file IDs are not supported by any deployment that this request can use"},
 		{"google-cloud-gemini-3.8-flash", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
@@ -767,7 +775,7 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		{"google-cloud-claude-fable-5-1-us", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, "messages[0].content[0] URLs are not supported by any deployment that this request can use; send the content inline"},
 		// Of file IDs and URL sources, Claude that Azure hosts lacks only file IDs, which need the
 		// Files API.
-		{"azure-claude-haiku-5-5", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},
+		{"azure-claude-haiku-5-5-v2", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},
 		{"google-cloud-claude-fable-5-1-anthropic-hosted", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},
 	} {
 		// The model's deployments at AWS and Google read attachments differently, so routing
@@ -931,7 +939,7 @@ func TestClaudeFieldsReachEveryHosting(t *testing.T) {
 	for _, deployment := range []string{
 		"aws-claude-fable-5-1", "aws-claude-fable-5-1-anthropic-hosted",
 		"google-cloud-claude-fable-5-1", "google-cloud-claude-fable-5-1-anthropic-hosted",
-		"azure-claude-haiku-5-5", "azure-claude-haiku-5-5-anthropic-hosted",
+		"azure-claude-haiku-5-5-v2", "azure-claude-haiku-5-5-v1-anthropic-hosted",
 	} {
 		budget := deployment != "aws-claude-fable-5-1"
 		fields := `"cache_control":` + want["cache_control"] + `,"context_management":` + want["context_management"] + `,`

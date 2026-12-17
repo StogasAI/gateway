@@ -206,13 +206,11 @@ const CompanyAmazon = "amazon"
 const HostingUnknown = "unknown"
 
 // Upstream selects what a deployment sends to its provider. Regions are the Bedrock Regions of a
-// model that runs only in the Region of each request. ModelVersions are the Azure versions of the
-// model that the deployment serves, in the catalog's order: each version that Azure sells with the
-// same weights at the same meters. An Instant project calls the first.
+// model that runs only in the Region of each request.
 type Upstream struct {
 	Model          string
 	ModelFormat    string
-	ModelVersions  []string
+	ModelVersion   string
 	ChuteID        string
 	GPUCount       *int
 	InferenceGeo   string
@@ -404,7 +402,7 @@ type Capabilities struct {
 type compiledUpstream struct {
 	Model          string   `json:"model"`
 	ModelFormat    string   `json:"modelFormat,omitempty"`
-	ModelVersions  []string `json:"modelVersions,omitempty"`
+	ModelVersion   string   `json:"modelVersion,omitempty"`
 	ChuteID        string   `json:"chuteId,omitempty"`
 	GPUCount       *int     `json:"gpuCount,omitempty"`
 	InferenceGeo   string   `json:"inferenceGeo,omitempty"`

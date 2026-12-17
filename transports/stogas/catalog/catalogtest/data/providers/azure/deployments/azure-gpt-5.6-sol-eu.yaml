@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: gpt-5.6-sol
     modelFormat: OpenAI
-    modelVersions: ['2026-07-09']
+    modelVersion: '2026-07-09'
     deploymentType: data_zone_standard_eu
   retirementDate: 2128-01-11
   pricing:

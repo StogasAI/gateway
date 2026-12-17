@@ -34,7 +34,7 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 		perImage int
 	}{
 		{"provider:anthropic anthropic-claude-sonnet-5-5", ImageHoldTokens},
-		{"provider:azure azure-claude-sonnet-5-5", ImageHoldTokens},
+		{"provider:azure azure-claude-sonnet-5-5-v2", ImageHoldTokens},
 		{"provider:google-cloud google-cloud-gemini-3.5-flash", ImageHoldTokens},
 		{"provider:openai gpt-5.5", openAIImageHoldTokens},
 		{"provider:azure azure-gpt-5.6-sol", openAIImageHoldTokens},

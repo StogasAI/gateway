@@ -703,18 +703,18 @@ func TestClaudeWebToolVersionsChooseTheHosting(t *testing.T) {
 		return ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
 			AvailableCredentials: map[string][]int{"azure": {0}}})
 	}
-	if resolved, err := resolve("azure-claude-haiku-5-5", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
+	if resolved, err := resolve("azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
 		t.Fatalf("the basic version did not run on Microsoft's hosting: %v", err)
 	}
 	for _, version := range []string{"web_fetch_20260318", "web_fetch_20270101"} {
-		if _, err := resolve("azure-claude-haiku-5-5", version); err == nil ||
+		if _, err := resolve("azure-claude-haiku-5-5-v2", version); err == nil ||
 			PublicError(err).Message != "No deployment for this request runs "+version+". Remove the tool or choose another model." {
 			t.Fatalf("%s ran on Microsoft's hosting: %v", version, err)
 		}
 		// The model reaches three deployments on Azure, which tie in the routing order unless the
 		// version leaves the one that Anthropic hosts.
 		resolved, err := resolve("claude-haiku-5-5", version)
-		if err != nil || resolved.Deployment.ID != "azure-claude-haiku-5-5-anthropic-hosted" {
+		if err != nil || resolved.Deployment.ID != "azure-claude-haiku-5-5-v1-anthropic-hosted" {
 			t.Fatalf("%s did not run where Anthropic hosts the model: %v", version, err)
 		}
 	}

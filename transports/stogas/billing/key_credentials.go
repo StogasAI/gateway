@@ -172,14 +172,12 @@ type credentialIndex struct {
 	// classes numbers the class of each provider's credentials (CredentialClass).
 	classes func() map[string][]int
 	mu      sync.Mutex
-	// holders lists the Azure credentials that hold the targets of each deployment that a request
-	// asked for, by the targets' fields (AzureHolders).
-	holders map[string][]CredentialHolder
+	// holders lists the Azure credentials that hold each target that a request asked for.
+	holders map[azureBindingKey][]CredentialHolder
 }
 
-// CredentialHolder is an assigned credential, by index, whose accounts hold a deployment's targets.
-// Two with one Target hold them in the same places in the same order, so a deployment can use
-// both or neither.
+// CredentialHolder is an assigned credential, by index, whose accounts hold a target. Two with one
+// Target keep it in the same places until the same day, so a deployment can use both or neither.
 type CredentialHolder struct{ Index, Target int }
 
 // indexCredentials indexes a snapshot's credentials when a request first reads them.
@@ -227,20 +225,13 @@ func (s *KeyConfigSnapshot) CredentialClass(provider string, index int, now time
 	return class
 }
 
-// AzureHolders lists the assigned Azure credentials whose accounts hold a usable binding of one of
-// a deployment's targets, which name the versions of its model in the catalog's order. A deployment
-// takes a credential's first binding in that order whose places it allows, so the places of all
-// of them, in order, decide which credentials a deployment can use.
-func (s *KeyConfigSnapshot) AzureHolders(targets []UpstreamTarget, usable func(AzureBinding) bool) []CredentialHolder {
-	key := make([]byte, 0, 128)
-	for _, target := range targets {
-		for _, field := range [...]string{target.ModelFormat, target.Model, target.ModelVersion, target.Hosting, target.DeploymentType} {
-			key = append(append(key, field...), 0)
-		}
-	}
+// AzureHolders lists the assigned Azure credentials whose accounts hold a usable binding of a
+// target.
+func (s *KeyConfigSnapshot) AzureHolders(target UpstreamTarget, usable func(AzureBinding) bool) []CredentialHolder {
 	s.index.mu.Lock()
 	defer s.index.mu.Unlock()
-	holders, found := s.index.holders[string(key)]
+	key := target.azureBindingKey()
+	holders, found := s.index.holders[key]
 	if found {
 		return holders
 	}
@@ -249,14 +240,12 @@ func (s *KeyConfigSnapshot) AzureHolders(targets []UpstreamTarget, usable func(A
 		if selection.Credential == nil {
 			continue
 		}
-		lookup := selection.Credential.AzureBindingLookup()
 		var held []byte
-		for _, target := range targets {
-			for _, binding := range lookup(target) {
-				if usable(binding.AzureBinding) {
-					held = append(append(append(append(held, binding.ProcessingLocation...), ' '), binding.StorageLocation...), '\n')
-				}
+		for _, binding := range selection.Credential.AzureBindingLookup()(target) {
+			if !usable(binding.AzureBinding) {
+				continue
 			}
+			held = append(append(append(append(held, binding.ProcessingLocation...), ' '), binding.StorageLocation...), '\n')
 		}
 		if len(held) == 0 {
 			continue
@@ -269,9 +258,9 @@ func (s *KeyConfigSnapshot) AzureHolders(targets []UpstreamTarget, usable func(A
 		holders = append(holders, CredentialHolder{index, number})
 	}
 	if s.index.holders == nil {
-		s.index.holders = make(map[string][]CredentialHolder)
+		s.index.holders = make(map[azureBindingKey][]CredentialHolder)
 	}
-	s.index.holders[string(key)] = holders
+	s.index.holders[key] = holders
 	return holders
 }
 

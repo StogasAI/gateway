@@ -144,7 +144,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 		Prepared:                 state.PreparedCredential,
 		ActiveRules:              state.Resolution.ActivePolicyRules(),
 		EncryptionKeys:           encryptionKeys,
-		UpstreamTarget:           billingUpstreamTarget(keyConfig, state.Resolution),
+		UpstreamTarget:           billingUpstreamTarget(state.Resolution),
 		RequestLifetime:          state.RequestLifetime,
 		Previous:                 previous,
 		KeepMemory:               state.KeepMemory,
@@ -155,30 +155,26 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 	return err
 }
 
-// billingUpstreamTarget is the Azure target whose live binding the hold chooses: the deployment's
-// model in the version of the binding that serves the pair in the cached credential, or in its
-// first version without one, within the places that the deployment allows.
-func billingUpstreamTarget(snapshot *gatewaybilling.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) *gatewaybilling.UpstreamTarget {
+func billingUpstreamTarget(resolution *catalog.ResolvedRequest) *gatewaybilling.UpstreamTarget {
 	if resolution == nil || resolution.Provider != schemas.Azure {
 		return nil
 	}
-	targets := credentialTargets(resolution.Deployment)
-	if len(targets) == 0 {
-		return nil
+	upstream, dataHandling, places := resolution.Deployment.Upstream, resolution.Deployment.DataHandling, resolution.Deployment.Locations
+	target := &gatewaybilling.UpstreamTarget{
+		DeploymentType:      upstream.DeploymentType,
+		Hosting:             resolution.Deployment.Hosting,
+		Model:               upstream.Model,
+		ModelFormat:         upstream.ModelFormat,
+		ModelVersion:        upstream.ModelVersion,
+		ProcessingLocations: places.Inside(dataHandling.ProcessingLocation, false),
 	}
-	target := targets[0]
-	if binding, cached := cachedAzureBinding(snapshot, resolution); cached {
-		target.ModelVersion = binding.ModelVersion
-	}
-	dataHandling, places := resolution.Deployment.DataHandling, resolution.Deployment.Locations
-	target.ProcessingLocations = places.Inside(dataHandling.ProcessingLocation, false)
 	// A catalog no-storage guarantee makes the account's placement inapplicable. Otherwise the
 	// live binding must keep data within the place that routing read from the cached one, which
 	// the policy accepted (catalog.ResolvedRequest.Deployment).
 	if dataHandling.StorageLocation != "none" {
 		target.StorageLocations = places.Inside(dataHandling.StorageLocation, true)
 	}
-	return &target
+	return target
 }
 
 type azureTokenSource interface {

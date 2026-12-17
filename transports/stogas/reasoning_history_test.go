@@ -702,10 +702,10 @@ func TestRecordedOpenModelReasoningGoesBackAsTheProviderTookIt(t *testing.T) {
 	const history = " answer after both turns sent back with their reasoning"
 	for _, replay := range []struct{ capture, exchange, model string }{
 		{"azure/open-model-reasoning-tool-loop", "deepseek-v4-flash reasoning sent back", "azure-deepseek-v4-flash-0423"},
-		{"azure/open-model-reasoning-tool-loop", "gpt-oss-120b reasoning sent back", "azure-gpt-oss-120b"},
+		{"azure/open-model-reasoning-tool-loop", "gpt-oss-120b reasoning sent back", "azure-gpt-oss-120b-v1"},
 		{"azure/open-model-reasoning-history", "deepseek-v4-flash" + history, "azure-deepseek-v4-flash-0423"},
 		{"azure/open-model-reasoning-history", "deepseek-v4-pro" + history, "azure-deepseek-v4-pro"},
-		{"azure/open-model-reasoning-history", "gpt-oss-120b" + history, "azure-gpt-oss-120b"},
+		{"azure/open-model-reasoning-history", "gpt-oss-120b" + history, "azure-gpt-oss-120b-v1"},
 		{"chutes/reasoning-history", "tencent/Hy4" + history, "chutes-glm-5.2"},
 		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4.1-Flash-1017" + history, "chutes-glm-5.2"},
 		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4-Pro-0813" + history, "chutes-glm-5.2"},

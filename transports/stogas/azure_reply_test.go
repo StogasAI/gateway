@@ -12,36 +12,31 @@ import (
 
 func TestAzureServedOtherReadsOnlyAzuresOwnForm(t *testing.T) {
 	for _, test := range []struct {
-		name     string
-		versions []string
-		served   string
-		want     bool
+		name, version, served string
+		want                  bool
 	}{
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-sol-2026-07-09", false},
-		{"gpt-5.6-sol", []string{"2026-07-09"}, " GPT-5.6-Sol-2026-07-09 ", false},
-		{"DeepSeek-V4-Flash", []string{"2026-04-23"}, "deepseek-v4-flash-2026-04-23", false},
-		{"gpt-oss-120b", []string{"1"}, "gpt-oss-120b-1", false},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-sol-2026-07-09", false},
+		{"gpt-5.6-sol", "2026-07-09", " GPT-5.6-Sol-2026-07-09 ", false},
+		{"DeepSeek-V4-Flash", "2026-04-23", "deepseek-v4-flash-2026-04-23", false},
+		{"gpt-oss-120b", "1", "gpt-oss-120b-1", false},
 		// Azure upgraded the deployment's version in place.
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-sol-2026-09-22", true},
-		{"gpt-oss-120b", []string{"1"}, "gpt-oss-120b-2", true},
-		// Each version that the deployment lists has the same weights at the same meters.
-		{"gpt-oss-120b", []string{"1", "2", "3", "4"}, "gpt-oss-120b-3", false},
-		{"gpt-oss-120b", []string{"1", "2", "3", "4"}, "gpt-oss-120b-5", true},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-sol-2026-09-22", true},
+		{"gpt-oss-120b", "1", "gpt-oss-120b-2", true},
 		// Another model runs under the deployment's name, cataloged or not.
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-terra-2026-07-09", true},
-		{"gpt-oss-120b", []string{"1"}, "gpt-4o-2024-08-06", true},
-		{"claude-haiku-5-5", []string{"2026-10-26"}, "claude-opus-4-8", true},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-terra-2026-07-09", true},
+		{"gpt-oss-120b", "1", "gpt-4o-2024-08-06", true},
+		{"claude-haiku-5-5", "2026-10-26", "claude-opus-4-8", true},
 		// A reply that names no model, or the model without a version as Claude's does, proves
 		// nothing, and neither does a name in a form that Azure does not use today.
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "", false},
-		{"claude-haiku-5-5", []string{"2026-10-26"}, "claude-haiku-5-5", false},
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-sol", false},
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-terra", false},
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "customer-deployment", false},
-		{"gpt-5.6-sol", []string{"2026-07-09"}, "gpt-5.6-sol@latest", false},
+		{"gpt-5.6-sol", "2026-07-09", "", false},
+		{"claude-haiku-5-5", "2026-10-26", "claude-haiku-5-5", false},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-sol", false},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-terra", false},
+		{"gpt-5.6-sol", "2026-07-09", "customer-deployment", false},
+		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-sol@latest", false},
 	} {
-		if got := azureServedOther(test.name, test.versions, test.served); got != test.want {
-			t.Errorf("%s %v served as %q: other = %v, want %v", test.name, test.versions, test.served, got, test.want)
+		if got := azureServedOther(test.name, test.version, test.served); got != test.want {
+			t.Errorf("%s %s served as %q: other = %v, want %v", test.name, test.version, test.served, got, test.want)
 		}
 	}
 }
@@ -88,10 +83,6 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 	unnamed := azureReplyState(&binding, "")
 	FinalizeState(context.Background(), authorizer, unnamed)
 	none("the reply named no model")
-	listed := azureReplyState(&binding, "gpt-5.6-sol-2026-09-22")
-	listed.Resolution.Deployment.Upstream.ModelVersions = []string{"2026-07-09", "2026-09-22"}
-	FinalizeState(context.Background(), authorizer, listed)
-	none("the reply named a version that the deployment lists")
 
 	for range 3 {
 		FinalizeState(context.Background(), authorizer, azureReplyState(&binding, "gpt-5.6-sol-2026-09-22"))
@@ -100,8 +91,8 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 		t.Fatalf("stop = %v", stop)
 	}
 	none("the target had stopped")
-	if len(authorizer.finalEvents) != 6 {
-		t.Fatalf("%d of 6 requests settled", len(authorizer.finalEvents))
+	if len(authorizer.finalEvents) != 5 {
+		t.Fatalf("%d of 5 requests settled", len(authorizer.finalEvents))
 	}
 
 	// Another target of the credential is stopped by its own reply only.

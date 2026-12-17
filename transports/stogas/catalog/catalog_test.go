@@ -340,7 +340,7 @@ func TestSnapshotValidationAllowsUncachedPricingOnlyWhenCachingIsUnavailable(t *
 		t.Fatal(err)
 	}
 	deployments := whole["graph"].(map[string]any)["deployments"].(map[string]any)
-	uncached := deployments["azure-gpt-oss-120b"].(map[string]any)
+	uncached := deployments["azure-gpt-oss-120b-v1"].(map[string]any)
 	if _, present := uncached["pricing"].(map[string]any)[billing.MeterCachedInputTokens]; present {
 		t.Fatal("test fixture unexpectedly has a cached-input price")
 	}
@@ -950,9 +950,9 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-6-astra","service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-ultrafast", wire: "ultrafast", requested: "ultrafast"},
 		{fields: `"model":"provider:anthropic claude-opus-5","service_tier":"fast",` + multiRegion, deployment: "anthropic-claude-opus-5-fast", wire: "default", requested: "fast"},
 		{fields: `"model":"provider:anthropic claude-opus-5","service_tier":"auto",` + multiRegion, deployment: "anthropic-claude-opus-5", wire: "auto"},
-		{fields: `"model":"provider:azure claude-fable-5-1","service_tier":"default"`, deployment: "azure-claude-fable-5-1-anthropic-hosted", requested: "standard"},
+		{fields: `"model":"provider:azure claude-fable-5-1","service_tier":"default"`, deployment: "azure-claude-fable-5-1-v1-anthropic-hosted", requested: "standard"},
 		// Azure sells Claude Fast as its own model, so the request names no tier.
-		{fields: `"model":"provider:azure claude-opus-5-5","service_tier":"fast"`, deployment: "azure-claude-opus-5-5-fast", requested: "fast"},
+		{fields: `"model":"provider:azure claude-opus-5-5","service_tier":"fast"`, deployment: "azure-claude-opus-5-5-v2-fast", requested: "fast"},
 		// A route without the requested Fast or Ultrafast runs the model at the next tier down.
 		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast", requested: "ultrafast"},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast", requested: "ultrafast"},
@@ -1176,7 +1176,7 @@ func TestAzureClaudeUsesNativeRoute(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve Azure Claude request: %v", err)
 		}
-		if resolution.Provider != schemas.Azure || resolution.Deployment.ID != "azure-claude-fable-5-1-anthropic-hosted" ||
+		if resolution.Provider != schemas.Azure || resolution.Deployment.ID != "azure-claude-fable-5-1-v1-anthropic-hosted" ||
 			resolution.Deployment.RouteID != "azure-anthropic-messages" {
 			t.Fatalf("unexpected Azure Claude resolution: %#v", resolution)
 		}
@@ -1294,12 +1294,12 @@ func TestRequestedTierMovesOnlyModelSelectors(t *testing.T) {
 		t.Fatalf("Standard sibling of %s = %#v, want anthropic-claude-opus-5-us", fastUS.ID, standardUS)
 	}
 	// Azure's Claude Fast model has its own name but is the same deployment at another tier.
-	azureFastUS, ok := testDeploymentForRoute(schemas.Azure, "azure-claude-opus-5-5-fast-us", RouteResponses)
+	azureFastUS, ok := testDeploymentForRoute(schemas.Azure, "azure-claude-opus-5-5-v2-fast-us", RouteResponses)
 	if !ok {
 		t.Fatal("Azure Claude Opus 5.5 Fast US is missing")
 	}
-	if standardUS, ok := StandardTierDeployment(schemas.Azure, RouteResponses, azureFastUS); !ok || standardUS.ID != "azure-claude-opus-5-5-us" {
-		t.Fatalf("Standard sibling of %s = %#v, want azure-claude-opus-5-5-us", azureFastUS.ID, standardUS)
+	if standardUS, ok := StandardTierDeployment(schemas.Azure, RouteResponses, azureFastUS); !ok || standardUS.ID != "azure-claude-opus-5-5-v2-us" {
+		t.Fatalf("Standard sibling of %s = %#v, want azure-claude-opus-5-5-v2-us", azureFastUS.ID, standardUS)
 	}
 }
 
@@ -2027,7 +2027,7 @@ func TestSnapshotValidationRejectsUnbillablePricingAndReasoning(t *testing.T) {
 // A deployment's route lists each company, other than the provider's and the hosting, that
 // receives a request, once and in order, and the catalog lists every company that a record names.
 func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
-	const hosted, own = "azure-claude-fable-5-1-anthropic-hosted", "azure-gpt-5.6-sol"
+	const hosted, own = "azure-claude-fable-5-1-v1-anthropic-hosted", "azure-gpt-5.6-sol"
 	const invalid = "has an invalid list of companies that requests are shared with"
 	for _, test := range []struct {
 		name, deployment string
@@ -2171,7 +2171,7 @@ func TestSnapshotValidationRejectsReasoningThatTheModelLacks(t *testing.T) {
 	}
 	graph := whole["graph"].(map[string]any)
 	deployments := graph["deployments"].(map[string]any)
-	deployment := deployments["azure-mistral-large-2512"].(map[string]any)
+	deployment := deployments["azure-mistral-large-2512-v1"].(map[string]any)
 	deployment["reasoning"] = "optional"
 	broken, err := json.Marshal(whole)
 	if err != nil {

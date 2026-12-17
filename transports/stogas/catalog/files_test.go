@@ -306,7 +306,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			{field: "group:gpt-oss", date: "2127-09-15"},
 			{field: "gpt-oss-120b", date: "2127-09-15"},
 			{field: "openai/gpt-oss-120b", date: "2127-09-15"},
-			{field: "azure-gpt-oss-120b-us", date: "2127-09-15"},
+			{field: "azure-gpt-oss-120b-v1-us", date: "2127-09-15"},
 			{field: "provider:azure group:gpt-oss", date: "2127-09-15"},
 		},
 	}, {
@@ -316,7 +316,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			{field: "provider:azure claude-opus-5-5", date: "2127-09-18"},
 			{field: "route:azure-anthropic-messages claude-opus-5-5", date: "2127-09-18"},
 			{field: "author:anthropic provider:azure"},
-			{field: "azure-claude-opus-5-5-us", date: "2127-09-18"},
+			{field: "azure-claude-opus-5-5-v2-us", date: "2127-09-18"},
 			{field: "claude-opus-5-5"},
 			{field: "group:claude-opus provider:anthropic"},
 		},
@@ -325,7 +325,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 		// model finds no Fast deployment on Azure, but the model has not retired there.
 		ends: noon(2127, time.January, 16), route: RouteChat,
 		checks: []check{
-			{field: "azure-claude-opus-5-5-fast", date: "2127-01-15"},
+			{field: "azure-claude-opus-5-5-v2-fast", date: "2127-01-15"},
 			{field: "provider:azure claude-opus-5-5", want: variant{tier: TierFast}},
 		},
 	}, {
@@ -437,7 +437,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	active.Store(snap)
-	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-us", "azure-gpt-oss-120b-us route:openai-batch"} {
+	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-v1-us", "azure-gpt-oss-120b-v1-us route:openai-batch"} {
 		if _, _, err := (routingQuery{now: retired, state: stateAt(retired), route: RouteResponses, model: field}).selections(); err != modelRetired("2127-09-15") {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}

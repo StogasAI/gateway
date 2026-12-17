@@ -121,7 +121,7 @@ func TestNamedFunctionIsCalledAlone(t *testing.T) {
 			{"Claude", "anthropic-claude-haiku-5-5", named[path], `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
 			{"Claude, several calls allowed", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":true`, `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
 			{"Claude, any tool", "anthropic-claude-haiku-5-5", `"required"`, `{"type":"any"}`},
-			{"Claude on Azure", "azure-claude-haiku-5-5", named[path], `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
+			{"Claude on Azure", "azure-claude-haiku-5-5-v2", named[path], `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
 			// A Chat request to OpenAI's models goes out in the Responses form, except where the
 			// client names the other route.
 			{"OpenAI", "provider:openai gpt-5.5", named[path], named["/v1/responses"]},

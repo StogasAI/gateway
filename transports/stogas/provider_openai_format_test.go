@@ -991,7 +991,7 @@ func TestMistralGetsToolCallIDsThatItTakes(t *testing.T) {
 		capture, deployment string
 		body                func(*testing.T, string) []byte
 	}{
-		{"azure/mistral-tool-call-ids", "azure-mistral-large-2512", azureCustomerChatBody},
+		{"azure/mistral-tool-call-ids", "azure-mistral-large-2512-v1", azureCustomerChatBody},
 		{"aws/chat-completions-in-region-tool-call-ids", "aws-mistral-large-2512-us", awsCustomerChatBody},
 	} {
 		for name, recorded := range providerCapture(t, test.capture) {

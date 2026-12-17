@@ -180,7 +180,7 @@ func TestSDKDefaultsAreAcceptedAcrossProvidersAndInterfaces(t *testing.T) {
 func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 	chatTools := `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]`
 	responsesTools := `"input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]`
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-anthropic-hosted"} {
+	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		for _, tc := range []struct {
 			path       string
 			tools      string
@@ -364,7 +364,7 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 		{name: "compaction defaults", model: "anthropic-claude-opus-5", payload: `{"edits":[{"type":"compact_20260112"}]}`},
 		{name: "compaction full", model: "anthropic-claude-sonnet-4-6", payload: `{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000},"pause_after_compaction":true,"instructions":"Preserve decisions"}]}`},
 		{name: "compaction null option", model: "anthropic-claude-sonnet-4-6", payload: `{"edits":[{"type":"compact_20260112","pause_after_compaction":null}]}`},
-		{name: "Azure compaction", model: "azure-claude-opus-4-8", payload: `{"edits":[{"type":"compact_20260112","trigger":null,"instructions":null}]}`},
+		{name: "Azure compaction", model: "azure-claude-opus-4-8-v2", payload: `{"edits":[{"type":"compact_20260112","trigger":null,"instructions":null}]}`},
 	}
 	invalid := []struct {
 		name    string
@@ -535,7 +535,7 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 		{name: "OpenAI", model: "route:openai-chat-completions gpt-5.5"},
 		{name: "Azure OpenAI", model: "azure-gpt-5.6-sol route:azure-chat-completions"},
 		{name: "Anthropic", model: "anthropic-claude-sonnet-4-6", anthropicWire: true},
-		{name: "Azure Claude", model: "azure-claude-opus-4-8-anthropic-hosted", anthropicWire: true},
+		{name: "Azure Claude", model: "azure-claude-opus-4-8-v1-anthropic-hosted", anthropicWire: true},
 		{name: "Chutes", model: "chutes-glm-5.2"},
 	}
 	for _, tc := range tests {
@@ -631,7 +631,7 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 		name  string
 	}{
 		{name: "Anthropic", model: "anthropic-claude-sonnet-4-6"},
-		{name: "Azure Claude", model: "azure-claude-opus-4-8-anthropic-hosted"},
+		{name: "Azure Claude", model: "azure-claude-opus-4-8-v1-anthropic-hosted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"first"},{"role":"assistant","content":"answer","reasoning":"visible thought\n","reasoning_details":[{"index":0,"type":"reasoning.text","text":"visible thought","signature":"signed-thought"},{"index":1,"type":"reasoning.encrypted","data":"opaque-redacted"}]},{"role":"user","content":"continue"}],"reasoning":{"effort":"high"}}`, tc.model)
@@ -683,7 +683,7 @@ func TestAnthropicMidConversationSystemMessagesReachProviderWireInPlace(t *testi
 		{
 			name:  "Azure Claude Chat",
 			path:  "/v1/chat/completions",
-			body:  `{"model":"azure-claude-opus-4-8-anthropic-hosted","messages":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]}`,
+			body:  `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]}`,
 			roles: []string{"user", "system", "assistant", "user"},
 		},
 		{
@@ -3595,10 +3595,10 @@ func TestCodexCacheKeyAndParallelCallsWorkOnEveryDeployment(t *testing.T) {
 		{"provider:openai gpt-5.5", true},
 		{"azure-gpt-5.6-sol", true},
 		{"azure-deepseek-v4-pro", true},
-		{"azure-minimax-m3-fireworks-hosted-us", false},
-		{"azure-gpt-oss-120b", false},
+		{"azure-minimax-m3-v1-fireworks-hosted-us", false},
+		{"azure-gpt-oss-120b-v1", false},
 		{"anthropic-claude-sonnet-4-6", false},
-		{"azure-claude-opus-4-8-anthropic-hosted", false},
+		{"azure-claude-opus-4-8-v1-anthropic-hosted", false},
 		{"chutes-glm-5.2", false},
 	} {
 		for _, request := range []struct{ path, body string }{
@@ -3890,7 +3890,7 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 		},
 		{
 			name:     "azure claude hosted tool",
-			body:     `{"model":"azure-claude-opus-4-8-anthropic-hosted","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
+			body:     `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
 			provider: schemas.Azure,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
@@ -3953,7 +3953,7 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 }
 
 func TestAnthropicResponsesExplicitMaxToolCallsBecomesMaxUses(t *testing.T) {
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-anthropic-hosted"} {
+	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		t.Run(model, func(t *testing.T) { testExplicitMaxToolCallsBecomesMaxUses(t, model) })
 	}
 }

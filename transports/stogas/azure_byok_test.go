@@ -60,7 +60,7 @@ func azureTestResolution() *catalog.ResolvedRequest {
 				DeploymentType: "global_standard",
 				Model:          "gpt-5.6-sol",
 				ModelFormat:    "OpenAI",
-				ModelVersions:  []string{"2026-07-09"},
+				ModelVersion:   "2026-07-09",
 				ServiceTier:    catalog.TierStandard,
 			},
 		},
@@ -123,55 +123,6 @@ func TestAzureCredentialEligibilityRetainsMultipleTargetsAndRequestVariants(t *t
 	}
 }
 
-// A credential can hold a deployment of each version that a record lists. The first in the
-// record's order whose places the record allows serves it: routing reads its place, the pair names
-// it, and the hold binds its version. An Instant project serves the record's first version.
-func TestAzureCredentialServesARecordWithItsFirstListedVersion(t *testing.T) {
-	older, newer := azureTestBinding(), azureTestBinding()
-	older.DeploymentName = "sol-old"
-	newer.DeploymentName, newer.ModelVersion, newer.StorageLocation = "sol-new", "2026-09-22", "SE"
-	// The credential lists the newer version first, and the record's order decides.
-	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
-		"azure": {{Mode: "stored", Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: newer}, {AzureBinding: older}}}}},
-	}}
-	versioned := func(deploymentType, storage string, versions ...string) *catalog.ResolvedRequest {
-		resolution := azureTestResolution()
-		resolution.Deployment.Upstream.DeploymentType = deploymentType
-		resolution.Deployment.Upstream.ModelVersions = versions
-		resolution.Deployment.DataHandling.StorageLocation = storage
-		return resolution
-	}
-	for _, test := range []struct{ storage, place, name, version string }{
-		{"unknown", "US", "sol-old", "2026-07-09"},
-		// A record that keeps data in Europe passes over the first version's US deployment.
-		{"europe", "SE", "sol-new", "2026-09-22"},
-	} {
-		resolution := versioned("global_standard", test.storage, "2026-07-09", "2026-09-22")
-		if place, serves := CredentialTarget(snapshot)(schemas.Azure, 0, resolution.Deployment); !serves || place != test.place {
-			t.Fatalf("%s: the credential serves %v in %q, want %q", test.storage, serves, place, test.place)
-		}
-		BindAccount(snapshot, resolution)
-		if held := billingUpstreamTarget(snapshot, resolution); resolution.Model != test.name || held.ModelVersion != test.version {
-			t.Fatalf("%s: the pair names %q and holds version %q, want %q and %q", test.storage, resolution.Model, held.ModelVersion, test.name, test.version)
-		}
-	}
-	if _, serves := CredentialTarget(snapshot)(schemas.Azure, 0, versioned("global_standard", "unknown", "2026-10-01").Deployment); serves {
-		t.Fatal("a credential served a record that lists none of its versions")
-	}
-
-	project := azureTestBinding()
-	project.DeploymentType, project.ModelFormat, project.ModelName, project.ModelVersion, project.DeploymentName = "instant", "", "", "", ""
-	project.Endpoint = "https://example.services.ai.azure.com/api/projects/stogas"
-	instant := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
-		"azure": {{Mode: "stored", Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: project}}}}},
-	}}
-	resolution := versioned("instant", "unknown", "2026-07-09", "2026-09-22")
-	BindAccount(instant, resolution)
-	if held := billingUpstreamTarget(instant, resolution); resolution.Model != "gpt-5.6-sol-2026-07-09" || held.ModelVersion != "2026-07-09" {
-		t.Fatalf("an Instant project calls %q and holds version %q", resolution.Model, held.ModelVersion)
-	}
-}
-
 // Azure lets an account deploy Claude Mythos only once Anthropic approved it, so an Azure
 // credential serves the deployment that its account holds without stating the option that the
 // deployment requires, also for a group. A credential of another provider must hold the option.
@@ -192,9 +143,9 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 		code        string
 	}{
 		{name: "Azure's own deployment", model: "provider:azure claude-mythos-5", credentials: map[string][]billing.CredentialSelection{"azure": credential()},
-			deployment: "azure-claude-mythos-5-anthropic-hosted"},
+			deployment: "azure-claude-mythos-5-v1-anthropic-hosted"},
 		{name: "Azure's own deployment in a group", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"azure": credential()},
-			deployment: "azure-claude-mythos-5-anthropic-hosted"},
+			deployment: "azure-claude-mythos-5-v1-anthropic-hosted"},
 		{name: "another provider without the option", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"anthropic": credential()},
 			code: catalog.ErrByokAccountOption.Code},
 		{name: "another provider with the option", model: "anthropic-claude-mythos-5",
@@ -335,7 +286,7 @@ func TestAzureResourceGeographyNarrowsStorage(t *testing.T) {
 		if got := resolution.EffectiveDataHandling().StorageLocation; resolution.Deployment.ID != "azure-gpt-5.6-sol" || got != "DE" {
 			t.Fatalf("deployment %s stores in %s", resolution.Deployment.ID, got)
 		}
-		if held := billingUpstreamTarget(snapshot, resolution).StorageLocations; !slices.Contains(held, "DE") || slices.Contains(held, "US") {
+		if held := billingUpstreamTarget(resolution).StorageLocations; !slices.Contains(held, "DE") || slices.Contains(held, "US") {
 			t.Fatalf("the hold takes deployments that store in %v", held)
 		}
 	}
@@ -431,8 +382,8 @@ func TestAzureDirectKeyUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
 	}
 
 	for _, upstream := range []catalog.Upstream{
-		{DeploymentType: "global_standard", Model: "gpt-5.6-sol", ModelFormat: "OpenAI", ModelVersions: []string{"2026-07-09"}, ServiceTier: catalog.TierFast},
-		{DeploymentType: "global_standard", Model: "gpt-5.6-sol", ModelFormat: "OpenAI", ModelVersions: []string{"2026-07-09"}, ReasoningMode: "pro"},
+		{DeploymentType: "global_standard", Model: "gpt-5.6-sol", ModelFormat: "OpenAI", ModelVersion: "2026-07-09", ServiceTier: catalog.TierFast},
+		{DeploymentType: "global_standard", Model: "gpt-5.6-sol", ModelFormat: "OpenAI", ModelVersion: "2026-07-09", ReasoningMode: "pro"},
 	} {
 		resolution := azureTestResolution()
 		resolution.Deployment.Upstream = upstream

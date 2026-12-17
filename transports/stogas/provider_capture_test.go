@@ -303,7 +303,8 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) {
 	catalogtest.UseFallback(t)
 	// The catalog deployments of each recorded model on Bedrock and Azure: the profiles of every
-	// geography, and the deployment types of the Azure deployment that the recording named.
+	// geography, and the deployment types of the Azure deployment that the recording named, in its
+	// version.
 	deployments := map[string][]string{
 		"global.moonshotai.kimi-k3":             {"aws-kimi-k3", "aws-kimi-k3-us", "aws-kimi-k3-in"},
 		"global.moonshotai.kimi-k3.1":           {"aws-kimi-k3.1-pro", "aws-kimi-k3.1-pro-us", "aws-kimi-k3.1-pro-in"},
@@ -314,13 +315,13 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		"mistral.mistral-large-3-675b-instruct": {"aws-mistral-large-2512-us"},
 		"deepseek-v4-flash":                     {"azure-deepseek-v4-flash-0423", "azure-deepseek-v4-flash-0423-eu", "azure-deepseek-v4-flash-0423-us"},
 		"deepseek-v4-pro":                       {"azure-deepseek-v4-pro", "azure-deepseek-v4-pro-us"},
-		"gpt-oss-120b":                          {"azure-gpt-oss-120b", "azure-gpt-oss-120b-us"},
-		"grok-4.6":                              {"azure-grok-4.6"},
-		"grok-4.7":                              {"azure-grok-4.7", "azure-grok-4.7-us"},
+		"gpt-oss-120b":                          {"azure-gpt-oss-120b-v1", "azure-gpt-oss-120b-v1-us"},
+		"grok-4.6":                              {"azure-grok-4.6-v1"},
+		"grok-4.7":                              {"azure-grok-4.7-v1", "azure-grok-4.7-v1-us"},
 		"kimi-k3.1-pro":                         {"azure-kimi-k3.1-pro"},
-		"mistral-large-3":                       {"azure-mistral-large-2512", "azure-mistral-large-2512-eu", "azure-mistral-large-2512-us"},
-		"mistral-large-4":                       {"azure-mistral-large-4", "azure-mistral-large-4-eu", "azure-mistral-large-4-us"},
-		"mistral-medium-3-5":                    {"azure-mistral-medium-3-5", "azure-mistral-medium-3-5-eu", "azure-mistral-medium-3-5-us"},
+		"mistral-large-3":                       {"azure-mistral-large-2512-v1", "azure-mistral-large-2512-v1-eu", "azure-mistral-large-2512-v1-us"},
+		"mistral-large-4":                       {"azure-mistral-large-4-v1", "azure-mistral-large-4-v1-eu", "azure-mistral-large-4-v1-us"},
+		"mistral-medium-3-5":                    {"azure-mistral-medium-3-5-v1", "azure-mistral-medium-3-5-v1-eu", "azure-mistral-medium-3-5-v1-us"},
 	}
 	for model, deployment := range googleOpenModels {
 		deployments[model] = []string{deployment}

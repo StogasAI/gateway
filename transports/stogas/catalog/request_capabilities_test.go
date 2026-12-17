@@ -74,7 +74,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 // record states no logit_bias, such as GLM 5.2 on Chutes, before it prepares a credential, and the
 // request spends none of its fallbacks there.
 func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
-	order := []string{"chutes-glm-5.2", "azure-glm-5.2-fireworks-hosted-us"}
+	order := []string{"chutes-glm-5.2", "azure-glm-5.2-v1-fireworks-hosted-us"}
 	for _, tc := range []struct{ name, model, fields, want string }{
 		{name: "without logit_bias", model: "glm-5.2", want: order[0]},
 		{name: "with logit_bias", model: "glm-5.2", fields: `,"logit_bias":{"42":1}`, want: order[1]},

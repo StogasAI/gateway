@@ -41,7 +41,7 @@ var claudeCodeDeployments = map[string][]string{
 	"claude-haiku-4-5":  {"anthropic-claude-haiku-4-5", "google-cloud-claude-haiku-4-5-anthropic-hosted"},
 	"claude-opus-4-6":   {"anthropic-claude-opus-4-6"},
 	"claude-sonnet-4-6": {"anthropic-claude-sonnet-4-6"},
-	"claude-opus-5-5":   {"anthropic-claude-opus-5-5", "azure-claude-opus-5-5", "azure-claude-opus-5-5-anthropic-hosted"},
+	"claude-opus-5-5":   {"anthropic-claude-opus-5-5", "azure-claude-opus-5-5-v2", "azure-claude-opus-5-5-v1-anthropic-hosted"},
 }
 
 // Each request that Claude Code sends reaches every Claude hosting with its fields as sent, apart

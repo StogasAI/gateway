@@ -69,7 +69,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			removed: []string{"interface openai"}, code: "model_unavailable"},
 		// Deployments without Responses take Responses requests through Chat Completions.
 		{name: "Chat Completions for Responses", route: RouteResponses, model: "gpt-oss-120b", credentials: map[string][]int{"azure": {0}},
-			pairs: 2, reached: 2},
+			pairs: 8, reached: 3},
 		{name: "the Chat Completions route that the model field names", route: RouteResponses, model: "route:azure-chat-completions gpt-5.6-sol",
 			credentials: map[string][]int{"azure": {0}}, pairs: 5, reached: 3},
 		// A policy removes a deployment from its Responses route. It does not send the request

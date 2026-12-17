@@ -87,7 +87,7 @@ func (s *snapshot) sibling(routeNode compiledRoute, current *compiledDeployment,
 			candidate.Upstream.ReasoningMode == mode &&
 			candidate.Hosting == current.Hosting &&
 			candidate.Upstream.ModelFormat == current.Upstream.ModelFormat &&
-			slices.Equal(candidate.Upstream.ModelVersions, current.Upstream.ModelVersions) &&
+			candidate.Upstream.ModelVersion == current.Upstream.ModelVersion &&
 			candidate.Upstream.DeploymentType == current.Upstream.DeploymentType &&
 			candidate.Upstream.InferenceGeo == current.Upstream.InferenceGeo &&
 			slices.Equal(candidate.Upstream.Regions, current.Upstream.Regions) {
@@ -271,7 +271,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		Upstream: Upstream{
 			Model:          deployment.Upstream.Model,
 			ModelFormat:    deployment.Upstream.ModelFormat,
-			ModelVersions:  slices.Clone(deployment.Upstream.ModelVersions),
+			ModelVersion:   deployment.Upstream.ModelVersion,
 			ChuteID:        deployment.Upstream.ChuteID,
 			GPUCount:       deployment.Upstream.GPUCount,
 			InferenceGeo:   deployment.Upstream.InferenceGeo,

@@ -58,7 +58,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 			t.Errorf("unneeded beta: %s", wire)
 		}
 	}
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "anthropic-claude-haiku-4-5", "anthropic-claude-haiku-5-5", "anthropic-claude-opus-4-5", "anthropic-claude-opus-5", "azure-claude-opus-4-8-anthropic-hosted"} {
+	for _, model := range []string{"anthropic-claude-sonnet-4-6", "anthropic-claude-haiku-4-5", "anthropic-claude-haiku-5-5", "anthropic-claude-opus-4-5", "anthropic-claude-opus-5", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		t.Run(model, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hi",` + forcedTools + `"model":"` + model + `"}`)})
 			if err != nil {
@@ -124,7 +124,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"beside a function":     {claude + `"tools":[` + anthropicBashTool + `,{"type":"function","name":"lookup"}],"tool_choice":"required","parallel_tool_calls":false}`, ""},
 		"a forced call by name": {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"function","name":"bash"}}`, ""},
 		"view limit and cache":  {claude + `"tools":[{"type":"text_editor_20250728","name":"str_replace_based_edit_tool","max_characters":1,"cache_control":{"type":"ephemeral"}}]}`, ""},
-		"Azure-hosted Claude":   {`{"model":"azure-claude-opus-4-8-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
+		"Azure-hosted Claude":   {`{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
 		"a call and its result": {`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"list"},{"type":"function_call","call_id":"toolu_1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"function_call_output","call_id":"toolu_1","output":"a.txt"}],"tools":[` + anthropicBashTool + `]}`, ""},
 
 		"no name":                    {claude + `"tools":[{"type":"bash_20250124"}]}`, "tools[0].name must be bash"},
