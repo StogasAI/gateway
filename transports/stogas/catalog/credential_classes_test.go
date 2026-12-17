@@ -44,23 +44,30 @@ type drawnCredential struct {
 	// access is the models that its owner says the account can call, and serves says the same
 	// without reading it, so that a test can tell what routing must find.
 	access *policy.ModelAccess
-	serves func(author, model, deployment string) bool
+	serves func(author string, groups []string, model, deployment string) bool
 }
 
 // drawnAccesses are the model accesses that a class of credentials draws from. Most classes state
-// none. The alias names a model as an earlier release named it.
+// none. The alias names a model as an earlier release named it. A model's groups include their
+// ancestors, so "gpt-5" names the models of "gpt-5.5" and "gpt-5.6" too.
 var drawnAccesses = []struct {
 	access *policy.ModelAccess
-	serves func(author, model, deployment string) bool
+	serves func(author string, groups []string, model, deployment string) bool
 }{
 	{}, {}, {},
-	{&policy.ModelAccess{Mode: "only", Authors: []string{"anthropic"}}, func(author, _, _ string) bool { return author == "anthropic" }},
-	{&policy.ModelAccess{Mode: "except", Models: []string{"gpt-5.6-sol"}}, func(_, model, _ string) bool { return model != "gpt-5.6-sol" }},
-	{&policy.ModelAccess{Mode: "only", Models: []string{"gpt-5.6-sol"}, Deployments: []string{"anthropic-claude-opus-5-5", "azure-gpt-5.6-luna"}}, func(_, model, deployment string) bool {
+	{&policy.ModelAccess{Mode: "only", Authors: []string{"anthropic"}}, func(author string, _ []string, _, _ string) bool { return author == "anthropic" }},
+	{&policy.ModelAccess{Mode: "except", Models: []string{"gpt-5.6-sol"}}, func(_ string, _ []string, model, _ string) bool { return model != "gpt-5.6-sol" }},
+	{&policy.ModelAccess{Mode: "only", Models: []string{"gpt-5.6-sol"}, Deployments: []string{"anthropic-claude-opus-5-5", "azure-gpt-5.6-luna"}}, func(_ string, _ []string, model, deployment string) bool {
 		return model == "gpt-5.6-sol" || deployment == "anthropic-claude-opus-5-5" || deployment == "azure-gpt-5.6-luna"
 	}},
-	{&policy.ModelAccess{Mode: "except", Authors: []string{"openai"}, Deployments: []string{"anthropic-claude-opus-5-5"}}, func(author, _, deployment string) bool {
+	{&policy.ModelAccess{Mode: "except", Authors: []string{"openai"}, Deployments: []string{"anthropic-claude-opus-5-5"}}, func(author string, _ []string, _, deployment string) bool {
 		return author != "openai" && deployment != "anthropic-claude-opus-5-5"
+	}},
+	{&policy.ModelAccess{Mode: "only", Groups: []string{"claude-opus", "gpt-5"}}, func(_ string, groups []string, _, _ string) bool {
+		return slices.Contains(groups, "claude-opus") || slices.Contains(groups, "gpt-5")
+	}},
+	{&policy.ModelAccess{Mode: "except", Groups: []string{"claude"}, Models: []string{"gpt-5.6-sol"}}, func(_ string, groups []string, model, _ string) bool {
+		return !slices.Contains(groups, "claude") && model != "gpt-5.6-sol"
 	}},
 }
 
@@ -353,6 +360,11 @@ func TestSimulationsCountTheCredentialsThatTheyDoNotList(t *testing.T) {
 func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
 	drawer := newKeyDrawer(t)
 	state, now := loadTestCatalog(t), time.Now()
+	// A group in model access names the models of its subgroups only because the catalog lists the
+	// ancestors of each group that a model names.
+	if groups := state.graph.Models["gpt-5.6-sol"].GroupIDs; !slices.Contains(groups, "gpt-5") || !slices.Contains(groups, "gpt") {
+		t.Fatalf("gpt-5.6-sol is in %v, want its groups' ancestors too", groups)
+	}
 	partial, none, limited := 0, 0, 0
 	for round := range 300 {
 		key := drawer.draw(14)
@@ -370,7 +382,8 @@ func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
 					_, holds := credential.places[id]
 					missing, _ := deployment.missingOptions(deployment.AppliedOptions(credential.options))
 					reaches := deployment.ServesWith(credential.kind != CredentialManaged) && (route.ProviderID != "azure" || holds) && len(missing) == 0
-					named := credential.serves == nil || credential.serves(state.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID, id)
+					model := state.graph.Models[deployment.ModelID]
+					named := credential.serves == nil || credential.serves(model.AuthorID, model.GroupIDs, deployment.ModelID, id)
 					if reaches && !named {
 						limited++
 					}

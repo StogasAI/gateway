@@ -146,7 +146,8 @@ func (input *RequestInput) credentialTarget(provider schemas.ModelProvider, inde
 		// Only a plan or a list of served deployments asks, and both set the state.
 		return "", false
 	}
-	return storage, access.Serves(state.index.policyNames, state.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID, deployment.ID)
+	model := state.graph.Models[deployment.ModelID]
+	return storage, access.Serves(state.index.policyNames, model.AuthorID, model.GroupIDs, deployment.ModelID, deployment.ID)
 }
 
 // credentialReach is what a credential can do for a deployment before any policy reads the pair.
