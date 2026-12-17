@@ -133,9 +133,10 @@ func (s *Service) ByokCheckTarget(ctx context.Context, grant *ByokCheckGrant) (*
 	return target, nil
 }
 
-// StoredByokCheckTarget reads the stored credential that Control's grant names.
+// StoredByokCheckTarget reads the stored credential that Control's grant names, for a check or a
+// list of its Azure resource's deployments.
 func (s *Service) StoredByokCheckTarget(ctx context.Context, grant *StoredByokGrant) (*ByokCheckTarget, error) {
-	if grant == nil || grant.Scope != StoredByokCheck {
+	if grant == nil || grant.Scope != StoredByokCheck && grant.Scope != StoredByokDeployments {
 		return nil, ErrStoredByokGrant
 	}
 	target, result, err := s.byokCheckTarget(ctx, ByokCheckGrant{OrganizationID: grant.OrganizationID, ByokID: grant.ByokID})

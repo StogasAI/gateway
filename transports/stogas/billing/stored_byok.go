@@ -21,9 +21,11 @@ const (
 	// A sealed secret of the largest secret that a credential holds.
 	storedByokMaxEnvelope = 8 << 10
 
-	// The uses that a grant allows: probing a secret, and checking a stored credential.
-	StoredByokProbe = "probe"
-	StoredByokCheck = "check"
+	// The uses that a grant allows: probing a secret, checking a stored credential, and listing the
+	// deployments of a stored Azure credential's resource.
+	StoredByokProbe       = "probe"
+	StoredByokCheck       = "check"
+	StoredByokDeployments = "deployments"
 )
 
 var (
@@ -76,7 +78,7 @@ func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, now time.Tim
 	byok, byokErr := uuid.Parse(claims.Byok)
 	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
 	_, knownProvider := credentialProviders[claims.Provider]
-	allowed := claims.Scope == StoredByokProbe || claims.Scope == StoredByokCheck
+	allowed := claims.Scope == StoredByokProbe || claims.Scope == StoredByokCheck || claims.Scope == StoredByokDeployments
 	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
 	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
 	now = now.UTC()

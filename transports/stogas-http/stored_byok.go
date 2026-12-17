@@ -11,19 +11,20 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
-// Control uses a secret before it stores the secret through these paths, and checks a stored
-// credential, so every call to a provider comes from the fleet's addresses. Control sends the grant
-// that it signed for the one use as the API key, and the secret sealed as it would store it, or for
-// a check an empty object.
+// Control uses a secret before it stores the secret through these paths, checks a stored
+// credential, and lists the deployments of a stored Azure credential's resource, so every call to a
+// provider comes from the fleet's addresses. Control sends the grant that it signed for the one use
+// as the API key, and the secret sealed as it would store it, or for the other uses an empty object.
 const (
-	storedByokProbePath = "/v1/byok/stored/probe"
-	storedByokCheckPath = "/v1/byok/stored/check"
+	storedByokProbePath            = "/v1/byok/stored/probe"
+	storedByokCheckPath            = "/v1/byok/stored/check"
+	storedByokAzureDeploymentsPath = "/v1/byok/stored/azure-deployments"
 	// A sealed secret of 8 KiB and its target fit with room to spare.
 	storedByokMaxBody = 16 << 10
 )
 
 func isStoredByokPath(path string) bool {
-	return path == storedByokProbePath || path == storedByokCheckPath
+	return path == storedByokProbePath || path == storedByokCheckPath || path == storedByokAzureDeploymentsPath
 }
 
 func (s *Server) probeStoredByok(ctx *requestContext) {
@@ -60,6 +61,26 @@ func (s *Server) checkStoredByok(ctx *requestContext) {
 		return
 	}
 	result, err := s.runtime.CheckStoredByok(ctx.request.Context(), credential.Stored)
+	if err != nil {
+		s.writeBillingError(ctx, err)
+		return
+	}
+	s.writeJSON(ctx, http.StatusOK, result)
+}
+
+func (s *Server) listStoredAzureDeployments(ctx *requestContext) {
+	credential, ok := s.requireInferenceEnvelope(ctx)
+	if !ok {
+		return
+	}
+	if !s.decodeStoredByokRequest(ctx, &struct{}{}) {
+		return
+	}
+	if s.runtime == nil || credential.Stored == nil {
+		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
+		return
+	}
+	result, err := s.runtime.ListStoredAzureDeployments(ctx.request.Context(), credential.Stored)
 	if err != nil {
 		s.writeBillingError(ctx, err)
 		return

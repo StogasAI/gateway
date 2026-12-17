@@ -43,10 +43,12 @@ func TestParseStoredByokGrant(t *testing.T) {
 	if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, now.Add(-20*time.Second)); err != nil {
 		t.Fatalf("grant issued within the clock skew: %v", err)
 	}
-	check := claims
-	check.Scope = StoredByokCheck
-	if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, check), key.public, now); err != nil || grant.Scope != StoredByokCheck {
-		t.Fatalf("check grant = %#v, %v", grant, err)
+	for _, scope := range []string{StoredByokCheck, StoredByokDeployments} {
+		use := claims
+		use.Scope = scope
+		if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, use), key.public, now); err != nil || grant.Scope != scope {
+			t.Fatalf("%s grant = %#v, %v", scope, grant, err)
+		}
 	}
 
 	for name, change := range map[string]func(*storedByokGrantClaims){
