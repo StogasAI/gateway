@@ -36,7 +36,15 @@ func TestRepairJSONFixesSyntaxOnly(t *testing.T) {
 		{"member cut inside its key", `{"a": 1, "b`, `{"a":1}`},
 		{"numbers stay as written", `{"a": -1.50e+3, "b": 0,}`, `{"a":-1.50e+3,"b":0}`},
 
+		// A code block is the document only when the text around it is none.
+		{"code block in a string", "{\"md\": \"```\\n[1,2]\\n```\", \"b\": 2,}", "{\"md\":\"```\\n[1,2]\\n```\",\"b\":2}"},
+		{"raw code block in a string", "{\"md\": \"```\n[1,2]\n```\", \"b\": 2,}", "{\"md\":\"```\\n[1,2]\\n```\",\"b\":2}"},
+		{"brackets in the prose before a code block", "Here it is [as you asked]:\n```json\n{\"a\": 1,}\n```", `{"a":1}`},
+		{"a list in the prose before a code block", "Use [1] as the index:\n```json\n{\"a\": 1,}\n```\nDone.", `{"a":1}`},
+
 		// Text that is JSON already, or that no syntax repair makes JSON, stays as it is.
+		{"a longer word that starts like a literal", `[True1, nullable]`, ""},
+		{"a literal before a word", `{"a": truefalse}`, ""},
 		{"valid object", ` {"a": 1} `, ""},
 		{"valid string", `"plain"`, ""},
 		{"no document", "I cannot answer that.", ""},

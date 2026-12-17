@@ -138,28 +138,34 @@ func responsesHealedText(response *schemas.BifrostResponsesResponse) *string {
 //
 // The document starts at the first bracket of the text and is the only one in it. A repair never
 // starts at a later bracket and never drops a second document, because either would return a
-// part of the model's answer as the whole.
+// part of the model's answer as the whole. A code block holds the document only when the text
+// as a whole does not, so the block inside a string of a document is not taken for the answer.
 func repairJSON(text string) (string, bool) {
 	if len(text) > maxCheckedValueBytes || json.Valid([]byte(text)) {
 		return "", false
 	}
-	region := text
-	if _, fenced, found := strings.Cut(text, "```"); found {
-		// A code block holds the document. Its first line names the language, unless the
-		// document starts there.
-		if line, body, found := strings.Cut(fenced, "\n"); found && !strings.ContainsAny(line, "{[") {
-			fenced = body
-		}
-		fenced, _, _ = strings.Cut(fenced, "```")
-		if strings.ContainsAny(fenced, "{[") {
-			region = fenced
-		}
+	if document, ok := repairDocument(text, len(text)); ok {
+		return document, true
 	}
+	_, fenced, found := strings.Cut(text, "```")
+	if !found {
+		return "", false
+	}
+	// The first line of a code block names the language, unless the document starts there.
+	if line, body, found := strings.Cut(fenced, "\n"); found && !strings.ContainsAny(line, "{[") {
+		fenced = body
+	}
+	fenced, _, _ = strings.Cut(fenced, "```")
+	return repairDocument(fenced, len(text))
+}
+
+// repairDocument repairs the one document of a region of a text of size bytes.
+func repairDocument(region string, size int) (string, bool) {
 	start := strings.IndexAny(region, "{[")
 	if start < 0 {
 		return "", false
 	}
-	repair := jsonRepair{in: region[start:], limit: 2 * len(text)}
+	repair := jsonRepair{in: region[start:], limit: 2 * size}
 	if !repair.value(0) || strings.ContainsAny(repair.in[min(repair.pos, len(repair.in)):], "{[") || !json.Valid(repair.out) {
 		return "", false
 	}
@@ -383,11 +389,16 @@ func (r *jsonRepair) literal() bool {
 	for _, literal := range [...]struct{ read, written string }{
 		{"true", "true"}, {"false", "false"}, {"null", "null"}, {"True", "true"}, {"False", "false"}, {"None", "null"},
 	} {
-		if strings.HasPrefix(r.in[r.pos:], literal.read) {
+		// Not the start of a longer word, as in nullable and True1.
+		if rest := r.in[r.pos:]; strings.HasPrefix(rest, literal.read) && (len(rest) == len(literal.read) || !isJSONWordByte(rest[len(literal.read)])) {
 			r.pos += len(literal.read)
 			r.out = append(r.out, literal.written...)
 			return true
 		}
 	}
 	return false
+}
+
+func isJSONWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
 }
