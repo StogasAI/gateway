@@ -1,5 +1,5 @@
 {
-	"shows": "On OpenAI's Responses API, GPT-6 Luna writes the prompt to the cache under prompt_cache_options prewarm true and generates nothing: the reply is completed with an empty output, generate false and no output tokens, whole and in a stream of three events, also with a required tool call, and the same prompt then reads the cache. The explicit mode without a breakpoint writes nothing. Chat Completions refuses prewarm as an unknown parameter.",
+	"shows": "On OpenAI's Responses API, GPT-6 Luna writes the prompt to the cache under prompt_cache_options prewarm true and generates nothing: the reply is completed with an empty output, generate false and no output tokens, whole and in a stream of three events, also with a required tool call, and the same prompt then reads the cache, unless it names another reasoning effort, which writes the prompt again. The explicit mode without a breakpoint writes nothing. Chat Completions refuses prewarm as an unknown parameter.",
 	"recorded": "2026-12-17",
 	"exchanges": [
 		{
@@ -17,7 +17,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 0a3bddcf-d760-46ce-87f3-b122e505db66. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run d621f0e5-9cf4-4116-95a6-9895f897b17e. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -39,12 +39,265 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797496288,
-					"created_at": 1797496288,
+					"completed_at": 1797498425,
+					"created_at": 1797498425,
 					"error": null,
 					"frequency_penalty": 0,
 					"generate": false,
-					"id": "resp_05ebf6c947ff7b6b016b239de01ef887d285672f44ea6b3bd7",
+					"id": "resp_09407306711eb804016b23a638fbf887d2bce80c936a1bf6b4",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_options": {
+						"mode": "implicit",
+						"prewarm": true,
+						"ttl": "30m"
+					},
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1320,
+						"input_tokens_details": {
+							"cache_write_tokens": 1317,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 1317
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1320
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "read after prewarm",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run d621f0e5-9cf4-4116-95a6-9895f897b17e. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": null,
+					"created_at": 1797498425,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0165d4f45fcf99c1016b23a639561887d292702ab15eb3a2f4",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrI6Y5jvpZ51jc42u5xg1cslNk_4n70YgmyagFrj7k3UqVJF8T5oHzQKd4b7gb7IFbhddOD0-cJpsSphIVbDdMJfh3jjev1uM97l8u5MoUlOk5VxqP5JIUOzIiXfjPyqBPadhUBbHHxrxF5o4ArqhXjSh1vB0zoVWKDP_sQTkcJZN7dYM1lqCiZ-ocC_CglKvaA6kfRTo8NJRW_92sGeZsjwcJm2wcQ6m9jZu2mpqpHr_Kjw53r86-uRNSPgCq1OWy3jmX0EMdWTOiCb_X4Q8gPW2KYueXahm7NYGgR7GxfHmiEO0L_DVGfFRCpv74ejDCjF6ztNJAFSPyKZQHEJ5evjdkGN3rkTkas6LnX0o0NOfK3sEU_7FJ3A5sNjs041cSkxr6sStOH-CwAZYtLle5ZNimuIdgPFQjwmxO-zD7u5FcJj2Q1gEDZDbQC4TAX8t-kgQoasg4yMAAKe_Ywn-VVH5aFVFlcISEgsR_eM41UE6udR8huP6h0g0tjViHAABtr1cr-rjPhfTh-PBTlhRBHNnokez3a1NUzoa7tPdq-2j6lXEASRPlUjmX8srOgL8jo4kEXG49gg7sP_SZfCtjf62yj4jMgwYFbRun0re22VtNcqYNd4l5dcZkLux5xuCNo33Jb1a8BZei75H7k8q26Z6bFkxYbRe27BCDRJOeOHj7cAr8wCsd0ox9Ixly5BK1jkvz7PKNn43GCZddejif8TstOlb8Otw7iGvWeM_4AjXGHZGN5LecIdLokTh3xptoaCNcBgvld2WoBTw_BioA3xrYqmwY1c6ZQwFH3k0NtMrqgUvb64TFLb3mxyMoDhAjUVM__fhoIdR3B_0_DQphFcSlRHcTvCGUN9nwqBlf25zjHmDsXcO4cACdScnudLcgJ4Mqd7h2D3xFsUn83j1_RJYkenPrAuK-UxtWUoAxLo3yqmuJxPYuyNdMxSF7ZTUsaR0EMssGjUHC_vBG05-qepjqJf0PEH6-ldSYNFJaG3X3yCVXqb_htdmv_ugKdo148E0qTERRthkBF3AwP4lff5tRbpsZuCmACZcNJ-8-1kTnbNny1kaS0CIAf5V0QXcAmo9QvOGVWuiCU_APpem6s9De4ftnvUbCAcn9TklFMWowggU0j7HhuUIDCAUNRXapg8RslZof9fBfL84OPilCqtORKhmRK07AHjSq9p5vSMU3sCpbDlLydfI_h_iTo8fKLYwqXzatXukdWNp5Q6N42T3oEkN2pN9Ww6MI8ufwnKn_6pHiA5CAUVElxWP9ANyLiKugWl55SVW6iYuKTl2fMkdkF9vr_TrTM3wsNsG9onzYHEaj0qN1j8zrK6xbHbG20YrcPFCR24g7V3I0NkAGuhRV8q9Cdevh279yjml4-GN_eLSIOIBQb0ER2fuDzFNFgwGYwbM8Uc9AW8cpdPEWTPLtY2Tc68cTPYXZ3Q4cFSbDPsxLqcX85fi0assgQIuzt2a8ZZBknkTuHEk1fTBqTO5_vNlhCGyHje8QIsDZoA5Gug6OFCBz7WYiR2nw3iPj3TpshAwii0NZJYwlwAx0Z88qMwv-9DU-spBWQP4hFMXuRtbnEdmV_KrTg1DJWrWcOVWmvhmKlFEs_ay_yiDeW9pBc9umJDzkrqh06vLRRF5xoMcYaO73J39JW3qfQvzEYucUyJH3j3q6p0Uat0XNPAFhiT7BYIFxGTicpHuO0m5VhJloranSGZvm-sv9D1R8h3eULa9eka5I0ZP2tCd9S1_bVd_MdV5qMJrHNkH4Hco4xmO3PnhP45NZBCmDKl4taJaSh6Tu78lC1STlgHph8yXl3KN8hiobNuraxw4ZV6R99As41hA1ws5GLAyqDAXudGXOdgL24VuIyLyiWwT5s-dFmGcrP_jKvPRtEoQ4T3JwNkULEoafM7-YnbDMDumxloobBioq1LHM2n4Z2sQQzvKnAIe9PX5jIK6mU4PEjOiBMxsllM64z-zHcHZ-1J98JVod8YEYPydunW32Nod4WIGgwpvQ-Jc5qkRJXrd3Yj_o7miCHh7qKfXUAuzZ-thJr_J4gqu6F5iySeHyCJpCCb5PDHiJnb-BXWabfaghGMJ2xDRVPva5G7mxR97N5giQi9XKMRVzmbw9dA5bRAEQU1fvVSTMeXMrm9Xb6GrL1oZgyLmPABv5-2aTjbMbyUkjSF6tzDxfd7IldDOpIn4CPxHeEonfn7JL9TjGdmou5V1LtKmVjdlhvzEQuFaVHoP73-aD59EOKTd_VvXXxd2lw3VI0tsbV36u6qIaISN-iZj4zSXnVByvxwGaSSkavOEuXJi_15pMnbn1FDfPnUkxhP-SzTQ_3fRLgXxr4e9bQdNjH3u4ZfY8yWbQA9Y9_OZEZd1cYpfeMS-7ymiTtjW9sxFj5t-5x7ge6NlOtomNR7r9Ywg=",
+							"id": "rs_0165d4f45fcf99c1016b23a639d1cc87d29b98c89d7db4592b",
+							"summary": [],
+							"type": "reasoning"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "incomplete",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1320,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1317
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 16
+						},
+						"total_tokens": 1336
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "prewarm before another reasoning effort",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 351c5bab-3549-44bb-bfe9-efa97e931c30. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"prompt_cache_options": {
+						"prewarm": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797498426,
+					"created_at": 1797498426,
+					"error": null,
+					"frequency_penalty": 0,
+					"generate": false,
+					"id": "resp_06676b549ca026f0016b23a639ef8087d28ee6f9402fd64e6c",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -129,7 +382,7 @@
 			}
 		},
 		{
-			"name": "read after prewarm",
+			"name": "read with another reasoning effort",
 			"provider": "openai",
 			"request": {
 				"path": "/v1/responses",
@@ -143,7 +396,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 0a3bddcf-d760-46ce-87f3-b122e505db66. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run 351c5bab-3549-44bb-bfe9-efa97e931c30. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -151,7 +404,10 @@
 							"role": "user",
 							"content": "Say OK."
 						}
-					]
+					],
+					"reasoning": {
+						"effort": "low"
+					}
 				}
 			},
 			"response": {
@@ -162,17 +418,15 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": null,
-					"created_at": 1797496288,
+					"completed_at": 1797498426,
+					"created_at": 1797498426,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_0e2a00497f9f2d10016b239de06f6487d28cca99641943c309",
+					"id": "resp_0fc1a3a33440ed70016b23a63a50a087d2b425e26906f521b8",
 					"image": {
 						"context_compression": "disabled"
 					},
-					"incomplete_details": {
-						"reason": "max_output_tokens"
-					},
+					"incomplete_details": null,
 					"input_transformations": [],
 					"instructions": null,
 					"max_output_tokens": 16,
@@ -182,13 +436,6 @@
 					"object": "response",
 					"output": [
 						{
-							"content": [],
-							"encrypted_content": "gAAAAABrI53gkr3BGsm4Wm1Ne642_GyYoMjyhwaPyyN8YtUS64aZ-uXldtVYvGrj55ldtyajj6YMiuiIUfAnVMMbFoJ3eek-0HUPH6QyEqMmj4UAmJfJIOBTr3Hi8ffF0wz7FPq4w1NLilKyUaNv2hQXmg0djf26Dyk4X2O4SOnOF_L4Aa-ekCvfVZ0uwvTPn0j4htVRUzY2Dh1SbCcmcF49boD_yw941qaPSA-jmBiwwfZMSOzxPvnm3u1BZRpQjZncetSM77STymwfLedsxfta5RtEr9FfX6o0QJ7zZ8kaBUcuzz8zowd5eoLYejn7gMLaz1P77hLLPJ7yWiF0Ja758ZE28Prd1R8RDLiKB4CGpiVZLxkHeqlh0nIe6mkbrEr8n2MFP0OwYWi3YaseGCp9BmBKh1nVWKRKD7z_nCtDQtZDiwQLEZFrDRxwqmVnMLxcAfP31aUHfffD42FKD86RATZqQ20rsRb3QnW3hV3qwb72OT4kTkcfSIU7g3VNjL4B3qMMKQeHFqmS8vzkzyJqHIvMshPUeFawywwpS6kVT4oJQJzwwNIqgLGalPn5hO4dgqFSS-coZh7T3CbPTCnWQ1ya4ZWwf-ftG5fbgBweYad4afGkjwMue6FIamyl8OvecgRX_f70ytuIyl76-lNYE3x1IOtBJznTwOxahYqGFp1B9TK2RzG5C4BPeqX-sWxi19t0e7PRsSvf6jf8glUeciOxfJgnVqKOj4pUHPH70l5iytSbuXMbo_2SF76B2r_PJJEVZFAiF3UWc6amTaNjnb-qR6qlYmom0x9TvbIEJMKX5XFMjrdCCHJgrlsDbdaNubkU3cniaEjhWSUpuJt-HYCsQiUhN1_KujHC__2oJrqBo9lcunyU1K6riQkA1biBP3zOMqZpkqZeo7qYhwJ1WnPOWsgeqX5uVRmDZtd7lSx-yY9YxBmibDzF-4Ksr9uXce1mB2aSAMgTxYY63G9hjcKSbs1OByFXJkKREEBkyJSWi-LFhzXNZqGV9_rIrVTVzxmCrzOYwHm8Wdg0kRtCDX9RoGOLtA4r9WnlS-Vwf1alcf0CRWf8M6kunSQqEJ-oj9_2m_07IOdwt-Vh9pNbClMUc4-X71Dvx_lG8Objt-tVfjLjQ6z6SwXulDhmL-RdXzghDZQ0pAx1O99wLA7Qk-hNLMNLRUDeVtHKCRVYlibDvVN-mD4CZ-EKVmr3B_Ldz9aB3t8jKGQzW49exGIWPYU_qUWf5sAu5HOsLQeUaOesyH91nQb2DF79B7lrZMHGE6v-Ku5x5p7KTaazO169hG5VkLICZwN4qmxqj6YaE5lpBBrThxGi58ocp6ffuN2F4WoWk3mjw8W3g2TV0-8CTji37Gx7Lp0JoDmHSj-CSXhfWu34kL6gmxPWOlRr5E_2ztDfUH38ROFcu5rzicU5jBp2KGnxteRDDQa2BGhhChFoEfoWnyAOQYHH8AvTuAq0jR-WDVr5djEsLOsKlVya0wRFct7-RW7fNN-V4mER2U4_9sdKaGNRDwrgqkFCSX3Dq-37uTiqbleAurllN90JrhDDWT9lfuuEf7ijI8HU16vX_fy6c_GlyIBHFKq48egmneIcXRn98nBOiBTAryzUnb-23o2e3n99S6g4KwAqgttYZk2s9YeuypRSmQCAVG4Cu5m08V4FzxqTOz9piPRAdqgrsVINCUQUqNNm0hnF3jOv8R62oT9lmsmLACJ7N9hGthyjJVbYm5SUdHdiuncMDJslCfz3h3jEM24NUYzMk_gF2sJPTPNF017G2lBEiW31dPWWw4aE8KaSAenGkND3lUl3WE3FgwGkDYjdvFPHi0lJd96QIBStMKm_5Bua1RZEpcT_negyP7ztnL4vb0MpndahGEX_DGLIzbyzLbsJEhlR1qhQqIWgkvwptzszyfjVUoUb60An3rDWZ1cHSuvYI7O0bxIl3vg5WGKdZjXtMk9wAzpfhm9uVWwSyGJaE6c8du2DxC3fMd2cxI-pJjC3h_oTRjQKz3AoqTyVdbNNUhhO8v_8DCO8OnPdCMd5WQratWuttw5cVuyWANcKT_LV3tuwZDjCX50Q4DAsMvxpKM29aQu8x8dXvr4JZNLRBQWXqPChWwbmvV5QUpr8aUbQ-Nq4o3ryGjaKar7NiWD-wdhRNmryRjCSyYu9_jX7_TeKPmHV-zuEtuNVVJH1DxdTeqkmtXrXruSaxwdDFtWbNjXLtyODYA9hbIgzh7UXeVr27eer1fJ8XYnJtIdmmk-XoNolDH2f_XYWe5MFyL3ubRtx2obl8wGVdn57NakhaOVNUqwU580zR782SFqxH5M5Oap7kaQsG1iADtNF2GgfhfZxa9bClPSYCg9V-nLSEFn6nqlwZjIGMQt6gtF8zQQN9tU0RouJOVFUBwtLoTMv0mUga2Cc9zzqIBHoocljotc-lKGE4Nz_UsQBg5qM3mDsV7I9M-AejN21ix6eYuxMP7UR26NKW4rR1gtvNGY91fQnCWqiPg9bbBcPmTxREgbh-Kx-Z5i_VI3G_fdubJ8RWOqmZfOUIAQTp9zJyst8UNdpiijlGVXzc0oxn9cS1Isg6LIYGRnfzMobORYxCm01MataVqhgS3I=",
-							"id": "rs_0e2a00497f9f2d10016b239de0c13087d2b3c514730b1f5843",
-							"summary": [],
-							"type": "reasoning"
-						},
-						{
 							"content": [
 								{
 									"annotations": [],
@@ -197,10 +444,10 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_0e2a00497f9f2d10016b239de0c96887d2bc0b8af4f242107b",
+							"id": "msg_0fc1a3a33440ed70016b23a63a817887d286520933869aa852",
 							"phase": "final_answer",
 							"role": "assistant",
-							"status": "incomplete",
+							"status": "completed",
 							"type": "message"
 						}
 					],
@@ -211,13 +458,13 @@
 					"prompt_cache_retention": "24h",
 					"reasoning": {
 						"context": "all_turns",
-						"effort": "medium",
+						"effort": "low",
 						"mode": "standard",
 						"summary": null
 					},
 					"safety_identifier": null,
 					"service_tier": "default",
-					"status": "incomplete",
+					"status": "completed",
 					"store": false,
 					"temperature": 1,
 					"text": {
@@ -252,18 +499,18 @@
 					"usage": {
 						"input_tokens": 1316,
 						"input_tokens_details": {
-							"cache_write_tokens": 0,
+							"cache_write_tokens": 1313,
 							"cache_write_tokens_details": {
 								"ttl_12h_tokens": 0,
-								"ttl_30m_tokens": 0
+								"ttl_30m_tokens": 1313
 							},
-							"cached_tokens": 1313
+							"cached_tokens": 0
 						},
-						"output_tokens": 16,
+						"output_tokens": 5,
 						"output_tokens_details": {
-							"reasoning_tokens": 10
+							"reasoning_tokens": 0
 						},
-						"total_tokens": 1332
+						"total_tokens": 1321
 					},
 					"user": null,
 					"metadata": {}
@@ -285,7 +532,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 6c05bcbd-a7a6-4fa9-8e1d-5de733e6f3fe. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run c41afb5c-f55e-4edd-906d-6505a7b9c6ab. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -309,9 +556,9 @@
 						"sequence_number": 0,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0f67ee53ea44b4eb016b239de1273487d28f1db72f28c1972c",
+							"id": "resp_0b46fd82b864e137016b23a63addc887d28b6b982a4cd5265e",
 							"object": "response",
-							"created_at": 1797496289,
+							"created_at": 1797498427,
 							"completed_at": null,
 							"status": "in_progress",
 							"background": false,
@@ -388,9 +635,9 @@
 						"sequence_number": 1,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0f67ee53ea44b4eb016b239de1273487d28f1db72f28c1972c",
+							"id": "resp_0b46fd82b864e137016b23a63addc887d28b6b982a4cd5265e",
 							"object": "response",
-							"created_at": 1797496289,
+							"created_at": 1797498427,
 							"completed_at": null,
 							"status": "in_progress",
 							"background": false,
@@ -467,10 +714,10 @@
 						"sequence_number": 2,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0f67ee53ea44b4eb016b239de1273487d28f1db72f28c1972c",
+							"id": "resp_0b46fd82b864e137016b23a63addc887d28b6b982a4cd5265e",
 							"object": "response",
-							"created_at": 1797496289,
-							"completed_at": 1797496289,
+							"created_at": 1797498427,
+							"completed_at": 1797498427,
 							"status": "completed",
 							"background": false,
 							"frequency_penalty": 0,
@@ -511,20 +758,20 @@
 							},
 							"user": null,
 							"usage": {
-								"input_tokens": 1323,
+								"input_tokens": 1319,
 								"input_tokens_details": {
 									"cached_tokens": 0,
-									"cache_write_tokens": 1320,
+									"cache_write_tokens": 1316,
 									"cache_write_tokens_details": {
 										"ttl_30m_tokens": 0,
-										"ttl_12h_tokens": 1320
+										"ttl_12h_tokens": 1316
 									}
 								},
 								"output_tokens": 0,
 								"output_tokens_details": {
 									"reasoning_tokens": 0
 								},
-								"total_tokens": 1323
+								"total_tokens": 1319
 							},
 							"tool_usage": {
 								"image_gen": {
@@ -574,7 +821,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 2435a45f-24b3-42f4-9839-8d735c934336. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run e7c85712-e94a-4536-9daf-5f1b14b247e4. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -609,12 +856,12 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797496290,
-					"created_at": 1797496290,
+					"completed_at": 1797498427,
+					"created_at": 1797498427,
 					"error": null,
 					"frequency_penalty": 0,
 					"generate": false,
-					"id": "resp_0025db7a59504d8a016b239de1e77487d2aae1a4e931728ee6",
+					"id": "resp_056bfa88b1f201c0016b23a63b3e9087d2b2723ceacff33b38",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -726,7 +973,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 3f6de11b-a208-4122-aa4a-43ccfb22b467. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run 3c04774e-d08a-4bca-8557-fabb3c19e88c. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -749,12 +996,12 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797496290,
-					"created_at": 1797496290,
+					"completed_at": 1797498427,
+					"created_at": 1797498427,
 					"error": null,
 					"frequency_penalty": 0,
 					"generate": false,
-					"id": "resp_06c8a0cbca83c794016b239de29e1487d2948f373930c382d0",
+					"id": "resp_0ee92aa6a4914c68016b23a63b98b487d2bc872d060fb6b0f7",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -818,7 +1065,7 @@
 					"top_p": 0.98,
 					"truncation": "disabled",
 					"usage": {
-						"input_tokens": 1317,
+						"input_tokens": 1319,
 						"input_tokens_details": {
 							"cache_write_tokens": 0,
 							"cache_write_tokens_details": {
@@ -831,7 +1078,7 @@
 						"output_tokens_details": {
 							"reasoning_tokens": 0
 						},
-						"total_tokens": 1317
+						"total_tokens": 1319
 					},
 					"user": null,
 					"metadata": {}
@@ -853,7 +1100,7 @@
 							"content": [
 								{
 									"type": "input_text",
-									"text": "Run 69292e3a-bc9c-4d71-a818-1b126b617601. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+									"text": "Run bc11a3a3-5038-4a7b-a25d-9ed39da095ed. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
 								}
 							]
 						},
@@ -875,17 +1122,15 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": null,
-					"created_at": 1797496291,
+					"completed_at": 1797498428,
+					"created_at": 1797498428,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_05f76ad8f388869e016b239de2fad487d2aaa6fa524a7434b2",
+					"id": "resp_01784855e5e9e5f5016b23a63c0c4087d29339cfa2257a8167",
 					"image": {
 						"context_compression": "disabled"
 					},
-					"incomplete_details": {
-						"reason": "max_output_tokens"
-					},
+					"incomplete_details": null,
 					"input_transformations": [],
 					"instructions": null,
 					"max_output_tokens": 16,
@@ -895,11 +1140,19 @@
 					"object": "response",
 					"output": [
 						{
-							"content": [],
-							"encrypted_content": "gAAAAABrI53jxwJ0xWNZoRf2QOwHVZxQSCuXWTEgedMZB7DwyBQnPhry5Romj84WLJ38vqx1Lzpy1a25iabLsVtt_XDJQJN39fWqmqNtjROUScvm-FQfj0tmPe0UDg5rP6oiXyC9KPPPdZ-R6Y55P7c5KqILxnS_8PGUAwTczXC6_Lu2k-S7d5SO4cAgYgV3qjjXZoa5v-35W4oYmb9yFcqArTYGQrMOXOfedMYY9HZPhojYC0T_2Ly5O9pJ0f6iVvSshtiT29-C9jML2cy-UEOjmQWr4KtWyVliFipuNMzadmbTzx19fheDymZ0xbQy-YB0TaWBd0TkzhexO9YqFFaas22Cy-QBbFWrRn8BDoKHbpfENQDPjVVeKXQexdiq7lKoBcN0b5FM0VOI536QNtLfZeXaR4fW55kOpnm4wPRor58ZbBC9gPivNySArHasU-EoISK-NgOSzzZlSBZQ13FzCKTq2669VqSSSDTcLMNt6XEy8fVGr3tNBqOU8CxRqIepIXosptNr2N8c-qezZsa8c9oGbcnRnbXVYTH3fdeMunIHjm780FHr1PwdqIRbxjK7MNlJr19m3hTvRGRPnaagdI006KLlPxjYLkgLFGAluhUBEUJTRYt9_rkdqP9KxypZQ1DLfOTiUBlhMItGJCiwZuSFC_1gxSRrSunMPFfi6k46hax93_p5PYtIxfPfK6RpwVURKezp17s5N0NJ4qWxuoT1oZyfcbYmxnGNTOiAx9WeM9bSipDGxiqB3CzYYBKEddzAnDBt38phwsL7nJbm2IFk-tBtN3oNljtsSlAkwfnvWrbNqCgGbKrYF8clD4UDrpIC8pU7VxkrvD1b44WUf7glHdFlchRCO5y1_Tc7TV-6Ng1pRLEgu5XigRhoLYRULREH1HeBygXd4oYYwL9HvJ396UMizxkX4T_n0R_x7yE_heGZReDAZQCAEy3mYuE4CJEIw0mLB2yptrTspfht1vWHizcdi0aLDPuWNnk6nuerXUoZ5Q6TaYaBGTRBBohYDzDGKxn28UBViMaftg_GjK6p-gWOgjBCZ8KaM0CTFGn-GClqR23Bg9XkH7Z_ZwGT1JBefJLpwqUna8W9NpUfqZmHFSrzDRMd28rzRbM28p3V5myOP0QI_Q2yDJRtHLmp-YHHYLL9HXoEPW2EOggPr0EOvnvfL_Y_d8CrMXgr745paiw5YBEp_Q1Y4rE_T2_E6L3cTJR7-ix1bEMFVJOVhWWqkwvjvW_Cv40gX28cVQKyl8McLU8BUH_-aPsZKeavvwGp_lrUcmb-7nvo5Y2l6BcX7w8xRs-MY-NKupa1OMumEM5FRlC7oN4BTeF_NY8zc-fniRH-E2HQfjLPCShGlnAiCksv7cH8GQehxOERBtjePK06AUUk7VkWQHh2WFANhVZffdWUX4zi7FFqvc2hWG1g5EOnWRwKvmEP_qnP2nuwi4KKg2QgYbvIbpn5dMv__GaSZI1kv4sBhlcLUcDKaOw5gtrfI8M_ePgr6_8td4F6klhKpQ7PmB8N3qS3w_HdJvdZ8uOE-CCT7L3MxXEB38MxBUFUXD_iEF5Y_rc5G31J18Ip_TnQ_VL1n_QFeo8AXUdcHwHG-6uU7OuEEYC8gGpmo74p2j4vwyG0WEQctoUM8TOwunzIZb2YZAlSW8MPzdWcE1aYlFQ5UPSJJ7P3Pl9qkt1GhZnPU2ZMZBNEMdAF3TVyrI8w7dCFbX92WrgSg2VM0XCAmIGF2_3pMYT2NIQ_t0rPEF0Za7aEwgNXEc7ZUGrc5P2J_KBXDqspIdsYFL0YKtVO6SFjDYRg18A5GDPjoMHata78c5Uc00Mv149ac8YksM5iomNEEhxtMiwWDATpYCDGi5VzBg-CB2ODgEOyrVp4Nyw392Beq2XHV7hKl3Q8vg6tUFPJ5lHJ0J-Eoh-e370wZkoiq7UoHMijXk4KVKYMwB1Tzxr9k8LWqs-Kmv9njLaqBQfKTwYjrGpoJQjP7oguzsELa95tmK0hoqMrcxqpl0mAiQN8CebaeCCZRn7e7hFofG7WVzXqFZbVICzaByHjDIRLcW96sNvpjDxnMjYURel0goWLo3Di-ltDI2uPDHZDqCw5uFDKAAtSAyNPog_1KEXhHzdhvt939Ac063E3AaK4-7f3Kpoegz3mDhWiSJzNlBE5-DceJOHEGCsoVWLG7xnYP2wfjcbvgXsA2WcYbqSX4l_6DakgKuTiJY9HvxnYT_J6AT-neHC85x_i0YWxpwMXRlzZXPclnLlBjEftD5d9qV7yd3vivXnmfjFzPwqXL66CqLNxdYgaQOWDKxLavEHZB4wzLmRyVO9iSlJJxn68FhJSpC3nFyQ6_2ERKl1jEvGUdO2PszkawQLvjqszUnxjmRE_1Bx1mDb2NmpB-w==",
-							"id": "rs_05f76ad8f388869e016b239de3374c87d292982292b97e6a98",
-							"summary": [],
-							"type": "reasoning"
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01784855e5e9e5f5016b23a63c39b087d2833a04172280e0d2",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
 						}
 					],
 					"parallel_tool_calls": true,
@@ -919,7 +1172,7 @@
 					},
 					"safety_identifier": null,
 					"service_tier": "default",
-					"status": "incomplete",
+					"status": "completed",
 					"store": false,
 					"temperature": 1,
 					"text": {
@@ -952,20 +1205,20 @@
 					"top_p": 0.98,
 					"truncation": "disabled",
 					"usage": {
-						"input_tokens": 1318,
+						"input_tokens": 1319,
 						"input_tokens_details": {
-							"cache_write_tokens": 1315,
+							"cache_write_tokens": 1316,
 							"cache_write_tokens_details": {
 								"ttl_12h_tokens": 0,
-								"ttl_30m_tokens": 1315
+								"ttl_30m_tokens": 1316
 							},
 							"cached_tokens": 0
 						},
-						"output_tokens": 16,
+						"output_tokens": 5,
 						"output_tokens_details": {
-							"reasoning_tokens": 16
+							"reasoning_tokens": 0
 						},
-						"total_tokens": 1334
+						"total_tokens": 1324
 					},
 					"user": null,
 					"metadata": {}
