@@ -32,9 +32,11 @@ type CachedCredential struct {
 	Bindings        []AzureCredentialBinding `json:"bindings"`
 	Target          *CloudTarget             `json:"target"`
 	AccountOptions  []string                 `json:"accountOptions"`
-	Policy          credentialPolicyRecord   `json:"policy"`
-	policySource    *sharedCredentialPolicy
-	azureBindings   map[azureBindingKey][]*AzureCredentialBinding
+	// ModelAccess is the models that the owner says the account can call, or nil for every model.
+	ModelAccess   *policy.ModelAccess    `json:"modelAccess"`
+	Policy        credentialPolicyRecord `json:"policy"`
+	policySource  *sharedCredentialPolicy
+	azureBindings map[azureBindingKey][]*AzureCredentialBinding
 }
 
 // CloudTarget is the public part of an AWS, Azure or Google Cloud credential, which its owner
@@ -184,9 +186,9 @@ type CredentialHolder struct{ Index, Target int }
 func indexCredentials(credentials map[string][]CredentialSelection) *credentialIndex {
 	return &credentialIndex{classes: sync.OnceValue(func() map[string][]int {
 		type facts struct {
-			mode, encryptionKey, options, hosting, region string
-			policy                                        *sharedCredentialPolicy
-			enabled                                       bool
+			mode, encryptionKey, options, access, hosting, region string
+			policy                                                *sharedCredentialPolicy
+			enabled                                               bool
 		}
 		classes := make(map[string][]int, len(credentials))
 		for provider, selections := range credentials {
@@ -196,6 +198,7 @@ func indexCredentials(credentials map[string][]CredentialSelection) *credentialI
 				read := facts{mode: selection.Mode}
 				if credential := selection.Credential; credential != nil {
 					read.encryptionKey, read.options = credential.EncryptionKeyID, strings.Join(credential.AccountOptions, " ")
+					read.access = credential.ModelAccess.Key()
 					read.policy, read.enabled = credential.policySource, credential.Policy.Enabled
 					if target := credential.Target; target != nil {
 						read.hosting, read.region = strings.Join(target.Hosting, " "), target.Region
@@ -270,6 +273,15 @@ func (s *KeyConfigSnapshot) AzureHolders(targets []UpstreamTarget, usable func(A
 	}
 	s.index.holders[string(key)] = holders
 	return holders
+}
+
+// ModelAccess gives the models that the owner of an assigned customer credential says its account
+// can call, or nil for every model and for Stogas's own credentials.
+func (s *KeyConfigSnapshot) ModelAccess(provider string, index int) *policy.ModelAccess {
+	if s == nil || index < 0 || index >= len(s.Credentials[provider]) || s.Credentials[provider][index].Credential == nil {
+		return nil
+	}
+	return s.Credentials[provider][index].Credential.ModelAccess
 }
 
 // AccountOptions gives the account options, by their catalog IDs, that an assigned customer
@@ -621,6 +633,9 @@ func validateCredentials(claims *APIKeyClaims, credentials map[string][]Credenti
 				}
 				if credential.Policy.Scope != policy.CredentialScope || credential.Policy.ID != credential.ID || credential.Policy.Revision < 1 || len(credential.Policy.Source) == 0 {
 					return errors.New("invalid credential policy")
+				}
+				if !credential.ModelAccess.Valid() {
+					return errors.New("invalid credential model access")
 				}
 				// Routing reads an AWS or Google Cloud credential's target instead of its secret, and
 				// an Azure credential's names the endpoint of its resource.

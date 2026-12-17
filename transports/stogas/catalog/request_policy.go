@@ -108,10 +108,7 @@ func (v *requestVariants) inputLanguage() (string, time.Duration) {
 func (v *requestVariants) ruledOutError(input RequestInput) error {
 	for _, out := range v.ruledOut {
 		for _, index := range input.credentials(out.selection.provider) {
-			if input.CredentialTarget == nil {
-				return out.err
-			}
-			if _, serves := input.CredentialTarget(out.selection.provider, index, out.selection.deployment); serves {
+			if _, serves := input.credentialTarget(out.selection.provider, index, out.selection.deployment); serves {
 				return out.err
 			}
 		}
@@ -127,6 +124,31 @@ func (input *RequestInput) credentials(provider schemas.ModelProvider) []int {
 	return input.AvailableCredentials[string(provider)]
 }
 
+// credentialTarget reports whether a credential's account offers a deployment: its target reaches
+// it and its model access names it. It also gives the place where the target keeps data at rest,
+// when the target states one.
+func (input *RequestInput) credentialTarget(provider schemas.ModelProvider, index int, deployment Deployment) (storage string, serves bool) {
+	serves = true
+	if input.CredentialTarget != nil {
+		if storage, serves = input.CredentialTarget(provider, index, deployment); !serves {
+			return "", false
+		}
+	}
+	if input.CredentialAccess == nil {
+		return storage, true
+	}
+	access := input.CredentialAccess(provider, index)
+	if access == nil {
+		return storage, true
+	}
+	state := input.state
+	if state == nil {
+		// Only a plan or a list of served deployments asks, and both set the state.
+		return "", false
+	}
+	return storage, access.Serves(state.index.policyNames, state.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID, deployment.ID)
+}
+
 // credentialReach is what a credential can do for a deployment before any policy reads the pair.
 type credentialReach struct {
 	// removed names the step that keeps the credential from the deployment, or "".
@@ -140,19 +162,17 @@ type credentialReach struct {
 }
 
 // credentialReach decides whether a credential can serve a deployment at all: Stogas serves the
-// deployment with a credential of its kind, the credential's target reaches it, and the credential
-// holds one of the account options that it requires. Every request's plan and the list of what a
+// deployment with a credential of its kind, the credential's target and model access reach it, and
+// the credential holds one of the account options that it requires. Every request's plan and the list of what a
 // key serves (ServedDeployments) share this rule.
 func (input *RequestInput) credentialReach(provider schemas.ModelProvider, index int, kind string, deployment Deployment) credentialReach {
 	if !deployment.ServesWith(kind != CredentialManaged) {
 		return credentialReach{removed: RemovedCredentialKind}
 	}
 	reach := credentialReach{}
-	if input.CredentialTarget != nil {
-		var serves bool
-		if reach.storage, serves = input.CredentialTarget(provider, index, deployment); !serves {
-			return credentialReach{removed: RemovedCredentialTarget}
-		}
+	var serves bool
+	if reach.storage, serves = input.credentialTarget(provider, index, deployment); !serves {
+		return credentialReach{removed: RemovedCredentialTarget}
 	}
 	if input.CredentialOptions == nil {
 		return reach

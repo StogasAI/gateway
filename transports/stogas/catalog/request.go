@@ -37,7 +37,7 @@ var (
 	// The ambiguity errors fill in the tied IDs.
 	ErrModelAmbiguous        = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Models %s tie in the routing order. Name one model, or add a routing.sort criterion that orders them."}
 	ErrDeploymentAmbiguous   = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Deployments %s tie in the routing order. Add a routing.sort criterion that orders them, such as {\"by\": \"random()\"}."}
-	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings and Azure deployments."}
+	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings, model access and Azure deployments."}
 	// ErrByokAccountOption fills in the provider's names of the options.
 	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a BYOK credential whose provider account holds %s. Turn the option on in the credential's account options."}
 	ErrModelUnavailable         = APIError{Code: "model_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No deployment is available for this request. Check the model, provider credentials and routing policies."}
@@ -236,6 +236,10 @@ type RequestInput struct {
 	// deployment's storage for the pair. Nil serves every deployment from the deployment's own
 	// places.
 	CredentialTarget func(schemas.ModelProvider, int, Deployment) (storage string, serves bool)
+	// CredentialAccess gives the models that a credential's owner says its account can call, or
+	// nil for every model. A credential serves no deployment that its access leaves out, as it
+	// serves none outside its target. Nil means that no credential states an access.
+	CredentialAccess func(schemas.ModelProvider, int) *policy.ModelAccess
 	// CredentialClass numbers the class of a credential. Credentials of one class have the same
 	// kind, account options, encryption key and policy, and the same target where the provider has
 	// no holders, so the first ones of a class show what the others could do. Nil puts each in a

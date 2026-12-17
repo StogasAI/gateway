@@ -8,8 +8,8 @@ import (
 )
 
 // ServedDeployments lists, by ID, the deployments that a key's credentials can serve at now: each
-// one that a credential of its provider reaches by its kind, its target and its account options,
-// which is the rule that every request's plan applies before a policy reads a pair
+// one that a credential of its provider reaches by its kind, its target, its model access and its
+// account options, which is the rule that every request's plan applies before a policy reads a pair
 // (credentialReach). No policy takes part, because a policy decides for one request and its facts.
 // It reads each credential's cached target and no secret, as a plan does, and it reports false
 // without a catalog.
@@ -18,6 +18,7 @@ func ServedDeployments(input *RequestInput, now time.Time) ([]string, bool) {
 	if state == nil {
 		return nil, false
 	}
+	input.now, input.state = now, state
 	pools := make(map[string]*credentialPool)
 	served := []string{}
 	for _, routes := range state.index.deployments {

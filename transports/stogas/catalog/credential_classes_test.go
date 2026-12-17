@@ -41,6 +41,27 @@ type drawnCredential struct {
 	// places gives the place where an Azure account keeps data at rest for each deployment that it
 	// holds.
 	places map[string]string
+	// access is the models that its owner says the account can call, and serves says the same
+	// without reading it, so that a test can tell what routing must find.
+	access *policy.ModelAccess
+	serves func(author, model, deployment string) bool
+}
+
+// drawnAccesses are the model accesses that a class of credentials draws from. Most classes state
+// none. The alias names a model as an earlier release named it.
+var drawnAccesses = []struct {
+	access *policy.ModelAccess
+	serves func(author, model, deployment string) bool
+}{
+	{}, {}, {},
+	{&policy.ModelAccess{Mode: "only", Authors: []string{"anthropic"}}, func(author, _, _ string) bool { return author == "anthropic" }},
+	{&policy.ModelAccess{Mode: "except", Models: []string{"gpt-5.6-sol"}}, func(_, model, _ string) bool { return model != "gpt-5.6-sol" }},
+	{&policy.ModelAccess{Mode: "only", Models: []string{"gpt-5.6-sol"}, Deployments: []string{"anthropic-claude-opus-5-5", "azure-gpt-5.6-luna"}}, func(_, model, deployment string) bool {
+		return model == "gpt-5.6-sol" || deployment == "anthropic-claude-opus-5-5" || deployment == "azure-gpt-5.6-luna"
+	}},
+	{&policy.ModelAccess{Mode: "except", Authors: []string{"openai"}, Deployments: []string{"anthropic-claude-opus-5-5"}}, func(author, _, deployment string) bool {
+		return author != "openai" && deployment != "anthropic-claude-opus-5-5"
+	}},
 }
 
 // drawnPolicies are the credentials' own policies. Between them they admit a pair, remove it at each
@@ -78,6 +99,8 @@ func (d *keyDrawer) draw(count int) *drawnKey {
 		if class.kind != CredentialManaged {
 			class.options = pick(d.random, [][]string{nil, nil, {"zero-data-retention"}, {"claude-mythos-access"}, {"claude-mythos-access", "zero-data-retention"}})
 			class.config, class.own = d.compose(organization, pick(d.random, drawnPolicies)), d.random.IntN(2) == 0
+			drawn := pick(d.random, drawnAccesses)
+			class.access, class.serves = drawn.access, drawn.serves
 			if d.random.IntN(8) == 0 {
 				class.err = APIError{StatusCode: 401, Type: "authentication_error", Code: "credential_expired", Message: "The credential has expired."}
 			}
@@ -181,6 +204,9 @@ func (k *drawnKey) input(classes bool, planned *[]string) RequestInput {
 			}
 			place, holds := of(provider, index).places[deployment.ID]
 			return place, holds
+		},
+		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelAccess {
+			return of(provider, index).access
 		},
 		CheckRoots: func(pairs []PlannedPair, plan bool) error {
 			var labels []string
@@ -321,12 +347,13 @@ func TestSimulationsCountTheCredentialsThatTheyDoNotList(t *testing.T) {
 }
 
 // The list of what a key serves names each deployment that some credential of its provider can
-// serve by its kind, its account's deployments and its account options, whether it reads every
-// credential or only the first of each class and those whose accounts hold the deployment.
+// serve by its kind, its account's deployments, its model access and its account options, whether
+// it reads every credential or only the first of each class and those whose accounts hold the
+// deployment.
 func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
 	drawer := newKeyDrawer(t)
 	state, now := loadTestCatalog(t), time.Now()
-	partial, none := 0, 0
+	partial, none, limited := 0, 0, 0
 	for round := range 300 {
 		key := drawer.draw(14)
 		want := []string{}
@@ -342,7 +369,12 @@ func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
 					credential := key.credentials[route.ProviderID][index]
 					_, holds := credential.places[id]
 					missing, _ := deployment.missingOptions(deployment.AppliedOptions(credential.options))
-					serves = serves || deployment.ServesWith(credential.kind != CredentialManaged) && (route.ProviderID != "azure" || holds) && len(missing) == 0
+					reaches := deployment.ServesWith(credential.kind != CredentialManaged) && (route.ProviderID != "azure" || holds) && len(missing) == 0
+					named := credential.serves == nil || credential.serves(state.graph.Models[deployment.ModelID].AuthorID, deployment.ModelID, id)
+					if reaches && !named {
+						limited++
+					}
+					serves = serves || reaches && named
 				}
 			}
 			if serves {
@@ -364,7 +396,7 @@ func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
 			partial++
 		}
 	}
-	if partial == 0 || none == 0 {
-		t.Fatalf("the draw reached %d keys that serve a part of Azure and %d that serve nothing", partial, none)
+	if partial == 0 || none == 0 || limited == 0 {
+		t.Fatalf("the draw reached %d keys that serve a part of Azure, %d that serve nothing and %d pairs that a model access removes", partial, none, limited)
 	}
 }
