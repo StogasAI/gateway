@@ -30,18 +30,20 @@ func TestHoldConfirmationRenewsOnlyItsSnapshotAndInvalidatesOnce(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	var cache keyConfigCache
 	first := cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 64)), now)
-	cache.put("other", keyConfigSnapshot(1, strings.Repeat("b", 64)), now.Add(time.Minute))
-	checked := now.Add(2 * time.Minute)
+	cache.put("other", keyConfigSnapshot(1, strings.Repeat("b", 64)), now.Add(time.Second))
+	checked := now.Add(keyConfigCacheTTL - time.Second)
 	if cache.confirm("key", first, true, checked, checked.Add(time.Second)) {
 		t.Fatal("matching confirmation requested a refresh")
 	}
-	if _, ok := cache.get("key", now.Add(4*time.Minute)); !ok {
+	// The other entry expires here, as the key's snapshot would without its confirmation.
+	afterFetches := now.Add(time.Second + keyConfigCacheTTL)
+	if _, ok := cache.get("key", afterFetches); !ok {
 		t.Fatal("confirmed snapshot expired using its original fetch time")
 	}
-	if _, ok := cache.get("other", now.Add(4*time.Minute)); ok {
+	if _, ok := cache.get("other", afterFetches); ok {
 		t.Fatal("renewal disturbed another entry's expiry")
 	}
-	cache.confirm("key", first, true, now.Add(time.Minute), checked.Add(time.Second))
+	cache.confirm("key", first, true, checked.Add(-time.Second), checked.Add(time.Second))
 	if _, ok := cache.get("key", checked.Add(keyConfigCacheTTL-time.Nanosecond)); !ok {
 		t.Fatal("older confirmation shortened expiry")
 	}
@@ -50,8 +52,8 @@ func TestHoldConfirmationRenewsOnlyItsSnapshotAndInvalidatesOnce(t *testing.T) {
 	}
 
 	// Start the invalidation cases after the preceding authority checks.
-	now = now.Add(5 * time.Minute)
-	checked = now.Add(2 * time.Minute)
+	now = checked.Add(keyConfigCacheTTL)
+	checked = now.Add(time.Minute)
 	first = cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 64)), now)
 	var workers sync.WaitGroup
 	refreshes := make(chan bool, 32)

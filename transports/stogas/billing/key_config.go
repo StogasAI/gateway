@@ -14,8 +14,12 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
+// A change that lets a request through waits for this freshness to end, unless a hold of the key
+// finds that its settings changed first. It equals the interval at which gateways read evidence for
+// new catalogs, so every such change and every catalog reaches the fleet within the same two
+// minutes. The cost is a settings read for a key that requests reach less often than that.
 const (
-	keyConfigCacheTTL     = 3 * time.Minute
+	keyConfigCacheTTL     = 2 * time.Minute
 	keyConfigCacheBytes   = 96 << 20
 	keyConfigFetchTimeout = 1500 * time.Millisecond
 )
