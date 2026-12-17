@@ -259,6 +259,7 @@ type BifrostResponsesResponse struct {
 	PromptCacheKey       *string                             `json:"prompt_cache_key"` // Prompt cache key
 	PromptCacheRetention *string                             `json:"prompt_cache_retention,omitempty"`
 	PromptCacheOptions   *PromptCacheOptions                 `json:"prompt_cache_options,omitempty"` // Prompt-caching options applied to the response (OpenAI gpt-5.6+)
+	Image                *ResponsesImageOptions              `json:"image,omitempty"`                // Image options that the response ran with (OpenAI)
 	PresencePenalty      *float64                            `json:"presence_penalty,omitempty"`
 	FrequencyPenalty     *float64                            `json:"frequency_penalty,omitempty"`
 	Reasoning            *ResponsesParametersReasoning       `json:"reasoning"`         // Configuration options for reasoning models
@@ -419,6 +420,7 @@ func (resp *BifrostResponsesResponse) WithDefaults() *BifrostResponsesResponse {
 	result.PromptCacheKey = resp.PromptCacheKey
 	result.PromptCacheRetention = resp.PromptCacheRetention
 	result.PromptCacheOptions = resp.PromptCacheOptions
+	result.Image = resp.Image
 	result.SafetyIdentifier = resp.SafetyIdentifier
 	result.AccessPrograms = resp.AccessPrograms
 	result.MaxToolCalls = resp.MaxToolCalls
@@ -560,6 +562,12 @@ type PromptCacheOptions struct {
 	ComparisonResponseID *string `json:"comparison_response_id,omitempty"` // Response to diff against for cache diagnostics
 }
 
+// ResponsesImageOptions is OpenAI's request-wide image configuration. The response
+// echoes it with the value that the request ran with.
+type ResponsesImageOptions struct {
+	ContextCompression *string `json:"context_compression,omitempty"` // "auto" | "enabled" | "disabled"
+}
+
 type ResponsesBackgroundOptions struct {
 	CompletionWindow *string `json:"completion_window,omitempty"` // "soonest" | "2h" | "8h"
 	ContinuationID   *string `json:"continuation_id,omitempty"`   // Caller-chosen ID that prioritizes related runs
@@ -642,6 +650,7 @@ type ResponsesParameters struct {
 	PromptCacheKey       *string                        `json:"prompt_cache_key,omitempty"` // Prompt cache key
 	PromptCacheRetention *string                        `json:"prompt_cache_retention,omitempty"`
 	PromptCacheOptions   *PromptCacheOptions            `json:"prompt_cache_options,omitempty"` // Request-wide prompt cache options (OpenAI gpt-5.6+)
+	Image                *ResponsesImageOptions         `json:"image,omitempty"`                // Request-wide image options (OpenAI)
 	PresencePenalty      *float64                       `json:"presence_penalty,omitempty"`
 	FrequencyPenalty     *float64                       `json:"frequency_penalty,omitempty"`
 	Reasoning            *ResponsesParametersReasoning  `json:"reasoning,omitempty"`         // Configuration options for reasoning models

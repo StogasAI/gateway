@@ -1,0 +1,1191 @@
+{
+	"shows": "OpenAI's Responses API takes image context_compression auto, enabled and disabled and reports the value that the request ran with as enabled or disabled, whole and in a stream, and with no setting too. GPT-5.4 mini refuses enabled as unsupported with the model and takes disabled. Another value gets 400, and Chat Completions refuses the image field as an unknown parameter.",
+	"recorded": "2026-12-17",
+	"exchanges": [
+		{
+			"name": "gpt-6-luna unset",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797496819,
+					"created_at": 1797496819,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0629f95fc390c42f016b239ff34e9487d2a3f3491ab47fdec4",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Red",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0629f95fc390c42f016b239ff39f5487d2869ac813bc12e79d",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 26
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna auto",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797496820,
+					"created_at": 1797496820,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d167fb68537cf68016b239ff4051087d2b45bb565072f723b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Red",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d167fb68537cf68016b239ff4916087d2ac146faad40b71fa",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 26
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna enabled",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "enabled"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797496821,
+					"created_at": 1797496821,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c15bb71a19b62d7016b239ff4def087d2a4a49d1cda6fb0ed",
+					"image": {
+						"context_compression": "enabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Red",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c15bb71a19b62d7016b239ff51b1087d29cb59b3826194509",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 26
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna disabled",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "disabled"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797496827,
+					"created_at": 1797496824,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c64d5dc757511d7016b239ff5535087d294dfb1235fa6d5bd",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Red",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c64d5dc757511d7016b239ff8d0c087d2b35d5c6be53d667f",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 26
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna enabled streamed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"stream": true,
+					"image": {
+						"context_compression": "enabled"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_059cef0f14656f0a016b239ffb193887d280700d5934f2dcb4",
+							"object": "response",
+							"created_at": 1797496827,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 64,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "enabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_059cef0f14656f0a016b239ffb193887d280700d5934f2dcb4",
+							"object": "response",
+							"created_at": 1797496827,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 64,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "enabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "message",
+							"id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+							"role": "assistant",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.content_part.added",
+						"sequence_number": 3,
+						"item_id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+						"output_index": 0,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_text.delta",
+						"sequence_number": 4,
+						"item_id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+						"output_index": 0,
+						"content_index": 0,
+						"delta": "Red",
+						"logprobs": [],
+						"obfuscation": "2KF9AXQFkQrz0"
+					},
+					{
+						"type": "response.output_text.done",
+						"sequence_number": 5,
+						"item_id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+						"output_index": 0,
+						"content_index": 0,
+						"text": "Red",
+						"logprobs": []
+					},
+					{
+						"type": "response.content_part.done",
+						"sequence_number": 6,
+						"item_id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+						"output_index": 0,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "Red",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 7,
+						"output_index": 0,
+						"item": {
+							"type": "message",
+							"id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+							"role": "assistant",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "Red",
+									"annotations": [],
+									"logprobs": []
+								}
+							],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 8,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_059cef0f14656f0a016b239ffb193887d280700d5934f2dcb4",
+							"object": "response",
+							"created_at": 1797496827,
+							"completed_at": 1797496827,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "message",
+									"id": "msg_059cef0f14656f0a016b239ffb55bc87d29e8038edc4c726fb",
+									"role": "assistant",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"text": "Red",
+											"annotations": [],
+											"logprobs": []
+										}
+									],
+									"phase": "final_answer"
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 21,
+								"input_tokens_details": {
+									"cached_tokens": 0,
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 0,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 5,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 26
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 64,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "enabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "gpt-6-luna other",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "other"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'other'. Supported values are: 'auto', 'enabled', and 'disabled'.",
+						"type": "invalid_request_error",
+						"param": "image.context_compression",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini enabled",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "enabled"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_parameter",
+						"message": "Unsupported parameter: 'image.context_compression' set to 'enabled' is not supported with this model.",
+						"param": "image.context_compression",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini disabled",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_image",
+									"image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAyUlEQVR4nO2ZQRKEIAwE5/+fZo+7tadgkEmgpzxLt6OCotE8Gs2DgDs04A4NuEMD7tDA/wVR6CjXQJD7BRPZ0BdpyE+fc1AJ+oSDSqAnNFSLft7hNoEN9JMOqkg/46Ci9GGHSwQs9DEHBBo0YLx/Ag4I0AC3EA8xbyFeo0xkzMQsJc5ejSJQoIH238QnCLT/L7TZIU502b/REwTa7w+8p/GM4uI9soUOmfGzAkmN/Mgr8H/Pt4n7O+BoHgTcoQF3aMAdGnBHboBsPhOLC++0el++AAAAAElFTkSuQmCC"
+								},
+								{
+									"type": "input_text",
+									"text": "Name the color of the disk in one word."
+								}
+							]
+						}
+					],
+					"image": {
+						"context_compression": "disabled"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797496828,
+					"created_at": 1797496827,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0198ae8d0176db3b016b239ffb9e9c87d2a57a2916f3963c08",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-mini-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrI5_7quKJBYVyo85EfJGAgEfyhu5ajWEUg7K6wvkF3hVK-1edJ7_v9fAMX-57CLCDHoQw9Gl5jIyOeFEdG08nRl9raGX56BflolgOB8_b9b65zqA_eH5inRD2enb3IOWDnLcPdkS8fAXRje4bcFmApJdlOO7stdNDCLBiGlWwuDaWeTM_T-Aysvr8iO-Rk4UIyRtSXOdDxcRgQ1OBrZdZmqVpLX8bnnzqJrL0TVuvgSFhenrC6gbn8rrius4solyivO5d73QGllsSWFmBwe_O6A15DAScBIBRnqzD_8aGXKmXIec9pwJr9WBiZ5kZbLMof2yfKUri_g_6AUS80GGu5kZD2qKq3XTrfPdrKQmTMQh3B2xBbHbVCDmi3NLBMF7UboqxLzvbq8eRiQIJ8WePzd_Rn7f0EiwBiCSfinpyh4y0j116rYj1vqsPKzlXhJvhtAEAPB7CFIeDrOHD--f1_JrbNKwte9v4mLmq_e0_tWKOCJWLBZMQpng3W9o12b-0Pv-2ihx8Ip1tp7rxK3DslRaV8Bw2-chjOKzab6FvLFkwc6uNBDJXSJTBltXWyhMiK0zfz4O4ADMHlSFleT4mFDKcfFuyvfqWVKK03PSeCG0xPMLVCfEBHcOFMfWonNGyR-3UhyqWRuNuM7_V-prbucbbnuhmO9mHl2_PnW-aA8I-YQ6M6kT39UaH1DYlN8_XFaf-13zeJnpo08lVFDKxBl3m9fLR_d3sxHhyUYuLSgR-byzeuQSGAQRKa0OolJApxvzzQ1Ir6biCQwCwpXTeP_Ovaq3c3FZTLTthUwKSzfL_GH9GKJnK7EOi3VCGEwaiBPEIoEh-PlRtaD7IvOc5kwN0xpxmXSXzltatgxQIrpfOxawOafTIZ7vQ9gfXDHKN4Ced-HLVQ4Fr0NGIBtTFvXQ1LCujncwCf2rJrzca3FCIehWyvRQRPj9Co7f5iyC_7chk2jmVb5zq5UcKdDUxHc_EDNUDjl3T1xJzRz5l0H_IEysFcMsUHfzH0AzfZ7X_dK-l3oilgeuBEm3jIQG0S54IOxMMqalr29a2pUufZI92S3DB4D9LrseFFnZaHpxdeGm3x8yueMzQORU48T3kxvKGZaMJto9JRcr-pNBO9uqvTGBsALLujUyllgegrEYUZK6YDZwyjUtgcHOWIi82ZbxYO3bQif-MNJ-I66tTVvsiRfMTWaAHuU4ydEh9VLQsFAcT-OWGpoLVPDo46xji0D3pKS-7ihfuixRLaAuBGWkWngs8kqKBwoApSfW1RtXGkUIp9_SUqrkmTLYILc54sjm6ZaXhUx1nTEigjnyXRRVazLb8kmelfpGzJMzELP_qMiZe-5AYwTdOBiypsCVkrMFafOpXBV5rNQTjc7psWUcHnp_qV2wZRoNvKQqC6X8IsxExZEdOrr2bCHwRZrP9Bg6t_bB1smI3ast5_L0ydqC3nGkUtrifWOzszId8Baxg9dGtaKKDJZuKbV7endTVtzTCH3ciG_0zxizuHsGJFPEdo016-2kznBj_BkHC85puGF2723trTp77xBI6i9FMRvKPWghmkfj5LcN3xHQSR2YFUbLc42YKC0GjfEZIchI_pqEYafjDh6AEnHwpXxxrK7fddTe9ghXC3yz3aZEPF2dC_-8CiuBZtQpseCZ7Y1Zn-X7GJHoQ4-Ylrqwz05cUpFR-hd0bLmfl-f-J7pu-Du5MAxfVMHfJGOehAdMvHVw9-JnzGkPTcLiLEY-hvlEt473IPKoiF9L0nYAEBZ3aUoavYxZoiK6PbuNLMWoFzEExErH0smf2ngoswNmifnSvNyRyhT3TG4fppgXar2ko6TYwd0dw1Q9KGdAYfN0N_bOOA3pJxoVkLHU42wsXz8GaOmdHvAKjyLy5aXwIw1KtudYViSzZWc4RnqvSS3dqnAdcAIpLtg21WA5DXy7X7I_Fd2PBfMZbpVgRzHlYLLjJotUXYKOQZJoFHKemhcp24yqqr0UsPTAs22llM6aRIsJM3nAUYUgn5ou1sHqEAOLiPfSZLKoU4GziNlzgCGSW16xsLsj6Ja5tj2erGyzrsnx5OqnyzKguiDYCdQWufUFVSzYN0lc69pUzeaKanLQNoAcUrsKlf7tK2eocWHh4mUJQ_NclZthd3R1mrvDZ5Po22CELxJhP-g2HgaTVctQW2_UyFX4-1Mz6Yr-7NnhxTozfG0YOfP_8WpUD527tash96aXlAiVEoLHoW7A-ziDjgaCOTw-sK7_a0CiuwYg-nM4tmbM9FQyuyTn8FAOlXLbWfmQmh16nK1daqI4xgojDkY_a5FcrGhjH0QS-N-I26fnsG_awY6hB8jyrXfRo9qd6FUU_-sT7KhWmgtGgrNQkL-69ouj9Sduf1JMMr5eMepLFDF6YRMW94e5Tm_4Qjw2oCVTtDDITlO40Ef-UPrQ37slv-MU5iLyWzcAMlFTsVGKb4m1wb-y_DHTyNTytQCqbP7R5Td1qZNWJjTrPSNBKwmJ0aBc8d7c7_FMASlh_Mf8RfeGf2scV94j0klz10VNOOEtLEam732GKtzeZUZ0G4uih2nzJCDNZurodQ893YcV-Yj4ExR1RS8uk1NYIxHrjigkGVTE=",
+							"id": "rs_0198ae8d0176db3b016b239ffbe9c887d293495dbc267e671d",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Red",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0198ae8d0176db3b016b239ffbf1dc87d28bb693d24b42376f",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"reasoning_tokens": 13
+						},
+						"total_tokens": 41
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"image": {
+						"context_compression": "disabled"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'image'.",
+						"type": "invalid_request_error",
+						"param": "image",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

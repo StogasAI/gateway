@@ -90,6 +90,9 @@ func validatePreferences(route catalog.Route, raw map[string]json.RawMessage) er
 	if err := validateOpenAIPromptCaching(route, raw); err != nil {
 		return err
 	}
+	if err := validateImageOptions(raw["image"]); err != nil {
+		return err
+	}
 	if route == catalog.RouteChat {
 		if err := validateChatPrediction(raw["prediction"]); err != nil {
 			return err

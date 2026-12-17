@@ -143,6 +143,7 @@ var routeSpecs = map[Route]routeSpec{
 			"conversation",
 			"fallbacks",
 			"frequency_penalty",
+			"image",
 			"include",
 			"inference_geo",
 			"instructions",

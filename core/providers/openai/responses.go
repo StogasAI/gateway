@@ -1139,6 +1139,10 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			cachePromptProvider == schemas.OpenRouter {
 			req.PromptCacheOptions = nil
 		}
+		// Only OpenAI's own API takes the image options; Azure refuses the field by name.
+		if cachePromptProvider != schemas.OpenAI {
+			req.Image = nil
+		}
 		if req.BackgroundOptions != nil && caps.FieldUnsupported(schemas.FieldBackgroundOptions, false) {
 			req.BackgroundOptions = nil
 		}

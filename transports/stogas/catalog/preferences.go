@@ -82,6 +82,12 @@ var preferences = []struct {
 	{"prompt_cache_options", (*ResolvedRequest).takesPromptCacheOptions, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheOptions = nil }, func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = nil })
 	}},
+	// How OpenAI's models compress the images of a request, which changes no price. Only OpenAI's
+	// own Responses API takes it: Azure and Chat Completions refuse the field by name (capture
+	// openai/image-context-compression).
+	{"image", func(r *ResolvedRequest) bool { return r.Provider == schemas.OpenAI && r.WireRoute() == RouteResponses }, func(r *ResolvedRequest) {
+		r.clearParameters(nil, func(p *schemas.ResponsesParameters) { p.Image = nil })
+	}},
 	// Without automatic truncation, input that exceeds the context window fails as it does by
 	// default, which the client sees.
 	{"truncation", (*ResolvedRequest).takesResponsesControls, func(r *ResolvedRequest) {

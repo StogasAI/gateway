@@ -151,6 +151,27 @@ func validateOpenAIPromptCaching(route catalog.Route, raw map[string]json.RawMes
 	return nil
 }
 
+// validateImageOptions checks the form of OpenAI's image options on Responses, whose route alone
+// takes the field: context_compression with one of OpenAI's three values.
+func validateImageOptions(raw json.RawMessage) error {
+	if !rawJSONValueSet(raw) {
+		return nil
+	}
+	options, ok := rawObject(raw)
+	if !ok {
+		return invalidRequest("image must be an object")
+	}
+	if !onlyRawKeysOptional(options, "context_compression") {
+		return invalidRequest("image supports only context_compression")
+	}
+	if valueRaw, exists := options["context_compression"]; exists {
+		if value, ok := rawStringValue(valueRaw); !ok || value != "auto" && value != "enabled" && value != "disabled" {
+			return invalidRequest("image.context_compression must be auto, enabled or disabled")
+		}
+	}
+	return nil
+}
+
 func rawPromptContent(route catalog.Route, raw map[string]json.RawMessage) json.RawMessage {
 	if route == catalog.RouteChat {
 		return raw["messages"]
