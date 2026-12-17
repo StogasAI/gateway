@@ -54,6 +54,53 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 	}
 }
 
+// A tool's result is content that the client sends, so an image there holds what an image in a user
+// message holds, however many bytes a tool returned, and a file there holds the whole input limit.
+func TestToolResultMediaHoldsWhatAUserMessageHolds(t *testing.T) {
+	large := "data:image/png;base64," + strings.Repeat("AAAA", 1<<18)
+	pdf := "data:application/pdf;base64," + strings.Repeat("AAAA", 1<<18)
+	held := func(t *testing.T, path, body string) (int, int) {
+		t.Helper()
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved.InputTokenLimit(), resolved.Deployment.MaxInputTokens
+	}
+	// OpenAI's Chat Completions takes only text in a tool message, so Claude serves that case.
+	chat := func(result string) string {
+		return `{"model":"provider:anthropic anthropic-claude-sonnet-5-5","messages":[{"role":"user","content":"Read the evidence."},` +
+			`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_evidence","arguments":"{}"}}]},` +
+			`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"It follows."}` + result + `]}]}`
+	}
+	responses := func(result string) string {
+		return `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":"Read the evidence."},` +
+			`{"type":"function_call","call_id":"call_1","name":"get_evidence","arguments":"{}"},` +
+			`{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"It follows."}` + result + `]}]}`
+	}
+	for _, test := range []struct {
+		name, path  string
+		body        func(string) string
+		image, file string
+		perImage    int
+	}{
+		{"Chat Completions", "/v1/chat/completions", chat, `,{"type":"image_url","image_url":{"url":"` + large + `"}}`, `,{"type":"file","file":{"filename":"evidence.pdf","file_data":"` + pdf + `"}}`, ImageHoldTokens},
+		{"Responses", "/v1/responses", responses, `,{"type":"input_image","image_url":"` + large + `"}`, `,{"type":"input_file","filename":"evidence.pdf","file_data":"` + pdf + `"}`, openAIImageHoldTokens},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			text, limit := held(t, test.path, test.body(""))
+			one, _ := held(t, test.path, test.body(test.image))
+			two, _ := held(t, test.path, test.body(test.image+test.image))
+			if each := one - text; each < test.perImage || each > test.perImage+16 || two-one != each {
+				t.Fatalf("one image in a tool result holds %d and two hold %d over %d of text, want %d for each", one, two, text, test.perImage)
+			}
+			if file, _ := held(t, test.path, test.body(test.file)); file != limit {
+				t.Fatalf("a file in a tool result holds %d, want the input limit %d", file, limit)
+			}
+		})
+	}
+}
+
 // Audio holds its length where the bytes state it, the longest audio that the provider takes
 // where they do not, and the whole input limit where the catalog states no such length.
 func TestAudioHoldsItsLength(t *testing.T) {

@@ -17,6 +17,15 @@ const aboveHoldEntries = 32
 // aboveHoldLargestPercent caps the percentage, which a hold of nothing would make endless.
 const aboveHoldLargestPercent = 100_000
 
+// A hold may run at most half below what a request's own fields allow (knowledge: billing,
+// authorization), so a request without a tool that the provider runs, whose calls and results
+// no request bounds, cannot cost more than twice its hold unless an estimate is wrong or a
+// provider changed what it bills. A difference under one cent, the smallest amount that a balance
+// shows, is a provider's hidden framing on a small request and names no fault.
+const aboveHoldBoundPercent = 200
+
+var aboveHoldBoundFloor, _ = money.Parse("0.01")
+
 // AboveHoldDiagnostics counts the requests of one deployment on one interface that cost more
 // than their hold, so that an operator sees which estimate runs low. Of a request it keeps only
 // the ID, which opens the request's log.
@@ -28,6 +37,11 @@ type AboveHoldDiagnostics struct {
 	LargestPercent uint64    `json:"largestPercent"`
 	LastAt         time.Time `json:"lastAt"`
 	LastRequestID  string    `json:"lastRequestId"`
+	// Beyond counts the requests that cost more than the bound of a hold allows, and the two
+	// fields after it name the last of them.
+	Beyond              uint64     `json:"beyond"`
+	LastBeyondAt        *time.Time `json:"lastBeyondAt,omitempty"`
+	LastBeyondRequestID string     `json:"lastBeyondRequestId,omitempty"`
 }
 
 type aboveHolds struct {
@@ -73,6 +87,12 @@ func (a *aboveHolds) record(authorization *Authorization, event *RequestEvent, b
 	entry.Count++
 	entry.LargestPercent = max(entry.LargestPercent, percent)
 	entry.LastAt, entry.LastRequestID = now.UTC(), authorization.RequestID
+	if percent > aboveHoldBoundPercent && len(event.RequestSettings.HostedTools) == 0 &&
+		new(money.USD).Sub(billed, held).Cmp(aboveHoldBoundFloor) >= 0 {
+		at := now.UTC()
+		entry.Beyond++
+		entry.LastBeyondAt, entry.LastBeyondRequestID = &at, authorization.RequestID
+	}
 }
 
 // snapshot lists the entries, the most counted first.
