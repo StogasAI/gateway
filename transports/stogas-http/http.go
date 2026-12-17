@@ -906,14 +906,14 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			for _, event := range clientStreamEvents(state, chunks, includeChatUsage) {
 				encoded, err := marshalPayload(event.payload)
 				if err != nil {
-				err = reply.Check(event.responses, encoded)
 					return responseEncodingFailure()
+				}
+				size := len(encoded)
+				err = reply.Check(event.responses, encoded)
+				clear(encoded)
 				if err != nil {
 					return replyRedactionFailure(err)
 				}
-				}
-				size := len(encoded)
-				clear(encoded)
 				if inferenceStreamResponseLimitExceeded(responseBytes+heldBytes, size) {
 					return stogas.UpstreamProtocolError(stogas.ErrProviderResponseTooLarge)
 				}
