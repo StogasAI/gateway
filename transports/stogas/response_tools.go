@@ -519,6 +519,14 @@ func validateProviderResponsesStreamPayload(state *State, response *schemas.Bifr
 			return ErrProviderResponseMalformed
 		}
 		return nil
+	case schemas.ResponsesStreamResponseTypeCompactionCompacting:
+		// The event names the compaction's item and holds no content (capture
+		// openai/context-compaction).
+		if !responsesStreamHasItemType(state, response, schemas.ResponsesMessageTypeCompaction) ||
+			responsesStreamUnexpectedPayload(response, responsePayloadItemReference) {
+			return ErrProviderResponseMalformed
+		}
+		return nil
 	case schemas.ResponsesStreamResponseTypeMCPListToolsInProgress,
 		schemas.ResponsesStreamResponseTypeMCPListToolsCompleted,
 		schemas.ResponsesStreamResponseTypeMCPListToolsFailed:
@@ -762,6 +770,10 @@ func validateProviderResponsesTerminalItem(state *State, item *schemas.Responses
 		if item.Status != nil && !stringInSet(*item.Status, "completed", "incomplete", "failed") {
 			return ErrProviderResponseMalformed
 		}
+		return nil
+	}
+	// A compaction has no status, and its own check has read all that it holds.
+	if *item.Type == schemas.ResponsesMessageTypeCompaction {
 		return nil
 	}
 	// Reasoning status is optional in OpenAI's Responses wire contract.
@@ -1330,6 +1342,16 @@ func validateProviderResponsesItem(state *State, item *schemas.ResponsesMessage)
 	case schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeToolSearchOutput:
 		if err := validateProviderToolSearchItem(state, item, &observed); err != nil {
 			return providerResponsesItem{}, err
+		}
+	case schemas.ResponsesMessageTypeCompaction:
+		// OpenAI's compaction of the conversation, as encrypted content alone, in a reply to a
+		// request that asked for one. In a stream the item starts with part of its content
+		// (capture openai/context-compaction).
+		if state == nil || !state.asksCompaction || item.Role != nil || item.Phase != nil || item.Status != nil ||
+			item.Content != nil || item.ResponsesToolMessage != nil || item.ResponsesReasoning == nil ||
+			len(item.ResponsesReasoning.Summary) != 0 || item.ResponsesReasoning.EncryptedContent == nil ||
+			!validProviderText(*item.ResponsesReasoning.EncryptedContent, maxProviderResponseBodySize, false) {
+			return providerResponsesItem{}, ErrProviderResponseMalformed
 		}
 	default:
 		return providerResponsesItem{}, ErrProviderResponseMalformed

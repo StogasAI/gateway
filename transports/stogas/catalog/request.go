@@ -1737,6 +1737,12 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 			openAITool = ""
 		}
 	}
+	// OpenAI's compaction replaces a conversation with an item that only OpenAI's models read, so
+	// a deployment that runs none cannot serve the request.
+	compactionField := ""
+	if route == RouteResponses && !messages {
+		compactionField, _ = OpenAICompaction(raw["context_management"], raw["input"])
+	}
 	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
@@ -1761,6 +1767,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
+		}
+		if err == nil && compactionField != "" && !servesCompaction(selection.provider, selection.deployment, route) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments", Param: compactionField}
 		}
 		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
 			where := "OpenAI"
@@ -1856,6 +1865,49 @@ func openAIOnlyTool(rawTools, rawInput json.RawMessage) (string, string) {
 		return string(schemas.ResponsesToolTypeToolSearch), search
 	}
 	return "", ""
+}
+
+// ServesCompaction reports whether the deployment takes OpenAI's compaction on the request's
+// route: OpenAI's models on the Responses APIs of OpenAI and Azure, which compact a conversation
+// without stored state (captures openai/context-compaction and azure/context-compaction).
+func (r *ResolvedRequest) ServesCompaction() bool {
+	return r != nil && servesCompaction(r.Provider, r.Deployment, r.Route)
+}
+
+func servesCompaction(provider schemas.ModelProvider, deployment Deployment, route Route) bool {
+	return route == RouteResponses && !deployment.bridges(route) &&
+		(provider == schemas.OpenAI || provider == schemas.Azure && deployment.Upstream.ModelFormat == "OpenAI")
+}
+
+// CompactionTriggerItem is the type of the input item that asks OpenAI to compact the input before
+// it, which core has no name for.
+const CompactionTriggerItem = "compaction_trigger"
+
+// OpenAICompaction names the field of a Responses request that asks for OpenAI's compaction or
+// holds its result: context_management as OpenAI's list, where Claude's is an object, or an input
+// item of the type compaction or compaction_trigger. asks reports a request whose reply can hold
+// a compaction: one with the list or a trigger.
+func OpenAICompaction(rawContextManagement, rawInput json.RawMessage) (field string, asks bool) {
+	if trimmed := bytes.TrimSpace(rawContextManagement); len(trimmed) > 0 && trimmed[0] == '[' {
+		return "context_management", true
+	}
+	if !bytes.Contains(rawInput, []byte(`compaction`)) {
+		return "", false
+	}
+	items, _ := rawjson.Array(rawInput)
+	for _, rawItem := range items {
+		item, err := rawjson.Object(rawItem)
+		if err != nil {
+			continue
+		}
+		switch rawStringValue(item["type"]) {
+		case CompactionTriggerItem:
+			return "input", true
+		case string(schemas.ResponsesMessageTypeCompaction):
+			field = "input"
+		}
+	}
+	return field, false
 }
 
 // prewarms reports prompt_cache_options that ask for a prewarm.

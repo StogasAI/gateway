@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -280,13 +281,14 @@ func validateOpenAIWireResponsesPolicy(state *State) error {
 		"file_search_call.results", "code_interpreter_call.outputs", "message.output_text.logprobs", "reasoning.encrypted_content"); err != nil {
 		return err
 	}
-	// OpenAI's Responses have no stop sequences, which decide where the reply ends, and Claude's
-	// context edits change what the model reads and what the reply holds.
-	for _, name := range []string{"context_management", "stop_sequences"} {
-		if rawJSONValueSet(raw[name]) {
-			return invalidRequest(name + " is supported only for Claude")
-		}
+	// OpenAI's Responses have no stop sequences, which decide where the reply ends.
+	if rawJSONValueSet(raw["stop_sequences"]) {
+		return invalidRequest("stop_sequences is supported only for Claude")
 	}
+	if err := validateOpenAIContextManagement(state, raw["context_management"]); err != nil {
+		return err
+	}
+	_, state.asksCompaction = catalog.OpenAICompaction(raw["context_management"], raw["input"])
 	return validateResponsesToolPolicy(state, raw, func(tools []schemas.ResponsesTool) error {
 		if !responsesHasHostedTool(tools) {
 			if _, ok := raw["max_tool_calls"]; ok {
@@ -295,6 +297,79 @@ func validateOpenAIWireResponsesPolicy(state *State) error {
 		}
 		return nil
 	})
+}
+
+// validateOpenAIContextManagement checks context_management on OpenAI's Responses wire: a list of
+// compaction entries, each with the input size from which OpenAI compacts the conversation
+// (capture openai/context-compaction). Claude's form is an object of edits, which change what the
+// model reads and what the reply holds, and no other model takes them. The least threshold and the
+// number of entries are OpenAI's rules.
+func validateOpenAIContextManagement(state *State, raw json.RawMessage) error {
+	if !rawJSONValueSet(raw) {
+		return nil
+	}
+	entries, err := rawjson.Array(raw)
+	if err != nil {
+		if _, object := rawObject(raw); object {
+			return invalidRequest("context_management.edits is supported only for Claude")
+		}
+		return invalidRequest("context_management must be a list of compaction entries")
+	}
+	if !state.Resolution.ServesCompaction() {
+		return invalidRequest(compactionUnsupported)
+	}
+	if len(entries) == 0 {
+		return invalidRequest("context_management must hold at least one entry")
+	}
+	for index, entryRaw := range entries {
+		path := fmt.Sprintf("context_management[%d]", index)
+		entry, ok := rawObject(entryRaw)
+		if !ok {
+			return invalidRequest(path + " must be an object")
+		}
+		if err := rejectUnsupportedInputKeys(entry, path, "type", "compact_threshold"); err != nil {
+			return err
+		}
+		if rawString(entry["type"]) != "compaction" {
+			return invalidRequest(path + ".type must be compaction")
+		}
+		if threshold, set := entry["compact_threshold"]; set {
+			if value, ok := rawIntegerValue(threshold); !ok || value <= 0 {
+				return invalidRequest(path + ".compact_threshold must be a positive integer")
+			}
+		}
+	}
+	return nil
+}
+
+// compactionUnsupported refuses OpenAI's compaction for a deployment that does not take it
+// (catalog.ResolvedRequest.ServesCompaction).
+const compactionUnsupported = "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments"
+
+// validateResponsesCompactionInput checks a compaction item, which holds the conversation that
+// OpenAI compacted as encrypted content. Only the provider account that produced it reads it, so
+// it must come back as a reply of that account returned it (catalog.ResolvedRequest.OwnCompaction).
+func validateResponsesCompactionInput(state *State, item map[string]json.RawMessage, path string) error {
+	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "encrypted_content", "created_by"); err != nil {
+		return err
+	}
+	if err := validateResponsesInputItemIdentity(item, path); err != nil {
+		return err
+	}
+	if err := optionalInputStrings(item, path, "created_by"); err != nil {
+		return err
+	}
+	encrypted, err := requiredInputString(item, "encrypted_content", path, false)
+	if err != nil {
+		return err
+	}
+	if _, own := state.Resolution.OwnCompaction(encrypted); !own {
+		return catalog.OtherAccountError{APIError: catalog.APIError{
+			StatusCode: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Param: path + ".encrypted_content",
+			Message: path + ".encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it.",
+		}}
+	}
+	return nil
 }
 
 // validateChatReasoningDisplay checks the reasoning display of a Chat Completions request to a

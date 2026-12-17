@@ -266,7 +266,8 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 		collectTextLike(raw, stats)
 		return
 	}
-	if rawStringValue(object["type"]) == "reasoning" {
+	// OpenAI's compaction is provider ciphertext too.
+	if kind := rawStringValue(object["type"]); kind == "reasoning" || kind == "compaction" {
 		collectReasoningObject(object, "encrypted_content", stats)
 		return
 	}

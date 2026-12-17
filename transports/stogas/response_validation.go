@@ -370,6 +370,7 @@ func validResponsesStreamType(value schemas.ResponsesStreamResponseType) bool {
 		schemas.ResponsesStreamResponseTypeShellCallOutputContentDone,
 		schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDelta,
 		schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDone,
+		schemas.ResponsesStreamResponseTypeCompactionCompacting,
 		schemas.ResponsesStreamResponseTypeMCPListToolsInProgress,
 		schemas.ResponsesStreamResponseTypeMCPListToolsCompleted,
 		schemas.ResponsesStreamResponseTypeMCPListToolsFailed,

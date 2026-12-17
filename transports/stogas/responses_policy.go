@@ -509,6 +509,12 @@ func responsesLocalToolsSupported(state *State) bool {
 		state.Resolution.Provider == schemas.OpenAI
 }
 
+// responsesCompactionSupported reports whether the deployment takes OpenAI's compaction
+// (catalog.ResolvedRequest.ServesCompaction).
+func responsesCompactionSupported(state *State) bool {
+	return state != nil && state.Resolution.ServesCompaction()
+}
+
 // responsesToolSearchSupported reports whether the deployment takes OpenAI's tool search: OpenAI's
 // and Azure's Responses APIs, on which a search and the tools that it loads replay in input without
 // stored state (captures openai/tool-search and azure/tool-search). A search costs only its tokens.
@@ -1877,6 +1883,27 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 				turn.result(callID)
 			} else {
 				turn.call()
+			}
+		case "compaction":
+			if !responsesCompactionSupported(state) {
+				return invalidRequest(compactionUnsupported)
+			}
+			if err := validateResponsesCompactionInput(state, item, path); err != nil {
+				return err
+			}
+			// The item holds the conversation that it replaced.
+			validation.meaningful = true
+			turn.output()
+		case catalog.CompactionTriggerItem:
+			// It asks for a compaction of the input before it. That it comes last is OpenAI's rule.
+			if !responsesCompactionSupported(state) {
+				return invalidRequest(compactionUnsupported)
+			}
+			if err := rejectUnsupportedInputKeys(item, path, "type", "id"); err != nil {
+				return err
+			}
+			if err := validateResponsesInputItemIdentity(item, path); err != nil {
+				return err
 			}
 		case "input_text", "input_image", "input_file", "input_audio":
 			return invalidRequest(path + " is a content part, which goes in a message's content")

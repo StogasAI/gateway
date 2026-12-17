@@ -240,6 +240,10 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"openai/image-context-compression: gpt-6-luna enabled streamed": {4, 4},
 		// A prewarm generates nothing.
 		"openai/prompt-cache-prewarm: prewarm streamed for 12 hours": {never, never},
+		// A compaction is encrypted content, which counts from the event that ends its item, as a
+		// reasoning item's does. A reply to a trigger holds nothing else.
+		"openai/context-compaction: compaction above the threshold streamed": {3, 6},
+		"openai/context-compaction: compaction trigger streamed":             {4, never},
 		// The listing of an MCP server's tools ends before the model calls a tool.
 		"openai/mcp-deferred: deferred server stream":                             {5, 6},
 		"azure/mcp-deferred: deferred server stream":                              {5, 6},

@@ -147,6 +147,9 @@ type State struct {
 	toolCalls         []observedToolCall
 	toolCallPositions map[string]int
 	answeredCallIDs   []string
+	// asksCompaction marks a request whose reply can hold OpenAI's compaction items
+	// (catalog.OpenAICompaction).
+	asksCompaction bool
 
 	// responsesHostedShellCalls holds the call IDs of the reply's hosted shell calls, whose
 	// output OpenAI writes.

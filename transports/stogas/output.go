@@ -266,6 +266,9 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 		return kindOf(otherOutput, tool != nil && tool.Output != nil && len(tool.Output.ResponsesShellCallOutput) > 0)
 	case schemas.ResponsesMessageTypeToolSearchOutput:
 		return kindOf(otherOutput, len(item.ToolSearchOutputTools) > 0)
+	case schemas.ResponsesMessageTypeCompaction:
+		// OpenAI's compaction is encrypted content, as that of a reasoning item.
+		return kindOf(otherOutput, item.ResponsesReasoning != nil && hasText(item.ResponsesReasoning.EncryptedContent))
 	default:
 		// The checks let no other item through than a tool call and the result alone of a call that
 		// waited in Claude's last reply.

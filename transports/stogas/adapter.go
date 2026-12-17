@@ -298,12 +298,16 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	return nil
 }
 
-// bindEncryptedReasoning binds the encrypted reasoning of an output item to the account of the
-// pair that returned it (catalog.ResolvedRequest.BindEncryptedReasoning), before the client, an
-// export or a translation to Chat Completions reads it.
+// bindEncryptedReasoning binds the encrypted reasoning or the compaction of an output item to the
+// account of the pair that returned it (catalog.ResolvedRequest.BindEncryptedReasoning), before
+// the client, an export or a translation to Chat Completions reads it.
 func bindEncryptedReasoning(resolution *catalog.ResolvedRequest, item *schemas.ResponsesMessage) {
 	if item != nil && item.ResponsesReasoning != nil && item.ResponsesReasoning.EncryptedContent != nil {
 		bound := resolution.BindEncryptedReasoning(*item.ResponsesReasoning.EncryptedContent)
+		// OpenAI's compaction is encrypted content of the same account (BindCompaction).
+		if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeCompaction {
+			bound = resolution.BindCompaction(*item.ResponsesReasoning.EncryptedContent)
+		}
 		item.ResponsesReasoning.EncryptedContent = &bound
 	}
 }

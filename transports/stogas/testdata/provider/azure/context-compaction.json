@@ -1,0 +1,398 @@
+{
+	"shows": "Azure's GPT-5.6 Luna compacts a conversation on the Responses API as OpenAI's models do: with context_management compaction and an input above compact_threshold, its reply holds a compaction item before its message and one after it, and an input that ends in a compaction_trigger item gets a reply of one compaction item.",
+	"recorded": "2026-12-17",
+	"exchanges": [
+		{
+			"name": "compaction above the threshold",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200,
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 1000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_04a8cafcb47f5a0a016b23fa7d45f087d1ad69c52f1b63b8ca",
+					"object": "response",
+					"created_at": 1797519997,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797519999,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3677,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 542,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cmp_04a8cafcb47f5a0a016b23fa7e633887d1bd6702e08fc49a7c",
+							"type": "compaction",
+							"encrypted_content": "gAAAAABrI_p-pppiGJXhJhpDshYFdQ02oWKRIHLpwdvPEF4xzAhJ-4kT6QV26yI6ZmuNbpPN-xHJb6GP4oc0UodFm1bXEnpvPK4s6kwAdm2Il8TqC9KTbab_cSkfOTi9jtzMjpU6DSAODTwZFTvoOE7QudDE0Q5KSizSdksrFRuEdnBvf7Ms1cIVg8PZz9n-bKtLQAPlD8diExc_dqDK8MzISXUE4aTM5ZiDqS9slSLw1BR59rm17QBBzYUX9fr4RzysOI5Wqky40V_Yfg1W10vbmxG9_0SfilsPoYD_vYDbse3RIqwrsTK1GrWBX4aFNpuZLFrtl_RTtuiw3MRaWogpj1-kbhKeeByyKJMXaReD1H_5TGxBmEx_J-7xnWTeI3H_dwqSPgMRbYnV10vpuHGYnxkkQb2hXuM7FHOqSGpPBxUG-rU0gOMIUpAUpDgjpNQUoaAB26tpjmORfd3PqcjDJxHSHicTUlxqlEQmB7gDkFcpBRguylbGYySOdq8fmc4iy7EGMMN2TmYzPm5DwD3azDfXkDrrKEcjNUThxplYwrvpJCsV22IL8LY7bgmGmO_v_R70C-pDXHaOqNziAImayjv9rAaSHGCgsv97OBUk34sAFNLRpJVdLXnUQfgixuVMRCEnYAVzoWzOsfk6qG5ufXLssvD8Vynd7fevJqBh8S6WFHalBR6l_cWtUN99bmdUYTM2or8hpWuybN10aaR-CIEL5P-UA5JbEkUSM0B9wDo4QQfIuRbjz9oFrCjwSnd3VSxaVnnNTsa70lKsMZTVPe2voNth9-RCZiapftzrwhkhO6EsBz8znduv658vLBawH1_y3x262axXnY4d7zXH7nITnCdsElNmvKxX1-Yj3XnuAVdgOsPrHqOpMfgTZ63Fs79FojwUl_204-rS_TUM4SRzw5yZ3GQgN6Fkrmc2WZGGxMiZMT5aaAtNfG-eOFhrzBN3eXKP3f6X-RlT-KaGh_9MhCmXOdHNVpEgcEifyrVitwus8wkgu_OhM4e_cMUvyWB_UlvsWgZPtXtJ40OQXevYc9Lp_Ya1lbjCcl5lKoWF_R3Tb2TOtEvu26HdsCLgHWOwRz3dGsLZdleVs_9KmY5dFTIgXCQWQQdTcGtqnQkqW54dLcZsZ6jK7nV5JvioY7mXvNxkHjj0BcG7OM-v3nx2ZrtKFP8VDBfnYQ3soLOiQUu2mwtChyKZ_X0AuSsiTymxIotkQ02w8JHJnerlsruWhE-tdIwLsWRKYRp4fdvaySpe3br42MfjsYZQlKoPlGOOhdOxIsZh4F2zXUgFlrYSEdvhkqDNTJMmD5RK2Ia-HH8iHEIwjOW98PJv6pjCIS8AT35sL00StOhc2Y_0NJow0X4S2jN3EEQNQ9cARQP11OOLAenqT2iAOVT9kNal3AFtcQF-bj6joXUTiyZdd4pfkf-Hjtz0zTQ5ocvRSsTgvMAfSiw9ccj6iGgl_lEpfPWz4RIkZ1YD6M-59qBzHy88WdYGXGdMPDKVj-0jFaJVBw94MsutgPF3-eUoYW3RlvCXtB2uG6kTLxlmBCevTJeeGNjFtvbx6UjoglYTBtKcSt0X3mHeePgOqLdQk0GrhH7WlhboqkEIUimichS1fhuS6Tgwm-RpqLeRvh40BlOHQw3BKbAuLbka0D05QCilF5IyzpIvqxh30Ht82pmnUK6K9h8a6U_V7ADBNmPA-uj3asxggaAiQKEMreOsyc3pgpyxlsqp-ikKXHfozUmYY2Bp_umVo-7yRQktsVxQovj9kyonqVjY-o8FkT_fLvo0_3-AbvRFBf9tLIPLvwxDBNXgcz3xH0v-jeo_Z-xRWW3R3n6kqffcRCxJpfwjbflkAWuV-WO-_eoyASjDDQsOe09WqWl4hqZnJ2gaSNow5UVJpftx8XAqEy5Y5ZBnUkd0ELx5eQzzxeYW2WxVIuz8sMV0mRbONJeJTQMu6uf5oaenPal9KGsKTFTlLHb8QlPwKB8tDpejthbg-7KROcHm9WZg6clD2FXNdIf53MEJ2J_rHmWyT5QpNV--ivB7IbYU25ErZ7YMwY_hiPoRxXfzDDXMFWgmjqU_rd9fejwGAm3JljL7VrJdsBi5fxuNhmYBqtdP_YJ52Pj-kiHYKCKq6Q6S64Ijkk6ih6FSFJp12XwFu-P9gRBGapqn0y7hjo8F8a7srWcncQw4CUklcz168wxp44IoVrzW5eEea9d2anuWEhnq1IOcTEWfbf-tfSaagVO98ZBOXfUVdxhdDam0rOCBhU2wGb2cwMbLTGtMz5k8_CNdAzaCENSGlNBo88ef2GX1w4BaRndiKsQ4Wi76bV8_CVBfKKzjx4uMia8SBNQwO1qemInlZlM87SfGlFCeTChV75kibLclZUqteZZu-kPpkK8cltF2qMIDUTJ7MD_XGpYMQchRxI9DRwhAkVhBdQLrNmTj3Z0pgTKHzCbUi3XyJS39h2UrSjWy6CWZUblDMe1tj-75Kmo4TfiKMVXBQi0KBCB9WrFAb_oPPBb3bw-j50g6XL4GHBfUVpVUfdt7XtvjQH0TKL-iCm1ndq-7SsGe4gN8tlhrrnMeqMQithmit74PmW2LOnPKP7eViaZ8eYIWK2g_PKv1iXaq9IVS5bRKRTLRoW1y3OAmJm9dMacqpWXULqb1XMZL9wFA0Gvf4eG3fpoXUE85-iLANOSrzbS0n8bHXISjgZ-jnftB7MTC8cJe-W1y4tQhwmvciijBK8zS-Xo7wEhNhvI2V05IbNxhQ5PwD6eOlaKYZRQrSA-4Zk89zhGxKqhwgePiM5ZxyhW95gqe9kFhYA6TqgMmWrGlZcN2pFZgkXhGuyByjZjmdVC8dKoX_SVTOKrl9JsVtEagH_JTvMf-1YVDgZ78TCy-ztrs1TLLDetuKDAwd2UmaLOWCVLZWO1etGxM50LdMctazVUcPYbIy52TX1sZlfPKwiKaVRMPqjR5xKhnm0ci4apmp6BRZK8pUt_oenV9r4DSv4ZW_F_Kqnniz5W3TIBtH9ELnXAE7uHGStt5Mp9bnCbdUelM2_qVvHKgWV-Qyl1vCkKi3jqZAsyZmxnZbD0Sxr0I2GmFmVgN9aBY9KTE9d1dD7rX2KBFP4XT8MrBNVlh8_XltWqi-DsyuG-BTcnCZx4S-l112MSgpoZMkmXUEGUqOGjzRLKK1ZqMloT0XvgeiY5e2caI9rSVEy67x4T7znpMBHvXFr4cVTQEWvbJ63xPvR_Vel99xb-yRnUK_sdkdysQF5urKfhnt28BqnTYjnQ5fJEdo8zjwTIPI8PEXkcgSg=="
+						},
+						{
+							"id": "msg_04a8cafcb47f5a0a016b23fa7ea2e887d180dd91a28b7db069",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "757"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"id": "cmp_04a8cafcb47f5a0a016b23fa7ead8087d18abb6c9a7d555f23",
+							"type": "compaction",
+							"encrypted_content": "gAAAAABrI_p_S_betBRywwaJY5RYyZH7ltishk17JX7S2Ge_aZUru7d0Px_NQWDct0W1_d2qjBJ7ardqNNHeM03bA9rdIYY-MOUkk7iejfIw_w-Bx0QxWtinNSWaH556Xo3_rJLexDnaUwJC70396QIL2mi8Aj0DB2dOBnG3TAj2JNvFeMaqswiMdwnyb-Y5kg5j-oibrNClPNBoljN5QILwnv1gzqwMCPYAP3DmVxwJ4KjHz8FsXMpHE68_Qn6JxLLbpRAUXMq4GGCqpD2ALwySlVRuoUPte1rdIgpdfvGzPiEjALAerifXRvsrO7Sa5ty0YkDXA1TiPtqgRJNpzaB5vC-XcwhOcoFsfiB8kcrSifyu76DKjYM88uDYhqeuUZhmhGcyfw48dHbkgNaiZ57qHLZU0t9YW1bEHiZrjpWXZrujJSbtyNKLgs7Hm0nqEaH6tiwXO9SeuuOQ6KZF0C34przjH4-ywd01fc-97QtjaIOvM31Yl8k-6PaA9epVamtgdasTOjdrXoihF0CYYXFLOuo-ijXJCGmLiKxjXzbGjFnS3bJ5caWF2xZkwxt1BYaVRkeSXzUz8CxR4OCnX8-968CJx62BuBlnroh0_PfssfqPkHOO5nqZx_FKTjPIxyB7hvX8gfoqjgsQg58vNvxhgZZF9D2zIBv8inXHeX274doKcajaWiCR2e4lBuhOgF7z1C1wn6pPYXUXnJrdfHs4T72Tde1Ob-Ey9uX_biQZkRbeuT7iFVDgYZtKo-b0dGoPsgAJPO_MS2iEwknRwXpvg9dU6PFr6G9eBdPyxN9UhgLPhO2xIBNGecj52wj84iYOy3ZrIUHMGuIy0_H_jATA_c7bnPMVj69y6JuDAyqoJGGx7VAakOJNdM-y4l-p2tViNrXesPHR2L3f2WcMnL4dD3LwnY75odLblmhlEGfjQRdxvTx5o2N1nB7zW_VHp9Wr2mMGr36xHlhTzeKuT5ufvNOLxPcq6Wk42N0mNjpB3i_Fa8KX4ZQ1-6GqIYrFa84uFqFSBr4eILz_Q1ByqqQGPhD2tbnSj87JhFjbFLdZ6cLZpXXskoP_v5H5zaV_IFB9GmgW4UmNbpcJIbT5-dP_MU7RBMK6LSKG2njX0A56apsexc_MUZ4xrwbTnZdcGzhWODUpofziSlYah5v6duC6xyb8n6nV-nWcezhAmOSUYHZdAzb9CiSKC6bbzm7xb-QV5zEhxzzHfnfSbe5xCAvVhEG4xFlZkrEFMIZZLMC_0ymhvfnKlOLwStVxMlCp9qahUtgoF4UJXolFHxCDi13AWti6k8V2IWsCj4OivWdYZS0A_xtdixBoj_hnKcWTkzzGKbySGoG1F1Z1MoYir9C8IpBQoA9ZSFWH-C6ogMySnKqStTmhDJV6haT2ms5WJXn2L3366qKd-gGTwaZT04RJH968AnA2ph0oVUzHq3aphesgk3sGLKtdwbjn7ANvrPbDCYe8S3WPPNyUdovWjJecVtiDM43JPxgFj5VsdxB5p0rvM3fWnMruaF9MLR9G1v3oGc4QRW5GdmIxYElKTUpCVZfrhSr9UJ8qjEnO6XMmTPnMwP5x5lNfUE31Xxt2SArXPnXeNzxOfhJjbxBqZ_6XJ08ymClLo7wy7v18MS1d2htU2KodPLMBYslL2zfcu4EnjDzPGh-ZIubb7g4IIzjgfpWEW5-eF-06VNi1zdQRYFM3HtGT3b03jG8lNGRw-6yFRUnzJ8fft_KtZWdlJxGwi2sB69rZHffP7y7oHpaONQ_eDfDNMGAp661DwFuTCE8LvwMBu1UE48J8RNIJAVgSB2E_g5yRphAq_VvEdOIfJ7oPDdIFI-k6GYrRdAXvNa1AZ-vbe3fPqJTl-wulT1do3yot1yWtCCe24xQwIis_eIQQHOLAjzDeIPegYGgXP2EKifcM2228XWdVpDmf4Ad-3-wzsOSOQRkKi7TMFyKeu6VHztgTbFoVRgF9680Yz3BovQ9eZCi2TJeEFSREVJqIcai_2J4VO0sISO9m6jblXsEX9RoHrF2khriWrRE-rEEtXSyXxMRDwwW4jK5R0HK8GnrsCPsGg5amk0vhBD3jD-m_5OAkIXOuyuM53VSD1njdx9FsBdQAagCLwLLi8ULhIPWGtivpeQ-YAn8uMsmxvVgY8tB7f5lY-eu7SKk6h3z-ZeK2ivqSYZ53jw7PFFhekaCoZVH_ghycMoIfxzO8B07yk4Ep_CL0DjbZRkUcUwBZ9yUVo2OvLW7_lUQskxFGhClvnGmTvbFMXZZmn64_KHgOZTvJcjSFXH6jtjZ4lNIF3w_PUdNknLLqGKzcMW6onOZkOVl_x0nBHQicGP4n7FHAlMq9IPtpJniePdegO5Cmr0W7n3_VINTcJnaCLJAk0Gc8hhN14fFaWBYL1nBROyKZWW_o7VYgC3Dq5r7x8QgAHLltKAghC8hDLjdQAEj8L-oepVFnYM4ZokeZMsED7bhubmp6ql2VatEFjf3NzXbWD37oYUSTSexIZ-X6Se0vR6j682t4zp_1l8fLDedkQyjYOGYiH9xaieatf8aiXmwQstDgVvm3NfyGWyDpA5V5DpDbYQP4G0qZdhWCXP4UBTM7CHy-z4XHNZ1vTA3qCnRarghE8XAp-eXs4wQDnnbzOrcUhQeeC8xi3JSlroDfIDijcVMIogWo8sIhqpPxKMEmlPHvfOc3yRQbkaHtZSuSfpbnL8Vt5qXs6jz8vigWdd-P0xS5UwCccxgT_sMplxIKdCiHqRIgcubObJn1QEkGrVc-v0huuzwwLGBxlUph4geH_AW55qlDOXIc1n6DxQATr1S7DTaulwURQRz65Q9o4yvTNGivhIX8FodfvrhJW1Nn47KcJQV7-gA6K1bHprl51E4rXFohNH5fEmWmoyfNhb1d3KkNivfyDEVzUgzAoRbujHc-8XGnC3F4W13VqBhdnym30x1IDTXaYpFfgK111hPBsz7lxhfPWvyEtAw8AO2E5TbsfJTRGhXY5lQwgqKoUfZ2dKvWGqOOJlystKB7OdrcJNOFN-oL2Nn4okKV1BYGLM_4kJWZVPH8wWyWX7jXQqiKYKMMOJqf5X7FWxaZxBAWoRGxuFvSQhyEayWIpuLdInIEQLattxwGm4gLz3L8aNJ6TQqtvunpcf9X8RT3CHpdL9bVGXqe2N83b8Yzf29GRl2zVxJKgK-tLOjUmhNqd9gpaGLCaJV1GfooOZ4adnKaj6D-23gcXp_uYRnUJ9Ksl025hqMjmyiiO_lE4OGono43jyThqt9iuCLasRYAYPBhsq4vm82thzizrFnMWDFLtr3hAtdEdN-6kzjONAzL3YLIekoor-UEQWx_L56U2HbVc8EWrav8CfyjsBewUmueXy2OAo3K0e6cIWeAIqx67coQo73v8QsXQY29FOUa0-ybRbwXl-WiXWbH_bswvBG4btE9tNcISUqhGBkocUqClUkpx3SGSM21BqvFr46DlBODq705hNqwkcIj8VGQ2t2UUP8UxHstAjoSGHudyCxL2xVqS3zh5MuXEOyle5m9J6DyEGAHkomGPGuDJcG8sAyvcUyaXge6vIrHcHR_KzbQvOIfJH8V9cwERCX0kzNDCLghr7yRQWRmU8DZQcCGj0Hz3iJx66bhLhlBQRlnQKlJM3KXbL4X"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1294,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 1237
+						},
+						"output_tokens": 139,
+						"output_tokens_details": {
+							"reasoning_tokens": 134
+						},
+						"total_tokens": 1433
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction trigger",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"type": "compaction_trigger"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e2d346783a953d8016b23fa7fce2887d1bd573745adb3c09e",
+					"object": "response",
+					"created_at": 1797519999,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797520002,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3682,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 1040,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": null,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cmp_0e2d346783a953d8016b23fa80f89487d1ab65533ccbf386a2",
+							"type": "compaction",
+							"encrypted_content": "gAAAAABrI_qCvrnIHHBEWYsGoRO3pIGyeV8c7vXxPXUQXvmrUeQHn6h7dm7T9RrYcFbSai01v5oFDwk75CDBBoDcVvA40SOaOHCPmdj8F91ufkTzds7Leo4oMGMwLLM1j53f_raMJSQGOj_RfDDBYrCquE1M1GUddBuwFvJrh9iV2GHTNX2p70DPD4dAm3AShB-EpyCUAvG4DuTlM36x-4Y5UV47v9UiX43Mu-rIMBtWEsjlXaaLu4zHEw6WvHM7pTrRlWgqv6qvxZRpV_J0GAaPKUnIBA0ZdE9WadccHd65icRNa99H7PGFlgYtGcaTBiRsyRwb1qIpXg4Go0P7v0-5ZaJJQJeGJ6s6H4Sia0hZplkPj-8eurFZYjCfdLhMYYmPj9W35BRRjOyGO8SnxNJxNwGDnrCDd30U7ob-RhmiUnJ4_wGo_ZT9JnaSgVNJxJqQ2hvlgt3JLNT7vXU1EkMIFbwM1Sg0tSAXypy_N4llD76fwdjOFkeWwyFxW6Ot4YoooIfZUM_KY5yX3Jgfbuu2mYRsDWbOkZdRqgWA66_prmKN1xCgoyNt_mq7Pmz4F8ui-tKQLlsj-GPZ7-BduuddPTiRM6P1ZcQnsNhGMWtSCdoNaaFi_FIJC5iAN-cmm7xGk9StsPIVPB0P9HvKqmGooQS2L4lZXnhNFF3f___x0JKR_KJ9rSqhwPWsV1826KEQIi0_V8F2x5X1G4EwNekCMWRzJzB3VQvwjR6PrmrcKkBxwUxNxgw3YAwnl0M6BVeK9H031YieWCWDD6IeDg1t-7FFaQ6xQ5II7o8UU4mSQZp9eEKHjn1qqWWPTnThAmQVPf0uA20lEvVF8dbognjIOBc-GVC4bLstvzII2BBf2Ideex7Ur3Lwvc9sTo1U2fN5hH99k1vRD4suJNum4WLfhVtjl4vVrFNU0CXFNARYueuFA6K4KkCs87atcxjf7_tYS68Q6bcTNQF6AWXcsFHcQMVkotwa2RWc0P9bSiFQMOKpsOYNCC7b7AIDgdWZ96h0NsUdA9rvHGcw2xScx_N_22dQbCuqdTRorHc_CnKCwhcCMxRntA7hc1G-HvsVmtI3c8lUJVVE7-FHew_Btj7phT5vbZxGfPjLtNg7jSjO1ZvxpWoZuuCva1FhQtu8bb25kctox-iNGFXju86OQgSlUOxkugO9J1yXbgb4jjBXFJ601_DDCik7MtnyuViRdHgR1JseQSBPrmPVNnwf9itj4srdaGKelMl7aG98Mp5FCO6Ms3nCHHdXTT1erfWrvF4gKu8z9Cc8nR9tRdMiQwlaX4MpOthA6chdpioSqcvYJVu4y4aaXSq8JTW7vdGmuGGwRJ3vSyOQ9l1W_h5SXeMvnnDGKsJhxubIZnX6VaajFH7aeVuIkNFfz-bMkP9Rs1Runle11F1M4Yw2N__nArJvxKYe_Ei5-4M1KIkhHadrcg__rhoTL6osUiNT9bpBhJ9yz6USOsirF2eEaAoM7zBTA3MnMOZCaoqi3NJN3QBsPqhFD1XXQJRptZyo5cB4lAoTcrne5rdacdMC7PgK3F31MikpMST18x2NtV3Df1OCS1vE-fgAgLqn8t3h4JSgiNaM7d3TSRs-k7C4uKr-Fshlr57NC2eBHFwQVfrhRDehbmbUv92JG6QE15M4D8dhnIFYz6fGu2ORy6TFSl6gqk-qqJLS_wHb6Jy_Q4V7uxw_hjGuZ9x4c5VHtcizuGDMycWDyEPFKtHl8eLQSVWXLh1pkB7HOZqvl2lcQpmzMKI01YhoFER15iKboFCoOISwktC-ySdjRsS5hT4ZJJOWZdhpZYl5d0UjsHx5A94b21EiPi3z65PnLN9oqnPx2IncAdhhxkIhKAlZSKp0Ppvee0cGaFaUYl1-PGsm3VQddMavuHQGZlqFJ9UAlOgu_bdy88NyPf6SNwVAKeF_MRuYX4spwBhApEJMOHn7JNOykN7P9LP0ZSjbK6LypNzj1yeSPNmSjapqBWk-3lHYYbIk240C-cFhtNiapl6fUBS5WWhsVF2UsjFIkTBmxerssQEkkE1OxAA6wpFuBUxEKRkxT3lokuoKK3Fhm1qYIJcAAWiqxPxg7nbCCm89Vk5jnvnGl8DWJfwqOd5b-XAU1SMzGaqIwORo7Pg5pqiMZjviEZupXMMZ6rbGq2ihy_omEwS4-ApQ8UQnbanC9CyQS3WIWKRZU-fQNnGHY5T2HTQZu5YMNZDbvXSt8VaFHYBiAm3StLMJHNvHJQ1QteYHmj8QdoFk1mMUbebpqaD5Z4YSqNF24-oUAq3H17JDZPzc4Ito9QFxNKXU7qNT6UboSjozotHg7_TKPZDcxNKmF3WdkMEc99816A8z_80eD2aKZaqijBNkyZ1hT1yKIOHQIPHfC067yOLukIQDYNvs3SWe8HhLSyzcwyI4rvdbKcKdS6cf0a_-0RSKbaXr0gqsaO70NKI8kmtrsciK4aX04A24FaL_mbuLg_8SZwe6MfJAww4acM_-FF7j36IQ_Vop4kEaLHxDTcPZVxomlPknL97i5PSBSmDDkqGaXApKB0aT1_9WUuEEuOwy4f6eNqx3WtNpquGwE8afVChlXsOQdgbOALu9Kp0HgSQN6A1CtUTNcHL9zi-Ik-bgRiIWWUINqES8OPSrut4t-kx1txxtOnVYs6mPbhxvKyn3QdX5asT46ZU1vP4cA2eazOae0uBpA9Q_rfwRJYHOJKfAS93yUCB7sDlagFAHzCcAWMgiRQL8tNawDfzUj6fGppmC1ZQ_99GFA6hu6JugCDW8eUL7yIHp6wCgaP6-ypk_K1MckFJrtPrJF19_Uxny0aojve0pz8BGhlFGe57u1Ozeh6kpPhfaSsqsOQ85EWAGXlOPCuNjqZN9jEwLthsDFPny8sy_91ed0HUdMlGq9fd6Q_7FAKCFVZb1L7rLxQPRC9vN3keAEsjceGB4fHTAtsPFCzQ195dH50Tn_OXDG_P9aTmtqaXV04OWdAh2H8Bq60YZBtkm-ed8OeOXXxB_JembFa0D4Ot7Z4VqkAQLR3VjP07Q0EYZjmZC2L25EBSiP1e0BWp2J3ULniSSuiCBfwzgv39KZkgVhaxADQXrtn3dQbL3KrRZAMy8mzlevK0UuA6eLzMNn16cGkNdUdeo8sO02zNtcVyzNkdPST9jaidpnbFN4tbZJ1uPw6iS2MkkGD8rVAfBeYkmviygVTznqIzVjX28LNvbqV1qyX-DWdR-ojVBcnaSmkOxV5u_Me2SGLM71oQRYIypEQCBmt4uyj_wXfS_sdJY_5Zd58JDgH95FNQS9zB7SUimCZ5Rwr4zOibdqSEPp_9J17_TLj-1CeZqw0l898cKrc8c3-E-Hq5v70zXr3rep9Y4mb3Ovz0LZlKUtFmtgPFDPhhvVpEL_HeLoxbmhRMJQRksnXTxMsYDLcyV99RBa_0njDOOBzfZhSjLOfl7PP4Yp4PCqsQEebidSlClMwZAObh_jVOGu-RW9FssXF6x5n_1I9vgM_wGctF8ZM4R7aC_-SrLLw4rYbt3QW6LXstVhWqXpDDlhn2K-CJ5NEg6RbT43cmwYrI8RG3HeqfsB4lhr4MNrDGNSu6LsQz7-mYgL77a-APx8Jaa6-jodo5ldEr1MlRSdX5lB5TJb-CFayKLUSleAw_ejopEyzh1SbHb_EzsI64GgSB1CBOV7ITwNkzzV7vX6aT-sE6J3FzgoEjoYLC6RQrGCQb5CyZsaCbao29jCOcyP73obp9qrpM1rxo4dNJbpPR4rMtQZLYchgzHLdykthX515Hz64SkA027ilHfZCPYp_AMQcgubldzLsEdnhCoAxCOZ6IjzRExvGYU_fU7P8S3hQbbgRjKFp1GvOa7QVSD0keHGIZNzAuSmq3mKuWyXpWGoBPo-G_SQPED8IENUZWYbjdZZbaJ4aXYYzamPZTubAaYAsh1ulFmv5PbbdGO0zehtwZ6W-4kxem8eAdh3e3yY6xirVftgzCdd_uxh7DwgOO1eqWR0Va498m76D0X6UTddQmHw5bgAaTLlNHgKjoAWXccCui9dwr8SS3pq7Ptmij8jyblVrUe1LTNeFSlyCRON-a-B_BXeBibzPnx-a3CMC1bCnJ0dpd9yqyhnPSYKcBqcy1ZBBC_oWHFLMYbsbWKNS9h9Pjtjz8dbo_RRiGR_MaWkb-xPdofVlmpeZ_0xth-Fz1P-HvFOO9XRFM2a2Av0IVFWSX_s4ntV7ATvOaYvysgXh4UWhMDLVAYAG6akMKq_-ofuvzwNyO_AldvT8H56vJXL-WafAzmnFjLI6d4ziAtmvatOM8tm5UsXIzuzMo7jj_iRUC6DhwqHO0bpdGyYZG3v3XLihwO0Q5_Doy_yTI9Z4bSGz-tHoRbRFOB8UIKTOSIhB_z26UGxFfbHihp58TLW2W4CUuht9JX0BO6V_3kh7-8zBUjPPfsCOoMRDloKxFJC8CpTURbTaB1aiIyulJJHjeSJ8KceXZzvhH3ROGEXcDexo41Vzixzndoj4d4N639ZaKO21yTNsaJt4-3Kbf_mJXQtbFXn6L37Fp-5Hl_rQIVGhNSjm16cD-8wibNZq3_RI2jg8A67TmXKcT6jEoX9T_ew4-GGCe9C2Z6_0-hSdlazWU58ZmqxxRydXpV4qIsR9URzF6a5cOERjho-NDW-HWoFD1ibHpsIZWCyBY0hmt-3GC2HpsMqQqXNgmXGFKoM-avNLA0_xozVcMZNw41nRzP-axkQobf1NAu_4QxKEKCyGMQxb2G3jmMz421hzu9xFskP8Nweu1xfGuHWiL4SYSFjoqdIUC-keC3hrw8IyvlsUdL8pp3QqoQeKj8NfsEr6CiEY2eu1XJvweFOr-UWZ7LHhk1ttduFs63pWDfKW0OQGcze01lWMwfFKIULx0iwmaztvJza-EtmITFdHDvRubhsorLoQmCwKrx9wuXmNZ5iC6IoeySiauG0Te0VZw5UTcBYvN-NZ9AromWPjWxAmOCncBb9U2PQ4CvA19ovT05frwW5TrrQusDMkNpU4w9_J3opDat2klx1udpWMeb_y4ChK01WJpPzAtPCLVDvqnKqATMPLanPOISlfj_2SrN88c0TkI4B3vVwr-I104jZG2MbsVqSaTUFoTWbkZ7wW-OIBAlqPXDS0FHIX5LJBv3VyztGWoU7Ud-TW57UX_N3lUoI_9mKdwmlzifso5ff6PDJ851VIlr_T1e0P330INSCyTUl0FCnlMUGBMdi24DmG40FfLreKFHsa53oa5B_ZuYtKctWhZhxU5swh4M1oeTWHg0RClNmndQPZ3MxlwCyEjKr1aDU5m1fiwShyjvVrYy6ezkLgtxf2dPA5hu4efnBRMvqqNO8aHQ8phVppuOAecDFxT9D3M6qWQ7kT7X_aY-1qmWV-fhzXP9OYWMYpn2PFCQOWbGHckDUKRLnZnt7LJs2CKXWvXZvIROZRYurCXnwabkiJmKogb4MTgjYQsEFIhIQYf49owWMPIR8yBGDr8DTPu8mOmvIiiNvYmbbJL9Y_w_gYlYXUJxU8mrystSqhty7U-WIunGHYBoS1zK3vT8IW-IDCgI5H4yXje1jjL0OjKoEdzXiSlQUgkEpjykxcnm-gT0i61LRi2KxW1Fln9vZn2IObT1SWITsGIF4TSPX7CKCTiwE44FncVhyLm9dioOO2FWRALN4sB9Zw4I2BMEqwCsd9_UkSRl17mxA5SVMm84kF5wEt31iNwdgWPYYUxraCQAgrIDb3XU3uxRGZ899Ml3ALjyo_v8CszuBb_1PEDbKnqsJgEGV7PPxpBnnOFw3ZGxIpQgV_7hRttp19GRgJwA-7xihlMRvO_a66fwB8Vx7wWoneXy8-y64zgtqPlG4CVE6qAhEV1ErHO257a9TAPYSdhGFKUTisbxihJelPe0fy_RiUwI8E-Ki67Sq8rWpXrJ8yCkNTfyAZWI8U_P6jIqfDQ95YvCabn3In8yh8Mb-dAHOD86eLBDrACld1oiuXz69_AqUoJauVuWfUYXLSc6vdBtVeh3dv_HkQQnGRuD4LAx4HtIYpT-XTlekrLT9-_95FXE-6WDQdcHWCp-KtRQsAmHP4teaYfH0Ry8lg3btiicV4slfsLZj6KtQE-RnY43SRK5NNNCf90ggghl8udQa2KAp122daacXhL3XurDx0CHEtiJgvC3gBu0ddK_5fyT_54yDwsJ3GADxzIN4gS_nSNAuPM2RtIgLNa8SYKyehAGK2zJ93N9dK3XnTnc3dPGirGUQfP9nZwW8ndkRYmMDEnE8eZMciXUCipmJerzY-D1siyITQH8vjn-hHASJUiia9cEX2yAa69l19drbgv0pbXMM285URZBiICKEnwcqutst3pqlYShuJwdzFo5Z-zK0wTzTPtnxc7sLX62ppdtvrKjY_4fwC1ahLB4uBf0KShB0LAsLwzUuzTK4cF7n2CBuGyEe2twiljrTc_RcyjU5kQ5Pu5au0xU77oRBMg_V-NJWLF3JQNaotsAmJzuU9QlNYHtJrBTCtUoAo9D89NjkAo5RfacehjMn_TF48jsgPL-Wrqn9GS0uAHjJnuZEYdhghbjNqTVod_9SL3g0cS2hZaZelleWO2U60a9tRjZCBZOkhk5MJN0_PPzqf7koPs3kvshcpfvdUTR6tQ-q4PpH0yd7OVkaINJMygfROqaSpqvs1az1pNu4RX08dE-igZ5_T8xbHzT_qKiLPQZfwD7iHyPX5J2l8W_PC8fNXzTrdL5Pfa66ca4GqblAAO7OR_SmNK2uBfl15DNgxLmNaa0G4Kf4k_K_pux2Qqz8wMRP2qv87YhzKpQcA=="
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1239,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 1207
+						},
+						"output_tokens": 528,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1767
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

@@ -136,9 +136,10 @@ func TestFailureActionFor(t *testing.T) {
 			t.Errorf("%s: cause = %d, want the account's: %v", test.name, got, test.account)
 		}
 	}
-	// Billing's refusal of a pair before its call rules out the pair alone, and any other local
-	// failure the deployment.
+	// Billing's refusal of a pair before its call rules out the pair alone, as does history of
+	// another provider account, and any other local failure the deployment.
 	if localCause(billingFailure{errors.New("credential spend limit")}) != catalog.AccountFailure ||
+		localCause(catalog.OtherAccountError{}) != catalog.AccountFailure ||
 		localCause(errors.New("the adapter cannot convert the request")) != catalog.DeploymentFailure {
 		t.Fatal("local failures have the wrong cause")
 	}

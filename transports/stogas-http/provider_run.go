@@ -269,11 +269,13 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 }
 
 // localCause is what a pair's failure before its provider call rules out. A refusal of the
-// pair's credential, hold or limits rules out the pair alone. The pair's preparation fails for
-// what the deployment takes, as does a call that never reached the provider.
+// pair's credential, hold or limits rules out the pair alone, and so does history that only
+// another provider account reads. The pair's preparation fails for what the deployment takes, as
+// does a call that never reached the provider.
 func localCause(err error) catalog.FailureCause {
 	var refusal billingFailure
-	if errors.As(err, &refusal) {
+	var otherAccount catalog.OtherAccountError
+	if errors.As(err, &refusal) || errors.As(err, &otherAccount) {
 		return catalog.AccountFailure
 	}
 	return catalog.DeploymentFailure

@@ -224,6 +224,34 @@ func (r *ResolvedRequest) ownBoundReasoning(content *string, format ReasoningFor
 	return provider, true
 }
 
+// OtherAccountError refuses history that only another provider account reads and that the request
+// cannot go without, such as a compaction. It rules out the pair alone: another credential of the
+// same deployment can reach the account that produced the history.
+type OtherAccountError struct{ APIError }
+
+func (e OtherAccountError) Unwrap() error { return e.APIError }
+
+// BindCompaction returns the encrypted content of a compaction that the deployment returned, bound
+// to the account that produced it in the form of encrypted reasoning (encryptedReasoningPrefix),
+// so that a later request sends it only to that account (OwnCompaction).
+func (r *ResolvedRequest) BindCompaction(content string) string {
+	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) || !r.ServesCompaction() {
+		return content
+	}
+	return encryptedReasoningPrefix + r.accountTag + ":" + content
+}
+
+// OwnCompaction returns the provider's content of a compaction item that the pair's account
+// produced (BindCompaction). Each account decrypts only its own, and a compaction holds the
+// conversation that it replaced, so the request cannot go without it as it can without reasoning.
+func (r *ResolvedRequest) OwnCompaction(content string) (string, bool) {
+	account, provider, ok := cutBoundReasoning(content, encryptedReasoningPrefix)
+	if !ok || r == nil || r.accountTag == "" || account != r.accountTag || !r.ServesCompaction() {
+		return "", false
+	}
+	return provider, true
+}
+
 // OpenRouter names the provider whose reasoning an entry holds in its format: Claude's is
 // openRouterClaudeFormat, and an absent format or "unknown" names none. The gateway's own replies
 // carry no format, and its markers, the account binding of OpenAI's and Meta's encrypted reasoning
@@ -616,6 +644,22 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	}
 	if emptyAssistantMessage(&item) && (!r.RunsOpenAIModel() || r.WireRoute() != RouteResponses) {
 		return item, false, true
+	}
+	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeCompaction {
+		// The request's checks refused another account's compaction for the account that they knew.
+		// An Azure pair whose hold then chose another deployment sends the item as it came, and
+		// Azure refuses it.
+		if item.ResponsesReasoning == nil || item.ResponsesReasoning.EncryptedContent == nil {
+			return item, true, false
+		}
+		content, ok := r.OwnCompaction(*item.ResponsesReasoning.EncryptedContent)
+		if !ok {
+			return item, true, false
+		}
+		compaction := *item.ResponsesReasoning
+		compaction.EncryptedContent = &content
+		item.ResponsesReasoning = &compaction
+		return item, true, true
 	}
 	if item.Type == nil || *item.Type != schemas.ResponsesMessageTypeReasoning {
 		return item, true, false

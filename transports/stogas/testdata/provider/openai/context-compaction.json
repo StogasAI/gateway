@@ -1,0 +1,1848 @@
+{
+	"shows": "OpenAI's Responses API compacts a conversation without stored state. With context_management compaction and an input above compact_threshold, GPT-6 Luna's reply holds a compaction item before its message and one after it, whole and in a stream, and usage counts the input once and the compaction as output, within max_output_tokens: a compaction that does not fit ends the reply incomplete, with its item unfinished and a usage of zero. An input that ends in a compaction_trigger item gets a reply of one compaction item, whose stream holds response.compaction.compacting, and the next request reads that item, with or without its id, in place of the conversation. OpenAI refuses a trigger that is not the last item, a trigger with max_output_tokens below 20,000, a threshold below 1,000 and another type, and Chat Completions refuses context_management as an unknown parameter.",
+	"recorded": "2026-12-17",
+	"exchanges": [
+		{
+			"name": "no compaction",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520020,
+					"created_at": 1797520020,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0483aadbb16d33e6016b23fa941c1087d29e43668c600422f3",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "757",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0483aadbb16d33e6016b23fa944b5887d2af46368276325233",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1240,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1237
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1245
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction above the threshold",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200,
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 1000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520022,
+					"created_at": 1797520020,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c0e68eed02a2cd8016b23fa94b44087d2a3661b2dab26d416",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"encrypted_content": "gAAAAABrI_qVU3x5YRpudvArbE2OGEdqqLixG3nz3RNmjbJ6ruLqc8mvObhSLNi5VdSbkqXE-7oIDW7uvnEOG6nZjOJEO8srbhZLIgLDEYAsO4JcCTJ1yM6n1DAxqirUYy_4-h_3fEEZ5y17pymCRoLWdmXd4yxUd4_eU8Cu3skuPha_0p-DHE6PuxQNPbLhDCZTjeoTj5SXIULF60h0wiyl2ARV2KJIhcnZtxTUvx-Dcl7waiy2vDkmyxviimKVa_pyEBt9w2sCj349pZo0vM9mVvWiwcnX0mfEXcyKfDovke9koPqOWVGsxARGFThXZtvbZAttLK21M2CVaobMdp8p1cyG9hmw-hHqEmi59vJZd7BM4jTSELkrgCJJvQ_GFrdAwmh_9Lmoh_sfpEmqhz1bow7rZeTvSBzeWsNg5JlVsWj24o3j6mFFtNmA0jxFJGw0pv45hRHR_RFQ1zkQCCs2aBtdrdwXUqC8gluzI1_-LWHq71xaY4U25mYWLYObomWEOL5oAFXPu5emw2SAq4kPeux4ERtYO_q7pieGqDc5wyhExe_YTRW1y55pnwMraPvcj85-rKnjzCyRQdxgNAOQPA1HjFJjhMOQi-TAWoEvik3NzAa5hjlJ6ygSaiv5nY8o2IHpBVxCQjS4Gt4xtMKuWcJNojKbj6SmF1BoI1OsThXlLikHiBgZuvkIwN2ZASkRyWhuVA_iackASv_xkoQXH0Gqcn2bXd1rhkVLGjGGXEAdh_JnCYS94rkp5Tr4nJbfZxSOcStJcc8eg604bMkkwtE3nteiXh-ovZgs2wMgsxH92S8psB89Ew6MuC6viMQRK4NHaIUK35RqBYQOBT4SmLhmfYcwQ2r_vKbMTPtXImLIUUe0ICZ8xwa-wZE_r9sOCQx35BLrQdsaYpwO9nyMezGyyquq-uefsfLAyfyn1RS7Hh_8ysqtwSifUfmiCnJPo-EZ_8fTppL8r-Jnl8_r6RzR1lkr8mgevTcQx3T79uH8V7j8ltfjasM556KX5Ol2MvBnv9Z-BnDIgGzpFg8vCZWINK_MMNtqTp-uXsnC4tBHIWOmoW0CFCcFCllt6o-Bv2JteFhidF49Zj0tj4ZJb-MoVuySSdf7Km5Qwz5lmgaX9RjLZlZsYU1_iOj9B6A4bfCTu9jpNxxg5SGU1ph4VzdpsIMAuaOR_R79NA1eonS_Hw09JZiNEkVGFYTj8Nwl6XbkwBcjqf_EmYg40oEIqbWjneiRiL4-yE8LtNw3TZHlFQAErMMo0d08puKPR5x7LkeWOcgJdEIo01nSBMketrmLIO_0S3-j62leLmKI8RAz8qT072OnBunkLQ6MV3sf-YKy5OpYaniF4OWmq34GC_-wTB9sAzSDp-nTVBz4H2n5B6XUOZ7nvN83rFVoLzwOUEOxvFan1kIntzU-IcysKss0TrF14E3LJb52snJSU29L86EuQf3Xt5iQLR8QKTUzj26a9NAtU2l4DUDGA5SZhVpXj8mUyQ7HFmzsdfN-Ac4qP_Irsgn3lM5Yp2dlOSUIhbqpJjvlQMteIEZucqJlOcilpqRwqTOJebxI1ywqey8x3PtHzF9zd-A-BCs9vVcKLJA7mOzDSKcWwCMy465QRj59IAzZr0iW9O1KcI-xFSZ8_lcyYbJJ9sHw6OB0gtr25_3OlhsibkJd4rwNMELiN_R39mkvcFv3RcWcFVxVvZa1ld-b49IR6VZKLh5wavZ6K-xWD6jqF9hUCoulC9MNLYryNmzzx5xA6JNhOM8zYsqspPOXoMD4UHtrk6b2PETZ35sOyYJ0ZzZwQxbPZHb59Z85a_HeABD6mBll6UWOmCeLklCYihlJBrSfAcNKW4PldlWAt5LY9Gr3VQDkQKHc_wirOg0yg4fNNev4gMwXq6JRn_dOy53viohEx5R-wbXbyWJscQValmhNbZQhSonFIriyct6lzqQ69IGmRAtuA8CPMDcof0gISBIDxhnXOZFzB6EOpB-r6oXjQA9fdH7WNSz4wd7NNV4cf1edw10Jle1-aZby8X8-1ASO87cQ4YpFI6c4Fp7xqyA5bfcvHioh8ZHHA46v76pPUlJ4JsXp51HlWVZ14TP-wjLKEzUbM7Z20EVoIAaPHXhG0Ii_pyjfIhbjUGz_N7aaTLgR6fe-NzsB-z2J7g6djryk1UrzsFpyyaodM-dzM3kOVycFupUNSxlSWMJXuy0R1E9tndhagEKndv-DfFawF-Nv1IN_immyPpYf7cT7BuuAzCZdGmo0O2371KBeFFhrvgcjK3eKk12HGoG0tMNhRM8rKNYFG8NqCLcP5aIaK0l4g4nRBeN0p9Im15nHe8Gm773wKLugZl4Yvp5XV84ei88YLuUwvl0uC8xPHwim2fa3cgncjiGGh5s9KbJ5yw0F8eZDEcqKYnobor3jdxhyQzipbjJLPLJLO_besSIRrtqrW64wayTrXJaS2ROzGfUUVUPc3zoM233TdEB9lKJlBTV6c5eNmDIzqXgMTwjWofbepjZeSjr3SwiaXNJnxPq-yYhmyVk9K61WsAfUIQ8RbU_JvMeXzhnG7Lb_sYbOeuSr9srfOfo8zYhEzYxks5ui58luKMIQlk6JVGaJKTNuq14kYRq8m4azJ-W_mNUxH2MT8cutZChQ8le8Xg5q_wEwHGGrSdknup4NL2kxvbLPd_xMSReYSX77DvYNYWHrvq84napp1WBD6DbtK5t2fPntPLIU3ShsFHsJOGd0JA-F2CzB3T4GDHspp8ppNEwFnbinx_dMRbsXhEb7wGIV3F82_1WjyyAIVGaZo9fv0kjZ6jOKaL5A5wjPFeA8x36CTOpP-FolfPn0eJhpJUAVIiE818msmtbWZobzqw5oE1IDfGI3AdRb-pqM2bEqptZjadtE0817mP54X_-P67KCVirqfQxgoQB_xU4ERRn0z-e0OycShibPGxvWnF7zv5TuJ2OJfTnWDw0d-qN5z1tWtVqAtVEkWflEK1UGfZ16Oghcg-TJsDpS2TCDjLKCNSgPRm-JBJI0erxu6GB6tjoL6CKvQrnasaupf9rUuv_klbvmOhfbz2VGxcScGQdVeSyxfrOHo0dmIP4aVXaf_fBFM0bVP_RVFVuT9uoVXmFQ_RXoR2HzjufkFdqaJKPqi_0Jihn_wyjAr8I1-ENd1to51u16ufBr4fK5G4Kvograk0h6j_hFWEefOoQEEyHrrUqsKJAkt41xc0Qonz23jJ4NLshGQmSLZbUxMlP-q3Vx3Q8=",
+							"id": "cmp_0c0e68eed02a2cd8016b23fa950cd487d2a30b11c1f0cf03e4",
+							"type": "compaction"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "757",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c0e68eed02a2cd8016b23fa95ba8487d29ed41f317563b301",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"encrypted_content": "gAAAAABrI_qWPPFTOmKqd8TUzWSuIAaVlm231HLdImOFZ_vxYv8xq7dEm95iUhPpew-Bb-OG_rEOigbArpITi-KQ3i3yBQCDypM_MxuDe3dhapHq0K5w2WDcTcoGBDUS4NGIPyYS699DEhud4ysmqt5kQgRI28EfXOcttk3V9uKv5XL8PonaJQJTMKVLwzoc0K0CiC1b9v3sJsVcI2b0g0KYmKXqss95t78gOyvZ6lGB_B_tIYFZXV4SKgt6vvNHpboDjRTZhHcz55WtvnJn7dwJMygSpy3FSuBJniekZSW8fyFZ5hPqWQVLkRj6D9N7HYOPqOFyv0i-TIEO97dL9XmmjkI5BvtMO8_ZrmvxhThezqOyBHXggFspxKPDqWYhxJ1Ez1wal1ooaR8VlxcB3ZuIJ1WKC8I_JsMKIRLIcRjN5FONHf1uClTS5vX0L_M-vSo3ah4Hsz9vQ8vstosoLsni8CBnPlssxqvzbEKkSpMJ4XxwXzsgi7p07RXfXAYSqm1ousAhgxyfhzHLUT-KGIis1ZcGkKCFurgH1aX6jvuqub2dbu0q7_bXQFjB5YHCLBrB-L02Q6kA1FQ-Uz6hpYhXcPMqMvi7EqZVryth7S_DbcBaauAUR3zpEQTKMdtchqxEndjA_sPobh4aJ80_2BCvRdrTnXuEc0Xiaum90hgWVHoPK9o0mmNirtYPOEW0Y5PFYJg3NeoTTzYSjFoCdPj56XJ2qN4fqhejSMpEiO2x3hXBxtzURIHoNVUORv8cW3xHWqhAR9OcWDUx7Syqq8O8pmW4LJkzSBEpC4Lm3UYxo1hWKuwLmJDSSPBICUY1fmh0IgAV4tx49M-ymDRZ8ZIdis6npVPPh8qHWfyGPdiEYw98MVr-UNQiZT_s1wgwSlrPmrIMvTy2zU7ldeZspHHwxt_ncK3P7yhfNVjN-aKe2j5jctbrq9MWyddnxacSU_62PGKg0LFHjcJ-96KnW_86mz4EnmzMoB-1WNS-Gbsz3hNy8LiTfqF61ke1-rm7mxb6Wskw_6XKOza4o8CvEcyCR2HWai5VTdHAz0bik01Mn7E91xDUyDS3ruxSmVJpJrV4gsbhtpaKy_JXZVvYBe43V7R-T3KjCONVIraCa5QDheRcjL0iYaWU7nTqPsS_rIsMeqNFHLB4guHjoEx7odqKaSwOZTMHYX4kplyWhplVsTaGL2NCu0pcLXMlr2cyecDBHE5n9LV9cdxHFxnMx4L8TbPD-_5OTHO3xbzzDme8IIx66426WMcyS-kFUNYyWQ3KZEWMovdyKS5ea6qkIVDJ6V93KqA9xXR0gi87UEjcFyDH2jyjmCvj-reYOSCwQbyCRqgbzJGW9TP5T0AdY3x5_yxRJ5ufcNVIY-rQ9R3nnP0GAm4x5ryD9phrTne5GWRkKtVNJODB5jROrBWZmJQsUMN6lCGFUkwRjjg2SyQSQlQ1_cAEtCNVq9ZEzcQ5yeh6c_kQZ4HBxUPWVYOsmIJSAz-RUQuM4Y4utqNzcCz4pp3MuLe4QLbh9-Kv8uc9OTB3PZhAUEuA6SyPFvteSV5gluXDm2dGE2s9XD_5rs4DZB9iOrR8zl7jWhHqiNrxYeMxwZfg_pbExP-N-7cBrEDdG4eDnVqtt-r43lU5GDnhprjdiS1faFAi7tMK0R6u1hnF20iuBQ9C7OkDzMs2l1-s1azzT6GezuLfraFb9af8JiqoFGKgNzbTIONvsga8oPv8AjZ5pLS_sz3PHVm1pYdsw103udeCGobxPGxmUAi1f9aLXBnAu-lPaPJqRK09olT1JtLWCvO6l1KEVBQaT8qnIcUz9-cAjiKbGNkvY4E31pikUncitqBlixs5fEjv3ZPY6LU_Jm9WtDD824iIpZ_XjRre9SQzcF0cRipsxv06zqg5gV1iVN9R_tPE_pA3Ob_CV0MnuANPI_V5NOWOYMT9hL_eL9ZFXbXj0e1EAY4p_FtVqD-q7C3D7AD5eFeBiSVJQDiEsxOJ-MiWMd9H5TVxNUcVd-RwsSO4PQ-aoaRLWEVUJuFe8gjOg_Fbaq8tMPTHJbMaHUsCJllud7Zp2JyMRlh3h77LloTZ4tEN0Ib2H7zT13DNvVvchnnV4qoRyMzhPLdzC5SN7c2jEzzJiKf5pabbmYESsJZ6_fH4dQmFPJGJIPDYbL1ORVrUBlfmjS-JFc90Wf511-0qv4h1ZnJ3zIYUs_ZKYCig_Qu8V9kps2qyVCwC87dG4eeplFErfc7O23WJhOFgL4JWY9T_3i78tlcH0on3XmGiMCWurfhuMn3fVg9K_E8jDa8iQuZAay1M4lvEbwXNMkssPNW4wneIDlxi9vKczwDcQAgi4-rPLGTbMnJ8cCAE0IsCfBwOWcoFomUbE_jVGslKdLbtFmeawBkgrjyBSbrkDKO1TB-8f_9ZPnx23MU2wI3IUI8WmWxoLcwBdsR7v57DYnTJVJZ9n0uTAQRe9gTJQXrnTu0nxMwesauc99AtPhyBlYMAPZc2amOa0QDEVVC1Pzo10cmrz41zhE5d8GbnuK2uXtye1tPPKgOvICnI3Jmjtt4YTHFu55nDgih-_KkUeRmmsvvLLrFPxBgc3uYRVzn4ZQiZGvBfB8GXRokqmyGOaBY6i_bH_MHWhDh-WEeidTuM9IhxSSpN1G52_tPYdlTFTx21fk33lJrwhhvyjDy9bmeCqFdkZKXRhTtwb5_l8KwHmeAZArzdcfxHN-9durs5FhXO8l5473kqnhmYIWRQ8NmaHGI3ZtREyvLEG3QatpGZFY_ucQIP3Dv20vpg0noZDS60OmuffAZP1tt2tMEFmGdx__r73ssSK0MhOGW2R1O-7i_XsCPylnD4pyNlQDIEynGmrU9748xTifLuTcdznw5oU51L_rH_HOPXzYK5VM-9fBSE47L1nj0OwP6UMQVZ__Ebp7YRHz0cfA--xfWgXnaYpkS_4UDFR8e1cPOqCg4eUAGZzHn6aEv6LghuUhcwyD7zDO2eAVB_8qd_4mhYn2oAmIieCsFIAoyD3wLzapLV7UEo5QRl9u4CtqaVtY4YqVD5Ki3BRkkPXlBsWkgGJvZD5bmRihnCViJrDzLNNze_rNl6WBNuwPORFAXqMRw0Ux7qzem2o6YgjBma6NfmBUzKi5VaJcd_y2Qvx9K7JIhBn2DcWEODI7Wz6mCdnb7jVYzKEDsJfIcjEJ_egJnV-qwj3orBhn7PMbUk",
+							"id": "cmp_0c0e68eed02a2cd8016b23fa969b0087d299183af2c6e47394",
+							"type": "compaction"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1288,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1237
+						},
+						"output_tokens": 95,
+						"output_tokens_details": {
+							"reasoning_tokens": 90
+						},
+						"total_tokens": 1383
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction above the threshold streamed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200,
+					"stream": true,
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 1000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_053ae5b5f7698853016b23fa96fbf487d2abc846096f8ba792",
+							"object": "response",
+							"created_at": 1797520023,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 200,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_053ae5b5f7698853016b23fa96fbf487d2abc846096f8ba792",
+							"object": "response",
+							"created_at": 1797520023,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 200,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_053ae5b5f7698853016b23fa975e8087d2ae11b03833683553",
+							"encrypted_content": "gAAAAABrI_qXqDKlXKYXbMFRT34DDiIYoviHLjNIjdCKVLYblXZBiK4Lpi_aDMV7fjH1awv7Kn8TD_mWF9foWd7_UfAJ6R6arp-Q50KARIYBrLt7tJLhigrOTF0Ad6YN_yM3FgnBEbQHaY0buSu-_p-LvppM6N34Ic5sOTg8vHdanTkJTX3dRUhRd1mZCy_k9-bDnZfJSR-i_l1DDj0W99pY1H59pxyhCR9ScK-TgQw1HwOmaHJNTweF040Mld-NRTTeXX7yHYenLOaUamEYlfdl_PGywCes52f5PH4kXN6jiSVQNuy7t2ghmAF0aVUUOwxR7LKgNGUQ2Kv0AfJ_5G5xA11v8LdZpGzNzdT_Mn9VhW1LPZDxy9TjA-orTTW30s30zwUIutYUXFWaKWIveAYGUrwCkpkDvuhyy1c_I2Z7tBst1cOnCVoaKOMliislMpV0-UjKL7BiYoUivhmrAvcu444i00WE7pDIFBgX631sMj6pjgYNS-UytINkjP-0z5yII1PBnRc9GxcSAkhxWFfWsmo6x4CRzb0ey4VfAQQMvGuRPj1OfHEfC1qkicGRz8Favg-X4-rBGwX2xk-YNjSH5x_NlnU82g8g4Vn87Mc0xMz_D8iNFmyh1lde7-r5I-YDl52YbS0g1FkhVCrLXOYnE0GEZQyPoV_IEjFBcoN9VtHzEWgO6Cxg5o4d7UVsnR23nNEFenevQ1VLhTDPfLU9wxq4ArdWwWKXyP3CVMveVJWPruUTwsDDeY3FM4QZrqg52m8s9JJjGe3oNBbFsCvqstrJi37VLTvkzibQ43cmX0hTCjz14Al98Lhd6GtOXa30e3ZaG9LzZ5c6px-12VOb7hw_dZuPNF3F0FtpkMmBVov9iFkPmN7acM7DRctFA5cyMquW7K_1BPJ7kpXbbNqBNVb5kCC0nhOphW4b0Sg2NrCbBakAYPZ1389L11TloNfUSLNzvM3Jy7fgMDCZk0JbDtyOQaluiLL2-bsUouOee4bUNXo1bsTZthrCPuYB6d_JCYHl0HvRitY5i5atIVPfcR9bK58d26WtC7oMBOVC_aO8llZAsRUdmkrtGsTvbZYPw8TwavB6uSGOsIjixiA_Nqxm684RJXV5d4BwbBgpQMz3WgtHoWHlrpi05oGeBmK22Z4yIxRb86mMpEIEytyv-XqdKWbAwPM2NzIL4yllDV9WYWKT1il5jMt_marjv-bMLpEaQqYO5LmfR0Q9m-12ylF3qhmEwtifS1xu3dAU8blEYNo9RUBsrmkd9rFQTMomHvCARkeDoOY7JaNG0KwdQkng2vYdM0oYQxQzLd1WcpNm0cLDDAmyPbRv8a8EVa_TT-bcNxCEZugDM_n3kYZM2gqIXDrU-6lmL1rvYBpxQyevnKqSbUxtJlN2ni4yFs09qCpZ_QbIxr7DvEGt1-0uphtRpAIM0DJMlR7aUdOojfJzrkoj_OFhV0n-wqC8CMa1f_vh54dvVv4JbRohiARxxFVoh3QYT-O60oYMrn1eYf9KTJgZkhMT3Ey2r1XhqYK_rERfEXbCt8xHTt5YxrxDSQbeeH4T-L3EM2nNx7RRB7Tm2ZjSBKwjY1ld7VWcokzL74XKSxKVPX6-dCKTtnzPP554EG7uHz3DCncy5kSd3fUUiFEhOC3hvnP9vWPO8vfndX8v1ysysGOQzS7ERQ9FkujYenEJ5mgEVNheSPAuof0ssiyxKi4k1ZC7K-IZMwqngsQH2xT_WJm7vNCEqp77n6bgRmwcLQr1oADX6l1svzfrtG3ftKUXyEWirznItiCBZkyHFa8K0xsnoANHKr5PlFnavnuGEItrZziFiY7RTjYr5BFZEfxY_3Ud0lNNLM12jXWiZlHI4e17MaQYcza1kVw4l8kFRpk6TkhZJaIltpddW9cQE_ij4HjnBG5fEMifr1hYOkgpybBZK7gMQAHIWI13ygarvREkAp_YzFXPdNISXln0fS4MIYoHjQxSw23nuSJslN0TMq2iNfrZ7tOwZw_fPhTvDaHLD3BIE_vI3fKFQP5W_zqqNi-bW6OzgT9o6twwHP-2m_5zvFs1Id2ou7mRw3TX22Ucckg_7G-OXiAYuh3pwL5lpyiYN8CJtUm-l_2ghAABKRDiuaujATtzcyVaRVQa4qpVqo6xW7l3oazgi9ES9mqSum8_ku_62ZexxX394k7jj2R1X6Z3HHrih3TIXWdWPRM564ohW8B6ElBinZv41yiIiNofHYI1ckW-NOtppnVsZIqtVThfW03yn3yTkXBWLLZI9JayjY42pzikyHAuoxUTDRq6CwAQeTkRrAM2HCD7OEuWKV-ZeE1EKXGF_KsWYoclqlT2XEaDdGk_TJ_0WSDdCmiMXqZRkJuQQJuG-40q2lQ7oFDcrjzVvqqBVuxNTcTdZS1DEn__2m9QhVCg5xTPVJcLd4ONc23Ydcvnop-7IpqpBn_COZhqzzPNKwMl7iXDt7adjb-gRNo__1FdyIrtSy8cCYPbVWG0VbCwTvm3CjPH8v44aAR6MGOLTp9XAAscvUFGwlnnD9NdxtQvyXg="
+						}
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 3,
+						"output_index": 0,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_053ae5b5f7698853016b23fa975e8087d2ae11b03833683553",
+							"encrypted_content": "gAAAAABrI_qXi8oAq8NQxOseXQD8uA4RxLcRymY4-kOoCzBAjeIS_hxNkdVZu2u_5jp95jCWmqQ1Y7dT8Cxwlqyh_-Se1a1UKy4yck5HMkiVPguhtZAgRkkVUxbOTP91ziRqtqwzxAMtTDOwenpKKOZ0ouJKcfnmZ6z-1FDB7jqnTL10BSV3QCI6MfTEIIC11IBBaYaEM4K9GcmUiC2S_AH9VhdgoD-xAGe81DlzuJj9XS1VxjMPc0xCNtrbzp9wjQwQlGpOGf6DyATZYTYGKn3YynNen5f1iU8ZZHuaM7hLdnSTavhSOQhDJDaYL1lN9CP3vcoUBzgVfGWWgmPLfkSvpL-IShplOwc3wo0_gYXKqrq2SybpIhrQQh6IsbiMnwyOIheHS9tsnhzVaECh1ULqZIwrpV_Sn4fNvZJLW5hx7prvlvEDWSg68m6otD6WvspKHIarONjCj3L84MvIQlFCfEEWVjGp7yawMRKl2PLAVIAlndOouS3tsEpt59wFhWlcp98-AlOqWUATbkbaOsD20Mu_8pptJUi3UET0U9i5VEbNtFXFyFReiqTxMmNuZNnzgnDu8gUScE8bBdvCVAS8B48RkHAQaeA_z-xYVB5_w55LEYlikGPok3vmTwBSXhHe6y4o4UViafUqj6agdB9iWhHhaPBnHBDvpYYB5VSYaRhEHgaYAbA5occ2N54FGthx---vl7R88cCFRLJosGnRYDxPQukAAgzWmQV3ZQpKOjTFZrlnApC0Gu130QKOI3AVkC0pgjj26qbnjo6LzRZrQ4SRkUTfu1RrhO-z9yPMBAFNWsI0W3nlOXF2q2A_usAF0ZJEW7YI6pbg8t-i7v5W9TsE2zd07omWwpz0-est5zGSzRG2h9KKBERhbl89fMiMW1lErHhRo7Gn2clLav3du3er1GJPZT33ib2DadY3o7nzlwhkQoE3JlKDKzsZu3uT86lfw-dRyyMq2MVJFeKkADJfZ5ezwVijpcNJXw298cB126wbG__KRryGAUR9XrgHovzFxwmV5PXtvkV5GMB645lheAAqfXRWXEj64gO8Aw_rUZxtfK2byLKeNcNuEekXsWqT0V6r2qwevDyR2ES1qqpyFxiHZBEom6tbSpiHYKgREZaOqgJ9dp2FraLbEeKDK55TQX_dSo8Ulfw_MNRvJQW1hPG5sbVSt1Iljh9TPc7dzbkKU_cDnC4HNSv4NCny31qIAeOr8VyN6oiUl7dp4rEYHmIPxN0rYEv-8v7kx68gQgWIWzLKsvgIzvSUUQSnPTFVSIEbX5CjfVrWoB1IVIL4IM9TNqFSpniUUOHl4v5-IZXQpJBMQVXBE1gafvI9sJJgimWC8HxQq6rGprHAbwK48JFMPlxfH4yYrjBYkLDermcIxOGGBKxwU1XW54-SHOXhN2BW8lg8EjYNUxybDFNwOYcOwTiBC05a0vYB2VgXAS7Z-fA00dyhOjhkNe-Q8ZVNmwbWpJfnWY9T59yQG1JwVmC2i83vf1KrpswhPDB0bgV2MclQD5UjP0MSu4iJi7hzQwzXtavsO0BuKNVCO_A3yX3K-LziY8B0jiYEBLsmbObLvwED_RlEJyNYlBFVm6S73r_HUy5Q1MdnARAP60ecQFIwwzkphoHg-HUxT369nqNVO-NYzYZoyeU4v5D55fEBLlLX9rSbqP9Fdu_-3w6gbjgL_LmTtFqUISIqHx_3XSPr8YZtbFRfmRz0p-y2-PKcnWX2lOnYz8o83QbexrFtjC_f2EjneMw2dWB-1wXWRa5QXUCKRXk9gdoytWmfjZeZVfTaSL5MfaY4TZOCczw_hOTeNNV6cRWZhKG6YvPDbWdRyq2lixtkpxnuLwz42_rILfat84c1DBK15QoD_fDFENwd1wuyw09mR_Eo87Ax2wqvDVVvEzSi1NhHuD09_7RrHPwESN3fsNB5pckAE-YdNf5_7t2euYdMuZhFNcQDqnCUsaYMI2mRY1NwtFiXxNCaxhKhvvQoeYFeeU1_GwzgwGHR_iF9suxcFaw1MhFsdHth6JJvHc1o0y8rfXStea9o7HyKmLP3VZMN7_C9OA4WsEH_mQO4ppibJbMyk4CTujXqUd_PcnD9bctuElU9aKO70GRhDowh2Kblq0Q6Uzn0zSGgv4gNgXwh42tva_9vMRzQDv76VcpE6RJniXTD7W1w9a_cOtpftiqdLe-ADJ85gxdoUQKeAyAmiMOeLAAKfQgTpO17szD5iifcVKXeaSNAPNOeYtbDm1Cu3fhJrFqJlf_QA2KeOcidXI8ec0dGBMTnrwmSCDiG0totA_nFODWd-US37sOvbs5nKUZ_7dTEK6zHOHhMoYOd5T7oE3gMvJuGxMIy83BSuX2T8MGRAP1vpbNqavhAm4K3WeWGnbBDLP0ZofekzfXzCzD2QqA2ntt5mCcS-NQXCJwlCZ5HHGOHAFnCSpiyBpJPUwC50_BCvYOAu91HEdcwpMh8YBrKbx91J_e6wOARy9ru5PYYzv7Pn5AsEA5YjxtghPrfYV8htjHqy3M-QiQfvGCvYBxiYO5ZvKRYjvK6frsFCthXsjmn5uZQl-JyvioxnRb0BZSLmncVu0_SBzvESvmxaT90cvxBk3nZ-l_bZwEHKW5i06fD44kOG9KzlSzJE7E7ssPx8pAHFc5yEHmxTOfZHiaO20eadt815q9M5bnyeyR5Xh-gWatBYRwqHdgYHzH91Pfy__69M5Jf6wqRHnoHmUuziMYRFC6GEY1ZXPxLQa4MPY0M9it548AvBSMRrBwamnw_bf18E8Uzp3IIuSx739WdVETKW3_4sx35TxeWlQnnILQzTSu-JBMpQgCD9vavV-zMxRME_TBHC4dGGFWzOH07GcA_KTgGiI7cHyKokM25aBGQnWUT-YlQf7OiQ0CxGRDV1bpplIiqpRM3wVJ_g8y0oaaBrvJriOEoiefNpHGktmwlmtTD06gEJCm5EOzVp62YvxT10UF_Y54N5W6HD8bIx2MsNHJuTlxknsDxZCp4ukFSzr4s6mmV0ZJHPVk7Pzq2oWQRCUw3LBwodIH5GnWkx3y0N7lU4fKmdmv1oMh6C8lKZNfqzWV5fnEZJsXp7DxmsV8fwnLGeTyDe0D0jXdCOIf8OB0B1HpxiEzn-lbveH7JLsNm6ZrCpsBBA8ITFwCAg9JGbUgP0QfZ5xtoknCq-ScNxiY="
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 4,
+						"output_index": 1,
+						"item": {
+							"type": "message",
+							"id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+							"role": "assistant",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.content_part.added",
+						"sequence_number": 5,
+						"item_id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+						"output_index": 1,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_text.delta",
+						"sequence_number": 6,
+						"item_id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+						"output_index": 1,
+						"content_index": 0,
+						"delta": "757",
+						"logprobs": [],
+						"obfuscation": "p6uidut9phbbV"
+					},
+					{
+						"type": "response.output_text.done",
+						"sequence_number": 7,
+						"item_id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+						"output_index": 1,
+						"content_index": 0,
+						"text": "757",
+						"logprobs": []
+					},
+					{
+						"type": "response.content_part.done",
+						"sequence_number": 8,
+						"item_id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+						"output_index": 1,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "757",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 9,
+						"output_index": 1,
+						"item": {
+							"type": "message",
+							"id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+							"role": "assistant",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "757",
+									"annotations": [],
+									"logprobs": []
+								}
+							],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 10,
+						"output_index": 2,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_053ae5b5f7698853016b23fa98616c87d2ac7084183daa25a4",
+							"encrypted_content": "gAAAAABrI_qYvgEezij2tLb9nlW0US_SL-kEkudhY89rEEuoXWxeiSaxmZyPeyRCbT4lmnrsfsGdFLsJ7E5zq2HLeU2bo2DGGtG44LSez3D9XiNLBQxhvo3ueqr2A9JOSSSGnDy6vSOHnhpAEPDEGUKRKV0L93hrue7P0HT_On-BW_9SyVB4hrVL8fxL_dZsoQomcGEswBEzaD4g6CSDiWlsaT62QIcCJVbuCYcRIVmB_LOFcFvSpxOA7c3d7CyZxwKW8SxPcPV8lZ1mUhq2dhrgs9IxHBYQ0-dyplgogW9G8ve21L_xLppGBOLTEv9n0VPwYSDBBgDuhwn_jSndv-E6q4AgDZ_Gk7WMYPEAnvH3gV4QVRqKI6C0lV8KbYHuF_iianQZdjM85kmo0BKJsDMX09--o_r70yr3Jvfg5H0pJa70r2hjDnAlAvh-lBLQ_5kPYtIAbSIS6akfkSeRrtQ_xnBJOpKKnnsOuvfR6j9XmP-MFEaaVyis5dVT070CYs7PkPR7uvpj5ZO2i1iP-yHHuX0J7X_wK_kf9oy6d2zwJFpUDW8xZL5FZDZSHCPWbAuuK7hLpeD6185VeVvAgOqh0DWOA5odbrIme2gHoJmawHBy0jTImcmFiYmUBh0hI_tWV7NEwVtRZpD4C4hdHDj267bvPLpJFvEa69xBhne2ywGhcb1m6mdeSaUlPLJxvSh0V9PbRhkXtEvmSfhNku5oMLS1CUvn7v1AukBawCkzLI6h3sORcyO5zvcy-opWXlaHD3x9d2NdI98Fh_cUU-QR-GQMOJf7F5SZoCjVC0Dm6BypCvNVqGdXmgNEkylBMD9ZVAspl9q6DjYUlTTc61wf_93EdtscSJB6L5P55vRIwBWGrK_plFaf0m83mdTcMrc7ahMLP1szwESyY0jMiB9472V465-VT2KEgL9k9oUUWQrPSRx3gynDx2XE2XONxjYH8Tuz9QVZZelwhyXvCLZjgllBIPwtn3J_HBpfuMHqbHgZfU53__BFur8M-QvMPqtixymsDvaSnARZLQP3PM4xUNcl3O8Xksozj8TAUgdY6OMKbcFzXW_h_hBy-yB4xNhtKShMWCkv8f6czyFVeRJQPuD92IU_BfLj0NsXgNInQ0Yk_wHt3kf6HfvhBH0wU0C5XStEyB1bvxRza--UrZtix0VFO6BUp7urKtHw4jXNJZG2Lb8Hfnw3urSRuYxH1Z3V1h7vQvsLALfGpNNgwAN91YvpBdkSjRZMG5XR0uWHSSRJ98thtmkeRgIyPfQXi8fpQ3y7_KZSe5fDwy9FSpqhmjPLFiy-ayK28uy56gmySCTjXFbe7s48wLpj9kPYQ9msUXqQZXw6jIisceSvNWjfIv6mnEU83iugyWx1DHL_25pN-I1ESKuLNVsyvD4G0rimtlHgtjvVN-G3c25JD0mn2a0Yk_F8B8CPfnIRPRmP31v93aUtFG5hTL8kcVxC2Q_LyYL5GbiPgeFty5nLdY94Ww_-Z1stLh09QQRVFjSjta3uEqTPvv-0i_apCP6rhz-ErVDvFJ2J-Z3pKwjOHkY1gxssO7ALGKWsiY6aJxu4k4vlFlonmvoP9-pO8rHEzkOlsAWTYfNr-jq5rTpbLSGbAkxrhaV32Irk1A2BAMnVj-JBwq1BtAkRX5Ny-cmkjVTxrRiHp9ufkpja3uuHIZ2d4aDCHwGZ35D2pDRfqN8Y7MTM0wkwxgV2JugfKcVCxMO4Li0wdfnN9WZvXlHsyhkuoZ2aZ0tR8CkwGXZV00xlpQQZg2QNs-sl_Kri1bO_suyY1oj3nomrTh2IlNE5a4XddR3xF0nhhB6M6K2-pdMpwZUrgB7HM2n1Ht8WKQOb3lcmKj7keol647cgH_tRR1FPU-L5x4SzWWfgurvb4iW4I682hNiQFdwhTUjmzL5ZapFpCGBNGvOuFaA0DftkT-KDBoVFK1dDXLxSUPSolqadhtPutmPc_ZYh24RsGffI5t8aQ4MFKBRQRz3wxDBYbK0doymG8OCC2h1yRSKRwGXA9XyqF05RFPLmAVIQ36M3zqNsrXtYLN9eL0Z9hfvKzS8baMHi_50_79HLn2NmakZpXTQnq9CeetfJOcjr3g9ssNRefQGXN3YRBrD4pM0nZHd8GA1nycjQl7JFjvd4e-3Pv5RzEisJCEBLzsCF-NZSZhgMiy3NGuw9RYWgq8FdkZsGAw3FLBuKim893Qk5TbFL4jGC0ziizvvxsJpTpShnX8eJWZMYyZYiDQCu2gvKhNgQbtmBrt97uw3Be7z8kVl22tEfaPgSBxGmRzua080EoUq2RGztdLHNirVQXdQ288g-wP_Ocsdgmh05wTxQFoQcgH_EUM7Oc2UYur84dfaE6CI9tlVqZu60fHG6XFxQGq5SGcbnMBfYRaV180KyeaXfszO6Z9qFmWe1uEKHNp0RXnJau59liPKuiq4Cgrvkr0tQHjFhsl5ftvcQwIVyNl0WAl18z0rRDxokUrQreOoeKgdaBff0ubYFQ5pzOWehyFY79DNuu_Lb8Zu2io2kCyAVTTnGa5GqNIc="
+						}
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 11,
+						"output_index": 2,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_053ae5b5f7698853016b23fa98616c87d2ac7084183daa25a4",
+							"encrypted_content": "gAAAAABrI_qYtHlS8b1G5vCQWRRntcMjGAsGt3Wq9Wbf7LXUGlWvHYzrgdRKs7_RN9-ONc6NmiRiGR3aOy60zsMyUtLtwZXEa1EfCFC0221cQyoqco4MvTWmZDs3Dp9lEzOYfQfAlhzZMNFn7eZdVeUGy1i206EWYY15koWtmfwrYzwaUIXNrAR3KRnjWaaB11P6qiImc3n2pWwYFRPOjGsa2i14L8_GI2PWmqRcoD8uv-k1lq0T4plgwHoaP6iq8phUgPPfpoLteUs7fGE8FXheI7fupkpHKbPYPqaT_e2L6kAthcPwSrTBBYJ2OVvylvad0ysbE_rVdM8vkDYowpxsJBAX_0RDV0t0RKFn9pL09I8FfKaIhEuprkccm-kf5wYEjp1qPdjr3_Whproi6vkrYjV-e4VlCwHKy_Zkjvlt-tn3SDqZr1lGN4Uwe2lDZUUmJA_iottJZcaoaXzOhkZt346QzSm_YEWePBKFzgd74DvQpv5sNdlZZz3TwOKvN4zesdZrvJuYXHViSThJBuCevyg3xqbyXMiuS8pXS6O1o_hqnTk3UnDh258D6i03lOm3-IBfFtRwDItdWFpNw7XyYvg7c8odmrEseNdJ3peIpm1X7a87mPDpjAKE4m5YM650Bog6vGNBhKESGdeWz1xEH9Jem39ov004L0m3tdTQyBS47eIDuxuf2vSIjte2Kp9lxcr8uqMH4h_87DNh4YEuSIq8kKtpdPEo3qS-bkHMfcxpKV45HzC9xXb4FHl-xktEBmzrVTB_KJXo0KLTmMwnABbNKgkowP0ueSEGYYI3AwzNb_d1Ak7rxfY_KwpF8WAuSgcOwq-IY7wlR2RWM-kuZnIAEuwPG89X2awyOzd2mwSkZR4Ki1M8iXCAyvyLRgB1FfPNqbxV2cxRnujkmpO_Hvs0uJpcTRvOOqvnQUHUlm-zadzX72XY4w1h1WYEMjFGLoOMpOQjKhAMRodacYUNnsYOUES6MtkJ03BuWH_aLDFx7HKdnelUuOxp75MWlFZUxx9CIrZy2JljIHfZPxSsVojPCjar7RmyiBtmgs9VgwtPtC9yr82EApvmw3-z0z39c4W2_FRtCDRN4V_gB3vegl1t6ZQx7E9p8_lxk37200hy0voPf3wuekZPvqqdWOBKEXlSovG59qd-gu3dOUXhvYbX1PgC3ESGFAuJiNeaJi-MP0Dq9z62y3PmBHt9LR4J4IgDjPjf3B71JyU0-xQG9rm8koxx9-78z-lud-9GAgxGZThsNBshtZgR0cWOTbaTeLUecxlDA_869qSzPsprsW2fmZlShLUFZlxuUe_zUVTVpjaOC-AnL_x7Rt6XjLj-qbsJhmADGiBKiRIPTSqBVf7SW2RCx6zZ1iC8GgRMoqUkncrAS_VhdDFP70z-oU1q4YKZml02_qrPrq6l0hEsxL69Eu7HWKE101swj2DidXKp7V95S9ilb81C0uhhlq45yT7BL08Ydn0RLwCefhgYtwuaUsRQZQlP6Pu-lWQ0LJ1NpVZE8He0nfkDfSMjgYG48uTEvKpRSp19Q20NPEcomBlwL3lisBeg2vHXrnJz5mwW4q6SEiaobQQJYY1go0qLcqIvw2JgY7rQ3tv8Y9ORiKcb68uaxtIQx_B9ENqDMu_I9-ZX3OOjHmzM_Sc0R4Ncqg4emRNxU7kp5j2L3sZpIIZ4GXnVin24xNGtmGL90DZPkTz6wWR7EhnCSkdCo31jBFEHa0uMVW8UgJMWkUR3sfs7CIF-_x5dPXwUDBw0KiGl06n9-Z_9LfgBsdkTQdTt_d9gCXJbG9cy2vo6EcXNBF6sTGRrByTDeTdUdLu-USIuXM1B1vqekC2ppBVvMZmItyup7i1nfo7QgZp4Rhh_clXaExZcsQGj-z6XQGwqMrEedQ7pj5UMtRaNA1FGY25B3egfn3TbFRJ7dog0L-hKR6gsQVrY84L_z9GN2_8q75wbG1sFaUU9wMZVGvIk3xS0nTe9qPwugUy06SJDi8OSeQD06zVrpNe4jo10T-4jK055Ht11oocvGpnAAqGuyhFXg3Xc2bmhRrvAl2ikM3ka0cjslFLULWnwGslV1J8Sks6k8gzg-REz97YnzzwyIi2wxeAcvqjB6emM0HRdZJ-opmh2ZzSak_9xSfNTkk0kJMGOuumCu5hgxZF4OvlPH5maCwpWcMy2K7bbQDfRWdaz99sMxDpGWHRX4SQWVvO6lfT3b_zihN8tGTDlHPn4ARgQHy8dz2UAR58TQr8KA6hJdySyFBrNxwqxlXXYFb0VFvjNZSayH5GzxrGRMvY1-M7l-7JIxFC7_6QzDAa5B6vIxIYOmj5b2_yBWnKVtxKDFbJf0cjObWPqx5ozSuc2GLesaWXSvawb1f7pqVlYdMTnqjOTRY4ZX9hNGvGd7kW8MBusVeSDiRBG5tt4iTwcC9BdoD4fXf-hlCSpjy4Rnf75Qu8Au5JnaayVvmcFTLWspOFfoEL7qZKgWwquRVcNGjJoNvsE5D9W3C691OcJaWU6KcskEVMc_QrtDGwLNaseZ1LTP9n96wit_pnTXsY-hVnCvEaZ_tdKWVZEIHwl1on2IG7ACFwlvfA0v_JxyDMG6YaFiS4Cnt_V9GAmHOVXxEoOTOOfO0luBCnsNcsdC6SYnLmPVEFj_SecXtqXHZfwqoLWBIloZB8U8CSYagIUZPOyLkeZMU1khjAKJn4ZHto_Fit1V1xZsVzcnAYKYC5cCm0Inj7eFyLc-BhBM8Gxa5EubE1UbimX4mT3Ha3na31vBajONTYb9ZBnEL4lVVcbaW0-mWTn9oQWHj9MzrL5ZtehrhodXrD59RctO4PIk9AN5orNoop9AlcMukXbJjHCuIyyxNR7OeOdu0Se20dgozwBtbgQ_fyDKhgboVznCQuZLrd65sdYeLYnzUKb4A8TG1KX8E1lPfg_UGkJbB9Rb_sWy3huxYpywKtMz0vZTD7J8P0Pg9cHPkODlB-q6l2QivldVrXaviMckQcfh88erMe-FGn3c9buYQNnkAO2OPg9VL1EKz0RWKxGDWZdHvpk-iPAoJnPBBBvR6zv0rDM6Ad1w7PQ0imbXZYcgQz2F0vFU8sLe1xWvk25FoKfVaJ0maoL3Mj_f-AJQXJL1iEwJSSPqv8tw19ALrR6tEwfhCJooP3DdjoimQ4LSRc_-9t2HFh1tMPQNgSGQn0jw9b2x_-u-aVjx2R7xgxOA9bxzT2CvLZ1OLW_dEpFOqWChO1GvrOQku9fDcl7kKwbiS3rVncZAXcDpvGUTWsCOxEdUoGnk4d8K0eqGi47gDLCPCHz5vZyexMIixMP3yzcikWtor-a5hAt_Z02gv0fk5exwsQ6xdS6LoZfoA=="
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 12,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_053ae5b5f7698853016b23fa96fbf487d2abc846096f8ba792",
+							"object": "response",
+							"created_at": 1797520023,
+							"completed_at": 1797520024,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "compaction",
+									"id": "cmp_053ae5b5f7698853016b23fa975e8087d2ae11b03833683553",
+									"encrypted_content": "gAAAAABrI_qXi8oAq8NQxOseXQD8uA4RxLcRymY4-kOoCzBAjeIS_hxNkdVZu2u_5jp95jCWmqQ1Y7dT8Cxwlqyh_-Se1a1UKy4yck5HMkiVPguhtZAgRkkVUxbOTP91ziRqtqwzxAMtTDOwenpKKOZ0ouJKcfnmZ6z-1FDB7jqnTL10BSV3QCI6MfTEIIC11IBBaYaEM4K9GcmUiC2S_AH9VhdgoD-xAGe81DlzuJj9XS1VxjMPc0xCNtrbzp9wjQwQlGpOGf6DyATZYTYGKn3YynNen5f1iU8ZZHuaM7hLdnSTavhSOQhDJDaYL1lN9CP3vcoUBzgVfGWWgmPLfkSvpL-IShplOwc3wo0_gYXKqrq2SybpIhrQQh6IsbiMnwyOIheHS9tsnhzVaECh1ULqZIwrpV_Sn4fNvZJLW5hx7prvlvEDWSg68m6otD6WvspKHIarONjCj3L84MvIQlFCfEEWVjGp7yawMRKl2PLAVIAlndOouS3tsEpt59wFhWlcp98-AlOqWUATbkbaOsD20Mu_8pptJUi3UET0U9i5VEbNtFXFyFReiqTxMmNuZNnzgnDu8gUScE8bBdvCVAS8B48RkHAQaeA_z-xYVB5_w55LEYlikGPok3vmTwBSXhHe6y4o4UViafUqj6agdB9iWhHhaPBnHBDvpYYB5VSYaRhEHgaYAbA5occ2N54FGthx---vl7R88cCFRLJosGnRYDxPQukAAgzWmQV3ZQpKOjTFZrlnApC0Gu130QKOI3AVkC0pgjj26qbnjo6LzRZrQ4SRkUTfu1RrhO-z9yPMBAFNWsI0W3nlOXF2q2A_usAF0ZJEW7YI6pbg8t-i7v5W9TsE2zd07omWwpz0-est5zGSzRG2h9KKBERhbl89fMiMW1lErHhRo7Gn2clLav3du3er1GJPZT33ib2DadY3o7nzlwhkQoE3JlKDKzsZu3uT86lfw-dRyyMq2MVJFeKkADJfZ5ezwVijpcNJXw298cB126wbG__KRryGAUR9XrgHovzFxwmV5PXtvkV5GMB645lheAAqfXRWXEj64gO8Aw_rUZxtfK2byLKeNcNuEekXsWqT0V6r2qwevDyR2ES1qqpyFxiHZBEom6tbSpiHYKgREZaOqgJ9dp2FraLbEeKDK55TQX_dSo8Ulfw_MNRvJQW1hPG5sbVSt1Iljh9TPc7dzbkKU_cDnC4HNSv4NCny31qIAeOr8VyN6oiUl7dp4rEYHmIPxN0rYEv-8v7kx68gQgWIWzLKsvgIzvSUUQSnPTFVSIEbX5CjfVrWoB1IVIL4IM9TNqFSpniUUOHl4v5-IZXQpJBMQVXBE1gafvI9sJJgimWC8HxQq6rGprHAbwK48JFMPlxfH4yYrjBYkLDermcIxOGGBKxwU1XW54-SHOXhN2BW8lg8EjYNUxybDFNwOYcOwTiBC05a0vYB2VgXAS7Z-fA00dyhOjhkNe-Q8ZVNmwbWpJfnWY9T59yQG1JwVmC2i83vf1KrpswhPDB0bgV2MclQD5UjP0MSu4iJi7hzQwzXtavsO0BuKNVCO_A3yX3K-LziY8B0jiYEBLsmbObLvwED_RlEJyNYlBFVm6S73r_HUy5Q1MdnARAP60ecQFIwwzkphoHg-HUxT369nqNVO-NYzYZoyeU4v5D55fEBLlLX9rSbqP9Fdu_-3w6gbjgL_LmTtFqUISIqHx_3XSPr8YZtbFRfmRz0p-y2-PKcnWX2lOnYz8o83QbexrFtjC_f2EjneMw2dWB-1wXWRa5QXUCKRXk9gdoytWmfjZeZVfTaSL5MfaY4TZOCczw_hOTeNNV6cRWZhKG6YvPDbWdRyq2lixtkpxnuLwz42_rILfat84c1DBK15QoD_fDFENwd1wuyw09mR_Eo87Ax2wqvDVVvEzSi1NhHuD09_7RrHPwESN3fsNB5pckAE-YdNf5_7t2euYdMuZhFNcQDqnCUsaYMI2mRY1NwtFiXxNCaxhKhvvQoeYFeeU1_GwzgwGHR_iF9suxcFaw1MhFsdHth6JJvHc1o0y8rfXStea9o7HyKmLP3VZMN7_C9OA4WsEH_mQO4ppibJbMyk4CTujXqUd_PcnD9bctuElU9aKO70GRhDowh2Kblq0Q6Uzn0zSGgv4gNgXwh42tva_9vMRzQDv76VcpE6RJniXTD7W1w9a_cOtpftiqdLe-ADJ85gxdoUQKeAyAmiMOeLAAKfQgTpO17szD5iifcVKXeaSNAPNOeYtbDm1Cu3fhJrFqJlf_QA2KeOcidXI8ec0dGBMTnrwmSCDiG0totA_nFODWd-US37sOvbs5nKUZ_7dTEK6zHOHhMoYOd5T7oE3gMvJuGxMIy83BSuX2T8MGRAP1vpbNqavhAm4K3WeWGnbBDLP0ZofekzfXzCzD2QqA2ntt5mCcS-NQXCJwlCZ5HHGOHAFnCSpiyBpJPUwC50_BCvYOAu91HEdcwpMh8YBrKbx91J_e6wOARy9ru5PYYzv7Pn5AsEA5YjxtghPrfYV8htjHqy3M-QiQfvGCvYBxiYO5ZvKRYjvK6frsFCthXsjmn5uZQl-JyvioxnRb0BZSLmncVu0_SBzvESvmxaT90cvxBk3nZ-l_bZwEHKW5i06fD44kOG9KzlSzJE7E7ssPx8pAHFc5yEHmxTOfZHiaO20eadt815q9M5bnyeyR5Xh-gWatBYRwqHdgYHzH91Pfy__69M5Jf6wqRHnoHmUuziMYRFC6GEY1ZXPxLQa4MPY0M9it548AvBSMRrBwamnw_bf18E8Uzp3IIuSx739WdVETKW3_4sx35TxeWlQnnILQzTSu-JBMpQgCD9vavV-zMxRME_TBHC4dGGFWzOH07GcA_KTgGiI7cHyKokM25aBGQnWUT-YlQf7OiQ0CxGRDV1bpplIiqpRM3wVJ_g8y0oaaBrvJriOEoiefNpHGktmwlmtTD06gEJCm5EOzVp62YvxT10UF_Y54N5W6HD8bIx2MsNHJuTlxknsDxZCp4ukFSzr4s6mmV0ZJHPVk7Pzq2oWQRCUw3LBwodIH5GnWkx3y0N7lU4fKmdmv1oMh6C8lKZNfqzWV5fnEZJsXp7DxmsV8fwnLGeTyDe0D0jXdCOIf8OB0B1HpxiEzn-lbveH7JLsNm6ZrCpsBBA8ITFwCAg9JGbUgP0QfZ5xtoknCq-ScNxiY="
+								},
+								{
+									"type": "message",
+									"id": "msg_053ae5b5f7698853016b23fa97fb9887d2a6429e5203173e6e",
+									"role": "assistant",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"text": "757",
+											"annotations": [],
+											"logprobs": []
+										}
+									],
+									"phase": "final_answer"
+								},
+								{
+									"type": "compaction",
+									"id": "cmp_053ae5b5f7698853016b23fa98616c87d2ac7084183daa25a4",
+									"encrypted_content": "gAAAAABrI_qYtHlS8b1G5vCQWRRntcMjGAsGt3Wq9Wbf7LXUGlWvHYzrgdRKs7_RN9-ONc6NmiRiGR3aOy60zsMyUtLtwZXEa1EfCFC0221cQyoqco4MvTWmZDs3Dp9lEzOYfQfAlhzZMNFn7eZdVeUGy1i206EWYY15koWtmfwrYzwaUIXNrAR3KRnjWaaB11P6qiImc3n2pWwYFRPOjGsa2i14L8_GI2PWmqRcoD8uv-k1lq0T4plgwHoaP6iq8phUgPPfpoLteUs7fGE8FXheI7fupkpHKbPYPqaT_e2L6kAthcPwSrTBBYJ2OVvylvad0ysbE_rVdM8vkDYowpxsJBAX_0RDV0t0RKFn9pL09I8FfKaIhEuprkccm-kf5wYEjp1qPdjr3_Whproi6vkrYjV-e4VlCwHKy_Zkjvlt-tn3SDqZr1lGN4Uwe2lDZUUmJA_iottJZcaoaXzOhkZt346QzSm_YEWePBKFzgd74DvQpv5sNdlZZz3TwOKvN4zesdZrvJuYXHViSThJBuCevyg3xqbyXMiuS8pXS6O1o_hqnTk3UnDh258D6i03lOm3-IBfFtRwDItdWFpNw7XyYvg7c8odmrEseNdJ3peIpm1X7a87mPDpjAKE4m5YM650Bog6vGNBhKESGdeWz1xEH9Jem39ov004L0m3tdTQyBS47eIDuxuf2vSIjte2Kp9lxcr8uqMH4h_87DNh4YEuSIq8kKtpdPEo3qS-bkHMfcxpKV45HzC9xXb4FHl-xktEBmzrVTB_KJXo0KLTmMwnABbNKgkowP0ueSEGYYI3AwzNb_d1Ak7rxfY_KwpF8WAuSgcOwq-IY7wlR2RWM-kuZnIAEuwPG89X2awyOzd2mwSkZR4Ki1M8iXCAyvyLRgB1FfPNqbxV2cxRnujkmpO_Hvs0uJpcTRvOOqvnQUHUlm-zadzX72XY4w1h1WYEMjFGLoOMpOQjKhAMRodacYUNnsYOUES6MtkJ03BuWH_aLDFx7HKdnelUuOxp75MWlFZUxx9CIrZy2JljIHfZPxSsVojPCjar7RmyiBtmgs9VgwtPtC9yr82EApvmw3-z0z39c4W2_FRtCDRN4V_gB3vegl1t6ZQx7E9p8_lxk37200hy0voPf3wuekZPvqqdWOBKEXlSovG59qd-gu3dOUXhvYbX1PgC3ESGFAuJiNeaJi-MP0Dq9z62y3PmBHt9LR4J4IgDjPjf3B71JyU0-xQG9rm8koxx9-78z-lud-9GAgxGZThsNBshtZgR0cWOTbaTeLUecxlDA_869qSzPsprsW2fmZlShLUFZlxuUe_zUVTVpjaOC-AnL_x7Rt6XjLj-qbsJhmADGiBKiRIPTSqBVf7SW2RCx6zZ1iC8GgRMoqUkncrAS_VhdDFP70z-oU1q4YKZml02_qrPrq6l0hEsxL69Eu7HWKE101swj2DidXKp7V95S9ilb81C0uhhlq45yT7BL08Ydn0RLwCefhgYtwuaUsRQZQlP6Pu-lWQ0LJ1NpVZE8He0nfkDfSMjgYG48uTEvKpRSp19Q20NPEcomBlwL3lisBeg2vHXrnJz5mwW4q6SEiaobQQJYY1go0qLcqIvw2JgY7rQ3tv8Y9ORiKcb68uaxtIQx_B9ENqDMu_I9-ZX3OOjHmzM_Sc0R4Ncqg4emRNxU7kp5j2L3sZpIIZ4GXnVin24xNGtmGL90DZPkTz6wWR7EhnCSkdCo31jBFEHa0uMVW8UgJMWkUR3sfs7CIF-_x5dPXwUDBw0KiGl06n9-Z_9LfgBsdkTQdTt_d9gCXJbG9cy2vo6EcXNBF6sTGRrByTDeTdUdLu-USIuXM1B1vqekC2ppBVvMZmItyup7i1nfo7QgZp4Rhh_clXaExZcsQGj-z6XQGwqMrEedQ7pj5UMtRaNA1FGY25B3egfn3TbFRJ7dog0L-hKR6gsQVrY84L_z9GN2_8q75wbG1sFaUU9wMZVGvIk3xS0nTe9qPwugUy06SJDi8OSeQD06zVrpNe4jo10T-4jK055Ht11oocvGpnAAqGuyhFXg3Xc2bmhRrvAl2ikM3ka0cjslFLULWnwGslV1J8Sks6k8gzg-REz97YnzzwyIi2wxeAcvqjB6emM0HRdZJ-opmh2ZzSak_9xSfNTkk0kJMGOuumCu5hgxZF4OvlPH5maCwpWcMy2K7bbQDfRWdaz99sMxDpGWHRX4SQWVvO6lfT3b_zihN8tGTDlHPn4ARgQHy8dz2UAR58TQr8KA6hJdySyFBrNxwqxlXXYFb0VFvjNZSayH5GzxrGRMvY1-M7l-7JIxFC7_6QzDAa5B6vIxIYOmj5b2_yBWnKVtxKDFbJf0cjObWPqx5ozSuc2GLesaWXSvawb1f7pqVlYdMTnqjOTRY4ZX9hNGvGd7kW8MBusVeSDiRBG5tt4iTwcC9BdoD4fXf-hlCSpjy4Rnf75Qu8Au5JnaayVvmcFTLWspOFfoEL7qZKgWwquRVcNGjJoNvsE5D9W3C691OcJaWU6KcskEVMc_QrtDGwLNaseZ1LTP9n96wit_pnTXsY-hVnCvEaZ_tdKWVZEIHwl1on2IG7ACFwlvfA0v_JxyDMG6YaFiS4Cnt_V9GAmHOVXxEoOTOOfO0luBCnsNcsdC6SYnLmPVEFj_SecXtqXHZfwqoLWBIloZB8U8CSYagIUZPOyLkeZMU1khjAKJn4ZHto_Fit1V1xZsVzcnAYKYC5cCm0Inj7eFyLc-BhBM8Gxa5EubE1UbimX4mT3Ha3na31vBajONTYb9ZBnEL4lVVcbaW0-mWTn9oQWHj9MzrL5ZtehrhodXrD59RctO4PIk9AN5orNoop9AlcMukXbJjHCuIyyxNR7OeOdu0Se20dgozwBtbgQ_fyDKhgboVznCQuZLrd65sdYeLYnzUKb4A8TG1KX8E1lPfg_UGkJbB9Rb_sWy3huxYpywKtMz0vZTD7J8P0Pg9cHPkODlB-q6l2QivldVrXaviMckQcfh88erMe-FGn3c9buYQNnkAO2OPg9VL1EKz0RWKxGDWZdHvpk-iPAoJnPBBBvR6zv0rDM6Ad1w7PQ0imbXZYcgQz2F0vFU8sLe1xWvk25FoKfVaJ0maoL3Mj_f-AJQXJL1iEwJSSPqv8tw19ALrR6tEwfhCJooP3DdjoimQ4LSRc_-9t2HFh1tMPQNgSGQn0jw9b2x_-u-aVjx2R7xgxOA9bxzT2CvLZ1OLW_dEpFOqWChO1GvrOQku9fDcl7kKwbiS3rVncZAXcDpvGUTWsCOxEdUoGnk4d8K0eqGi47gDLCPCHz5vZyexMIixMP3yzcikWtor-a5hAt_Z02gv0fk5exwsQ6xdS6LoZfoA=="
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 1283,
+								"input_tokens_details": {
+									"cached_tokens": 1237,
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 0,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 103,
+								"output_tokens_details": {
+									"reasoning_tokens": 98
+								},
+								"total_tokens": 1386
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 200,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "compaction below the threshold",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200,
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 100000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520025,
+					"created_at": 1797520025,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_070e492c6519daa8016b23fa99048487d2b7ae3309f06eebc9",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "757",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_070e492c6519daa8016b23fa9952e487d2861b93181738cae1",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1240,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1237
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1245
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction cut at the output limit",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 16,
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 1000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"completed_at": null,
+					"created_at": 1797520026,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0edeb74626a4fe07016b23fa99e36c87d28ce682022a42947d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"encrypted_content": "gAAAAABrI_qaqRY87QMESPFAArcmDjLsXX_QERPgMuorkyuLovN5c1Om6Vx4xXL9VSqaeNHemiTWFylRXBNsoKk7xfjfH9dxuhW1Q1G6F4M1qGbuolMgP97ckR6pbZ2Vp6FC1A-loYxNwPlJrHhXSYaRDMfDqJnehr3lF_l2onNwv-cQ0Ve4VEorPY8W-oKDUMqvD1Uox6-4Hg1uqulYvmb1boLOmjzGf8bqlzGMxi8csLK3UdN60tgj6YLMQ1ypHiLNeav5gP0-NIpdJb77HHIHsNY-7I0W2KruRfOCgYChaBLvkiwDtMxwKSZqF1nJZ0bPx6xCTckM9QNW1O2ukMQ1Vcz0pkkcDHxIxsM3v_b6qdSjcBaV-An8ST5caWs0fUYN2WIEzzJx0uOAhS3vEqS69A6aEQ60bh9RGq3wVy_Ls31dG3GOckZlN6z0pr9s4zsJ7hk3YvMGxDC9njw_umnJd0subCOuW8-9f5ZLlxe1uMxUv9XQqjr5aYjAdgei87vxEnFARmHgcRk1kHXl3TpH5VO0j7TzA3CWfTrtIxrOgJw3ouzJQQtvcYuyTh9TOj2cYKNW5yrm6uBepeYNgZDY7X6xwZcRKsPW3BG3ZJS1s4L9lT39CHguVc1N_IoBB8W2eat5F6vt5UIBcLUnIZnPKUg3xeuWSBn292i_U3bh66NeCM1LsaoI98LM6---6bDyweYY0tp4c3H6JSaH_mhH6WEpiz0WsuBo1IjIXwEUkIMQQBAMVvX0jadKBmU3buNqAJp_1OxV0MVohaAX4o4wvDjGuLt_37yNEDfdwogG0iByL9oG9o_bk9LCHYo7udCPO-XMzmUfejyF-G69oNn6cmhpW_fgpiXU2wfXWBFjK2sV7EmHnhznreYmRm70mJC4GY8wRAHwEPIZuQ7u07NFDw9CT_S6FhVE3gq8TsbAkDswwJZ0zqB2Y73wZDC8MzNjJEOPlqwRbnMAxjUKBIrQlM6223QjKF2QrtZnoSviXUJ7ZkqXb_obO7G738Wdlr5P1SOxNxQKq4trndWgA7vtomwGJQ_60cJ7ia8hW4tWb9dS38TwHzltwaofb2n7ZbQWO_mPcs1iYu3Aldu5DS_u12T9CnCUopnNNl8lZ4P9eLHHXQhXXgv9rHllbYjVnIgSUo60ztGrr1vsJVn5bnxd5GI6LaO5YKrDL_tvaMSUOC35De0QqbTSPK9dih_i1V5tDrmvFbusmxh8JreQ5lXAoqd8C6GzBLOwUIGhiFS6Cu4Q8qq1TItxX_7kH2dLLXbzbsLAUXBZ4rKR6PbHOJ8Dbf8JlKi1VNLOyxxjYFcuVNeM26TZ6I9eEQlwFdaGSOpisQeMHPlygNGZbSrWYMG3FMndpwfE1a8hukxT422XVso4ilXF89K5V2BCwMkYrlaVatg9_P2m9xgaORpxnf0KRgAzRTkqsuLoEzIFyzQng7J5exsfTN6vD5eBNmo_uz3gWQjNy4lbQTwMeVPZUizp9LraeIlYrkHxdNegf2G7neGURhU2C5ISl2B2T3rX3766dd6wA6iyotFrimFKUh2R1SCvwlBTqR9xz0RV76snRGkxtkC2yE8SUZej2B5BSQ5TeIKe_fDdpEL9sC1kFdU5qA_qgcKvsTkwIF153pJo4qXFeP-bUrvxZlxSKfcDuMYxF2QzoeVcDlfGkdUBc5WBqwu_Igb7jTm2XtGoK0JzJ7_IkWRz5UhueIGhuQrrXygaMNE5XKzBPVyd9HYP3-F3BHuk_CT5SA0wA4sZoYpLDtxWYky5Zre1DiWJgpF3emVTDI4IEFaSuTEE0A7ijzS4rmK2RNk3YmdvLOpdKbgeLKA12zo2iJCWvqCmAz_svu2vN-gw18ywO3HLSjHK5iH-CBZdZhLtK1cpYYllJg963-COUc08a42t5vlVVejtb2p1Zco7rHvJD4dniXD5KdstZzBq4CNoAVDofgrQ9OrrdDPUG3lEwyulS1ByrFPrzv98AWbuQk8G6ApcVNyQJQ01hJpOxo0J06_nNcKIUvaMtUeL_WzfeqssQXWyy84CL16ki1MDCTQ-saznD2qkpK9JGr1mwwN_EVFD41wEWeMqJ-6ItWbBJEVBzoqJIP0ZwuyOhF_c9GHCtgdYbpHZjsn3W7RvK0qmch6hXDKiZjCMnRks_5Mf02-PnQioQd4eZRtoHFPDk-CbqznbFfe4DQwMBlcsRH8L_jJi-buTJXP3XMZTGOYzfZpPrHfxFEIs4OfovOaW8dAbgrXlQyd8rCciRyfT3dR32yEKEd5VWZbzh-wSCKAL6dHTcaMR0MQBMr219DblNUvl8TMt4IdsLWCtTPukKu6ivH65bHCQQAnEqpp_dy3Gz5L_LU2lJxz6_fZkD74u7Fj0Hwb2gCTnfo6JqPp37GsYwX2OsbuKUQCdl3Q0fA8lwkIOwCLJSr4tB6NlxH44BODpT9QkLSXRkiy-vDXUdg_avGj0kJBSfdmyAmcsmqWlN8gvXkX2heUalIbtP7c3fCAZ4qPe_MQL42FRNtVxePtNeIztu_PRN278dBFR_7J7zDwoHCMQpf8jNBREFtj6fcVGUFmZGDzzrbtHcOK2VsqXRGH0geygx-fiAdDfO2Ze3p0=",
+							"id": "cmp_0edeb74626a4fe07016b23fa9a59f887d29e19c6a97a88c945",
+							"type": "compaction"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "incomplete",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 0,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 0
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction trigger",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"type": "compaction_trigger"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520027,
+					"created_at": 1797520026,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0bb3786d4d1caa18016b23fa9a91d087d295a5657dd071da22",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": null,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"encrypted_content": "gAAAAABrI_qbQKE8LIf33MlavZdtoiJn6FepUkuU0PcNUyGEWVFzdpt26Y_vBJjepaT5yCZ3_lj8BIMuvRdOujlaiYmwmtKUBEaoedNZrKAtEEpxBgMmL0V-KOKJXg1B2tmeLwbdq3B47uhtSFr5MUs28Sp8je1vFyaqv_ZQEqV9ujUhlHC0L4LtF9P6-vjPoc2dLgEGWVPcKBvHWQof2kl_PXxN5QEdtH1vnvwXFJ5e8mpq6jf2zTAUBE-U8TCzq4l526c3DVP4BpJqgI3XPxPogwsUtU3_rGi6xOZg2Tzf_cebMqmOPjI-24ifZ9XsIsdn1PiGlkIm9j-48W2qTartjZrjjroTBwIw4X9UsIIML67u1Tweq36dzIlLPGtdBZCA0HpUcKDaC04Epvv0VhznfjbhDFnMz3bGVxQlU2h1fgy8IGKfnawd_jaT6sZ_qjBTbXoFox20_97b2qe7DYTI4RcBSVk0kjLf4lKtJhBc6ep5bJUn4j3bsgW5ZsnBNzKXPdhNAZJKEj9xhNZNWEp1-mfi9fFhK7ZwCeMzReQTRSPyXoyOjc32gU9rwlnxE1kc4-6i_XGny7rVCy9kVm5RAbyyguJE4sWz2mP_ceG8xxtpiDceyMUhHyciWcoyvtWd8hvGiVCVkMjcV00sul2aGjUZxkBhphB_vpgzMhPwaFhVKdVAyZ_HZBmCE5aDdJk-NULvykPvatgHY7ILe4ZYSfwfCKTL-E6bFnkHiMFg4I5RcUNzeCYnaTG6nmUh1QbFabNzD86mT4QW4bVckO09Ghu2EwocefRnGqVIntIPER07tGPLr1SVenW7olN8M8r23HNDUEHADG0U91b4F9ZB5zOOtbra0eLOKKdDGDB2rmGG_U3p-0UxyleGomXR1_mijI5uUVNUj0LrDHDC5m456u_NqFgzCJSS0NMMbqeTnQ5h4Y8zrznvtxkPCfi_TwzKXhVJ_fS7T_PsI1kSzENq3vHCek9y9XmWcJdbb_4NtZ7fu7wq-FZqQFmWD0z0ve3x65wmZhhr4HXkOrsMLmGKVafuK3kQe_uOnWUShwnPzYqZAxpOvN1rGuWkF-5H__YbWnyhyGs_Z6vK1bOi0M3vEFt9HPFHBE0dycKq59dIXt8kCgJR11mKXgiWG0Ux_OrKSQKw-ojwztojr-cxYovvejxC6-XulYBZt-kv8IdBV380TfS5HCwqXjbfsw4jr_OgubUItFe-9fylF2XIfaqOpTeuk-ZqMTC6LG7cni5nsHKw5US9z1wThrYG67ASCJWNOYQMiXUvVHAmbq8D9XdSGSJYY8tDwyO_o6m6pJlFv3KrTYrcpKweosD6sAWK1xyUUbxTW4mtbuAbZb-D65yy4fnlarY1lz_jFG5BQkmbnCAvs4XQTwFJvW-yZLqlQEtXRlB7ckbuUrcl6XQ0BPdmu3BRwn_6bgF1VpW-coNcAWP_mUlxAnUGoY6ISf14hziD4AqAEEEn4RUlnEYgLJXYguykHudO5ZGAX-xofeECOezarofzVoYbK01PqS8hiDgb4F70K2JbwnnafEIgIeqSG2v07TgokPW2Yqc_HdANV6SANdCFhgdjYgkij--Nn3FuPwUgmfU4qJwbHqOIMcg98XkD6s_D6rLzjd6AD1hfEutcbhzqzOQ2Y4ibMs3hK9Z1vXUFbtkyyhI1YcCgAda3x_iKdl26ui-T0FXrHb_o0w2vK7dynBaP3VKQ8wJo_9Dyr96bCVhru3ul3x6hKx0aEsXs5zaULChpTX4-XdcKQQzJftxaLyRqv5MLvrBMxiCw5IZJD8mt4FwaVopcIDrlBPQHlOm8gs8dfKM6j9Ar5jFE1rncMmev5kFwMnhKHmp8zDCixGHXXiCj25rL4SwWu8tR_EKAvJiZQtRaWHzAWBd3_rD38kpxm_vBTPplZLzhJYSLvSRnbYQFq-An1PdoIvcl0RkfiHClRAGdizj9glk3ITI50fyQzi7qtrMEdTK08LGs8rZPjRzwHIJwNODDcwwfELBDRQZ6X_LFNq9QwZ4b5-2InR7rs0xDTsXzKgjscwtadYzlCCr8o_g7UpcAykb5DxgW5Ni7CYaalFlgkrtTqfhj_y6jD2FnCBnh34NGd1xrl4l8Tp-4ejaJGVLkrRf6CkAVde3CsGfw56o1AgEFlRbocBW2EaOG2K8-T59vaCWqfMQm1k4sVklvRnrTa_oM3vWg-yn7LzTH0oEFqYPpH44DTxHaT6pHGW5yukUjKkvPMYk7QToyVgsQ-biqQaOF7rgYBOXRYVTr0QY1bRfQ7PenVQXS7nDe7aa4JCXM95_p5HPIF_5z8acIQghLLUwx40tfdmnGjSpRqMWQqP21I87ncTtL1PU8PSVTrgXZTwREuHpt3uFxC0wjOCsBswBznj7xxm1Seu77p-Qj8SY0oT3h-a3oy2ie6B8T1Bklqy3YHuojPmK7wxs-pk_gpxQBxnfPCFP-uDdiAW_ZV4s8JtYpzBtWJbzfVy2QXg_DqdoXfX8Y54rnnrouiZGTz2v6AtAI9X0UJnGMCtOA0cyYkGLeTV-ieED5NxWVjQBw5Sd1fIpXcwcFFVm7s-YhuoBxsR29iatDX-E-cnllMj7F4YPlpA4CKiCmyRgR1PiIMZM4LiIE8IQO9BIecYGQtULGDCoMHVDghiJjzHNTAqjmjNF49cifzQwD951d_JTAUncdqQILLoOM2eey0sMCGdWW7_dZT-4BlYBt3Q1y3L8PMqryv3pRJsJmarPJMjmxVrT4Uz9G3D2VXvP-vbAKE1-wLrXDO11RQ7QxTNoS3CSWlC8l1HtBoI8jrqI02XYkN2n7VhXuF2aJct_d14tGTpE-93Us0srMZ2jS9iqyCUBuCUcYiWa3sR2kguPW76tzPIvn1mkoXb_t74WUc8sIw1ZqxIU6YoMRIOFloZcBrlYSNDW0G8qbgmL6LyJuz4Yzci-Vh0d6p11B-dMw11Y5B7bNh7YZls-Jxr-vGaJm9ntJZ1TqKWw-BDY1FDUOlRLeYPLicPWh8fDhaFWMWJj36gwDH7iLVn48tmyyrMS3FtWYikGIQkq0dnJJ5KSH1FtVPVVTVrCE51RU5sZW7HyvsHcUQQnKfR6UZi5LoQpWY-cJPxzjxAGTKTh6721sGNwlaprkrl7_ULQ-GT6lbtV7a9dHhc_IyA==",
+							"id": "cmp_0bb3786d4d1caa18016b23fa9b641487d28b49d717a878f9e8",
+							"type": "compaction"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1239,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1207
+						},
+						"output_tokens": 90,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1329
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction trigger streamed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"stream": true,
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"type": "compaction_trigger"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_033b3b3220f9cc69016b23fa9c13b087d2ac9f63e781fca4aa",
+							"object": "response",
+							"created_at": 1797520028,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": null,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_033b3b3220f9cc69016b23fa9c13b087d2ac9f63e781fca4aa",
+							"object": "response",
+							"created_at": 1797520028,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": null,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_033b3b3220f9cc69016b23fa9c8c5087d2a46874f30fa13521",
+							"encrypted_content": "gAAAAABrI_qcyzkH29a71sStPq3QgpsElI9r26w084qCzaE4oDgiXr9Jf0R8R6NGfof3iUIyX9T0sOIY-7YWb-KPUAUqw8Ma8n3VY6-GsSno9txAICsD7rIVeL78t3AOoPi6zd_gTDx8zKt_Iql3Yz0IenKB4yZLgCR9ALyA9xXaSBN5XX2dBAxtwxscbO-v9rH44smwrzghJ02kNVxOEC_yodt-u9-pYtvuj8wkwTTxL468SiUIg3gp2D8lqSl8MwoSEe9ZhVYBqwKkRJ6VEBqpegehSfD2vp3u2TQhOFjCz2lJWZzlYjQIR73ANnK207c6lRWchHUH1hqUoQAcognQ8x9GsW5FvPYo8QK0dveV00LzFi1PTfJxrXOJ3Eq1bpJmoQKCcB0tpJsoIqQE1pZdfAV-M7m-1av806DECIEwlLySYq9P8eBAugy8LjlbJyBy7fBhXokZz_ll3eiFH6d1YoUarFZCU2P6pDXD2-F4Wd5aJK_Tv7vWPAPkdltINUp0MfMnaD7yF-8tTvyigGsw-iapIxcbCiY2K4Ii1-RhdK9mbWPDXj2HvGU_nEs2csyzLq3pphaF7pYAOQHa7C0vG0NkjyRykL5O8lcvZuQY90lyf9MkY2B7yjzwaljsHJ83ikFrk9v274vEN00omhOBjCho4sNvBXCH6B9raf53GmJuoQKG-Xde8kTVO4HatNRTnBK1R5vx5zucWGKlv5-NB5EiOhCaoSusZItTeJGvOVCkgPL9Hs_V9-NrLAOVyUxMvnAwo8EVZvTj-SB3hRZp3oTswb2m7KdpvlnPCMOA8uO6hN-PlnqzJr8qPXofbwejI6M0s5AMb4AB0pQXR4uQczSDtCkVf5yFeixZSVll-HM1hRP6MZ6TcI9GdRQjo9T3b5-xSyyB2vpUefw9Aevli-FWiUOMjBmbCxt09bYm3CCeYjzTi4G0EAi--TOjsQxmr2kLWuAAe_sAWYu7qUJGivarjhArrfHsRVHeiDY0J7UOpe_YbgTKc6Lvg8XneasFJ5zODnW8J0eQlszkXL-bnlaWiP5AXkI_tIjz-Kexk2MZQZYX9uhuC2UJK5I0dhXfnRwhvh6cjIf-VR-lugpAmmxrXX2gk0vjli46TdW_2e95XVRhYkA="
+						}
+					},
+					{
+						"type": "response.compaction.compacting",
+						"sequence_number": 3,
+						"item_id": "cmp_033b3b3220f9cc69016b23fa9c8c5087d2a46874f30fa13521",
+						"output_index": 0
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 4,
+						"output_index": 0,
+						"item": {
+							"type": "compaction",
+							"id": "cmp_033b3b3220f9cc69016b23fa9c8c5087d2a46874f30fa13521",
+							"encrypted_content": "gAAAAABrI_qddWLqvnhK2HURNJek24FpXgoSFdHRF3Ttdtuya4HCeFyL1FBmBexEUyEjEBbVrSUJxRHr-F4Rme-yGXZs-N_QnWbF1vZShiER7HIJWlMrWBCVcwAKWLmsCLSMStklu40hVq4pBHj5KvHSm2tGe6FxTyivbrJBZ2GcVbpTt1VGSeXbihfOY5_pyDCah2u6i_7PSKpmPwXeCHcLw_411P5DUP6pmIQEMRkT0ZZ2hj5x5UTWRMf8cWeIoIokV5-ColQVMJoLmNrRHub4Vh2xr8P0nGwk3wV2eyCth2VXbsfQ6j8eahefbRG1noKDgcUkubW8ErIrWIFXpt06tWGlqwNxzYQpcmTOsaI-SaRS5IdlOjBsvWgN_HtsFsOSbKdqhts02UwlY2nhX8i0-kolbPWucJbSzBAASBBYLzGeSMnEMnhGHAeAHt2OtAMGaH685yZ7_XKiMr5IaCngApY-4IZR4N6JfoRRgp7Wl0nqgLozjNBE8mq3iE3Oa7wfPbAoWgD68y39LuU324mWDVhAN9ImE3cU7zigj45dnwBJewuGzoSGp6Ly9gYf4qF0wC6Gav_uXiZaqvV_4KSZa6Dhg-JLDXLEsVHF2L9twXA0Zaru8hMvSY8SVAReroeihvtl_ZHT3eaasVIG4_NuwVlSAzGABWY3l07vvK64by49IwLin5tjXvgGYHVkCafOgKAAR9rsXChF5je8q8PViHOP5O00CLKRUdzItyqPtZ_m8jVaH_7yqfD402tgTM0BkT85dymmqeKHd32_vGnwjNJU9z4TsLjReJwJxj4bVdR5uB2MxelT5TZTnKmSw3a_Zqh8xCgRNjoJOFkh6wStBmUhCR5LJlWMeN1i3h_41cM4XANWqNBpcd0pwpltwBvW-prQQf6agE3Des1HOsaIKQBB81qklhA-QNrijlj1LYlgYFUv6GIuT9PYULfPtqxzworoHHhjdZcHpvKnIo29V8QKpxxKJw1tT9KJnZqWwT20tW0Okpc5eaxT3u42TcoFVEUObAwyPSuwBe4KuNmqGY290vuri-F1ht_POQgOzvjW3VAmT1RPSNw2Yns4KMM2h2sZqZo8VXR_LLAvGhDr825XIbvlRY88qLL229Wsos4ax7UG4uUYNh9ARUCFTXSedVd1yvtIyMdYrYIDuiJqdxSztQzFyUOQFpth6pi7KeBn90HzyQllkorFrAVtEgMCaEoExy_9KAy9pJjdUgXYWtKno2Ut0NeRrK2Era0MgnswGmiZTS1xPGSwLQKVTLkehG7R6rO1CRI1lB82YXYwIpN3KpCBDo-270mqcoX-gPzDmdSxw6BdmL9-ipPJqHHt2qKdxlJihs032bJQZN_37xGOkGwJ6aF1DRxGJiEz8mBKwCpoUwY9JmbTPU9Qg2E7kIxYDvPnzlqDIdOyxIihNoQQueVMophDPngmRfnORuK92FHQDtDuTOF_bTm2VwM4DhKQ_PGZo-k6NUToTjcaYELJKDEAGxz-O1Uwu6er9RzTCDQFlitAoerk7vcVZAXY_MCeqTYJAiZlX-VJuVECXfxKTfNFuecexr-C9JsarwP4e1gYRq-Pa0AnSrkiTLiEC2na1Ibhk953gJ_IHgJUVqtY0n21MTHton2e733s1BSTJtjbTp2fX3WMoj7jh-sstLPeCpw9MITyuJvmYbah2vsirXS_5YxHTfmYH9yw-n9P1YE0VFXL0QStiR5ffHN7osqMoJDuTI7djQpl8EepBhPwcdwpyVluUuKlSBBNT3AYS4e3-cuWikZZkfCxmFnzTse5gDFJnHruKfPJuRUqsTOv2bazYQ6qUvFE4j3OluKL733kol-UCai6GG6G8fiRYGkGtVRoGv0KnXIpvGjC3xl1FpJWwhmqmJWl4QF0GwoUlYtGjKHsEGIL0OIYAnBRiKYUt1NRYK6icOYkBbxfjloDP0tYAInfBzmzoS21jVmm6W9PcwkXvIKs7RUSxWhhoOQgsQR5gWfMiipmGHU77zaknVFBikvXpzqJYILVAgPrE6Z_f8JTEtbn_7Ct4TZDcHZ3JvALS2a43D7fyseOKA9R6xyVEfIukSzAE_XwDAnXp1RJ8E8k3dF9HHmJCtEKUTLU0kuMK40mfEiDXDxVbo-YVd8n6Yk6FkpC0OOy5p7W2XEOxQLSHMVdzlOS4LxpDo9_03hjjNbXSEYhdpB8XAMDVGEg1hG-zQSLTrvtf72ru0choV4NtebUW9ZEmNcoJJ9TV4WIwI5Y9XVkXhCMl45qKNXRfaYx469tnZpSyV5OaBV1FInjRsfBrpYfWUWw7giEkzvgpJR6Lhw0vwp6KUsy-HOQa2iaEO39KRLyHwogNLIYfHgsGJiqx9-m0KU4_zHi-l9yXXKwBvL9TVoKJYxrcKPJeb494dUvjwnGX-Ijm-uFv9Awb6fZUn_4qKerbChb-YuKMsM_l4XDwtgYIYOjf25m9lU3yNtEOhXrY2vVgnLIpPWi_C8ts5jezxgCJAT5kb69TKhank0CFBiSan5UD0xJrq-NuCM7ovaV7D_3mkPba-2bsFoVTahB_23hhG6Joq-nQOz1GLMk2qaFe1d_CERiEkiFocWLvruWXMa2et9ZIo6pY4XlVsUgpiTNFBauxhHfPnbD6Px98mXgRYfY81iHDT8YhnbFSnq9urM5b4bOqgOO5oZvFFI-PPz6fIxmdMqIt6vJp7jqCrwhsbkUFtTpOsS5xCqnVYJbxz7K0m1b8PiWWsOaSQd9uHIomT97SW_TTVDQslTL8mjZvciFzc4VCXXzxeVvA-_DpPAtO6uf5NpOKK92vfLdCq2e-S73KyAAlLNcowCW40Soo_zNQoUdfQ_mq3BLT6KqQdBQ3n7LyXI8xPVV4wGIHjNxjiMvRD4B2v8ldxJe-ZROvHg4X18dko28lAZ3qdcYBhoOir4EJTUGmg60k9jSumrmwGQzFv0MeK6jkKj0_eHk41mDZ6YX0X3PxvBwk6xYt52Ggz2OKzJkBAvO2Tl0ADu2pEGXCxTAtvnWSSrZy3731VvrnDMAlGKlxxfrGXIcWaQ-mWl-ZUXHByTGB7y_ptPNa6rCFvy5-6gvbB6W7ELG69Y_hy-3TwJ4QKA7gfCQln9qNtIpzOc="
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 5,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_033b3b3220f9cc69016b23fa9c13b087d2ac9f63e781fca4aa",
+							"object": "response",
+							"created_at": 1797520028,
+							"completed_at": 1797520029,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "compaction",
+									"id": "cmp_033b3b3220f9cc69016b23fa9c8c5087d2a46874f30fa13521",
+									"encrypted_content": "gAAAAABrI_qddWLqvnhK2HURNJek24FpXgoSFdHRF3Ttdtuya4HCeFyL1FBmBexEUyEjEBbVrSUJxRHr-F4Rme-yGXZs-N_QnWbF1vZShiER7HIJWlMrWBCVcwAKWLmsCLSMStklu40hVq4pBHj5KvHSm2tGe6FxTyivbrJBZ2GcVbpTt1VGSeXbihfOY5_pyDCah2u6i_7PSKpmPwXeCHcLw_411P5DUP6pmIQEMRkT0ZZ2hj5x5UTWRMf8cWeIoIokV5-ColQVMJoLmNrRHub4Vh2xr8P0nGwk3wV2eyCth2VXbsfQ6j8eahefbRG1noKDgcUkubW8ErIrWIFXpt06tWGlqwNxzYQpcmTOsaI-SaRS5IdlOjBsvWgN_HtsFsOSbKdqhts02UwlY2nhX8i0-kolbPWucJbSzBAASBBYLzGeSMnEMnhGHAeAHt2OtAMGaH685yZ7_XKiMr5IaCngApY-4IZR4N6JfoRRgp7Wl0nqgLozjNBE8mq3iE3Oa7wfPbAoWgD68y39LuU324mWDVhAN9ImE3cU7zigj45dnwBJewuGzoSGp6Ly9gYf4qF0wC6Gav_uXiZaqvV_4KSZa6Dhg-JLDXLEsVHF2L9twXA0Zaru8hMvSY8SVAReroeihvtl_ZHT3eaasVIG4_NuwVlSAzGABWY3l07vvK64by49IwLin5tjXvgGYHVkCafOgKAAR9rsXChF5je8q8PViHOP5O00CLKRUdzItyqPtZ_m8jVaH_7yqfD402tgTM0BkT85dymmqeKHd32_vGnwjNJU9z4TsLjReJwJxj4bVdR5uB2MxelT5TZTnKmSw3a_Zqh8xCgRNjoJOFkh6wStBmUhCR5LJlWMeN1i3h_41cM4XANWqNBpcd0pwpltwBvW-prQQf6agE3Des1HOsaIKQBB81qklhA-QNrijlj1LYlgYFUv6GIuT9PYULfPtqxzworoHHhjdZcHpvKnIo29V8QKpxxKJw1tT9KJnZqWwT20tW0Okpc5eaxT3u42TcoFVEUObAwyPSuwBe4KuNmqGY290vuri-F1ht_POQgOzvjW3VAmT1RPSNw2Yns4KMM2h2sZqZo8VXR_LLAvGhDr825XIbvlRY88qLL229Wsos4ax7UG4uUYNh9ARUCFTXSedVd1yvtIyMdYrYIDuiJqdxSztQzFyUOQFpth6pi7KeBn90HzyQllkorFrAVtEgMCaEoExy_9KAy9pJjdUgXYWtKno2Ut0NeRrK2Era0MgnswGmiZTS1xPGSwLQKVTLkehG7R6rO1CRI1lB82YXYwIpN3KpCBDo-270mqcoX-gPzDmdSxw6BdmL9-ipPJqHHt2qKdxlJihs032bJQZN_37xGOkGwJ6aF1DRxGJiEz8mBKwCpoUwY9JmbTPU9Qg2E7kIxYDvPnzlqDIdOyxIihNoQQueVMophDPngmRfnORuK92FHQDtDuTOF_bTm2VwM4DhKQ_PGZo-k6NUToTjcaYELJKDEAGxz-O1Uwu6er9RzTCDQFlitAoerk7vcVZAXY_MCeqTYJAiZlX-VJuVECXfxKTfNFuecexr-C9JsarwP4e1gYRq-Pa0AnSrkiTLiEC2na1Ibhk953gJ_IHgJUVqtY0n21MTHton2e733s1BSTJtjbTp2fX3WMoj7jh-sstLPeCpw9MITyuJvmYbah2vsirXS_5YxHTfmYH9yw-n9P1YE0VFXL0QStiR5ffHN7osqMoJDuTI7djQpl8EepBhPwcdwpyVluUuKlSBBNT3AYS4e3-cuWikZZkfCxmFnzTse5gDFJnHruKfPJuRUqsTOv2bazYQ6qUvFE4j3OluKL733kol-UCai6GG6G8fiRYGkGtVRoGv0KnXIpvGjC3xl1FpJWwhmqmJWl4QF0GwoUlYtGjKHsEGIL0OIYAnBRiKYUt1NRYK6icOYkBbxfjloDP0tYAInfBzmzoS21jVmm6W9PcwkXvIKs7RUSxWhhoOQgsQR5gWfMiipmGHU77zaknVFBikvXpzqJYILVAgPrE6Z_f8JTEtbn_7Ct4TZDcHZ3JvALS2a43D7fyseOKA9R6xyVEfIukSzAE_XwDAnXp1RJ8E8k3dF9HHmJCtEKUTLU0kuMK40mfEiDXDxVbo-YVd8n6Yk6FkpC0OOy5p7W2XEOxQLSHMVdzlOS4LxpDo9_03hjjNbXSEYhdpB8XAMDVGEg1hG-zQSLTrvtf72ru0choV4NtebUW9ZEmNcoJJ9TV4WIwI5Y9XVkXhCMl45qKNXRfaYx469tnZpSyV5OaBV1FInjRsfBrpYfWUWw7giEkzvgpJR6Lhw0vwp6KUsy-HOQa2iaEO39KRLyHwogNLIYfHgsGJiqx9-m0KU4_zHi-l9yXXKwBvL9TVoKJYxrcKPJeb494dUvjwnGX-Ijm-uFv9Awb6fZUn_4qKerbChb-YuKMsM_l4XDwtgYIYOjf25m9lU3yNtEOhXrY2vVgnLIpPWi_C8ts5jezxgCJAT5kb69TKhank0CFBiSan5UD0xJrq-NuCM7ovaV7D_3mkPba-2bsFoVTahB_23hhG6Joq-nQOz1GLMk2qaFe1d_CERiEkiFocWLvruWXMa2et9ZIo6pY4XlVsUgpiTNFBauxhHfPnbD6Px98mXgRYfY81iHDT8YhnbFSnq9urM5b4bOqgOO5oZvFFI-PPz6fIxmdMqIt6vJp7jqCrwhsbkUFtTpOsS5xCqnVYJbxz7K0m1b8PiWWsOaSQd9uHIomT97SW_TTVDQslTL8mjZvciFzc4VCXXzxeVvA-_DpPAtO6uf5NpOKK92vfLdCq2e-S73KyAAlLNcowCW40Soo_zNQoUdfQ_mq3BLT6KqQdBQ3n7LyXI8xPVV4wGIHjNxjiMvRD4B2v8ldxJe-ZROvHg4X18dko28lAZ3qdcYBhoOir4EJTUGmg60k9jSumrmwGQzFv0MeK6jkKj0_eHk41mDZ6YX0X3PxvBwk6xYt52Ggz2OKzJkBAvO2Tl0ADu2pEGXCxTAtvnWSSrZy3731VvrnDMAlGKlxxfrGXIcWaQ-mWl-ZUXHByTGB7y_ptPNa6rCFvy5-6gvbB6W7ELG69Y_hy-3TwJ4QKA7gfCQln9qNtIpzOc="
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 1239,
+								"input_tokens_details": {
+									"cached_tokens": 1207,
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 0,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 85,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 1324
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": null,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "after a compaction",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"encrypted_content": "gAAAAABrI_qbQKE8LIf33MlavZdtoiJn6FepUkuU0PcNUyGEWVFzdpt26Y_vBJjepaT5yCZ3_lj8BIMuvRdOujlaiYmwmtKUBEaoedNZrKAtEEpxBgMmL0V-KOKJXg1B2tmeLwbdq3B47uhtSFr5MUs28Sp8je1vFyaqv_ZQEqV9ujUhlHC0L4LtF9P6-vjPoc2dLgEGWVPcKBvHWQof2kl_PXxN5QEdtH1vnvwXFJ5e8mpq6jf2zTAUBE-U8TCzq4l526c3DVP4BpJqgI3XPxPogwsUtU3_rGi6xOZg2Tzf_cebMqmOPjI-24ifZ9XsIsdn1PiGlkIm9j-48W2qTartjZrjjroTBwIw4X9UsIIML67u1Tweq36dzIlLPGtdBZCA0HpUcKDaC04Epvv0VhznfjbhDFnMz3bGVxQlU2h1fgy8IGKfnawd_jaT6sZ_qjBTbXoFox20_97b2qe7DYTI4RcBSVk0kjLf4lKtJhBc6ep5bJUn4j3bsgW5ZsnBNzKXPdhNAZJKEj9xhNZNWEp1-mfi9fFhK7ZwCeMzReQTRSPyXoyOjc32gU9rwlnxE1kc4-6i_XGny7rVCy9kVm5RAbyyguJE4sWz2mP_ceG8xxtpiDceyMUhHyciWcoyvtWd8hvGiVCVkMjcV00sul2aGjUZxkBhphB_vpgzMhPwaFhVKdVAyZ_HZBmCE5aDdJk-NULvykPvatgHY7ILe4ZYSfwfCKTL-E6bFnkHiMFg4I5RcUNzeCYnaTG6nmUh1QbFabNzD86mT4QW4bVckO09Ghu2EwocefRnGqVIntIPER07tGPLr1SVenW7olN8M8r23HNDUEHADG0U91b4F9ZB5zOOtbra0eLOKKdDGDB2rmGG_U3p-0UxyleGomXR1_mijI5uUVNUj0LrDHDC5m456u_NqFgzCJSS0NMMbqeTnQ5h4Y8zrznvtxkPCfi_TwzKXhVJ_fS7T_PsI1kSzENq3vHCek9y9XmWcJdbb_4NtZ7fu7wq-FZqQFmWD0z0ve3x65wmZhhr4HXkOrsMLmGKVafuK3kQe_uOnWUShwnPzYqZAxpOvN1rGuWkF-5H__YbWnyhyGs_Z6vK1bOi0M3vEFt9HPFHBE0dycKq59dIXt8kCgJR11mKXgiWG0Ux_OrKSQKw-ojwztojr-cxYovvejxC6-XulYBZt-kv8IdBV380TfS5HCwqXjbfsw4jr_OgubUItFe-9fylF2XIfaqOpTeuk-ZqMTC6LG7cni5nsHKw5US9z1wThrYG67ASCJWNOYQMiXUvVHAmbq8D9XdSGSJYY8tDwyO_o6m6pJlFv3KrTYrcpKweosD6sAWK1xyUUbxTW4mtbuAbZb-D65yy4fnlarY1lz_jFG5BQkmbnCAvs4XQTwFJvW-yZLqlQEtXRlB7ckbuUrcl6XQ0BPdmu3BRwn_6bgF1VpW-coNcAWP_mUlxAnUGoY6ISf14hziD4AqAEEEn4RUlnEYgLJXYguykHudO5ZGAX-xofeECOezarofzVoYbK01PqS8hiDgb4F70K2JbwnnafEIgIeqSG2v07TgokPW2Yqc_HdANV6SANdCFhgdjYgkij--Nn3FuPwUgmfU4qJwbHqOIMcg98XkD6s_D6rLzjd6AD1hfEutcbhzqzOQ2Y4ibMs3hK9Z1vXUFbtkyyhI1YcCgAda3x_iKdl26ui-T0FXrHb_o0w2vK7dynBaP3VKQ8wJo_9Dyr96bCVhru3ul3x6hKx0aEsXs5zaULChpTX4-XdcKQQzJftxaLyRqv5MLvrBMxiCw5IZJD8mt4FwaVopcIDrlBPQHlOm8gs8dfKM6j9Ar5jFE1rncMmev5kFwMnhKHmp8zDCixGHXXiCj25rL4SwWu8tR_EKAvJiZQtRaWHzAWBd3_rD38kpxm_vBTPplZLzhJYSLvSRnbYQFq-An1PdoIvcl0RkfiHClRAGdizj9glk3ITI50fyQzi7qtrMEdTK08LGs8rZPjRzwHIJwNODDcwwfELBDRQZ6X_LFNq9QwZ4b5-2InR7rs0xDTsXzKgjscwtadYzlCCr8o_g7UpcAykb5DxgW5Ni7CYaalFlgkrtTqfhj_y6jD2FnCBnh34NGd1xrl4l8Tp-4ejaJGVLkrRf6CkAVde3CsGfw56o1AgEFlRbocBW2EaOG2K8-T59vaCWqfMQm1k4sVklvRnrTa_oM3vWg-yn7LzTH0oEFqYPpH44DTxHaT6pHGW5yukUjKkvPMYk7QToyVgsQ-biqQaOF7rgYBOXRYVTr0QY1bRfQ7PenVQXS7nDe7aa4JCXM95_p5HPIF_5z8acIQghLLUwx40tfdmnGjSpRqMWQqP21I87ncTtL1PU8PSVTrgXZTwREuHpt3uFxC0wjOCsBswBznj7xxm1Seu77p-Qj8SY0oT3h-a3oy2ie6B8T1Bklqy3YHuojPmK7wxs-pk_gpxQBxnfPCFP-uDdiAW_ZV4s8JtYpzBtWJbzfVy2QXg_DqdoXfX8Y54rnnrouiZGTz2v6AtAI9X0UJnGMCtOA0cyYkGLeTV-ieED5NxWVjQBw5Sd1fIpXcwcFFVm7s-YhuoBxsR29iatDX-E-cnllMj7F4YPlpA4CKiCmyRgR1PiIMZM4LiIE8IQO9BIecYGQtULGDCoMHVDghiJjzHNTAqjmjNF49cifzQwD951d_JTAUncdqQILLoOM2eey0sMCGdWW7_dZT-4BlYBt3Q1y3L8PMqryv3pRJsJmarPJMjmxVrT4Uz9G3D2VXvP-vbAKE1-wLrXDO11RQ7QxTNoS3CSWlC8l1HtBoI8jrqI02XYkN2n7VhXuF2aJct_d14tGTpE-93Us0srMZ2jS9iqyCUBuCUcYiWa3sR2kguPW76tzPIvn1mkoXb_t74WUc8sIw1ZqxIU6YoMRIOFloZcBrlYSNDW0G8qbgmL6LyJuz4Yzci-Vh0d6p11B-dMw11Y5B7bNh7YZls-Jxr-vGaJm9ntJZ1TqKWw-BDY1FDUOlRLeYPLicPWh8fDhaFWMWJj36gwDH7iLVn48tmyyrMS3FtWYikGIQkq0dnJJ5KSH1FtVPVVTVrCE51RU5sZW7HyvsHcUQQnKfR6UZi5LoQpWY-cJPxzjxAGTKTh6721sGNwlaprkrl7_ULQ-GT6lbtV7a9dHhc_IyA==",
+							"id": "cmp_0bb3786d4d1caa18016b23fa9b641487d28b49d717a878f9e8",
+							"type": "compaction"
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520031,
+					"created_at": 1797520029,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0bb3786d4d1caa18016b23fa9d683c87d2a206780a4f259fdb",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "757",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0bb3786d4d1caa18016b23fa9f550087d2988b92cd2498dd32",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 113,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 118
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "after a compaction without its id",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"type": "compaction",
+							"encrypted_content": "gAAAAABrI_qbQKE8LIf33MlavZdtoiJn6FepUkuU0PcNUyGEWVFzdpt26Y_vBJjepaT5yCZ3_lj8BIMuvRdOujlaiYmwmtKUBEaoedNZrKAtEEpxBgMmL0V-KOKJXg1B2tmeLwbdq3B47uhtSFr5MUs28Sp8je1vFyaqv_ZQEqV9ujUhlHC0L4LtF9P6-vjPoc2dLgEGWVPcKBvHWQof2kl_PXxN5QEdtH1vnvwXFJ5e8mpq6jf2zTAUBE-U8TCzq4l526c3DVP4BpJqgI3XPxPogwsUtU3_rGi6xOZg2Tzf_cebMqmOPjI-24ifZ9XsIsdn1PiGlkIm9j-48W2qTartjZrjjroTBwIw4X9UsIIML67u1Tweq36dzIlLPGtdBZCA0HpUcKDaC04Epvv0VhznfjbhDFnMz3bGVxQlU2h1fgy8IGKfnawd_jaT6sZ_qjBTbXoFox20_97b2qe7DYTI4RcBSVk0kjLf4lKtJhBc6ep5bJUn4j3bsgW5ZsnBNzKXPdhNAZJKEj9xhNZNWEp1-mfi9fFhK7ZwCeMzReQTRSPyXoyOjc32gU9rwlnxE1kc4-6i_XGny7rVCy9kVm5RAbyyguJE4sWz2mP_ceG8xxtpiDceyMUhHyciWcoyvtWd8hvGiVCVkMjcV00sul2aGjUZxkBhphB_vpgzMhPwaFhVKdVAyZ_HZBmCE5aDdJk-NULvykPvatgHY7ILe4ZYSfwfCKTL-E6bFnkHiMFg4I5RcUNzeCYnaTG6nmUh1QbFabNzD86mT4QW4bVckO09Ghu2EwocefRnGqVIntIPER07tGPLr1SVenW7olN8M8r23HNDUEHADG0U91b4F9ZB5zOOtbra0eLOKKdDGDB2rmGG_U3p-0UxyleGomXR1_mijI5uUVNUj0LrDHDC5m456u_NqFgzCJSS0NMMbqeTnQ5h4Y8zrznvtxkPCfi_TwzKXhVJ_fS7T_PsI1kSzENq3vHCek9y9XmWcJdbb_4NtZ7fu7wq-FZqQFmWD0z0ve3x65wmZhhr4HXkOrsMLmGKVafuK3kQe_uOnWUShwnPzYqZAxpOvN1rGuWkF-5H__YbWnyhyGs_Z6vK1bOi0M3vEFt9HPFHBE0dycKq59dIXt8kCgJR11mKXgiWG0Ux_OrKSQKw-ojwztojr-cxYovvejxC6-XulYBZt-kv8IdBV380TfS5HCwqXjbfsw4jr_OgubUItFe-9fylF2XIfaqOpTeuk-ZqMTC6LG7cni5nsHKw5US9z1wThrYG67ASCJWNOYQMiXUvVHAmbq8D9XdSGSJYY8tDwyO_o6m6pJlFv3KrTYrcpKweosD6sAWK1xyUUbxTW4mtbuAbZb-D65yy4fnlarY1lz_jFG5BQkmbnCAvs4XQTwFJvW-yZLqlQEtXRlB7ckbuUrcl6XQ0BPdmu3BRwn_6bgF1VpW-coNcAWP_mUlxAnUGoY6ISf14hziD4AqAEEEn4RUlnEYgLJXYguykHudO5ZGAX-xofeECOezarofzVoYbK01PqS8hiDgb4F70K2JbwnnafEIgIeqSG2v07TgokPW2Yqc_HdANV6SANdCFhgdjYgkij--Nn3FuPwUgmfU4qJwbHqOIMcg98XkD6s_D6rLzjd6AD1hfEutcbhzqzOQ2Y4ibMs3hK9Z1vXUFbtkyyhI1YcCgAda3x_iKdl26ui-T0FXrHb_o0w2vK7dynBaP3VKQ8wJo_9Dyr96bCVhru3ul3x6hKx0aEsXs5zaULChpTX4-XdcKQQzJftxaLyRqv5MLvrBMxiCw5IZJD8mt4FwaVopcIDrlBPQHlOm8gs8dfKM6j9Ar5jFE1rncMmev5kFwMnhKHmp8zDCixGHXXiCj25rL4SwWu8tR_EKAvJiZQtRaWHzAWBd3_rD38kpxm_vBTPplZLzhJYSLvSRnbYQFq-An1PdoIvcl0RkfiHClRAGdizj9glk3ITI50fyQzi7qtrMEdTK08LGs8rZPjRzwHIJwNODDcwwfELBDRQZ6X_LFNq9QwZ4b5-2InR7rs0xDTsXzKgjscwtadYzlCCr8o_g7UpcAykb5DxgW5Ni7CYaalFlgkrtTqfhj_y6jD2FnCBnh34NGd1xrl4l8Tp-4ejaJGVLkrRf6CkAVde3CsGfw56o1AgEFlRbocBW2EaOG2K8-T59vaCWqfMQm1k4sVklvRnrTa_oM3vWg-yn7LzTH0oEFqYPpH44DTxHaT6pHGW5yukUjKkvPMYk7QToyVgsQ-biqQaOF7rgYBOXRYVTr0QY1bRfQ7PenVQXS7nDe7aa4JCXM95_p5HPIF_5z8acIQghLLUwx40tfdmnGjSpRqMWQqP21I87ncTtL1PU8PSVTrgXZTwREuHpt3uFxC0wjOCsBswBznj7xxm1Seu77p-Qj8SY0oT3h-a3oy2ie6B8T1Bklqy3YHuojPmK7wxs-pk_gpxQBxnfPCFP-uDdiAW_ZV4s8JtYpzBtWJbzfVy2QXg_DqdoXfX8Y54rnnrouiZGTz2v6AtAI9X0UJnGMCtOA0cyYkGLeTV-ieED5NxWVjQBw5Sd1fIpXcwcFFVm7s-YhuoBxsR29iatDX-E-cnllMj7F4YPlpA4CKiCmyRgR1PiIMZM4LiIE8IQO9BIecYGQtULGDCoMHVDghiJjzHNTAqjmjNF49cifzQwD951d_JTAUncdqQILLoOM2eey0sMCGdWW7_dZT-4BlYBt3Q1y3L8PMqryv3pRJsJmarPJMjmxVrT4Uz9G3D2VXvP-vbAKE1-wLrXDO11RQ7QxTNoS3CSWlC8l1HtBoI8jrqI02XYkN2n7VhXuF2aJct_d14tGTpE-93Us0srMZ2jS9iqyCUBuCUcYiWa3sR2kguPW76tzPIvn1mkoXb_t74WUc8sIw1ZqxIU6YoMRIOFloZcBrlYSNDW0G8qbgmL6LyJuz4Yzci-Vh0d6p11B-dMw11Y5B7bNh7YZls-Jxr-vGaJm9ntJZ1TqKWw-BDY1FDUOlRLeYPLicPWh8fDhaFWMWJj36gwDH7iLVn48tmyyrMS3FtWYikGIQkq0dnJJ5KSH1FtVPVVTVrCE51RU5sZW7HyvsHcUQQnKfR6UZi5LoQpWY-cJPxzjxAGTKTh6721sGNwlaprkrl7_ULQ-GT6lbtV7a9dHhc_IyA=="
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					],
+					"max_output_tokens": 200
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797520033,
+					"created_at": 1797520032,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_03dd55d45d1efc68016b23fa9fe01c87d2a72b621ca8c70e4d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 200,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrI_qh-SDnVmeWAWIrh7lLM4GiknRBW8cTrkqAjDAjaD8630wtI6drVtZyAdiRHDcn6JyfkYHTESmdGdJDkTZpneO6pi0Kx-ayYk8bK1Nguj9AxHWnRhQB4dbYIPVl_9bTMpY37pHjWannwXl3WtU9z1N0yu5URneUPs9jtzie68YRFJP_RqZlo79dQQRQ0UvlsIbsAL5SeZqK46jvp8H-enozqigbk_WW-4ougue5AQRZDGdBIIC63_iZ4_m7pdy1eJqNNFYno4Dx6ZYYlDOXwjFory5MLLCIVlEc7G9mDLfkU_ira2_whZxhAgI0G370JiNBCfrB3Ffms0_yXKaTULsKyIftLZ4EsqXpfS8LPoLQ27q2bxOQAedwxURRMC1qY8maS61NHN8Y5D8V8q1KxZLa0TbQqCVjrV7DIfbRxd0uWyjmtLfyr1IiJpk9Cs0b-q4zON7eUAkFUvijcOETK-wjox-ero4uH9AoHya2wCSBkNR5szV_igCBwwuOFxSJe89lhvHk0zLTUHvL2BW0-Ya4Q8ogZycrHJtAM02ZbReC0ky6wTze8sx9VqfVXKbt5dLFKvKGy_lLRsXbjlmgzMbNzcK9RwQTOjGonCm0LKlpir7xbp2h8Lf42tRGZ4lISO3-EITP9P-1nIbw1bnmvUQZNTlL8RGzn9xyDMrmKYJLso0RPo7kIIRuAwZVym9yM_J2zH30gWSNfQdDKJ-fwZ9cVuV0b2pvmc224jKaYQZooI3T6FFF6k1G5AP9WBizZrSgCYnI-05bFFDq25qhT1T3PT96kpjai6L_9RizkEDgX2SWeq7-YNwbD30D8nszu8Y__W1ki49SJYbl-BZfVKaTgrqJflIzLONBGmGHjNLwvAuhLh6nCPLT__eLRwuRuTUVKP9l0UzP41Lbk0K4HXom3V55Tny5GHFanDEBKsqw8FVdIPBoM_4b1Q6SpyTZJ2N_MrHWVWaW_3uyNRckuX65iKx4pxuDKAY2UC2Lv1C5h7j3InPvy7NAg6GTG2RnKiHEg9OYsInTDa7Dr1sYRTQ4E03FU0iPxfeM8duRjxwopxedQ3G5VdWi21xKnoU_zn_7-muLBhwbwWy77bheMuPdgmSKbiYRc-XiC-cxUvjWsZ5RTig3lvK6k6AbqYBiOnPSar2mcqhsuQ6Q779WRaVOLrdGXbLJTuOD4CfmvzYiX8fubX1pFcm5C_QbAK3dp75dABPiSD3fH5inPctDcXy9IHDWK7ZV_kHcC3PBvz3tnTYV09JKW2fMgxaC7mlJzibxt8B3QY1o-DPJ8K3Q_nQmJvzeb6w0a5VXu85zrjLBQrfgRnAjqQscP_OWIT_sVb8-nSM15WrQkguWGvFQZJpOYYttxNbaWQgcAnTGaFt5NWzH7fPpp8h3DFDNYsAn0A16wrH-2MZByCMITKFk0FqK8TqkVbvuAXWqghmH3yj1WqgrqmZsxqJEXPhKZo1jIljRQDpaHKUjAMkDpVht3H3xxly-VG78pbFuZftFm899zRQbjpiAbomgsoL8BfsN5pG_rGPRlNyCB2OFK55B-33Pi9TcXTGA0AWZFyQgNWbt_rsgANVea1aVre-JGqTjWnbLMPG7Om-4I-YtOmTVvvd-ilcuA1EQk7zq2ipwRReM9ULqgSloWi5P8JKbSsMipwXEf4k9iL5gNv0p4YLz3eqhZujrKvYmE4EKPRzGpas21JOcLA7NsVy277NxHrJ96uAQyZLR9PG5oh1PkFRo8vTgxrXbUGhGhaTmj6T_TTvCXOnHsbiMbvwSABxhXOwoBH50dBVh9HDpSsujnl-G8GJ04zq0OjKcJeD0qTug02cb0lHtzBtQVtxJk9k1PO-K2kJ-IRay82daLs9_By-_4SekQ9WebToDbBpL9evmunxeM1Vm3Zb5mhg894XtZzmTyFFFwWvyoA8KLeXYwbYtRbI0iX5x1AShrleYp97NPJ-M6jnhRr4CQpPr8QLzWapS3TJ-cG7jIipB5xq_3H7oLp9MYrqqjUFUnHCg6wuPISjgEUKUievqYupIYGJ_CtZrO4wL2lG02t1xeP0932CB4XEbvd092SwI12HQzp4j5TixkPb6IZc8YWv3Ts2VpCTXUZD8nXDKVfeemufLHcYe4kUXphDYoUZ6GEpq-e4DyRlGWvsjaEGzIOQDRS-CSPbL1pbIWNz9Tkavwd4pAzzn7qarbYWUqrlXcEGpmYX_GThT3ZdjGFXdr-NpxPmmDbwGhyESzd-YsIhJxUfYcFcK43Dk4AidYYcPE8EezJ3WG-EoIGKqiQ9udpbQlomLExb7bJcJ6jOuUXBv3QmW_rCJTO5kcuxDja7MCRZdzbLLCZKtSUGsr_ksDNsZF-4TwcC2FmQ3_1BYE0eyZXjAwBgZrTiAwGmlHZIMJBXGC39n0BlVToy5OHw2lmFmJiQqULjisB1jl41nfwjgPaQixuzsuMjBodPL146o8Cxd-hpTcP5J2JCXFC2PC92AaCWn-yzHM8kw6u4BqL_MImnnti3EU3CMYlNa7rBeUHwKj3Pea5EQ86W8traYoip7qZmScWRqBnf6PstoAodQPS5DQLio8gOpkHgVgtXnGXVGaGJHZ_n0JyfgEYMtwcOVVddV8lwVjv5CMISAkMogi1Obr0-0KfaykHJnHj4Nqlb9SutMXb1xkchhPw1KssOX4sz3Op42z0jQxjiKF3ADJok5JR-pInRUYw==",
+							"id": "rs_03dd55d45d1efc68016b23faa1b64887d2946a1875061299c5",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "757",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_03dd55d45d1efc68016b23faa1bb1c87d2be40e89ff30cb767",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 113,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 31,
+						"output_tokens_details": {
+							"reasoning_tokens": 24
+						},
+						"total_tokens": 144
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "compaction trigger before another item",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"type": "compaction_trigger"
+						},
+						{
+							"role": "user",
+							"content": "What is the value of item 3? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": null,
+						"message": "The 'compaction_trigger' item must be the final input item.",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "compaction trigger with a low output limit",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 200,
+					"input": [
+						{
+							"role": "user",
+							"content": "Remember these values. The value of item 0 is 0. The value of item 1 is 919. The value of item 2 is 838. The value of item 3 is 757. The value of item 4 is 676. The value of item 5 is 595. The value of item 6 is 514. The value of item 7 is 433. The value of item 8 is 352. The value of item 9 is 271. The value of item 10 is 190. The value of item 11 is 109. The value of item 12 is 28. The value of item 13 is 947. The value of item 14 is 866. The value of item 15 is 785. The value of item 16 is 704. The value of item 17 is 623. The value of item 18 is 542. The value of item 19 is 461. The value of item 20 is 380. The value of item 21 is 299. The value of item 22 is 218. The value of item 23 is 137. The value of item 24 is 56. The value of item 25 is 975. The value of item 26 is 894. The value of item 27 is 813. The value of item 28 is 732. The value of item 29 is 651. The value of item 30 is 570. The value of item 31 is 489. The value of item 32 is 408. The value of item 33 is 327. The value of item 34 is 246. The value of item 35 is 165. The value of item 36 is 84. The value of item 37 is 3. The value of item 38 is 922. The value of item 39 is 841. The value of item 40 is 760. The value of item 41 is 679. The value of item 42 is 598. The value of item 43 is 517. The value of item 44 is 436. The value of item 45 is 355. The value of item 46 is 274. The value of item 47 is 193. The value of item 48 is 112. The value of item 49 is 31. The value of item 50 is 950. The value of item 51 is 869. The value of item 52 is 788. The value of item 53 is 707. The value of item 54 is 626. The value of item 55 is 545. The value of item 56 is 464. The value of item 57 is 383. The value of item 58 is 302. The value of item 59 is 221. The value of item 60 is 140. The value of item 61 is 59. The value of item 62 is 978. The value of item 63 is 897. The value of item 64 is 816. The value of item 65 is 735. The value of item 66 is 654. The value of item 67 is 573. The value of item 68 is 492. The value of item 69 is 411. The value of item 70 is 330. The value of item 71 is 249. The value of item 72 is 168. The value of item 73 is 87. The value of item 74 is 6. The value of item 75 is 925. The value of item 76 is 844. The value of item 77 is 763. The value of item 78 is 682. The value of item 79 is 601. The value of item 80 is 520. The value of item 81 is 439. The value of item 82 is 358. The value of item 83 is 277. The value of item 84 is 196. The value of item 85 is 115. The value of item 86 is 34. The value of item 87 is 953. The value of item 88 is 872. The value of item 89 is 791. The value of item 90 is 710. The value of item 91 is 629. The value of item 92 is 548. The value of item 93 is 467. The value of item 94 is 386. The value of item 95 is 305. The value of item 96 is 224. The value of item 97 is 143. The value of item 98 is 62. The value of item 99 is 981. The value of item 100 is 900. The value of item 101 is 819. The value of item 102 is 738. The value of item 103 is 657. The value of item 104 is 576. The value of item 105 is 495. The value of item 106 is 414. The value of item 107 is 333. The value of item 108 is 252. The value of item 109 is 171. The value of item 110 is 90. The value of item 111 is 9. The value of item 112 is 928. The value of item 113 is 847. The value of item 114 is 766. The value of item 115 is 685. The value of item 116 is 604. The value of item 117 is 523. The value of item 118 is 442. The value of item 119 is 361."
+						},
+						{
+							"role": "assistant",
+							"content": "I will remember them."
+						},
+						{
+							"type": "compaction_trigger"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": null,
+						"message": "'compaction_trigger' requires 'max_output_tokens' to be at least 20000 when specified.",
+						"param": "max_output_tokens",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "threshold below 1,000",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": "Say OK.",
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 999
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'context_management[0].compact_threshold': integer below minimum value. Expected a value >= 1000, but got 999 instead.",
+						"type": "invalid_request_error",
+						"param": "context_management[0].compact_threshold",
+						"code": "integer_below_min_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "another type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"input": "Say OK.",
+					"context_management": [
+						{
+							"type": "clear"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "validation_error",
+						"message": "Unsupported context_management type: 'clear'.",
+						"param": "context_management",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "chat context_management",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"context_management": [
+						{
+							"type": "compaction",
+							"compact_threshold": 1000
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'context_management'.",
+						"type": "invalid_request_error",
+						"param": "context_management",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}
