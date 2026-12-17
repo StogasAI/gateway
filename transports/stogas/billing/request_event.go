@@ -441,8 +441,8 @@ type RequestUsage struct {
 
 type EventMeter struct {
 	Quantity string  `json:"quantity"`
-	RateKey  *string `json:"rateKey,omitempty"`
-	RateUSD  *string `json:"rateUsd,omitempty"`
+	RateKey  *string `json:"rate_key,omitempty"`
+	RateUSD  *string `json:"rate_usd,omitempty"`
 	USD      *string `json:"usd,omitempty"`
 }
 
