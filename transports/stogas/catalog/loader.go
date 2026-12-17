@@ -1377,12 +1377,12 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 	switch providerID {
 	case "openai":
 		if selector.ChuteID != "" || selector.GPUCount != nil || selector.InferenceGeo != "" || selector.Regions != nil ||
-			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
+			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersions != nil {
 			return fmt.Errorf("deployment %s has an invalid OpenAI upstream selector", deploymentID)
 		}
 	case "anthropic":
 		if selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" || selector.Regions != nil ||
-			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
+			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersions != nil {
 			return fmt.Errorf("deployment %s has an invalid Anthropic upstream selector", deploymentID)
 		}
 	case "chutes":
@@ -1403,7 +1403,7 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 func validateChutesUpstreamSelector(deploymentID, company string, deployment *compiledDeployment) error {
 	selector := deployment.Upstream
 	if selector.ChuteID == "" || selector.InferenceGeo != "" || selector.Regions != nil || selector.ReasoningMode != "" ||
-		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
+		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersions != nil {
 		return fmt.Errorf("deployment %s has an invalid Chutes upstream selector", deploymentID)
 	}
 	gpuCounted := selector.GPUCount != nil && *selector.GPUCount >= 1 && *selector.GPUCount <= 8
@@ -1423,10 +1423,21 @@ func validateChutesUpstreamSelector(deploymentID, company string, deployment *co
 	return nil
 }
 
+// validAzureVersions reports whether a deployment names at least one Azure version, each once and
+// without spaces around it.
+func validAzureVersions(versions []string) bool {
+	for i, version := range versions {
+		if version == "" || strings.TrimSpace(version) != version || slices.Contains(versions[:i], version) {
+			return false
+		}
+	}
+	return len(versions) > 0
+}
+
 func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDeployment) error {
 	selector := deployment.Upstream
 	if selector.ChuteID != "" || selector.GPUCount != nil || selector.InferenceGeo != "" || selector.Regions != nil ||
-		selector.ModelFormat == "" || strings.TrimSpace(selector.ModelVersion) == "" ||
+		selector.ModelFormat == "" || !validAzureVersions(selector.ModelVersions) ||
 		selector.DeploymentType == "" {
 		return fmt.Errorf("deployment %s has an invalid Azure upstream selector", deploymentID)
 	}
@@ -1499,7 +1510,7 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 		(selector.InferenceGeo == "eu" || GoogleRegion(selector.InferenceGeo)) && providerID == string(ProviderGoogleCloud) && hosting == company ||
 		bedrock && BedrockSourceRegions[selector.InferenceGeo] != nil
 	if !geo || selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" ||
-		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
+		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersions != nil {
 		return fmt.Errorf("deployment %s has an invalid %s upstream selector", deploymentID, providerID)
 	}
 	// Bedrock serves other deployments through inference profiles, whose IDs name the geography

@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: gpt-oss-120b
     modelFormat: OpenAI-OSS
-    modelVersion: '1'
+    modelVersions: ['1', '2', '3', '4']
     deploymentType: global_standard
   retirementDate: 2127-09-15
   capabilities:

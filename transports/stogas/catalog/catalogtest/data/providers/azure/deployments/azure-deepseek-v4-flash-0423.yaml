@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: DeepSeek-V4-Flash
     modelFormat: DeepSeek
-    modelVersion: '2026-04-23'
+    modelVersions: ['2026-04-23']
     deploymentType: global_standard
   # Reviewed 2026-10-13: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure#deepseek-models-sold-by-azure
   retirementDate: 2128-02-20

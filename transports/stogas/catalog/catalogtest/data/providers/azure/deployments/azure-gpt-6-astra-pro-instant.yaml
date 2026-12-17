@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: gpt-6-astra
     modelFormat: OpenAI
-    modelVersion: '2026-09-03'
+    modelVersions: ['2026-09-03']
     deploymentType: instant
     reasoningMode: pro
   retirementDate: 2128-01-11

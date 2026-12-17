@@ -101,7 +101,7 @@
 	"deployment.upstream.inferenceGeo": "string",
 	"deployment.upstream.model": "string",
 	"deployment.upstream.modelFormat": "string",
-	"deployment.upstream.modelVersion": "string",
+	"deployment.upstream.modelVersions": "string_list",
 	"deployment.upstream.reasoningMode": "string",
 	"deployment.upstream.serviceTier": "string",
 	"deployment.weightPrecision": "string",

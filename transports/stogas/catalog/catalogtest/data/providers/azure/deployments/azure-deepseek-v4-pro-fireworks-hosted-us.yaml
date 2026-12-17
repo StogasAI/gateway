@@ -5,7 +5,7 @@ deployments:
   upstream:
     model: FW-DeepSeek-V4-Pro
     modelFormat: Fireworks
-    modelVersion: '1'
+    modelVersions: ['1']
     deploymentType: data_zone_standard_us
   capabilities:
     parallelFunctionCalling: false

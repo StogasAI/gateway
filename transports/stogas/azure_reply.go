@@ -13,11 +13,12 @@ import (
 // reads their account to confirm it. Azure can change a deployment in place: it upgrades the
 // version of a deployment whose upgrade option allows it, and its owner can put another model
 // under the same name. A reply that names the model is the only proof of what ran, so a reply
-// that names another model or version than the target declares stops the target. The request that
-// found it is delivered and charged as its hold priced it, because the reply had already run. Every
-// gateway's next hold refuses the target (billing.Service.StopAzureTarget), the dashboard shows
-// what the reply named, and the owner starts the target again by saving the credential's targets.
-// Nothing moves a target to another model by itself.
+// that names another model than the target declares, or a version that the catalog's deployment
+// does not list, stops the target. The request that found it is delivered and charged as its hold
+// priced it, because the reply had already run. Every gateway's next hold refuses the target
+// (billing.Service.StopAzureTarget), the dashboard shows what the reply named, and the owner
+// starts the target again by saving the credential's targets. Nothing moves a target to another
+// model by itself.
 //
 // A reply that names no model proves nothing, and the target keeps serving: Claude's reply names
 // the model without its version, and some models' replies name neither.
@@ -27,13 +28,20 @@ import (
 var azureVersionedModel = regexp.MustCompile(`^.+-(?:\d{4}-\d{2}-\d{2}|\d+)$`)
 
 // azureServedOther reports whether served, the model that an Azure reply names, is another model
-// or version than the declared one. Only a name in Azure's own form is proof: a reply that names
-// the model without a version, as Claude's does, or in a form that Azure adopts later, changes
-// nothing, so a change of Azure's naming cannot stop every target.
-func azureServedOther(name, version, served string) bool {
+// than the declared one or a version that the catalog's deployment does not list. Each listed
+// version has the same weights at the same meters, so a target that Azure upgraded to one of them
+// keeps serving. Only a name in Azure's own form is proof: a reply that names the model without a
+// version, as Claude's does, or in a form that Azure adopts later, changes nothing, so a change of
+// Azure's naming cannot stop every target.
+func azureServedOther(name string, versions []string, served string) bool {
 	served = strings.TrimSpace(served)
-	if served == "" || strings.EqualFold(served, name) || strings.EqualFold(served, name+"-"+version) {
+	if served == "" || strings.EqualFold(served, name) {
 		return false
+	}
+	for _, version := range versions {
+		if strings.EqualFold(served, name+"-"+version) {
+			return false
+		}
 	}
 	return azureVersionedModel.MatchString(served)
 }
@@ -81,10 +89,11 @@ func stopMismatchedAzureTarget(billing billingAuthorizer, state *State, served s
 	binding := state.Authorization.AzureBinding
 	// An Instant project names no deployment: Azure chooses what runs each of its models, so its
 	// owner declared nothing that a reply can contradict.
-	if binding.DeploymentType == "instant" {
+	if binding.DeploymentType == azureInstant {
 		return
 	}
-	if !azureServedOther(binding.ModelName, binding.ModelVersion, served) || !stoppedAzureTargets.claim(binding.ID) {
+	// The hold bound a version that the deployment lists (billingUpstreamTarget).
+	if !azureServedOther(binding.ModelName, state.Resolution.Deployment.Upstream.ModelVersions, served) || !stoppedAzureTargets.claim(binding.ID) {
 		return
 	}
 	organizationID, requestID := state.Authorization.OrganizationID, state.Authorization.RequestID

@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: grok-4.7
     modelFormat: xAI
-    modelVersion: '1'
+    modelVersions: ['1']
     deploymentType: global_standard
   # Microsoft documents Chat Completions and Responses for Grok, but Azure's Responses API answered
   # without reasoning, even at effort high (probed 2026-11-19, capture azure/grok-responses), so Grok

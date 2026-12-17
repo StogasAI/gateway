@@ -1308,9 +1308,9 @@ func TestAzureDeploymentRepliesAreAcceptedUnderAnyModelName(t *testing.T) {
 			Model:    "gpt-5.6-sol",
 			Provider: schemas.Azure,
 			Deployment: catalog.Deployment{Upstream: catalog.Upstream{
-				Model:        "gpt-5.6-sol",
-				ModelFormat:  "OpenAI",
-				ModelVersion: "2026-07-09",
+				Model:         "gpt-5.6-sol",
+				ModelFormat:   "OpenAI",
+				ModelVersions: []string{"2026-07-09"},
 			}},
 		}
 		if err := resolution.SetWireModel(deployment); err != nil {

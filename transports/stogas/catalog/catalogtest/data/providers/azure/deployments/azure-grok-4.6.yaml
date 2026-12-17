@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: grok-4.6
     modelFormat: xAI
-    modelVersion: '1'
+    modelVersions: ['1']
     deploymentType: global_standard
   # ARM lists the model as a preview.
   preview: true

@@ -168,7 +168,7 @@ func TestPublicBillingErrorNeverReturnsPrivateDetails(t *testing.T) {
 
 func TestBillingUpstreamTargetIncludesCatalogDataBoundaries(t *testing.T) {
 	target := func(processing, storage string) *billing.UpstreamTarget {
-		return billingUpstreamTarget(&catalog.ResolvedRequest{
+		return billingUpstreamTarget(nil, &catalog.ResolvedRequest{
 			Provider: schemas.Azure,
 			Deployment: catalog.Deployment{
 				Hosting: "microsoft",
@@ -176,7 +176,7 @@ func TestBillingUpstreamTargetIncludesCatalogDataBoundaries(t *testing.T) {
 					DeploymentType: "data_zone_standard_eu",
 					Model:          "gpt-5.6-sol",
 					ModelFormat:    "OpenAI",
-					ModelVersion:   "2026-07-09",
+					ModelVersions:  []string{"2026-07-09"},
 				},
 				DataHandling: catalog.DataHandling{ProcessingLocation: processing, StorageLocation: storage},
 				Locations:    testPlaces,

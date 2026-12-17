@@ -5,7 +5,7 @@ deployments:
   upstream:
     model: claude-sonnet-5-5
     modelFormat: Anthropic
-    modelVersion: '1'
+    modelVersions: ['1']
     deploymentType: global_standard
   retirementDate: 2127-09-29
   dataHandling:

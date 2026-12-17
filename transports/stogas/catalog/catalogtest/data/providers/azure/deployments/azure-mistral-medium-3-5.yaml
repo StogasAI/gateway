@@ -4,7 +4,7 @@ deployments:
   upstream:
     model: mistral-medium-3-5
     modelFormat: Mistral AI
-    modelVersion: '1'
+    modelVersions: ['1']
     deploymentType: global_standard
   # ARM lists the model as a preview.
   preview: true
