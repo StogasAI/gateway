@@ -118,6 +118,43 @@ func (input *RequestInput) credentials(provider schemas.ModelProvider) []int {
 	return input.AvailableCredentials[string(provider)]
 }
 
+// credentialReach is what a credential can do for a deployment before any policy reads the pair.
+type credentialReach struct {
+	// removed names the step that keeps the credential from the deployment, or "".
+	removed string
+	// missing and missingNames list the account options of which the credential holds none.
+	missing, missingNames []string
+	// storage is the place where the credential's target keeps data at rest, when it states one,
+	// and options are the account options that apply to the pair.
+	storage string
+	options []string
+}
+
+// credentialReach decides whether a credential can serve a deployment at all: Stogas serves the
+// deployment with a credential of its kind, the credential's target reaches it, and the credential
+// holds one of the account options that it requires. Every request's plan and the list of what a
+// key serves (ServedDeployments) share this rule.
+func (input *RequestInput) credentialReach(provider schemas.ModelProvider, index int, kind string, deployment Deployment) credentialReach {
+	if !deployment.ServesWith(kind != CredentialManaged) {
+		return credentialReach{removed: RemovedCredentialKind}
+	}
+	reach := credentialReach{}
+	if input.CredentialTarget != nil {
+		var serves bool
+		if reach.storage, serves = input.CredentialTarget(provider, index, deployment); !serves {
+			return credentialReach{removed: RemovedCredentialTarget}
+		}
+	}
+	if input.CredentialOptions == nil {
+		return reach
+	}
+	reach.options = deployment.AppliedOptions(input.CredentialOptions(provider, index, deployment))
+	if ids, names := deployment.missingOptions(reach.options); len(ids) > 0 {
+		return credentialReach{removed: RemovedAccountOption, missing: ids, missingNames: names}
+	}
+	return reach
+}
+
 // maxPairs is how many pairs a request can call.
 const maxPairs = 1 + policy.MaxFallbacks
 
@@ -450,32 +487,18 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		for _, place := range places {
 			index, kind := pool.indexes[place], pool.kinds[place]
 			byok := kind != CredentialManaged
-			if !selection.deployment.ServesWith(byok) {
-				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialKind})
-				continue
-			}
-			storage := ""
-			if input.CredentialTarget != nil {
-				var serves bool
-				if storage, serves = input.CredentialTarget(selection.provider, index, selection.deployment); !serves {
-					targetRemoved = true
-					trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedCredentialTarget})
-					continue
-				}
-			}
-			var options []string
-			if input.CredentialOptions != nil {
-				options = selection.deployment.AppliedOptions(input.CredentialOptions(selection.provider, index, selection.deployment))
-			}
-			if ids, names := selection.deployment.missingOptions(options); len(ids) > 0 && input.CredentialOptions != nil {
-				for _, name := range names {
+			reach := input.credentialReach(selection.provider, index, kind, selection.deployment)
+			if reach.removed != "" {
+				targetRemoved = targetRemoved || reach.removed == RemovedCredentialTarget
+				for _, name := range reach.missingNames {
 					if !slices.Contains(missingOptions, name) {
 						missingOptions = append(missingOptions, name)
 					}
 				}
-				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedAccountOption, Options: ids})
+				trace.removePair(selection, index, nil, RemovedCandidate{Reason: reach.removed, Options: reach.missing})
 				continue
 			}
+			storage, options := reach.storage, reach.options
 			targetPassed = true
 			if fileID != nil && !byok {
 				fileIDManaged = true

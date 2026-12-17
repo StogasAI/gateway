@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -316,5 +317,54 @@ func TestSimulationsCountTheCredentialsThatTheyDoNotList(t *testing.T) {
 			t.Fatalf("round %d: %d pairs, %d listed and %d counted (%v), want %d, %d and %d (%v)", round,
 				len(got.Pairs), len(got.Removed), got.Truncated, got.Err, len(want.Pairs), len(want.Removed), want.Truncated, want.Err)
 		}
+	}
+}
+
+// The list of what a key serves names each deployment that some credential of its provider can
+// serve by its kind, its account's deployments and its account options, whether it reads every
+// credential or only the first of each class and those whose accounts hold the deployment.
+func TestServedDeploymentsListWhatSomeCredentialServes(t *testing.T) {
+	drawer := newKeyDrawer(t)
+	state, now := loadTestCatalog(t), time.Now()
+	partial, none := 0, 0
+	for round := range 300 {
+		key := drawer.draw(14)
+		want := []string{}
+		for id := range state.graph.Deployments {
+			serves := false
+			for routeID := range state.graph.Deployments[id].Routes {
+				route := state.graph.Routes[routeID]
+				deployment, ok := state.deploymentFromCompiledAt(id, route, now)
+				if !ok {
+					continue
+				}
+				for _, index := range key.available[route.ProviderID] {
+					credential := key.credentials[route.ProviderID][index]
+					_, holds := credential.places[id]
+					missing, _ := deployment.missingOptions(deployment.AppliedOptions(credential.options))
+					serves = serves || deployment.ServesWith(credential.kind != CredentialManaged) && (route.ProviderID != "azure" || holds) && len(missing) == 0
+				}
+			}
+			if serves {
+				want = append(want, id)
+			}
+		}
+		slices.Sort(want)
+		for _, classes := range []bool{false, true} {
+			input := key.input(classes, new([]string))
+			got, ok := ServedDeployments(&input, now)
+			if !ok || !slices.Equal(got, want) {
+				t.Fatalf("round %d, classes %v: the key of %v serves\n%v\nwant\n%v", round, classes, key.available, got, want)
+			}
+		}
+		switch {
+		case len(want) == 0:
+			none++
+		case len(key.available) == 3 && slices.ContainsFunc(want, func(id string) bool { return strings.HasPrefix(id, "azure-") }) && len(want) < len(state.graph.Deployments):
+			partial++
+		}
+	}
+	if partial == 0 || none == 0 {
+		t.Fatalf("the draw reached %d keys that serve a part of Azure and %d that serve nothing", partial, none)
 	}
 }
