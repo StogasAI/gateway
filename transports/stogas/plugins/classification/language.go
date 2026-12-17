@@ -188,7 +188,7 @@ const (
 	letterRunes = 0x2000
 	// tableBits sizes the table that counts a sample's trigrams, one for each character and the
 	// final space, so that it is at most half full.
-	tableBits  = 11
+	tableBits  = 12
 	tableSlots = 1 << tableBits
 )
 

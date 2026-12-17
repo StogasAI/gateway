@@ -132,7 +132,12 @@ func TestSampleSkipsFencedCode(t *testing.T) {
 		{"a\n```\ncode", "a\n"},
 		// Two backticks, an indented run and inline code are prose.
 		{"``\nb", "``\nb"},
-		{"    ```\nb", "    ```\nb"},
+		{"    ```\nb", "```\nb"},
+		// Only white space can follow the run that closes a fence.
+		{"a\n```\ncode\n```js\nmore code\n``` \t\nb", "a\nb"},
+		{"a\n~~~\ncode\n~~~~ x\nmore code", "a\n"},
+		// White space before the prose, and after other white space, takes no room.
+		{" \n\t\r\n  a  \t b \n\n\n  c", "a b c"},
 		{"use `x` here", "use `x` here"},
 	} {
 		whole := Sample{}
@@ -153,6 +158,47 @@ func TestSampleSkipsFencedCode(t *testing.T) {
 	german.Write("Hier ist mein Code:\n```python\nfor i in range(10):\n    print(i)\n```\nWarum gibt er nur bis 9 aus? Ich habe die Schleife mehrmals geprüft und verstehe den Fehler nicht.")
 	if got := DetectLanguage(german.Text()); got != "de" {
 		t.Errorf("German around code: got %s", got)
+	}
+}
+
+// The parts of a message are texts of their own, so a fence that one leaves open hides no other.
+func TestSampleEndsAFenceWithItsText(t *testing.T) {
+	var sample Sample
+	sample.Write("Regarde ce code :\n```python\nprint(1)")
+	sample.Break()
+	sample.Write("Pourquoi cela ne marche pas ?")
+	if got := sample.Text(); got != "Regarde ce code :\nPourquoi cela ne marche pas ?" {
+		t.Fatalf("sample = %q", got)
+	}
+}
+
+// Text that is mostly white space or placeholders still has the language of its words.
+func TestSampleReadsPastWhiteSpaceAndPlaceholders(t *testing.T) {
+	const german = "Kannst du mir bitte erklären, wie ich in Python eine Liste nach einem Schlüssel sortiere?"
+	var padded Sample
+	padded.Write(strings.Repeat(" \n", 4*SampleBytes) + german)
+	if got := padded.Language(); got != "de" {
+		t.Errorf("after white space: %s", got)
+	}
+	var blank Sample
+	blank.Write(strings.Repeat(" \n", 4*SampleBytes))
+	if got := blank.Language(); got != "" {
+		t.Errorf("white space alone: %q", got)
+	}
+	for text, want := range map[string]string{
+		"邮箱是<EMAIL_ADDRESS_1>，电话是<PHONE_NUMBER_2>。请尽快联系我们的客户。":           "zh",
+		"<EMAIL_ADDRESS> <PHONE_NUMBER> <CUSTOM_PII_12>":                 "",
+		"Schreibe an <EMAIL_ADDRESS_1> und <EMAIL_ADDRESS_2>, " + german: "de",
+		"if a < B && C > d then <not a placeholder> stays":               "en",
+	} {
+		var sample Sample
+		sample.Write(text)
+		if got := sample.Language(); got != want && (want == "" || got != Undetermined) {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if got := withoutPlaceholders("a <B_1> c <d> <E"); got != "a  c <d> <E" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -189,7 +235,7 @@ func TestSampleKeepsNoLongRunOfFenceCharacters(t *testing.T) {
 }
 
 func BenchmarkDetectLanguage(b *testing.B) {
-	text := strings.Repeat("Kannst du mir bitte erklären, wie ich in Python eine Liste nach einem Schlüssel sortiere? ", 8)[:SampleBytes]
+	text := strings.Repeat("Kannst du mir bitte erklären, wie ich in Python eine Liste nach einem Schlüssel sortiere? ", 16)[:SampleBytes]
 	b.SetBytes(SampleBytes)
 	for b.Loop() {
 		DetectLanguage(text)
