@@ -74,8 +74,8 @@ func validateResponsesMCPTool(state *State, tool map[string]json.RawMessage, pat
 	// A policy names a server by what the tool sets. A server that it cannot name would pass
 	// every rule that denies servers by name.
 	if slices.Contains(catalog.MCPServerNames(tool), "") {
-		return mcpServer{}, invalidRequest(path + " must name its server by connector_id, tunnel_id, or a server_url with a plain host and path: " +
-			"no backslash, dot segment, empty segment or encoded slash")
+		return mcpServer{}, invalidRequest(path + " must name its server by connector_id, tunnel_id, or an https server_url with a plain host and path: " +
+			"no user name, space, backslash, dot segment, empty segment or encoded slash")
 	}
 	if err := validateMCPToolFilter(tool["allowed_tools"], path+".allowed_tools"); err != nil {
 		return mcpServer{}, err
@@ -119,8 +119,8 @@ func validateClaudeMCPTool(state *State, tool map[string]json.RawMessage, path s
 		return mcpServer{}, invalidRequest(path + ".server_label must name the server in 1 to 256 bytes without spaces at either end")
 	}
 	if slices.Contains(catalog.MCPServerNames(tool), "") {
-		return mcpServer{}, invalidRequest(path + " must name its server by a server_url with a plain host and path: " +
-			"no backslash, dot segment, empty segment or encoded slash")
+		return mcpServer{}, invalidRequest(path + " must name its server by an https server_url with a plain host and path: " +
+			"no user name, space, backslash, dot segment, empty segment or encoded slash")
 	}
 	if setting, _ := rawStringValue(tool["require_approval"]); setting != "never" {
 		return mcpServer{}, invalidRequest(path + ".require_approval must be never, because Claude runs each call without asking")

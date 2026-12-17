@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -361,36 +362,75 @@ func mcpServerID(prefix, id string) string {
 	return prefix + strings.ToLower(id)
 }
 
-// mcpServerName names the server that a URL reaches, as policies read it: the host in lowercase
-// ASCII, a port other than the scheme's own, and the path, such as mcp.example.com/mcp. One host
-// can serve many servers, each at its own path or port, so the host alone would let a rule that
-// allows one of them allow them all. The query is left out, because it often holds a token.
+// mcpServerName names the server that an https URL reaches, as policies read it: the host in
+// lowercase ASCII, a port other than 443, and the path, such as mcp.example.com/mcp. One host can
+// serve many servers, each at its own path or port, so the host alone would let a rule that allows
+// one of them allow them all. The query is left out, because it often holds a token.
 //
-// URL readers disagree about backslashes, control characters, escaped host characters, dot
-// segments, escaped slashes and empty path segments. A URL that another reader could send to a
-// different server has no name, so no rule mistakes it for another, and the request that sends
-// it is refused. A path keeps its letter case and its escapes, except those of characters that
-// need none.
+// Each server has one name, and each name one server. A URL of another scheme reaches another
+// port of the host, so it has no name. URL readers disagree about user names, spaces, backslashes,
+// control characters, escaped host characters, numbers in place of a host, dot segments, escaped
+// slashes and empty path segments. A URL that another reader could send to a different server has
+// no name either, so no rule mistakes it for another, and the request that sends it is refused. A
+// path keeps its letter case and its escapes, except those of characters that need none.
 func mcpServerName(address string) string {
+	if strings.IndexFunc(address, func(character rune) bool { return character <= ' ' || character == 0x7f }) >= 0 {
+		return ""
+	}
 	parsed, err := url.Parse(address)
-	if err != nil {
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
 		return ""
 	}
-	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
-	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
-		host = ascii
-	}
-	path, ok := mcpServerPath(parsed.EscapedPath())
-	if host == "" || !ok {
+	host, ok := mcpServerHost(parsed.Host, parsed.Hostname())
+	path, pathOK := mcpServerPath(parsed.EscapedPath())
+	if !ok || !pathOK {
 		return ""
 	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	if port := parsed.Port(); port != "" && !(parsed.Scheme == "https" && port == "443") && !(parsed.Scheme == "http" && port == "80") {
-		host += ":" + port
+	if written := parsed.Port(); written != "" {
+		// Go has checked that it holds only digits.
+		port, err := strconv.ParseUint(written, 10, 16)
+		if err != nil || port == 0 {
+			return ""
+		}
+		if port != 443 {
+			host += ":" + strconv.FormatUint(port, 10)
+		}
 	}
 	return host + path
+}
+
+// mcpHostNames reads a host name as a browser does. Servers answer under names with an underscore,
+// which the strict rules for domain names refuse, so mcpServerHost checks the characters itself.
+var mcpHostNames = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.CheckHyphens(true), idna.CheckJoiners(true), idna.StrictDomainName(false))
+
+// mcpServerHost returns the one way to write a host, or false for a host that readers could take
+// for another. An address is written as the netip package writes it. A name holds lowercase ASCII
+// letters, digits, hyphens and underscores without the dot that can end it, and its last part is
+// no number, because readers take a host that ends with one for an address, and read 0x7f.1 and
+// 2130706433 as 127.0.0.1.
+func mcpServerHost(written, name string) (string, bool) {
+	if strings.HasPrefix(written, "[") {
+		address, err := netip.ParseAddr(name)
+		return "[" + address.String() + "]", err == nil && address.Zone() == ""
+	}
+	name, err := mcpHostNames.ToASCII(strings.TrimSuffix(strings.ToLower(name), "."))
+	if err != nil || name == "" {
+		return "", false
+	}
+	last := name
+	for label := range strings.SplitSeq(name, ".") {
+		if label == "" || strings.IndexFunc(label, func(character rune) bool {
+			return !(character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || character == '-' || character == '_')
+		}) >= 0 {
+			return "", false
+		}
+		last = label
+	}
+	if last[0] >= '0' && last[0] <= '9' {
+		address, err := netip.ParseAddr(name)
+		return address.String(), err == nil && address.Is4()
+	}
+	return name, true
 }
 
 // mcpServerPath returns a URL's path as every reader reads it, or false when readers could

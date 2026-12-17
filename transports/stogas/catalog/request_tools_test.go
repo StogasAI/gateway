@@ -255,16 +255,19 @@ func TestRequestToolFieldsRefuseImpossibleValues(t *testing.T) {
 }
 
 // A server URL names the host and path that the provider connects to, or no server. URL readers
-// disagree about backslashes, control characters, escaped host characters, dot segments, escaped
-// slashes and empty segments, so a URL that another reader could send to a different server names
-// none, and a list of allowed servers refuses it.
+// disagree about user names, spaces, backslashes, control characters, escaped host characters,
+// numbers in place of a host, dot segments, escaped slashes and empty segments, so a URL that
+// another reader could send to a different server names none, and a list of allowed servers
+// refuses it. Two URLs with one name reach one server.
 func TestMCPServerNamesNeverNameAServerThatAnotherReaderWouldNotReach(t *testing.T) {
 	t.Parallel()
 	for address, want := range map[string]string{
-		`https://allowed.example@evil.example/mcp`: "evil.example/mcp",
 		`https://evil.example/@allowed.example`:    "evil.example/@allowed.example",
 		`https://evil.example#@allowed.example/`:   "evil.example/",
 		`https://evil.example?@allowed.example/`:   "evil.example/",
+		`https://allowed.example@evil.example/mcp`: "",
+		`https://a@allowed.example@evil.example/`:  "",
+		`https://:@allowed.example/mcp`:            "",
 		`https://evil.example\@allowed.example/`:   "",
 		`https://allowed.example\@evil.example/`:   "",
 		`https:\\evil.example\@allowed.example/`:   "",
@@ -275,13 +278,56 @@ func TestMCPServerNamesNeverNameAServerThatAnotherReaderWouldNotReach(t *testing
 		"https://evil.example\t@allowed.example/":  "",
 		"https://allowed.example\n.evil.example/":  "",
 		`https://allowed.example /mcp`:             "",
-		`allowed.example/mcp`:                      "",
+		`https://allowed.example/mcp `:             "",
+		` https://allowed.example/mcp`:             "",
+		"https://allowed.example/mcp\x7f":          "",
+		`https://allowed.example;evil.example/`:    "",
+		`https://allowed.example,evil.example/`:    "",
+		`https://allowed_.example/mcp`:             "allowed_.example/mcp",
+		`https://allowed..example/mcp`:             "",
+		`https://allowed.example../mcp`:            "",
+		`https://.allowed.example/mcp`:             "",
+		`https:///mcp`:                             "",
+		`https://xn--a.example/mcp`:                "",
 		"https://ａllowed.example/mcp":              "allowed.example/mcp",
 		"https://allowed。example/mcp":              "allowed.example/mcp",
-		`https://ALLOWED.example.:443/mcp`:         "allowed.example/mcp",
-		`http://allowed.example:80`:                "allowed.example/",
-		`http://allowed.example:443/mcp`:           "allowed.example:443/mcp",
-		`https://[::ffff:192.0.2.1]:8443/mcp`:      "[::ffff:192.0.2.1]:8443/mcp",
+		"https://bücher.example/mcp":               "xn--bcher-kva.example/mcp",
+		`HTTPS://ALLOWED.example.:443/mcp`:         "allowed.example/mcp",
+		`https://allowed.example:/mcp`:             "allowed.example/mcp",
+		`https://allowed.example`:                  "allowed.example/",
+		// Another scheme reaches another port of the host, and a URL without one reaches none.
+		`http://allowed.example/mcp`:     "",
+		`http://allowed.example:443/mcp`: "",
+		`ftp://allowed.example/mcp`:      "",
+		`wss://allowed.example/mcp`:      "",
+		`//allowed.example/mcp`:          "",
+		`allowed.example/mcp`:            "",
+		`https:allowed.example/mcp`:      "",
+		`https:/allowed.example/mcp`:     "",
+		// A port has one spelling.
+		`https://allowed.example:0443/mcp`:  "allowed.example/mcp",
+		`https://allowed.example:08443/mcp`: "allowed.example:8443/mcp",
+		`https://allowed.example:65535/mcp`: "allowed.example:65535/mcp",
+		`https://allowed.example:65536/mcp`: "",
+		`https://allowed.example:99999/mcp`: "",
+		`https://allowed.example:0/mcp`:     "",
+		`https://allowed.example:-1/mcp`:    "",
+		// An address has one spelling, and a number that only some readers take for an address has none.
+		`https://192.0.2.1/mcp`:                 "192.0.2.1/mcp",
+		`https://192.0.2.1./mcp`:                "192.0.2.1/mcp",
+		`https://192.0.2.01/mcp`:                "",
+		`https://192.0.2/mcp`:                   "",
+		`https://0xc0.0.2.1/mcp`:                "",
+		`https://3221225985/mcp`:                "",
+		`https://192.0.2.1.5/mcp`:               "",
+		`https://allowed.example.1/mcp`:         "",
+		`https://[::ffff:192.0.2.1]:8443/mcp`:   "[::ffff:192.0.2.1]:8443/mcp",
+		`https://[2001:DB8:0:0:0:0:0:1]/mcp`:    "[2001:db8::1]/mcp",
+		`https://[2001:db8::1]:443/mcp`:         "[2001:db8::1]/mcp",
+		`https://[0:0:0:0:0:ffff:c000:201]/mcp`: "[::ffff:192.0.2.1]/mcp",
+		`https://[fe80::1%25eth0]/mcp`:          "",
+		`https://[192.0.2.1]/mcp`:               "",
+		`https://[::1/mcp`:                      "",
 		// One host serves many servers, each at its path or port.
 		`https://shared.example/@acme/wiki/mcp?api_key=secret#x`: "shared.example/@acme/wiki/mcp",
 		`https://shared.example:9000/mcp`:                        "shared.example:9000/mcp",
