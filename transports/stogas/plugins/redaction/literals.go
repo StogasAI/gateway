@@ -252,28 +252,46 @@ func (m *literalMatcher) next(state int, b byte) int {
 	return m.root[b]
 }
 
+// literalBoundary reports whether the term that text[start:end] holds is a word of its own.
 func literalBoundary(text []byte, start, end int) bool {
 	if start > 0 {
-		r, _ := utf8.DecodeLastRune(text[:start])
-		if wordRune(r) {
+		before, _ := utf8.DecodeLastRune(text[:start])
+		first, _ := utf8.DecodeRune(text[start:end])
+		if oneWord(before, first) && !afterEscape(text, start) {
 			return false
 		}
 	}
 	if end < len(text) {
-		r, _ := utf8.DecodeRune(text[end:])
-		if wordRune(r) {
+		last, _ := utf8.DecodeLastRune(text[start:end])
+		after, _ := utf8.DecodeRune(text[end:])
+		if oneWord(after, last) {
 			return false
 		}
 	}
 	return true
 }
 
-func (r *Redactor) scanLiterals(text []byte, matches []match, m *literalMatcher) ([]match, error) {
-	if m == nil {
-		return matches, nil
+// oneWord reports whether the character beside a term continues the word that the term's edge is in.
+func oneWord(beside, edge rune) bool {
+	return wordRune(beside) && (beside < utf8.RuneSelf && edge < utf8.RuneSelf || !unspaced(beside) && !unspaced(edge))
+}
+
+// unspaced reports whether a character belongs to a script whose text does not show where a word
+// ends: Chinese, Japanese, Thai, Lao, Khmer and Burmese put no space between words, and Korean none
+// between a name and its particle.
+func unspaced(character rune) bool {
+	switch character {
+	case 'ー', 'ｰ', 'ﾞ', 'ﾟ':
+		// Japanese marks that Unicode counts to no script.
+		return true
 	}
+	return unicode.In(character, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Bopomofo,
+		unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+}
+
+func (r *Redactor) scanLiterals(text []byte, found *matchList, m *literalMatcher) error {
 	if !r.chargeScanWork(uint64(len(text))) {
-		return nil, ErrWorkLimit
+		return ErrWorkLimit
 	}
 	state := 0
 	for index, b := range text {
@@ -288,7 +306,7 @@ func (r *Redactor) scanLiterals(text []byte, matches []match, m *literalMatcher)
 				}
 				for delta := lo; delta <= hi; delta++ {
 					if !r.chargeScanWork(8) {
-						return nil, ErrWorkLimit
+						return ErrWorkLimit
 					}
 					s := start + delta
 					if s < 0 || s >= len(text) || !utf8.RuneStart(text[s]) {
@@ -303,7 +321,7 @@ func (r *Redactor) scanLiterals(text []byte, matches []match, m *literalMatcher)
 							continue
 						}
 						if !r.chargeScanWork(uint64(2*len(rule.Text) + 1)) {
-							return nil, ErrWorkLimit
+							return ErrWorkLimit
 						}
 						candidate := text[s:e]
 						ok := false
@@ -312,19 +330,18 @@ func (r *Redactor) scanLiterals(text []byte, matches []match, m *literalMatcher)
 						} else {
 							ok = equalLiteral(rule.Text, candidate, rule.IgnoreCase)
 						}
-						if ok {
-							var err error
-							matches, err = appendMatch(matches, s, e, entityCustom, 1)
-							if err != nil {
-								return nil, err
-							}
+						if !ok {
+							continue
+						}
+						if found.add(s, e, entityCustom, 1); found.full {
+							return ErrMatchLimit
 						}
 					}
 				}
 			}
 		}
 	}
-	return matches, nil
+	return nil
 }
 
 func equalLiteral(a string, b []byte, fold bool) bool {

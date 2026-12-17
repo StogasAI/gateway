@@ -2,9 +2,11 @@ package redaction
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
-	"sort"
+	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/meteredregexp"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
@@ -12,11 +14,21 @@ import (
 )
 
 const (
-	maxMatchesPerText    = 65_536
-	maxMatchesPerRequest = 100_000
-	// Meter variable lookahead, including repeat reads, across the request.
-	// Units account for matcher complexity; they are not CPU milliseconds.
+	// maxMatches bounds the values that one request or response has replaced. The longest context of a
+	// model is about 8 MB of text, where a list of phone numbers or IP addresses has a value every 13
+	// bytes.
+	maxMatches = 1 << 20
+	// A text can have minTextMatches matches, or one for every bytesPerMatch of a longer text: more than
+	// a list of personal data has, and few enough for the memory that the request reserves for its text.
+	// What stops there is a rule that matches single characters.
+	minTextMatches = 1 << 16
+	bytesPerMatch  = 8
+	// maxScanWork bounds what the custom patterns, terms and repeated lookahead of one request cost. A
+	// unit is one step of a pattern, about 4 ns, so it is about a quarter of a second.
 	maxScanWork = 64 * 1024 * 1024
+	// skippedBytesPerUnit is how many bytes a search for the next place where a pattern can start
+	// passes in that time: 8 at best and 3 at worst.
+	skippedBytesPerUnit = 4
 )
 
 var ErrMatchLimit = errors.New("PII redaction match limit exceeded")
@@ -87,6 +99,34 @@ type match struct {
 	restore bool
 }
 
+// matchList holds the matches of one text. It takes a limited number, so that it stays small beside the
+// memory that a request reserves for the text, and it is full once there is one more.
+type matchList struct {
+	all   []match
+	limit int
+	full  bool
+}
+
+func newMatchList(text []byte) *matchList {
+	return &matchList{limit: max(minTextMatches, len(text)/bytesPerMatch)}
+}
+
+func (l *matchList) add(start, end int, entity Entity, priority uint8) {
+	if len(l.all) == l.limit {
+		l.full = true
+	} else if end > start {
+		l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority})
+	}
+}
+
+// shift moves the matches from first on, which were found in a part of the text that starts at offset.
+func (l *matchList) shift(first, offset int) {
+	for i := range l.all[first:] {
+		l.all[first+i].start += offset
+		l.all[first+i].end += offset
+	}
+}
+
 // Summary counts what one walk replaced. ItemsRestored counts the placeholders of a response
 // that got their values back, and ItemsRecorded the matches of recording redactions that stayed
 // as they were.
@@ -98,9 +138,11 @@ type Summary struct {
 }
 
 // RefusedError reports text that a refusing redaction matched. It names the kind of value and
-// never the value.
+// never the value. Field is the request field of an identifier (RedactIdentifiers), or empty for
+// text.
 type RefusedError struct {
 	Entity Entity
+	Field  string
 }
 
 func (e *RefusedError) Error() string {
@@ -120,26 +162,23 @@ type Redactor struct {
 	items uint32
 	// recorded counts the matches of recording redactions that no other redaction changed.
 	recorded uint32
-	// piece is set while a reply's walk reads a piece of a text that goes on. A match can span
-	// two pieces, so recording waits for the whole text (RecordReplyText).
-	piece bool
 	// restorer numbers the values that restoring redactions replace in a request. values holds
 	// those of the request that a response answers, and restored counts the ones it put back.
 	restorer *Restorer
 	values   *Restorer
 	restored uint32
-	// reply marks the walk of a response, and argumentsJSON a string that holds a JSON document,
-	// where a restored value must stay inside its JSON string.
-	reply         bool
-	argumentsJSON bool
+	// reply marks the walk of a response, and inJSON a text of it that is JSON: the arguments of a
+	// tool call, or the text of a reply in JSON. whole marks a text that a stream gives out only
+	// whole, such as the result of a hosted tool, and that can be JSON.
+	reply  bool
+	inJSON bool
+	whole  bool
 	// bare marks the name of a message, where a placeholder is written without its angle
 	// brackets, because providers refuse them in a name.
 	bare bool
 	// jsonOutput marks a reply whose text is a JSON document, because its request asked for
 	// JSON output.
 	jsonOutput bool
-	// messages marks the walk of Claude's own reply to a Messages request.
-	messages bool
 	// keepPlaceholders is set while a reply's walk reads reasoning, which gets no value back.
 	keepPlaceholders bool
 	// input measures the provider-bound text that the walk passes, after redaction.
@@ -147,19 +186,21 @@ type Redactor struct {
 	countHidden bool
 	// duration is the time of every call, hiddenTime the part of it that counting hidden
 	// characters took for classification.
-	duration         time.Duration
-	hiddenTime       time.Duration
-	scanWork         uint64
-	custom           meteredregexp.Machine
-	asciiOnly        bool
+	duration   time.Duration
+	hiddenTime time.Duration
+	// scanWork is what the scans of whole texts have cost, and interimWork what the scans of texts
+	// that a stream has not ended have (ReplyText).
+	scanWork    uint64
+	interimWork uint64
+	custom      meteredregexp.Machine
+	asciiOnly   bool
+	// view is the document that the detectors read, or nil when they read text.
+	view             *documentView
 	expansion        int
 	reserveExpansion func(int) error
-	// sealedDetails counts the signed or encrypted reasoning details that the walk has passed, so
-	// that a message knows whether it holds one.
+	// sealedDetails counts the reasoning details that the walk has passed and that keep their
+	// message's reasoning text as it is, so that a message knows whether it holds one.
 	sealedDetails int
-	// searchResults are the encrypted search results that the walk has passed in the current
-	// Responses input item.
-	searchResults []jsonSpan
 }
 
 // NewWithPolicy creates request-local state for an immutable compiled policy.
@@ -185,18 +226,6 @@ func (r *Redactor) JSONOutput() {
 	if r != nil {
 		r.jsonOutput = true
 	}
-}
-
-// ChangesResponse reports whether a redaction of the response's own replaces or refuses its
-// matches. Such a reply is changed whole, and one that only gets values back is changed as its
-// text arrives.
-func (r *Redactor) ChangesResponse() bool {
-	return r != nil && r.policy.ChangesResponse()
-}
-
-// RecordsResponse reports whether a redaction records the matches of the response.
-func (r *Redactor) RecordsResponse() bool {
-	return r != nil && r.policy.at(PartResponse, ActionRecord) != nil
 }
 
 // Restorer returns the values that the walk replaced with numbered placeholders, or nil when
@@ -273,6 +302,9 @@ func (r *Redactor) chargeScanWork(amount uint64) bool {
 	return true
 }
 
+// skipWork is what a search for the next place where a pattern can start costs.
+func skipWork(bytes int) uint64 { return uint64(bytes+skippedBytesPerUnit-1) / skippedBytesPerUnit }
+
 func (r *Redactor) reserveGrowth(bytes int) error {
 	if bytes <= 0 || r.reserveExpansion == nil {
 		return nil
@@ -293,76 +325,111 @@ func (r *Redactor) redactBytes(text []byte) ([]byte, bool, error) {
 		}
 		return text, false, nil
 	}
-	refuse, replace, restore := r.policy.at(r.part, ActionRefuse), r.policy.at(r.part, ActionReplace), r.policy.at(r.part, ActionRestore)
-	record := r.policy.at(r.part, ActionRecord)
-	if r.piece {
-		record = nil
-	}
-	if refuse == nil && replace == nil && restore == nil && record == nil {
-		return text, false, nil
-	}
-	if refused, err := r.scan(refuse, text); err != nil {
-		return nil, false, err
-	} else if len(refused) > 0 {
-		return nil, false, &RefusedError{Entity: refused[0].entity}
-	}
-	matches, err := r.scan(replace, text)
+	matches, err := r.find(text)
 	if err != nil {
 		return nil, false, err
-	}
-	if restore != nil {
-		restorable, err := r.scan(restore, text)
-		if err != nil {
-			return nil, false, err
-		}
-		matches = mergeRestorable(matches, restorable)
-	}
-	if record != nil {
-		recorded, err := r.scan(record, text)
-		if err != nil {
-			return nil, false, err
-		}
-		r.recorded = saturatingAdd(r.recorded, unchangedMatches(recorded, matches))
 	}
 	if len(matches) == 0 {
 		return text, false, nil
 	}
-	if len(matches) > maxMatchesPerText || uint64(r.items)+uint64(len(matches)) > maxMatchesPerRequest {
-		return nil, false, ErrMatchLimit
+	if r.bare {
+		matches = matchesOfName(text, matches)
 	}
-
-	placeholders := make([]string, len(matches))
-	outputSize := len(text)
-	for i, found := range matches {
-		placeholders[i] = placeholder(found.entity)
-		if found.restore {
-			numbered, err := r.numbered(found.entity, text[found.start:found.end])
-			if err != nil {
-				return nil, false, err
-			}
-			placeholders[i] = numbered
-		}
-		if r.bare {
-			placeholders[i] = placeholders[i][1 : len(placeholders[i])-1]
-		}
-		outputSize += len(placeholders[i]) - (found.end - found.start)
-	}
-	if outputSize < 0 {
-		return nil, false, ErrMatchLimit
-	}
-	if err := r.reserveGrowth(outputSize - len(text)); err != nil {
+	out, err := r.fill(make([]byte, 0, len(text)), text, 0, len(text), matches)
+	if err != nil {
 		return nil, false, err
 	}
-	out := make([]byte, 0, outputSize)
-	position := 0
-	for i, found := range matches {
-		out = append(out, text[position:found.start]...)
-		out = append(out, placeholders[i]...)
-		position = found.end
+	return out, true, r.reserveGrowth(len(out) - len(text))
+}
+
+// maxNameCharacters is the longest name of a message that OpenAI takes.
+const maxNameCharacters = 64
+
+// matchesOfName returns the matches of a message's name, or one match of the whole name when the
+// placeholders would make it longer than a provider takes.
+func matchesOfName(name []byte, matches []match) []match {
+	const number = len("_100000")
+	length := utf8.RuneCount(name)
+	whole := match{end: len(name), entity: matches[0].entity, restore: true}
+	for _, found := range matches {
+		length += len(placeholder(found.entity)) - len("<>") - utf8.RuneCount(name[found.start:found.end])
+		if found.restore {
+			length += number
+		} else if whole.restore {
+			whole.entity, whole.restore = found.entity, false
+		}
 	}
-	out = append(out, text[position:]...)
-	r.items += uint32(len(matches))
-	return out, true, nil
+	if length <= maxNameCharacters {
+		return matches
+	}
+	return []match{whole}
+}
+
+// reads reports whether a redaction reads the current part.
+func (r *Redactor) reads() bool {
+	for action := range actionCount {
+		if r.policy.at(r.part, action) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// find returns the matches of a text that the redactions of the current part replace, in order and
+// without an overlap. A match of a refusing redaction returns a RefusedError. find also counts the
+// matches that a recording redaction finds and no other replaces.
+func (r *Redactor) find(text []byte) ([]match, error) {
+	if refused, err := r.scan(r.policy.at(r.part, ActionRefuse), text); err != nil {
+		return nil, err
+	} else if len(refused) > 0 {
+		return nil, &RefusedError{Entity: refused[0].entity}
+	}
+	matches, err := r.scan(r.policy.at(r.part, ActionReplace), text)
+	if err != nil {
+		return nil, err
+	}
+	restorable, err := r.scan(r.policy.at(r.part, ActionRestore), text)
+	if err != nil {
+		return nil, err
+	}
+	matches = mergeRestorable(matches, restorable)
+	recorded, err := r.scan(r.policy.at(r.part, ActionRecord), text)
+	if err != nil {
+		return nil, err
+	}
+	r.recorded = saturatingAdd(r.recorded, unchangedMatches(recorded, matches))
+	return matches, nil
+}
+
+// fill appends text[start:end] to out with the matches in it replaced. A match that reaches past
+// either end is replaced only between them.
+func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]byte, error) {
+	position := start
+	for _, found := range matches {
+		from, to := max(found.start, start), min(found.end, end)
+		if from >= to {
+			if found.start >= end {
+				break
+			}
+			continue
+		}
+		if r.items >= maxMatches {
+			return nil, ErrMatchLimit
+		}
+		r.items++
+		name := placeholder(found.entity)
+		if found.restore {
+			var err error
+			if name, err = r.numbered(found.entity, text[from:to]); err != nil {
+				return nil, err
+			}
+		} else if r.bare {
+			name = name[1 : len(name)-1]
+		}
+		out = append(append(out, text[position:from]...), name...)
+		position = to
+	}
+	return append(out, text[position:end]...), nil
 }
 
 // unchangedMatches counts the recorded matches that no changed match overlaps. Both lists are
@@ -392,14 +459,19 @@ func (r *Redactor) scan(policy *Policy, text []byte) ([]match, error) {
 	if policy == nil || len(text) < policy.minimumBytes {
 		return nil, nil
 	}
-	matches, err := r.scanBuiltinMatches(policy, text)
-	if err != nil {
+	found := newMatchList(text)
+	if err := r.scanBuiltins(policy, text, found); err != nil {
 		return nil, err
 	}
 	// Each requirement scans the original text. A combined alternation would
 	// hide overlapping matches from another scope before interval merging.
 	for _, expression := range policy.custom {
-		matches, err = r.scanCustomPatterns(text, matches, expression)
+		var err error
+		if r.view != nil && !expression.readsQuotes {
+			err = r.scanCustomValues(found, expression)
+		} else {
+			err = r.scanCustomPatterns(text, found, expression)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -415,15 +487,14 @@ func (r *Redactor) scan(policy *Policy, text []byte) ([]match, error) {
 		if matcher.minWordRun > longestRun {
 			continue
 		}
-		matches, err = r.scanLiterals(text, matches, matcher)
-		if err != nil {
+		if err := r.scanLiterals(text, found, matcher); err != nil {
 			return nil, err
 		}
 	}
-	if len(matches) == 0 {
+	if len(found.all) == 0 {
 		return nil, nil
 	}
-	return normalizeMatches(filterEnabledMatches(matches, policy.entities)), nil
+	return normalizeMatches(found.all), nil
 }
 
 // mergeRestorable joins the matches that restoring detectors found into those that replacing
@@ -440,12 +511,7 @@ func mergeRestorable(replaced, restorable []match) []match {
 		return restorable
 	}
 	all := append(replaced, restorable...)
-	sort.SliceStable(all, func(i, j int) bool {
-		if all[i].start != all[j].start {
-			return all[i].start < all[j].start
-		}
-		return !all[i].restore && all[j].restore
-	})
+	slices.SortStableFunc(all, func(a, b match) int { return cmp.Compare(a.start, b.start) })
 	out := all[:0]
 	for _, candidate := range all {
 		if len(out) == 0 || candidate.start >= out[len(out)-1].end {
@@ -465,96 +531,54 @@ func mergeRestorable(replaced, restorable []match) []match {
 // boundary byte on either side, so detectors keep their boundary context while
 // avoiding a complete padding scan for every detector. Custom rules still see
 // the entire original text.
-func (r *Redactor) scanBuiltinMatches(policy *Policy, text []byte) ([]match, error) {
+func (r *Redactor) scanBuiltins(policy *Policy, text []byte, found *matchList) error {
 	if policy.entities == 0 {
-		return nil, nil
+		return nil
 	}
 	start := max(0, len(text)-len(bytes.TrimLeft(text, " \t\r\n"))-1)
 	end := start + len(bytes.TrimRight(text[start:], " \t\r\n"))
-	end = min(len(text), end+1)
-	matches, err := r.scanBuiltinText(policy, text[start:end])
-	for i := range matches {
-		matches[i].start += start
-		matches[i].end += start
+	if err := r.scanBuiltinText(policy, text[start:min(len(text), end+1)], found); err != nil {
+		return err
 	}
-	return matches, err
+	found.shift(0, start)
+	return nil
 }
 
-func (r *Redactor) scanBuiltinText(policy *Policy, text []byte) ([]match, error) {
-	var matches []match
-	var err error
+func (r *Redactor) scanBuiltinText(policy *Policy, text []byte, found *matchList) error {
 	if policy.entities&secretEntityMask != 0 {
-		matches, err = r.scanSecrets(text, matches, policy.entities)
-		if err != nil {
-			return nil, err
+		if err := r.scanSecrets(text, found, policy.entities); err != nil {
+			return err
 		}
 	}
 	if policy.entities.has(EntityEmail) {
-		matches, err = scanEmails(text, matches)
-		if err != nil {
-			return nil, err
-		}
+		scanEmails(text, found)
 	}
 	if policy.entities.has(EntityIPAddress) {
-		matches, err = scanIPAddresses(text, matches)
-		if err != nil {
-			return nil, err
-		}
+		scanIPAddresses(text, found)
 	}
 	if policy.entities&structuredNumberEntityMask != 0 {
-		matches, err = scanStructuredNumbers(text, matches, policy.entities)
-		if err != nil {
-			return nil, err
-		}
+		scanStructuredNumbers(text, found, policy.entities)
 	}
 	if policy.entities&structuredIdentifierEntityMask != 0 {
-		matches, err = scanStructuredIdentifiers(text, matches, policy.entities)
-		if err != nil {
-			return nil, err
-		}
+		scanStructuredIdentifiers(text, found, policy.entities)
 	}
 	if policy.entities.has(EntityHiddenCharacters) {
 		for _, span := range classification.HiddenSpans(text) {
-			if matches, err = appendMatch(matches, span.Start, span.End, EntityHiddenCharacters, 1); err != nil {
-				return nil, err
-			}
+			found.add(span.Start, span.End, EntityHiddenCharacters, 1)
 		}
 	}
-	return matches, nil
-}
-
-func filterEnabledMatches(matches []match, enabled entityMask) []match {
-	out := matches[:0]
-	for _, candidate := range matches {
-		if candidate.entity == entityCustom || enabled.has(candidate.entity) {
-			out = append(out, candidate)
-		}
+	if found.full {
+		return ErrMatchLimit
 	}
-	return out
-}
-
-func appendMatch(matches []match, start, end int, entity Entity, priority uint8) ([]match, error) {
-	if start < 0 || end <= start {
-		return matches, nil
-	}
-	if len(matches) >= maxMatchesPerText {
-		return nil, ErrMatchLimit
-	}
-	return append(matches, match{start: start, end: end, entity: entity, priority: priority}), nil
+	return nil
 }
 
 func normalizeMatches(matches []match) []match {
-	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].start != matches[j].start {
-			return matches[i].start < matches[j].start
-		}
-		if matches[i].priority != matches[j].priority {
-			return matches[i].priority > matches[j].priority
-		}
-		if matches[i].end != matches[j].end {
-			return matches[i].end > matches[j].end
-		}
-		return matches[i].entity < matches[j].entity
+	slices.SortFunc(matches, func(a, b match) int {
+		return cmp.Or(
+			cmp.Compare(a.start, b.start), cmp.Compare(b.priority, a.priority),
+			cmp.Compare(b.end, a.end), cmp.Compare(a.entity, b.entity),
+		)
 	})
 
 	out := matches[:0]

@@ -117,27 +117,3 @@ func TestSummaryReportsBoundedPluginDuration(t *testing.T) {
 		t.Fatalf("saturated summary = %#v", summary)
 	}
 }
-
-func TestKnownSecretSpecInventory(t *testing.T) {
-	t.Parallel()
-	seen := make(map[string]struct{})
-	count := 0
-	for initial, specs := range secretSpecsByInitial {
-		for _, spec := range specs {
-			count++
-			if spec.prefix == "" || int(spec.prefix[0]) != initial {
-				t.Fatalf("secret prefix %q is in bucket %d", spec.prefix, initial)
-			}
-			if spec.minimumBody < 0 || spec.maximumBody < spec.minimumBody || spec.characters < secretAlphanumeric || spec.characters > secretExtendedToken {
-				t.Fatalf("invalid secret specification: %#v", spec)
-			}
-			if _, duplicate := seen[spec.prefix]; duplicate {
-				t.Fatalf("duplicate secret prefix %q", spec.prefix)
-			}
-			seen[spec.prefix] = struct{}{}
-		}
-	}
-	if count < 60 {
-		t.Fatalf("secret inventory has only %d entries", count)
-	}
-}

@@ -15,22 +15,40 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
-// heldReplyState is a streamed Chat Completions request whose policy reads the reply for phone
-// numbers, and for secrets too when asked. The detectors of secrets have no bound on the text
-// that decides a match, so they hold the reply until the provider's stream ends.
-func heldReplyState(t *testing.T, action redaction.Action, secrets bool) *stogas.State {
+var (
+	phoneNumbers  = []redaction.Pattern{redaction.PatternPhoneNumber}
+	replacePhones = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse)}
+	recordPhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRecord}
+	refusePhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRefuse}
+	restoreEmails = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}, Action: redaction.ActionRestore}
+	// replaceSecrets has detectors without a bound on the text that decides a match, which hold a
+	// Chat Completions reply until the provider's stream ends.
+	replaceSecrets = redaction.Options{Patterns: append([]redaction.Pattern{redaction.PatternAPIKeysAndSecrets}, phoneNumbers...), Parts: redaction.PartsOf(redaction.PartResponse)}
+)
+
+// heldReplyState is a streamed Chat Completions request from ana@contoso.com with the redactions.
+func heldReplyState(t *testing.T, options ...redaction.Options) *stogas.State {
 	t.Helper()
-	presets := []redaction.Pattern{redaction.PatternPhoneNumber}
-	if secrets {
-		presets = append(presets, redaction.PatternAPIKeysAndSecrets)
+	return heldReplyStateTo(t, "I am ana@contoso.com", options...)
+}
+
+func heldReplyStateTo(t *testing.T, text string, options ...redaction.Options) *stogas.State {
+	t.Helper()
+	var policies []*redaction.Policy
+	for _, option := range options {
+		policy, err := redaction.CompilePolicy(option)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policies = append(policies, policy)
 	}
-	policy, err := redaction.CompilePolicy(redaction.Options{Patterns: presets, Parts: redaction.PartsOf(redaction.PartResponse), Action: action})
+	policy, err := redaction.CombinePolicies(policies)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
-		Body: []byte(`{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"hello"}]}`),
+		Body: []byte(`{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"` + text + `"}]}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,9 +101,16 @@ func heldReplyChunk(content string, finish bool) *schemas.BifrostStreamChunk {
 	}}}
 	if finish {
 		response.Choices[0].FinishReason = schemas.Ptr("stop")
-		response.Usage = &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}
 	}
 	return &schemas.BifrostStreamChunk{BifrostChatResponse: response}
+}
+
+// heldReplyUsage is the chunk that ends the provider's stream.
+func heldReplyUsage() *schemas.BifrostStreamChunk {
+	return &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl_held", Object: "chat.completion.chunk", Model: "gpt-5.6-sol",
+		Usage: &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10},
+	}}
 }
 
 // heldReplyContent is the content delta of one frame that the client got.
@@ -114,7 +139,7 @@ func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := heldReplyState(t, redaction.ActionReplace, false)
+		state := heldReplyState(t, replacePhones)
 		stream := make(chan *schemas.BifrostStreamChunk)
 		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 		defer reader.Close()
@@ -141,6 +166,7 @@ func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 		default:
 		}
 		stream <- heldReplyChunk("7123 4567.", true)
+		stream <- heldReplyUsage()
 		close(stream)
 		<-ended
 
@@ -169,7 +195,7 @@ func TestStreamHoldsAReplyWhoseDetectorsHaveNoBound(t *testing.T) {
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := heldReplyState(t, redaction.ActionReplace, true)
+		state := heldReplyState(t, replaceSecrets)
 		stream := make(chan *schemas.BifrostStreamChunk)
 		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 		defer reader.Close()
@@ -187,6 +213,7 @@ func TestStreamHoldsAReplyWhoseDetectorsHaveNoBound(t *testing.T) {
 			t.Fatalf("the client got %q before the provider's stream ended", waiting)
 		}
 		stream <- heldReplyChunk(".", true)
+		stream <- heldReplyUsage()
 		close(stream)
 		<-ended
 
@@ -209,13 +236,14 @@ func TestStreamRefusesAHeldReply(t *testing.T) {
 	ctx := newTestRequest(t)
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	state := heldReplyState(t, redaction.ActionRefuse, false)
+	state := heldReplyState(t, refusePhones)
 	stream := make(chan *schemas.BifrostStreamChunk)
 	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 	defer reader.Close()
 	go func() {
 		stream <- heldReplyChunk("Call +44 20 ", false)
 		stream <- heldReplyChunk("7123 4567", true)
+		stream <- heldReplyUsage()
 		close(stream)
 	}()
 	body := readResponseBodyStream(t, reader)
@@ -236,7 +264,7 @@ func TestStreamThatFailsWhileHeldSendsOnlyTheFailure(t *testing.T) {
 	ctx := newTestRequest(t)
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	state := heldReplyState(t, redaction.ActionReplace, false)
+	state := heldReplyState(t, replacePhones)
 	stream := make(chan *schemas.BifrostStreamChunk)
 	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 	defer reader.Close()
@@ -263,7 +291,7 @@ func TestStreamKeepsTheTimeoutWhenTheHeldReplyIsRefusedLater(t *testing.T) {
 		startCall(ctx.responseWait, 5*time.Minute)
 		cancel := func() { ctx.responseWait.stop(); cancelRequest() }
 		defer cancel()
-		state := heldReplyState(t, redaction.ActionRefuse, false)
+		state := heldReplyState(t, refusePhones)
 		stream := make(chan *schemas.BifrostStreamChunk)
 		finished := make(chan struct{})
 		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, func() { close(finished) })
@@ -275,6 +303,7 @@ func TestStreamKeepsTheTimeoutWhenTheHeldReplyIsRefusedLater(t *testing.T) {
 			t.Fatalf("error = %v in %q", payload, body)
 		}
 		stream <- heldReplyChunk(".", true)
+		stream <- heldReplyUsage()
 		close(stream)
 		<-finished
 		if failure := state.ResponseError(); failure == nil || failure.Error == nil || failure.Error.Code == nil || *failure.Error.Code != "request_timeout" {
@@ -311,6 +340,7 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	go func() {
 		stream <- heldReplyChunk(`{"note":"<CUSTOM_`, false)
 		stream <- heldReplyChunk(`PII_1>"}`, true)
+		stream <- heldReplyUsage()
 		close(stream)
 	}()
 	body := readResponseBodyStream(t, reader)
@@ -324,4 +354,252 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ItemsRestored != 1 {
 		t.Fatalf("metrics = %+v", metrics)
 	}
+}
+
+// What the client waits for sets the time to the first token of a request, and when the provider's
+// first output arrived does not depend on the redactions of the reply.
+func TestARedactedStreamTimesWhatTheClientGets(t *testing.T) {
+	answer := strings.Repeat(heldReplyFiller, 10)
+	for name, test := range map[string]struct {
+		options    []redaction.Options
+		first      string
+		firstToken uint32
+		refused    bool
+	}{
+		"no redaction of the reply":  {nil, answer, 1000, false},
+		"record":                     {[]redaction.Options{recordPhones}, answer, 1000, false},
+		"restore":                    {[]redaction.Options{restoreEmails}, "Dear <EMAIL_ADDRESS_1>, " + answer, 1000, false},
+		"restore, cut in a value":    {[]redaction.Options{restoreEmails}, "<EMAIL_ADD", 2000, false},
+		"replace with a bound":       {[]redaction.Options{replacePhones}, answer, 2000, false},
+		"replace without a bound":    {[]redaction.Options{replaceSecrets}, answer, 5000, false},
+		"refuse":                     {[]redaction.Options{refusePhones}, answer, 5000, false},
+		"refused":                    {[]redaction.Options{refusePhones}, "Call +44 20 7123 4567.", 0, true},
+		"every action without a hit": {[]redaction.Options{restoreEmails, recordPhones, replaceSecrets, refusePhones}, answer, 5000, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := newTestRequest(t)
+				request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+				defer cancel()
+				state := heldReplyState(t, test.options...)
+				stream := make(chan *schemas.BifrostStreamChunk)
+				reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
+				defer reader.Close()
+				_, ended := readHeldReply(reader)
+				for index, content := range []string{test.first, "RESS_1> " + answer, answer, answer, ""} {
+					time.Sleep(time.Second)
+					stream <- heldReplyChunk(content, index == 4)
+					synctest.Wait()
+				}
+				stream <- heldReplyUsage()
+				close(stream)
+				<-ended
+				synctest.Wait()
+				if got := state.FirstOutputAt.Sub(state.StartedAt); got != time.Second {
+					t.Errorf("the provider's first output took %v, want 1s", got)
+				}
+				switch {
+				case test.refused:
+					if state.TTFTMS != nil || state.ResponseError() == nil {
+						t.Errorf("time to first token = %v and failure %v of a refused reply", state.TTFTMS, state.ResponseError())
+					}
+				case state.TTFTMS == nil || *state.TTFTMS != test.firstToken:
+					t.Errorf("time to first token = %v, want %d", state.TTFTMS, test.firstToken)
+				case state.ResponseError() != nil:
+					t.Errorf("failure = %+v", state.ResponseError())
+				}
+			})
+		})
+	}
+}
+
+// heldReplyRun runs a held reply with the request's memory accounted, as far as the test lets the
+// provider's stream go. cancelled says that the gateway ended the provider's call.
+type heldReplyRun struct {
+	state               *stogas.State
+	reader              *sseStreamReader
+	stream              chan *schemas.BifrostStreamChunk
+	memory              *requestMemoryAdmission
+	cancelled, finished chan struct{}
+}
+
+func startHeldReply(t *testing.T, budget int64, options ...redaction.Options) *heldReplyRun {
+	t.Helper()
+	return startHeldReplyTo(t, "I am ana@contoso.com", budget, options...)
+}
+
+func startHeldReplyTo(t *testing.T, text string, budget int64, options ...redaction.Options) *heldReplyRun {
+	t.Helper()
+	run := &heldReplyRun{
+		state: heldReplyStateTo(t, text, options...), stream: make(chan *schemas.BifrostStreamChunk),
+		memory: &requestMemoryAdmission{budget: budget}, cancelled: make(chan struct{}), finished: make(chan struct{}),
+	}
+	lease, ok := run.memory.acquire(0)
+	if !ok {
+		t.Fatal("the request was not admitted")
+	}
+	ctx := newTestRequest(t)
+	ctx.memory = lease
+	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	t.Cleanup(cancel)
+	end := sync.OnceFunc(func() { cancel(); close(run.cancelled) })
+	run.reader = startTestStream(&Server{memory: run.memory}, ctx, request, run.state, run.stream, end, func() {
+		lease.release()
+		close(run.finished)
+	})
+	t.Cleanup(func() { _ = run.reader.Close() })
+	return run
+}
+
+// requireFinished requires that the provider's last chunk ended its call, although its connection is
+// still open, and that the request has ended with its memory free and that chunk's usage recorded.
+func (r *heldReplyRun) requireFinished(t *testing.T) {
+	t.Helper()
+	select {
+	case <-r.cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request went on after the provider's last chunk")
+	}
+	close(r.stream)
+	<-r.finished
+	if held := r.memory.reserved.Load(); held != 0 {
+		t.Errorf("the request left %d bytes reserved", held)
+	}
+	signals, ok := r.state.Signals.(*stogas.StandardSignals)
+	if !ok || signals.PromptTokens() != 7 || signals.CompletionTokens() != 3 {
+		t.Errorf("usage = %#v", r.state.Signals)
+	}
+}
+
+func (r *heldReplyRun) requireFailure(t *testing.T, code string) {
+	t.Helper()
+	failure := r.state.ResponseError()
+	if failure == nil || failure.Error == nil || failure.Error.Code == nil || *failure.Error.Code != code {
+		t.Errorf("failure = %+v, want %s", failure, code)
+	}
+}
+
+// A reply that fails at the provider's last chunk ends there, also when the provider leaves its
+// connection open.
+func TestAReplyRefusedAtItsEndFinishesTheRequest(t *testing.T) {
+	run := startHeldReply(t, 2*minimumRequestWeightBytes, refusePhones)
+	go func() {
+		run.stream <- heldReplyChunk("Call +44 20 ", false)
+		run.stream <- heldReplyChunk("7123 4567", true)
+		run.stream <- heldReplyUsage()
+	}()
+	if payload := requireSSEErrorPayload(t, readResponseBodyStream(t, run.reader)); payload["code"] != "redaction_refused" {
+		t.Fatalf("error = %v", payload)
+	}
+	run.requireFinished(t)
+	run.requireFailure(t, "redaction_refused")
+}
+
+// A client that leaves while its reply is held ends only the delivery: the provider's stream goes on
+// to its usage, and the record keeps what the redaction found, also a refusal.
+func TestAClientThatLeavesAHeldReply(t *testing.T) {
+	for name, test := range map[string]struct {
+		redaction redaction.Options
+		code      string
+	}{"replaced": {replaceSecrets, ""}, "refused": {refusePhones, "redaction_refused"}} {
+		t.Run(name, func(t *testing.T) {
+			run := startHeldReply(t, 2*minimumRequestWeightBytes, test.redaction)
+			run.stream <- heldReplyChunk("Call +44 20 7123 4567. ", false)
+			if err := run.reader.Close(); err != nil {
+				t.Fatal(err)
+			}
+			run.stream <- heldReplyChunk(heldReplyFiller, true)
+			run.stream <- heldReplyUsage()
+			run.requireFinished(t)
+			if run.state.TTFTMS != nil {
+				t.Errorf("a client that left got its first token after %d ms", *run.state.TTFTMS)
+			}
+			if test.code != "" {
+				run.requireFailure(t, test.code)
+			} else if metrics := run.state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 1 || run.state.ResponseError() != nil {
+				t.Errorf("metrics = %+v, failure = %+v", metrics, run.state.ResponseError())
+			}
+		})
+	}
+}
+
+// A provider can close its stream without a chunk that ends it. The client then gets what was held.
+func TestAHeldReplyEndsWithTheProvidersConnection(t *testing.T) {
+	for name, options := range map[string]redaction.Options{"replace": replacePhones, "without a bound": replaceSecrets, "refuse": refusePhones} {
+		t.Run(name, func(t *testing.T) {
+			run := startHeldReply(t, 2*minimumRequestWeightBytes, options)
+			go func() {
+				run.stream <- heldReplyChunk("Ask for the invoice", false)
+				run.stream <- heldReplyChunk(" and call back.", false)
+				close(run.stream)
+			}()
+			body := readResponseBodyStream(t, run.reader)
+			if got := strings.Join(heldReplyContents(t, body), ""); got != "Ask for the invoice and call back." {
+				t.Fatalf("contents = %q in %q", got, body)
+			}
+			<-run.finished
+			if held := run.memory.reserved.Load(); held != 0 {
+				t.Errorf("the request left %d bytes reserved", held)
+			}
+		})
+	}
+}
+
+// A provider's failure ends a reply of which the client has the start. The client keeps that start,
+// and gets the failure and none of the text that a redaction could still change.
+func TestAProviderFailureKeepsTheHeldEndOfAReply(t *testing.T) {
+	run := startHeldReply(t, 2*minimumRequestWeightBytes, replacePhones)
+	go func() {
+		for range 12 {
+			run.stream <- heldReplyChunk(heldReplyFiller, false)
+		}
+		run.stream <- heldReplyChunk("Last words: call +44 20 7123", false)
+		status, kind := http.StatusBadGateway, "upstream_error"
+		run.stream <- &schemas.BifrostStreamChunk{BifrostError: &schemas.BifrostError{StatusCode: &status, Type: &kind, Error: &schemas.ErrorField{Type: &kind, Message: "upstream closed the stream"}}}
+		close(run.stream)
+	}()
+	body := readResponseBodyStream(t, run.reader)
+	if !strings.Contains(body, heldReplyFiller) || strings.Contains(body, "Last words") || !strings.Contains(body, `"error"`) {
+		t.Fatalf("body = %q", body)
+	}
+	<-run.finished
+	if held := run.memory.reserved.Load(); held != 0 {
+		t.Errorf("the request left %d bytes reserved", held)
+	}
+}
+
+// A reply that is larger than the request's memory while it is held fails with the gateway's own
+// failure, and frees what it took.
+func TestAHeldReplyIsBoundByTheRequestsMemory(t *testing.T) {
+	run := startHeldReply(t, minimumRequestWeightBytes+1<<20, replaceSecrets)
+	go func() {
+		for range 64 {
+			run.stream <- heldReplyChunk(strings.Repeat("a", 64<<10), false)
+		}
+		run.stream <- heldReplyChunk(".", true)
+		run.stream <- heldReplyUsage()
+	}()
+	if payload := requireSSEErrorPayload(t, readResponseBodyStream(t, run.reader)); payload["code"] != "gateway_capacity_exceeded" {
+		t.Fatalf("error = %v", payload)
+	}
+	run.requireFinished(t)
+	run.requireFailure(t, "gateway_capacity_exceeded")
+}
+
+// A model that repeats the placeholder of a long value makes the reply grow by that value each time.
+// The growth counts toward the request's memory before it is made.
+func TestARepeatedLongValueIsBoundByTheRequestsMemory(t *testing.T) {
+	address := "ana." + strings.Repeat("b", 48) + "@" + strings.Repeat(strings.Repeat("c", 60)+".", 3) + "contoso.com"
+	run := startHeldReplyTo(t, "I am "+address, minimumRequestWeightBytes+1<<20, restoreEmails)
+	go func() {
+		run.stream <- heldReplyChunk("Mail <EMAIL_ADDRESS_1> now. ", false)
+		run.stream <- heldReplyChunk(strings.Repeat("<EMAIL_ADDRESS_1>", 16<<10), true)
+		run.stream <- heldReplyUsage()
+	}()
+	body := readResponseBodyStream(t, run.reader)
+	if !strings.Contains(body, "Mail "+address+" now. ") || !strings.Contains(body, "gateway_capacity_exceeded") || len(body) > 4096 {
+		t.Fatalf("the client got %d bytes: %.600q", len(body), body)
+	}
+	run.requireFinished(t)
+	run.requireFailure(t, "gateway_capacity_exceeded")
 }

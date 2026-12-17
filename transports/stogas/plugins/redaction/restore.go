@@ -7,8 +7,15 @@ import (
 	"strings"
 )
 
-// maxPlaceholderBytes bounds a numbered placeholder: the longest name and a number.
-const maxPlaceholderBytes = 64
+const (
+	// maxPlaceholderBytes bounds the name of a numbered placeholder: the longest name and a number.
+	maxPlaceholderBytes = 64
+	// maxBracketBackslashes is how many backslashes the escape of a bracket has in a document that
+	// stands in a string of another, and so on, maxNestedDocuments deep.
+	maxBracketBackslashes = 1 << (maxNestedDocuments - 1)
+	// restoredValueBytes is what one value costs beside its own bytes: an entry in each map.
+	restoredValueBytes = 192
+)
 
 // Restorer holds the values that the restoring redactions of one request replaced, each under
 // its numbered placeholder, such as <EMAIL_ADDRESS_1>. A value keeps its number through the
@@ -17,8 +24,16 @@ const maxPlaceholderBytes = 64
 // values never leave the gateway: they go back only into the response of the same request.
 type Restorer struct {
 	numbers map[restoredValue]uint32
-	values  map[string]string
-	counts  [entityCustom + 1]uint32
+	// values are the values by the name of their placeholder, such as EMAIL_ADDRESS_1.
+	values map[string]restorable
+	counts [entityCustom + 1]uint32
+	// bare has the kinds of the values that stood in the name of a message, whose placeholders have
+	// no angle brackets there (Redactor.bare). A model can repeat such a name in its reply.
+	bare    [entityCustom + 1]bool
+	anyBare bool
+	// escapes is set when a value holds a quote, a backslash or a control character, which JSON
+	// escapes.
+	escapes bool
 }
 
 type restoredValue struct {
@@ -26,102 +41,234 @@ type restoredValue struct {
 	value  string
 }
 
+type restorable struct {
+	value string
+	bare  bool
+}
+
 // numbered returns the placeholder of a value, giving the value the next number of its kind
 // when the request has not held it before.
 func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 	if r.restorer == nil {
-		r.restorer = &Restorer{numbers: map[restoredValue]uint32{}, values: map[string]string{}}
+		r.restorer = &Restorer{numbers: map[restoredValue]uint32{}, values: map[string]restorable{}}
 	}
 	restorer := r.restorer
-	number, known := restorer.numbers[restoredValue{entity, string(value)}]
+	key := restoredValue{entity, string(value)}
+	number, known := restorer.numbers[key]
 	if !known {
 		// The value is kept beside the request text that held it.
-		if err := r.reserveGrowth(len(value)); err != nil {
+		if err := r.reserveGrowth(len(value) + restoredValueBytes); err != nil {
 			return "", err
 		}
 		restorer.counts[entity]++
 		number = restorer.counts[entity]
-		restorer.numbers[restoredValue{entity, string(value)}] = number
+		restorer.numbers[key] = number
+		restorer.escapes = restorer.escapes || len(encodeJSONString(value)) > len(`""`)+len(value)
 	}
 	base := placeholder(entity)
-	name := base[:len(base)-1] + "_" + strconv.FormatUint(uint64(number), 10) + ">"
-	if !known {
-		restorer.values[name] = string(value)
+	name := base[1:len(base)-1] + "_" + strconv.FormatUint(uint64(number), 10)
+	if !known || r.bare && !restorer.values[name].bare {
+		restorer.values[name] = restorable{value: key.value, bare: r.bare}
 	}
-	return name, nil
+	if r.bare {
+		restorer.bare[entity], restorer.anyBare = true, true
+		return name, nil
+	}
+	return "<" + name + ">", nil
 }
 
-// restore puts the values back where text holds their placeholders. In a JSON document, a
-// value is written as the inside of a JSON string, so the document stays valid.
-func (v *Restorer) restore(text []byte, inJSON bool) ([]byte, uint32) {
-	if v == nil {
-		return text, 0
+// restore puts the values back where a text of a reply holds their placeholders. inJSON says that
+// the text is JSON, or a part of it: a bracket of a placeholder can then be an escape, as Google
+// writes it, and a value is written as the inside of a JSON string.
+func (r *Redactor) restore(text []byte, inJSON bool) ([]byte, uint32, error) {
+	return r.restorePiece(text, 0, inJSON)
+}
+
+// restorePiece is restore for text[from:], which continues text[:from] that an earlier call read.
+func (r *Redactor) restorePiece(text []byte, from int, inJSON bool) ([]byte, uint32, error) {
+	v := r.values
+	if v == nil || r.keepPlaceholders {
+		return text[from:], 0, nil
 	}
 	var out []byte
 	var restored uint32
-	// out holds text[:copied] with its values back.
-	copied := 0
-	for search := 0; ; {
-		open := bytes.IndexByte(text[search:], '<')
-		if open < 0 {
-			break
+	// out holds text[from:copied] with its values back.
+	copied := from
+	for position := from; position < len(text); position++ {
+		if !v.anyBare {
+			// Every placeholder starts with a bracket, or in JSON with its escape.
+			starts := "<"
+			if inJSON {
+				starts = `<\`
+			}
+			next := bytes.IndexAny(text[position:], starts)
+			if next < 0 {
+				break
+			}
+			position += next
 		}
-		open += search
-		end := open + 1
-		for end < len(text) && end-open < maxPlaceholderBytes && placeholderByte(text[end]) {
-			end++
-		}
-		search = open + 1
-		if end >= len(text) || text[end] != '>' {
+		end, value, found, _ := v.read(text, position, inJSON)
+		if !found {
 			continue
 		}
-		value, known := v.values[string(text[open:end+1])]
-		if !known {
-			continue
+		if inJSON && v.escapes {
+			encoded := encodeJSONString([]byte(value))
+			value = string(encoded[1 : len(encoded)-1])
 		}
-		out = append(out, text[copied:open]...)
-		if inJSON {
-			out = appendJSONStringBody(out, value)
-		} else {
-			out = append(out, value...)
+		// A reply can repeat the placeholder of a long value many times, so each copy is admitted
+		// before it is made.
+		if err := r.reserveGrowth(len(value) - (end - position)); err != nil {
+			return nil, 0, err
 		}
+		out = append(append(out, text[copied:position]...), value...)
 		restored++
-		copied, search = end+1, end+1
+		copied, position = end, end-1
 	}
 	if restored == 0 {
-		return text, 0
+		return text[from:], 0, nil
 	}
-	return append(out, text[copied:]...), restored
+	return append(out, text[copied:]...), restored, nil
 }
 
-// UnfinishedPlaceholder returns the end of text that more text could complete into a numbered
-// placeholder, or "" when the text ends in none. A stream holds that end back until the rest
-// arrives.
-func UnfinishedPlaceholder(text string) string {
-	open := strings.LastIndexByte(text, '<')
-	if open < 0 || len(text)-open >= maxPlaceholderBytes {
-		return ""
+// restoreDocument is restore for a reply's text that is a document. Each value goes back into the
+// string that holds its placeholder, escaped for as many documents as hold that string.
+func (r *Redactor) restoreDocument(source []byte, depth int) ([]byte, uint32, error) {
+	if r.values == nil || r.keepPlaceholders {
+		return source, 0, nil
 	}
-	for index := open + 1; index < len(text); index++ {
-		if !placeholderByte(text[index]) {
-			return ""
+	if !r.values.escapes {
+		// A stream gives such a document its values back as it arrives, and so it gets the same text.
+		return r.restore(source, true)
+	}
+	var out []byte
+	var restored uint32
+	copied := 0
+	for start, end := range jsonStrings(source) {
+		content, nested := stringContent(source[start+1:end-1], depth)
+		var changed []byte
+		var found uint32
+		var err error
+		if nested {
+			changed, found, err = r.restoreDocument(content, depth+1)
+		} else {
+			changed, found, err = r.restore(content, false)
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		if found == 0 {
+			continue
+		}
+		restored += found
+		out = append(append(out, source[copied:start]...), encodeJSONString(changed)...)
+		copied = end
+	}
+	if restored == 0 {
+		return source, 0, nil
+	}
+	return append(out, source[copied:]...), restored, nil
+}
+
+// unfinished returns where the end of text[from:] starts that more text could complete into a
+// placeholder, or the length of the text. A stream holds that end back until the rest arrives.
+func (v *Restorer) unfinished(text []byte, from int, inJSON bool) int {
+	const longest = maxPlaceholderBytes + 2*(maxBracketBackslashes+len("u003c"))
+	for start := max(from, len(text)-longest); start < len(text); start++ {
+		if _, _, _, unfinished := v.read(text, start, inJSON); unfinished {
+			return start
 		}
 	}
-	return text[open:]
+	return len(text)
+}
+
+// read reads the placeholder that starts at start: where it ends, its value, and whether it has
+// one. unfinished says that more text can continue what text ends in into a placeholder.
+func (v *Restorer) read(text []byte, start int, inJSON bool) (end int, value string, found, unfinished bool) {
+	name, unfinished := bracket(text, start, '<', inJSON)
+	if unfinished {
+		return 0, "", false, true
+	}
+	bare := name == start
+	if bare && (!v.anyBare || start > 0 && isIdentifierByte(text[start-1])) {
+		return 0, "", false, false
+	}
+	end = name
+	for end < len(text) && placeholderByte(text[end]) {
+		if end-name == maxPlaceholderBytes {
+			return 0, "", false, false
+		}
+		end++
+	}
+	known, found := v.values[string(text[name:end])]
+	if bare {
+		ended := end == len(text)
+		return end, known.value, known.bare && (ended || !isIdentifierByte(text[end])), ended && v.startsBare(text[name:end])
+	}
+	if end == len(text) {
+		return 0, "", false, true
+	}
+	closed, unfinished := bracket(text, end, '>', inJSON)
+	return closed, known.value, found && closed > end, unfinished
+}
+
+// startsBare reports whether more text could make name the placeholder of a value that stood in the
+// name of a message.
+func (v *Restorer) startsBare(name []byte) bool {
+	if len(name) == 0 {
+		return false
+	}
+	for entity, bare := range v.bare {
+		if !bare {
+			continue
+		}
+		base := placeholder(Entity(entity))
+		number, longer := strings.CutPrefix(string(name), base[1:len(base)-1])
+		if !longer && strings.HasPrefix(base[1:], string(name)) ||
+			longer && (number == "" || number[0] == '_' && strings.Trim(number[1:], "0123456789") == "") {
+			return true
+		}
+	}
+	return false
+}
+
+// bracket returns the position after which, one of the two angle brackets, at position, or position
+// when it is not there. In JSON a bracket can be an escape such as \u003c, whose backslash is doubled
+// for each document that stands in a string of another. unfinished says that text ends inside such an
+// escape.
+func bracket(text []byte, position int, which byte, inJSON bool) (end int, unfinished bool) {
+	if position < len(text) && text[position] == which {
+		return position + 1, false
+	}
+	end = position
+	for inJSON && end < len(text) && end-position < maxBracketBackslashes && text[end] == '\\' {
+		end++
+	}
+	if end == position {
+		return position, false
+	}
+	for _, want := range []byte{'u', '0', '0', '3', "0123456789abcdef"[which&0x0f]} {
+		if end == len(text) {
+			return position, true
+		}
+		if lowerASCII(text[end]) != want {
+			return position, false
+		}
+		end++
+	}
+	return end, false
 }
 
 func placeholderByte(b byte) bool {
 	return b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
 }
 
-// appendJSONStringBody appends value as the inside of a JSON string.
-func appendJSONStringBody(out []byte, value string) []byte {
+// encodeJSONString returns text as a JSON string, as encoding/json writes it without the escapes
+// that only HTML needs.
+func encodeJSONString(text []byte) []byte {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
-	if encoder.Encode(value) != nil {
-		return out
-	}
-	encoded := buffer.Bytes()
-	return append(out, encoded[1:len(encoded)-2]...)
+	// A string always encodes.
+	_ = encoder.Encode(string(text))
+	return buffer.Bytes()[:buffer.Len()-1]
 }

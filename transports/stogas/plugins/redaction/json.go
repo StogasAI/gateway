@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	chatTextFields      = [...]string{"messages", "tools", "functions", "response_format", "prediction", "context_management", "stop", "stop_sequences"}
+	chatTextFields      = [...]string{"messages", "tools", "functions", "response_format", "web_search_options", "prediction", "context_management", "stop", "stop_sequences"}
 	responsesTextFields = [...]string{"input", "instructions", "tools", "text", "context_management", "stop", "stop_sequences"}
 )
 
@@ -49,9 +49,12 @@ type jsonReplacement struct {
 	refused  Entity
 }
 
+// jsonValueContext says where in a request or a response a value stands, which decides what its
+// keys mean.
 type jsonValueContext uint8
 
 const (
+	// jsonContextGeneral reads every string but the values of protocol and opaque keys.
 	jsonContextGeneral jsonValueContext = iota
 	jsonContextChatMessages
 	jsonContextChatMessage
@@ -65,23 +68,41 @@ const (
 	jsonContextReasoningDetails
 	jsonContextReasoningDetail
 	jsonContextSearchAction
-	jsonContextSearchResults
-	jsonContextSearchResult
+	// jsonContextProviderResults holds search results or citations, which can have values that only
+	// their provider reads.
+	jsonContextProviderResults
+	// jsonContextWord is a value that the protocol lists, such as a status.
+	jsonContextWord
+	// jsonContextDocument is JSON whose keys the model or the client chose, such as the input of a
+	// tool call or the default value of a schema. It is read whole, as the same JSON in a string is.
+	jsonContextDocument
+	// jsonContextSchema is a JSON Schema, and jsonContextSchemas an object that holds one under each
+	// name that the client chose.
+	jsonContextSchema
+	jsonContextSchemas
 	// The contexts below read a response. Only the reply's own content is text: a Chat
 	// choice's message or delta, and a Responses output. The fields around them are protocol
 	// values, or settings that the provider repeats from the request.
 	jsonContextReplyChat
 	jsonContextReplyChoices
 	jsonContextReplyChoice
+	// A chunk of a Chat Completions stream. The pieces of its texts have been changed already
+	// (ReplyText), so the walk reads only what a chunk holds whole: citations.
+	jsonContextReplyChatEvent
+	jsonContextReplyEventChoices
+	jsonContextReplyEventChoice
+	jsonContextReplyDelta
 	jsonContextReplyResponses
 	jsonContextReplyEvent
-	// Claude's reply to a Messages request: its message, an event of its stream, the message's
-	// content blocks, and the input of a tool call, which is the model's own JSON.
+	// An event that holds a piece of a text, which has been changed already.
+	jsonContextReplyPiece
+	// Claude's reply to a Messages request: its message, an event of its stream with what the event
+	// adds, and the message's content blocks.
 	jsonContextReplyMessages
 	jsonContextReplyMessagesEvent
+	jsonContextReplyMessagesDelta
 	jsonContextMessagesContent
 	jsonContextMessagesBlock
-	jsonContextToolInput
 )
 
 // RedactRequestFields changes only provider-bound text containers. Routing,
@@ -197,7 +218,7 @@ func (r *Redactor) redactJSONContext(source []byte, context jsonValueContext) ([
 }
 
 func (r *Redactor) walkJSONValue(source []byte, position int, allow bool, replacements *[]jsonReplacement, depth int, context jsonValueContext) (int, error) {
-	if depth > 128 {
+	if depth > maxJSONNesting {
 		return position, ErrNestingLimit
 	}
 	if position >= len(source) {
@@ -206,36 +227,25 @@ func (r *Redactor) walkJSONValue(source []byte, position int, allow bool, replac
 	switch source[position] {
 	case '"':
 		end, escaped, err := jsonStringEnd(source, position)
-		if err != nil || !allow {
+		if err != nil || !allow || context == jsonContextWord && protocolWord(source[position+1:end-1]) {
 			return end, err
 		}
 		return end, r.redactJSONString(source, position, end, escaped, replacements)
-	case '{':
-		if r.reply && context == jsonContextResponsesInputItem && !r.keepPlaceholders {
-			// A reasoning item gets no value back (RedactReply).
-			_, itemType, _ := objectRoleAndType(source, position)
-			r.keepPlaceholders = itemType == "reasoning"
-			end, err := r.walkJSONObject(source, position, allow, replacements, depth+1, context)
-			r.keepPlaceholders = false
-			return end, err
+	case '{', '[':
+		if context == jsonContextDocument && allow {
+			return r.redactJSONDocument(source, position, replacements, depth)
 		}
-		if context == jsonContextMessagesBlock {
-			// Claude signs its thinking and encrypts its search results, and refuses either
-			// changed in a later turn.
-			switch _, blockType, _ := objectRoleAndType(source, position); blockType {
-			case "thinking", "redacted_thinking", "web_search_tool_result":
-				allow = false
-			}
+		if source[position] == '[' {
+			return r.walkJSONArray(source, position, allow, replacements, depth+1, context)
+		}
+		if context == jsonContextContent {
+			// A computer's screenshot is an output of one part.
+			context = jsonContextContentBlock
 		}
 		return r.walkJSONObject(source, position, allow, replacements, depth+1, context)
-	case '[':
-		return r.walkJSONArray(source, position, allow, replacements, depth+1, context)
 	default:
-		end := position
-		for end < len(source) && source[end] != ',' && source[end] != '}' && source[end] != ']' && source[end] != ' ' && source[end] != '\t' && source[end] != '\r' && source[end] != '\n' {
-			end++
-		}
-		if end == position || !validJSONPrimitive(source[position:end]) {
+		end := jsonScalarEnd(source, position)
+		if !validJSONPrimitive(source[position:end]) {
 			return position, errInvalidJSON
 		}
 		return end, nil
@@ -243,34 +253,41 @@ func (r *Redactor) walkJSONValue(source []byte, position int, allow bool, replac
 }
 
 func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, replacements *[]jsonReplacement, depth int, context jsonValueContext) (int, error) {
+	start := position
 	baseReplacements := len(*replacements)
 	baseItems, baseInput, baseRestored := r.items, r.input, r.restored
-	// A generated image is base64 that no detector reads. A reply holds megabytes of it, so the
-	// walk learns the item's type before it reaches the image.
-	generatedImage := false
-	keepPlaceholders := r.keepPlaceholders
-	if r.reply && context == jsonContextResponsesInputItem {
-		_, early, _ := objectRoleAndType(source, position)
-		generatedImage = early == "image_generation_call"
+	keepPlaceholders, whole := r.keepPlaceholders, r.whole
+	defer func() { r.keepPlaceholders, r.whole = keepPlaceholders, whole }()
+	itemType := ""
+	if r.reply && (context == jsonContextResponsesInputItem || context == jsonContextContentBlock || context == jsonContextMessagesBlock) {
+		// What the walk reads of an item of a reply depends on its type, which can stand after it.
+		_, itemType, _ = objectRoleAndType(source, start)
+		switch {
+		case itemType == "reasoning", itemType == "reasoning_text":
+			// Reasoning gets no value back (RedactReply).
+			r.keepPlaceholders = true
+		case itemType == "mcp_call", strings.HasSuffix(itemType, "_tool_result"):
+			// A hosted tool's result comes whole in a stream too.
+			r.whole = true
+		case context == jsonContextMessagesBlock && strings.HasSuffix(itemType, "thinking"):
+			// Claude signs its thinking and refuses it changed in a later turn.
+			allow = false
+		}
 	}
-	hasEncryptedContent := false
-	// A reasoning detail with a signature or encrypted data, and a reasoning item with encrypted
-	// content or a signature, is the provider's own: a provider refuses a changed one, so it stays
-	// as the client sent it, and so does the reasoning text of a detail's message, which the
-	// request's checks compare with it. Only the provider that checks it gets such reasoning.
-	// Other reasoning history is text like any other.
-	hasSignature, hasData := false, false
+	replyType := itemType
+	// A text with its provider's signature stays as the provider wrote it, because the provider
+	// refuses it changed, and so does the reasoning text of a message that holds such a detail,
+	// which the request's checks compare with it. Only the provider that signed it gets it back.
+	// No provider gets the reasoning text or the summary beside encrypted reasoning (catalog's
+	// KeepReadableHistory), so a request leaves them out of its checks, and a reply changes them.
+	signed, encrypted := false, false
 	sealedDetails := r.sealedDetails
 	var reasoningTexts []jsonSpan
-	itemType := ""
 	// An MCP tool's connection settings reach the provider as the client sent them: its
 	// credentials and server address are not prompt text, and a redacted token would fail. So do
 	// the settings of a hosted container, whose network policy holds the domains that its code
 	// may reach and the secrets that it sends them.
 	var toolSettings []jsonSpan
-	// A web search that a reply returned holds Claude's encrypted results, which Claude refuses
-	// changed. Their spans wait for the item's type.
-	searchResults := len(r.searchResults)
 	position = skipJSONSpace(source, position+1)
 	if position < len(source) && source[position] == '}' {
 		return position + 1, nil
@@ -283,13 +300,9 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		if err != nil {
 			return position, err
 		}
-		key, err := classifyJSONKey(source[position:keyEnd], keyEscaped)
-		if err != nil {
-			return position, errInvalidJSON
-		}
-		// A tool call's input is the model's JSON, whose names mean nothing to the walk.
-		if context == jsonContextToolInput {
-			key = jsonKeyOther
+		key := source[position+1 : keyEnd-1]
+		if keyEscaped {
+			key = appendDecoded(make([]byte, 0, len(key)), key)
 		}
 		position = skipJSONSpace(source, keyEnd)
 		if position >= len(source) || source[position] != ':' {
@@ -299,183 +312,83 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		if position >= len(source) {
 			return position, errInvalidJSON
 		}
-		switch key {
-		case jsonKeyEncryptedContent:
-			if hasEncryptedContent, err = jsonStringHasText(source, position); err != nil {
-				return position, err
-			}
-		case jsonKeySignature:
-			if hasSignature, err = jsonStringHasText(source, position); err != nil {
-				return position, err
-			}
-		case jsonKeyData:
-			if hasData, err = jsonStringHasText(source, position); err != nil {
-				return position, err
-			}
+		valueStart, valueInput := position, r.input
+		kind := jsonKeyOther
+		valueContext, read := jsonContextSchema, true
+		switch context {
+		case jsonContextSchema:
+			valueContext, read = schemaMember(key)
+		case jsonContextSchemas:
+		default:
+			kind = classifyJSONKey(key)
+			valueContext, read = r.member(context, kind, source, start, position)
 		}
-		if key == jsonKeyType {
+		switch kind {
+		case jsonKeySignature:
+			if signed, err = jsonStringHasText(source, position); err != nil {
+				return position, err
+			}
+		case jsonKeyEncryptedContent, jsonKeyData:
+			if encrypted, err = jsonStringHasText(source, position); err != nil {
+				return position, err
+			}
+		case jsonKeyType:
 			itemType = ""
 			if source[position] == '"' {
-				valueEnd, _, valueErr := jsonStringEnd(source, position)
-				if valueErr != nil {
-					return position, valueErr
+				end, _, err := jsonStringEnd(source, position)
+				if err != nil {
+					return position, err
 				}
-				value, valueErr := decodeJSONString(source[position:valueEnd])
-				if valueErr == nil {
-					itemType = value
-				}
+				itemType = string(appendDecoded(nil, source[position+1:end-1]))
 			}
+		case jsonKeyResult:
+			// A generated image is megabytes of base64.
+			read = read && replyType != "image_generation_call"
 		}
-		valueAllowed := allow
-		valueContext := jsonContextGeneral
-		switch context {
-		case jsonContextReplyChat:
-			valueAllowed = allow && key == jsonKeyChoices
-			valueContext = jsonContextReplyChoices
-		case jsonContextReplyChoice:
-			valueAllowed = allow && key == jsonKeyMessage
-			valueContext = jsonContextChatMessage
-		case jsonContextReplyResponses:
-			valueAllowed = allow && key == jsonKeyOutput
-			valueContext = jsonContextResponsesInput
-		case jsonContextReplyEvent:
-			switch key {
-			case jsonKeyItem:
-				valueContext = jsonContextResponsesInputItem
-			case jsonKeyPart:
-				valueContext = jsonContextContentBlock
-			case jsonKeyResponse:
-				valueContext = jsonContextReplyResponses
-			}
-		case jsonContextReplyMessages:
-			// A message's stop_sequence repeats the request's stop sequence that ended it.
-			valueAllowed = allow && (key == jsonKeyContent || key == jsonKeyStopSequence)
-			if key == jsonKeyContent {
-				valueContext = jsonContextMessagesContent
-			}
-		case jsonContextReplyMessagesEvent:
-			// message_delta holds the end of the message in delta.
-			valueAllowed = allow && (key == jsonKeyMessage || key == jsonKeyContentBlock || key == jsonKeyDelta)
-			valueContext = jsonContextReplyMessages
-			if key == jsonKeyContentBlock {
-				valueContext = jsonContextMessagesBlock
-			}
-		case jsonContextMessagesBlock:
-			if key == jsonKeyInput {
-				valueContext = jsonContextToolInput
-			}
-		case jsonContextToolInput:
-			valueContext = jsonContextToolInput
-		}
-		if r.reply {
-			// A reply's media, encrypted values, signatures, citations and metadata are the
-			// provider's values, and its log probabilities repeat its text token by token.
-			switch key {
-			case jsonKeyOpaqueMedia, jsonKeyLogProbs, jsonKeyProviderData:
-				valueAllowed = false
-			case jsonKeyContext:
-				if context == jsonContextChatMessage {
-					valueAllowed = false
-				}
-			case jsonKeyData, jsonKeyEncryptedContent, jsonKeySignature, jsonKeyOpaqueText:
-				if source[position] == '"' {
-					valueAllowed = false
-				}
-			case jsonKeyResult:
-				if generatedImage {
-					valueAllowed = false
-				}
-			}
-		}
-		// A tool output in parts holds text and attachments as a message's content does.
-		if (context == jsonContextChatMessage || context == jsonContextResponsesInputItem) && key == jsonKeyContent ||
-			context == jsonContextResponsesInputItem && key == jsonKeyOutput {
-			valueContext = jsonContextContent
-		}
-		if context == jsonContextContentBlock {
-			switch key {
-			case jsonKeyFile:
-				valueContext = jsonContextFile
-			case jsonKeyOpaqueMedia:
-				valueAllowed = false
-			}
-		}
-		if context == jsonContextFile && key == jsonKeyOpaqueMedia {
-			valueAllowed = false
-		}
-		if context == jsonContextResponsesInputItem && key == jsonKeyEncryptedContent && source[position] == '"' {
-			// The request policy permits encrypted_content here only on a valid
-			// top-level reasoning replay item. Do not scan a large opaque ciphertext;
-			// the complete object is preserved below when its effective markers match.
-			valueAllowed = false
-		}
-		if context == jsonContextChatMessage && key == jsonKeyReasoningDetails {
-			valueContext = jsonContextReasoningDetails
-		}
-		if context == jsonContextResponsesInputItem && key == jsonKeyAction {
-			valueContext = jsonContextSearchAction
-		}
-		if context == jsonContextSearchAction && key == jsonKeySources {
-			valueContext = jsonContextSearchResults
-		}
-		if context == jsonContextReasoningDetail && (key == jsonKeySignature || key == jsonKeyData) && source[position] == '"' {
-			valueAllowed = false
-		}
-		// The name of a Chat Completions message says who speaks, which the client writes as it
-		// writes the message's text.
-		speaker := key == jsonKeyName && context == jsonContextChatMessage && !r.reply && source[position] == '"'
-		switch key {
-		case jsonKeySkipScalar, jsonKeyType, jsonKeyName:
-			// Protocol identifiers are not prompt text. If a tool schema uses one
-			// of these names for an object or array, its nested descriptions still
-			// need redaction.
-			if !speaker && source[position] != '{' && source[position] != '[' {
-				valueAllowed = false
-			}
-		}
-		settingStart, settingInput := position, r.input
-		// A function call's arguments are a JSON document in a string, and so is the text of a
-		// reply to a request that asked for JSON output.
-		argumentsJSON := r.argumentsJSON
+
+		inJSON, part, keeps := r.inJSON, r.part, r.keepPlaceholders
 		switch {
-		case key == jsonKeyArguments:
-			r.argumentsJSON = true
-		case r.messages:
-			// Claude's text block holds the reply's text, and a content key holds blocks.
-			if r.jsonOutput && context == jsonContextMessagesBlock && key == jsonKeyText {
-				r.argumentsJSON = true
+		case kind == jsonKeyArguments:
+			// A call's arguments are a JSON document in a string.
+			r.inJSON = true
+		case r.jsonOutput && !r.keepPlaceholders:
+			// So is the text of a reply to a request that asked for JSON output, and nothing around it,
+			// such as a refusal or the title of a citation.
+			switch context {
+			case jsonContextChatMessage:
+				r.inJSON = kind == jsonKeyContent && source[position] == '"'
+			case jsonContextContentBlock, jsonContextMessagesBlock, jsonContextReplyEvent:
+				r.inJSON = kind == jsonKeyText
 			}
-		case r.reply && r.jsonOutput && key == jsonKeyContent:
-			r.argumentsJSON = true
+		}
+		if r.reply && context == jsonContextChatMessage && (kind == jsonKeyReasoning || kind == jsonKeyReasoningDetails) {
+			r.keepPlaceholders = true
 		}
 		// The provider runs the call of a hosted tool and writes the result into the call's own
 		// item, so the result is a tool result and the rest of the item is the model's.
-		if r.reply && context == jsonContextChatMessage && (key == jsonKeyReasoning || key == jsonKeyReasoningDetails) {
-			r.keepPlaceholders = true
+		if context == jsonContextResponsesInputItem && (kind == jsonKeyOutput || kind == jsonKeyCallResult) ||
+			context == jsonContextSearchAction && kind == jsonKeySources {
+			if r.reply {
+				r.whole = r.whole || kind == jsonKeyCallResult
+			} else if r.part == PartAssistant {
+				r.part = PartToolResults
+			}
 		}
-		part := r.part
-		if !r.reply && r.part == PartAssistant &&
-			(context == jsonContextResponsesInputItem && (key == jsonKeyOutput || key == jsonKeyCallResult) ||
-				context == jsonContextSearchAction && key == jsonKeySources) {
-			r.part = PartToolResults
-		}
-		r.bare = speaker
-		position, err = r.walkJSONValue(source, position, valueAllowed, replacements, depth, valueContext)
-		r.argumentsJSON, r.part, r.bare = argumentsJSON, part, false
-		if context == jsonContextChatMessage {
-			r.keepPlaceholders = keepPlaceholders
-		}
+		r.bare = kind == jsonKeyName && read && source[position] == '"'
+		position, err = r.walkJSONValue(source, position, allow && read, replacements, depth, valueContext)
+		r.inJSON, r.part, r.keepPlaceholders, r.bare = inJSON, part, keeps, false
 		if err != nil {
 			return position, err
 		}
-		if context == jsonContextResponsesTool && key == jsonKeyToolSetting {
-			toolSettings = append(toolSettings, jsonSpan{start: settingStart, end: position, text: r.input.minus(settingInput)})
-		}
-		if context == jsonContextChatMessage && key == jsonKeyReasoning {
-			reasoningTexts = append(reasoningTexts, jsonSpan{start: settingStart, end: position, text: r.input.minus(settingInput)})
-		}
-		if context == jsonContextSearchResult && key == jsonKeyEncryptedContent && source[settingStart] == '"' {
-			r.searchResults = append(r.searchResults, jsonSpan{start: settingStart, end: position, text: r.input.minus(settingInput)})
+		span := jsonSpan{start: valueStart, end: position, text: r.input.minus(valueInput)}
+		switch {
+		case kind == jsonKeyLogProbs:
+			r.dropLogProbs(source, span, replacements)
+		case context == jsonContextResponsesTool && kind == jsonKeyToolSetting:
+			toolSettings = append(toolSettings, span)
+		case context == jsonContextChatMessage && kind == jsonKeyReasoning,
+			context == jsonContextResponsesInputItem && kind == jsonKeySummary:
+			reasoningTexts = append(reasoningTexts, span)
 		}
 		position = skipJSONSpace(source, position)
 		if position >= len(source) {
@@ -485,20 +398,11 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		case ',':
 			position = skipJSONSpace(source, position+1)
 		case '}':
-			if context == jsonContextChatMessage && r.sealedDetails != sealedDetails {
+			if context == jsonContextChatMessage && r.sealedDetails != sealedDetails ||
+				context == jsonContextResponsesInputItem && itemType == "reasoning" && encrypted && !r.reply {
 				for _, text := range reasoningTexts {
-					r.discardJSONReplacements(replacements, baseReplacements, text.start, text.end)
-					r.input = r.input.minus(text.text)
+					r.discardJSONReplacements(replacements, baseReplacements, text)
 				}
-			}
-			if context == jsonContextResponsesInputItem {
-				if itemType == "web_search_call" {
-					for _, result := range r.searchResults[searchResults:] {
-						r.discardJSONReplacements(replacements, baseReplacements, result.start, result.end)
-						r.input = r.input.minus(result.text)
-					}
-				}
-				r.searchResults = r.searchResults[:searchResults]
 			}
 			if context == jsonContextResponsesTool && (itemType == "mcp" || itemType == "code_interpreter" || itemType == "shell") {
 				for _, setting := range toolSettings {
@@ -506,19 +410,15 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 					if _, kind, _ := objectRoleAndType(source, setting.start); itemType == "shell" && (kind == "" || kind == "local") {
 						continue
 					}
-					r.discardJSONReplacements(replacements, baseReplacements, setting.start, setting.end)
-					r.input = r.input.minus(setting.text)
+					r.discardJSONReplacements(replacements, baseReplacements, setting)
 				}
 			}
-			sealed := context == jsonContextReasoningDetail && (hasSignature || hasData)
-			if sealed {
+			if context == jsonContextReasoningDetail && (signed || encrypted && !r.reply) {
 				r.sealedDetails++
 			}
-			if sealed || context == jsonContextResponsesInputItem && itemType == "reasoning" && (hasEncryptedContent || hasSignature) {
+			if signed && (context == jsonContextReasoningDetail || context == jsonContextResponsesInputItem && itemType == "reasoning") {
 				*replacements = (*replacements)[:baseReplacements]
-				r.items = baseItems
-				r.input = baseInput
-				r.restored = baseRestored
+				r.items, r.input, r.restored = baseItems, baseInput, baseRestored
 			}
 			return position + 1, nil
 		default:
@@ -527,34 +427,163 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 	}
 }
 
+// member says how the walk reads the value at position of a key of the object at start: the context
+// of the value, and whether its strings are text.
+func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []byte, start, position int) (jsonValueContext, bool) {
+	opening := source[position]
+	// The fields around a reply's content are the provider's.
+	switch context {
+	case jsonContextReplyPiece:
+		return jsonContextGeneral, false
+	case jsonContextReplyChat, jsonContextReplyChatEvent:
+		if key == jsonKeyCitations {
+			return jsonContextGeneral, true
+		}
+		if context == jsonContextReplyChatEvent {
+			return jsonContextReplyEventChoices, key == jsonKeyChoices
+		}
+		return jsonContextReplyChoices, key == jsonKeyChoices
+	case jsonContextReplyChoice:
+		return jsonContextChatMessage, key == jsonKeyMessage
+	case jsonContextReplyEventChoice:
+		return jsonContextReplyDelta, key == jsonKeyDelta
+	case jsonContextReplyDelta:
+		return jsonContextGeneral, key == jsonKeyCitations
+	case jsonContextReplyResponses:
+		return jsonContextResponsesInput, key == jsonKeyOutput
+	case jsonContextReplyMessages:
+		// A message's stop_sequence repeats the request's stop sequence that ended it.
+		return jsonContextMessagesContent, key == jsonKeyContent || key == jsonKeyStopSequence
+	case jsonContextReplyMessagesDelta:
+		return jsonContextProviderResults, key == jsonKeyCitations || key == jsonKeyStopSequence
+	case jsonContextReplyMessagesEvent:
+		switch key {
+		case jsonKeyContentBlock:
+			return jsonContextMessagesBlock, true
+		case jsonKeyMessage:
+			return jsonContextReplyMessages, true
+		case jsonKeyDelta:
+			return jsonContextReplyMessagesDelta, true
+		}
+		return jsonContextGeneral, false
+	}
+
+	switch key {
+	case jsonKeyIdentifier, jsonKeyType:
+		return jsonContextGeneral, opening == '{' || opening == '['
+	case jsonKeyWord:
+		if opening != '{' {
+			return jsonContextWord, true
+		}
+	case jsonKeyName:
+		// The name of a Chat Completions message says who speaks, which the client writes as it
+		// writes the message's text. Every other name is an identifier: a tool's has to be the same
+		// in its definition, its calls and its results, and a name of a tool's message is the tool's.
+		if opening == '"' && context == jsonContextChatMessage && !r.reply {
+			role, _, _ := objectRoleAndType(source, start)
+			return jsonContextGeneral, role != "tool" && role != "function"
+		}
+		return jsonContextGeneral, opening == '{' || opening == '['
+	case jsonKeyOpaque, jsonKeyEncryptedContent, jsonKeySignature:
+		// Only its provider reads such a value. In a request it is one only where replies hold it:
+		// anywhere else, the same key is a name like any other.
+		return jsonContextGeneral, opening != '"' || !r.reply && context != jsonContextReasoningDetail &&
+			context != jsonContextResponsesInputItem && context != jsonContextProviderResults
+	case jsonKeyLogProbs:
+		return jsonContextGeneral, false
+	case jsonKeyData:
+		// Text is the data of a source that says so, such as a fetched page. Other data is base64.
+		_, kind, _ := objectRoleAndType(source, start)
+		return jsonContextGeneral, opening != '"' || kind == "text" || !r.reply && kind != "base64" && context != jsonContextReasoningDetail
+	case jsonKeyMedia:
+		return jsonContextGeneral, !r.reply && context != jsonContextContentBlock && context != jsonContextFile && context != jsonContextResponsesTool
+	case jsonKeySchema:
+		if opening == '{' {
+			return jsonContextSchema, true
+		}
+	case jsonKeyArguments, jsonKeyAttributes:
+		return jsonContextDocument, true
+	case jsonKeyAction:
+		if opening == '"' {
+			// What an image tool does.
+			return jsonContextGeneral, false
+		}
+		if _, kind, _ := objectRoleAndType(source, start); context == jsonContextResponsesInputItem && kind == "web_search_call" {
+			return jsonContextSearchAction, true
+		}
+	case jsonKeySources:
+		if context == jsonContextSearchAction {
+			return jsonContextProviderResults, true
+		}
+	case jsonKeyCitations:
+		if context == jsonContextContentBlock {
+			return jsonContextProviderResults, true
+		}
+	case jsonKeyContent:
+		if context == jsonContextChatMessage || context == jsonContextResponsesInputItem {
+			return jsonContextContent, true
+		}
+	case jsonKeyOutput:
+		// A tool output in parts holds text and attachments as a message's content does.
+		if context == jsonContextResponsesInputItem {
+			return jsonContextContent, true
+		}
+	case jsonKeyFile:
+		if context == jsonContextContentBlock {
+			return jsonContextFile, true
+		}
+	case jsonKeyReasoningDetails:
+		if context == jsonContextChatMessage {
+			return jsonContextReasoningDetails, true
+		}
+	case jsonKeyInput:
+		if context == jsonContextMessagesBlock {
+			return jsonContextDocument, true
+		}
+	case jsonKeyItem:
+		if context == jsonContextReplyEvent {
+			return jsonContextResponsesInputItem, true
+		}
+	case jsonKeyPart:
+		if context == jsonContextReplyEvent {
+			return jsonContextContentBlock, true
+		}
+	case jsonKeyResponse:
+		if context == jsonContextReplyEvent {
+			return jsonContextReplyResponses, true
+		}
+	}
+	return jsonContextGeneral, true
+}
+
 func (r *Redactor) walkJSONArray(source []byte, position int, allow bool, replacements *[]jsonReplacement, depth int, context jsonValueContext) (int, error) {
 	position = skipJSONSpace(source, position+1)
 	if position < len(source) && source[position] == ']' {
 		return position + 1, nil
 	}
+	childContext := jsonContextGeneral
+	switch context {
+	case jsonContextChatMessages:
+		childContext = jsonContextChatMessage
+	case jsonContextResponsesInput:
+		childContext = jsonContextResponsesInputItem
+	case jsonContextResponsesTools:
+		childContext = jsonContextResponsesTool
+	case jsonContextContent:
+		childContext = jsonContextContentBlock
+	case jsonContextReasoningDetails:
+		childContext = jsonContextReasoningDetail
+	case jsonContextReplyChoices:
+		childContext = jsonContextReplyChoice
+	case jsonContextReplyEventChoices:
+		childContext = jsonContextReplyEventChoice
+	case jsonContextMessagesContent:
+		childContext = jsonContextMessagesBlock
+	case jsonContextProviderResults, jsonContextWord, jsonContextSchema:
+		childContext = context
+	}
 	for {
 		var err error
-		childContext := jsonContextGeneral
-		switch context {
-		case jsonContextChatMessages:
-			childContext = jsonContextChatMessage
-		case jsonContextResponsesInput:
-			childContext = jsonContextResponsesInputItem
-		case jsonContextResponsesTools:
-			childContext = jsonContextResponsesTool
-		case jsonContextContent:
-			childContext = jsonContextContentBlock
-		case jsonContextReasoningDetails:
-			childContext = jsonContextReasoningDetail
-		case jsonContextSearchResults:
-			childContext = jsonContextSearchResult
-		case jsonContextReplyChoices:
-			childContext = jsonContextReplyChoice
-		case jsonContextMessagesContent:
-			childContext = jsonContextMessagesBlock
-		case jsonContextToolInput:
-			childContext = jsonContextToolInput
-		}
 		// Each message of a request, and each item of its input, is one part of the request.
 		part := r.part
 		if !r.reply && (context == jsonContextChatMessages || context == jsonContextResponsesInput) {
@@ -583,23 +612,76 @@ func (r *Redactor) walkJSONArray(source []byte, position int, allow bool, replac
 	}
 }
 
-func (r *Redactor) redactJSONString(source []byte, start, end int, escaped bool, replacements *[]jsonReplacement) error {
-	encoded := source[start:end]
-	decoded := source[start+1 : end-1]
-	if escaped {
-		text, err := decodeJSONString(encoded)
-		if err != nil {
-			return errInvalidJSON
+// redactJSONDocument changes an object or an array whose keys the model or the client chose.
+func (r *Redactor) redactJSONDocument(source []byte, start int, replacements *[]jsonReplacement, depth int) (int, error) {
+	end, ok := jsonValueEnd(source, start, depth+1)
+	if !ok {
+		// The walk names what is wrong with it.
+		if end, err := r.walkJSONValue(source, start, false, replacements, depth, jsonContextGeneral); err != nil {
+			return end, err
 		}
-		decoded = []byte(text)
+		return end, errInvalidJSON
 	}
-	// A reply gets the request's values back before its own redactions read it.
-	text, restored := decoded, uint32(0)
-	if !r.keepPlaceholders {
-		text, restored = r.values.restore(decoded, r.argumentsJSON)
+	inJSON := r.inJSON
+	r.inJSON = true
+	err := r.redactJSONText(source, start, end, jsonRaw, replacements)
+	r.inJSON = inJSON
+	return end, err
+}
+
+// dropLogProbs takes the log probabilities of a text away when a redaction replaces values in it,
+// because their tokens spell the text as it was.
+func (r *Redactor) dropLogProbs(source []byte, value jsonSpan, replacements *[]jsonReplacement) {
+	if r.policy.at(r.part, ActionReplace) == nil && r.policy.at(r.part, ActionRestore) == nil {
+		return
 	}
-	baseItems := r.items
-	redacted, changed, err := r.redactBytes(text)
+	none := ""
+	switch source[value.start] {
+	case '{':
+		none = "null"
+	case '[':
+		none = "[]"
+	default:
+		return
+	}
+	*replacements = append(*replacements, jsonReplacement{start: value.start, end: value.end, value: []byte(none)})
+}
+
+// jsonForm is how a text stands in its JSON.
+type jsonForm uint8
+
+const (
+	// jsonPlain is a string without an escape, jsonEscaped one with an escape, and jsonRaw an object
+	// or an array that is read as one text.
+	jsonPlain jsonForm = iota
+	jsonEscaped
+	jsonRaw
+)
+
+func (r *Redactor) redactJSONString(source []byte, start, end int, escaped bool, replacements *[]jsonReplacement) error {
+	form := jsonPlain
+	if escaped {
+		form = jsonEscaped
+	}
+	return r.redactJSONText(source, start, end, form, replacements)
+}
+
+// redactJSONText changes the text that source[start:end] stands for.
+func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, replacements *[]jsonReplacement) error {
+	encoded := source[start:end]
+	text := encoded
+	switch form {
+	case jsonPlain:
+		text = encoded[1 : len(encoded)-1]
+	case jsonEscaped:
+		text = appendDecoded(make([]byte, 0, len(encoded)), encoded[1:len(encoded)-1])
+	case jsonRaw:
+		if r.asciiOnly {
+			text = viewDocument(encoded).text
+		}
+	}
+	baseItems, baseExpansion := r.items, r.expansion
+	change, err := r.change(text)
 	if errors.Is(err, ErrNonASCII) {
 		return r.recordASCIIViolation(start, end, replacements)
 	}
@@ -609,44 +691,73 @@ func (r *Redactor) redactJSONString(source []byte, start, end int, escaped bool,
 	if err != nil {
 		return err
 	}
-	r.measure(text, redacted)
-	if r.asciiOnly {
+	r.measure(change.read, change.text)
+	if r.asciiOnly || form != jsonEscaped && !change.changed() {
 		return nil
 	}
-	if !escaped && restored == 0 {
+	r.restored += change.restored
+	replacement := jsonReplacement{start: start, end: end, value: change.text, items: r.items - baseItems, restored: change.restored}
+	switch {
+	case form == jsonRaw:
+	case form == jsonPlain && change.restored == 0 && !change.document:
 		// The text had no escape and a placeholder needs none.
-		if changed {
-			*replacements = append(*replacements, jsonReplacement{start: start + 1, end: end - 1, value: redacted, items: r.items - baseItems})
+		replacement.start, replacement.end = start+1, end-1
+	default:
+		// Normalize escaped text once, including when no PII matched. Retaining an
+		// inflated wire encoding makes every later request codec decode it again.
+		// HTML escaping can expand an otherwise unchanged field sixfold merely
+		// because one matched value shared a string with an escaped character.
+		replacement.value = encodeJSONString(change.text)
+		if !change.changed() && bytes.Equal(replacement.value, encoded) {
+			return nil
 		}
-		return nil
+		// The changes of the text reserved what they added to it.
+		if err := r.reserveGrowth(len(replacement.value) - len(encoded) - (r.expansion - baseExpansion)); err != nil {
+			return err
+		}
 	}
-	// Normalize escaped text once, including when no PII matched. Retaining an
-	// inflated wire encoding makes every later request codec decode it again.
-	// HTML escaping can expand an otherwise unchanged field sixfold merely
-	// because one matched value shared a string with an escaped character.
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(string(redacted)); err != nil {
-		return err
-	}
-	encodedRedacted := buffer.Bytes()[:buffer.Len()-1]
-	if !changed && restored == 0 && bytes.Equal(encodedRedacted, encoded) {
-		return nil
-	}
-	// redactBytes reserved what its placeholders added to text.
-	if err := r.reserveGrowth(len(encodedRedacted) - len(encoded) - max(0, len(redacted)-len(text))); err != nil {
-		return err
-	}
-	r.restored += restored
-	*replacements = append(*replacements, jsonReplacement{start: start, end: end, value: encodedRedacted, items: r.items - baseItems, restored: restored})
+	*replacements = append(*replacements, replacement)
 	return nil
+}
+
+// textChange is what redaction made of one text.
+type textChange struct {
+	text []byte
+	// read is the text as the detectors read it.
+	read     []byte
+	redacted bool
+	restored uint32
+	// document says that the text is JSON as a whole, and was read and written as such.
+	document bool
+}
+
+func (c textChange) changed() bool { return c.redacted || c.restored > 0 }
+
+// change puts the request's values back in a text of a reply, and then replaces what the redactions
+// of the current part match, so that the redactions of a reply also read those values. Any text of
+// a request can be a document. In a reply only the texts that inJSON and whole mark can, because a
+// stream gives out the start of any other text before its end says what it is.
+func (r *Redactor) change(text []byte) (change textChange, err error) {
+	if !r.asciiOnly && (!r.reply || r.inJSON || r.whole) && (r.reads() || r.values != nil || r.countHidden && bytes.Contains(text, []byte(`\u`))) {
+		change.document = isDocument(text)
+	}
+	if change.document {
+		if change.text, change.restored, err = r.restoreDocument(text, 1); err == nil {
+			change.text, change.read, change.redacted, err = r.redactDocument(change.text)
+		}
+		return change, err
+	}
+	if change.text, change.restored, err = r.restore(text, r.inJSON); err == nil {
+		change.read = change.text
+		change.text, change.redacted, err = r.redactBytes(change.text)
+	}
+	return change, err
 }
 
 // recordRefusal keeps a refusal for the end of the walk, which reports it unless protected
 // replay holds its text.
 func (r *Redactor) recordRefusal(start, end int, entity Entity, replacements *[]jsonReplacement) error {
-	if r.items >= maxMatchesPerRequest {
+	if r.items >= maxMatches {
 		return ErrMatchLimit
 	}
 	r.items++
@@ -655,7 +766,7 @@ func (r *Redactor) recordRefusal(start, end int, entity Entity, replacements *[]
 }
 
 func (r *Redactor) recordASCIIViolation(start, end int, replacements *[]jsonReplacement) error {
-	if r.items >= maxMatchesPerRequest {
+	if r.items >= maxMatches {
 		return ErrMatchLimit
 	}
 	r.items++
@@ -663,23 +774,21 @@ func (r *Redactor) recordASCIIViolation(start, end int, replacements *[]jsonRepl
 	return nil
 }
 
-func (r *Redactor) discardJSONReplacements(replacements *[]jsonReplacement, first, start, end int) {
-	if start < 0 || end < start || first < 0 || first > len(*replacements) {
-		return
-	}
+// discardJSONReplacements leaves the text of a span as it is. first is the first replacement that
+// can be in it.
+func (r *Redactor) discardJSONReplacements(replacements *[]jsonReplacement, first int, span jsonSpan) {
 	values := *replacements
-	write := first
-	for read := first; read < len(values); read++ {
-		replacement := values[read]
-		if replacement.start >= start && replacement.end <= end {
+	kept := values[:first]
+	for _, replacement := range values[first:] {
+		if replacement.start >= span.start && replacement.end <= span.end {
 			r.items -= replacement.items
 			r.restored -= replacement.restored
 			continue
 		}
-		values[write] = replacement
-		write++
+		kept = append(kept, replacement)
 	}
-	*replacements = values[:write]
+	*replacements = kept
+	r.input = r.input.minus(span.text)
 }
 
 func jsonStringEnd(source []byte, start int) (int, bool, error) {
@@ -809,19 +918,27 @@ type jsonKeyKind uint8
 
 const (
 	jsonKeyOther jsonKeyKind = iota
-	jsonKeySkipScalar
-	jsonKeyName
-	jsonKeyToolSetting
+	// jsonKeyIdentifier is a key whose value is an identifier, jsonKeyWord one whose value is of a
+	// list of the protocol, and jsonKeyOpaque one whose string only its provider reads.
+	jsonKeyIdentifier
+	jsonKeyWord
+	jsonKeyOpaque
 	jsonKeyEncryptedContent
+	jsonKeyName
+	jsonKeyType
 	jsonKeySignature
 	jsonKeyData
-	jsonKeyType
+	jsonKeyMedia
+	jsonKeyLogProbs
+	jsonKeySchema
+	jsonKeyAttributes
+	jsonKeyToolSetting
 	jsonKeyReasoning
 	jsonKeyReasoningDetails
+	jsonKeySummary
 	jsonKeyContent
 	jsonKeyOutput
 	jsonKeyFile
-	jsonKeyOpaqueMedia
 	jsonKeyAction
 	jsonKeySources
 	jsonKeyArguments
@@ -829,104 +946,135 @@ const (
 	// The keys below matter only in a response.
 	jsonKeyChoices
 	jsonKeyMessage
+	jsonKeyDelta
+	jsonKeyCitations
 	jsonKeyItem
 	jsonKeyPart
 	jsonKeyResponse
-	jsonKeyLogProbs
-	jsonKeyOpaqueText
 	jsonKeyResult
-	jsonKeyProviderData
-	jsonKeyContext
 	// The keys below matter only in Claude's reply to a Messages request.
 	jsonKeyContentBlock
-	jsonKeyDelta
 	jsonKeyInput
 	jsonKeyText
 	jsonKeyStopSequence
 )
 
-func classifyJSONKey(encoded []byte, escaped bool) (jsonKeyKind, error) {
-	var key string
-	if escaped {
-		decoded, err := decodeJSONString(encoded)
-		if err != nil {
-			return jsonKeyOther, err
-		}
-		key = decoded
-	} else {
-		key = string(encoded[1 : len(encoded)-1])
-	}
-	switch key {
+func classifyJSONKey(key []byte) jsonKeyKind {
+	switch string(key) {
 	case "content":
-		return jsonKeyContent, nil
-	case "output":
-		return jsonKeyOutput, nil
-	case "file":
-		return jsonKeyFile, nil
-	case "file_data", "file_url", "image_url", "input_audio", "audio_url":
-		return jsonKeyOpaqueMedia, nil
-	case "encrypted_content":
-		return jsonKeyEncryptedContent, nil
-	case "action":
-		return jsonKeyAction, nil
-	case "sources":
-		return jsonKeySources, nil
-	case "arguments":
-		return jsonKeyArguments, nil
-	case "outputs", "results", "error", "web_fetch_document":
-		return jsonKeyCallResult, nil
-	case "choices":
-		return jsonKeyChoices, nil
-	case "message":
-		return jsonKeyMessage, nil
-	case "item":
-		return jsonKeyItem, nil
-	case "part":
-		return jsonKeyPart, nil
-	case "response":
-		return jsonKeyResponse, nil
-	case "logprobs":
-		return jsonKeyLogProbs, nil
-	case "b64_json", "partial_image_b64", "obfuscation":
-		return jsonKeyOpaqueText, nil
-	case "result":
-		return jsonKeyResult, nil
-	case "annotations", "annotation", "extra_content", "citations":
-		return jsonKeyProviderData, nil
-	case "content_block":
-		return jsonKeyContentBlock, nil
-	case "delta":
-		return jsonKeyDelta, nil
-	case "input":
-		return jsonKeyInput, nil
+		return jsonKeyContent
 	case "text":
-		return jsonKeyText, nil
-	case "stop_sequence":
-		return jsonKeyStopSequence, nil
-	case "context":
-		return jsonKeyContext, nil
+		return jsonKeyText
 	case "type":
-		return jsonKeyType, nil
-	case "signature":
-		return jsonKeySignature, nil
-	case "data":
-		return jsonKeyData, nil
+		return jsonKeyType
+	case "name":
+		return jsonKeyName
+	case "output":
+		return jsonKeyOutput
+	case "arguments":
+		return jsonKeyArguments
 	case "reasoning", "reasoning_content":
-		return jsonKeyReasoning, nil
+		return jsonKeyReasoning
 	case "reasoning_details":
-		return jsonKeyReasoningDetails, nil
+		return jsonKeyReasoningDetails
+	case "parameters", "input_schema", "output_schema", "schema":
+		return jsonKeySchema
+	case "file":
+		return jsonKeyFile
+	case "file_data", "file_url", "image_url", "input_audio", "audio_url", "input_image_mask", "images":
+		return jsonKeyMedia
+	case "data":
+		return jsonKeyData
+	case "signature":
+		return jsonKeySignature
+	case "encrypted_content":
+		return jsonKeyEncryptedContent
+	case "encrypted_index", "encrypted_function_args", "advisor_encrypted_content", "code_execution_encrypted_stdout",
+		"thought_signature", "thoughtSignature", "b64_json", "partial_image_b64", "obfuscation":
+		return jsonKeyOpaque
+	case "summary":
+		return jsonKeySummary
+	case "action":
+		return jsonKeyAction
+	case "sources":
+		return jsonKeySources
+	case "attributes":
+		return jsonKeyAttributes
+	case "outputs", "results", "error", "web_fetch_document":
+		return jsonKeyCallResult
+	case "logprobs":
+		return jsonKeyLogProbs
 	case "server_url", "connector_id", "tunnel_id", "authorization", "headers",
 		"allowed_tools", "allowed_callers", "require_approval", "container", "environment":
-		return jsonKeyToolSetting, nil
+		return jsonKeyToolSetting
 	case "id", "item_id", "call_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
-		"request_id", "session_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
-		"model", "namespace", "role", "server_label", "approval_request_id":
-		return jsonKeySkipScalar, nil
-	case "name":
-		return jsonKeyName, nil
-	default:
-		return jsonKeyOther, nil
+		"request_id", "session_id", "skill_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
+		"approval_request_id", "model", "namespace", "server_label", "server_name", "tool_name", "code_execution_tool_name",
+		"datastore", "engine":
+		return jsonKeyIdentifier
+	case "role", "status", "phase", "execution", "detail", "format", "syntax", "media_type", "ttl", "scope", "mode", "verbosity", "effort",
+		"search_context_size", "search_content_types", "response_inclusion", "ranker", "quality", "size", "background", "complexity",
+		"moderation", "output_format", "input_fidelity", "memory_limit", "version", "button", "keys",
+		"file_ids", "vector_store_ids", "exclude_tools", "clear_tool_inputs",
+		"code_execution_result_type", "code_execution_error_code", "code_execution_container_expires_at",
+		"web_fetch_result_type", "web_fetch_error_code", "web_fetch_retrieved_at":
+		return jsonKeyWord
+	case "choices":
+		return jsonKeyChoices
+	case "message":
+		return jsonKeyMessage
+	case "delta":
+		return jsonKeyDelta
+	case "annotations", "citations", "citation", "search_results", "videos", "context":
+		return jsonKeyCitations
+	case "item":
+		return jsonKeyItem
+	case "part":
+		return jsonKeyPart
+	case "response":
+		return jsonKeyResponse
+	case "result":
+		return jsonKeyResult
+	case "content_block":
+		return jsonKeyContentBlock
+	case "input":
+		return jsonKeyInput
+	case "stop_sequence":
+		return jsonKeyStopSequence
 	}
+	return jsonKeyOther
+}
+
+// protocolWord reports whether the inside of a JSON string can be one of the values that the protocol
+// lists, such as in_progress, 24h, 1024x1024 or application/pdf. Free text in the place of one is
+// read like any other.
+func protocolWord(value []byte) bool {
+	letter := false
+	for _, character := range value {
+		switch {
+		case isASCIILetter(character):
+			letter = true
+		case !isASCIIDigit(character) && bytes.IndexByte([]byte("_-.:/+"), character) < 0:
+			return false
+		}
+	}
+	return letter && len(value) <= 64
+}
+
+// schemaMember says how the walk reads the value of a key of a JSON Schema. A schema's names,
+// references and constraints have to stay as they are for it to mean the same, and its examples and
+// descriptions are text.
+func schemaMember(key []byte) (jsonValueContext, bool) {
+	switch string(key) {
+	case "$ref", "$dynamicRef", "$recursiveRef", "$id", "$schema", "$anchor", "$dynamicAnchor", "$recursiveAnchor", "$vocabulary",
+		"type", "format", "required", "dependentRequired", "contentEncoding", "contentMediaType", "propertyOrdering", "discriminator":
+		return jsonContextGeneral, false
+	case "properties", "patternProperties", "$defs", "definitions", "dependentSchemas":
+		return jsonContextSchemas, true
+	case "default", "const", "enum", "example", "examples":
+		return jsonContextDocument, true
+	}
+	return jsonContextSchema, true
 }
 
 // requestFieldPart is the part of a request that one of its top-level text fields belongs to.
@@ -1032,7 +1180,7 @@ func objectRoleAndType(source []byte, position int) (role, itemType string, ok b
 				itemType, seenType = value, true
 			}
 			position = valueEnd
-		} else if position, ok = jsonValueEnd(source, position); !ok {
+		} else if position, ok = jsonValueEnd(source, position, 0); !ok {
 			return "", "", false
 		}
 		position = skipJSONSpace(source, position)
@@ -1048,40 +1196,4 @@ func objectRoleAndType(source []byte, position int) (role, itemType string, ok b
 			return "", "", false
 		}
 	}
-}
-
-// jsonValueEnd returns the position after the value at position. It checks only what it needs
-// to find the end: the walk that follows validates the value.
-func jsonValueEnd(source []byte, position int) (int, bool) {
-	depth := 0
-	for position < len(source) {
-		switch source[position] {
-		case '"':
-			end, _, err := jsonStringEnd(source, position)
-			if err != nil {
-				return position, false
-			}
-			position = end
-			if depth == 0 {
-				return position, true
-			}
-			continue
-		case '{', '[':
-			depth++
-		case '}', ']':
-			if depth == 0 {
-				return position, true
-			}
-			depth--
-			if depth == 0 {
-				return position + 1, true
-			}
-		case ',':
-			if depth == 0 {
-				return position, true
-			}
-		}
-		position++
-	}
-	return position, false
 }

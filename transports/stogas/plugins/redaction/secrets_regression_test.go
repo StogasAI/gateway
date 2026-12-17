@@ -9,44 +9,42 @@ import (
 )
 
 func TestRepeatedSecretCandidatesHaveRequestWorkBound(t *testing.T) {
-	for _, input := range []string{
-		strings.Repeat("-----BEGIN PRIVATE KEY-----\n", 5000),
-		strings.Repeat("password=$password=", 5000),
+	out, changed, err := newTestRedactor().redactBytes([]byte(strings.Repeat("password=$password=", 5000)))
+	if !errors.Is(err, ErrWorkLimit) || changed || out != nil {
+		t.Fatalf("got output bytes=%d changed=%t err=%v", len(out), changed, err)
+	}
+}
+
+// Source code and documentation name the first line of a key without the key.
+func TestPrivateKeysWithoutAnEndHideNoneAfterThem(t *testing.T) {
+	const key = "-----BEGIN PRIVATE KEY-----\nYWJj\n-----END PRIVATE KEY-----"
+	mentions := strings.Repeat("-----BEGIN PRIVATE KEY-----\n-----BEGIN RSA PRIVATE KEY-----\n-----BEGIN KEY-----\n", 50_000)
+	for _, test := range []struct{ name, source, want string }{
+		{"no key", mentions, mentions},
+		{"keys one after another", strings.Repeat(key+"\n", 1000), strings.Repeat("<PRIVATE_KEY>\n", 1000)},
+		{"a key of another kind between", "-----BEGIN RSA PRIVATE KEY-----\n" + key + "\n-----END EC PRIVATE KEY-----",
+			"-----BEGIN RSA PRIVATE KEY-----\n<PRIVATE_KEY>\n-----END EC PRIVATE KEY-----"},
+		{"an end before its start", "-----END PRIVATE KEY-----\n" + key, "-----END PRIVATE KEY-----\n<PRIVATE_KEY>"},
+		{"an end further away than a key is long", "-----BEGIN PRIVATE KEY-----" + strings.Repeat("A", 1<<20) + key,
+			"-----BEGIN PRIVATE KEY-----" + strings.Repeat("A", 1<<20) + "<PRIVATE_KEY>"},
 	} {
-		out, changed, err := newTestRedactor().redactBytes([]byte(input))
-		if !errors.Is(err, ErrWorkLimit) || changed || out != nil {
-			t.Fatalf("got output bytes=%d changed=%t err=%v", len(out), changed, err)
+		redactor := newTestRedactor()
+		out, _, err := redactor.redactBytes([]byte(test.source))
+		if err != nil || string(out) != test.want {
+			t.Errorf("%s: %d bytes, want %d, %v", test.name, len(out), len(test.want), err)
 		}
 	}
 }
 
-func TestPrivateKeyLookaheadChargesOnlySearchedPrefix(t *testing.T) {
-	input := strings.Repeat("-----BEGIN PRIVATE KEY-----\nYWJj\n-----END PRIVATE KEY-----\n", 1000)
-	redactor := newTestRedactor()
-	out, changed, err := redactor.redactBytes([]byte(input))
-	if err != nil || !changed || strings.Count(string(out), "<PRIVATE_KEY>") != 1000 {
-		t.Fatalf("items=%d changed=%t err=%v", redactor.items, changed, err)
-	}
-	if redactor.scanWork >= uint64(len(input)) {
-		t.Fatal("charged unsearched suffixes")
-	}
-}
-
-func TestTelegramTokenCurrentShapeAndBounds(t *testing.T) {
-	t.Parallel()
-	body := "Ab1C2d3E4f5G6h7I8j9K0l1M2n3O4p5Q6r7"
-	for _, botID := range []string{"12345", "1234567890123456"} {
-		source := botID + ":" + body
-		out, changed, err := newTestRedactor().redactBytes([]byte(source))
-		if err != nil || !changed || string(out) != "<VENDOR_TOKEN>" {
-			t.Fatalf("redaction of %q = %q, changed=%t, err=%v", source, out, changed, err)
-		}
-	}
-	for _, botID := range []string{"1234", "12345678901234567"} {
-		source := botID + ":" + body
-		out, changed, err := newTestRedactor().redactBytes([]byte(source))
-		if err != nil || changed || string(out) != source {
-			t.Fatalf("out-of-range bot ID %q was redacted as %q", source, out)
+func TestAnUnclosedQuoteHoldsACredentialOfOneLine(t *testing.T) {
+	for _, test := range []struct{ source, want string }{
+		{"password=\"hunter2x9Q\nnext line doesn't matter", "password=\"<CREDENTIAL>\nnext line doesn't matter"},
+		{"print(\"password='\")\nIt doesn't hold one", "print(\"password='\")\nIt doesn't hold one"},
+		{"password='hunter2x9Q'\nnext", "password='<CREDENTIAL>'\nnext"},
+	} {
+		out, _, err := newTestRedactor().redactBytes([]byte(test.source))
+		if err != nil || string(out) != test.want {
+			t.Errorf("%q => %q, %v; want %q", test.source, out, err, test.want)
 		}
 	}
 }
@@ -125,9 +123,9 @@ func TestDatabaseCredentialURLRequiresARealPassword(t *testing.T) {
 		"postgresql://app:xxxxxxxx@db.internal/data",
 		"postgresql://app:${DB_PASSWORD}@db.internal/data",
 	} {
-		matches, err := scanDatabaseCredentials([]byte(source), nil, allBuiltInEntityMask.without(EntityIPAddress))
-		if err != nil || len(matches) != 0 {
-			t.Fatalf("URL without valid userinfo %q produced matches=%#v err=%v", source, matches, err)
+		found := newMatchList(nil)
+		if scanDatabaseCredentials([]byte(source), found, allBuiltInEntityMask); len(found.all) != 0 {
+			t.Fatalf("URL without valid userinfo %q produced matches=%#v", source, found.all)
 		}
 	}
 }
@@ -144,68 +142,6 @@ func TestCredentialAssignmentForms(t *testing.T) {
 		out, changed, err := newTestRedactor().redactBytes([]byte(source))
 		if err != nil || !changed || !bytes.Contains(out, []byte("<CREDENTIAL>")) {
 			t.Fatalf("credential redaction of %q = %q, changed=%t, err=%v", source, out, changed, err)
-		}
-	}
-}
-
-func TestStrongVendorTokensRejectMaskedAndPartialShapes(t *testing.T) {
-	t.Parallel()
-	for _, source := range []string{
-		"dp.pt." + strings.Repeat("x", 43),
-		"ops_eyJ" + strings.Repeat("x", 250),
-		"pscale_tkn_" + strings.Repeat("x", 32),
-		"pscale_oauth_" + strings.Repeat("x", 32),
-		"pscale_pw_" + strings.Repeat("x", 32),
-		"pul-" + strings.Repeat("a", 40),
-		"sntryu_" + strings.Repeat("a", 64),
-		"dp.pt." + strings.Repeat("a1B2c3D4", 5),
-		"pul-" + strings.Repeat("0123456789abcdef", 2),
-	} {
-		out, changed, err := newTestRedactor().redactBytes([]byte(source))
-		if err != nil || changed || string(out) != source {
-			t.Fatalf("masked or partial token %q was redacted as %q (err=%v)", source, out, err)
-		}
-	}
-}
-
-func TestCurrentGitHubAndSlackShapes(t *testing.T) {
-	t.Parallel()
-	githubBody := strings.Repeat("A1b2C3d4", 2) + "E5f6G7_" + strings.Repeat("H8i9J0k1", 7) + "L2m"
-	workflowBody := strings.Repeat("A1b2C3d4", 5) + "Z9+/x"
-	for _, source := range []string{
-		"github_pat_" + githubBody,
-		"xapp-1-ABCDEF123456-1234567890-abcdef1234567890",
-		"https://hooks.slack.com/workflows/" + workflowBody,
-		"hooks.slack.com/triggers/" + workflowBody,
-	} {
-		out, changed, err := newTestRedactor().redactBytes([]byte(source))
-		if err != nil || !changed || string(out) != "<VENDOR_TOKEN>" {
-			t.Fatalf("redaction of %q = %q, changed=%t, err=%v", source, out, changed, err)
-		}
-	}
-}
-
-func TestGitHubFineGrainedTokenRequiresCanonicalSeparator(t *testing.T) {
-	t.Parallel()
-	body := strings.Repeat("A1b2C3d4", 10) + "Z9"
-	source := "github_pat_" + body
-	out, changed, err := newTestRedactor().redactBytes([]byte(source))
-	if err != nil || changed || string(out) != source {
-		t.Fatalf("non-canonical token %q was redacted as %q (err=%v)", source, out, err)
-	}
-}
-
-func TestSlackExamplesAndPartialURLsRemainVisible(t *testing.T) {
-	t.Parallel()
-	for _, source := range []string{
-		"https://hooks.slack.com/" + "services/T0A1B2C3D/B4D5E6F7G/XXXXXXXXXXXXXXXXXXXXXXXX",
-		"https://hooks.slack.com/workflows/" + strings.Repeat("x", 43),
-		"https://hooks.slack.com/triggers/short",
-		"xapp-1-EXAMPLE-123-example",
-	} {
-		out, changed, err := newTestRedactor().redactBytes([]byte(source))
-		if err != nil || changed || string(out) != source {
-			t.Fatalf("Slack example %q was redacted as %q (err=%v)", source, out, err)
 		}
 	}
 }

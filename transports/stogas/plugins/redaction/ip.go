@@ -3,21 +3,20 @@ package redaction
 import (
 	"bytes"
 	"net/netip"
-	"slices"
+	"strings"
+	"unicode"
 )
 
 const maxIPAddressBytes = 128
 
-func scanIPAddresses(text []byte, matches []match) ([]match, error) {
-	first := len(matches)
-	matches, err := scanIPv4Addresses(text, matches)
-	if err != nil {
-		return nil, err
-	}
-	return scanIPv6Addresses(text, matches, slices.Clone(matches[first:]))
+func scanIPAddresses(text []byte, found *matchList) {
+	first := len(found.all)
+	scanIPv4Addresses(text, found)
+	scanIPv6Addresses(text, found, found.all[first:])
 }
 
-func scanIPv4Addresses(text []byte, matches []match) ([]match, error) {
+func scanIPv4Addresses(text []byte, found *matchList) {
+	version := -2 // where the last version ended
 	for start := 0; start < len(text); start++ {
 		if !isASCIIDigit(text[start]) || !ipv4BoundaryBefore(text, start) {
 			continue
@@ -48,13 +47,51 @@ func scanIPv4Addresses(text []byte, matches []match) ([]match, error) {
 		if parseErr != nil || !address.Is4() || address.Zone() != "" {
 			continue
 		}
-		matches, parseErr = appendMatch(matches, start, end, EntityIPAddress, 84)
-		if parseErr != nil {
-			return nil, parseErr
+		// The second of a range follows the first, as in oldVersion="0.0.0.0-4.5.0.0".
+		if start == version+1 || numbersVersion(text, start, end) {
+			version = end
+			continue
 		}
+		found.add(start, end, EntityIPAddress, 84)
 		start = end - 1
 	}
-	return matches, nil
+}
+
+// versionLabels are the words right before four numbers that are the version of a program or the number of
+// a section, as in Chrome/119.0.0.0, Version=4.0.0.0 and section 4.2.1.6. versionEndings follow one, as in
+// 1.2.3.4-rc1.
+var (
+	versionLabels = wordSet(`version ver v rv release build revision rev tag firmware driver kernel section sections sec clause chapter appendix paragraph oid
+		chrome headlesschrome chromium crios edg edga edgios edge opr opera firefox fxios safari samsungbrowser yabrowser vivaldi electron brave whale gsa`)
+	versionEndings = wordSet(`alpha beta rc pre preview dev snapshot release final node nightly canary build stable ga sp patch hotfix r p deb el ubuntu bpo`)
+)
+
+// numbersVersion reports whether the words beside the four numbers in text[start:end] say that they are no
+// address.
+func numbersVersion(text []byte, start, end int) bool {
+	const longestWord, mostBetween = 24, 4
+	if end+1 < len(text) && (text[end] == '-' || text[end] == '+' || text[end] == '~' || text[end] == '_') {
+		word := end + 1
+		for word < len(text) && word-end <= longestWord && isASCIILetter(text[word]) {
+			word++
+		}
+		if name := strings.ToLower(string(text[end+1 : word])); versionEndings[name] || text[end] == '+' && name != "" {
+			return true
+		}
+	}
+	last := start
+	for last > 0 && start-last < mostBetween && strings.IndexByte(" .:#-_=\"'`(>/[", text[last-1]) >= 0 {
+		last--
+	}
+	if bytes.HasSuffix(text[:last], []byte("§")) {
+		return true
+	}
+	first := last
+	for first > 0 && last-first <= longestWord && isASCIILetter(text[first-1]) {
+		first--
+	}
+	name := strings.ToLower(string(text[first:last]))
+	return versionLabels[name] || strings.HasSuffix(name, "version")
 }
 
 // scanIPv6Addresses matches IPv6 addresses in each maximal run of IPv6
@@ -64,8 +101,8 @@ func scanIPv4Addresses(text []byte, matches []match) ([]match, error) {
 // is rejected for a byte that a match replaces. Placeholders split a run that
 // is not one address at its IPv4 matches; a zone, which a colon may end, and
 // the run after it are matched independently.
-func scanIPv6Addresses(text []byte, matches []match, ipv4 []match) ([]match, error) {
-	scanner := ipv6Scanner{text: text, matches: matches, matchEnd: -1}
+func scanIPv6Addresses(text []byte, found *matchList, ipv4 []match) {
+	scanner := ipv6Scanner{text: text, found: found, matchEnd: -1}
 	next := 0
 	for position := 0; position < len(text); {
 		if !ipv6CoreByte(text[position]) {
@@ -84,18 +121,13 @@ func scanIPv6Addresses(text []byte, matches []match, ipv4 []match) ([]match, err
 		for next < len(ipv4) && ipv4[next].start < runEnd {
 			next++
 		}
-		var err error
-		position, err = scanner.run(position, runEnd, ipv4[first:next])
-		if err != nil {
-			return nil, err
-		}
+		position = scanner.run(position, runEnd, ipv4[first:next])
 	}
-	return scanner.matches, nil
 }
 
 type ipv6Scanner struct {
-	text    []byte
-	matches []match
+	text  []byte
+	found *matchList
 	// matchEnd is where the last IPv6 match ended. A run that starts there
 	// borders its placeholder rather than its zone.
 	matchEnd int
@@ -104,17 +136,16 @@ type ipv6Scanner struct {
 // run scans text[runStart:runEnd] and returns where scanning resumes. A run
 // that holds IPv4 matches but is not one address, as ::ffff:192.0.2.128 is,
 // is scanned as the parts between them.
-func (s *ipv6Scanner) run(runStart, runEnd int, ipv4 []match) (int, error) {
+func (s *ipv6Scanner) run(runStart, runEnd int, ipv4 []match) int {
 	if len(ipv4) > 0 && runEnd-runStart <= maxIPAddressBytes {
 		if start, end, resume, ok := s.candidate(runStart, runEnd, runStart == s.matchEnd, false); ok {
-			return resume, s.add(start, end)
+			s.add(start, end)
+			return resume
 		}
 	}
 	partStart, afterIPv4 := runStart, false
 	for _, address := range ipv4 {
-		if _, err := s.part(partStart, address.start, afterIPv4, true); err != nil {
-			return 0, err
-		}
+		s.part(partStart, address.start, afterIPv4, true)
 		partStart, afterIPv4 = address.end, true
 	}
 	return s.part(partStart, runEnd, afterIPv4, false)
@@ -123,7 +154,7 @@ func (s *ipv6Scanner) run(runStart, runEnd int, ipv4 []match) (int, error) {
 // part scans text[partStart:partEnd], whose edges may border redacted IPv4
 // addresses. A part longer than an address is scanned in windows; only the
 // window that ends it can match.
-func (s *ipv6Scanner) part(partStart, partEnd int, afterIPv4, beforeIPv4 bool) (int, error) {
+func (s *ipv6Scanner) part(partStart, partEnd int, afterIPv4, beforeIPv4 bool) int {
 	position := partStart
 	for position < partEnd {
 		tokenEnd := min(partEnd, position+maxIPAddressBytes)
@@ -135,19 +166,15 @@ func (s *ipv6Scanner) part(partStart, partEnd int, afterIPv4, beforeIPv4 bool) (
 		start, end, resume, ok := s.candidate(position, tokenEnd, openBefore, beforeIPv4)
 		position = resume
 		if ok {
-			if err := s.add(start, end); err != nil {
-				return 0, err
-			}
+			s.add(start, end)
 		}
 	}
-	return max(position, partEnd), nil
+	return max(position, partEnd)
 }
 
-func (s *ipv6Scanner) add(start, end int) error {
-	var err error
-	s.matches, err = appendMatch(s.matches, start, end, EntityIPAddress, 84)
+func (s *ipv6Scanner) add(start, end int) {
+	s.found.add(start, end, EntityIPAddress, 84)
 	s.matchEnd = end
-	return err
 }
 
 // candidate reports the address in text[tokenStart:tokenEnd], with any zone
@@ -188,10 +215,16 @@ func (s *ipv6Scanner) candidate(tokenStart, tokenEnd int, openBefore, openAfter 
 		return 0, 0, tokenEnd, false
 	}
 	address, err := netip.ParseAddr(string(text[start:end]))
-	if err != nil || !address.Is6() {
+	if err != nil || !address.Is6() || scopeOperator(text[start:end]) {
 		return 0, 0, tokenEnd, false
 	}
 	return start, end, tokenEnd, true
+}
+
+// scopeOperator reports whether value is source code and no address: the two colons of C++, Rust and
+// Haskell, alone or between names of the letters a to f, as in A::B.
+func scopeOperator(value []byte) bool {
+	return bytes.Count(value, []byte(":")) == 2 && bytes.IndexFunc(value, unicode.IsDigit) < 0
 }
 
 func ipv6CoreByte(value byte) bool {
@@ -207,22 +240,17 @@ func ipv6ZoneByte(value byte) bool {
 // invalid run must not hide it, since redacting the run's other addresses
 // would then expose it on the next pass.
 func ipv4BoundaryBefore(text []byte, start int) bool {
-	if start == 0 {
-		return true
-	}
-	previous := text[start-1]
-	return !ipIdentifierByte(previous) && previous != '.' && previous != '%'
+	return valueStarts(text, start) && (start == 0 || text[start-1] != '.' && text[start-1] != '%')
 }
 
 func ipv4BoundaryAfter(text []byte, end, scannedEnd int) bool {
 	if scannedEnd > end {
-		return scannedEnd == len(text) || !ipIdentifierByte(text[scannedEnd])
+		// A small letter goes on as the name of a file or a host, such as 1.2.3.4.tar.gz. A capital
+		// starts the next sentence.
+		return valueEnds(text, scannedEnd) || isASCIIUpper(text[scannedEnd])
 	}
-	if end == len(text) {
-		return true
-	}
-	next := text[end]
-	return !ipIdentifierByte(next) && next != '.' && next != '%'
+	// A percent sign starts a zone, or the escape of a web address.
+	return valueEnds(text, end) && (end == len(text) || text[end] != '%' || hexDigits(text[end+1:], 2))
 }
 
 func ipv4DotCount(value []byte) int {
@@ -236,22 +264,10 @@ func ipv4DotCount(value []byte) int {
 }
 
 func ipv6BoundaryBefore(text []byte, start int) bool {
-	if start == 0 {
-		return true
-	}
-	previous := text[start-1]
-	return !ipIdentifierByte(previous) && previous != ':' && previous != '%'
+	return valueStarts(text, start) && (start == 0 || text[start-1] != ':' && text[start-1] != '%')
 }
 
 // A colon after a zone starts the next run, which a match may replace.
 func ipv6BoundaryAfter(text []byte, end int, zoned bool) bool {
-	if end == len(text) {
-		return true
-	}
-	next := text[end]
-	return !ipIdentifierByte(next) && (zoned || next != ':') && next != '%'
-}
-
-func ipIdentifierByte(value byte) bool {
-	return isIdentifierByte(value) || value >= 0x80
+	return valueEnds(text, end) && (end == len(text) || (zoned || text[end] != ':') && text[end] != '%')
 }

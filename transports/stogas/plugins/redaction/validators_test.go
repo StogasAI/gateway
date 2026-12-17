@@ -33,7 +33,7 @@ func TestValidatorRejectsInvalidCheckDigitsAndDates(t *testing.T) {
 		{name: "Turkey national ID", valid: "10000000146", invalid: "10000000147", validate: turkeyNationalIDValid},
 		{name: "Germany tax ID", valid: "12345678903", invalid: "12345678904", validate: germanyTaxIDValid},
 		{name: "Sweden personal ID", valid: "8712202384", invalid: "8712202385", validate: func(value []byte) bool {
-			return swedenPersonalIDValid(value, value)
+			return swedenPersonalIDValid(value)
 		}},
 		{name: "Korea business number", valid: "1048656659", invalid: "1048656658", validate: koreaBusinessNumberValid},
 		{name: "Italy VAT", valid: "01333550323", invalid: "01333550324", validate: italyVATValid},
@@ -81,7 +81,7 @@ func TestNumericCheckDigitsRejectEveryWrongDigit(t *testing.T) {
 		{name: "Turkey national ID", valid: "10000000146", validate: turkeyNationalIDValid},
 		{name: "Germany tax ID", valid: "12345678903", validate: germanyTaxIDValid},
 		{name: "Sweden personal ID", valid: "8712202384", validate: func(value []byte) bool {
-			return swedenPersonalIDValid(value, value)
+			return swedenPersonalIDValid(value)
 		}},
 		{name: "Italy VAT", valid: "01333550323", validate: italyVATValid},
 		{name: "Nigeria NIN", valid: "12345678902", validate: nigeriaNINValid},
@@ -231,7 +231,7 @@ func TestExtendedValidatorCases(t *testing.T) {
 		}
 	}
 	for _, value := range []string{"8713322384", "8702302384", "8712602384"} {
-		if swedenPersonalIDValid([]byte(value), []byte(value)) {
+		if swedenPersonalIDValid([]byte(value)) {
 			t.Fatalf("invalid Swedish personal ID %q was accepted", value)
 		}
 	}

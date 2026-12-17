@@ -476,12 +476,8 @@ func germanyTaxIDValid(digits []byte) bool {
 	return check == int(digits[10]-'0')
 }
 
-func swedenPersonalIDValid(raw, digits []byte) bool {
+func swedenPersonalIDValid(digits []byte) bool {
 	if len(digits) != 10 && len(digits) != 12 || !allASCIIDigits(digits) {
-		return false
-	}
-	separatorAt := len(digits) - 4
-	if len(raw) != len(digits) && (len(raw) != len(digits)+1 || raw[separatorAt] != '-' && raw[separatorAt] != '+') {
 		return false
 	}
 	number := digits[len(digits)-10:]

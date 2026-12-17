@@ -700,10 +700,9 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// the client has been told of. Stopping the provider now would lose the usage that most
 		// providers report only at the end of the stream, so the stream goes on for that usage
 		// alone, unless stopping the call bills what it produced (stogas.State.RunningUsage).
-		ingestTail := func() bool {
+		ingestTail := func() {
 			ingestOnly = true
 			stopDelivery()
-			return false
 		}
 		finishClientTimeout := func() {
 			wait.stop()
@@ -800,11 +799,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 			sendStreamError(failure)
 		}
-		// deliver sends the events of one provider chunk and reports whether the stream has
-		// ended. terminal marks the chunk that ends the provider's stream.
-		deliver := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk, terminal bool) bool {
+		// deliver sends the events of one provider chunk. terminal marks the chunk that ends the
+		// provider's stream, with which the response ends.
+		deliver := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk, terminal bool) {
 			if ingestOnly {
-				return false
+				return
 			}
 			events := clientStreamEvents(state, chunks, includeChatUsage)
 			delivered := false
@@ -816,7 +815,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					if changed, err = reply.Event(event.responses, encoded); err != nil {
 						clear(encoded)
 						failStream(replyRedactionFailure(err))
-						return ingestTail()
+						ingestTail()
+						return
 					}
 					encoded = changed
 				}
@@ -829,7 +829,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				if err != nil {
 					failStream(responseEncodingFailure())
-					return ingestTail()
+					ingestTail()
+					return
 				}
 				if event.exportOnly {
 					clear(encoded)
@@ -843,12 +844,14 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					state.MarkProviderCompleted()
 					state.BifrostError = bifrostErr
 					sendStreamError(bifrostErr)
-					return ingestTail()
+					ingestTail()
+					return
 				}
 				if !responseMemory.grow(len(frame)) {
 					clear(frame)
 					failStream(streamMemoryCapacityError())
-					return ingestTail()
+					ingestTail()
+					return
 				}
 				responseBytes += len(frame)
 				if terminal && index == len(events)-1 && !sendDone && streamProof != nil {
@@ -856,7 +859,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					// the output that the client first gets in this event before it is made.
 					state.ObserveStreamOutput(provider, delivered || clientConnected)
 					finishSuccess(frame)
-					return true
+					return
 				}
 				if !clientConnected {
 					clear(frame)
@@ -872,7 +875,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					if deliveryCapacityExceeded {
 						clear(frame)
 						failStream(streamMemoryCapacityError())
-						return ingestTail()
+						ingestTail()
+						return
 					}
 					if wait.timedOut() {
 						finishClientTimeout()
@@ -892,17 +896,21 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			if terminal {
 				finishSuccess(nil)
 			}
-			return terminal
 		}
 		// holdChunk keeps a provider chunk of a reply that a redaction changes with the chunks
 		// that the client gets for it. The chunk counts toward the response limit and the
-		// request's memory while it is held, as its frames do afterwards.
+		// request's memory while it is held, as its frames do afterwards. A reply that a
+		// redaction can refuse is checked here, before the client gets any of it.
 		holdChunk := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk) *schemas.BifrostError {
 			bytes := 0
 			for _, event := range clientStreamEvents(state, chunks, includeChatUsage) {
 				encoded, err := marshalPayload(event.payload)
 				if err != nil {
+				err = reply.Check(event.responses, encoded)
 					return responseEncodingFailure()
+				if err != nil {
+					return replyRedactionFailure(err)
+				}
 				}
 				size := len(encoded)
 				clear(encoded)
@@ -918,26 +926,10 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			held = append(held, heldChunk{provider: provider, client: chunks, bytes: bytes})
 			return nil
 		}
-		// flushHeld sends the oldest held chunks, which the reply's redaction has changed, and
-		// reports whether the stream has ended. terminal says that the last of them ends the
-		// provider's stream.
-		flushHeld := func(ready int, terminal bool) bool {
-			flushed := held[:ready]
-			held = held[ready:]
-			for index, chunk := range flushed {
-				if deliver(chunk.provider, chunk.client, terminal && index == len(flushed)-1) {
-					return true
-				}
-				// The frames are charged now, and the stream goes on without the chunk.
-				responseMemory.shrink(chunk.bytes)
-				heldBytes -= chunk.bytes
-			}
-			return false
-		}
 		// sendHeld sends the held chunks that the reply's redaction has changed, of which Add
-		// reported ready, and reports whether the stream has ended. ended says that the stream
-		// has no more chunks, and terminal that the newest chunk ends the provider's stream.
-		sendHeld := func(ready int, err error, ended, terminal bool) bool {
+		// reported ready. ended says that the stream has no more chunks, and terminal that the
+		// newest chunk ends the provider's stream.
+		sendHeld := func(ready int, err error, ended, terminal bool) {
 			if err == nil && ended {
 				var rest int
 				rest, err = reply.End()
@@ -945,9 +937,18 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 			if err != nil {
 				failStream(replyRedactionFailure(err))
-				return ingestTail()
+				ingestTail()
+				return
 			}
-			return flushHeld(ready, terminal)
+			flushed := held[:ready]
+			held = held[ready:]
+			for index, chunk := range flushed {
+				deliver(chunk.provider, chunk.client, terminal && index == len(flushed)-1)
+				// The frames are charged now, and the stream goes on without the chunk.
+				flushed[index] = heldChunk{}
+				responseMemory.shrink(chunk.bytes)
+				heldBytes -= chunk.bytes
+			}
 		}
 
 		providerStopped := false
@@ -1088,20 +1089,17 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				reply, replyChecked = stogas.NewReplyRedaction(state, replyGrowth(responseMemory)), true
 			}
 			if reply == nil {
-				if deliver(chunk, chunks, terminal) {
-					return
-				}
-				continue
-			}
-			// The client gets the chunks of a reply that a redaction changes once no later
-			// chunk can change their texts (stogas.ReplyRedaction.Add).
-			if failure := holdChunk(chunk, chunks); failure != nil {
+				deliver(chunk, chunks, terminal)
+			} else if failure := holdChunk(chunk, chunks); failure != nil {
 				failStream(failure)
 				ingestTail()
-				continue
+			} else {
+				// The client gets the chunks of a reply that a redaction changes once no later
+				// chunk can change their texts (stogas.ReplyRedaction.Add).
+				ready, err := reply.Add(chunks)
+				sendHeld(ready, err, terminal, terminal)
 			}
-			ready, err := reply.Add(chunks)
-			if sendHeld(ready, err, terminal, terminal) {
+			if terminal {
 				return
 			}
 		}

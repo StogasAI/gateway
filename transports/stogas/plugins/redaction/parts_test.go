@@ -3,6 +3,7 @@ package redaction
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -246,10 +247,12 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 			LogProbs json.RawMessage
 			Message  struct {
 				Content     string
-				Annotations json.RawMessage
-				Audio       struct{ Data, Transcript string }
-				ToolCalls   []struct{ Function struct{ Arguments string } } `json:"tool_calls"`
-				Reasoning   string
+				Annotations []struct {
+					URLCitation struct{ URL, Title string } `json:"url_citation"`
+				}
+				Audio     struct{ Data, Transcript string }
+				ToolCalls []struct{ Function struct{ Arguments string } } `json:"tool_calls"`
+				Reasoning string
 			}
 		}
 	}
@@ -264,13 +267,18 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 	if err := json.Unmarshal([]byte(message.ToolCalls[0].Function.Arguments), &arguments); err != nil || arguments.To != `ID-"q"` || arguments.Phone != "<PHONE_NUMBER>" {
 		t.Errorf("arguments=%s err=%v", message.ToolCalls[0].Function.Arguments, err)
 	}
-	if response.ID != "chatcmpl-<CUSTOM_PII_1>" || response.Model != "<CUSTOM_PII_1>" ||
-		!strings.Contains(string(response.Choices[0].LogProbs), "+44 20 7123 4567") ||
-		!strings.Contains(string(message.Annotations), "+44 20 7123 4567") || !strings.Contains(string(message.Annotations), "<EMAIL_ADDRESS_1>") ||
-		message.Audio.Data != "<EMAIL_ADDRESS_1>" || message.Audio.Transcript != "b@corp.io" || message.Reasoning != "sealed <EMAIL_ADDRESS_1>" {
-		t.Errorf("protocol values, provider data or sealed reasoning changed: %s", out)
+	// A citation repeats the page that the text names, and log probabilities spell the text.
+	if citation := message.Annotations[0].URLCitation; citation.URL != "https://x.test/<PHONE_NUMBER>" || citation.Title != "b@corp.io" {
+		t.Errorf("citation=%+v", citation)
 	}
-	if summary := reply.Summary(); summary.ItemsRedacted != 2 || summary.ItemsRestored != 3 {
+	if probabilities := string(response.Choices[0].LogProbs); probabilities != "null" {
+		t.Errorf("logprobs=%s", probabilities)
+	}
+	if response.ID != "chatcmpl-<CUSTOM_PII_1>" || response.Model != "<CUSTOM_PII_1>" ||
+		message.Audio.Data != "<EMAIL_ADDRESS_1>" || message.Audio.Transcript != "b@corp.io" || message.Reasoning != "sealed <EMAIL_ADDRESS_1>" {
+		t.Errorf("protocol values, media or signed reasoning changed: %s", out)
+	}
+	if summary := reply.Summary(); summary.ItemsRedacted != 3 || summary.ItemsRestored != 4 {
 		t.Errorf("summary=%+v", summary)
 	}
 
@@ -300,7 +308,8 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 		t.Errorf("event=%s err=%v", out, err)
 	}
 
-	text, err := NewReply(policy, request.Restorer()).RedactReplyText(`{"to":"<CUSTOM_PII_1>"} +44 20 7123 4567`, true, true, false, nil)
+	// Arguments that are no valid JSON are changed as text, and a value still goes into their string.
+	text, _, err := streamedText(t, NewReply(policy, request.Restorer()), piecesOf(`{"to":"<CUSTOM_PII_1>"} +44 20 7123 4567`, 5), TextKind{JSON: true})
 	if err != nil || text != `{"to":"ID-\"q\""} <PHONE_NUMBER>` {
 		t.Errorf("text=%q err=%v", text, err)
 	}
@@ -341,7 +350,7 @@ func TestReplyRestoresIntoJSONOutput(t *testing.T) {
 			_ = json.Unmarshal(out, &reply)
 			return reply.Output[0].Content[0].Text
 		}},
-		"event": {event, ReplyResponsesTextEvent, func(out []byte) string {
+		"event": {event, ReplyResponsesEvent, func(out []byte) string {
 			var reply struct{ Text string }
 			_ = json.Unmarshal(out, &reply)
 			return reply.Text
@@ -373,7 +382,7 @@ func TestReplyRestoresIntoJSONOutput(t *testing.T) {
 		}
 	}
 	reply := NewReply(policy, request.Restorer())
-	if text, err := reply.RedactReplyText(document, true, true, false, nil); err != nil || !json.Valid([]byte(text)) {
+	if text, _, err := streamedText(t, reply, piecesOf(document, 3), TextKind{JSON: true}); err != nil || !json.Valid([]byte(text)) {
 		t.Errorf("streamed text %s, %v", text, err)
 	}
 }
@@ -409,7 +418,8 @@ func TestReplyRefusesAndBoundsGrowth(t *testing.T) {
 	if _, err := NewReply(nil, request.Restorer()).RedactReply([]byte(body), ReplyChat, reserve); !errors.Is(err, limit) {
 		t.Fatalf("err=%v", err)
 	}
-	if _, err := NewReply(nil, request.Restorer()).RedactReplyText(strings.Repeat("<CUSTOM_PII_1> ", 3), false, true, false, reserve); !errors.Is(err, limit) {
+	stream := NewReply(nil, request.Restorer()).NewReplyText(TextKind{})
+	if _, err := stream.Write(strings.Repeat("<CUSTOM_PII_1> ", 3), reserve); !errors.Is(err, limit) {
 		t.Fatalf("text err=%v", err)
 	}
 }
@@ -457,37 +467,176 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 		t.Fatalf("reply=%s summary=%+v err=%v", changed, reply.Summary(), err)
 	}
 
-	// A piece of a text that goes on waits for the whole text.
+	// A stream gives the pieces of such a text out as they come, and counts once the text ends.
 	reply = NewReply(record, nil)
+	stream := reply.NewReplyText(TextKind{})
 	for _, piece := range []string{"Write to a@cor", "p.io and b@corp.io"} {
-		if text, err := reply.RedactReplyText(piece, false, true, true, nil); err != nil || text != piece {
+		end, err := stream.Write(piece, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if final, err := stream.Final(); err != nil || final != end {
+			t.Fatalf("final=%d of %d err=%v", final, end, err)
+		}
+		if text, err := stream.Take(end, nil); err != nil || text != piece {
 			t.Fatalf("piece=%q err=%v", text, err)
 		}
 	}
 	if reply.Summary().ItemsRecorded != 0 {
 		t.Fatalf("pieces recorded %+v", reply.Summary())
 	}
-	if err := reply.RecordReplyText([]byte("Write to a@corp.io and b@corp.io")); err != nil || reply.Summary().ItemsRecorded != 2 {
+	if rewritten, err := stream.End(nil); err != nil || rewritten || reply.Summary().ItemsRecorded != 2 {
 		t.Fatalf("summary=%+v err=%v", reply.Summary(), err)
 	}
 }
 
-// A provider refuses angle brackets in a message's name, so a placeholder there has none, with
-// its number when the redaction restores, and the same value in the text keeps the brackets that
-// a reply is restored by.
+// OpenAI and Azure take a message's name of at most 64 characters without angle brackets (capture
+// openai/redacted-names-and-lists), so a placeholder there has none, with its number when the
+// redaction restores, and a name that its placeholders would make longer becomes one placeholder.
+// A tool's name stays, because its definition, its calls and its results have to agree on it.
 func TestAMessageNameHoldsItsPlaceholderWithoutBrackets(t *testing.T) {
 	t.Parallel()
-	const body = `{"messages":[{"role":"user","name":"team:n@corp.io","content":"Write to n@corp.io"}]}`
-	for action, want := range map[Action]string{
-		ActionReplace: `[{"role":"user","name":"team:EMAIL_ADDRESS","content":"Write to <EMAIL_ADDRESS>"}]`,
-		ActionRestore: `[{"role":"user","name":"team:EMAIL_ADDRESS_1","content":"Write to <EMAIL_ADDRESS_1>"}]`,
+	addresses := func(count int) string { return strings.Repeat("a@b.co-", count-1) + "a@b.co" }
+	for _, test := range []struct{ role, name, replaced, restored string }{
+		{"user", "n@corp.io", "EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"assistant", "team:n@corp.io", "team:EMAIL_ADDRESS", "team:EMAIL_ADDRESS_1"},
+		{"system", "n@corp.io-m@corp.io", "EMAIL_ADDRESS-EMAIL_ADDRESS", "EMAIL_ADDRESS_1-EMAIL_ADDRESS_2"},
+		{"user", addresses(2), "EMAIL_ADDRESS-EMAIL_ADDRESS", "EMAIL_ADDRESS_1-EMAIL_ADDRESS_1"},
+		// Four placeholders are 55 characters long, and 63 with their numbers.
+		{"user", addresses(4), "EMAIL_ADDRESS-EMAIL_ADDRESS-EMAIL_ADDRESS-EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"user", addresses(5), "EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"developer", strings.Repeat("x", 50) + ":n@corp.io", strings.Repeat("x", 50) + ":EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"user", strings.Repeat("x", 51) + ":n@corp.io", "EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		// The provider counts characters, not bytes.
+		{"user", strings.Repeat("ü", 50) + ":n@corp.io", strings.Repeat("ü", 50) + ":EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"user", strings.Repeat("n", 60) + "@corp.io", "EMAIL_ADDRESS", "EMAIL_ADDRESS_1"},
+		{"user", strings.Repeat("x", 80), strings.Repeat("x", 80), strings.Repeat("x", 80)},
+		{"tool", "n@corp.io", "n@corp.io", "n@corp.io"},
+		{"function", "n@corp.io", "n@corp.io", "n@corp.io"},
 	} {
-		fields, _, err := redactFields(t, partsPolicy(t, Options{Patterns: emails, Action: action}), SurfaceChat, body)
-		if err != nil {
-			t.Fatal(err)
+		for action, want := range map[Action]string{ActionReplace: test.replaced, ActionRestore: test.restored} {
+			body, err := json.Marshal(map[string]any{"messages": []any{map[string]string{"role": test.role, "name": test.name, "content": "hi"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields, redactor, err := redactFields(t, partsPolicy(t, Options{Patterns: emails, Action: action}), SurfaceChat, string(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var messages []struct{ Name string }
+			if err := json.Unmarshal(fields["messages"], &messages); err != nil {
+				t.Fatal(err)
+			}
+			if got := messages[0].Name; got != want {
+				t.Errorf("%s %q, action %d: %q, want %q", test.role, test.name, action, got, want)
+			}
+			// What stood in the name comes back where the model writes its placeholder.
+			if action == ActionRestore && want != test.name {
+				reply := NewReply(nil, redactor.Restorer())
+				if text, err := wholeText(t, reply, want, TextKind{}); err != nil || text != test.name {
+					t.Errorf("the reply to %q says %q: %v", test.name, text, err)
+				}
+			}
 		}
-		if got := string(fields["messages"]); got != want {
-			t.Errorf("action %d: %s, want %s", action, got, want)
+	}
+	// A value that no reply may show keeps the whole name from coming back.
+	both := partsPolicy(t, Options{Patterns: emails}, Options{Patterns: []Pattern{PatternPhoneNumber}, Action: ActionRestore})
+	fields, redactor, err := redactFields(t, both, SurfaceChat, `{"messages":[{"role":"user","name":"`+addresses(4)+`:+442079460123"}]}`)
+	if err != nil || string(fields["messages"]) != `[{"role":"user","name":"EMAIL_ADDRESS"}]` || redactor.Restorer() != nil {
+		t.Errorf("%s, restorer %v, %v", fields["messages"], redactor.Restorer(), err)
+	}
+}
+
+// Every placeholder is a name that OpenAI and Azure take, also with the number of a restored value:
+// letters, digits and underscores (capture openai/redacted-names-and-lists).
+func TestEveryPlaceholderFitsAMessageName(t *testing.T) {
+	t.Parallel()
+	for entity := EntityEmail; entity <= entityCustom; entity++ {
+		name := strings.Trim(placeholder(entity), "<>") + "_1000000"
+		if len(name) > maxNameCharacters || strings.IndexFunc(name, func(character rune) bool {
+			return character > 0x7f || !isIdentifierByte(byte(character))
+		}) >= 0 {
+			t.Errorf("a name cannot hold %q", name)
+		}
+	}
+}
+
+// A term or a pattern of the customer's in a name gets the same placeholder, and the names of
+// tools and of the items of Responses stay, because their definitions, calls and results have to
+// agree on them.
+func TestOnlyTheNameOfAMessageIsRedacted(t *testing.T) {
+	t.Parallel()
+	whole := false
+	policy := partsPolicy(t, Options{Patterns: emails, Literals: []Literal{{Text: "Nightjar", WholeWord: &whole}}, CustomPatterns: []CustomPattern{{Expression: `EMP-\d{4}`}}})
+	for _, test := range []struct {
+		surface    Surface
+		body, want string
+	}{
+		{SurfaceChat, `{"messages":[{"role":"user","name":"Nightjar_EMP-0042","content":"hi"}]}`, `{"messages":[{"role":"user","name":"CUSTOM_PII_CUSTOM_PII","content":"hi"}]}`},
+		{SurfaceChat, `{"messages":[{"role":"user","name":"< n@corp.io >","content":"hi"}]}`, `{"messages":[{"role":"user","name":"< EMAIL_ADDRESS >","content":"hi"}]}`},
+		{SurfaceChat, `{"messages":[{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"n@corp.io","arguments":"{}"}}]},{"role":"tool","tool_call_id":"c","name":"n@corp.io","content":"ok"}],"tools":[{"type":"function","function":{"name":"n@corp.io"}}],"tool_choice":{"type":"function","function":{"name":"n@corp.io"}}}`, ""},
+		{SurfaceResponses, `{"input":[{"type":"function_call","call_id":"c","name":"n@corp.io","arguments":"{}"},{"type":"function_call_output","call_id":"c","output":"ok"}],"tools":[{"type":"function","name":"n@corp.io"}],"tool_choice":{"type":"function","name":"n@corp.io"},"prompt":{"id":"pmpt_1"}}`, ""},
+	} {
+		fields, _, err := redactFields(t, policy, test.surface, test.body)
+		got, _ := json.Marshal(fields)
+		want := test.want
+		if want == "" {
+			want = test.body
+		}
+		var gotValue, wantValue any
+		if json.Unmarshal(got, &gotValue) != nil || json.Unmarshal([]byte(want), &wantValue) != nil || err != nil || !reflect.DeepEqual(gotValue, wantValue) {
+			t.Errorf("%s\n became %s, %v", test.body, got, err)
+		}
+	}
+}
+
+// A model repeats the placeholder of a message's name as the name has it, without brackets. It is
+// one only where no letter, digit or underscore continues it, and a stream that ends in the start
+// of one waits for the rest.
+func TestAPlaceholderWithoutBracketsComesBack(t *testing.T) {
+	t.Parallel()
+	const request = `{"messages":[{"role":"user","name":"n@corp.io","content":"Write to m@corp.io and \"q@corp.io\""}]}`
+	_, redactor, err := redactFields(t, partsPolicy(t, Options{Patterns: emails, Action: ActionRestore}), SurfaceChat, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "EMAIL_ADDRESS_1 asked <EMAIL_ADDRESS_1> to copy <EMAIL_ADDRESS_2>, EMAIL_ADDRESS_2, MY_EMAIL_ADDRESS_1, " +
+		"EMAIL_ADDRESS_12, EMAIL_ADDRESS_1x, EMAIL_ADDRESS, EMAIL, (EMAIL_ADDRESS_1) and EMAIL_ADDRESS_1"
+	// Only the second address has never stood in a name, so without brackets it is ordinary text.
+	const want = "n@corp.io asked n@corp.io to copy m@corp.io, EMAIL_ADDRESS_2, MY_EMAIL_ADDRESS_1, " +
+		"EMAIL_ADDRESS_12, EMAIL_ADDRESS_1x, EMAIL_ADDRESS, EMAIL, (n@corp.io) and n@corp.io"
+	for _, isJSON := range []bool{false, true} {
+		given, wanted := text, want
+		if isJSON {
+			given, wanted = `{"note":"`+text+`"}`, `{"note":"`+want+`"}`
+		}
+		if got, err := wholeText(t, NewReply(nil, redactor.Restorer()), given, TextKind{JSON: isJSON}); err != nil || got != wanted {
+			t.Errorf("whole, JSON %v: %q, want %q: %v", isJSON, got, wanted, err)
+		}
+		for cut := range len(given) + 1 {
+			stream := NewReply(nil, redactor.Restorer()).NewReplyText(TextKind{JSON: isJSON})
+			got := ""
+			for _, piece := range []string{given[:cut], given[cut:]} {
+				if _, err := stream.Write(piece, nil); err != nil {
+					t.Fatal(err)
+				}
+				final, err := stream.Final()
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := stream.Take(final, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got += out
+			}
+			if _, err := stream.End(nil); err != nil {
+				t.Fatal(err)
+			}
+			rest, err := stream.Take(stream.Len(), nil)
+			if err != nil || got+rest != wanted {
+				t.Fatalf("cut at %d, JSON %v: %q, want %q: %v", cut, isJSON, got+rest, wanted, err)
+			}
 		}
 	}
 }

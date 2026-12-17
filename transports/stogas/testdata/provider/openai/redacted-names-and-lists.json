@@ -1,0 +1,1995 @@
+{
+	"shows": "OpenAI and Azure take a Chat message's name of at most 64 characters that holds no space and none of < > | \\ /, so a placeholder in brackets fails there and one without them passes. OpenAI, Azure, Claude and Gemini take an enum that repeats a value, as redaction leaves a list of addresses, in a tool and in an output schema, and Claude and Gemini take a repeated stop sequence.",
+	"recorded": "2026-12-15",
+	"exchanges": [
+		{
+			"name": "openai name in brackets",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "<EMAIL_ADDRESS>",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string does not match pattern. Expected a string that matches the pattern '^[^\\s<|\\\\/>]+$'.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai name without brackets",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "EMAIL_ADDRESS",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEHyk43jdFXz6VJbe6rJJcJRnZ8X",
+					"object": "chat.completion",
+					"created": 1797308330,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 13,
+						"completion_tokens": 4,
+						"total_tokens": 17,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai name of two words",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "Ana Lopez",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string does not match pattern. Expected a string that matches the pattern '^[^\\s<|\\\\/>]+$'.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai name of 64 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEHz5Vv52lQioEoe4x1KikTn63go",
+					"object": "chat.completion",
+					"created": 1797308331,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 19,
+						"completion_tokens": 4,
+						"total_tokens": 23,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai name of 65 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai tool with a repeated value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "write_to",
+								"strict": false,
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"person": {
+											"type": "string",
+											"enum": [
+												"<EMAIL_ADDRESS>",
+												"<EMAIL_ADDRESS>"
+											]
+										}
+									},
+									"required": [
+										"person"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEI0qb2gcQzSUqEldxgyhGm9r2x6",
+					"object": "chat.completion",
+					"created": 1797308332,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 129,
+						"completion_tokens": 5,
+						"total_tokens": 134,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai strict tool with a repeated value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "write_to",
+								"strict": true,
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"person": {
+											"type": "string",
+											"enum": [
+												"<EMAIL_ADDRESS>",
+												"<EMAIL_ADDRESS>"
+											]
+										}
+									},
+									"required": [
+										"person"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEI11h0Wcywr05qaiK2W9fbl4kkw",
+					"object": "chat.completion",
+					"created": 1797308333,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 129,
+						"completion_tokens": 4,
+						"total_tokens": 133,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai output schema with a repeated value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "person",
+							"strict": false,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEI1ptmKHJBjaixp7SF4KM1ZAAMb",
+					"object": "chat.completion",
+					"created": 1797308333,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"person\":\"OK\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 11,
+						"total_tokens": 59,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai strict output schema with a repeated value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "person",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EvEI2aPnltBat5UDztRRXbaIbMgzG",
+					"object": "chat.completion",
+					"created": 1797308334,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"person\":\"<EMAIL_ADDRESS>\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 14,
+						"total_tokens": 62,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure name in brackets",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "<EMAIL_ADDRESS>",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string does not match pattern. Expected a string that matches the pattern '^[^\\s<|\\\\/>]+$'.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure name without brackets",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "EMAIL_ADDRESS",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308337,
+					"id": "chatcmpl-EvEI5tbndZ09up8hZm56yVSNhgtAs",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261211074332-1595cdac-prefill-r6-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 4,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 9,
+							"engine_ttft_ms": 244,
+							"engine_ttlt_ms": 291,
+							"pre_inference_ms": 113,
+							"service_tbt_ms": 11,
+							"service_ttft_ms": 582,
+							"service_ttlt_ms": 627,
+							"user_visible_ttft_ms": 469
+						},
+						"prompt_tokens": 13,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 17
+					}
+				}
+			}
+		},
+		{
+			"name": "azure name of two words",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "Ana Lopez",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string does not match pattern. Expected a string that matches the pattern '^[^\\s<|\\\\/>]+$'.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure name of 64 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308337,
+					"id": "chatcmpl-EvEI5zh5DD2smtvMybhGLyAkuRdzW",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261211074332-1595cdac-prefill-r12-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 4,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 9,
+							"engine_ttft_ms": 201,
+							"engine_ttlt_ms": 246,
+							"pre_inference_ms": 87,
+							"service_tbt_ms": 8,
+							"service_ttft_ms": 508,
+							"service_ttlt_ms": 540,
+							"user_visible_ttft_ms": 421
+						},
+						"prompt_tokens": 19,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 23
+					}
+				}
+			}
+		},
+		{
+			"name": "azure name of 65 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'messages[0].name': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "messages[0].name",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure tool with a repeated value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "write_to",
+								"strict": false,
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"person": {
+											"type": "string",
+											"enum": [
+												"<EMAIL_ADDRESS>",
+												"<EMAIL_ADDRESS>"
+											]
+										}
+									},
+									"required": [
+										"person"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308339,
+					"id": "chatcmpl-EvEI7vMnKZ60RMQMI8ObXVXOCpeas",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e80f3701-prefill-r11-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 8,
+							"engine_ttft_ms": 182,
+							"engine_ttlt_ms": 231,
+							"pre_inference_ms": 158,
+							"service_tbt_ms": 5,
+							"service_ttft_ms": 644,
+							"service_ttlt_ms": 669,
+							"user_visible_ttft_ms": 486
+						},
+						"prompt_tokens": 129,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 134
+					}
+				}
+			}
+		},
+		{
+			"name": "azure strict tool with a repeated value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "write_to",
+								"strict": true,
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"person": {
+											"type": "string",
+											"enum": [
+												"<EMAIL_ADDRESS>",
+												"<EMAIL_ADDRESS>"
+											]
+										}
+									},
+									"required": [
+										"person"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308340,
+					"id": "chatcmpl-EvEI85OgPhrtcv2riEomxPgamuqMf",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e80f3701-prefill-r11-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 8,
+							"engine_ttft_ms": 165,
+							"engine_ttlt_ms": 212,
+							"pre_inference_ms": 88,
+							"service_tbt_ms": 8,
+							"service_ttft_ms": 421,
+							"service_ttlt_ms": 463,
+							"user_visible_ttft_ms": 333
+						},
+						"prompt_tokens": 129,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 134
+					}
+				}
+			}
+		},
+		{
+			"name": "azure output schema with a repeated value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "person",
+							"strict": false,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"person\":\"<EMAIL_ADDRESS>\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308340,
+					"id": "chatcmpl-EvEI83e34HM0dwzWfkWCv3tecHxTu",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261211074332-1595cdac-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 14,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 10,
+							"engine_ttft_ms": 160,
+							"engine_ttlt_ms": 308,
+							"pre_inference_ms": 139,
+							"service_tbt_ms": 10,
+							"service_ttft_ms": 549,
+							"service_ttlt_ms": 683,
+							"user_visible_ttft_ms": 410
+						},
+						"prompt_tokens": 48,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 62
+					}
+				}
+			}
+		},
+		{
+			"name": "azure strict output schema with a repeated value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "person",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"person\":\"<EMAIL_ADDRESS>\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797308342,
+					"id": "chatcmpl-EvEIAf7sZXXfE3ETtOT8AZW00bOgD",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261211074332-1595cdac-prefill-r7-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 14,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 10,
+							"engine_ttft_ms": 208,
+							"engine_ttlt_ms": 353,
+							"pre_inference_ms": 48,
+							"service_tbt_ms": 10,
+							"service_ttft_ms": 489,
+							"service_ttlt_ms": 631,
+							"user_visible_ttft_ms": 441
+						},
+						"prompt_tokens": 48,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 62
+					}
+				}
+			}
+		},
+		{
+			"name": "anthropic tool with a repeated value",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "write_to",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci2sJZm4jqF7x5HGzLNjF",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 405,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "anthropic strict tool with a repeated value",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "write_to",
+							"strict": true,
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci2sJb5gxD8YSJ4bJiyma",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 405,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "anthropic output schema with a repeated value",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"output_config": {
+						"format": {
+							"type": "json_schema",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"person": {
+										"type": "string",
+										"enum": [
+											"<EMAIL_ADDRESS>",
+											"<EMAIL_ADDRESS>"
+										]
+									}
+								},
+								"required": [
+									"person"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci2sJfXq2ZnjW646DAJkk",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "{\"person\": \"<EMAIL_ADDRESS>\"}"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 246,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "anthropic repeated stop sequence",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"stop_sequences": [
+						"<EMAIL_ADDRESS>",
+						"<EMAIL_ADDRESS>"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011Ci2sJjibcgWNjoPHxn5LD",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 15,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "google-cloud tool with a repeated value",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "write_to",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"person": {
+												"type": "string",
+												"enum": [
+													"<EMAIL_ADDRESS>",
+													"<EMAIL_ADDRESS>"
+												]
+											}
+										},
+										"required": [
+											"person"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a1+6elOAJZf5Szirm8qcbxYjzwCLhCcGr2L/i5xWTD+U6vhA1ibakK06svb0zMqaMup/lX4EUCWw1R5R+hG7oRFqOQdmT9qxbgDQeO8FRrO5QqF5pzuj289i1LNyqzMED+GM/DzacjPkmArYj1snBErYIeH5aUo/XpNdf78qTo8Z4vw7fKPp5/vTZgXXwN8xn2vvSBSCbI6CpgU="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 33,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 34,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 33
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-15T04:19:06.071071Z",
+					"responseId": "ur8ga5-rBI2Sl7oPgKOdsAg"
+				}
+			}
+		},
+		{
+			"name": "google-cloud output schema with a repeated value",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"person": {
+									"type": "string",
+									"enum": [
+										"<EMAIL_ADDRESS>",
+										"<EMAIL_ADDRESS>"
+									]
+								}
+							},
+							"required": [
+								"person"
+							],
+							"additionalProperties": false
+						},
+						"responseMimeType": "application/json"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "{\"person\": \"<EMAIL_ADDRESS>\"}",
+										"thoughtSignature": "AY89a18u4bdx1hXPAyUql5D6H3T4nQ2GVZk82+Jrd25wKc5LWDV6oRp1tEuJLokAtTQ469myy61uSa8BxIqUqBl1Ze8Lgm87mOCV/faqiFUs8PVKjcGIXk9y1Jo9o7fm2jliuuuiXoWpQXBS0y+FYtTtL4IpR2YJDo6hS7BLJsQLWaBPQ/zJqpuVVc4iDZDSPJIE4fYTc080Xiqi/JEk"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 74,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 84,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 74
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 10
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-15T04:19:06.601025Z",
+					"responseId": "ur8ga8HXJMuVsbwPivCN6QE"
+				}
+			}
+		},
+		{
+			"name": "google-cloud repeated stop sequence",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"stopSequences": [
+							"<EMAIL_ADDRESS>",
+							"<EMAIL_ADDRESS>"
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/eD+uMxT7z8oO2Z7Cax3Fz+qJNIke+XyQ1pxod8BQ1jit+8nTaDL+Dc/naja6FlXPelZtmPNzTHt2LnIX5z7j9L6ygeZceZXJQ2ElrvvzPWIGDwlYGBT2lIsCI2UuV9LkelsEDj4odYbRwHM5epGGIybrauFQPG3GuSRxfFeGuBZ3RgYYi/YB0nufOgZSf0/HI0w9935Uo0CTc"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 6,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-15T04:19:07.371410Z",
+					"responseId": "u78ga9LVFs-_sbwPh8LcsQo"
+				}
+			}
+		}
+	]
+}

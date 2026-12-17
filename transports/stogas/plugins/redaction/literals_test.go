@@ -137,9 +137,10 @@ func TestLiteralMixedOptionsOverlapsAndOriginalText(t *testing.T) {
 	for input, expected := range map[string]string{
 		"PROJECTAURORA ProjectAruora projectaruora": "<CUSTOM_PII> <CUSTOM_PII> projectaruora",
 		"xHTTPS://PRIVATE.TEST/page":                "x<CUSTOM_PII>page",
-		"[日本語] 日本語学":                                "[<CUSTOM_PII>] 日本語学",
-		"abcdefgh":                                  "<CUSTOM_PII>",
-		"éProjectAurora ProjectAurorá":             "éProjectAurora ProjectAurorá",
+		// Japanese text does not show where a word ends.
+		"[日本語] 日本語学":                    "[<CUSTOM_PII>] <CUSTOM_PII>学",
+		"abcdefgh":                      "<CUSTOM_PII>",
+		"éProjectAurora ProjectAurorá": "éProjectAurora ProjectAurorá",
 	} {
 		out, _, err := NewWithPolicy(p).redactBytes([]byte(input))
 		if err != nil || string(out) != expected {

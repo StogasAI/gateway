@@ -47,6 +47,97 @@ func TestInternationalEmailPresentations(t *testing.T) {
 	}
 }
 
+// Text that is not JSON as a whole can quote the escapes of JSON, source code, a terminal or a web
+// address. The last letter of an escape is no part of the value after it.
+func TestValuesAfterAnEscape(t *testing.T) {
+	t.Parallel()
+	policy := mustCompilePolicy(t, Options{Patterns: supportedPatterns[:], Literals: []Literal{{Text: "Nightjar"}}})
+	const token = "ghp_" + "16C7e42F292c6912E7710c838347Ae178B4a"
+	values := []struct{ value, placeholder string }{
+		{"ana@corp.io", "<EMAIL_ADDRESS>"}, {"+44 20 7123 4567", "<PHONE_NUMBER>"}, {"4532 0151 1283 0366", "<PAYMENT_CARD>"},
+		{"192.0.2.128", "<IP_ADDRESS>"}, {"GB82 WEST 1234 5698 7654 32", "<IBAN>"}, {token, "<VENDOR_TOKEN>"}, {"Nightjar", "<CUSTOM_PII>"},
+		{"postgres://app:" + "hunter2x9Q@db.corp.io/app", "<DATABASE_URL>"},
+	}
+	for _, escape := range []string{`\n`, `\r\n`, `\t`, `\\n`, `\u003c`, `\u0022`, `\x3c`, "\x1b[32m", "\x1b[1;31m", "\x1b[38;5;196m"} {
+		for _, test := range values {
+			source := `Log "key":"` + escape + test.value + `\n" end`
+			want := `Log "key":"` + escape + test.placeholder + `\n" end`
+			if out, _, err := NewWithPolicy(policy).redactBytes([]byte(source)); err != nil || string(out) != want {
+				t.Errorf("%q => %q, %v, want %q", source, out, err, want)
+			}
+		}
+	}
+	for _, test := range []struct{ source, want string }{
+		// The word that says what a value is can follow an escape too.
+		{`Log "\nSSN: 001010001"`, `Log "\nSSN: <US_SSN>"`},
+		{`Log "\npassword=hunter2x9Q"`, `Log "\npassword=<CREDENTIAL>"`},
+		{`Log "Authorization: Basic YXBwOmh1bnRlcjJ4OVE=\nHost: x.io"`, `Log "Authorization: Basic <CREDENTIAL>\nHost: x.io"`},
+		{`Log "Authorization: Bearer 7Hq2xV9mK4tR8wZ1pL6n\nHost: x.io"`, `Log "Authorization: Bearer <CREDENTIAL>\nHost: x.io"`},
+		{`Log "postgres://app:hunter\2x9Q@db.corp.io/app\nnext"`, `Log "<DATABASE_URL>\nnext"`},
+		{"https://x.io/?q=%20" + token, "https://x.io/?q=%20<VENDOR_TOKEN>"},
+		{"https://x.io/?ip=%20192.0.2.128", "https://x.io/?ip=%20<IP_ADDRESS>"},
+		// A letter that no escape holds belongs to its word.
+		{"sn" + token, "sn" + token},
+		{`C:\names\n` + "otes", `C:\names\n` + "otes"},
+		{"[32m" + token, "[32m" + token},
+	} {
+		if out, _, err := NewWithPolicy(policy).redactBytes([]byte(test.source)); err != nil || string(out) != test.want {
+			t.Errorf("%q => %q, %v, want %q", test.source, out, err, test.want)
+		}
+	}
+}
+
+// An address in a web address or a form is replaced alone, so the rest of it still says where it
+// leads.
+func TestEmailsInWebAddresses(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ source, want string }{
+		{"https://x.io/p?email=ana@corp.io&list=4", "https://x.io/p?email=<EMAIL_ADDRESS>&list=4"},
+		{"https://x.io/p?list=4&email=ana@corp.io#top", "https://x.io/p?list=4&email=<EMAIL_ADDRESS>#top"},
+		{"https://x.io/unsubscribe/ana%40corp.io?list=4", "https://x.io/unsubscribe/<EMAIL_ADDRESS>?list=4"},
+		{"https://x.io/u/ana@corp.io", "https://x.io/u/<EMAIL_ADDRESS>"},
+		{"https://x.io/" + strings.Repeat("segment/", 12) + "page?email=ana@corp.io", "https://x.io/" + strings.Repeat("segment/", 12) + "page?email=<EMAIL_ADDRESS>"},
+		{"https://x.io/" + strings.Repeat("segment/", 12) + "ana@corp.io", "https://x.io/" + strings.Repeat("segment/", 12) + "<EMAIL_ADDRESS>"},
+		{"name=Ana&email=ana%2Bnews%40corp.io&x=1", "name=Ana&email=<EMAIL_ADDRESS>&x=1"},
+		{"mailto:ana@corp.io?subject=Hi", "mailto:<EMAIL_ADDRESS>?subject=Hi"},
+		{"https://x.io/%40team/app and https://x.io/@team/app.io", "https://x.io/%40team/app and https://x.io/@team/app.io"},
+		{"https://x.io/?to=ana%40example.com", "https://x.io/?to=ana%40example.com"},
+		// Outside an address, every character that a mailbox can have belongs to it.
+		{"From bounces+12-ana=corp.io@mail.contoso.com", "From <EMAIL_ADDRESS>"},
+		{"Ask sales&marketing@corp.io", "Ask <EMAIL_ADDRESS>"},
+		{"Ask o'brien@corp.io", "Ask <EMAIL_ADDRESS>"},
+		// A repository's address names no person.
+		{"git clone git@github.com:team/app.git", "git clone git@github.com:team/app.git"},
+		{"git clone ssh://git@git.corp.io/team/app.git", "git clone ssh://git@git.corp.io/team/app.git"},
+		{"Ask legit@corp.io", "Ask <EMAIL_ADDRESS>"},
+		{"To: " + strings.Repeat("a", 65) + "@corp.io", "To: " + strings.Repeat("a", 65) + "@corp.io"},
+	} {
+		if out, _, err := newTestRedactor().redactBytes([]byte(test.source)); err != nil || string(out) != test.want {
+			t.Errorf("%q\n  got %q, %v\n want %q", test.source, out, err, test.want)
+		}
+	}
+}
+
+// Every detector but those of secrets decides a match within the reach that a stream holds back, also
+// one whose groups a text puts far apart.
+func TestNumbersFarApartAreNoMatch(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		source  string
+		matches bool
+	}{
+		{"NINO AB 12 34 56 C", true}, {"NINO AB123456C", true}, {"NINO AB   12   34   56   C", true},
+		{"NINO AB" + strings.Repeat(" ", 600) + "123456C", false},
+		{"IBAN GB82" + strings.Repeat(" ", 600) + "WEST12345698765432", false},
+		{"Call +44" + strings.Repeat(" ", 600) + "2071234567", false},
+	} {
+		out, changed, err := newTestRedactor().redactBytes([]byte(test.source))
+		if err != nil || changed != test.matches {
+			t.Errorf("%q => %q, %v", test.source, out, err)
+		}
+	}
+}
+
 func TestUnicodeNumberPresentations(t *testing.T) {
 	for _, test := range []struct{ source, want string }{
 		{"Call +44\u00a020\u00a07123\u00a04567.", "Call <PHONE_NUMBER>."},
@@ -56,8 +147,11 @@ func TestUnicodeNumberPresentations(t *testing.T) {
 		{"SSN ٢١٩-٠٩-٩٩٩٩", "SSN <US_SSN>"},
 		{"SSN 𝟚𝟙𝟡-𝟘𝟡-𝟡𝟡𝟡𝟡", "SSN <US_SSN>"},
 		{"SSN 219\u201109\u20119999", "SSN <US_SSN>"},
+		{"SSN 219\u201309\u20139999", "SSN <US_SSN>"},
+		{"Call 415\u2012555\u20122671.", "Call <PHONE_NUMBER>."},
 		{"SSN ２１９-０９-９９９９０", "SSN ２１９-０９-９９９９０"},
-		{"IDé２１９-０９-９９９９", "IDé２１９-０９-９９９９"},
+		{"IDé２１９-０９-９９９９", "IDé<US_SSN>"},
+		{"ID２１９-０９-９９９９", "ID２１９-０９-９９９９"},
 		{"SSN ６６６-１２-３４５６", "SSN ６６６-１２-３４５６"},
 		{"Call +９９９ １２ ３４５ ６７８９.", "Call +９９９ １２ ３４５ ６７８９."},
 	} {

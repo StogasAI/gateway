@@ -19,6 +19,9 @@ type customMatcher struct {
 	firstASCII  [utf8.RuneSelf]bool
 	first       []syntax.Inst
 	firstWeight uint64
+	// readsQuotes is set for a pattern that names a quote, such as "ssn":\s*"[^"]*". It is written
+	// for JSON, so it reads a document as a whole.
+	readsQuotes bool
 	memoryBytes int64
 }
 
@@ -29,6 +32,7 @@ func newCustomMatcher(expression string, program *syntax.Prog) *customMatcher {
 	matcher.memoryBytes = 512 + int64(len(expression)) + int64(len(matcher.prefix)) + int64(len(program.Inst))*48
 	for _, instruction := range program.Inst {
 		matcher.memoryBytes += int64(cap(instruction.Rune)) * 4
+		matcher.readsQuotes = matcher.readsQuotes || namesQuote(&instruction)
 	}
 	pending := []uint32{uint32(program.Start)}
 	seen := make([]bool, len(program.Inst))
@@ -56,6 +60,25 @@ func newCustomMatcher(expression string, program *syntax.Prog) *customMatcher {
 	return matcher
 }
 
+// namesQuote reports whether a pattern names a quote here, by itself or in a class such as ["'].
+// A class that only holds it among others, such as [^,] or \S, names none.
+func namesQuote(instruction *syntax.Inst) bool {
+	switch instruction.Op {
+	case syntax.InstRune1:
+		return instruction.Rune[0] == '"'
+	case syntax.InstRune:
+		if len(instruction.Rune) == 1 {
+			return instruction.Rune[0] == '"'
+		}
+		for i := 0; i+1 < len(instruction.Rune); i += 2 {
+			if instruction.Rune[i] == '"' && instruction.Rune[i+1] == '"' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *customMatcher) canStart(character rune) bool {
 	for _, instruction := range m.first {
 		if meteredregexp.MatchesRune(&instruction, character) {
@@ -65,22 +88,49 @@ func (m *customMatcher) canStart(character rune) bool {
 	return false
 }
 
+// valueScanWork is what a pattern spends to start on one value of a document.
+const valueScanWork = 16
+
+// scanCustomValues has a pattern read each string and number of the current document as a text of its
+// own, so that ^, $ and an open end such as \S+ stop where the value does.
+func (r *Redactor) scanCustomValues(found *matchList, expression *customMatcher) error {
+	text := r.view.text
+	if len(expression.prefix) > 0 {
+		if !r.chargeScanWork(skipWork(len(text))) {
+			return ErrWorkLimit
+		}
+		if !bytes.Contains(text, expression.prefix) {
+			return nil
+		}
+	}
+	for start, end := range r.view.values() {
+		if !r.chargeScanWork(valueScanWork) {
+			return ErrWorkLimit
+		}
+		first := len(found.all)
+		if err := r.scanCustomPatterns(text[start:end], found, expression); err != nil {
+			return err
+		}
+		found.shift(first, start)
+	}
+	return nil
+}
+
 // scanCustomPatterns finds the pattern's matches as regexp's leftmost-longest
 // search does: the earliest start, then the longest match from it, then the
 // next match after its end. It reads the text once while attempts are alive
 // and skips to the next possible start when none is. A pattern whose match
 // can end far after it is found, such as a.*z|a, reads the rest of the text
 // for each match, which the meter stops.
-func (r *Redactor) scanCustomPatterns(text []byte, matches []match, expression *customMatcher) ([]match, error) {
+func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression *customMatcher) error {
 	if r.scanWork == maxScanWork {
-		return nil, ErrWorkLimit
+		return ErrWorkLimit
 	}
-	// The search for a literal prefix reads the text once, at about a unit a
-	// byte on text that often starts the prefix, as a literal pass does. The
-	// number of patterns in a request has no bound of its own, so every pass
-	// must charge its work.
-	if len(expression.prefix) > 0 && !r.chargeScanWork(uint64(len(text))) {
-		return nil, ErrWorkLimit
+	// The search for a literal prefix reads the text once. The number of
+	// patterns in a request has no bound of its own, so every pass must charge
+	// its work.
+	if len(expression.prefix) > 0 && !r.chargeScanWork(skipWork(len(text))) {
+		return ErrWorkLimit
 	}
 	// A request's patterns scan one after another, so they share the machine.
 	scan := &r.custom
@@ -102,10 +152,8 @@ func (r *Redactor) scanCustomPatterns(text []byte, matches []match, expression *
 		}
 		if len(current.Dense) == 0 {
 			if scan.Start >= 0 {
-				var err error
-				matches, err = appendMatch(matches, scan.Start, scan.End, entityCustom, 64)
-				if err != nil {
-					return nil, err
+				if found.add(scan.Start, scan.End, entityCustom, 64); found.full {
+					return ErrMatchLimit
 				}
 				// A match holds at least one rune.
 				position, scan.Start = scan.End, -1
@@ -124,23 +172,28 @@ func (r *Redactor) scanCustomPatterns(text []byte, matches []match, expression *
 					before, _ = utf8.DecodeLastRune(text[:position])
 				}
 			} else {
+				from := position
 				for position < len(text) {
-					character, width := runeAt(position)
-					if character < utf8.RuneSelf {
-						scan.Work++
+					if character := text[position]; character < utf8.RuneSelf {
 						if expression.firstASCII[character] {
 							break
 						}
-					} else {
-						scan.Work += expression.firstWeight
-						if expression.canStart(character) {
-							break
-						}
+						position++
+						continue
 					}
-					before, position = character, position+width
+					character, width := utf8.DecodeRune(text[position:])
+					scan.Work += expression.firstWeight
+					if expression.canStart(character) {
+						break
+					}
+					position += width
 				}
+				if position > from {
+					before, _ = utf8.DecodeLastRune(text[:position])
+				}
+				scan.Work += skipWork(position - from)
 				if !r.chargeScanWork(scan.Work) {
-					return nil, ErrWorkLimit
+					return ErrWorkLimit
 				}
 				scan.Work = 0
 			}
@@ -176,14 +229,14 @@ func (r *Redactor) scanCustomPatterns(text []byte, matches []match, expression *
 			}
 		}
 		if !r.chargeScanWork(scan.Work) {
-			return nil, ErrWorkLimit
+			return ErrWorkLimit
 		}
 		scan.Work = 0
 		current, next = next, current
 		next.Dense = next.Dense[:0]
 		before, position = character, position+width
 	}
-	return matches, nil
+	return nil
 }
 
 func customPatternTouchesPlaceholder(expression *regexp.Regexp) bool {

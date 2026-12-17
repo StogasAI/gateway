@@ -370,7 +370,7 @@ func TestCustomPatternsComposeWithBuiltInsAndJSON(t *testing.T) {
 func TestDisabledDetectorMatchesDoNotConsumeTheLimit(t *testing.T) {
 	t.Parallel()
 	policy := mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}})
-	source := []byte(strings.Repeat("+44 (20) 7123 4567 ", maxMatchesPerText+1) + "alice@corp.io")
+	source := []byte(strings.Repeat("+44 (20) 7123 4567 ", minTextMatches+1) + "alice@corp.io")
 	redactor := NewWithPolicy(policy)
 	out, changed, err := redactor.redactBytes(source)
 	if err != nil || !changed || redactor.Summary().ItemsRedacted != 1 || bytes.Contains(out, []byte("alice@corp.io")) {
@@ -382,7 +382,7 @@ func TestCustomPatternMatchLimitFailsClosed(t *testing.T) {
 	t.Parallel()
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `z`}}})
 	redactor := NewWithPolicy(policy)
-	if _, _, err := redactor.redactBytes(bytes.Repeat([]byte("z"), maxMatchesPerText+1)); !errors.Is(err, ErrMatchLimit) {
+	if _, _, err := redactor.redactBytes(bytes.Repeat([]byte("z"), minTextMatches+1)); !errors.Is(err, ErrMatchLimit) {
 		t.Fatalf("custom match limit error=%v", err)
 	}
 	if redactor.Summary().ItemsRedacted != 0 {
@@ -395,7 +395,7 @@ func TestCustomMatchBudgetAllowsAnUnmatchedLaterRequirement(t *testing.T) {
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{
 		{Expression: "z"}, {Expression: "EMP-[0-9]+"},
 	}})
-	for _, count := range []int{maxMatchesPerText - 1, maxMatchesPerText, maxMatchesPerText + 1} {
+	for _, count := range []int{minTextMatches - 1, minTextMatches, minTextMatches + 1} {
 		for _, suffix := range []string{"", " EMP-1"} {
 			redactor := NewWithPolicy(policy)
 			_, _, err := redactor.redactBytes([]byte(strings.Repeat("z", count) + suffix))
@@ -403,7 +403,7 @@ func TestCustomMatchBudgetAllowsAnUnmatchedLaterRequirement(t *testing.T) {
 			if suffix != "" {
 				matches++
 			}
-			if matches > maxMatchesPerText {
+			if matches > minTextMatches {
 				if !errors.Is(err, ErrMatchLimit) || redactor.Summary().ItemsRedacted != 0 {
 					t.Fatalf("over budget: matches=%d err=%v summary=%#v", matches, err, redactor.Summary())
 				}
@@ -519,7 +519,7 @@ func TestCustomRequirementsCannotWeakenOtherMatches(t *testing.T) {
 
 func TestStogasTokenDetectionIsBounded(t *testing.T) {
 	t.Parallel()
-	body := strings.Repeat("Ab3_", 36)
+	body := strings.Repeat("Ab3_Cd9-Ef7xGh2Q", 9)
 	for _, test := range []struct {
 		input           string
 		enabled, hidden bool
@@ -627,8 +627,9 @@ func TestSharedPolicyCompositionScansOriginalTextWithSharedMatchers(t *testing.T
 
 // The policies of a chain combine whatever their number, since a combination
 // has no pattern or literal total. Every pass charges the request's work
-// instead, here one unit a byte for each pattern's prefix search and each
-// lexicon, so the largest text that passes shrinks as policies join.
+// instead, here a unit for four bytes of each pattern's prefix search and a
+// unit a byte of each lexicon, so the largest text that passes shrinks as
+// policies join.
 func TestCombinationHasNoTotalAndEveryPassChargesWork(t *testing.T) {
 	const policies = 40
 	parts := make([]*Policy, policies)
@@ -649,12 +650,12 @@ func TestCombinationHasNoTotalAndEveryPassChargesWork(t *testing.T) {
 	if err != nil || !changed || !strings.HasSuffix(string(out), "<CUSTOM_PII> and <CUSTOM_PII>") {
 		t.Fatalf("combined policies lost a match: %q %v", out[len(out)-40:], err)
 	}
-	if passes := uint64(2 * policies * len(text)); redactor.scanWork < passes {
-		t.Fatalf("scan work %d is below one unit a byte for each of %d passes", redactor.scanWork, 2*policies)
+	if passes := policies * (uint64(len(text)) + skipWork(len(text))); redactor.scanWork < passes {
+		t.Fatalf("scan work %d is below the %d of the passes", redactor.scanWork, passes)
 	}
-	large := []byte(strings.Repeat("a", maxScanWork/(2*policies)+1))
+	large := []byte(strings.Repeat("a", maxScanWork*skippedBytesPerUnit/(policies*(1+skippedBytesPerUnit))+1))
 	if _, _, err := NewWithPolicy(combined).redactBytes(large); !errors.Is(err, ErrWorkLimit) {
-		t.Fatalf("text past the work of %d passes was scanned: %v", 2*policies, err)
+		t.Fatalf("text past the work of the passes was scanned: %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -13,30 +14,57 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-func TestRedactionWorkExhaustionRejectsBothRequestSurfaces(t *testing.T) {
+// A request of two million tokens, about 8 MB, passes with as many values as a list of personal data
+// holds. It stops, before any provider call, with an error that says what to change.
+func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 	loadTestCatalog(t)
-	redactionPolicy, err := redaction.CompilePolicy(redaction.Options{
-		CustomPatterns: []redaction.CustomPattern{{Expression: `a.*z|a`}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-		raw := map[string]any{"model": "provider:openai gpt-5.5"}
-		input := strings.Repeat("a", 32768)
-		if path == "/v1/responses" {
-			raw["input"] = input
-		} else {
-			raw["messages"] = []map[string]string{{"role": "user", "content": input}}
-		}
-		body, err := json.Marshal(raw)
+	const size = 8 << 20
+	no := false
+	for _, test := range []struct {
+		name, text, want string
+		options          redaction.Options
+		items            uint32
+	}{
+		{name: "a list of phone numbers", text: strings.Repeat("+14155552671\n", size/13), items: size / 13,
+			options: redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}}},
+		{name: "a term of one character in prose", text: strings.Repeat("the sea ", size/8), items: size / 8,
+			options: redaction.Options{Literals: []redaction.Literal{{Text: "t", WholeWord: &no}}}},
+		{name: "a term of one character that fills the text", text: strings.Repeat("e", size),
+			options: redaction.Options{Literals: []redaction.Literal{{Text: "e", WholeWord: &no}}},
+			want:    "The request has too many redaction matches. Send less text, or narrow the patterns and terms."},
+		{name: "a pattern of one character that fills the text", text: strings.Repeat("e", size),
+			options: redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: "e"}}},
+			want:    "The request has too many redaction matches. Send less text, or narrow the patterns and terms."},
+		{name: "a pattern that reads the rest of the text for each match", text: strings.Repeat("a", 32768),
+			options: redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `a.*z|a`}}},
+			want:    "The request has too much text for its redaction patterns and terms to scan. Send less text, or narrow the patterns."},
+	} {
+		redactionPolicy, err := redaction.CompilePolicy(test.options)
 		if err != nil {
 			t.Fatal(err)
 		}
-		resolutions, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, RedactionPolicy: redactionPolicy})
-		var apiError APIError
-		if !errors.As(err, &apiError) || apiError.StatusCode != 413 || resolutions != nil {
-			t.Fatalf("%s: resolution=%v error=%v", path, resolutions, err)
+		for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+			raw := map[string]any{"model": "provider:openai gpt-5.5"}
+			if path == "/v1/responses" {
+				raw["input"] = test.text
+			} else {
+				raw["messages"] = []map[string]string{{"role": "user", "content": test.text}}
+			}
+			body, err := json.Marshal(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, RedactionPolicy: redactionPolicy})
+			if test.want == "" {
+				if err != nil || resolution.StructuredPIIRedactionSummary().ItemsRedacted != test.items {
+					t.Errorf("%s, %s: %v", path, test.name, err)
+				}
+				continue
+			}
+			var refusal APIError
+			if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusRequestEntityTooLarge || refusal.Message != test.want || resolution != nil {
+				t.Errorf("%s, %s: %v", path, test.name, err)
+			}
 		}
 	}
 }
@@ -100,23 +128,29 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 
 func TestColdRedactionBuildFollowsCheapChecksAndFailsClosed(t *testing.T) {
 	loadTestCatalog(t)
+	compilers := map[string]func() (*redaction.Policy, error){
+		"fails":           func() (*redaction.Policy, error) { return nil, errors.New("cold compiler unavailable") },
+		"returns nothing": func() (*redaction.Policy, error) { return nil, nil },
+	}
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-		for _, model := range []string{"not-a-model", "openai-gpt-5.6-sol"} {
-			called := 0
+		for _, test := range []struct{ model, compiler string }{
+			{"not-a-model", "fails"}, {"openai-gpt-5.6-sol", "fails"}, {"openai-gpt-5.6-sol", "returns nothing"},
+		} {
+			model, called := test.model, 0
 			body := []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hello"}]}`)
 			if path == "/v1/responses" {
 				body = []byte(`{"model":"` + model + `","input":"hello"}`)
 			}
 			_, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, Policy: policyConfig(2), LoadRedactionPolicy: func() (*redaction.Policy, error) {
 				called++
-				return nil, errors.New("cold compiler unavailable")
+				return compilers[test.compiler]()
 			}})
 			if model == "not-a-model" {
 				if called != 0 || PublicError(err).Code != ErrModelUnavailable.Code {
 					t.Fatalf("compiled denied route: %d %v", called, err)
 				}
-			} else if called != 1 || PublicError(err).StatusCode != 503 {
-				t.Fatalf("compiler failure must not dispatch or use default redaction: %d %v", called, err)
+			} else if called != 1 || PublicError(err).StatusCode != 500 {
+				t.Fatalf("a compiler that %s must not dispatch or use default redaction: %d %v", test.compiler, called, err)
 			}
 		}
 	}
