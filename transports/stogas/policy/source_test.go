@@ -246,3 +246,32 @@ func TestCompositionKeepsParentsImmutableAndChecksCombinedLimits(t *testing.T) {
 		t.Fatal("key delegated editing")
 	}
 }
+
+// A limit counts each of a unit smaller than its policy's own resource, in the policy itself and in
+// its rules, so the editor shows a limit that a scope cannot hold before anyone saves it.
+func TestALimitCountsEachOfAUnitBelowItsScope(t *testing.T) {
+	allowed := map[Scope][]string{
+		OrganizationScope: {"folder", "member", "key"}, FolderScope: {"folder", "member", "key"},
+		CredentialScope: {"folder", "member", "key"}, RoleScope: {"member", "key"}, MemberScope: {"key"}, KeyScope: nil,
+	}
+	for scope, units := range allowed {
+		for _, each := range []string{"folder", "member", "key"} {
+			for _, raw := range []string{
+				`{"limits":{"cap":{"usd":"1","each":"` + each + `"}}}`,
+				`{"rules":{"openai":{"when":"provider.id == 'openai'","limits":{"cap":{"usd":"1","each":"` + each + `"}}}}}`,
+			} {
+				_, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: &Source{Config: &Config{}}}, {Scope: scope, Value: ruleSource(t, raw)}})
+				if want := "policies cannot set a limit for each " + each; strings.Contains(strings.Join(units, " "), each) && err != nil ||
+					!strings.Contains(strings.Join(units, " "), each) && (err == nil || !strings.HasSuffix(err.Error(), want)) {
+					t.Errorf("%s policy %s: %v", scope, raw, err)
+				}
+			}
+		}
+	}
+	// A limit without each, or one that Control refuses for its shape, sets nothing that a scope bounds.
+	for _, raw := range []string{`{"limits":{"cap":{"usd":"1"}}}`, `{"limits":{"cap":{"usd":"1","each":7}}}`} {
+		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: &Source{Config: &Config{}}}, {Scope: KeyScope, Value: ruleSource(t, raw)}}); err != nil {
+			t.Errorf("key policy %s: %v", raw, err)
+		}
+	}
+}

@@ -51,6 +51,8 @@ type Source struct {
 	Delegation               *Delegation
 	// excludes is set when a rule lists resources whose keys skip it.
 	excludes bool
+	// each holds what the limits of the policy and of its rules count each of.
+	each eachUnits
 	// work is what the policy's expressions and rules charge their cost to.
 	work *policyWork
 }
@@ -74,6 +76,48 @@ type affinityRule struct {
 // it. Role and member policies apply beside the chain in no order, and a credential policy applies
 // to only some candidates, so none of them can set an ordering or choose between orders.
 var orderingScopes = map[Scope]bool{OrganizationScope: true, FolderScope: true, KeyScope: true, RequestScope: true}
+
+// eachUnits holds what limits count each of: each folder, member or key.
+type eachUnits uint8
+
+const (
+	eachFolder eachUnits = 1 << iota
+	eachMember
+	eachKey
+)
+
+var eachNames = []struct {
+	unit eachUnits
+	name string
+}{{eachFolder, "folder"}, {eachMember, "member"}, {eachKey, "key"}}
+
+// scopeEach is what the limits of each scope can count each of: a unit smaller than the scope's
+// own resource. A role spans no folders, and a member's keys are the only unit below a member.
+// Control owns limits, and its database holds the same rule.
+var scopeEach = map[Scope]eachUnits{
+	OrganizationScope: eachFolder | eachMember | eachKey, FolderScope: eachFolder | eachMember | eachKey,
+	CredentialScope: eachFolder | eachMember | eachKey, RoleScope: eachMember | eachKey, MemberScope: eachKey,
+}
+
+// limitsEach reads what the given limits count each of. Control checks the rest of each limit, so
+// a limit that it would refuse adds nothing here.
+func limitsEach(raw json.RawMessage) eachUnits {
+	var limits map[string]struct {
+		Each string `json:"each"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &limits) != nil {
+		return 0
+	}
+	var units eachUnits
+	for _, limit := range limits {
+		for _, each := range eachNames {
+			if limit.Each == each.name {
+				units |= each.unit
+			}
+		}
+	}
+	return units
+}
 
 // takeOrdering moves a default rule's ordering to its policy, so composition
 // places it without activating rules.
@@ -573,7 +617,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	}
 	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
 		Routing: Routing{Fallbacks: DefaultFallbacks}}
-	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
+	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work(), each: limitsEach(doc.Limits)}
 	source.settings = settingsMask(d.ownSections())
 
 	if doc.Routing != nil {
@@ -644,6 +688,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	fallbackOrderRules := 0
 	for _, rule := range source.Rules {
 		source.excludes = source.excludes || rule.Exclude != nil
+		source.each |= rule.Value.each
 		// A request could match two rules that set different orders, and rules have no order.
 		if rule.Value.settings&permissionFallbackOrder != 0 {
 			if fallbackOrderRules++; fallbackOrderRules > 1 {
@@ -1355,6 +1400,11 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 		if source.setsFallbackOrder() && !orderingScopes[scope] {
 			return nil, configError("%s policies cannot set routing.fallbackOrder", scope)
+		}
+		for _, each := range eachNames {
+			if source.each&each.unit&^scopeEach[scope] != 0 {
+				return nil, configError("%s policies cannot set a limit for each %s", scope, each.name)
+			}
 		}
 		rank := index
 		if source.setsAffinity() {
