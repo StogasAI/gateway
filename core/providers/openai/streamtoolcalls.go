@@ -1,6 +1,10 @@
 package openai
 
-import "github.com/maximhq/bifrost/core/schemas"
+import (
+	"slices"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
 
 // streamToolCalls numbers apart the tool calls of a Chat Completions stream whose server streams
 // several calls at one index, as Gemma 4's on Google Cloud does at index 0: the first delta of each
@@ -57,5 +61,24 @@ func (s *streamToolCalls) renumber(choices []schemas.BifrostResponseChoice) {
 			s.next[choice] = max(s.next[choice], current.index+1)
 			call.Index = current.index
 		}
+		stream.Delta.ToolCalls = joinArguments(stream.Delta.ToolCalls)
 	}
+}
+
+// joinArguments leaves a chunk with one delta for each call. Qwen3 on Amazon Bedrock sends a call
+// and the start of its arguments as two deltas of one chunk, which a client that takes the list of
+// a chunk for its calls, as earlier releases of OpenAI's Python client do, would read as two calls.
+func joinArguments(calls []schemas.ChatAssistantMessageToolCall) []schemas.ChatAssistantMessageToolCall {
+	joined := calls[:0]
+	for _, call := range calls {
+		at := slices.IndexFunc(joined, func(other schemas.ChatAssistantMessageToolCall) bool { return other.Index == call.Index })
+		onlyArguments := call.Function.Name == nil && call.Custom == nil && len(call.ExtraContent) == 0 &&
+			(call.ID == nil || at >= 0 && joined[at].ID != nil && *call.ID == *joined[at].ID)
+		if at >= 0 && onlyArguments {
+			joined[at].Function.Arguments += call.Function.Arguments
+			continue
+		}
+		joined = append(joined, call)
+	}
+	return joined
 }

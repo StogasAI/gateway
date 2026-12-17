@@ -15,14 +15,10 @@ import (
 
 const bridgedStreamBody = `{"model":"chutes-glm-5.2","input":"hi","stream":true}`
 
-// bridgedTestState prepares a request that reaches a deployment on the other interface, as a pair
-// does before it calls the provider.
-func bridgedTestState(t *testing.T, path, body string) *stogas.State {
+// preparedState prepares a request as a pair does before it calls the provider.
+func preparedState(t *testing.T, path, body string) *stogas.State {
 	t.Helper()
 	resolution := mustResolvedRequest(t, path, body)
-	if !resolution.Bridged() {
-		t.Fatalf("deployment %s takes the client's interface itself", resolution.Deployment.ID)
-	}
 	state := &stogas.State{
 		Pair:      stogas.Pair{Resolution: resolution, Adapter: stogas.AdapterFor(resolution.Provider)},
 		StartedAt: time.Now().Add(-5 * time.Millisecond),
@@ -32,6 +28,16 @@ func bridgedTestState(t *testing.T, path, body string) *stogas.State {
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
 		t.Fatal(err)
+	}
+	return state
+}
+
+// bridgedTestState prepares a request that reaches a deployment on the other interface.
+func bridgedTestState(t *testing.T, path, body string) *stogas.State {
+	t.Helper()
+	state := preparedState(t, path, body)
+	if !state.Resolution.Bridged() {
+		t.Fatalf("deployment %s takes the client's interface itself", state.Resolution.Deployment.ID)
 	}
 	return state
 }

@@ -2006,10 +2006,13 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 		billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"},
 	}
 	tests := []struct {
-		name          string
-		response      *schemas.BifrostResponse
-		outputEmitted bool
-		wantCost      string
+		name     string
+		response *schemas.BifrostResponse
+		// output is when the reply's first output arrived, and reasoning the tokens of thinking
+		// that its usage counts.
+		output    time.Time
+		reasoning int
+		wantCost  string
 	}{
 		{name: "refusal before output without a category", response: chat(&contentFilter, nil), wantCost: billing.ZeroChargeUSD},
 		{name: "cyber refusal before output", response: chat(&contentFilter, category("cyber")), wantCost: billing.ZeroChargeUSD},
@@ -2028,11 +2031,19 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 			}},
 			wantCost: "13",
 		},
+		{name: "refusal after output that no client received", response: chat(&contentFilter, category("cyber")), output: time.Now(), wantCost: "13"},
+		// A reply that leaves out its thinking shows nothing of it until the block's signature,
+		// which a refusal in the middle of the thinking never sends.
+		{name: "refusal during thinking that the stream leaves out", response: chat(&contentFilter, category("cyber")), reasoning: 3, wantCost: "13"},
 		{
-			name:          "refusal after provider output reaches a disconnected caller",
-			response:      chat(&contentFilter, category("cyber")),
-			outputEmitted: true,
-			wantCost:      "13",
+			name: "responses refusal during thinking that the reply leaves out",
+			response: &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
+				Response: &schemas.BifrostResponsesResponse{
+					StopReason: &refusal, StopDetails: category("cyber"),
+					Output: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{}}},
+				},
+			}},
+			wantCost: "13",
 		},
 		{name: "ordinary empty terminal still uses reported usage", response: chat(&stop, nil), wantCost: "13"},
 	}
@@ -2047,9 +2058,9 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 							Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", Pricing: pricing},
 						},
 					},
-					Signals:               &StandardSignals{Prompt: 10, Completion: 3},
-					Response:              tt.response,
-					providerOutputEmitted: tt.outputEmitted,
+					Signals:       &StandardSignals{Prompt: 10, Completion: 3, Reasoning: tt.reasoning},
+					Response:      tt.response,
+					FirstOutputAt: tt.output,
 				}
 				if err := AdapterFor(provider).CalculateUpstreamCost(state); err != nil {
 					t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -2389,105 +2400,6 @@ func TestTTFTUsesRequestClockAndRemainsFirstObservation(t *testing.T) {
 	}
 }
 
-func TestTTFTIgnoresProtocolMetadata(t *testing.T) {
-	state := &State{StartedAt: time.Now().UTC().Add(-20 * time.Millisecond)}
-	finishReason := "stop"
-	state.ObserveChatStreamOutput(&schemas.BifrostChatResponse{
-		Choices: []schemas.BifrostResponseChoice{{
-			FinishReason: &finishReason,
-			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
-				Delta: &schemas.ChatStreamResponseChoiceDelta{Role: stringPointer("assistant")},
-			},
-		}},
-	})
-	for _, eventType := range []schemas.ResponsesStreamResponseType{
-		schemas.ResponsesStreamResponseTypePing,
-		schemas.ResponsesStreamResponseTypeCreated,
-		schemas.ResponsesStreamResponseTypeInProgress,
-		schemas.ResponsesStreamResponseTypeCompleted,
-		schemas.ResponsesStreamResponseTypeFailed,
-		schemas.ResponsesStreamResponseTypeIncomplete,
-		schemas.ResponsesStreamResponseTypeError,
-	} {
-		state.ObserveResponsesStreamOutput(&schemas.BifrostResponsesStreamResponse{Type: eventType})
-	}
-	if state.TTFTMS != nil || state.ProviderOutputObserved {
-		t.Fatalf("protocol and terminal metadata must not count as provider output: %#v", state)
-	}
-
-	text := "hello"
-	state.ObserveResponsesStreamOutput(&schemas.BifrostResponsesStreamResponse{
-		Delta: &text,
-		Type:  schemas.ResponsesStreamResponseTypeOutputTextDelta,
-	})
-	if state.TTFTMS == nil || *state.TTFTMS < 15 {
-		t.Fatalf("output delta did not record TTFT: %#v", state.TTFTMS)
-	}
-}
-
-func TestTTFTIsNarrowerThanProviderOutputObservation(t *testing.T) {
-	annotationURL := "https://example.com/source"
-	text := "answer"
-	state := &State{StartedAt: time.Now().UTC().Add(-20 * time.Millisecond)}
-	state.ObserveChatStreamOutput(&schemas.BifrostChatResponse{
-		Choices: []schemas.BifrostResponseChoice{{
-			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{
-				Annotations: []schemas.ChatAssistantMessageAnnotation{{
-					URLCitation: schemas.ChatAssistantMessageAnnotationCitation{URL: &annotationURL},
-				}},
-			}},
-		}},
-	})
-	if !state.ProviderOutputObserved || state.TTFTMS != nil {
-		t.Fatalf("citation output must not start TTFT: %#v", state)
-	}
-	state.ObserveChatStreamOutput(&schemas.BifrostChatResponse{
-		Choices: []schemas.BifrostResponseChoice{{
-			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: &text}},
-		}},
-	})
-	if state.TTFTMS == nil {
-		t.Fatal("generated text did not start TTFT")
-	}
-}
-
-// The action of a hosted tool's call starts TTFT with what the model wrote, such as a search's
-// query. The kind of the action, the results of a search and the server that the request named
-// are output that the model did not write.
-func TestTTFTStartsAtWhatTheModelWroteInAToolAction(t *testing.T) {
-	item := func(kind schemas.ResponsesMessageType, action schemas.ResponsesToolMessageActionStruct) *schemas.BifrostResponsesStreamResponse {
-		return &schemas.BifrostResponsesStreamResponse{
-			Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-			Item: &schemas.ResponsesMessage{Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{Action: &action}},
-		}
-	}
-	search := func(action schemas.ResponsesWebSearchToolCallAction) *schemas.BifrostResponsesStreamResponse {
-		return item(schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &action})
-	}
-	approval := func(action schemas.ResponsesMCPApprovalRequestAction) *schemas.BifrostResponsesStreamResponse {
-		return item(schemas.ResponsesMessageTypeMCPApprovalRequest, schemas.ResponsesToolMessageActionStruct{ResponsesMCPApprovalRequestAction: &action})
-	}
-	for name, test := range map[string]struct {
-		event *schemas.BifrostResponsesStreamResponse
-		token bool
-	}{
-		"a search without a query": {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "search"})},
-		"the sources of a search": {event: search(schemas.ResponsesWebSearchToolCallAction{
-			Type: "search", Sources: []schemas.ResponsesWebSearchToolCallActionSearchSource{{Type: "url", URL: "https://example.com"}},
-		})},
-		"a search's query":          {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "search", Query: schemas.Ptr("weather")}), token: true},
-		"a page to open":            {event: search(schemas.ResponsesWebSearchToolCallAction{Type: "open_page", URL: schemas.Ptr("https://example.com")}), token: true},
-		"the server of an MCP tool": {event: approval(schemas.ResponsesMCPApprovalRequestAction{ID: "mcpr_1", Type: "mcp_approval_request", ServerLabel: "docs"})},
-		"the MCP tool to approve":   {event: approval(schemas.ResponsesMCPApprovalRequestAction{ServerLabel: "docs", Name: "search"}), token: true},
-	} {
-		state := &State{StartedAt: time.Now().UTC().Add(-20 * time.Millisecond)}
-		state.ObserveResponsesStreamOutput(test.event)
-		if !state.ProviderOutputObserved || (state.TTFTMS != nil) != test.token {
-			t.Errorf("%s: observed %v, TTFT %v, want TTFT %v", name, state.ProviderOutputObserved, state.TTFTMS != nil, test.token)
-		}
-	}
-}
-
 func TestTTFTRejectsFutureClockAndSaturates(t *testing.T) {
 	future := &State{StartedAt: time.Now().UTC().Add(time.Second)}
 	future.observeTTFT()
@@ -2500,368 +2412,6 @@ func TestTTFTRejectsFutureClockAndSaturates(t *testing.T) {
 	saturated.observeTTFT()
 	if saturated.TTFTMS == nil || *saturated.TTFTMS != ^uint32(0) {
 		t.Fatalf("TTFT did not saturate: %#v", saturated.TTFTMS)
-	}
-}
-
-func TestChatOutputObservationRequiresUsablePayload(t *testing.T) {
-	text := "hello"
-	arguments := `{"city":"Paris"}`
-	refusal := "I cannot help with that"
-	summary := "I should use the weather tool"
-	encrypted := "encrypted"
-	signature := "signature"
-	toolID := "call_1"
-	toolName := "lookup"
-	annotationURL := "https://example.com"
-	streamResponse := func(delta *schemas.ChatStreamResponseChoiceDelta) *schemas.BifrostChatResponse {
-		return &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
-			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: delta},
-		}}}
-	}
-	tests := []struct {
-		name       string
-		response   *schemas.BifrostChatResponse
-		wantOutput bool
-		wantToken  bool
-	}{
-		{name: "role only", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant")})},
-		{name: "empty audio", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Audio: &schemas.ChatAudioMessageAudio{}})},
-		{name: "empty reasoning detail", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText}}})},
-		{name: "placeholder tool call", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{}}})},
-		{name: "signature only", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeEncrypted, Signature: &signature}}})},
-		{name: "text", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Content: &text}), wantOutput: true, wantToken: true},
-		{name: "refusal", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Refusal: &refusal}), wantOutput: true, wantToken: true},
-		{name: "audio data", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Audio: &schemas.ChatAudioMessageAudio{Data: "base64-audio"}}), wantOutput: true, wantToken: true},
-		{name: "audio transcript", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Audio: &schemas.ChatAudioMessageAudio{Transcript: text}}), wantOutput: true, wantToken: true},
-		{name: "reasoning summary", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeSummary, Summary: &summary}}}), wantOutput: true, wantToken: true},
-		{name: "reasoning text", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Reasoning: &text}), wantOutput: true, wantToken: true},
-		{name: "encrypted reasoning", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: &encrypted}}}), wantOutput: true},
-		{name: "tool ID", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{ID: &toolID}}}), wantOutput: true},
-		{name: "tool name", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{Function: schemas.ChatAssistantMessageToolCallFunction{Name: &toolName}}}}), wantOutput: true, wantToken: true},
-		{name: "tool arguments", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}}}), wantOutput: true, wantToken: true},
-		{name: "citation", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Annotations: []schemas.ChatAssistantMessageAnnotation{{URLCitation: schemas.ChatAssistantMessageAnnotationCitation{URL: &annotationURL}}}}), wantOutput: true},
-		{name: "empty image", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Images: []schemas.ChatAssistantMessageImage{{Type: "image_url"}}})},
-		{name: "image", response: streamResponse(&schemas.ChatStreamResponseChoiceDelta{Images: []schemas.ChatAssistantMessageImage{{Type: "image_url", ImageURL: schemas.ChatInputImage{URL: "data:image/png;base64,iVBORw0KGgo="}}}}), wantOutput: true, wantToken: true},
-		{
-			name: "complete response choice",
-			response: &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
-				ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
-					Role:    schemas.ChatMessageRoleAssistant,
-					Content: &schemas.ChatMessageContent{ContentStr: &text},
-				}},
-			}}},
-			wantOutput: true,
-			wantToken:  true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := chatResponseHasOutput(tt.response); got != tt.wantOutput {
-				t.Fatalf("chatResponseHasOutput() = %v, want %v", got, tt.wantOutput)
-			}
-			if got := chatResponseHasToken(tt.response); got != tt.wantToken {
-				t.Fatalf("chatResponseHasToken() = %v, want %v", got, tt.wantToken)
-			}
-		})
-	}
-}
-
-func TestProviderOutputEmissionIsIndependentOfCallerDelivery(t *testing.T) {
-	signature := "signed-thinking"
-	streamSignature := &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
-		ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{
-			ReasoningDetails: []schemas.ChatReasoningDetails{{Signature: &signature}},
-		}},
-	}}}
-	if chatResponseHasOutput(streamSignature) {
-		t.Fatal("a signature alone is not usable caller output")
-	}
-	if !chatResponseHasProviderOutput(streamSignature) {
-		t.Fatal("a signature proves that the provider emitted generated reasoning")
-	}
-	state := &State{StartedAt: time.Now()}
-	state.observeChatProviderOutputEmitted(streamSignature)
-	if state.FirstOutputAt.Before(state.StartedAt) || state.FirstOutputAt.After(time.Now()) {
-		t.Fatal("provider output did not record its arrival time")
-	}
-	if state.ProviderOutputObserved || state.TTFTMS != nil {
-		t.Fatal("provider arrival fabricated downstream acceptance or a first token")
-	}
-	firstOutput := state.FirstOutputAt
-	state.observeChatProviderOutputEmitted(streamSignature)
-	if !state.FirstOutputAt.Equal(firstOutput) {
-		t.Fatal("later provider output replaced the first arrival")
-	}
-
-	text := "generated"
-	buffered := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
-		ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
-			Role:    schemas.ChatMessageRoleAssistant,
-			Content: &schemas.ChatMessageContent{ContentStr: &text},
-		}},
-	}}}}
-	if !providerResponseHasOutput(buffered) {
-		t.Fatal("buffered assistant text was not recognized as provider output")
-	}
-
-	terminalOnly := &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-		Type: schemas.ResponsesStreamResponseTypeCompleted,
-	}}
-	if providerResponseHasOutput(terminalOnly) {
-		t.Fatal("terminal protocol metadata was mistaken for provider output")
-	}
-}
-
-func TestResponsesOutputObservationRequiresUsablePayload(t *testing.T) {
-	text := "hello"
-	empty := ""
-	encrypted := "encrypted"
-	toolOutput := `{"temperature":21}`
-	toolType := schemas.ResponsesMessageTypeFunctionCall
-	messageType := schemas.ResponsesMessageTypeMessage
-	emptyToolType := schemas.ResponsesMessageTypeComputerCall
-	messageWithText := func() *schemas.ResponsesMessage {
-		return &schemas.ResponsesMessage{
-			Type:    &messageType,
-			Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
-			Content: &schemas.ResponsesMessageContent{ContentStr: &text},
-		}
-	}
-	tests := []struct {
-		name       string
-		response   *schemas.BifrostResponsesStreamResponse
-		wantOutput bool
-		wantToken  bool
-	}{
-		{
-			name:     "unknown event",
-			response: &schemas.BifrostResponsesStreamResponse{Type: "response.future_metadata"},
-		},
-		{
-			name:     "empty text delta",
-			response: &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, Delta: &empty},
-		},
-		{
-			name: "role-only item",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{Type: &messageType, Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant)},
-			},
-		},
-		{
-			name: "empty tool action",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{
-					Type: &emptyToolType,
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						Action: &schemas.ResponsesToolMessageActionStruct{},
-					},
-				},
-			},
-		},
-		{
-			name: "empty computer output",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{ResponsesToolMessage: &schemas.ResponsesToolMessage{
-					Output: &schemas.ResponsesToolMessageOutputStruct{
-						ResponsesComputerToolCallOutput: &schemas.ResponsesComputerToolCallOutputData{},
-					},
-				}},
-			},
-		},
-		{
-			name:     "terminal metadata with empty response",
-			response: &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: &schemas.BifrostResponsesResponse{}},
-		},
-		{
-			name:       "text delta",
-			response:   &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, Delta: &text},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name:       "text done without delta",
-			response:   &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDone, Text: &text},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "completed function call",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{
-					Type: &toolType,
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						Name: schemas.Ptr("lookup"), Arguments: schemas.Ptr(`{}`),
-					},
-				},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "function call in added item",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemAdded,
-				Item: &schemas.ResponsesMessage{
-					Type:                 &toolType,
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: schemas.Ptr("lookup")},
-				},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "computer action",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{ResponsesToolMessage: &schemas.ResponsesToolMessage{
-					Action: &schemas.ResponsesToolMessageActionStruct{
-						ResponsesComputerToolCallAction: &schemas.ResponsesComputerToolCallAction{Type: "wait"},
-					},
-				}},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "partial image",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type:            schemas.ResponsesStreamResponseTypeImageGenerationCallPartialImage,
-				PartialImageB64: schemas.Ptr("base64-image"),
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "completed image",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{ResponsesToolMessage: &schemas.ResponsesToolMessage{
-					ResponsesImageGenerationCall: &schemas.ResponsesImageGenerationCall{Result: "base64-image"},
-				}},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "search results",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type:          schemas.ResponsesStreamResponseTypeWebSearchCallResultsCompleted,
-				SearchResults: []schemas.SearchResult{{}},
-			},
-			wantOutput: true,
-		},
-		{
-			name: "rendered search content",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeContentPartDone,
-				Part: &schemas.ResponsesMessageContentBlock{
-					ResponsesOutputMessageContentRenderedContent: &schemas.ResponsesOutputMessageContentRenderedContent{RenderedContent: "<p>result</p>"},
-				},
-			},
-			wantOutput: true,
-		},
-		{
-			name: "encrypted reasoning",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{ResponsesReasoning: &schemas.ResponsesReasoning{
-					EncryptedContent: &encrypted,
-				}},
-			},
-			wantOutput: true,
-		},
-		{
-			name: "tool result",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type: schemas.ResponsesStreamResponseTypeOutputItemDone,
-				Item: &schemas.ResponsesMessage{ResponsesToolMessage: &schemas.ResponsesToolMessage{
-					Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: &toolOutput},
-				}},
-			},
-			wantOutput: true,
-		},
-		{
-			name: "completed response with output",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type:     schemas.ResponsesStreamResponseTypeCompleted,
-				Response: &schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{*messageWithText()}},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-		{
-			name: "incomplete response with output",
-			response: &schemas.BifrostResponsesStreamResponse{
-				Type:     schemas.ResponsesStreamResponseTypeIncomplete,
-				Response: &schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{*messageWithText()}},
-			},
-			wantOutput: true,
-			wantToken:  true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := responsesEventHasOutput(tt.response); got != tt.wantOutput {
-				t.Fatalf("responsesEventHasOutput() = %v, want %v", got, tt.wantOutput)
-			}
-			if got := responsesEventHasToken(tt.response); got != tt.wantToken {
-				t.Fatalf("responsesEventHasToken() = %v, want %v", got, tt.wantToken)
-			}
-		})
-	}
-}
-
-func TestTTFTRequiresGatewayRequestClock(t *testing.T) {
-	text := "hello"
-	state := &State{}
-	state.ObserveChatStreamOutput(&schemas.BifrostChatResponse{
-		Choices: []schemas.BifrostResponseChoice{{
-			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
-				Delta: &schemas.ChatStreamResponseChoiceDelta{Content: &text},
-			},
-		}},
-		ExtraFields: schemas.BifrostResponseExtraFields{Latency: 20},
-	})
-	if state.TTFTMS != nil {
-		t.Fatalf("provider metadata created a gateway timing observation: %#v", state.TTFTMS)
-	}
-	if !state.ProviderOutputObserved {
-		t.Fatal("usable provider output must remain recorded when the timing clock is unavailable")
-	}
-}
-
-func TestBufferedOutputIsObservedWithoutTTFT(t *testing.T) {
-	arrivedAt := time.Now().Add(-10 * time.Millisecond)
-	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat},
-		},
-		ProviderCompletedAt: arrivedAt,
-	}
-	response := validUnaryChatProviderResponse()
-	response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{
-		ContentStr: schemas.Ptr("hello"),
-	}
-	if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
-		ChatResponse: response,
-	}, nil); err != nil {
-		t.Fatalf("IngestResponse returned error: %v", err)
-	}
-
-	if !state.ProviderOutputObserved || !state.providerOutputEmitted {
-		t.Fatalf("buffered provider output was not recorded: %#v", state)
-	}
-	if state.TTFTMS != nil {
-		t.Fatalf("buffered provider output must not record TTFT: %#v", state.TTFTMS)
-	}
-	if !state.FirstOutputAt.Equal(arrivedAt) {
-		t.Fatal("buffered first output must use provider arrival, excluding validation time")
 	}
 }
 

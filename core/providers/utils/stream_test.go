@@ -1189,7 +1189,7 @@ func TestCheckStreamPreamble_ByteOverflowKeepsFirstTokenDeadline(t *testing.T) {
 func TestCheckStreamPreamble_FullBufferUnderDeadlineIsAnEarlyMiss(t *testing.T) {
 	for name, chunks := range map[string][]*schemas.BifrostStreamChunk{
 		"chunk cap": func() []*schemas.BifrostStreamChunk {
-			out := make([]*schemas.BifrostStreamChunk, maxStreamPreambleChunks)
+			out := make([]*schemas.BifrostStreamChunk, maxStreamPreambleChunksUnderDeadline)
 			for i := range out {
 				out[i] = preambleChunk()
 			}

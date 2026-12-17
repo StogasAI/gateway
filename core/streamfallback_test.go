@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/core/providers/azure"
 	schemas "github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -1677,11 +1678,12 @@ func TestStreamTTFTNeverCutsOffLastAttempt(t *testing.T) {
 
 // A caller that runs a fallback of its own after the request gets the deadline
 // on the last attempt too, and the attempt's startup events wait for its first
-// token, so a timely attempt still serves the stream.
+// token, so a timely attempt still serves the stream. The caller's own rule says
+// what a startup event is.
 func TestStreamTTFTCutsOffLastAttemptForCallerFallback(t *testing.T) {
 	callerFallback := func(timeout time.Duration) *schemas.BifrostContext {
 		ctx := ttftContext(timeout)
-		ctx.SetValue(schemas.BifrostContextKeyStreamCallerFallback, true)
+		ctx.SetValue(schemas.BifrostContextKeyStreamCallerFallback, azure.IsStreamPreamble)
 		return ctx
 	}
 	t.Run("slow attempt", func(t *testing.T) {
@@ -1706,6 +1708,22 @@ func TestStreamTTFTCutsOffLastAttemptForCallerFallback(t *testing.T) {
 		}
 		if content, errs := drainChatStream(stream); content != "hello" || len(errs) > 0 {
 			t.Fatalf("content = %q errs = %v, want %q", content, errs, "hello")
+		}
+	})
+	t.Run("the caller's own rule", func(t *testing.T) {
+		primary := newTTFTUpstream()
+		client := newTTFTTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"wait"}}]}`, "\n\n")
+			w.(http.Flusher).Flush()
+			primary.stall(r, 10*time.Second)
+		}), newTTFTUpstream().slowAnthropicHandler(0))
+		ctx := ttftContext(300 * time.Millisecond)
+		ctx.SetValue(schemas.BifrostContextKeyStreamCallerFallback, func(chunk *schemas.BifrostStreamChunk) bool {
+			return *chunk.BifrostChatResponse.Choices[0].Delta.Content == "wait"
+		})
+		if _, bifrostErr := client.ChatCompletionStreamRequest(ctx, ttftChatRequest()); !isFirstTokenTimeoutError(bifrostErr) {
+			t.Fatalf("a startup event of the caller's rule counted as the first token: %+v", bifrostErr)
 		}
 	})
 }

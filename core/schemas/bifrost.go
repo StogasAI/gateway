@@ -243,6 +243,7 @@ type BifrostContextKey string
 // signature, such as AWS SigV4. A caller places one in the context under
 // BifrostContextKeyRequestSigner for providers whose endpoint the caller chose.
 type RequestSigner func(body []byte) (map[string]string, *BifrostError)
+
 const (
 	StructuredOutputGrammarRejected = "rejected"   // a native structured-output request hit the provider's grammar limit
 	StructuredOutputForceTool       = "force-tool" // the retry must send the schema as the synthetic tool
@@ -332,7 +333,7 @@ const (
 	BifrostContextKeyStreamGated                         BifrostContextKey = "bifrost-stream-gated"                    // bool (set by ctx.PauseStream/ResumeStream/EndStream when a plugin first engages the pause/resume gate; provider helpers use this as a fast-path check to skip Tracer.GateSend on streams that never engage the gate)
 	BifrostContextKeyStreamIdleTimeout                   BifrostContextKey = "bifrost-stream-idle-timeout"             // time.Duration (per-chunk idle timeout for streaming)
 	BifrostContextKeyStreamFirstTokenTimeout             BifrostContextKey = "bifrost-stream-first-token-timeout"      // time.Duration (TTFT deadline for streaming requests: an attempt with no first token in time is cut off and the next fallback runs; the last attempt is never cut off. Set by the routing plugin or an SDK caller)
-	BifrostContextKeyStreamCallerFallback                BifrostContextKey = "bifrost-stream-caller-fallback"          // bool (the caller runs a fallback of its own after this request, so the last attempt also gets BifrostContextKeyStreamFirstTokenTimeout)
+	BifrostContextKeyStreamCallerFallback                BifrostContextKey = "bifrost-stream-caller-fallback"          // func(*BifrostStreamChunk) bool (the caller runs a fallback of its own after this request, so the last attempt also gets BifrostContextKeyStreamFirstTokenTimeout; the function reports the startup events that the attempt holds until its first token)
 	BifrostContextKeyStreamAttemptAbort                  BifrostContextKey = "bifrost-stream-attempt-abort"            // *providerUtils.AttemptAbort (set by bifrost for one stream attempt with a first-token deadline - DO NOT SET THIS MANUALLY)
 	BifrostContextKeyStreamCommitWatch                   BifrostContextKey = "bifrost-stream-commit-watch"             // bool (set by bifrost when a held stream attempt produces its first output; consumed by the pause/resume gate - DO NOT SET THIS MANUALLY)
 	BifrostContextKeySkipKeySelection                    BifrostContextKey = "bifrost-skip-key-selection"              // bool (will pass an empty key to the provider)

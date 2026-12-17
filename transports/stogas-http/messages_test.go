@@ -31,33 +31,47 @@ func messagesState(requestType schemas.RequestType) *stogas.State {
 	return &stogas.State{Pair: stogas.Pair{Resolution: resolution}, RequestID: messagesRequestID}
 }
 
+// recordedExchange is a request that a provider received and its reply, whole or as the data of each
+// event of a stream, as the captures of package stogas hold it.
+type recordedExchange struct {
+	Name    string `json:"name"`
+	Request struct {
+		Path string          `json:"path"`
+		Body json.RawMessage `json:"body"`
+	} `json:"request"`
+	Response struct {
+		Body   json.RawMessage   `json:"body"`
+		Events []json.RawMessage `json:"events"`
+	} `json:"response"`
+}
+
+func readExchange(t *testing.T, capture, name string) recordedExchange {
+	t.Helper()
+	data, err := os.ReadFile("../stogas/testdata/provider/" + capture + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded struct {
+		Exchanges []recordedExchange `json:"exchanges"`
+	}
+	if err := json.Unmarshal(data, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	for _, exchange := range recorded.Exchanges {
+		if exchange.Name == name {
+			return exchange
+		}
+	}
+	t.Fatalf("%s has no exchange %q", capture, name)
+	return recordedExchange{}
+}
+
 // recordedClaudeExchange reads an exchange that Claude answered through Amazon Bedrock: the whole
 // reply, or the data of each event of a stream as the capture holds it, over several lines.
 func recordedClaudeExchange(t *testing.T, name string) (json.RawMessage, []json.RawMessage) {
 	t.Helper()
-	data, err := os.ReadFile("../stogas/testdata/provider/aws/eager-input-streaming.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var capture struct {
-		Exchanges []struct {
-			Name     string `json:"name"`
-			Response struct {
-				Body   json.RawMessage   `json:"body"`
-				Events []json.RawMessage `json:"events"`
-			} `json:"response"`
-		} `json:"exchanges"`
-	}
-	if err := json.Unmarshal(data, &capture); err != nil {
-		t.Fatal(err)
-	}
-	for _, exchange := range capture.Exchanges {
-		if exchange.Name == name {
-			return exchange.Response.Body, exchange.Response.Events
-		}
-	}
-	t.Fatalf("the capture has no exchange %q", name)
-	return nil, nil
+	exchange := readExchange(t, "aws/eager-input-streaming", name)
+	return exchange.Response.Body, exchange.Response.Events
 }
 
 // claudeEventChunk is a chunk of core's Responses stream that carries one of Claude's events. Core

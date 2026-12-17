@@ -653,7 +653,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed bool) func(*schemas.BifrostError) bool {
 	if streamed {
 		attempt.SetValue(schemas.BifrostContextKeyStreamFirstTokenTimeout, idle)
-		attempt.SetValue(schemas.BifrostContextKeyStreamCallerFallback, true)
+		attempt.SetValue(schemas.BifrostContextKeyStreamCallerFallback, stogas.StreamStarting)
 		return func(failure *schemas.BifrostError) bool {
 			return bifrostErrorCode(failure) == schemas.FirstTokenTimeoutErrorCode
 		}

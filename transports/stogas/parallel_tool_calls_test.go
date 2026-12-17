@@ -109,33 +109,7 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// The client joins deltas by index.
-				type call struct{ id, name, arguments string }
-				got := map[uint16]*call{}
-				for _, chunk := range chatStreamThroughCore(t, model, sent.Response.Events) {
-					if err := state.Adapter.IngestChunk(state, chunk); err != nil {
-						t.Fatal(err)
-					}
-					for _, choice := range chunk.BifrostChatResponse.Choices {
-						if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
-							continue
-						}
-						for _, delta := range choice.Delta.ToolCalls {
-							joined := got[delta.Index]
-							if joined == nil {
-								joined = &call{}
-								got[delta.Index] = joined
-							}
-							if delta.ID != nil {
-								joined.id += *delta.ID
-							}
-							if delta.Function.Name != nil {
-								joined.name += *delta.Function.Name
-							}
-							joined.arguments += delta.Function.Arguments
-						}
-					}
-				}
+				got := streamedToolCalls(t, state, model, sent.Response.Events)
 				want := 5
 				if one {
 					want = 1
@@ -144,12 +118,8 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 					t.Fatalf("parallel_tool_calls false %t: the client got %d calls", one, len(got))
 				}
 				cities := map[string]bool{}
-				for index, joined := range got {
-					var arguments struct{ City string }
-					if joined.name != "get_weather" || json.Unmarshal([]byte(joined.arguments), &arguments) != nil || arguments.City == "" {
-						t.Fatalf("call %d: %q with arguments %q", index, joined.name, joined.arguments)
-					}
-					cities[arguments.City] = true
+				for _, call := range got {
+					cities[call.city(t)] = true
 				}
 				if len(cities) != want {
 					t.Fatalf("the calls name %d cities, want %d", len(cities), want)
@@ -157,6 +127,83 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestStreamedToolCallsReachTheClientWhole replays the recorded streams of the models that Bedrock
+// and Agent Platform serve on their Chat Completions APIs, in which each model calls the tool once.
+// The servers split the call in their own ways: Qwen3's sends the call and the start of its
+// arguments as two deltas of one chunk.
+func TestStreamedToolCallsReachTheClientWhole(t *testing.T) {
+	catalogtest.UseFallback(t)
+	replay := func(capture, model string, resolve func(*testing.T, string) (*State, error), request func(*testing.T, providerExchange) string) {
+		t.Run(model, func(t *testing.T) {
+			sent := exchange(t, providerCapture(t, capture), model+" streamed tool call")
+			state, err := resolve(t, request(t, sent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := streamedToolCalls(t, state, model, sent.Response.Events)
+			if len(calls) != 1 || calls[0].id == "" || calls[0].city(t) != "Paris" {
+				t.Fatalf("the client got %+v", calls)
+			}
+		})
+	}
+	for _, model := range awsInRegionModels {
+		replay("aws/chat-completions-in-region-fields", model, resolveAWSChatState, awsChatRequest)
+	}
+	for model := range googleOpenModels {
+		replay("google-cloud/chat-completions-fields", model, func(t *testing.T, body string) (*State, error) {
+			return resolveGoogleState(t, geminiChatPath, body)
+		}, googleChatRequest)
+	}
+}
+
+type streamedToolCall struct{ id, name, arguments string }
+
+// city is the argument of the recorded calls.
+func (call streamedToolCall) city(t *testing.T) string {
+	t.Helper()
+	var arguments struct{ City string }
+	if call.name != "get_weather" || json.Unmarshal([]byte(call.arguments), &arguments) != nil || arguments.City == "" {
+		t.Fatalf("the client got %q with arguments %q", call.name, call.arguments)
+	}
+	return arguments.City
+}
+
+// streamedToolCalls runs a recorded stream through core and the gateway's checks and returns the
+// tool calls that a client gets, which joins the deltas by their index.
+func streamedToolCalls(t *testing.T, state *State, model string, events []json.RawMessage) []streamedToolCall {
+	t.Helper()
+	var calls []streamedToolCall
+	for _, chunk := range chatStreamThroughCore(t, model, events) {
+		if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+			t.Fatal(err)
+		}
+		for _, choice := range chunk.BifrostChatResponse.Choices {
+			if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
+				continue
+			}
+			seen := map[uint16]bool{}
+			for _, delta := range choice.Delta.ToolCalls {
+				if seen[delta.Index] || int(delta.Index) > len(calls) {
+					t.Fatalf("a chunk has the deltas %+v after %d calls", choice.Delta.ToolCalls, len(calls))
+				}
+				seen[delta.Index] = true
+				if int(delta.Index) == len(calls) {
+					calls = append(calls, streamedToolCall{})
+				}
+				call := &calls[delta.Index]
+				if delta.ID != nil {
+					call.id += *delta.ID
+				}
+				if delta.Function.Name != nil {
+					call.name += *delta.Function.Name
+				}
+				call.arguments += delta.Function.Arguments
+			}
+		}
+	}
+	return calls
 }
 
 // chatStreamThroughCore serves recorded Chat Completions events to core's OpenAI provider and

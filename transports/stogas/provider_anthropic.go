@@ -643,15 +643,26 @@ var anthropicBilledRefusalCategories = map[string]bool{
 	"reasoning_extraction": true,
 }
 
-// anthropicRefusalUnbilled keeps the provider billing rule separate from public
-// delivery telemetry: a disconnected caller can miss output that Anthropic
-// still generated and billed.
+// anthropicRefusalUnbilled applies Anthropic's rule for a refusal before any output, whatever
+// reached the client: a client that left can miss output that Anthropic generated and bills.
 func anthropicRefusalUnbilled(state *State) bool {
 	details, refused := anthropicRefusal(state.Response)
-	if !refused || state.providerOutputEmitted {
+	if !refused || anthropicReplyHasContent(state) {
 		return false
 	}
 	return details == nil || details.Category == nil || !anthropicBilledRefusalCategories[*details.Category]
+}
+
+// anthropicReplyHasContent reports whether Claude started its answer, because a refusal comes
+// before any output when the reply's content is empty. A Responses reply lists every block that
+// Claude started. A Chat stream shows nothing of thinking that it leaves out until the block's
+// signature, and the usage counts that thinking.
+func anthropicReplyHasContent(state *State) bool {
+	if !state.FirstOutputAt.IsZero() || state.Signals != nil && state.Signals.ReasoningTokens() > 0 {
+		return true
+	}
+	result := anthropicResponsesResult(state.Response)
+	return result != nil && len(result.Output) > 0
 }
 
 func settleUnbilledRefusal(state *State) {
@@ -672,14 +683,22 @@ func anthropicRefusal(response *schemas.BifrostResponse) (*schemas.ResponsesStop
 		}
 		return nil, false
 	}
-	result := response.ResponsesResponse
-	if result == nil && response.ResponsesStreamResponse != nil {
-		result = response.ResponsesStreamResponse.Response
-	}
+	result := anthropicResponsesResult(response)
 	if result == nil || result.StopReason == nil || *result.StopReason != "refusal" {
 		return nil, false
 	}
 	return result.StopDetails, true
+}
+
+// anthropicResponsesResult is a Responses reply, or the one that ends a stream.
+func anthropicResponsesResult(response *schemas.BifrostResponse) *schemas.BifrostResponsesResponse {
+	if response == nil {
+		return nil
+	}
+	if response.ResponsesResponse == nil && response.ResponsesStreamResponse != nil {
+		return response.ResponsesStreamResponse.Response
+	}
+	return response.ResponsesResponse
 }
 
 func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {

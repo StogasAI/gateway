@@ -1,0 +1,660 @@
+package stogas
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/core/providers/anthropic"
+	"github.com/maximhq/bifrost/core/providers/gemini"
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
+
+// outputStart is the position of the provider's event whose output is a stream's first, and of
+// the one whose output is the first that the model generated.
+type outputStart struct{ output, generated int }
+
+// never marks a stream without such output.
+const never = -1
+
+// clientForm is the interface whose events a client of a recorded stream gets. Only Claude's
+// streams reach clients of more than one: a Messages client gets Claude's own events, and the
+// others what core makes of them.
+type clientForm string
+
+const (
+	ownForm      clientForm = ""
+	messagesForm clientForm = " (Messages)"
+	chatForm     clientForm = " (Chat Completions)"
+)
+
+// recordedOutputStart finds where the output of a recorded stream starts, in the form in which
+// the gateway gets the provider's events.
+func recordedOutputStart(t *testing.T, recorded providerExchange, form clientForm) outputStart {
+	t.Helper()
+	start := outputStart{never, never}
+	observe := func(event int, chunk *schemas.BifrostStreamChunk) {
+		kind := streamOutput(chunk)
+		if kind != noOutput && start.output == never {
+			start.output = event
+		}
+		if kind == generatedOutput && start.generated == never {
+			start.generated = event
+		}
+	}
+	decode := func(data []byte, into any) {
+		if err := sonic.Unmarshal(data, into); err != nil {
+			t.Fatalf("%s: decode %s: %v", recorded.Name, data, err)
+		}
+	}
+	refused := func(err *schemas.BifrostError) {
+		if err != nil {
+			t.Fatalf("%s: %s", recorded.Name, err.GetErrorString())
+		}
+	}
+	path := recorded.Request.Path
+	switch {
+	case strings.HasSuffix(path, "/messages"):
+		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+		anthropic.SetOpenAIReasoning(ctx)
+		chat, responses, sequence := anthropic.NewAnthropicStreamState(), anthropic.AcquireAnthropicResponsesStreamState(), 0
+		for index, data := range recorded.Response.Events {
+			event := &anthropic.AnthropicStreamEvent{}
+			decode(data, event)
+			if form == chatForm {
+				chunk, err, _ := event.ToBifrostChatCompletionStream(ctx, "", chat)
+				refused(err)
+				if chunk != nil {
+					observe(index, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
+				}
+				continue
+			}
+			chunks, err, _ := event.ToBifrostResponsesStream(ctx, sequence, responses)
+			refused(err)
+			if len(chunks) == 0 && form == messagesForm {
+				chunks = []*schemas.BifrostResponsesStreamResponse{{
+					Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: string(data)},
+				}}
+			}
+			for _, chunk := range chunks {
+				observe(index, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: chunk})
+			}
+			sequence += len(chunks)
+		}
+	case strings.Contains(path, ":streamGenerateContent"):
+		stream := gemini.NewGeminiStreamState()
+		for index, data := range recorded.Response.Events {
+			reply := &gemini.GenerateContentResponse{}
+			decode(data, reply)
+			chunks, err, _ := reply.ToBifrostChatCompletionStream(stream)
+			refused(err)
+			for _, chunk := range chunks {
+				observe(index, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
+			}
+		}
+	case strings.HasSuffix(path, "/chat/completions"):
+		for index, data := range recorded.Response.Events {
+			chunk := &schemas.BifrostChatResponse{}
+			decode(data, chunk)
+			observe(index, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
+		}
+	default:
+		for index, event := range recorded.responsesStream(t) {
+			observe(index, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event})
+		}
+	}
+	return start
+}
+
+// TestOutputStartsWhereProvidersSendIt replays every recorded provider stream and checks at which
+// event its output starts. The positions were read from the recorded events by hand, so a stream
+// recorded later fails here until someone reads where its output starts.
+func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
+	want := map[string]outputStart{
+		// Claude names the tool in the event that starts a call, and its first text or input comes
+		// later, after an empty one.
+		"anthropic/bash-and-text-editor: a forced bash call, streamed":                    {1, 1},
+		"anthropic/bash-and-text-editor: a forced text editor call, streamed":             {1, 1},
+		"anthropic/eager-input-streaming: stream":                                         {1, 1},
+		"anthropic/eager-input-streaming: stream of a strict tool":                        {1, 1},
+		"anthropic/eager-input-streaming: stream cut inside the call":                     {1, 1},
+		"anthropic/mcp-connector: call streamed":                                          {1, 1},
+		"anthropic/server-tool-results: two web fetches at once, streamed":                {1, 1},
+		"anthropic/server-tool-results: web fetch outside the tool domains, streamed":     {1, 1},
+		"anthropic/server-tool-results: web fetch beside a client tool, streamed":         {1, 1},
+		"anthropic/server-tool-results: two web fetches beside a client tool, streamed":   {1, 1},
+		"anthropic/server-tool-results: web search beside a client tool, streamed":        {1, 1},
+		"anthropic/server-tool-results: web fetch cut at the output limit, streamed":      {1, 1},
+		"anthropic/server-tool-results: web search cut at the output limit, streamed":     {1, 1},
+		"anthropic/server-tool-results: code execution cut at the output limit, streamed": {1, 1},
+		"anthropic/server-tool-results: MCP cut at the output limit, streamed":            {1, 1},
+		"anthropic/server-tool-results: code run, streamed":                               {1, 1},
+		"anthropic/server-tool-results: web fetch result sent back, streamed":             {3, 3},
+		"anthropic/service-tiers: auto streamed":                                          {3, 3},
+		"anthropic/tool-choice: a client tool beside another, streamed":                   {1, 1},
+		"anthropic/tool-choice: web fetch before a client tool, streamed":                 {1, 1},
+		"anthropic/tool-search: a reference to the deferred tool, streamed":               {1, 1},
+		"anthropic/web-fetch-call-replay: fetch streamed":                                 {1, 1},
+		"anthropic/web-search-call-replay: search streamed":                               {1, 1},
+		"anthropic/web-search-dynamic-filtering: filtered streamed":                       {1, 1},
+		"aws/eager-input-streaming: stream":                                               {1, 1},
+		"aws/eager-input-streaming: stream of a strict tool":                              {1, 1},
+		"aws/eager-input-streaming: stream cut inside the call":                           {1, 1},
+		"anthropic/eager-input-streaming: stream (Chat Completions)":                      {1, 1},
+		"anthropic/eager-input-streaming: stream of a strict tool (Chat Completions)":     {1, 1},
+		"anthropic/eager-input-streaming: stream cut inside the call (Chat Completions)":  {1, 1},
+		"anthropic/service-tiers: auto streamed (Chat Completions)":                       {3, 3},
+		"aws/eager-input-streaming: stream (Chat Completions)":                            {1, 1},
+		"aws/eager-input-streaming: stream of a strict tool (Chat Completions)":           {1, 1},
+		"aws/eager-input-streaming: stream cut inside the call (Chat Completions)":        {1, 1},
+		// The tools that an MCP server lists are no output of the model.
+		"anthropic/mcp-tool-listing: listing streamed": {1, 3},
+		// A call that waited in Claude's last reply opens this one with its result, which the client
+		// has once its block ends. The model's own output follows.
+		"anthropic/server-tool-results: web fetch run, streamed":            {2, 8},
+		"anthropic/server-tool-results: two web fetches run, streamed":      {2, 10},
+		"anthropic/server-tool-results: cut web search sent back, streamed": {2, never},
+		// Thinking that the reply leaves out is its signature alone, which a Responses item holds
+		// once its block ends. A Messages client gets it as Claude sends it.
+		"anthropic/prompt-cache-lifetimes: read again streamed":                         {5, never},
+		"anthropic/prompt-cache-lifetimes: read again streamed (Messages)":              {4, never},
+		"anthropic/prompt-cache-lifetimes: read again streamed (Chat Completions)":      {4, never},
+		"anthropic/server-tool-results: code beside a client tool, streamed":            {5, 6},
+		"anthropic/server-tool-results: code beside a client tool, streamed (Messages)": {4, 6},
+		"anthropic/web-dynamic-filtering: filtered streamed":                            {5, 6},
+		"anthropic/web-dynamic-filtering: filtered streamed (Messages)":                 {4, 6},
+
+		// A Chat stream starts with its role. Some models on Amazon Bedrock send empty chunks while
+		// they reason or write a call, and Nemotron a line break.
+		"aws/chat-completions-in-region-fields: openai.gpt-oss-120b-1:0 streamed tool call":                                                          {4, 4},
+		"aws/chat-completions-in-region-fields: deepseek.v3.2 streamed tool call":                                                                    {1, 1},
+		"aws/chat-completions-in-region-fields: qwen.qwen3-32b-v1:0 streamed tool call":                                                              {3, 3},
+		"aws/chat-completions-in-region-fields: nvidia.nemotron-super-3-120b streamed tool call":                                                     {1, 1},
+		"aws/chat-completions-in-region-fields: mistral.mistral-large-3-675b-instruct streamed tool call":                                            {3, 3},
+		"aws/chat-completions-in-region-reasoning: openai.gpt-oss-120b-1:0 stream at high":                                                           {4, 4},
+		"aws/chat-completions-in-region-reasoning: deepseek.v3.2 stream at high":                                                                     {1, 1},
+		"aws/chat-completions-in-region-reasoning: qwen.qwen3-32b-v1:0 stream at high":                                                               {2, 2},
+		"aws/chat-completions-in-region-reasoning: nvidia.nemotron-super-3-120b stream at high":                                                      {1, 1},
+		"aws/chat-completions-in-region-reasoning: mistral.mistral-large-3-675b-instruct stream at high":                                             {1, 1},
+		"aws/chat-completions-stream: stream with usage":                                                                                             {1, 1},
+		"chutes/tool-choice: Ergo, streamed":                                                                                                         {1, 1},
+		"chutes/tool-choice: Gemma 4, streamed":                                                                                                      {1, 1},
+		"chutes/stream-usage: tencent/Hy4":                                                                                                           {1, 1},
+		"chutes/stream-usage: deepseek-ai/DeepSeek-V4.1-Flash-1017":                                                                                  {1, 1},
+		"chutes/stream-usage: deepseek-ai/DeepSeek-V4-Pro-0813":                                                                                      {0, 0},
+		"chutes/stream-usage: zai-org/GLM-5.2-Fast":                                                                                                  {1, 1},
+		"chutes/stream-usage: zai-org/GLM-5.3":                                                                                                       {1, 1},
+		"chutes/stream-usage: moonshotai/Kimi-K2.7-Code":                                                                                             {1, 1},
+		"chutes/stream-usage: Qwen/Qwen3.8-2.4T-A95B":                                                                                                {1, 1},
+		"chutes/stream-usage: Qwen/Qwen3.8-Max-0902":                                                                                                 {1, 1},
+		"google-cloud/chat-completions-fields: openai/gpt-oss-120b-maas streamed tool call":                                                          {1, 1},
+		"google-cloud/chat-completions-fields: zai-org/glm-5.2-maas streamed tool call":                                                              {1, 1},
+		"google-cloud/chat-completions-fields: deepseek-ai/deepseek-v4.1-flash-1017-maas streamed tool call":                                         {1, 1},
+		"google-cloud/chat-completions-fields: google/gemma-4-26b-a4b-it-maas streamed tool call":                                                    {1, 1},
+		"google-cloud/chat-completions-fields: deepseek-ai/deepseek-v4.1-flash-1017-maas five cities streamed with parallel_tool_calls false, run 1": {1, 1},
+		"google-cloud/chat-completions-fields: google/gemma-4-26b-a4b-it-maas five cities streamed with parallel_tool_calls false, run 1":            {1, 1},
+		"google-cloud/chat-completions-grok: xai/grok-4.20-non-reasoning parallel calls in a stream":                                                 {0, 0},
+		"google-cloud/chat-completions-grok: xai/grok-4.20-reasoning parallel calls in a stream":                                                     {0, 0},
+		"google-cloud/chat-completions-grok-4: xai/grok-4.6 parallel calls in a stream":                                                              {0, 0},
+		"google-cloud/chat-completions-grok-4: xai/grok-4.7 parallel calls in a stream":                                                              {0, 0},
+		"google-cloud/chat-completions-reasoning: openai/gpt-oss-120b-maas stream":                                                                   {1, 1},
+		"google-cloud/chat-completions-reasoning: google/gemma-4-26b-a4b-it-maas stream":                                                             {1, 1},
+		"google-cloud/chat-completions-reasoning: deepseek-ai/deepseek-v4.1-flash-1017-maas stream":                                                  {1, 1},
+		"google-cloud/chat-completions-reasoning: zai-org/glm-5.2-maas stream":                                                                       {1, 1},
+		"openai/search-models-chat: stream":                                                                                                          {0, 0},
+		"openai/tool-call-cut-at-output-limit: chat stream":                                                                                          {0, 0},
+
+		// Gemini sends no chunk before its first text or thought.
+		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                 {0, 0},
+		"google-cloud/generate-content-data-store: a data store in a stream":                      {0, 0},
+		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream": {0, 0},
+		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream":   {0, 0},
+		"google-cloud/generate-content-session-id: gemini-3.1-flash-lite: session_id in a stream": {0, 0},
+		"google-cloud/generate-content-stream: stream with thought summaries":                     {0, 0},
+
+		// A Responses stream starts with response.created and response.in_progress. The event that
+		// starts a hosted tool's call is the first output, although its query, its results or its
+		// image come only after the tool has run.
+		"openai/code-interpreter: a streamed run":                {2, 2},
+		"openai/computer-use: a streamed call":                   {2, 2},
+		"openai/file-search: a streamed search":                  {2, 2},
+		"openai/hosted-shell: a streamed hosted run":             {2, 2},
+		"openai/image-generation: a streamed image":              {2, 2},
+		"openai/shell-and-apply-patch: shell stream":             {2, 2},
+		"openai/shell-and-apply-patch: patch stream":             {2, 2},
+		"openai/shell-and-apply-patch: patch delete stream":      {2, 2},
+		"openai/tool-call-cut-at-output-limit: responses stream": {2, 2},
+		"openai/tool-search: client search stream":               {2, 2},
+		"openai/tool-search: hosted search stream":               {2, 2},
+		"azure/tool-search: client search stream":                {2, 2},
+		"azure/tool-search: hosted search stream":                {2, 2},
+		"azure/provisioned: responses stream":                    {4, 4},
+		// The listing of an MCP server's tools ends before the model calls a tool.
+		"openai/mcp-deferred: deferred server stream":                             {5, 6},
+		"azure/mcp-deferred: deferred server stream":                              {5, 6},
+		"openai/named-tool-choice: openai MCP server before a function, streamed": {5, 6},
+		// The event that ends a reasoning item holds its encrypted reasoning. OpenAI and Azure put
+		// some into the event that starts the item too, before the model has reasoned.
+		"openai/encrypted-reasoning-stream: stream":                       {3, 4},
+		"openai/reasoning-summary-stream: openai stream":                  {4, 4},
+		"openai/reasoning-summary-stream: azure stream":                   {4, 4},
+		"google-cloud/responses-fields: muse-ember-1.1 stream_options":    {3, 6},
+		"google-cloud/responses-tools: muse-ember-1.1 stream with a call": {3, 6},
+	}
+	for id, exchanges := range providerCaptures(t) {
+		for _, recorded := range exchanges {
+			if len(recorded.Response.Events) == 0 {
+				continue
+			}
+			name := id + ": " + recorded.Name
+			own, listed := want[name]
+			if !listed {
+				t.Errorf("%s is new: read where its output starts and add it", name)
+				continue
+			}
+			delete(want, name)
+			forms := map[clientForm]outputStart{ownForm: own}
+			if strings.HasSuffix(recorded.Request.Path, "/messages") {
+				forms[messagesForm] = own
+			}
+			for _, form := range []clientForm{messagesForm, chatForm} {
+				if start, listed := want[name+string(form)]; listed {
+					forms[form] = start
+					delete(want, name+string(form))
+				}
+			}
+			for form, start := range forms {
+				if got := recordedOutputStart(t, recorded, form); got != start {
+					t.Errorf("%s%s: the output starts at event %d and the generated output at %d, want %d and %d", name, form, got.output, got.generated, start.output, start.generated)
+				}
+			}
+		}
+	}
+	for name := range want {
+		t.Errorf("%s is no recorded stream", name)
+	}
+}
+
+// TestStreamStartingHoldsUntilOutputOrTheEnd checks which chunks a call that stops itself holds, so
+// that another call can follow it: those before its first output that do not end the stream.
+func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
+	event := func(event schemas.BifrostResponsesStreamResponse) *schemas.BifrostStreamChunk {
+		return &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &event}
+	}
+	chat := func(choices ...schemas.BifrostResponseChoice) *schemas.BifrostStreamChunk {
+		return &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{Choices: choices}}
+	}
+	delta := func(delta schemas.ChatStreamResponseChoiceDelta) schemas.BifrostResponseChoice {
+		return schemas.BifrostResponseChoice{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}
+	}
+	sealed := &schemas.ResponsesMessage{
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("sealed")},
+	}
+	empty := &schemas.BifrostResponsesResponse{}
+	for name, chunk := range map[string]*schemas.BifrostStreamChunk{
+		"a response's start":    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated, Response: empty}),
+		"a reasoning's start":   event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: sealed}),
+		"a ping":                event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypePing}),
+		"Claude's empty update": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`}}),
+		"a role":                chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("")})),
+		"no choice":             chat(),
+	} {
+		if !StreamStarting(chunk) {
+			t.Errorf("%s ends the wait for output", name)
+		}
+	}
+	for name, chunk := range map[string]*schemas.BifrostStreamChunk{
+		"nothing":                 nil,
+		"an error":                {BifrostError: &schemas.BifrostError{}},
+		"text":                    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, Delta: schemas.Ptr("Hi")}),
+		"encrypted reasoning":     event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, Item: sealed}),
+		"a tool call's start":     event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: &schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeWebSearchCall)}}),
+		"an empty response":       event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: empty}),
+		"a response that was cut": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeIncomplete, Response: empty}),
+		"a failed response":       event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFailed, Response: empty}),
+		"Chat text":               chat(delta(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Hi")})),
+		"a finish reason":         chat(schemas.BifrostResponseChoice{FinishReason: schemas.Ptr("length")}),
+	} {
+		if StreamStarting(chunk) {
+			t.Errorf("%s waits for output", name)
+		}
+	}
+}
+
+// TestHeldClaudeEventsAreOutput checks the events of Claude that core keeps for a later event. A
+// Messages client gets each one at once, so the output idle limit of its policy starts again.
+func TestHeldClaudeEventsAreOutput(t *testing.T) {
+	for raw, want := range map[string]outputKind{
+		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"query"}}`:                                                                                                                     generatedOutput,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}`:                                                                                                                             noOutput,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"The user asked"}}`:                                                                                                                    generatedOutput,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`:                                                                                                                                   noOutput,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQS"}}`:                                                                                                                             otherOutput,
+		`{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"Go 1.27","url":"https://go.dev/dl/","title":"Downloads","encrypted_index":"E"}}}`:   otherOutput,
+		`{"type":"content_block_start","index":3,"content_block":{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"code_execution_result","stdout":"4","stderr":"","return_code":0,"content":[]}}}`: otherOutput,
+		`{"type":"content_block_stop","index":0}`: noOutput,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":15}}`: noOutput,
+		`{"type":"ping"}`: noOutput,
+		``:                noOutput,
+	} {
+		event := &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent}
+		event.ExtraFields.RawResponse = raw
+		if got := responsesEventOutput(event); got != want {
+			t.Errorf("%s is output of kind %d, want %d", raw, got, want)
+		}
+	}
+	if got := responsesEventOutput(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent}); got != noOutput {
+		t.Errorf("an event without Claude's is output of kind %d", got)
+	}
+}
+
+// filled is a value of a type with something in each of its fields, which shows what one field of
+// a reply's part is worth when it is the only one that has a value.
+func filled(kind reflect.Type, depth int) reflect.Value {
+	value := reflect.New(kind).Elem()
+	if depth == 0 {
+		return value
+	}
+	switch kind.Kind() {
+	case reflect.Pointer:
+		value.Set(reflect.New(kind.Elem()))
+		value.Elem().Set(filled(kind.Elem(), depth-1))
+	case reflect.Struct:
+		for index := range kind.NumField() {
+			if kind.Field(index).IsExported() {
+				value.Field(index).Set(filled(kind.Field(index).Type, depth-1))
+			}
+		}
+	case reflect.Slice:
+		if kind.Elem().Kind() == reflect.Uint8 {
+			value.SetBytes([]byte(`["x"]`))
+			break
+		}
+		value = reflect.Append(value, filled(kind.Elem(), depth-1))
+	case reflect.Map:
+		value.Set(reflect.MakeMap(kind))
+		value.SetMapIndex(filled(kind.Key(), depth-1), filled(kind.Elem(), depth-1))
+	case reflect.String:
+		value.SetString("x")
+	case reflect.Bool:
+		value.SetBool(true)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		value.SetInt(1)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		value.SetUint(1)
+	case reflect.Float32, reflect.Float64:
+		value.SetFloat(1)
+	}
+	return value
+}
+
+// checkFields sets each field of a part alone and checks which kind of output it is. A field that
+// core adds fails here until someone decides whether it is output.
+func checkFields[T any](t *testing.T, kind func(*T) outputKind, generated, other, none string) {
+	t.Helper()
+	part, want := reflect.TypeFor[T](), map[string]outputKind{}
+	for output, names := range map[outputKind]string{generatedOutput: generated, otherOutput: other, noOutput: none} {
+		for name := range strings.FieldsSeq(names) {
+			want[name] = output
+		}
+	}
+	for index := range part.NumField() {
+		field := part.Field(index)
+		if !field.IsExported() {
+			continue
+		}
+		output, listed := want[field.Name]
+		delete(want, field.Name)
+		if !listed {
+			t.Errorf("%s.%s is new: decide whether it is output", part.Name(), field.Name)
+			continue
+		}
+		value := new(T)
+		reflect.ValueOf(value).Elem().Field(index).Set(filled(field.Type, 10))
+		if got := kind(value); got != output {
+			t.Errorf("%s.%s is output of kind %d, want %d", part.Name(), field.Name, got, output)
+		}
+	}
+	for name := range want {
+		t.Errorf("%s has no field %s", part.Name(), name)
+	}
+	if got := kind(new(T)); got != noOutput {
+		t.Errorf("an empty %s is output of kind %d", part.Name(), got)
+	}
+}
+
+// TestEveryFieldOfAReplyIsOutputOrNot names each field that a provider's reply can have. The last
+// list of a part also holds the fields that the checks of a reply refuse or remove, or that no
+// request the gateway takes asks for: Chat audio, custom tool calls and Azure's search context, and
+// the images, files, signatures and encrypted parts inside a message.
+func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
+	checkFields(t, responsesEventOutput,
+		"Response Item Part Delta Text Refusal Arguments Input Command Diff Code PartialImageB64",
+		"Output ShellOutputDelta Annotation",
+		`Type SequenceNumber OutputIndex SummaryIndex ContentIndex ItemID Signature Obfuscation LogProbs
+		CommandIndex PartialImageIndex PartialImageBackground PartialImageOutputFormat PartialImageQuality
+		PartialImageSize AnnotationIndex Error Message Param EventID ExtraFields SafeguardResults
+		SearchResults Videos Citations`)
+	checkFields(t, responsesBlockOutput,
+		"Text ResponsesOutputMessageContentRefusal ResponsesOutputMessageContentCompaction", "",
+		`Type FileID Signature ToolName EncryptedContent ResponsesInputMessageContentBlockImage
+		ResponsesInputMessageContentBlockFile Audio AudioURL AudioFormat ResponsesOutputMessageContentText
+		ResponsesOutputMessageContentRenderedContent ResponsesOutputMessageContentFallback ToolChange
+		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent`)
+	for _, text := range []schemas.ResponsesMessageType{schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeReasoning} {
+		checkFields(t, func(item *schemas.ResponsesMessage) outputKind {
+			item.Type = &text
+			return responsesItemOutput(item)
+		}, "Content ResponsesReasoning", "",
+			`ID Type Status Phase Role OutputConfig Author Recipient ToolSearchOutputTools WebSearchResults
+			AdditionalTools ProviderNativeParts ResponsesToolMessage CacheControl`)
+	}
+	checkFields(t, func(reasoning *schemas.ResponsesReasoning) outputKind {
+		return responsesItemOutput(&schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: reasoning})
+	}, "Summary", "EncryptedContent", "")
+	checkFields(t, func(delta *schemas.ChatStreamResponseChoiceDelta) outputKind {
+		return chatOutput(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: delta}}}})
+	}, "Content Refusal Images Reasoning ReasoningDetails ToolCalls", "Annotations", "Role Audio ExtraContent Context")
+	checkFields(t, assistantOutput,
+		"Refusal Images Reasoning ReasoningDetails ToolCalls", "Annotations", "Audio Context")
+	checkFields(t, func(detail *schemas.ChatReasoningDetails) outputKind {
+		return assistantOutput(&schemas.ChatAssistantMessage{ReasoningDetails: []schemas.ChatReasoningDetails{*detail}})
+	}, "Summary Text", "Signature Data", "ID Index Type Format")
+	checkFields(t, func(call *schemas.ChatAssistantMessageToolCall) outputKind {
+		return assistantOutput(&schemas.ChatAssistantMessage{ToolCalls: []schemas.ChatAssistantMessageToolCall{*call}})
+	}, "Function", "", "Index Type ID Custom ExtraContent CacheControl ThoughtSignature")
+	checkFields(t, func(message *schemas.ChatMessage) outputKind {
+		return chatOutput(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: message}}}})
+	}, "Content ChatAssistantMessage", "", "Name Role ChatToolMessage")
+	checkFields(t, func(choice *schemas.BifrostResponseChoice) outputKind {
+		return chatOutput(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{*choice}})
+	}, "ChatNonStreamResponseChoice ChatStreamResponseChoice", "", "Index FinishReason LogProbs ContentFilterResults TextCompletionResponseChoice")
+}
+
+// TestEveryItemOfAReplyIsOutputOrNot names each kind of item that core knows, with what it is worth
+// when a stream starts it and once it holds everything.
+func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
+	type worth struct{ started, whole outputKind }
+	text, result, call := worth{noOutput, generatedOutput}, worth{noOutput, otherOutput}, worth{generatedOutput, generatedOutput}
+	want := map[schemas.ResponsesMessageType]worth{
+		schemas.ResponsesMessageTypeMessage: text, schemas.ResponsesMessageTypeReasoning: text,
+		schemas.ResponsesMessageTypeMCPListTools: result, schemas.ResponsesMessageTypeShellCallOutput: result,
+		schemas.ResponsesMessageTypeToolSearchOutput: result,
+		schemas.ResponsesMessageTypeFunctionCall:     call, schemas.ResponsesMessageTypeCustomToolCall: call,
+		schemas.ResponsesMessageTypeShellCall: call, schemas.ResponsesMessageTypeApplyPatchCall: call,
+		schemas.ResponsesMessageTypeComputerCall: call, schemas.ResponsesMessageTypeWebSearchCall: call,
+		schemas.ResponsesMessageTypeWebFetchCall: call, schemas.ResponsesMessageTypeFileSearchCall: call,
+		schemas.ResponsesMessageTypeCodeInterpreterCall: call, schemas.ResponsesMessageTypeImageGenerationCall: call,
+		schemas.ResponsesMessageTypeMCPCall: call, schemas.ResponsesMessageTypeMCPApprovalRequest: call,
+		schemas.ResponsesMessageTypeToolSearchCall: call,
+	}
+	// The checks refuse these in a reply: what a client sends, and Anthropic's advisor.
+	refused := []schemas.ResponsesMessageType{
+		schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
+		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeComputerCallOutput,
+		schemas.ResponsesMessageTypeLocalShellCall, schemas.ResponsesMessageTypeLocalShellCallOutput,
+		schemas.ResponsesMessageTypeMCPApprovalResponses, schemas.ResponsesMessageTypeItemReference,
+		schemas.ResponsesMessageTypeRefusal, schemas.ResponsesMessageTypeCompaction, schemas.ResponsesMessageTypeAdditionalTools,
+		schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeConfigurationUpdate, schemas.ResponsesMessageTypeAgentMessage,
+	}
+	for _, kind := range refused {
+		item := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{}}
+		if _, err := validateProviderResponsesItem(&State{}, item); err == nil {
+			t.Errorf("the checks take a %s item, so decide whether it is output", kind)
+		}
+		want[kind] = worth{}
+	}
+	for _, kind := range coreItemTypes(t) {
+		expected, listed := want[kind]
+		if !listed {
+			t.Errorf("%s is new: decide whether it is output", kind)
+			continue
+		}
+		delete(want, kind)
+		if expected == (worth{}) {
+			continue
+		}
+		started := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, Status: schemas.Ptr("in_progress")}
+		whole := filled(reflect.TypeFor[*schemas.ResponsesMessage](), 10).Interface().(*schemas.ResponsesMessage)
+		whole.Type = &kind
+		if got := (worth{responsesItemOutput(started), responsesItemOutput(whole)}); got != expected {
+			t.Errorf("%s is worth %v, want %v", kind, got, expected)
+		}
+	}
+	for kind := range want {
+		t.Errorf("core has no %s item", kind)
+	}
+
+	// A listing that failed is what the server returned, as its tools are.
+	failed := &schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeMCPListTools), ResponsesToolMessage: &schemas.ResponsesToolMessage{Error: &schemas.ResponsesToolMessageError{}}}
+	if got := responsesItemOutput(failed); got != otherOutput {
+		t.Errorf("a failed MCP listing is output of kind %d, want %d", got, otherOutput)
+	}
+}
+
+// coreItemTypes reads the kinds of items that core declares.
+func coreItemTypes(t *testing.T) []schemas.ResponsesMessageType {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "core", "schemas", "responses.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []schemas.ResponsesMessageType
+	ast.Inspect(file, func(node ast.Node) bool {
+		spec, ok := node.(*ast.ValueSpec)
+		if !ok {
+			return true
+		}
+		if kind, ok := spec.Type.(*ast.Ident); ok && kind.Name == "ResponsesMessageType" {
+			value, err := strconv.Unquote(spec.Values[0].(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			types = append(types, schemas.ResponsesMessageType(value))
+		}
+		return true
+	})
+	if len(types) == 0 {
+		t.Fatal("found no item types in core")
+	}
+	return types
+}
+
+// TestOutputStartsTheClockOnce checks what the record takes from the chunks of a stream: the time
+// to the first generated output alone, on the request's clock, and any output as observed.
+func TestOutputStartsTheClockOnce(t *testing.T) {
+	event := func(kind schemas.ResponsesStreamResponseType, item *schemas.ResponsesMessage, delta string) *schemas.BifrostStreamChunk {
+		response := &schemas.BifrostResponsesStreamResponse{Type: kind, Item: item}
+		if delta != "" {
+			response.Delta = &delta
+		}
+		return &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: response}
+	}
+	created := event(schemas.ResponsesStreamResponseTypeCreated, nil, "")
+	reasoning := &schemas.ResponsesMessage{
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("sealed")},
+	}
+	reasoningStart := event(schemas.ResponsesStreamResponseTypeOutputItemAdded, reasoning, "")
+	sealed := event(schemas.ResponsesStreamResponseTypeOutputItemDone, reasoning, "")
+	text := event(schemas.ResponsesStreamResponseTypeOutputTextDelta, nil, "Hi")
+
+	state := &State{StartedAt: time.Now().Add(-20 * time.Millisecond)}
+	for _, step := range []struct {
+		name               string
+		chunk              *schemas.BifrostStreamChunk
+		delivered          bool // whether the client gets an event of the chunk
+		first              bool // whether its events give the client the first token
+		observed, measured bool // afterwards
+	}{
+		{"nothing", nil, true, false, false, false},
+		{"the response's start", created, true, false, false, false},
+		{"the reasoning's start", reasoningStart, true, false, false, false},
+		{"encrypted reasoning without an event", sealed, false, false, false, false},
+		{"the event after it", created, true, false, true, false},
+		{"text without an event", text, false, true, true, false},
+		{"the event that gives the text", created, true, true, true, true},
+		{"more text", text, true, false, true, true},
+	} {
+		if got := state.FirstTokenIn(step.chunk); got != step.first {
+			t.Fatalf("%s: gives the first token = %v, want %v", step.name, got, step.first)
+		}
+		state.ObserveStreamOutput(step.chunk, step.delivered)
+		if state.ProviderOutputObserved != step.observed || (state.TTFTMS != nil) != step.measured {
+			t.Fatalf("%s: observed %v, measured %v, want %v and %v", step.name, state.ProviderOutputObserved, state.TTFTMS != nil, step.observed, step.measured)
+		}
+	}
+	if *state.TTFTMS < 20 {
+		t.Fatalf("TTFT = %d ms, want the request's 20 ms", *state.TTFTMS)
+	}
+
+	// A state without the request's start has no clock to measure with.
+	clockless := &State{}
+	clockless.ObserveStreamOutput(text, true)
+	if clockless.TTFTMS != nil || !clockless.ProviderOutputObserved {
+		t.Fatalf("without a start: TTFT %v, observed %v", clockless.TTFTMS, clockless.ProviderOutputObserved)
+	}
+
+	// Output that arrives from the provider is no output that the client has.
+	arriving := &State{StartedAt: time.Now()}
+	for _, chunk := range []*schemas.BifrostStreamChunk{created, sealed, text} {
+		arriving.observeProviderOutput(streamOutput(chunk))
+		if chunk == created && !arriving.FirstOutputAt.IsZero() {
+			t.Fatal("the response's start counts as output")
+		}
+	}
+	if arriving.FirstOutputAt.IsZero() || arriving.LastOutputAt.Before(arriving.FirstOutputAt) || arriving.ProviderOutputObserved || arriving.TTFTMS != nil {
+		t.Fatalf("arriving output: first %v, last %v, observed %v, TTFT %v", arriving.FirstOutputAt, arriving.LastOutputAt, arriving.ProviderOutputObserved, arriving.TTFTMS)
+	}
+	first := arriving.FirstOutputAt
+	arriving.observeProviderOutput(generatedOutput)
+	if arriving.FirstOutputAt != first {
+		t.Fatal("later output moved the first")
+	}
+}
+
+// TestWholeReplyHasOutputWithoutATimeToFirstToken checks a reply that is not streamed, which the
+// client gets all at once.
+func TestWholeReplyHasOutputWithoutATimeToFirstToken(t *testing.T) {
+	for _, test := range []struct {
+		content string
+		output  bool
+	}{{"hello", true}, {"", false}} {
+		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now().Add(-time.Second)}
+		reply := validUnaryChatProviderResponse()
+		reply.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: &test.content}
+		if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if state.ProviderOutputObserved != test.output || state.FirstOutputAt.IsZero() == test.output || state.TTFTMS != nil {
+			t.Fatalf("reply %q: observed %v, first output %v, TTFT %v", test.content, state.ProviderOutputObserved, state.FirstOutputAt, state.TTFTMS)
+		}
+	}
+}

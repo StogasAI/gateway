@@ -104,29 +104,32 @@ func (e providerExchange) responsesStream(t *testing.T) []*schemas.BifrostRespon
 	return events
 }
 
-// TestEveryProviderCaptureLoads keeps each recorded file readable in the one format.
-func TestEveryProviderCaptureLoads(t *testing.T) {
+// providerCaptures reads every recorded file, by its path below testdata/provider without the
+// extension.
+func providerCaptures(t *testing.T) map[string]map[string]providerExchange {
+	t.Helper()
 	root := filepath.Join("testdata", "provider")
-	found := 0
+	captures := make(map[string]map[string]providerExchange)
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		if filepath.Ext(path) != ".json" {
+		relative, _ := filepath.Rel(root, path)
+		id, json := strings.CutSuffix(filepath.ToSlash(relative), ".json")
+		if !json {
 			t.Errorf("%s is not a capture", path)
 			return nil
 		}
-		relative, _ := filepath.Rel(root, path)
-		providerCapture(t, filepath.ToSlash(relative[:len(relative)-len(".json")]))
-		found++
+		captures[id] = providerCapture(t, id)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found == 0 {
+	if len(captures) == 0 {
 		t.Fatal("no provider captures")
 	}
+	return captures
 }
 
 // errorReply is a recorded error reply as core receives it from the provider.

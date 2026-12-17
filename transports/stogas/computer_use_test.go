@@ -117,19 +117,6 @@ func TestOpenAIComputerStreamsAsRecorded(t *testing.T) {
 	if got := metersForState(typedState)[billing.MeterOutputTextBytes].Quantity; got != "5" {
 		t.Fatalf("output text bytes = %s, want 5", got)
 	}
-	// The call's actions arrive whole on its done event, which a fallback must not follow.
-	for _, event := range events {
-		switch event.Type {
-		case schemas.ResponsesStreamResponseTypeOutputItemAdded:
-			if responsesEventHasOutput(event) {
-				t.Fatal("the added call without actions counts as output")
-			}
-		case schemas.ResponsesStreamResponseTypeOutputItemDone:
-			if !responsesEventHasOutput(event) {
-				t.Fatal("the done call with its actions does not count as output")
-			}
-		}
-	}
 }
 
 func TestOpenAIComputerStreamChecks(t *testing.T) {

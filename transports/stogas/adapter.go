@@ -198,7 +198,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		}
 		observeActualExecution(state, response.ServiceTier, response.Speed)
 		observeActualResponseModel(state, response.Model)
-		state.observeChatProviderOutputEmitted(response)
+		state.observeProviderOutput(streamOutput(chunk))
 		state.observeChatTextMaterial(response)
 		state.classifyChatOutput(response)
 		state.Response = &schemas.BifrostResponse{ChatResponse: response}
@@ -230,7 +230,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 			observeActualExecution(state, streamResp.Response.ServiceTier, streamResp.Response.Speed)
 			observeActualResponseModel(state, streamResp.Response.Model)
 		}
-		state.observeResponsesProviderOutputEmitted(streamResp)
+		state.observeProviderOutput(streamOutput(chunk))
 		state.observeResponsesStreamTextMaterial(streamResp)
 		state.classifyResponsesStream(streamResp)
 		bindEncryptedReasoning(state.Resolution, streamResp.Item)
@@ -268,7 +268,10 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	}
 	observeBifrostActualExecution(state, resp)
 	if bifrostErr == nil {
-		state.observeProviderResponseOutputEmitted(resp)
+		if kind := wholeOutput(resp); kind != noOutput {
+			state.observeProviderOutput(kind)
+			state.ProviderOutputObserved = true
+		}
 		if resp != nil {
 			state.observeChatTextMaterial(resp.ChatResponse)
 			state.observeResponsesTextMaterial(resp.ResponsesResponse)

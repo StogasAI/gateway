@@ -6435,7 +6435,7 @@ func (bifrost *Bifrost) handleStreamRequest(ctx *schemas.BifrostContext, req *sc
 	// over to the next fallback while the last one always runs to an answer. The
 	// last one gets it too when the caller runs a fallback of its own.
 	firstTokenTimeout, _ := ctx.Value(schemas.BifrostContextKeyStreamFirstTokenTimeout).(time.Duration)
-	callerFallback, _ := ctx.Value(schemas.BifrostContextKeyStreamCallerFallback).(bool)
+	callerFallback := ctx.Value(schemas.BifrostContextKeyStreamCallerFallback) != nil
 	attemptFirstTokenTimeout := func(hasLaterFallback bool) time.Duration {
 		if !hasLaterFallback && !callerFallback || firstTokenTimeout <= 0 {
 			return 0
@@ -7344,6 +7344,15 @@ func streamHoldsStartupEvents(ctx *schemas.BifrostContext, providerKey schemas.M
 		schemas.IsOpenAIModelFamily(ctx, model) || providerUtils.AttemptAbortFromContext(ctx) != nil
 }
 
+// streamStartupEvent returns the rule for the events that streamHoldsStartupEvents holds. A caller
+// that runs a fallback of its own knows best what its client can use, and brings its rule.
+func streamStartupEvent(ctx *schemas.BifrostContext) func(*schemas.BifrostStreamChunk) bool {
+	if rule, ok := ctx.Value(schemas.BifrostContextKeyStreamCallerFallback).(func(*schemas.BifrostStreamChunk) bool); ok {
+		return rule
+	}
+	return azure.IsStreamPreamble
+}
+
 // readyHeldStreamCommit runs once per stream attempt, on the chunk that commits it. When a
 // plugin holds the stream, the pause/resume gate buffers that chunk and the retry loop's
 // first-chunk check never sees it, so the transport cannot commit the response or start
@@ -7815,7 +7824,7 @@ func executeRequestWithRetries[T any](
 				if checkPreamble {
 					requestID, _ := ctx.Value(schemas.BifrostContextKeyRequestID).(string)
 					checkedStream, drainDone, firstChunkErr = providerUtils.CheckStreamPreambleForError(
-						ctx, requestID, streamChan, azure.IsStreamPreamble,
+						ctx, requestID, streamChan, streamStartupEvent(ctx),
 					)
 				} else {
 					checkedStream, drainDone, firstChunkErr = providerUtils.CheckFirstStreamChunkForError(ctx, streamChan)
@@ -8765,7 +8774,7 @@ func (bifrost *Bifrost) requestWorker(provider schemas.Provider, config *schemas
 				// Mirrors the retry loop's startup check for this attempt.
 				var isPreamble func(*schemas.BifrostStreamChunk) bool
 				if streamHoldsStartupEvents(req.Context, provider.GetProviderKey(), model) {
-					isPreamble = azure.IsStreamPreamble
+					isPreamble = streamStartupEvent(req.Context)
 				}
 				startup := providerUtils.NewStreamStartupState(isPreamble, providerUtils.AttemptAbortFromContext(req.Context) != nil)
 				streamEnded.Store(false)
