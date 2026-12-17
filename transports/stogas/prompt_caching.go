@@ -50,6 +50,15 @@ func setLongPromptCache(body []byte) ([]byte, error) {
 	return providerutils.SetJSONField(body, "prompt_cache_options", map[string]string{"ttl": promptCacheTTL12h})
 }
 
+// keepPrewarm has a prewarm's body say so. Core leaves prompt_cache_options out for a model whose
+// name it does not know to take them, and the request would then generate a reply and bill it.
+func keepPrewarm(body []byte) ([]byte, error) {
+	if providerutils.GetJSONField(body, "prompt_cache_options.prewarm").Bool() {
+		return body, nil
+	}
+	return providerutils.SetJSONField(body, "prompt_cache_options.prewarm", true)
+}
+
 // markAnthropicPromptCache has Claude cache a Messages body that marks nothing, in entries that
 // last the lifetime. The top-level mark caches the request up to its last block that a cache can
 // end at, which Claude chooses, so each turn of a conversation reads the turns before it. A mark at

@@ -909,10 +909,21 @@ func (r *ResolvedRequest) HeldOutputTokens() int {
 		return r.Deployment.MaxOutputTokens
 	}
 	// OpenAI generates nothing for a prewarm (capture openai/prompt-cache-prewarm).
-	if r.responses != nil && r.responses.PromptCacheOptions != nil && r.responses.PromptCacheOptions.Prewarm != nil && *r.responses.PromptCacheOptions.Prewarm {
+	if r.Prewarms() {
 		return 0
 	}
 	return r.outputTokenLimit
+}
+
+// Prewarms reports whether the request only writes the prompt cache and generates nothing:
+// prompt_cache_options.prewarm on Responses, which reaches only a deployment that takes it
+// (filterRequestParameters).
+func (r *ResolvedRequest) Prewarms() bool {
+	if r == nil || r.responses == nil {
+		return false
+	}
+	options := r.responses.PromptCacheOptions
+	return options != nil && options.Prewarm != nil && *options.Prewarm
 }
 
 func (r *ResolvedRequest) StructuredPIIRedactionSummary() *redaction.Summary {

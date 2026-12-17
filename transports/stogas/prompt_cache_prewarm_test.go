@@ -85,6 +85,20 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 	}
 }
 
+// Core sends prompt_cache_options only for the models that it knows by name. A prewarm keeps its
+// field whatever core left out.
+func TestPrewarmStaysInABodyThatLostItsCacheOptions(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"model":"gpt-9"}`: `{"model":"gpt-9","prompt_cache_options":{"prewarm":true}}`,
+		`{"model":"gpt-9","prompt_cache_options":{"ttl":"12h"}}`:                `{"model":"gpt-9","prompt_cache_options":{"ttl":"12h","prewarm":true}}`,
+		`{"model":"gpt-9","prompt_cache_options":{"prewarm":true,"ttl":"12h"}}`: `{"model":"gpt-9","prompt_cache_options":{"prewarm":true,"ttl":"12h"}}`,
+	} {
+		if got, err := keepPrewarm([]byte(body)); err != nil || string(got) != want {
+			t.Errorf("keepPrewarm(%s) = %s, %v, want %s", body, got, err, want)
+		}
+	}
+}
+
 // A prewarm's reply holds no output and no output tokens, and its cache writes settle at the price
 // of their lifetime (capture openai/prompt-cache-prewarm).
 func TestRecordedPrewarmsSettleTheirCacheWrites(t *testing.T) {

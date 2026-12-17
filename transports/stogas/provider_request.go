@@ -134,6 +134,12 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return invalidRequest("Invalid request for selected provider")
 	}
 	settings.ServiceTier = resolution.RequestedTier()
+	if resolution.Prewarms() {
+		var err error
+		if body, err = keepPrewarm(body); err != nil {
+			return invalidRequest("Invalid request for selected provider")
+		}
+	}
 	if lifetime := gatewayPromptCache(state); lifetime != "" {
 		var err error
 		switch {
