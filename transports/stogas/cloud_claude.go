@@ -20,6 +20,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
+	"github.com/maximhq/bifrost/transports/stogas/awsname"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
@@ -42,11 +43,8 @@ const (
 )
 
 var (
-	awsRegionPattern      = regexp.MustCompile(`^(af|ap|ca|eu|il|me|mx|sa|us)-(central|east|west|north|south|northeast|northwest|southeast|southwest)-[1-9][0-9]?$`)
-	awsAccessKeyIDPattern = regexp.MustCompile(`^AKIA[A-Z0-9]{16}$`)
-	awsSecretKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9/+]{40}$`)
-	// A role of the commercial partition, with its path.
-	awsRoleARNPattern         = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]{1,576}$`)
+	awsAccessKeyIDPattern     = regexp.MustCompile(`^AKIA[A-Z0-9]{16}$`)
+	awsSecretKeyPattern       = regexp.MustCompile(`^[A-Za-z0-9/+]{40}$`)
 	anthropicWorkspacePattern = regexp.MustCompile(`^wrkspc_[A-Za-z0-9]{1,64}$`)
 	googleProjectPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	googleClientEmailPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}@[a-z0-9][a-z0-9.-]{0,200}\.gserviceaccount\.com$`)
@@ -125,11 +123,11 @@ func parseAWSByokCredential(raw string) (awsByokCredential, error) {
 		return awsByokCredential{}, err
 	}
 	accessKey := credential.AccessKeyID != "" || credential.SecretAccessKey != ""
-	valid := credential.Schema == awsByokSchema && awsRegionPattern.MatchString(credential.Region) &&
+	valid := credential.Schema == awsByokSchema && awsname.Region(credential.Region) &&
 		(credential.WorkspaceID == "" || anthropicWorkspacePattern.MatchString(credential.WorkspaceID))
 	switch {
 	case credential.RoleARN != "":
-		valid = valid && !accessKey && credential.APIKey == "" && awsRoleARNPattern.MatchString(credential.RoleARN)
+		valid = valid && !accessKey && credential.APIKey == "" && awsname.Role(credential.RoleARN)
 	case accessKey:
 		valid = valid && credential.APIKey == "" &&
 			awsAccessKeyIDPattern.MatchString(credential.AccessKeyID) && awsSecretKeyPattern.MatchString(credential.SecretAccessKey)
@@ -212,7 +210,7 @@ func cloudTargetServes(provider schemas.ModelProvider, target *billing.CloudTarg
 	}
 	switch provider {
 	case catalog.ProviderAWS:
-		if !awsRegionPattern.MatchString(target.Region) {
+		if !awsname.Region(target.Region) {
 			return false
 		}
 		geo := deployment.Upstream.InferenceGeo

@@ -7,8 +7,10 @@ import (
 	"math"
 	"math/rand/v2"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sampleOf(t *testing.T, raw string) *Sample {
@@ -444,5 +446,192 @@ func TestSigningSecretValidation(t *testing.T) {
 	combined, err := Combine(&Config{Destinations: []Destination{one}}, &Config{Destinations: []Destination{other, one}})
 	if err != nil || len(combined.Destinations) != 2 {
 		t.Fatalf("combined %+v: %v", combined, err)
+	}
+}
+
+// A path can hold the record's ID, day and hour. The record's ID there names an object for each
+// request, which the destination stores.
+func TestPathPlaceholdersNameEachRequest(t *testing.T) {
+	for raw, valid := range map[string]bool{
+		"https://bucket.example/logs/{date}/{hour}/{request_id}.json": true,
+		"https://bucket.example/{request_id}":                         true,
+		"https://search.example/requests-{date}/_doc":                 true,
+		"https://bucket.example/{request_id}/{request_id}":            true,
+		"https://bucket.example/logs?filter={date}&note={anything}":   true,
+		"https://bucket.example/{day}/{request_id}":                   false,
+		"https://bucket.example/{Request_ID}":                         false,
+		"https://bucket.example/{request_id":                          false,
+		"https://bucket.example/request_id}":                          false,
+		"https://{date}.example/logs":                                 false,
+	} {
+		d := Destination{URL: raw}
+		if err := d.Validate(); (err == nil) != valid {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	at := time.Date(2026, 12, 31, 23, 59, 59, 0, time.FixedZone("west", -5*3600))
+	for raw, want := range map[string]struct {
+		target string
+		stores bool
+	}{
+		// The day and the hour are UTC's.
+		"https://bucket.example/logs/{date}/{hour}/{request_id}.json?x-id=PutObject": {"https://bucket.example/logs/2027-01-01/04/req_1.json?x-id=PutObject", true},
+		"https://search.example/requests-{date}/_doc":                                {"https://search.example/requests-2027-01-01/_doc", false},
+		// A query keeps its text: the placeholders stand in the path alone.
+		"https://receiver.example/in?name={request_id}": {"https://receiver.example/in?name={request_id}", false},
+		"https://receiver.example/in":                   {"https://receiver.example/in", false},
+	} {
+		d := Destination{URL: raw}
+		if got := d.Target("req_1", at); got != want.target || d.Stores() != want.stores {
+			t.Errorf("%s: %s, stores %v", raw, got, d.Stores())
+		}
+	}
+}
+
+// NDJSON and gzip are the batch format and the compression. A signature covers one record as its
+// receiver reads it, so a batch and a compressed body take no signing secret.
+func TestBatchFormatAndCompressionValidation(t *testing.T) {
+	secret := SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, 32))
+	for name, tc := range map[string]struct {
+		destination Destination
+		valid       bool
+	}{
+		"ndjson":                 {Destination{URL: "https://a.example/", Format: FormatNDJSON}, true},
+		"gzip":                   {Destination{URL: "https://a.example/", Compression: CompressionGzip}, true},
+		"gzip ndjson":            {Destination{URL: "https://a.example/", Format: FormatNDJSON, Compression: CompressionGzip}, true},
+		"gzip trace":             {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI141, Compression: CompressionGzip}, true},
+		"zstd":                   {Destination{URL: "https://a.example/", Compression: "zstd"}, false},
+		"GZIP":                   {Destination{URL: "https://a.example/", Compression: "GZIP"}, false},
+		"jsonl":                  {Destination{URL: "https://a.example/", Format: "jsonl"}, false},
+		"signed ndjson":          {Destination{URL: "https://a.example/", Format: FormatNDJSON, SigningSecret: secret}, false},
+		"signed gzip":            {Destination{URL: "https://a.example/", Compression: CompressionGzip, SigningSecret: secret}, false},
+		"content-encoding":       {Destination{URL: "https://a.example/", Headers: map[string]string{"Content-Encoding": "gzip"}}, false},
+		"attributes":             {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "bot", "deployment.environment.name": "production"}}, true},
+		"attributes of JSON":     {Destination{URL: "https://a.example/", ResourceAttributes: map[string]string{"service.name": "bot"}}, false},
+		"attributes of ndjson":   {Destination{URL: "https://a.example/", Format: FormatNDJSON, ResourceAttributes: map[string]string{"service.name": "bot"}}, false},
+		"attribute without name": {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"": "bot"}}, false},
+		"attribute without text": {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": ""}}, false},
+		"attribute line break":   {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "a\nb"}}, false},
+		"attribute not UTF-8":    {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "a\xffb"}}, false},
+		"attribute too long":     {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"note": strings.Repeat("x", 8<<10)}}, false},
+	} {
+		if err := tc.destination.Validate(); (err == nil) != tc.valid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	many := map[string]string{}
+	for i := range 33 {
+		many[strconv.Itoa(i)] = "x"
+	}
+	d := Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: many}
+	if d.Validate() == nil {
+		t.Error("33 attributes accepted")
+	}
+	delete(many, "0")
+	if err := d.Validate(); err != nil {
+		t.Errorf("32 attributes: %v", err)
+	}
+}
+
+// A signature names a Region and a service, S3 unless another, and signs with an access key or
+// with a role, never both. A role is an AWS role in an AWS Region, where AWS signs it in. The
+// signature writes its own headers.
+func TestSigV4Validation(t *testing.T) {
+	const role = "arn:aws:iam::123456789012:role/stogas-export"
+	key := func(region string) *SigV4 {
+		return &SigV4{Region: region, AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"}
+	}
+	for name, tc := range map[string]struct {
+		destination Destination
+		valid       bool
+	}{
+		"access key":            {Destination{URL: "https://a.example/{request_id}", SigV4: key("us-east-1")}, true},
+		"another store":         {Destination{URL: "https://a.example/{request_id}", SigV4: key("auto")}, true},
+		"another service":       {Destination{URL: "https://a.example/ingest", SigV4: &SigV4{Region: "eu-west-1", Service: "osis", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, true},
+		"role":                  {Destination{URL: "https://a.example/{request_id}", SigV4: &SigV4{Region: "eu-central-1", RoleARN: role}}, true},
+		"empty":                 {Destination{URL: "https://a.example/", SigV4: &SigV4{}}, false},
+		"no credential":         {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1"}}, false},
+		"no region":             {Destination{URL: "https://a.example/", SigV4: &SigV4{AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
+		"key without secret":    {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE"}}, false},
+		"secret without key":    {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", SecretAccessKey: "secret"}}, false},
+		"role and key":          {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", RoleARN: role, AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
+		"role in another store": {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "auto", RoleARN: role}}, false},
+		"role of a host":        {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1.attacker.example/", RoleARN: role}}, false},
+		"role of China":         {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "cn-north-1", RoleARN: "arn:aws-cn:iam::123456789012:role/export"}}, false},
+		"not a role":            {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", RoleARN: "arn:aws:iam::123456789012:user/export"}}, false},
+		"region with a slash":   {Destination{URL: "https://a.example/", SigV4: key("us-east-1/s3")}, false},
+		"service with a slash":  {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", Service: "s3/aws4_request", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
+		"key with a space":      {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIA EXAMPLE", SecretAccessKey: "secret"}}, false},
+		"secret with a break":   {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "sec\nret"}}, false},
+		"authorization header":  {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"Authorization": "Bearer other"}}, false},
+		"date header":           {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"x-amz-date": "20260101T000000Z"}}, false},
+		"token header":          {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"X-Amz-Security-Token": "other"}}, false},
+		"hash header":           {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD"}}, false},
+		"store's own header":    {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"x-amz-server-side-encryption": "aws:kms"}}, true},
+		// Without a signature these are headers like any other.
+		"unsigned authorization": {Destination{URL: "https://a.example/", Headers: map[string]string{"Authorization": "Bearer other", "x-amz-date": "x"}}, true},
+	} {
+		if err := tc.destination.Validate(); (err == nil) != tc.valid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if (&SigV4{}).ServiceName() != "s3" || (&SigV4{Service: "es"}).ServiceName() != "es" {
+		t.Error("the service is S3 unless the destination names one")
+	}
+}
+
+// Everything that changes what a receiver gets, or who it gets it as, makes a receiver of its own.
+// A copy shares no text with the policy that it came from, and its size counts every text.
+func TestReceiverIdentityAndCopies(t *testing.T) {
+	base := Destination{
+		URL: "https://a.example/{request_id}", Headers: map[string]string{"X-Team": "search"}, Format: FormatOTLPGenAI141,
+		ResourceAttributes: map[string]string{"service.name": "bot"}, Compression: CompressionGzip,
+		SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"},
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Destination){
+		"compression": func(d *Destination) { d.Compression = "" },
+		"format":      func(d *Destination) { d.Format = FormatOTLPGenAI01 },
+		"attributes":  func(d *Destination) { d.ResourceAttributes = map[string]string{"service.name": "other"} },
+		"signature":   func(d *Destination) { d.SigV4 = nil },
+		"region": func(d *Destination) {
+			d.SigV4 = &SigV4{Region: "us-west-2", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}
+		},
+		"secret": func(d *Destination) {
+			d.SigV4 = &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "other"}
+		},
+		"service": func(d *Destination) {
+			d.SigV4 = &SigV4{Region: "us-east-1", Service: "s3", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}
+		},
+	} {
+		other := base
+		change(&other)
+		if base.SameReceiver(other) {
+			t.Errorf("%s: one receiver", name)
+		}
+	}
+	sampled := base
+	sampled.Sample, sampled.Content, sampled.SampleBy = &Sample{0.5, 0.5, 0.5, 0.5, 0.5}, &Content{}, SampleBySession
+	if !base.SameReceiver(sampled) {
+		t.Error("sampling made another receiver")
+	}
+	copied := sampled.Clone()
+	if !reflect.DeepEqual(copied, sampled) {
+		t.Fatalf("copy %+v of %+v", copied, sampled)
+	}
+	copied.Headers["X-Team"], copied.ResourceAttributes["service.name"], copied.SigV4.SecretAccessKey = "x", "x", "x"
+	copied.Sample[0], copied.Content[0] = 1, 1
+	if sampled.Headers["X-Team"] != "search" || sampled.ResourceAttributes["service.name"] != "bot" || sampled.SigV4.SecretAccessKey != "secret" || sampled.Sample[0] != 0.5 || sampled.Content[0] != 0 {
+		t.Fatalf("the copy shares with %+v", sampled)
+	}
+	texts := []string{base.URL, "X-Team", "search", "service.name", "bot", "us-east-1", "AKIAEXAMPLE", "secret"}
+	if base.Size() != len(strings.Join(texts, "")) {
+		t.Fatalf("size %d", base.Size())
+	}
+	signed := Destination{URL: "https://a.example/", SigningSecret: "whsec_one", PreviousSigningSecret: "whsec_previous"}
+	if signed.Size() != len(signed.URL+signed.SigningSecret+signed.PreviousSigningSecret) || signed.Clone().PreviousSigningSecret != signed.PreviousSigningSecret {
+		t.Fatalf("size %d, copy %+v", signed.Size(), signed.Clone())
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -53,7 +54,42 @@ type traceBodies struct {
 	events            [][]byte
 }
 
-// traceExport encodes a request record as one OTLP ExportTraceServiceRequest.
+// traceResource starts a trace for one receiver, an OTLP
+// ExportTraceServiceRequest: it opens the spans of one resource, of which
+// traceSpans writes the rest in size bytes, and describes the resource. The
+// gateway names itself as the service unless the destination's attributes name
+// one, and then leaves out its version too, which is not that service's.
+func traceResource(attributes map[string]string, version string, size int64) []byte {
+	var p protobuf
+	resource := p.open(1)
+	if attributes["service.name"] == "" {
+		p.attribute(1, "service.name", traceService)
+		if attributes["service.version"] == "" {
+			p.attribute(1, "service.version", version)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(attributes)) {
+		p.attribute(1, name, attributes[name])
+	}
+	p.close(resource)
+	var spans protobuf
+	spans.tag(1, 2)
+	spans.data = binary.AppendUvarint(spans.data, uint64(len(p.data))+uint64(size))
+	return append(spans.data, p.data...)
+}
+
+// resourceBytes bounds what traceResource writes: at most 16 bytes frame an
+// attribute, and 8 more the resource and its spans.
+func resourceBytes(attributes map[string]string, version string) int {
+	size := 2*8 + 2*16 + len("service.name") + len(traceService) + len("service.version") + len(version)
+	for name, value := range attributes {
+		size += 16 + len(name) + len(value)
+	}
+	return size
+}
+
+// traceSpans encodes a request record as the spans of one resource, which
+// traceResource describes.
 // The request is one span with the GenAI attributes and every other field of
 // the record under "stogas.", and each provider attempt and each tool call
 // that a stream timed is a child span. A trace tool then counts one model call
@@ -61,7 +97,7 @@ type traceBodies struct {
 // each tool call inside it. The IDs come from the request ID, so a retried
 // delivery repeats them, and the trace is the caller's when the request named
 // one.
-func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v conventions) ([]byte, error) {
+func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conventions) ([]byte, error) {
 	record, err := decodeObject(event)
 	if err != nil {
 		return nil, err
@@ -98,11 +134,6 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 		p.text = make([]byte, 0, bodies.textSize())
 	}
 	resourceSchema, spanSchema := v.schemaURLs()
-	resourceSpans := p.open(1)
-	resource := p.open(1)
-	p.attribute(1, "service.name", traceService)
-	p.attribute(1, "service.version", record["gateway_version"])
-	p.close(resource)
 	scopeSpans := p.open(2)
 	scope := p.open(1)
 	p.string(1, traceScope)
@@ -199,7 +230,6 @@ func traceExport(event, metadata []byte, trace Trace, bodies *traceBodies, v con
 	p.string(3, spanSchema)
 	p.close(scopeSpans)
 	p.string(3, resourceSchema)
-	p.close(resourceSpans)
 	return p.data, nil
 }
 
@@ -228,10 +258,12 @@ func (b *traceBodies) textSize() int {
 
 // traceForm builds the record's trace form within admitted memory: the trace
 // itself, while a stream's deltas are joined, their text, which is no longer
-// than the events, and for structured messages, the text of each list. It
-// ends the capture, as every refused admission does, when memory or the
-// record fails.
-func (c *Capture) traceForm(event []byte, f form) ([]byte, bool) {
+// than the events, and for structured messages, the text of each list.
+// Refused memory ends the capture, as every refused admission does, and
+// returns errMemory. A record that has no trace form returns another error and
+// leaves the capture to its other forms, with the memory that the trace was
+// admitted, which the record releases.
+func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	v, content := f.trace()
 	var bodies *traceBodies
 	joined := 0
@@ -250,22 +282,20 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, bool) {
 	if !scratch.grow(joined) {
 		c.engine.memoryDropped.Add(uint64(len(c.destinations)))
 		c.Discard()
-		return nil, false
+		return nil, errMemory
 	}
 	if !c.grow(size) {
-		return nil, false
+		return nil, errMemory
 	}
-	trace, err := traceExport(event, c.metadata, c.trace, bodies, v)
+	trace, err := traceSpans(event, c.metadata, c.trace, bodies, v)
 	if err != nil {
-		c.engine.failed.Add(uint64(len(c.destinations)))
-		c.Discard()
-		return nil, false
+		return nil, err
 	}
 	if !c.grow(cap(trace) - size) {
 		clear(trace)
-		return nil, false
+		return nil, errMemory
 	}
-	return trace, true
+	return trace, nil
 }
 
 func (p *protobuf) genAIAttributes(record, served map[string]any, model, failure, finish string) {

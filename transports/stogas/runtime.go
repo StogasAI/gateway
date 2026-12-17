@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -122,6 +123,15 @@ func (r *Runtime) ApplyUpstreamCredentials(ctx *schemas.BifrostContext, state *S
 		return billing.ErrGatewayUnavailable
 	}
 	return applyUpstreamCredentials(ctx, state, r.azureTokens, cloudSignIns{google: r.googleTokens, roles: r.awsRoles})
+}
+
+// AWSRoleCredentials signs an organization in to AWS as a role that trusts it,
+// which an export destination can name as a provider credential does.
+func (r *Runtime) AWSRoleCredentials(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error) {
+	if r == nil {
+		return aws.Credentials{}, awsauth.ErrUnavailable
+	}
+	return r.awsRoles.Credentials(ctx, awsauth.Credential{OrganizationID: organizationID, Region: region, RoleARN: roleARN})
 }
 
 func (r *Runtime) AzureAuthDiagnostics() azureauth.Diagnostics {

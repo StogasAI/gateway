@@ -11,9 +11,14 @@ import (
 	"net/netip"
 	"net/textproto"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/maximhq/bifrost/transports/stogas/awsname"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -22,8 +27,15 @@ const (
 	// request combine without a total of their own, as GitHub bounds the
 	// webhooks of an organization and of a repository and delivers to both.
 	MaxDestinations = 8
-	MaxHeaderBytes  = 8 << 10
+	// maxPairs and maxPairBytes bound the headers of a destination, and its
+	// resource attributes.
+	maxPairs     = 32
+	maxPairBytes = 8 << 10
 )
+
+// FormatNDJSON posts the records of one request as lines of JSON, which
+// databases and log stores read as rows.
+const FormatNDJSON = "ndjson"
 
 // An OTLP format posts each record as one OTLP/HTTP trace export in binary Protobuf, whose spans
 // carry the attributes of a version of the OpenTelemetry GenAI semantic conventions. Those
@@ -36,6 +48,18 @@ const (
 	FormatOTLPGenAI141 = "otlp-genai-1.41"
 	// FormatOTLPGenAI01 follows release 0.1 of the GenAI semantic conventions repository.
 	FormatOTLPGenAI01 = "otlp-genai-0.1"
+)
+
+// CompressionGzip sends each request body as one gzip member.
+const CompressionGzip = "gzip"
+
+// The placeholders of a URL's path. Each request replaces them with the values
+// of its record, or of the first of several: the record's ID, and the day and
+// the hour in UTC when its request started.
+const (
+	placeholderRequestID = "{request_id}"
+	placeholderDate      = "{date}"
+	placeholderHour      = "{hour}"
 )
 
 // SigningSecretPrefix starts a signing secret, as the Standard Webhooks specification writes one:
@@ -52,25 +76,149 @@ type Config struct {
 	Destinations []Destination `json:"destinations"`
 }
 
-// Destination is immutable after validation. URL is the complete ingestion URL;
-// no path is appended. Headers authenticate export delivery, never inference.
-// Format empty posts the record as JSON. Sample nil sends every record, and
-// Content nil sends each of them with its request and response bodies.
-// SampleBy empty places each request by itself. SigningSecret signs each JSON
-// record as the Standard Webhooks specification says, so that a receiver can
-// check a record without a secret that travels with it; OTLP receivers
-// authenticate by headers and take none. PreviousSigningSecret signs each
-// record beside it while receivers move to a new secret, as the specification
-// has a sender sign with the current and an old key during a rotation.
+// Destination is immutable after validation. URL is the complete ingestion URL,
+// whose path can hold placeholders; no path is appended. Headers authenticate
+// export delivery, never inference. Format empty posts each record as one JSON
+// document. ResourceAttributes describe the resource of a trace. Sample nil
+// sends every record, and Content nil sends each of them with its request and
+// response bodies. SampleBy empty places each request by itself.
 type Destination struct {
-	URL                   string            `json:"url"`
-	Headers               map[string]string `json:"headers,omitempty"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	// SigningSecret signs each JSON record as the Standard Webhooks
+	// specification says, so that a receiver can check a record without a secret
+	// that travels with it. The signature covers one record as its receiver
+	// reads it, so a batch and a compressed record take none.
+	// PreviousSigningSecret signs each record beside it while receivers move to a
+	// new secret, as the specification has a sender sign with the current and an
+	// old key during a rotation.
 	SigningSecret         string            `json:"signingSecret,omitempty"`
 	PreviousSigningSecret string            `json:"previousSigningSecret,omitempty"`
+	SigV4                 *SigV4            `json:"sigv4,omitempty"`
 	Format                string            `json:"format,omitempty"`
+	ResourceAttributes    map[string]string `json:"resourceAttributes,omitempty"`
+	Compression           string            `json:"compression,omitempty"`
 	Content               *Content          `json:"content,omitempty"`
 	Sample                *Sample           `json:"sample,omitempty"`
 	SampleBy              string            `json:"sampleBy,omitempty"`
+}
+
+// SigV4 signs each request with AWS Signature Version 4, which S3, the object
+// stores that speak its API and AWS's own endpoints check. The gateway signs
+// with an access key, or assumes an AWS role with the organization's identity
+// token, as it does for a provider credential.
+type SigV4 struct {
+	Region          string `json:"region"`
+	Service         string `json:"service,omitempty"`
+	RoleARN         string `json:"roleArn,omitempty"`
+	AccessKeyID     string `json:"accessKeyId,omitempty"`
+	SecretAccessKey string `json:"secretAccessKey,omitempty"`
+}
+
+var (
+	scopeName        = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+	accessKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+	secretKeyPattern = regexp.MustCompile(`^[!-~]{1,256}$`)
+	// A signature writes these headers.
+	sigV4Headers = []string{"authorization", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token"}
+)
+
+// ServiceName is the service that the signature names, S3 unless the
+// destination names another.
+func (s *SigV4) ServiceName() string {
+	if s.Service == "" {
+		return "s3"
+	}
+	return s.Service
+}
+
+func (s *SigV4) validate() error {
+	valid := scopeName.MatchString(s.ServiceName())
+	if s.RoleARN != "" {
+		// AWS signs the role in at the Region's own Security Token Service.
+		valid = valid && awsname.Region(s.Region) && awsname.Role(s.RoleARN) && s.AccessKeyID == "" && s.SecretAccessKey == ""
+	} else {
+		// Object stores of other vendors have Regions of their own, such as auto.
+		valid = valid && scopeName.MatchString(s.Region) && accessKeyPattern.MatchString(s.AccessKeyID) && secretKeyPattern.MatchString(s.SecretAccessKey)
+	}
+	if !valid {
+		return ErrConfig
+	}
+	return nil
+}
+
+// Trace reports whether the destination gets its records as OTLP traces.
+func (d Destination) Trace() bool {
+	return d.Format == FormatOTLPGenAI141 || d.Format == FormatOTLPGenAI01
+}
+
+// Batches reports whether one request can hold several records. A document of
+// JSON holds one.
+func (d Destination) Batches() bool { return d.Format != "" }
+
+// Stores reports whether each request makes an object of its own, which the
+// record's ID in the URL's path names. Object stores take an object by PUT, and
+// a repeated PUT replaces it, so it can follow any failure.
+func (d Destination) Stores() bool {
+	path, _, _ := strings.Cut(d.URL, "?")
+	return strings.Contains(path, placeholderRequestID)
+}
+
+// Target is the URL of a request for a record: the destination's, with the
+// placeholders of its path replaced.
+func (d Destination) Target(requestID string, createdAt time.Time) string {
+	path, query, found := strings.Cut(d.URL, "?")
+	if strings.Contains(path, "{") {
+		createdAt = createdAt.UTC()
+		path = strings.NewReplacer(placeholderRequestID, requestID, placeholderDate, createdAt.Format(time.DateOnly), placeholderHour, createdAt.Format("15")).Replace(path)
+	}
+	if found {
+		path += "?" + query
+	}
+	return path
+}
+
+// Clone copies the destination away from the policy that holds it.
+func (d Destination) Clone() Destination {
+	d.URL, d.SigningSecret, d.PreviousSigningSecret = strings.Clone(d.URL), strings.Clone(d.SigningSecret), strings.Clone(d.PreviousSigningSecret)
+	d.Headers, d.ResourceAttributes = clonePairs(d.Headers), clonePairs(d.ResourceAttributes)
+	if d.SigV4 != nil {
+		d.SigV4 = &SigV4{
+			Region: strings.Clone(d.SigV4.Region), Service: strings.Clone(d.SigV4.Service), RoleARN: strings.Clone(d.SigV4.RoleARN),
+			AccessKeyID: strings.Clone(d.SigV4.AccessKeyID), SecretAccessKey: strings.Clone(d.SigV4.SecretAccessKey),
+		}
+	}
+	if d.Content != nil {
+		content := *d.Content
+		d.Content = &content
+	}
+	if d.Sample != nil {
+		sample := *d.Sample
+		d.Sample = &sample
+	}
+	return d
+}
+
+func clonePairs(pairs map[string]string) map[string]string {
+	result := make(map[string]string, len(pairs))
+	for name, value := range pairs {
+		result[strings.Clone(name)] = strings.Clone(value)
+	}
+	return result
+}
+
+// Size is the memory of the texts that Clone copies.
+func (d Destination) Size() int {
+	size := len(d.URL) + len(d.SigningSecret) + len(d.PreviousSigningSecret)
+	for _, pairs := range []map[string]string{d.Headers, d.ResourceAttributes} {
+		for name, value := range pairs {
+			size += len(name) + len(value)
+		}
+	}
+	if s := d.SigV4; s != nil {
+		size += len(s.Region) + len(s.Service) + len(s.RoleARN) + len(s.AccessKeyID) + len(s.SecretAccessKey)
+	}
+	return size
 }
 
 // SigningKeys are the keys of the destination's signatures: its signing
@@ -287,8 +435,9 @@ func (d Destination) Position(requestID, sessionID string) float64 {
 	return Position(requestID)
 }
 
-// SameReceiver reports whether two destinations post to one receiver: the same
-// URL, headers, signing secret and format. Such destinations differ only in how they sample.
+// SameReceiver reports whether two destinations are one receiver, which is so
+// when they differ only in which records they get and in which of them hold
+// bodies.
 func (d Destination) SameReceiver(other Destination) bool {
 	d.SampleBy, other.SampleBy = "", ""
 	return d.Identity() == other.Identity()
@@ -322,6 +471,12 @@ func (d *Destination) Validate() error {
 			return ErrConfig
 		}
 	}
+	// A placeholder stands in the path, and a brace that belongs to no
+	// placeholder is a misspelled one. The query keeps its braces.
+	path, _, _ := strings.Cut(d.URL, "?")
+	if strings.ContainsAny(u.Host, "{}") || strings.ContainsAny(strings.NewReplacer(placeholderRequestID, "", placeholderDate, "", placeholderHour, "").Replace(path), "{}") {
+		return ErrConfig
+	}
 	headerBytes := 0
 	seen := map[string]bool{}
 	for name, value := range d.Headers {
@@ -335,20 +490,31 @@ func (d *Destination) Validate() error {
 			"webhook-id", "webhook-timestamp", "webhook-signature":
 			return ErrConfig
 		}
+		if d.SigV4 != nil && slices.Contains(sigV4Headers, key) {
+			return ErrConfig
+		}
 		seen[key] = true
 		headerBytes += len(name) + len(value)
 	}
-	if headerBytes > MaxHeaderBytes || len(d.Headers) > 32 {
+	if headerBytes > maxPairBytes || len(d.Headers) > maxPairs {
 		return ErrConfig
 	}
-	if d.Format != "" && d.Format != FormatOTLPGenAI141 && d.Format != FormatOTLPGenAI01 {
+	if !d.Trace() && d.Format != "" && d.Format != FormatNDJSON || d.Compression != "" && d.Compression != CompressionGzip {
 		return ErrConfig
 	}
-	if d.SigningSecret != "" && (d.Format != "" || signingKey(d.SigningSecret) == nil) {
+	if d.SigningSecret != "" && (d.Batches() || d.Compression != "" || signingKey(d.SigningSecret) == nil) {
 		return ErrConfig
 	}
 	if d.PreviousSigningSecret != "" && (d.SigningSecret == "" || d.PreviousSigningSecret == d.SigningSecret || signingKey(d.PreviousSigningSecret) == nil) {
 		return ErrConfig
+	}
+	if d.SigV4 != nil {
+		if err := d.SigV4.validate(); err != nil {
+			return err
+		}
+	}
+	if err := d.validateResource(); err != nil {
+		return err
 	}
 	if d.SampleBy != "" && d.SampleBy != SampleBySession {
 		return ErrConfig
@@ -366,9 +532,28 @@ func (d *Destination) Validate() error {
 	return nil
 }
 
-// Combine unions independent required destinations. The same URL, headers,
-// signing secret and format name one receiver, which gets one record: two would share an Idempotency-Key.
-// It gets that record if any duplicate does, and with bodies if a duplicate
+// validateResource checks the attributes of a trace's resource, which no other
+// format has.
+func (d *Destination) validateResource() error {
+	if len(d.ResourceAttributes) == 0 {
+		return nil
+	}
+	size := 0
+	for name, value := range d.ResourceAttributes {
+		if name == "" || value == "" || !utf8.ValidString(name) || !utf8.ValidString(value) || strings.ContainsFunc(name+value, unicode.IsControl) {
+			return ErrConfig
+		}
+		size += len(name) + len(value)
+	}
+	if !d.Trace() || len(d.ResourceAttributes) > maxPairs || size > maxPairBytes {
+		return ErrConfig
+	}
+	return nil
+}
+
+// Combine unions independent required destinations. Destinations that differ
+// only in their shares are one receiver, which gets one record: two would share
+// an Idempotency-Key. It gets that record if any duplicate does, and with bodies if a duplicate
 // that gets the record sends them. Duplicates that sample alike read the same
 // position, so the highest rate of each outcome says exactly that, for records
 // and for bodies, and they become one destination. A receiver that one policy

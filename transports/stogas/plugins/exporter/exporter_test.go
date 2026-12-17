@@ -524,7 +524,8 @@ func TestHTTPEarlyRejectionReleasesRequestBody(t *testing.T) {
 				body := []byte(strings.Repeat("x", 2<<20))
 				r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", reservation: &reservation{engine: e, lease: &testLease{}}}
 				r.payloads[formJSONContent] = payload{parts: [][]byte{body}, size: int64(len(body))}
-				result, _ := e.client.send(context.Background(), destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}, []entry{{r, formJSONContent}})
+				d := destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}
+				result, _ := e.client.send(context.Background(), d, []entry{r.entry(d)})
 				// The last delivery can erase the payload while the transport still reads.
 				r.release()
 				if result.delivered || result.retryable {
@@ -606,7 +607,7 @@ func TestHostedDeliveryRejectsLoopbackHostnames(t *testing.T) {
 
 // A retry must not wait on an HTTP/2 connection that stopped answering.
 func TestDeliveryChecksItsHTTP2Connections(t *testing.T) {
-	client := newDeliveryClient(false, testOptions(false, 1<<20).NewLease)
+	client := newDeliveryClient(testOptions(false, 1<<20))
 	defer client.close()
 	if client.transport.HTTP2 == nil || client.transport.HTTP2.SendPingTimeout == 0 {
 		t.Fatal("export delivery does not check its HTTP/2 connections")

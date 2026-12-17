@@ -4,12 +4,13 @@ import (
 	"container/list"
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand/v2"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 )
@@ -23,6 +24,8 @@ type Lease interface {
 type Options struct {
 	Local    bool
 	NewLease func() Lease
+	// RoleCredentials signs an organization in to AWS as a role that trusts it.
+	RoleCredentials func(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error)
 }
 
 // Counts are per destination delivery. Memory drops separate gateway capacity
@@ -53,7 +56,7 @@ type Engine struct {
 	delivered, retried, failed, memoryDropped atomic.Uint64
 }
 
-// batch is the records that one trace receiver gets in one request.
+// batch is the records that one receiver gets in one request.
 type batch struct {
 	destination destination
 	entries     []entry
@@ -81,6 +84,10 @@ func (r *reservation) release() {
 	r.lease.Release()
 	r.engine.bytes.Add(-int64(r.bytes))
 	r.bytes = 0
+}
+
+func (e *Engine) reserve() *reservation {
+	return &reservation{engine: e, lease: e.options.NewLease()}
 }
 
 // destination is one receiver of a capture, with the request's sample position
@@ -179,6 +186,22 @@ type payload struct {
 	size  int64
 }
 
+// recordFields are the fields of a record that its deliveries use: the
+// organization whose AWS role signs them, the time that names an object, and
+// the version of the gateway that a trace comes from.
+type recordFields struct {
+	OrganizationID string `json:"organization_id"`
+	CreatedAt      string `json:"created_at"`
+	GatewayVersion string `json:"gateway_version"`
+}
+
+// started is when the record's request started, and the zero time for a record
+// that does not say.
+func (f recordFields) started() time.Time {
+	at, _ := time.Parse(time.RFC3339, f.CreatedAt)
+	return at
+}
+
 // record owns one finished record, in each form that its destination
 // deliveries take. The JSON form without bodies shares the buffers of the
 // form with them.
@@ -186,6 +209,7 @@ type record struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	requestID   string
+	fields      recordFields
 	mu          sync.Mutex
 	payloads    [forms]payload
 	released    bool
@@ -194,6 +218,32 @@ type record struct {
 	remaining int
 	element   *list.Element
 	reclaimed bool
+}
+
+var lineEnd = []byte{'\n'}
+
+// entry is the record as a destination gets it. The record's payloads are
+// complete and not released.
+func (r *record) entry(d destination) entry {
+	e := entry{record: r, form: d.form()}
+	e.size = r.payloads[e.form].size
+	switch {
+	case d.Trace():
+		e.before = traceResource(d.ResourceAttributes, r.fields.GatewayVersion, e.size)
+	case d.Format == exportconfig.FormatNDJSON:
+		e.after = lineEnd
+	}
+	e.size += int64(len(e.before) + len(e.after))
+	return e
+}
+
+// seal counts the bytes of each form once its parts are complete.
+func (r *record) seal() {
+	for f := range r.payloads {
+		for _, part := range r.payloads[f].parts {
+			r.payloads[f].size += int64(len(part))
+		}
+	}
 }
 
 // release erases the payload under the read lock and returns its reservation.
@@ -220,7 +270,7 @@ func New(ctx context.Context, options Options) *Engine {
 	if options.NewLease == nil {
 		panic("exporter requires shared memory admission")
 	}
-	e := &Engine{options: options, client: newDeliveryClient(options.Local, options.NewLease), batches: map[[32]byte]*batch{}}
+	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[[32]byte]*batch{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
 }
@@ -246,10 +296,7 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 		for i, outcome := range exportconfig.Outcomes {
 			dropped.due[i] = dropped.due[i] || position < d.Rate(outcome)
 		}
-		size += len(d.URL) + len(d.SigningSecret) + len(d.PreviousSigningSecret) + deliveryStateBytes
-		for key, value := range d.Headers {
-			size += len(key) + len(value)
-		}
+		size += d.Size() + deliveryStateBytes
 	}
 	if reached == 0 {
 		return nil
@@ -261,7 +308,7 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 		e.failed.Add(uint64(reached))
 		return dropped
 	}
-	r := &reservation{engine: e, lease: e.options.NewLease()}
+	r := e.reserve()
 	if !r.grow(size) {
 		r.release()
 		e.memoryDropped.Add(uint64(reached))
@@ -273,19 +320,7 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 		if position >= d.Reach() {
 			continue
 		}
-		copy := exportconfig.Destination{URL: strings.Clone(d.URL), Headers: make(map[string]string, len(d.Headers)), SigningSecret: strings.Clone(d.SigningSecret), PreviousSigningSecret: strings.Clone(d.PreviousSigningSecret), Format: d.Format, SampleBy: d.SampleBy}
-		for key, value := range d.Headers {
-			copy.Headers[strings.Clone(key)] = strings.Clone(value)
-		}
-		if d.Sample != nil {
-			sample := *d.Sample
-			copy.Sample = &sample
-		}
-		if d.Content != nil {
-			content := *d.Content
-			copy.Content = &content
-		}
-		c.destinations = append(c.destinations, destination{Destination: copy, position: position})
+		c.destinations = append(c.destinations, destination{Destination: d.Clone(), position: position})
 		// Bodies are copied only for a request that can send them.
 		c.content = c.content || position < d.ContentReach()
 	}
@@ -370,12 +405,9 @@ func (c *Capture) Hold() *Held {
 	c.Discard()
 	size := len(h.response)
 	for _, d := range h.destinations {
-		size += len(d.URL) + len(d.SigningSecret) + len(d.PreviousSigningSecret)
-		for key, value := range d.Headers {
-			size += len(key) + len(value)
-		}
+		size += d.Size()
 	}
-	h.reservation = &reservation{engine: h.engine, lease: h.engine.options.NewLease()}
+	h.reservation = h.engine.reserve()
 	if !h.reservation.grow(size) {
 		h.engine.memoryDropped.Add(uint64(len(h.destinations)))
 		h.Discard()
@@ -438,15 +470,21 @@ func (c *Capture) Finish(requestID, outcome string, event any) {
 }
 
 func (c *Capture) finish(requestID string, event any) {
-	encoded, err := json.Marshal(event)
-	if err != nil || len(encoded) < 2 || encoded[0] != '{' {
+	encoded, fields, err := encodeRecord(event)
+	if err != nil {
 		c.engine.failed.Add(uint64(len(c.destinations)))
 		c.Discard()
 		return
 	}
 	// Parts retain the original JSON buffers without copying the whole body.
-	capacity := len(c.events)*2 + 10
-	if !c.grow(len(encoded) + (capacity+4)*24) {
+	// Each trace starts with the resource of its destination.
+	capacity, resources := len(c.events)*2+10, 0
+	for _, d := range c.destinations {
+		if d.Trace() {
+			resources += resourceBytes(d.ResourceAttributes, fields.GatewayVersion)
+		}
+	}
+	if !c.grow(len(encoded) + (capacity+4)*24 + resources) {
 		clear(encoded)
 		return
 	}
@@ -478,33 +516,75 @@ func (c *Capture) finish(requestID string, event any) {
 		}
 	}
 	parts = append(parts, []byte{'}'})
-	r := &record{requestID: requestID, reservation: c.reservation, remaining: len(c.destinations)}
+	r := &record{requestID: requestID, fields: fields, reservation: c.reservation}
 	r.payloads[formJSON].parts, r.payloads[formJSONContent].parts = metadataParts, parts
+	var lined [formTrace141]bool
+	// A record that has no trace form fails for the destinations of that form
+	// alone, and every other destination still gets it.
+	var formless [len(r.payloads)]bool
+	destinations := make([]destination, 0, len(c.destinations))
 	for _, d := range c.destinations {
 		f := d.form()
-		if f < formTrace141 || r.payloads[f].parts != nil {
+		if d.Format == exportconfig.FormatNDJSON && !lined[f] {
+			oneLine(r.payloads[f].parts)
+			lined[f] = true
+		}
+		if d.Trace() && r.payloads[f].parts == nil && !formless[f] {
+			trace, err := c.traceForm(encoded, f)
+			if errors.Is(err, errMemory) {
+				clear(encoded)
+				for _, built := range r.payloads[formTrace141:] {
+					for _, part := range built.parts {
+						clear(part)
+					}
+				}
+				return
+			}
+			if err != nil {
+				formless[f] = true
+			} else {
+				r.payloads[f].parts = [][]byte{trace}
+			}
+		}
+		if formless[f] {
+			c.engine.failed.Add(1)
 			continue
 		}
-		trace, ok := c.traceForm(encoded, f)
-		if !ok {
-			clear(encoded)
-			for _, built := range r.payloads[formTrace141:] {
-				for _, part := range built.parts {
-					clear(part)
-				}
-			}
-			return
-		}
-		r.payloads[f].parts = [][]byte{trace}
+		destinations = append(destinations, d)
 	}
-	for f := range r.payloads {
-		for _, part := range r.payloads[f].parts {
-			r.payloads[f].size += int64(len(part))
-		}
+	if len(destinations) == 0 {
+		clear(encoded)
+		c.Discard()
+		return
 	}
-	destinations := c.destinations
+	r.remaining = len(destinations)
+	r.seal()
 	c.request, c.response, c.metadata, c.events, c.destinations, c.reservation = nil, nil, nil, nil, nil, nil
 	c.engine.start(r, destinations)
+}
+
+// encodeRecord is a record's JSON, and the fields of it that its deliveries
+// use. A field that is no text stays empty, and the record still goes.
+func encodeRecord(event any) ([]byte, recordFields, error) {
+	var fields recordFields
+	encoded, err := json.Marshal(event)
+	if err != nil || len(encoded) < 2 || encoded[0] != '{' {
+		return nil, fields, errTraceRecord
+	}
+	_ = json.Unmarshal(encoded, &fields)
+	return encoded, fields, nil
+}
+
+// oneLine puts a record's JSON on one line. Only the space between JSON tokens
+// can hold a line break, as a string escapes its own.
+func oneLine(parts [][]byte) {
+	for _, part := range parts {
+		for i, b := range part {
+			if b == '\n' || b == '\r' {
+				part[i] = ' '
+			}
+		}
+	}
 }
 
 func (e *Engine) start(r *record, destinations []destination) {
@@ -521,15 +601,17 @@ func (e *Engine) start(r *record, destinations []destination) {
 	e.pending.Add(int64(len(destinations)))
 	e.deliveries.Add(len(destinations))
 	var full []*batch
-	for _, d := range destinations {
-		if d.Format != "" {
-			full = append(full, e.batch(r, d)...)
+	entries := make([]entry, len(destinations))
+	for i, d := range destinations {
+		entries[i] = r.entry(d)
+		if d.Batches() {
+			full = append(full, e.batch(entries[i], d)...)
 		}
 	}
 	e.mu.Unlock()
-	for _, d := range destinations {
-		if d.Format == "" {
-			go e.deliver(r.ctx, d, []entry{{r, d.form()}})
+	for i, d := range destinations {
+		if !d.Batches() {
+			go e.deliver(r.ctx, d, entries[i:i+1])
 		}
 	}
 	for _, b := range full {
@@ -537,18 +619,17 @@ func (e *Engine) start(r *record, destinations []destination) {
 	}
 }
 
-// batch adds the record to its trace receiver's batch, which goes when it
-// holds batchBytes or batchDelay after its first record, and returns the
-// batches that are full. A record of batchBytes or more goes alone. The
-// caller holds e.mu.
-func (e *Engine) batch(r *record, d destination) []*batch {
+// batch adds an entry to its receiver's batch, which goes when it holds
+// batchBytes or batchDelay after its first record, and returns the batches
+// that are full. A record of batchBytes or more goes alone. The caller holds
+// e.mu.
+func (e *Engine) batch(next entry, d destination) []*batch {
 	receiver := d.Destination
 	receiver.SampleBy = ""
 	key := receiver.Identity()
-	size := r.payloads[d.form()].size
 	var full []*batch
 	b := e.batches[key]
-	if b != nil && b.bytes+size > batchBytes {
+	if b != nil && b.bytes+next.size > batchBytes {
 		full = append(full, e.take(key, b))
 		b = nil
 	}
@@ -567,8 +648,8 @@ func (e *Engine) batch(r *record, d destination) []*batch {
 			}
 		})
 	}
-	b.entries = append(b.entries, entry{r, d.form()})
-	b.bytes += size
+	b.entries = append(b.entries, next)
+	b.bytes += next.size
 	if b.bytes >= batchBytes {
 		full = append(full, e.take(key, b))
 	}
@@ -600,8 +681,21 @@ func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	var result attempt
 	var sent []entry
 	defer func() { e.finishDeliveries(entries, sent, result) }()
+	body, packed := entries, []entry(nil)
+	if d.Compression != "" {
+		whole, held, err := e.pack(entries)
+		if err != nil {
+			result, sent = attempt{memoryDropped: errors.Is(err, errMemory)}, held
+			return
+		}
+		defer whole.release()
+		body, packed = []entry{whole.entry(destination{})}, held
+	}
 	for attempts := 1; ; attempts++ {
-		result, sent = e.client.send(ctx, d, entries)
+		result, sent = e.client.send(ctx, d, body)
+		if sent != nil && packed != nil {
+			sent = packed
+		}
 		if result.delivered || !result.retryable || attempts == maxAttempts {
 			return
 		}

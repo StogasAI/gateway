@@ -149,7 +149,9 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		networkLists: lists,
 		share:        newCPUShare(),
 	}
-	s.exports = exporter.New(context.Background(), exporter.Options{Local: config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork, NewLease: s.exportLease})
+	s.exports = exporter.New(context.Background(), exporter.Options{
+		Local: config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork, NewLease: s.exportLease, RoleCredentials: runtime.AWSRoleCredentials,
+	})
 	if secure != nil {
 		s.proofs = secure.Proofs
 		s.sessions = secure.Sessions

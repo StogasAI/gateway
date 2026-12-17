@@ -1066,5 +1066,1083 @@
       }
     },
     "valid": false
+  },
+  {
+    "name": "NDJSON batches",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "ndjson",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "gzip compression",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "compression": "gzip",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "gzip NDJSON",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "ndjson",
+              "compression": "gzip",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "gzip trace",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-1.41",
+              "compression": "gzip",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "unsupported compression",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "compression": "zstd",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "compression in another case",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "compression": "GZIP",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "null compression",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "compression": null,
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "signing secret",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "signing secret with NDJSON",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "ndjson",
+              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "signing secret with compression",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "compression": "gzip",
+              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "path placeholders",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/logs/dt={date}/hour={hour}/{request_id}.json"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "date placeholder alone",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://search.example/requests-{date}/_doc"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "braces in a query",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/in?filter={date}&note={anything}"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "unknown placeholder",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{day}/{request_id}"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "placeholder in another case",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{Request_ID}"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unclosed placeholder",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{request_id"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "placeholder in the host",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://{date}.example/logs"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 access key",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{request_id}",
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "SigV4 for another store",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{request_id}",
+              "sigv4": {
+                "region": "auto",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "SigV4 for another service",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+                "service": "osis"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "SigV4 role",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://bucket.example/{request_id}",
+              "sigv4": {
+                "region": "eu-central-1",
+                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "SigV4 with a store header",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "headers": {
+                "x-amz-server-side-encryption": "aws:kms"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "null SigV4",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": null,
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "empty SigV4",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {},
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 without a credential",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 without a region",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "secret"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 key without a secret",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 secret without a key",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "secretAccessKey": "secret"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 role and key",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 role outside AWS Regions",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "auto",
+                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 role Region that names a host",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1.attacker.example/",
+                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 role of another partition",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "cn-north-1",
+                "roleArn": "arn:aws-cn:iam::123456789012:role/export"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 user in place of a role",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "roleArn": "arn:aws:iam::123456789012:user/export"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 Region with a slash",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1/s3",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 service with a slash",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+                "service": "s3/aws4_request"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 key with a space",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIA EXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 secret with a line break",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "sec\nret"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 unknown member",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+                "sessionToken": "token"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 with an Authorization header",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "headers": {
+                "Authorization": "Bearer other"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 with a date header",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "headers": {
+                "x-amz-date": "20260101T000000Z"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 with a token header",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "headers": {
+                "X-Amz-Security-Token": "other"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "SigV4 with a hash header",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "sigv4": {
+                "region": "us-east-1",
+                "accessKeyId": "AKIAEXAMPLE",
+                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+              },
+              "headers": {
+                "X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attributes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "service.name": "support-bot",
+                "deployment.environment.name": "production"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "Unicode resource attribute",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-1.41",
+              "resourceAttributes": {
+                "team": "日本"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "resource attributes of JSON",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "resourceAttributes": {
+                "service.name": "bot"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attributes of NDJSON",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "ndjson",
+              "resourceAttributes": {
+                "service.name": "bot"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attribute without a name",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "": "bot"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attribute without a value",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "service.name": ""
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attribute with a line break",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "service.name": "a\nb"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attribute name with a tab",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "service\tname": "bot"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attribute that is no text",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "replicas": 3
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "resource attributes over 8,192 bytes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "32 resource attributes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "0": "x",
+                "1": "x",
+                "2": "x",
+                "3": "x",
+                "4": "x",
+                "5": "x",
+                "6": "x",
+                "7": "x",
+                "8": "x",
+                "9": "x",
+                "10": "x",
+                "11": "x",
+                "12": "x",
+                "13": "x",
+                "14": "x",
+                "15": "x",
+                "16": "x",
+                "17": "x",
+                "18": "x",
+                "19": "x",
+                "20": "x",
+                "21": "x",
+                "22": "x",
+                "23": "x",
+                "24": "x",
+                "25": "x",
+                "26": "x",
+                "27": "x",
+                "28": "x",
+                "29": "x",
+                "30": "x",
+                "31": "x"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "33 resource attributes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": {
+                "0": "x",
+                "1": "x",
+                "2": "x",
+                "3": "x",
+                "4": "x",
+                "5": "x",
+                "6": "x",
+                "7": "x",
+                "8": "x",
+                "9": "x",
+                "10": "x",
+                "11": "x",
+                "12": "x",
+                "13": "x",
+                "14": "x",
+                "15": "x",
+                "16": "x",
+                "17": "x",
+                "18": "x",
+                "19": "x",
+                "20": "x",
+                "21": "x",
+                "22": "x",
+                "23": "x",
+                "24": "x",
+                "25": "x",
+                "26": "x",
+                "27": "x",
+                "28": "x",
+                "29": "x",
+                "30": "x",
+                "31": "x",
+                "32": "x"
+              },
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "null resource attributes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "format": "otlp-genai-0.1",
+              "resourceAttributes": null,
+              "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
   }
 ]

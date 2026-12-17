@@ -222,15 +222,15 @@ func traceEvent() *billing.RequestEvent {
 
 func encodeTrace(t *testing.T, v conventions, event any, metadata string, trace Trace, bodies *traceBodies) wireTrace {
 	t.Helper()
-	encoded, err := json.Marshal(event)
+	encoded, fields, err := encodeRecord(event)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := traceExport(encoded, []byte(metadata), trace, bodies, v)
+	spans, err := traceSpans(encoded, []byte(metadata), trace, bodies, v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return decodeTrace(t, data)
+	return decodeTrace(t, append(traceResource(nil, fields.GatewayVersion, int64(len(spans))), spans...))
 }
 
 func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
@@ -856,7 +856,7 @@ func TestTraceExportEncodesLongAndNestedValues(t *testing.T) {
 
 func TestTraceExportRefusesARecordWithoutItsRequest(t *testing.T) {
 	for _, event := range []string{`{}`, `[]`, `{"request_id":"id"}`, `{"request_id":"id","created_at":"yesterday"}`, `null`} {
-		if _, err := traceExport([]byte(event), nil, Trace{}, nil, conventions01); err == nil {
+		if _, err := traceSpans([]byte(event), nil, Trace{}, nil, conventions01); err == nil {
 			t.Errorf("%s made a trace", event)
 		}
 	}

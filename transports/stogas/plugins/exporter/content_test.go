@@ -37,6 +37,29 @@ func TestCapturedResponsesDescribeGeneratedImages(t *testing.T) {
 		same(t, c.events[len(c.events)-1], test.want)
 	}
 
+	// A Chat Completions reply holds generated images as data URLs and audio as base64, in a
+	// message or in a chunk's delta. A link, a transcript and text that names a member stay.
+	const (
+		png   = `{"media_type":"image/png","size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}`
+		links = `{"type":"image_url","image_url":{"url":"https://images.example/1.png"}}`
+	)
+	for _, test := range []struct{ body, want string }{
+		{`{"choices":[{"index":0,"message":{"role":"assistant","content":"Here.","images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}},` + links + `],"audio":{"id":"audio_1","data":"aGVsbG8=","expires_at":1,"transcript":"hello"}}}]}`,
+			`{"choices":[{"index":0,"message":{"role":"assistant","content":"Here.","images":[{"type":"image_url","image_url":{"url":` + png + `}},` + links + `],"audio":{"id":"audio_1","data":` + image + `,"expires_at":1,"transcript":"hello"}}}]}`},
+		{`{"choices":[{"index":0,"delta":{"images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}},{"index":1,"delta":{"audio":{"data":"aGVsbG8="}}}]}`,
+			`{"choices":[{"index":0,"delta":{"images":[{"type":"image_url","image_url":{"url":` + png + `}}]}},{"index":1,"delta":{"audio":{"data":` + image + `}}}]}`},
+		// A Responses event that names audio still has its generated image described.
+		{`{"type":"response.completed","response":{"audio":null,"output":[` + generated + `]}}`, `{"type":"response.completed","response":{"audio":null,"output":[` + described + `]}}`},
+		{`{"choices":[{"index":0,"delta":{"audio":{"transcript":"hel"}}}]}`, `{"choices":[{"index":0,"delta":{"audio":{"transcript":"hel"}}}]}`},
+		{`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`,
+			`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`},
+	} {
+		c.Event([]byte(test.body))
+		same(t, c.events[len(c.events)-1], test.want)
+		c.Response([]byte(test.body))
+		same(t, c.response, test.want)
+	}
+
 	// An image that is not base64 discards the capture, which no destination then gets.
 	failed := e.Diagnostics().Failed
 	c.Event([]byte(`{"type":"response.output_item.done","output_index":0,"item":{"type":"image_generation_call","result":"@@@@"}}`))
