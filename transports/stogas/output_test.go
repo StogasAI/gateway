@@ -237,6 +237,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"azure/tool-search: client search stream":                {2, 2},
 		"azure/tool-search: hosted search stream":                {2, 2},
 		"azure/provisioned: responses stream":                    {4, 4},
+		// A prewarm generates nothing.
+		"openai/prompt-cache-prewarm: prewarm streamed for 12 hours": {never, never},
 		// The listing of an MCP server's tools ends before the model calls a tool.
 		"openai/mcp-deferred: deferred server stream":                             {5, 6},
 		"azure/mcp-deferred: deferred server stream":                              {5, 6},

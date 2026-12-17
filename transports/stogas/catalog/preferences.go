@@ -224,6 +224,25 @@ func (r *ResolvedRequest) keepCarriedPromptCacheTTL(raw map[string]json.RawMessa
 		func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = without(p.PromptCacheOptions) })
 }
 
+// dropPrewarmOff leaves out prompt_cache_options.prewarm: false, which is the default and which a
+// provider without the field refuses by name (capture azure/prompt-cache-prewarm). A request that
+// asks for a prewarm reaches only a deployment that takes one (filterRequestParameters).
+func (r *ResolvedRequest) dropPrewarmOff(raw map[string]json.RawMessage) {
+	if r.responses == nil || prewarms(raw["prompt_cache_options"]) {
+		return
+	}
+	dropRawMember(raw, "prompt_cache_options", "prewarm")
+	params := &r.responses.ResponsesParameters
+	if options := params.PromptCacheOptions; options != nil && options.Prewarm != nil {
+		without := *options
+		without.Prewarm = nil
+		params.PromptCacheOptions = &without
+		if without == (schemas.PromptCacheOptions{}) {
+			params.PromptCacheOptions = nil
+		}
+	}
+}
+
 // openAIRefusesSampling reports whether the request's GPT model refuses temperature and top_p.
 // OpenAI and Azure take them from a GPT model only while reasoning is off
 // (testdata/provider/openai/reasoning-sampling.json), and the catalog's sampling facts say only
@@ -293,6 +312,7 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 		r.keepCarriedResponsesMembers(raw)
 	}
 	r.keepCarriedPromptCacheTTL(raw)
+	r.dropPrewarmOff(raw)
 	r.keepCarriedContent()
 }
 

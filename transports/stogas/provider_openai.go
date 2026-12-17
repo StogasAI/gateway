@@ -121,7 +121,13 @@ func validateOpenAIPromptCaching(route catalog.Route, raw map[string]json.RawMes
 	if !ok {
 		return invalidRequest("prompt_cache_options must be an object")
 	}
-	if !onlyRawKeysOptional(options, "mode", "ttl") {
+	// Only Responses takes prewarm: OpenAI's Chat Completions refuses it by name (capture
+	// openai/prompt-cache-prewarm). Decoding the request has refused a prewarm that is no boolean.
+	if route == catalog.RouteResponses {
+		if !onlyRawKeysOptional(options, "mode", "ttl", "prewarm") {
+			return invalidRequest("prompt_cache_options supports only mode, ttl and prewarm")
+		}
+	} else if !onlyRawKeysOptional(options, "mode", "ttl") {
 		return invalidRequest("prompt_cache_options supports only mode and ttl")
 	}
 	if modeRaw, exists := options["mode"]; exists {

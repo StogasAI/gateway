@@ -3487,7 +3487,7 @@ func TestOpenAIPromptCachingRejectsUnrepresentableShapes(t *testing.T) {
 			name: "extra option",
 			path: "/v1/responses",
 			body: `{"model":"provider:openai gpt-5.6-luna","input":"hi","prompt_cache_options":{"mode":"explicit","future":true}}`,
-			want: "supports only mode and ttl",
+			want: "supports only mode, ttl and prewarm",
 		},
 		{
 			name: "unknown option mode",

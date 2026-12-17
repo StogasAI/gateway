@@ -1,0 +1,60 @@
+{
+	"shows": "Azure's GPT-5.6 Luna refuses prompt_cache_options prewarm on the Responses API as an unknown parameter, whether true or false.",
+	"recorded": "2026-12-17",
+	"exchanges": [
+		{
+			"name": "prewarm true",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK.",
+					"prompt_cache_options": {
+						"prewarm": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'prompt_cache_options.prewarm'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_options.prewarm",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "prewarm false",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"input": "Say OK.",
+					"prompt_cache_options": {
+						"prewarm": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'prompt_cache_options.prewarm'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_options.prewarm",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

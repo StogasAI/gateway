@@ -908,6 +908,10 @@ func (r *ResolvedRequest) HeldOutputTokens() int {
 	if r.Deployment.Reasoning != "unsupported" && r.runsModelOf("spacex") {
 		return r.Deployment.MaxOutputTokens
 	}
+	// OpenAI generates nothing for a prewarm (capture openai/prompt-cache-prewarm).
+	if r.responses != nil && r.responses.PromptCacheOptions != nil && r.responses.PromptCacheOptions.Prewarm != nil && *r.responses.PromptCacheOptions.Prewarm {
+		return 0
+	}
 	return r.outputTokenLimit
 }
 
@@ -1696,6 +1700,11 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	_, biased := raw["logit_bias"]
 	// Only OpenAI runs its access programs: Azure OpenAI refuses the field, and Claude has none.
 	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
+	// A prewarm writes the prompt cache and generates nothing. Only OpenAI's own Responses API
+	// takes it, for the models that take prompt_cache_options: its Chat Completions and Azure
+	// refuse the field (captures openai/prompt-cache-prewarm and azure/prompt-cache-prewarm), and
+	// a deployment that ran the request without it would bill for a reply that nobody asked for.
+	prewarm := route == RouteResponses && prewarms(raw["prompt_cache_options"])
 	// Only OpenAI's own Responses API takes the tools that OpenAI's models call by type and the
 	// client runs, as tools and as the earlier calls that a conversation sends back without them,
 	// and only OpenAI's and Azure's take tool search. Every other adapter refuses them in its own
@@ -1738,6 +1747,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
+		}
+		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
 		}
 		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
 			where := "OpenAI"
@@ -1833,6 +1845,14 @@ func openAIOnlyTool(rawTools, rawInput json.RawMessage) (string, string) {
 		return string(schemas.ResponsesToolTypeToolSearch), search
 	}
 	return "", ""
+}
+
+// prewarms reports prompt_cache_options that ask for a prewarm.
+func prewarms(raw json.RawMessage) bool {
+	var options struct {
+		Prewarm bool `json:"prewarm"`
+	}
+	return len(raw) > 0 && sonic.Unmarshal(raw, &options) == nil && options.Prewarm
 }
 
 // selectsAccessProgram reports an access_programs object that names a program. OpenAI reads an
