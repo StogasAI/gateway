@@ -371,7 +371,7 @@ func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
 // The chutes that Chutes added on its TEE route in November and December 2026 take the controls that
 // recorded requests showed (capture chutes/tee-reasoning-controls).
 func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
-	catalogtest.UseFallback(t)
+	catalogtest.UseFallbackOf(t, string(catalog.ProviderChutes))
 	assertChutesReasoningWire(t, []chutesReasoningWireCase{
 		{model: "gemma-4-31b-it-heretic", requested: "none", wantThinking: false},
 		{model: "gemma-4-31b-it-heretic", requested: "high", wantThinking: true},
@@ -663,7 +663,7 @@ func TestChutesModelCapabilitiesGateStructuredOutput(t *testing.T) {
 }
 
 func TestEveryChutesDeploymentHoldCoversMaximumReportedUsage(t *testing.T) {
-	catalogtest.UseFallback(t)
+	catalogtest.UseFallbackOf(t, string(catalog.ProviderChutes))
 	for _, deployment := range currentChutesDeployments(t) {
 		for _, limit := range []struct {
 			name  string
@@ -706,7 +706,7 @@ func TestEveryChutesDeploymentHoldCoversMaximumReportedUsage(t *testing.T) {
 }
 
 func TestEveryChutesDeploymentPricesCompleteUsageExactly(t *testing.T) {
-	catalogtest.UseFallback(t)
+	catalogtest.UseFallbackOf(t, string(catalog.ProviderChutes))
 	for _, deployment := range currentChutesDeployments(t) {
 		t.Run(deployment.ID, func(t *testing.T) {
 			state := resolveChutesState(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"pricing"}]}`, "deployment:"+deployment.ID))
@@ -754,7 +754,7 @@ func TestEveryChutesDeploymentPricesCompleteUsageExactly(t *testing.T) {
 }
 
 func TestChutesMissingUsageProducesNoCharge(t *testing.T) {
-	catalogtest.UseFallback(t)
+	catalogtest.UseFallbackOf(t, string(catalog.ProviderChutes))
 	for _, deployment := range currentChutesDeployments(t) {
 		t.Run(deployment.ID, func(t *testing.T) {
 			state := resolveChutesState(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"missing usage"}]}`, "deployment:"+deployment.ID))

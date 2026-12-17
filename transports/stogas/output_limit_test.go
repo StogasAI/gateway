@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -200,6 +201,10 @@ func TestEveryDeploymentTakesEveryOutputLimitFromItsLeast(t *testing.T) {
 	// Every provider of the catalog is covered, so a provider whose requests stop resolving fails
 	// the test instead of leaving it.
 	for _, provider := range []string{"anthropic", "aws", "azure", "chutes", "google", "openai"} {
+		// The prefix of Google Cloud's deployment IDs is not its provider ID.
+		if id := map[string]string{"google": "google-cloud"}[provider]; !catalogtest.FallbackServes(t, cmp.Or(id, provider)) {
+			continue
+		}
 		if served[provider] == 0 {
 			t.Errorf("no %s deployment took a request at its maximum", provider)
 		}

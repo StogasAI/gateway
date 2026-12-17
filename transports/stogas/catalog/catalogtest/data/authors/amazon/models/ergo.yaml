@@ -1,0 +1,15 @@
+# Reviewed 2026-12-03: https://huggingface.co/Amazon-FMR/Ergo
+models:
+  authorId: amazon
+  name: Ergo
+  contextWindowTokens: 1048576
+  maxOutputTokens: 131072
+  inputModalities: [text]
+  outputModalities: [text]
+  # Ergo always reasons, and an effort changed nothing measurable on Chutes, the one provider
+  # that serves it here.
+  reasoning: required
+  openWeights: true
+  weightsUrl: https://huggingface.co/Amazon-FMR/Ergo
+  releaseDate: 2026-12-01
+  knowledgeCutoff: 2026-06-01

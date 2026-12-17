@@ -70,8 +70,8 @@ func TestClientHeaderCatalogOmitsRemovedProviderSecrets(t *testing.T) {
 }
 
 // A gateway serves the fallback until it approves a release, so the fallback loads with every
-// record that its root lists, but for models without a deployment and records that Stogas does
-// not serve.
+// record that its root lists, but for models without a deployment and the models, routes and
+// deployments that Stogas does not serve.
 func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 	root, _, err := Fallback()
 	if err != nil {
@@ -101,11 +101,10 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 			if err := json.Unmarshal(summary, &fields); err != nil {
 				t.Fatal(err)
 			}
-			// The part of a model, route or deployment says how Stogas serves it.
-			if fields.Part != nil {
-				fields.Serving = listed.Parts[*fields.Part]
-			}
-			if !fields.Serves() {
+			// The part of a model, route or deployment says how Stogas serves it, and the gateway
+			// reads no part that it does not serve. Providers and authors sit in no part, so each
+			// loads, served or not: a policy still names one whose records Stogas stopped serving.
+			if fields.Part != nil && !listed.Parts[*fields.Part].Serves() {
 				delete(summaries, id)
 				unserved++
 			}

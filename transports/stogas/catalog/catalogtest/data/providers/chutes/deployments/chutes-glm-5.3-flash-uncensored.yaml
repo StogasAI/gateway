@@ -1,0 +1,19 @@
+deployments:
+  modelId: glm-5.3-flash-uncensored
+  routeIds: [chutes-chat-completions-tee]
+  upstream:
+    model: dealignai/GLM-5.3-Flash-UNCENSORED-TEE
+    chuteId: c8fe05ec-7a34-571d-9808-4cd64fc8316e
+    gpuCount: 8
+  weightPrecision: fp8
+  # The model answered a forced tool_choice in text before its call, or in text alone until the
+  # output limit (capture chutes/tool-choice).
+  capabilities:
+    toolChoice: false
+  pricing:
+    input_tokens:
+      per_mill_tokens: '0.165'
+    cached_input_tokens:
+      per_mill_tokens: '0.076065'
+    output_tokens:
+      per_mill_tokens: '0.55'

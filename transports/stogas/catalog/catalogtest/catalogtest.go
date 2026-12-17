@@ -60,6 +60,45 @@ func UseFallback(tb testing.TB) {
 	})
 }
 
+// FallbackServes reports whether Stogas serves a route of the provider in the catalog that the
+// gateway embeds.
+func FallbackServes(tb testing.TB, provider string) bool {
+	tb.Helper()
+	root, _, err := catalog.Fallback()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var listed struct {
+		Parts     []catalog.Serving `json:"parts"`
+		Summaries struct {
+			Routes map[string]struct {
+				Part       int    `json:"part"`
+				ProviderID string `json:"providerId"`
+			} `json:"routes"`
+		} `json:"summaries"`
+	}
+	if err := json.Unmarshal(root, &listed); err != nil {
+		tb.Fatal(err)
+	}
+	for _, route := range listed.Summaries.Routes {
+		if route.ProviderID == provider && listed.Parts[route.Part].Serves() {
+			return true
+		}
+	}
+	return false
+}
+
+// UseFallbackOf is UseFallback for a test of one provider's code. While the embedded catalog
+// serves no route of the provider, the test keeps the test catalog, whose records of the provider
+// stay served, so that code which the catalog has switched off stays tested and reads the
+// shipped records again once the catalog serves them.
+func UseFallbackOf(tb testing.TB, provider string) {
+	tb.Helper()
+	if FallbackServes(tb, provider) {
+		UseFallback(tb)
+	}
+}
+
 // install makes a build the active catalog, as the first release that a gateway approves.
 func install(root []byte, files map[string][]byte) error {
 	sum := sha256.Sum256(root)

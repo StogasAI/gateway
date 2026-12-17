@@ -239,12 +239,31 @@ func TestApplyConfidentialRuntimeSecretsRequiresDistinctDrainIdentity(t *testing
 }
 
 func TestValidateProviderRuntimeSecretsReadyRequiresAppliedSecrets(t *testing.T) {
-	config := Config{
-		BYOKEncryptionSecret: "released-byok-encryption-secret-at-least-32-characters",
-		Confidential:         ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"},
+	config := Config{Confidential: ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"}}
+	if err := validateProviderRuntimeSecretsReady(config); err == nil || !strings.Contains(err.Error(), "BYOK_ENCRYPTION_SECRET") {
+		t.Fatalf("expected missing BYOK encryption secret error, got %v", err)
 	}
-	if err := validateProviderRuntimeSecretsReady(config); err == nil || !strings.Contains(err.Error(), "CHUTES_API_KEY") {
-		t.Fatalf("expected missing Chutes provider key error, got %v", err)
+}
+
+// Control releases the key of Stogas's own Chutes account only while Stogas serves Chutes.
+func TestConfidentialRuntimeStartsWithoutAChutesKey(t *testing.T) {
+	preserveConfidentialRuntimeEnv(t)
+	t.Setenv("CHUTES_API_KEY", "")
+
+	config := Config{Confidential: ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"}}
+	if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{
+		"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64),
+		"DRAIN_CLIENT_SPKI_SHA256":       strings.Repeat("e", 64),
+		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
+		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
+		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"DATABASE_SCHEMA":                "public_0001_initial_schema",
+		"DATABASE_URL":                   "postgres://released",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if config.ChutesAPIKey != "" {
+		t.Fatalf("Chutes key = %q without a released one", config.ChutesAPIKey)
 	}
 }
 

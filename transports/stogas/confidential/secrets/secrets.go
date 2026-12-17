@@ -21,7 +21,6 @@ type Secret struct {
 }
 
 var requiredSecretNames = []string{
-	"CHUTES_API_KEY",
 	"API_KEY_PEPPER",
 	"BYOK_ENCRYPTION_SECRET",
 	"DATABASE_SCHEMA",

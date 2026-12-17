@@ -1,0 +1,15 @@
+# The weights take 262,144 tokens, which Chutes serves. Reviewed 2026-12-03:
+# https://huggingface.co/orcarouter/Qwen3.8-27B-Uncensored
+models:
+  authorId: orcarouter
+  name: Qwen3.8 27B Uncensored
+  contextWindowTokens: 262144
+  maxOutputTokens: 65536
+  inputModalities: [text, image, video]
+  outputModalities: [text]
+  reasoning: optional
+  reasoningEfforts: [low, medium, xhigh]
+  openWeights: true
+  weightsUrl: https://huggingface.co/orcarouter/Qwen3.8-27B-Uncensored
+  refusalsRemoved: true
+  releaseDate: 2026-08-18

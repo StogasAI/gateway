@@ -400,8 +400,11 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		t.Fatalf("%d of %d Chutes models called the tool under none", leaked[chutes], models[chutes])
 	}
 	// GLM-5.2 answered in text in the recording and called the tool in another run.
-	refused := []string{"chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted",
-		"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen"}
+	refused := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen"}
+	// A deployment that Stogas does not serve is refused before its tool choice is read.
+	if catalogtest.FallbackServes(t, string(catalog.ProviderChutes)) {
+		refused = append(refused, "chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted")
+	}
 	for model, ids := range deployments {
 		holds, recorded := held[model]
 		if !recorded {

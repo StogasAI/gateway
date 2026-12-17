@@ -3,7 +3,9 @@ package stogas
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +63,12 @@ func NewRuntime(ctx context.Context, config Config, nodeID string) (*Runtime, er
 	if err != nil {
 		cancel()
 		return nil, err
+	}
+	if chutesTransport == nil {
+		if err := catalog.WithholdProviders(catalog.ProviderChutes); err != nil {
+			cancel()
+			return nil, fmt.Errorf("CHUTES_API_KEY is missing: %w", err)
+		}
 	}
 	billingService, err := billing.NewService(
 		runtimeCtx,
@@ -255,6 +263,37 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 	openAIConfig := direct(config.OpenAIBaseURL)
 	anthropicConfig := direct(config.AnthropicBaseURL)
 	azureConfig := direct("")
+	awsConfig := cloud(schemas.Anthropic)
+	awsChatCompletionsConfig := cloud(schemas.OpenAI)
+	googleCloudConfig := cloud(schemas.Anthropic)
+	googleCloudGenerateContentConfig := cloud(schemas.Gemini)
+	googleCloudChatCompletionsConfig := cloud(schemas.OpenAI)
+	// Agent Platform serves Meta's Muse models on Responses alone, through which the gateway also
+	// serves Chat Completions.
+	googleCloudMetaResponsesConfig := cloud(schemas.OpenAI)
+	googleCloudMetaResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
+	// It serves OpenAI's GPT models on Responses alone too.
+	googleCloudOpenAIResponsesConfig := cloud(schemas.OpenAI)
+	googleCloudOpenAIResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
+
+	account := &account{
+		keys: map[schemas.ModelProvider]schemas.Key{},
+		providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{
+			schemas.OpenAI:                                 openAIConfig,
+			schemas.Anthropic:                              anthropicConfig,
+			schemas.Azure:                                  azureConfig,
+			catalog.ProviderAWS:                            awsConfig,
+			catalog.CoreProviderAWSChatCompletions:         awsChatCompletionsConfig,
+			catalog.ProviderGoogleCloud:                    googleCloudConfig,
+			catalog.CoreProviderGoogleCloudGenerateContent: googleCloudGenerateContentConfig,
+			catalog.CoreProviderGoogleCloudChatCompletions: googleCloudChatCompletionsConfig,
+			catalog.CoreProviderGoogleCloudMetaResponses:   googleCloudMetaResponsesConfig,
+			catalog.CoreProviderGoogleCloudOpenAIResponses: googleCloudOpenAIResponsesConfig,
+		},
+	}
+	if config.ChutesAPIKey == "" {
+		return account
+	}
 	chutesBaseURL := config.ChutesBaseURL
 	if chutesBaseURL == "" {
 		chutesBaseURL = defaultChutesBaseURL
@@ -271,47 +310,24 @@ func newAccount(config Config, chutesE2EE *chutese2ee.Transport) *account {
 		encrypted: chutesE2EE,
 		standard:  chutesConfig.NetworkConfig.Transport.(*keyExchangeTransport),
 	}
-	awsConfig := cloud(schemas.Anthropic)
-	awsChatCompletionsConfig := cloud(schemas.OpenAI)
-	googleCloudConfig := cloud(schemas.Anthropic)
-	googleCloudGenerateContentConfig := cloud(schemas.Gemini)
-	googleCloudChatCompletionsConfig := cloud(schemas.OpenAI)
-	// Agent Platform serves Meta's Muse models on Responses alone, through which the gateway also
-	// serves Chat Completions.
-	googleCloudMetaResponsesConfig := cloud(schemas.OpenAI)
-	googleCloudMetaResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
-	// It serves OpenAI's GPT models on Responses alone too.
-	googleCloudOpenAIResponsesConfig := cloud(schemas.OpenAI)
-	googleCloudOpenAIResponsesConfig.CustomProviderConfig.AllowedRequests = &schemas.AllowedRequests{Responses: true, ResponsesStream: true}
-
-	return &account{
-		keys: map[schemas.ModelProvider]schemas.Key{
-			catalog.ProviderChutes: {
-				ID:      chutesProviderKeyID,
-				Name:    chutesProviderKeyID,
-				Value:   literalSecret(config.ChutesAPIKey),
-				Models:  schemas.WhiteList{"*"},
-				Weight:  1,
-				Enabled: schemas.Ptr(true),
-			},
-		},
-		providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{
-			schemas.OpenAI:                                 openAIConfig,
-			schemas.Anthropic:                              anthropicConfig,
-			schemas.Azure:                                  azureConfig,
-			catalog.ProviderChutes:                         chutesConfig,
-			catalog.ProviderAWS:                            awsConfig,
-			catalog.CoreProviderAWSChatCompletions:         awsChatCompletionsConfig,
-			catalog.ProviderGoogleCloud:                    googleCloudConfig,
-			catalog.CoreProviderGoogleCloudGenerateContent: googleCloudGenerateContentConfig,
-			catalog.CoreProviderGoogleCloudChatCompletions: googleCloudChatCompletionsConfig,
-			catalog.CoreProviderGoogleCloudMetaResponses:   googleCloudMetaResponsesConfig,
-			catalog.CoreProviderGoogleCloudOpenAIResponses: googleCloudOpenAIResponsesConfig,
-		},
+	account.providerConfigs[catalog.ProviderChutes] = chutesConfig
+	account.keys[catalog.ProviderChutes] = schemas.Key{
+		ID:      chutesProviderKeyID,
+		Name:    chutesProviderKeyID,
+		Value:   literalSecret(config.ChutesAPIKey),
+		Models:  schemas.WhiteList{"*"},
+		Weight:  1,
+		Enabled: schemas.Ptr(true),
 	}
+	return account
 }
 
+// newChutesE2EETransport builds the transport of Stogas's own Chutes account, or none for a
+// gateway that holds no key of it.
 func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
+	if config.ChutesAPIKey == "" {
+		return nil, nil
+	}
 	apiBaseURL, err := chutesE2EEAPIBaseURL(config.ChutesBaseURL)
 	if err != nil {
 		return nil, err
@@ -412,7 +428,7 @@ func newProviderConfig(baseURL string, allowPrivateNetwork, confidential bool) s
 }
 
 func (a *account) GetConfiguredProviders() ([]schemas.ModelProvider, error) {
-	return []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure, catalog.ProviderChutes, catalog.ProviderAWS, catalog.CoreProviderAWSChatCompletions, catalog.ProviderGoogleCloud, catalog.CoreProviderGoogleCloudGenerateContent, catalog.CoreProviderGoogleCloudChatCompletions, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses}, nil
+	return slices.Sorted(maps.Keys(a.providerConfigs)), nil
 }
 
 func (a *account) GetKeysForProvider(ctx context.Context, providerKey schemas.ModelProvider) ([]schemas.Key, error) {

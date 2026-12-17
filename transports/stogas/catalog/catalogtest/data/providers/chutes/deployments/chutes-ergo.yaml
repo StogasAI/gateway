@@ -1,0 +1,15 @@
+deployments:
+  modelId: ergo
+  routeIds: [chutes-chat-completions-tee]
+  upstream:
+    model: Amazon-FMR/Ergo-TEE
+    chuteId: 53acf3b1-e0a0-5a20-940e-a3972b14d68f
+    gpuCount: 8
+  weightPrecision: mxfp4
+  pricing:
+    input_tokens:
+      per_mill_tokens: '0.85'
+    cached_input_tokens:
+      per_mill_tokens: '0.028475'
+    output_tokens:
+      per_mill_tokens: '2.65'

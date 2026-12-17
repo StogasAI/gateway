@@ -257,7 +257,7 @@ func heldMeters(t *testing.T, body string) map[string]string {
 // finish_reason stop. The client gets one whole call and tool_calls, whole and streamed, as OpenAI
 // answers (capture chutes/tool-choice).
 func TestNamedFunctionReachesTheChatClientOnce(t *testing.T) {
-	catalogtest.UseFallback(t)
+	catalogtest.UseFallbackOf(t, "chutes")
 	capture := providerCapture(t, "chutes/tool-choice")
 	models := map[string]string{"Ergo": "ergo", "Gemma 4": "gemma-4-26b-a4b"}
 	// state is that of a client's request for a recorded exchange, with another choice when one is given.

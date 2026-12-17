@@ -58,6 +58,10 @@ companies:
     name: SpaceX
     websiteUrl: https://www.spacex.com
     headquarteredCountry: US
+  thinking-machines-lab:
+    name: Thinking Machines Lab
+    websiteUrl: https://thinkingmachines.ai
+    headquarteredCountry: US
   z-ai:
     name: Z.ai
     websiteUrl: https://z.ai

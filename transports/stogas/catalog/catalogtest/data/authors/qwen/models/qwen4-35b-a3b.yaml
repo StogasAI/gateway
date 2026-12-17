@@ -1,0 +1,18 @@
+# Qwen states a native context of 1,048,576 tokens and no output ceiling below it, and recommends
+# 131,072 output tokens for a final answer and 262,144 with reasoning; Chutes takes 65,536 output
+# tokens. Thinking is on at high by default, and low, high, xhigh and off set it. Reviewed
+# 2026-12-10: https://huggingface.co/Qwen/Qwen4-35B-A3B
+models:
+  authorId: qwen
+  name: Qwen4 35B A3B
+  groupIds: [qwen4]
+  contextWindowTokens: 1048576
+  maxOutputTokens: 65536
+  inputModalities: [text, image, video]
+  outputModalities: [text]
+  reasoning: optional
+  reasoningEfforts: [low, high, xhigh]
+  reasoningDefault: high
+  openWeights: true
+  weightsUrl: https://huggingface.co/Qwen/Qwen4-35B-A3B
+  releaseDate: 2026-12-04

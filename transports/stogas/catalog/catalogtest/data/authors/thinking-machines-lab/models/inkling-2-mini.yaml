@@ -1,0 +1,18 @@
+# Thinking Machines states a context of 1,048,576 tokens and no output ceiling; Chutes takes
+# 262,144 tokens and 65,536 output tokens. The chat template sets the effort none (0.0), minimal
+# (0.1), low (0.2), medium (0.7), high (0.9, the default), and xhigh or max (both 0.99), and even
+# none does not turn reasoning off. Reviewed 2026-12-10:
+# https://huggingface.co/thinkingmachines/Inkling-2-Mini and https://huggingface.co/blog/inkling2mini
+models:
+  authorId: thinking-machines-lab
+  name: Inkling 2 Mini
+  contextWindowTokens: 1048576
+  maxOutputTokens: 65536
+  inputModalities: [text, image]
+  outputModalities: [text]
+  reasoning: required
+  reasoningEfforts: [minimal, low, medium, high, max]
+  reasoningDefault: high
+  openWeights: true
+  weightsUrl: https://huggingface.co/thinkingmachines/Inkling-2-Mini
+  releaseDate: 2026-11-20

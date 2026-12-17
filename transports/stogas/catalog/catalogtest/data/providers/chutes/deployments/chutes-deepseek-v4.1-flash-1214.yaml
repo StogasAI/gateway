@@ -1,0 +1,15 @@
+deployments:
+  modelId: deepseek-v4.1-flash-1214
+  routeIds: [chutes-chat-completions-tee]
+  upstream:
+    model: deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE
+    chuteId: 567d2b06-2bd7-5df8-9d45-a4164743116c
+    gpuCount: 8
+  weightPrecision: fp8
+  pricing:
+    input_tokens:
+      per_mill_tokens: '0.35'
+    cached_input_tokens:
+      per_mill_tokens: '0.049'
+    output_tokens:
+      per_mill_tokens: '1.4'

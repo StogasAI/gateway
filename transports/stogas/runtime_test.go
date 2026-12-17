@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -53,6 +54,30 @@ func TestRuntimeAccountProviderConfigs(t *testing.T) {
 		if len(keys) != 0 {
 			t.Fatalf("%s must be BYOK-only, got managed keys %#v", provider, keys)
 		}
+	}
+}
+
+// A gateway without the key of Stogas's own Chutes account configures no Chutes provider, and
+// refuses a catalog that serves Chutes at startup and when Control approves one.
+func TestGatewayWithoutAChutesKeyRunsNoChutesProvider(t *testing.T) {
+	account := newAccount(Config{}, nil)
+	providers, err := account.GetConfiguredProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := account.GetConfigForProvider(catalog.ProviderChutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := account.GetKeysForProvider(t.Context(), catalog.ProviderChutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(providers, catalog.ProviderChutes) || config != nil || len(keys) != 0 || len(providers) != 10 {
+		t.Fatalf("providers %v, Chutes configuration %v and %d keys", providers, config, len(keys))
+	}
+	if transport, err := newChutesE2EETransport(Config{}); err != nil || transport != nil {
+		t.Fatalf("a Chutes transport %v was built without a key: %v", transport, err)
 	}
 }
 

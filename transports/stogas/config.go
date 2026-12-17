@@ -34,7 +34,6 @@ var confidentialRuntimeSecretNames = []string{
 	"DATABASE_SCHEMA",
 	"DATABASE_URL",
 	"INFERENCE_TOKEN_PUBLIC_KEY",
-	"CHUTES_API_KEY",
 }
 
 type Config struct {
@@ -62,11 +61,14 @@ type Config struct {
 	NVIDIAAttestationServiceKey string
 	OnionRelayAddress           netip.Addr
 	AnthropicBaseURL            string
-	ChutesAPIKey                string
-	ChutesBaseURL               string
-	OpenAIBaseURL               string
-	Port                        string
-	PrivateReadinessPort        string
+	// ChutesAPIKey is the key of Stogas's own Chutes account, which also fetches the evidence of
+	// the instances that a customer's own key reaches. A gateway without one runs no Chutes
+	// provider and refuses a catalog that serves Chutes.
+	ChutesAPIKey         string
+	ChutesBaseURL        string
+	OpenAIBaseURL        string
+	Port                 string
+	PrivateReadinessPort string
 }
 
 type ConfidentialConfig struct {
@@ -273,9 +275,6 @@ func (c Config) Validate() error {
 	if err := billing.ValidateDatabaseSchema(c.DatabaseSchema); err != nil {
 		return err
 	}
-	if !c.Confidential.ControlConfigured() && c.ChutesAPIKey == "" {
-		return fmt.Errorf("CHUTES_API_KEY is required")
-	}
 	if strings.TrimSpace(c.Host) == "" {
 		return fmt.Errorf("host is required")
 	}
@@ -369,15 +368,15 @@ func ApplyConfidentialRuntimeSecrets(config *Config, secrets ConfidentialSecretL
 	}
 
 	applyRuntimeSecretsFromEnv(config)
+	if secret, ok := secrets.Get("CHUTES_API_KEY"); ok {
+		config.ChutesAPIKey = strings.TrimSpace(string(secret.Value))
+	}
 	return validateProviderRuntimeSecretsReady(*config)
 }
 
 func validateProviderRuntimeSecretsReady(config Config) error {
 	if len(strings.TrimSpace(config.BYOKEncryptionSecret)) < 32 {
 		return fmt.Errorf("BYOK_ENCRYPTION_SECRET must be at least 32 characters before provider runtime starts")
-	}
-	if strings.TrimSpace(config.ChutesAPIKey) == "" {
-		return fmt.Errorf("CHUTES_API_KEY is required before provider runtime starts")
 	}
 	return nil
 }

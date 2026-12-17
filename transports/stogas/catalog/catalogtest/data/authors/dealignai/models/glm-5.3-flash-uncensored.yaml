@@ -1,0 +1,15 @@
+# The chat template knows the efforts low and high and reads every other value, or none, as max.
+# Reviewed 2026-12-03: https://huggingface.co/dealignai/GLM-5.3-Flash-UNCENSORED-FP8
+models:
+  authorId: dealignai
+  name: GLM-5.3 Flash Uncensored
+  contextWindowTokens: 1048576
+  maxOutputTokens: 131072
+  inputModalities: [text, image]
+  outputModalities: [text]
+  reasoning: required
+  reasoningEfforts: [low, high, max]
+  openWeights: true
+  weightsUrl: https://huggingface.co/dealignai/GLM-5.3-Flash-UNCENSORED-FP8
+  refusalsRemoved: true
+  releaseDate: 2026-08-26

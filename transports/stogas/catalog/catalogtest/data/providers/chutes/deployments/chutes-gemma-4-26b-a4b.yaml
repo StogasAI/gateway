@@ -1,0 +1,17 @@
+deployments:
+  modelId: gemma-4-26b-a4b
+  routeIds: [chutes-chat-completions-tee]
+  upstream:
+    model: google/gemma-4-26B-A4B-it-TEE
+    chuteId: b7b1b4f3-284f-52f6-99c1-65097fab1ad5
+    gpuCount: 1
+  weightPrecision: fp4
+  sampling:
+    seed: false
+  pricing:
+    input_tokens:
+      per_mill_tokens: '0.032'
+    cached_input_tokens:
+      per_mill_tokens: '0.00864'
+    output_tokens:
+      per_mill_tokens: '0.117'

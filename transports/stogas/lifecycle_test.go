@@ -3057,6 +3057,12 @@ func TestEveryActiveCatalogDeploymentCacheEconomics(t *testing.T) {
 			billing.MeterCacheWrite12hInputTokens,
 		},
 	}
+	// A provider that Stogas does not serve has no deployment to price.
+	for provider := range wantProviderMeters {
+		if !catalogtest.FallbackServes(t, provider) {
+			delete(wantProviderMeters, provider)
+		}
+	}
 	if len(providerMeters) != len(wantProviderMeters) {
 		t.Fatalf("cache-priced providers = %#v, want %#v", providerMeters, wantProviderMeters)
 	}

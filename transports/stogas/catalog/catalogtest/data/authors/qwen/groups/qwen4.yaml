@@ -1,0 +1,4 @@
+groups:
+  authorId: qwen
+  name: 'Qwen4'
+  parentIds: [qwen]
