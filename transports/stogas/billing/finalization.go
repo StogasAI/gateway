@@ -92,6 +92,7 @@ type finalizationState struct {
 	// Unix nanoseconds of the last refused or abandoned log.
 	lastFailure    atomic.Int64
 	encodingFailed atomic.Bool
+	aboveHolds     aboveHolds
 }
 
 // fail counts a refused or abandoned log and records when it happened.
@@ -115,6 +116,8 @@ type SettlementDiagnostics struct {
 	UnderReserved   uint64     `json:"underReserved"`
 	NegativeBalance uint64     `json:"negativeBalance"`
 	EncodingFailed  bool       `json:"encodingFailed"`
+	// AboveHold says where the requests that cost more than their hold ran.
+	AboveHold []AboveHoldDiagnostics `json:"aboveHold"`
 }
 
 // Every admitted request takes a place in settlement before touching the
@@ -189,6 +192,7 @@ func (s *Service) FinalizeRequest(authorization *Authorization, event *RequestEv
 	event.Usage.UpstreamCostUSD = upstreamCostUSD.String()
 	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
 	event.Usage.BilledCostUSD = billedCostUSD.String()
+	s.finalizations.aboveHolds.record(authorization, event, billedCostUSD, time.Now())
 	row, err := s.encodeSignedRow(event)
 	if errors.Is(err, errLogClosed) {
 		return &SettlementError{Reason: "closed"}
@@ -763,6 +767,7 @@ func (s *Service) settlementDiagnostics() SettlementDiagnostics {
 		LastFailedAt:  lastFailedAt,
 		UnderReserved: s.underReservedSettlements.Load(), NegativeBalance: s.negativeBalanceSettlements.Load(),
 		EncodingFailed: f.encodingFailed.Load(),
+		AboveHold:      f.aboveHolds.snapshot(),
 	}
 }
 
