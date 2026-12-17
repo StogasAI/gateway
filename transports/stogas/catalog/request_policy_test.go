@@ -258,8 +258,8 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 			preferred := map[string]string{"azure": `"azure","openai"`, "openai": `"openai","azure"`}[test.order]
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret,
-				Policy: compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret},
+				Policy:  compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					if test.serves != "" {
 						return "", deployment.ID == test.serves
@@ -268,7 +268,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 				},
 			}
 			if test.workload {
-				input.Authentication, input.WorkloadIssuer = policy.AuthenticationWorkload, "https://token.actions.githubusercontent.com"
+				input.Arrival.Authentication, input.Arrival.WorkloadIssuer = policy.AuthenticationWorkload, "https://token.actions.githubusercontent.com"
 			}
 			if test.credentials {
 				input.Body = []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
@@ -331,8 +331,8 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret,
-				Policy: compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret},
+				Policy:  compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
@@ -448,7 +448,7 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 			}
 			resolved, err := ResolveRequest(RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Method: "POST", Path: "/v1/chat/completions",
-				Transport: policy.TransportHTTPS, Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				Arrival: policy.Arrival{Transport: policy.TransportHTTPS}, Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},

@@ -89,34 +89,68 @@ func (e APIError) Error() string {
 	return e.Message
 }
 
-// ClientDenied refuses a client that the access lists of a policy do not
-// admit. The message names what the gateway saw: the address, which is the one
-// to allow or to take off a deny list, and the fact about it that a list
-// refused.
-func ClientDenied(client policy.Client, refusal policy.Refusal) APIError {
+// AccessRefusal returns the refusal that the given access lists of the policies give an arrival,
+// or false when they admit it. The message names what the gateway saw.
+func AccessRefusal(config *policy.Config, arrival policy.Arrival, lists policy.Permission) (APIError, bool) {
+	list, refusal := config.Refuses(arrival, lists)
+	var denied APIError
+	switch list {
+	case 0:
+		return APIError{}, false
+	case policy.AccessNetworks:
+		denied = APIError{Code: "network_denied", Message: "Request is not allowed " + clientOrigin(arrival.Client, refusal)}
+	case policy.AccessCountries:
+		denied = APIError{Code: "country_denied", Message: "Request is not allowed " + clientOrigin(arrival.Client, refusal)}
+	case policy.AccessTransports:
+		denied = APIError{Code: "transport_denied", Message: "Request is not allowed over " + transportNames[arrival.Transport]}
+	case policy.AccessKeyExchanges:
+		denied = APIError{Code: "key_exchange_denied", Message: "Request is not allowed with the key exchange " + arrival.KeyExchange}
+		// Only a local gateway accepts a connection without TLS.
+		if arrival.KeyExchange == "" {
+			denied.Message = "Request is not allowed without a key exchange"
+		}
+	case policy.AccessAuthentication:
+		denied = APIError{Code: "authentication_denied", Message: "Request is not allowed with " + authenticationNames[arrival.Authentication]}
+	case policy.AccessWorkloadIssuers:
+		denied = APIError{Code: "workload_issuer_denied", Message: "Request is not allowed with a workload identity of the issuer " + arrival.WorkloadIssuer}
+	}
+	denied.StatusCode, denied.Type = http.StatusForbidden, "permission_denied"
+	return denied, true
+}
+
+// clientOrigin says where a refused client came from: its address, which is the one to allow or
+// to take off a deny list, and the fact about it that a list refused.
+func clientOrigin(client policy.Client, refusal policy.Refusal) string {
 	from := "from this network"
-	if client.Onion {
+	switch {
+	case client.Onion:
 		from = "through the onion service"
-	} else if client.Address.IsValid() {
+	case client.Address.IsValid():
 		from = "from " + client.Address.String()
+	case client.Country != "":
+		// A simulation states a country without an address.
+		return "from " + client.Country
 	}
 	as := "AS" + strconv.FormatUint(uint64(client.AS), 10)
-	reason := map[policy.Refusal]string{
-		policy.RefusedAS: " in " + as, policy.RefusedTorExit: ", a Tor exit relay",
-		policy.RefusedVPN: " in " + as + ", a VPN provider's network", policy.RefusedHosting: " in " + as + ", a hosting provider's network",
-	}[refusal]
-	if refusal != policy.RefusedCountry {
-		return APIError{Code: "network_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed " + from + reason}
+	switch refusal {
+	case policy.RefusedAS:
+		return from + " in " + as
+	case policy.RefusedTorExit:
+		return from + ", a Tor exit relay"
+	case policy.RefusedVPN:
+		return from + " in " + as + ", a VPN provider's network"
+	case policy.RefusedHosting:
+		return from + " in " + as + ", a hosting provider's network"
+	case policy.RefusedCountry:
+		switch {
+		case client.Country != "":
+			return from + " in " + client.Country
+		case client.Address.IsValid():
+			return from + ", which is in no known country"
+		}
+		return from + ", which has no country"
 	}
-	switch {
-	case client.Country != "":
-		reason = " in " + client.Country
-	case client.Address.IsValid():
-		reason = ", which is in no known country"
-	default:
-		reason = ", which has no country"
-	}
-	return APIError{Code: "country_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed " + from + reason}
+	return from
 }
 
 // transportNames spell each connection mode as the docs do.
@@ -124,50 +158,9 @@ var transportNames = map[string]string{
 	policy.TransportHTTPS: "ordinary HTTPS", policy.TransportAttestedTLS: "attested TLS", policy.TransportE2EE: "E2EE",
 }
 
-// TransportDenied refuses a request over a connection mode that a policy does
-// not admit. It names the mode that the gateway saw.
-func TransportDenied(transport string) APIError {
-	return APIError{Code: "transport_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed over " + transportNames[transport]}
-}
-
-// KeyExchangeDenied refuses a request whose key exchange a policy does not
-// admit. It names the key exchange that the gateway saw.
-func KeyExchangeDenied(keyExchange string) APIError {
-	message := "Request is not allowed with the key exchange " + keyExchange
-	// Only a local gateway accepts a connection without TLS.
-	if keyExchange == "" {
-		message = "Request is not allowed without a key exchange"
-	}
-	return APIError{Code: "key_exchange_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: message}
-}
-
 // authenticationNames spell each way that a request proves its key as errors do.
 var authenticationNames = map[string]string{
 	policy.AuthenticationSecret: "the key's secret", policy.AuthenticationWorkload: "a workload identity", policy.AuthenticationDashboard: "a dashboard session",
-}
-
-// AuthenticationDenied refuses a request that proved its key in a way that a policy does not
-// admit.
-func AuthenticationDenied(authentication string) APIError {
-	return APIError{Code: "authentication_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed with " + authenticationNames[authentication]}
-}
-
-// WorkloadIssuerDenied refuses a request from a workload identity whose issuer a policy does not
-// admit.
-func WorkloadIssuerDenied(issuer string) APIError {
-	return APIError{Code: "workload_issuer_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed with a workload identity of the issuer " + issuer}
-}
-
-// AuthenticationRefusal returns the refusal that the policies give the way a request proved its
-// key, or false when they admit it. Only a workload identity has an issuer.
-func AuthenticationRefusal(config *policy.Config, authentication, issuer string) (APIError, bool) {
-	if config.AuthenticationDenied(authentication) {
-		return AuthenticationDenied(authentication), true
-	}
-	if authentication == policy.AuthenticationWorkload && config.WorkloadIssuerDenied(issuer) {
-		return WorkloadIssuerDenied(issuer), true
-	}
-	return APIError{}, false
 }
 
 func PublicError(err error) APIError {
@@ -182,7 +175,10 @@ func PublicError(err error) APIError {
 }
 
 type RequestInput struct {
-	now          time.Time
+	now time.Time
+	// state is the catalog state in effect at now, which every step reads, whatever is installed
+	// meanwhile.
+	state        *snapshot
 	policyBudget *policy.CELBudget
 	trace        *routingTrace
 	// tools, set by a simulation, are the tools that its request lists. A simulated request has
@@ -197,6 +193,9 @@ type RequestInput struct {
 	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
+	// OrganizationID keys what the provider gets for an identifier that a policy redacts
+	// (redaction.Pseudonym).
+	OrganizationID string
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
 	// that take them (MessagesBetas).
 	AnthropicBeta []string
@@ -206,19 +205,15 @@ type RequestInput struct {
 	Fields map[string]json.RawMessage
 	Method string
 	Path   string
-	// Client is where the request came from: the address that the load
-	// balancer's PROXY header states, with what the gateway's lists say about
-	// it, or the onion service.
-	Client policy.Client
-	// Transport is the connection mode that the request arrived over.
-	Transport string
-	// KeyExchange is the key exchange of that connection, or of the session
-	// of an end-to-end encrypted request.
-	KeyExchange string
-	// Authentication is how the request proved that it may use its key, and
-	// WorkloadIssuer the issuer of its workload identity when it used one.
-	Authentication      string
-	WorkloadIssuer      string
+	// Arrival is how the request reached the gateway and proved its key.
+	Arrival policy.Arrival
+	// KeyKind is the kind of key that sends the request: policy.KeyKindMember or
+	// policy.KeyKindService.
+	KeyKind string
+	// Stated, which only a simulation reads, holds the access lists that check Arrival. The others
+	// admit the simulated request, because it runs from a dashboard and not from the client that
+	// sends the request.
+	Stated              policy.Permission
 	Policy              *policy.Config
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
@@ -285,6 +280,12 @@ type RequestInput struct {
 	// ReserveBody accounts for the transformed JSON before typed decoding and
 	// tokenization. The transport keeps this reservation until the request ends.
 	ReserveBody func(int) error
+	// Pause lets other requests run between two steps of the preparation, where it holds no lock.
+	// Its error, such as that the caller left, ends the request. Nil never pauses.
+	Pause func() error
+	// ReadPDF calls read, which waits for a separate program to read a PDF, once the gateway has
+	// room for one more. Its error ends the request. Nil calls read at once.
+	ReadPDF func(read func(context.Context)) error
 }
 
 // PlannedPair is a deployment and credential pair the request may try, with
@@ -312,7 +313,11 @@ type ResolvedRequest struct {
 	policyModel string
 	// policyFacts are what policies read about the request's tools and messages.
 	policyFacts *requestFacts
-	Route       Route
+	// policyArrival is how the request arrived, or nil for a candidate without a request.
+	policyArrival *policy.Arrival
+	// policyKeyKind is the kind of key that sends the request, as request.keyKind reads it.
+	policyKeyKind string
+	Route         Route
 	// Messages marks a request on Anthropic's Messages API, which the gateway checks in its
 	// Responses form: Route is RouteResponses, and policies and records name the interface
 	// messages (Interface).
@@ -553,9 +558,8 @@ type requestWithSettableExtraParams interface {
 // the request once. Input-dependent failures never restart deployment selection.
 func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 	input.now = time.Now().UTC()
+	input.state = stateAt(input.now)
 	input.policyBudget = policy.NewCELBudget()
-	activationMu.RLock()
-	defer activationMu.RUnlock()
 
 	route, ok, methodOK := routeForInput(input)
 	if !ok {
@@ -752,8 +756,6 @@ func (r *ResolvedRequest) NextPair(failure error, cause FailureCause) (*Resolved
 		}
 		return nil, failure
 	}
-	activationMu.RLock()
-	defer activationMu.RUnlock()
 	return r.plan.take(failure, cause)
 }
 
@@ -1432,7 +1434,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		selectionRoute = RouteMessages
 	}
 	query := routingQuery{
-		now: input.now, route: selectionRoute, model: base.Model, variant: base.variant, throughResponses: throughResponses,
+		now: input.now, state: input.state, route: selectionRoute, model: base.Model, variant: base.variant, throughResponses: throughResponses,
 		credentials: input.AvailableCredentials, policy: input.Policy, budget: input.policyBudget, trace: input.trace,
 	}
 	selections, requested, err := query.selections()
@@ -1451,7 +1453,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		}
 		return nil, err
 	}
-	selections, err = filterProviderSelections(input.now, selections, providerPreference)
+	selections, err = filterProviderSelections(input.state, selections, providerPreference)
 	if err != nil {
 		return nil, err
 	}
@@ -1481,7 +1483,8 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body),
+		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body), organizationID: input.OrganizationID,
+		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,
 	}
@@ -1639,13 +1642,17 @@ func piiRedactionError(err error) error {
 		return APIError{Code: "input_ascii_required", StatusCode: 400, Type: "invalid_request_error", Message: "Policy requires ASCII input text"}
 	}
 	if refused := (*redaction.RefusedError)(nil); errors.As(err, &refused) {
-		return APIError{Code: "redaction_refused", StatusCode: 400, Type: "invalid_request_error", Message: "Policy refuses input text that matches " + refused.Placeholder()}
+		refusal := APIError{Code: "redaction_refused", StatusCode: 400, Type: "invalid_request_error", Message: "Policy refuses input text that matches " + refused.Placeholder()}
+		if refused.Field != "" {
+			refusal.Param, refusal.Message = refused.Field, "Policy refuses a value of "+refused.Field+" that matches "+refused.Placeholder()
+		}
+		return refusal
 	}
 	// One request has one scan budget, which every pattern and term list of its policies
 	// spends on the text, so the message says which of the two to reduce.
 	for limit, message := range map[error]string{
 		redaction.ErrWorkLimit:    "The request has too much text for its redaction patterns and terms to scan. Send less text, or narrow the patterns.",
-		redaction.ErrMatchLimit:   "The request has too many redaction matches. Send less text.",
+		redaction.ErrMatchLimit:   "The request has too many redaction matches. Send less text, or narrow the patterns and terms.",
 		redaction.ErrNestingLimit: "The request's JSON is nested too deeply to redact.",
 	} {
 		if errors.Is(err, limit) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/location"
 )
@@ -44,6 +45,24 @@ var catalogCountries = func() map[string]bool {
 	return countries
 }()
 
+// countryWithin lists each country of that catalog with every region that covers
+// it, in order.
+var countryWithin = func() map[string][]string {
+	within := make(map[string][]string, len(catalogCountries))
+	for country := range catalogCountries {
+		within[country] = []string{country}
+	}
+	for region, countries := range regionCountries {
+		for _, country := range countries {
+			within[country] = append(within[country], region)
+		}
+	}
+	for _, places := range within {
+		slices.Sort(places)
+	}
+	return within
+}()
+
 // countryCode reports whether code is a country of the catalog: a client's
 // country and a company's headquarters can be any of them.
 func countryCode(code string) bool {
@@ -55,6 +74,17 @@ func countryCode(code string) bool {
 func countryEntry(entry string) bool {
 	_, region := regionCountries[entry]
 	return region || countryCode(entry)
+}
+
+// meantEntry gives the country or region whose ID differs from value only in
+// case, such as eu for EU.
+func meantEntry(value string) (string, bool) {
+	if upper := strings.ToUpper(value); countryCode(upper) {
+		return upper, true
+	}
+	lower := strings.ToLower(value)
+	_, region := regionCountries[lower]
+	return lower, region
 }
 
 // countriesOf gives the countries of the entries in order, each once, with

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,7 +62,15 @@ type requestVariants struct {
 	route         Route
 	selections    []routingSelection
 	reserveBody   func(int) error
-	inputBytes    int
+	// pause and readPDF are RequestInput.Pause and RequestInput.ReadPDF.
+	pause      func() error
+	readPDF    func(func(context.Context)) error
+	// pdfTime is the processor time that the PDFs of the request have left. Every pair reads
+	// them again, one pair at a time, so the pairs share it.
+	pdfTime time.Duration
+	inputBytes int
+	// organizationID keys the pseudonyms of the identifiers that a policy redacts.
+	organizationID string
 	// attachments are the request's attachments, where they can narrow the candidates.
 	attachments []Attachment
 	// files are its inline text files, Office files and PDFs, which stay files where a pair's
@@ -364,10 +373,12 @@ type capacityError struct{ error }
 func (e capacityError) Unwrap() error { return e.error }
 
 // StopsPlan reports errors that another pair cannot avoid. A client key that
-// fails to open its content must not route the request elsewhere.
+// fails to open its content must not route the request elsewhere, and a caller
+// that left, or whose time ran out, gets no other pair.
 func StopsPlan(err error) bool {
 	var capacity capacityError
-	return errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) || errors.As(err, &capacity)
+	return errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) || errors.As(err, &capacity) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // Routing examines metadata and complete candidate policies. No body transform,
@@ -375,7 +386,7 @@ func StopsPlan(err error) bool {
 func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	trace := input.trace
 	seed := variants.orderSeed(input.OrderSeed)
-	candidates := routingCandidates{trace: trace, now: input.now, selections: variants.selections, seed: seed}
+	candidates := routingCandidates{trace: trace, state: input.state, selections: variants.selections, seed: seed}
 	// credentials gives the places of each candidate's credentials in their provider's pool.
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
 	pools := make(map[schemas.ModelProvider]*credentialPool)
@@ -452,12 +463,16 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		return true
 	}
 	for _, selection := range variants.selections {
+		if err := variants.step(); err != nil {
+			return nil, err
+		}
 		template := ResolvedRequest{
 			Route: route, Messages: input.messages, messagesContext: input.messagesContext, AnthropicBeta: input.AnthropicBeta,
 			StandardOnly: input.standardOnly,
 			policyModel:  model, Provider: selection.provider, Deployment: selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
-			tools: variants.tools, policyFacts: variants.facts, providerState: variants.providerState.on(selection.deployment),
+			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival, policyKeyKind: input.KeyKind,
+			providerState: variants.providerState.on(selection.deployment),
 		}
 		pool := pools[selection.provider]
 		if pool == nil {
@@ -546,6 +561,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			if values == nil {
 				continue
 			}
+			values.trace = trace
 			if found {
 				switch {
 				case existing == nil:
@@ -643,27 +659,18 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				}
 				continue
 			}
-			// A simulation runs from a dashboard and not from the client that
-			// sends the request, so it routes as a client that every access list
-			// admits, over every connection mode, with every key exchange and
-			// with every way of proving the key.
-			if trace == nil {
-				if refusal := value.Config.ClientRefusal(input.Client); refusal != policy.Admitted {
-					keep(selection, ClientDenied(input.Client, refusal))
-					continue
+			lists := policy.AccessLists
+			if trace != nil {
+				lists = input.Stated
+				trace.checkArrival(value.Config)
+			}
+			if refusal, refused := AccessRefusal(value.Config, input.Arrival, lists); refused {
+				keep(selection, refusal)
+				if trace != nil {
+					origin, _ := value.Config.RefusalOrigin(input.Arrival, lists)
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedAccess, Code: refusal.Code, Origin: &origin})
 				}
-				if value.Config.TransportDenied(input.Transport) {
-					keep(selection, TransportDenied(input.Transport))
-					continue
-				}
-				if value.Config.KeyExchangeDenied(input.KeyExchange) {
-					keep(selection, KeyExchangeDenied(input.KeyExchange))
-					continue
-				}
-				if refusal, refused := AuthenticationRefusal(value.Config, input.Authentication, input.WorkloadIssuer); refused {
-					keep(selection, refusal)
-					continue
-				}
+				continue
 			}
 			candidate := facts.request
 			candidate.CredentialIndex, candidate.policy = index, value.Config
@@ -1005,6 +1012,14 @@ func (v *requestVariants) policyFor(provider schemas.ModelProvider, index int) (
 	return value, err
 }
 
+// step lets other requests run before the next step of the preparation.
+func (v *requestVariants) step() error {
+	if v.pause == nil {
+		return nil
+	}
+	return v.pause()
+}
+
 // reserve marks a failed reservation so the plan stops instead of preparing
 // another pair.
 func (v *requestVariants) reserve(bytes int) error {
@@ -1022,6 +1037,23 @@ func (v *requestVariants) bodyFor(selection routingSelection, value RequestPolic
 		surface = redaction.SurfaceResponses
 	}
 	return v.prepareBody(selection, value, surface)
+}
+
+// storedMetadata returns the metadata that labels the stored reply at its provider, when a redaction
+// changes it. The request record and the reply keep the client's, from the request's fields.
+func (v *requestVariants) storedMetadata(redactor *redaction.Redactor, deployment Deployment, raw json.RawMessage) (*map[string]any, error) {
+	if !v.providerState.on(deployment).Store {
+		return nil, nil
+	}
+	changed, err := redactor.RedactLabels("metadata", raw, v.organizationID)
+	if err != nil || changed == nil {
+		return nil, err
+	}
+	metadata := make(map[string]any, len(changed))
+	for name, value := range changed {
+		metadata[name] = value
+	}
+	return &metadata, nil
 }
 
 func (v *requestVariants) prepareBody(selection routingSelection, value RequestPolicy, surface redaction.Surface) (*requestBodyVariant, error) {
@@ -1052,11 +1084,11 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	} else if value.LoadRedactionPolicy != nil {
 		var err error
 		compiled, err = value.LoadRedactionPolicy()
-		if errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) {
-			return nil, err
+		if err == nil && compiled == nil {
+			err = errors.New("the redaction policy is missing")
 		}
-		if err != nil || compiled == nil {
-			return nil, APIError{Code: "gateway_capacity_exceeded", StatusCode: http.StatusServiceUnavailable, Type: "service_unavailable", Message: "Redaction policy is temporarily unavailable"}
+		if err != nil {
+			return nil, err
 		}
 	} else if compiled == nil && value.Config != nil {
 		var err error
@@ -1091,7 +1123,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if check == "" && compiled.ChangesRequest() {
 		check = "plugins.redaction"
 	}
-	options := inputfiles.Options{Reserve: reserveExpansion}
+	options := inputfiles.Options{Reserve: reserveExpansion, ReadPDF: v.readPDF, PDFTime: &v.pdfTime}
 	options.Extract = extraction.Extracts
 	// A text file, Office file or PDF that the deployment reads stays a file, unless the policy
 	// always extracts it or the check must read it. fileTexts are the texts of the text files
@@ -1121,6 +1153,8 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	files, err := inputfiles.Process(fields, v.route == RouteResponses, options)
 	switch {
+	case StopsPlan(err):
+		return nil, err
 	// Another pair would wait for the same readers, or miss the same reader.
 	case errors.Is(err, inputfiles.ErrPDFBusy):
 		return nil, capacityError{APIError{Code: "gateway_capacity_exceeded", StatusCode: http.StatusServiceUnavailable, Type: "service_unavailable", Message: "PDF text extraction is busy. Try again."}}
@@ -1151,8 +1185,21 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 			return nil, piiRedactionError(err)
 		}
 	}
+	if err := v.step(); err != nil {
+		return nil, err
+	}
 	if err := redactor.RedactRequestFields(fields, surface, reserveExpansion); err != nil {
 		return nil, piiRedactionError(err)
+	}
+	if err := redactor.RedactIdentifiers(fields, v.organizationID); err != nil {
+		return nil, piiRedactionError(err)
+	}
+	metadata, err := v.storedMetadata(redactor, selection.deployment, fields["metadata"])
+	if err != nil {
+		return nil, piiRedactionError(err)
+	}
+	if err := v.step(); err != nil {
+		return nil, err
 	}
 	body, err := sonic.Marshal(fields)
 	if err != nil {
@@ -1175,6 +1222,9 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		variant.language, took = v.inputLanguage()
 		variant.classificationTime += took
 	}
+	if err := v.step(); err != nil {
+		return nil, err
+	}
 	// The gateway cannot count an opaque file or content that the provider holds, so the hold
 	// covers the deployment's whole input. An image counts at most what its model's author
 	// documents for one.
@@ -1189,10 +1239,16 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if v.route == RouteChat {
 		variant.chat = &openaiprovider.OpenAIChatRequest{}
 		err = variant.chat.UnmarshalJSON(body)
+		if metadata != nil {
+			variant.chat.ChatParameters.Metadata = metadata
+		}
 	} else {
 		variant.responses = &openaiprovider.OpenAIResponsesRequest{}
 		if err = sonic.Unmarshal(body, variant.responses); err == nil {
 			claudeBlocksFromOpenRouter(fields["input"], variant.responses.Input.OpenAIResponsesRequestInputArray)
+		}
+		if metadata != nil {
+			variant.responses.ResponsesParameters.Metadata = metadata
 		}
 	}
 	if err != nil {

@@ -54,6 +54,8 @@ type requestContext struct {
 	providerRan atomic.Bool
 	// finalize settles a finished inference after its response is complete.
 	finalize func()
+	// share is the request's place among the requests that prepare, once it has one.
+	share *shareTicket
 }
 
 // client is where the request came from. Behind the load balancer its address
@@ -68,6 +70,12 @@ func (s *Server) client(ctx *requestContext) policy.Client {
 		return s.networkLists.client(address)
 	}
 	return policy.Client{Onion: true}
+}
+
+// arrival is how the request reached the gateway and proved its key.
+func (s *Server) arrival(ctx *requestContext, credential apiCredential) policy.Arrival {
+	authentication, issuer := credential.authentication()
+	return policy.Arrival{Client: s.client(ctx), Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), Authentication: authentication, WorkloadIssuer: issuer}
 }
 
 // transport names how the client reached the gateway.

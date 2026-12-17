@@ -247,7 +247,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			}
 			// Requests reach the simulated pairs, or fail as simulated.
 			if test.client != "" {
-				input.Client = policy.Client{Address: netip.MustParseAddr(test.client)}
+				input.Arrival.Client = policy.Client{Address: netip.MustParseAddr(test.client)}
 			}
 			checkRequestPaths(t, simulation, input, route, test.model, test.tier, test.mode, test.code)
 		})

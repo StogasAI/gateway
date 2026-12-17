@@ -750,9 +750,10 @@ func celNodeTypeName(path string) string { return "stogas.policy." + path }
 // a container reads it as false. A new field stays out until its values are
 // known to be the same for every candidate.
 var requestWideFacts = map[string]bool{
-	"bodyBytes": true, "clientTools": true, "estimatedTextTokens": true, "hostedTools": true, "interface": true, "mcpServers": true,
+	"authentication": true, "bodyBytes": true, "clientCountry": true, "clientTools": true, "clientWithin": true,
+	"estimatedTextTokens": true, "hostedTools": true, "interface": true, "keyExchange": true, "keyKind": true, "mcpServers": true,
 	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "storedInput": true,
-	"systemMessages": true, "time": true,
+	"systemMessages": true, "time": true, "transport": true,
 }
 
 // modelCELType says whether a value is the candidate's model or author, or an object in one.

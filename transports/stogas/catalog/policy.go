@@ -67,12 +67,19 @@ type policyCredentialData struct {
 }
 
 type policyRequestData struct {
-	BodyBytes   int      `json:"bodyBytes"`
-	ClientTools []string `json:"clientTools"`
+	Authentication string `json:"authentication"`
+	BodyBytes      int    `json:"bodyBytes"`
+	// ClientCountry is the client's country as the request's record names it, and ClientWithin
+	// lists it with every region that covers it.
+	ClientCountry string   `json:"clientCountry"`
+	ClientTools   []string `json:"clientTools"`
+	ClientWithin  []string `json:"clientWithin"`
 	// EstimatedTextTokens reads the request's text only when a policy asks.
 	EstimatedTextTokens func() int `json:"estimatedTextTokens"`
 	HostedTools         []string   `json:"hostedTools"`
 	Interface           string     `json:"interface"`
+	KeyExchange         string     `json:"keyExchange"`
+	KeyKind             string     `json:"keyKind"`
 	MCPServers          []string   `json:"mcpServers"`
 	// MCPServersWithoutApproval lists the servers that can run a call without the client's approval.
 	MCPServersWithoutApproval []string `json:"mcpServersWithoutApproval"`
@@ -87,9 +94,12 @@ type policyRequestData struct {
 	StoredInput bool `json:"storedInput"`
 	// SystemMessages reads the request's messages only when a policy asks.
 	SystemMessages func() bool `json:"systemMessages"`
+	Transport      string      `json:"transport"`
 }
 
 type resolvedPolicyValues struct {
+	// trace records which facts of its arrival a simulated request's conditions read.
+	trace   *routingTrace
 	now     time.Time
 	budget  *policy.CELBudget
 	names   *policy.Names
@@ -112,7 +122,9 @@ type policyNode struct {
 // routingQuery is what a request selects deployments by: its interface, its model field, the
 // variant that it asks for, the credentials that it can use and the policy that applies to it.
 type routingQuery struct {
-	now     time.Time
+	now time.Time
+	// state is the catalog state that the request reads.
+	state   *snapshot
 	route   Route
 	model   string
 	variant variant
@@ -126,14 +138,13 @@ type routingQuery struct {
 	trace       *routingTrace
 }
 
-// selection reads the query's model field in the catalog state in effect at its time.
+// selection reads the query's model field in the request's catalog state.
 func (q routingQuery) selection() (*snapshot, modelSelection, error) {
-	snap := stateAt(q.now)
-	if snap == nil {
+	if q.state == nil {
 		return nil, modelSelection{}, ErrCatalogUnavailable
 	}
-	selection, err := snap.parseModelSelection(q.model)
-	return snap, selection, err
+	selection, err := q.state.parseModelSelection(q.model)
+	return q.state, selection, err
 }
 
 // lists returns the routing lists of the query's policy, which admit every record without one.
@@ -222,11 +233,7 @@ func (q routingQuery) routedOut() []routingOrigin {
 
 // Strict provider choices are eligibility filters. Ordering is applied after
 // every candidate's credential policy has been intersected.
-func filterProviderSelections(now time.Time, selections []routingSelection, preference RoutingPreference) ([]routingSelection, error) {
-	snap := stateAt(now)
-	if snap == nil {
-		return nil, ErrCatalogUnavailable
-	}
+func filterProviderSelections(snap *snapshot, selections []routingSelection, preference RoutingPreference) ([]routingSelection, error) {
 	only, err := snap.resolveProviderPreferences(preference.Only)
 	if err != nil {
 		return nil, err
@@ -280,9 +287,8 @@ func (e *WorkLimitError) Unwrap() error { return e.APIError }
 // policyEvaluationError makes an evaluation failure of config a public
 // error. Each policy has its own expression allowance, so a work limit names
 // the one that used its up, which is the one to change. Filters and sort
-// expressions run once for each deployment that the request reaches, so the
-// refusal names their number, and tells a group's caller that one of its models
-// reaches fewer.
+// expressions run once for each deployment that the request reaches, so a
+// request for several models is also told to name one, which reaches fewer.
 func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, selections []routingSelection) error {
 	public := APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Code: "invalid_request", Message: err.Error()}
 	if !errors.Is(err, policy.ErrPolicyWorkLimit) {
@@ -291,20 +297,16 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 	public.Code = "policy_work_limit_exceeded"
 	origin, scope, ok := config.WorkLimitOrigin(err)
 	if !ok {
-		public.Message = "The policies of this key and its credentials exceeded their expression work limit together. Reduce the cost of the credential policies' conditions, filters and sort expressions, or assign fewer credentials with policies of their own."
+		public.Message = "The policies of this key and its credentials are too complex together. Simplify the credential policies, or assign fewer credentials that have their own."
 		return public
 	}
-	deployments, models := make(map[string]bool), make(map[string]bool)
-	for _, selection := range selections {
-		deployments[selection.deployment.ID], models[selection.deployment.ModelID] = true, true
+	advice := "Simplify its expressions."
+	if slices.ContainsFunc(selections, func(other routingSelection) bool {
+		return other.deployment.ModelID != selections[0].deployment.ModelID
+	}) {
+		advice = "Request one model, or simplify the policy's expressions."
 	}
-	public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on this request. Reduce the cost of its conditions, filters and sort expressions.", scope)
-	if len(deployments) > 1 {
-		public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on the %d deployments that can serve this request. Reduce the cost of its conditions, filters and sort expressions.", scope, len(deployments))
-	}
-	if len(models) > 1 {
-		public.Message = fmt.Sprintf("The %s policy exceeded its expression work limit on the %d deployments of the %d models that can serve this request. Request one of the models, or reduce the cost of the policy's conditions, filters and sort expressions.", scope, len(deployments), len(models))
-	}
+	public.Message = fmt.Sprintf("The %s policy is too complex for this request. %s", scope, advice)
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
 }
 
@@ -384,16 +386,7 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	if config.DeniedAt(input.now) {
 		return ErrScheduleDenied.Code, false
 	}
-	if refusal := config.ClientRefusal(input.Client); refusal != policy.Admitted {
-		return ClientDenied(input.Client, refusal).Code, false
-	}
-	if config.TransportDenied(input.Transport) {
-		return TransportDenied(input.Transport).Code, false
-	}
-	if config.KeyExchangeDenied(input.KeyExchange) {
-		return KeyExchangeDenied(input.KeyExchange).Code, false
-	}
-	if refusal, refused := AuthenticationRefusal(config, input.Authentication, input.WorkloadIssuer); refused {
+	if refusal, refused := AccessRefusal(config, input.Arrival, policy.AccessLists); refused {
 		return refusal.Code, false
 	}
 	return "", false
@@ -492,8 +485,8 @@ type routingCandidates struct {
 	filtered []*ResolvedRequest
 	values   map[*ResolvedRequest]*resolvedPolicyValues
 	trace    *routingTrace
-	// now is when the request started.
-	now time.Time
+	// state is the catalog state that the request reads.
+	state *snapshot
 	// selections are the deployments that the request reaches, which a work limit refusal names.
 	selections []routingSelection
 	// seed is RequestInput.OrderSeed, which random() follows.
@@ -540,11 +533,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 		query, required = config.Routing.Query, config.RequiredSorts()
 	}
 	if len(preference.Order) > 0 {
-		snap := stateAt(r.now)
-		if snap == nil {
-			return nil, nil, ErrCatalogUnavailable
-		}
-		providers, err := snap.resolveProviderPreferences(preference.Order)
+		providers, err := r.state.resolveProviderPreferences(preference.Order)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -808,12 +797,16 @@ func receivingCompanies(provider, hosting string, sharedWith []string) []string 
 // the catalog checks its values, reads no request facts.
 func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestData {
 	data := policyRequestData{
-		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(), Model: r.policyModel,
-		Store: r.keeps(), StoredInput: r.providerState.Reads != "",
+		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(), KeyKind: r.policyKeyKind,
+		Model: r.policyModel, Store: r.keeps(), StoredInput: r.providerState.Reads != "",
 	}
 	if facts := r.policyFacts; facts != nil {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
 		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
+	}
+	if arrival := r.policyArrival; arrival != nil {
+		data.ClientCountry, data.ClientWithin = arrival.Client.RecordedCountry(), arrival.Client.Within()
+		data.Transport, data.KeyExchange, data.Authentication = arrival.Transport, arrival.KeyExchange, arrival.Authentication
 	}
 	return data
 }
@@ -830,6 +823,7 @@ func (v *resolvedPolicyValues) PolicyValue(path string) (policy.Value, bool) {
 		return cached.value, cached.ok
 	}
 	value, ok := v.resolveField(path)
+	v.trace.readField(path)
 	if v.fields == nil {
 		v.fields = make(map[string]cachedPolicyValue)
 	}

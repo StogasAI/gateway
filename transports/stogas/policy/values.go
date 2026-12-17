@@ -87,9 +87,12 @@ var (
 		strings.Join(SelectionKinds[:], ", ") + ", such as 'model:gpt-5.6-sol' or 'provider:azure group:gpt-6'", nil}
 	country = fieldDomain{countryCode, "an uppercase ISO country code, such as 'US'", meantCountry}
 	// An author whose company no source names, such as a person who publishes weights under a
-	// pseudonym, has unknown headquarters.
-	authorCountry = fieldDomain{func(value string) bool { return value == "unknown" || countryCode(value) },
+	// pseudonym, has unknown headquarters, and a client can be in no known country.
+	countryOrUnknown = fieldDomain{func(value string) bool { return value == location.Unknown || countryCode(value) },
 		"an uppercase ISO country code, such as 'US', or 'unknown'", meantCountry}
+	// The places of a client are the entries of access.countries.
+	clientPlace = fieldDomain{func(value string) bool { return value == location.Unknown || countryEntry(value) },
+		"a country or a region of the catalog, such as 'DE' or 'eu', or 'unknown'", meantEntry}
 	processingLocation = fieldDomain{func(value string) bool { return validLocation(value, false) },
 		"a location that the catalog lists, such as 'eu', 'world', 'unknown' or 'DE'", meantPlace}
 	storageLocation = fieldDomain{func(value string) bool { return validLocation(value, true) },
@@ -129,7 +132,7 @@ const mcpServerPattern = `(?:(?:connector|tunnel):[a-z0-9._-]+|(?:\[[0-9a-f:.]+\
 
 var fieldDomains = map[string]fieldDomain{
 	"author.id":                                  catalogID,
-	"author.headquarteredCountry":                authorCountry,
+	"author.headquarteredCountry":                countryOrUnknown,
 	"model.id":                                   catalogID,
 	"model.authorId":                             catalogID,
 	"model.groupIds":                             catalogID,
@@ -175,11 +178,17 @@ var fieldDomains = map[string]fieldDomain{
 	"request.hostedTools":               oneOf("web_search", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search"),
 	"credential.accountOptions":         catalogID,
 	"credential.kind":                   oneOf("managed", "stored", "encrypted"),
+	"request.authentication":            oneOf(authentications...),
+	"request.clientCountry":             countryOrUnknown,
+	"request.clientWithin":              clientPlace,
 	"request.interface":                 interfaces,
+	"request.keyExchange":               oneOf(keyExchanges...),
+	"request.keyKind":                   oneOf(KeyKindMember, KeyKindService),
 	"request.mcpServers":                mcpServer,
 	"request.mcpServersWithoutApproval": mcpServer,
 	"request.mcpTools":                  mcpTool,
 	"request.model":                     selection,
+	"request.transport":                 oneOf(transports...),
 }
 
 // The model call's own data handling takes the values of the joined view.

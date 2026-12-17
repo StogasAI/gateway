@@ -16,6 +16,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -95,19 +97,12 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			return nil
 		}
 	}
-	decodeStarted := time.Now()
-	s.jsonDecode.start()
-	fields, err := catalog.DecodeRequestBody(ctx.body, lease.admitJSON)
-	decoded := time.Since(decodeStarted)
-	s.jsonDecode.finish(decoded, uint64(len(ctx.body)))
-	if err != nil {
-		if errors.Is(err, errRequestMemoryCapacity) {
-			s.writeRequestMemoryCapacity(ctx)
-			return nil
-		}
-		s.writeCatalogError(ctx, err)
+	fields, ok := s.decodeBody(ctx, credential)
+	if !ok {
 		return nil
 	}
+	// The place ends with the first preparation, when this function returns.
+	defer func() { ctx.share.leave() }()
 	// A refusal before the plan resolves logs the type that the body asks for.
 	ctx.requestType = requestTypeOf(ctx.request.URL.Path, fields)
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
@@ -115,7 +110,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeBillingError(ctx, err)
 		return nil
 	}
-	keyConfig, err := s.keyConfigForCredential(credential)
+	keyConfig, err := s.keyConfigForCredential(credential, ctx.share.outside)
 	if keyConfig != nil {
 		ctx.policyVersions = keyConfig.Logged
 		if credential.Token != nil && keyConfig.Claims != nil {
@@ -124,19 +119,16 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	}
 	if err != nil {
 		credential.EncryptionKeys.Clear()
-		s.writeBillingError(ctx, err)
+		if !cancelledLocally(err) {
+			s.writeBillingError(ctx, err)
+		}
 		return nil
 	}
-	// Selection is the first work that an organization's own policies make
-	// expensive, so the request takes its turn before it. The place ends with
-	// the first preparation, when this function returns.
-	ticket, ok := s.enterShare(ctx, shareOrganization(credential, keyConfig))
-	if !ok {
+	if !s.admitPreparation(ctx, shareOrganization(credential, keyConfig), preparation) {
 		credential.EncryptionKeys.Clear()
 		return nil
 	}
-	defer ticket.leave()
-	ticket.charge(decoded)
+	ticket := ctx.share
 	run := &providerRun{
 		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ticket,
 		policyMemory: s.memory.newLease(requestLifetimeMemory), preparation: preparation,
@@ -144,7 +136,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	}
 	if err := run.accountPolicyMemory(); err != nil {
 		run.releasePlan()
-		s.writeRequestMemoryCapacity(ctx)
+		s.writeLocalError(ctx, err)
 		return nil
 	}
 	if keyConfig.Config.DeniedAt(startedAt.UTC()) {
@@ -152,26 +144,8 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		s.writeCatalogError(ctx, catalog.ErrScheduleDenied)
 		return nil
 	}
-	client := s.client(ctx)
-	if refusal := keyConfig.Config.ClientRefusal(client); refusal != policy.Admitted {
-		run.releasePlan()
-		s.writeCatalogError(ctx, catalog.ClientDenied(client, refusal))
-		return nil
-	}
-	transport := ctx.transport()
-	if keyConfig.Config.TransportDenied(transport) {
-		run.releasePlan()
-		s.writeCatalogError(ctx, catalog.TransportDenied(transport))
-		return nil
-	}
-	keyExchange := ctx.keyExchange()
-	if keyConfig.Config.KeyExchangeDenied(keyExchange) {
-		run.releasePlan()
-		s.writeCatalogError(ctx, catalog.KeyExchangeDenied(keyExchange))
-		return nil
-	}
-	authentication, issuer := credential.authentication()
-	if refusal, refused := catalog.AuthenticationRefusal(keyConfig.Config, authentication, issuer); refused {
+	arrival := s.arrival(ctx, credential)
+	if refusal, refused := catalog.AccessRefusal(keyConfig.Config, arrival, policy.AccessLists); refused {
 		run.releasePlan()
 		s.writeCatalogError(ctx, refusal)
 		return nil
@@ -180,10 +154,6 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	// roots are the ones the request needs. The checks before the plan find
 	// the pairs that leave it for a root that the request did not send.
 	var roots, lacking []string
-	rootsError := func(err error) error {
-		public := stogas.PublicBillingErrorFor(err)
-		return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
-	}
 	bodyCapacity := cap(ctx.body)
 	seed := orderSeed(fields, ctx.request.Header, func() string {
 		// A failure to make the ID fails the request when its context is made.
@@ -197,12 +167,10 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		AnthropicBeta:        betas,
 		Method:               ctx.request.Method,
 		Path:                 ctx.request.URL.Path,
-		Client:               client,
-		Transport:            transport,
-		KeyExchange:          keyExchange,
-		Authentication:       authentication,
-		WorkloadIssuer:       issuer,
+		Arrival:              arrival,
+		KeyKind:              keyConfig.Claims.KeyKind(),
 		Policy:               keyConfig.Config,
+		OrganizationID:       keyConfig.Claims.OrganizationID,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int {
@@ -217,12 +185,22 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		CredentialClass: func(provider schemas.ModelProvider, index int) int {
 			return keyConfig.CredentialClass(string(provider), index, startedAt)
 		},
-		LoadRedactionPolicy: keyConfig.RedactionPolicy,
-		ReserveBody: func(bytes int) error {
-			if !lease.resize(max(bodyCapacity, bytes)) {
-				return errRequestMemoryCapacity
+		LoadRedactionPolicy: func() (*redaction.Policy, error) {
+			compiled, err := keyConfig.RedactionPolicy()
+			if err != nil {
+				return nil, publicCatalogError(err)
 			}
-			return nil
+			return compiled, nil
+		},
+		ReserveBody: func(bytes int) error { return lease.resize(max(bodyCapacity, bytes)) },
+		Pause:       ticket.pause,
+		ReadPDF: func(read func(context.Context)) error {
+			// A client that leaves ends the reader of its file.
+			err := ticket.read(func() { read(ctx.request.Context()) })
+			if errors.Is(err, errCPUShare) {
+				return inputfiles.ErrPDFBusy
+			}
+			return err
 		},
 		CompileRequestPolicy: func(raw []byte) (*policy.Request, error) {
 			compiled, err := policy.CompileRequest(raw, keyConfig.Claims.OrganizationID, credential.EncryptionKeys)
@@ -243,7 +221,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 				}
 			}
 			if err != nil {
-				return rootsError(err)
+				return publicCatalogError(err)
 			}
 			return nil
 		},
@@ -254,8 +232,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			}
 			if err != nil {
 				candidate.Clear()
-				public := stogas.PublicBillingErrorFor(err)
-				return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+				return publicCatalogError(err)
 			}
 			run.prepared.Clear()
 			run.prepared = candidate
@@ -276,14 +253,12 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		CredentialPolicy: func(provider schemas.ModelProvider, index int) (catalog.RequestPolicy, error) {
 			selected, err := keyConfig.PolicyForCredential(string(provider), index, credential.EncryptionKeys, startedAt)
 			if err != nil {
-				public := stogas.PublicBillingErrorFor(err)
-				return catalog.RequestPolicy{}, errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+				return catalog.RequestPolicy{}, publicCatalogError(err)
 			}
 			return catalog.RequestPolicy{Config: selected.Config, LoadActivePlugins: func(config *policy.Config) (*policy.ActivePlugins, error) {
 				compiled, err := keyConfig.ActivePlugins(config, credential.EncryptionKeys)
 				if err != nil {
-					public := stogas.PublicBillingErrorFor(err)
-					return nil, errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+					return nil, publicCatalogError(err)
 				}
 				return compiled, nil
 			}}, nil
@@ -307,7 +282,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	if len(roots)+len(lacking) > customerkey.MaxRequestKeys {
 		roots, lacking = nil, nil
 		if err == nil {
-			err = rootsError(billing.ErrRequestKeys)
+			err = publicCatalogError(billing.ErrRequestKeys)
 		}
 	}
 	ctx.encryptionKeyIDs, ctx.missingEncryptionKeyIDs = roots, lacking
@@ -315,11 +290,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		run.finishPreprocessing()
 		run.plan = first
 		run.releasePlan()
-		if errors.Is(err, errRequestMemoryCapacity) {
-			s.writeRequestMemoryCapacity(ctx)
-			return nil
-		}
-		s.writeCatalogError(ctx, err)
+		s.writeLocalError(ctx, err)
 		return nil
 	}
 	ctx.requestType = string(first.RequestType)
@@ -337,7 +308,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		})
 		return nil
 	}
-	run.state.ClientCountry = client.RecordedCountry()
+	run.state.ClientCountry = arrival.Client.RecordedCountry()
 	if ctx.dryRun {
 		s.dryRun(ctx, run, first)
 		return nil
@@ -364,14 +335,15 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	return run
 }
 
-func (s *Server) keyConfigForCredential(credential apiCredential) (*billing.KeyConfigSnapshot, error) {
+// keyConfigForCredential runs what waits for the database in outside.
+func (s *Server) keyConfigForCredential(credential apiCredential, outside func(func() error) error) (*billing.KeyConfigSnapshot, error) {
 	if s == nil || s.runtime == nil || s.runtime.Billing() == nil {
 		return nil, billing.ErrGatewayUnavailable
 	}
 	if credential.Token != nil {
-		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys)
+		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys, outside)
 	}
-	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys)
+	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys, outside)
 }
 
 // shareOrganization names the organization whose CPU share a request uses.
