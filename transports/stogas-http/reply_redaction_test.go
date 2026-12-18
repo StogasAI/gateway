@@ -360,6 +360,55 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	}
 }
 
+// JSON repair runs before the redaction of a reply, so a value put back into a repaired reply is
+// escaped as JSON, and the client gets one valid document.
+func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
+	policy, err := redaction.CompilePolicy(redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `"draft"`}}, Action: redaction.ActionRestore})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
+		Body: []byte(`{"model":"openai-gpt-5.6-sol","response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}],"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: resolution}, StartedAt: time.Now()}
+	reply := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl_repaired", Object: "chat.completion", Created: 1_700_000_000, Model: resolution.Model,
+		Choices: []schemas.BifrostResponseChoice{{
+			FinishReason: schemas.Ptr("stop"),
+			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+				Role:    schemas.ChatMessageRoleAssistant,
+				Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("```json\n{\"note\": \"<CUSTOM_PII_1>\",}\n```")},
+			}},
+		}},
+	}}
+	payload, failure := unaryReplyPayload(state, nil, reply)
+	if failure != nil {
+		t.Fatalf("failure = %v", failure)
+	}
+	encoded, err := marshalPayload(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(encoded, &sent); err != nil || len(sent.Choices) != 1 || sent.Choices[0].Message.Content != `{"note":"\"draft\""}` {
+		t.Fatalf("payload = %s (%v)", encoded, err)
+	}
+	if metrics := state.PluginMetrics; metrics.ResponseHealing == nil || metrics.ResponseHealing.Repaired != 1 ||
+		metrics.Redaction == nil || metrics.Redaction.ItemsRestored != 1 {
+		t.Fatalf("healing = %+v, redaction = %+v", metrics.ResponseHealing, metrics.Redaction)
+	}
+}
+
 // What the client waits for sets the time to the first token of a request, and when the provider's
 // first output arrived does not depend on the redactions of the reply.
 func TestARedactedStreamTimesWhatTheClientGets(t *testing.T) {
