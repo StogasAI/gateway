@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -192,8 +193,9 @@ func (c *policyCache) counts() (usable, skipped int) {
 
 // supportedMeasurements returns the records a quote can match, in a stable order, their digest,
 // and how many records it skipped. The list is an allowlist, so dropping a record can only narrow
-// it: a record that does not decode, is malformed, or names GPUs that NRAS verification rejects is
-// skipped instead of disabling every chute. Node diagnostics report the skipped count.
+// it: a record that does not decode, is malformed, names GPUs that NRAS verification rejects, or
+// cannot say whether its quotes bind the workload or how many NVSwitches they attest is skipped
+// instead of disabling every chute. Node diagnostics report the skipped count.
 func supportedMeasurements(records []json.RawMessage) policySnapshot {
 	unique := make(map[string]measurementPolicy, len(records))
 	skipped := 0
@@ -252,6 +254,19 @@ func parseMeasurement(record json.RawMessage) (measurementPolicy, bool) {
 		len(measurement.ExpectedGPUs) == 0 || len(measurement.ExpectedGPUs) > 4 {
 		return measurement, false
 	}
+	release, ok := guestRelease(measurement.Version)
+	if !ok {
+		return measurement, false
+	}
+	// From guest release 1.6.0 every quote binds the workload and the GPU and NVSwitch evidence, and
+	// the record states how many NVSwitches the host class passes through. Older releases attest
+	// no NVSwitch, so a count that Chutes adds to their records means nothing.
+	measurement.BindsWorkload = slices.Compare(release[:], []int{1, 6, 0}) >= 0
+	if !measurement.BindsWorkload {
+		measurement.NVSwitchCount = nil
+	} else if measurement.NVSwitchCount == nil || *measurement.NVSwitchCount < 0 || *measurement.NVSwitchCount > 16 {
+		return measurement, false
+	}
 	registers := []*string{&measurement.MRTD, &measurement.RTMR0, &measurement.RTMR1, &measurement.RTMR2, &measurement.RTMR3}
 	for _, register := range registers {
 		decoded, err := decodeMeasurementHex(*register)
@@ -271,6 +286,25 @@ func parseMeasurement(record json.RawMessage) (measurementPolicy, bool) {
 	slices.Sort(families)
 	measurement.ExpectedGPUs = families
 	return measurement, true
+}
+
+// guestRelease reads the major, minor and patch numbers of a guest release such as 1.6.0, and
+// ignores a suffix after a hyphen.
+func guestRelease(version string) ([3]int, bool) {
+	var release [3]int
+	core, _, _ := strings.Cut(version, "-")
+	parts := strings.Split(core, ".")
+	if len(parts) < 3 {
+		return release, false
+	}
+	for index := range release {
+		number, err := strconv.Atoi(parts[index])
+		if err != nil || number < 0 || number > 1<<20 {
+			return release, false
+		}
+		release[index] = number
+	}
+	return release, true
 }
 
 func decodeMeasurementHex(value string) ([]byte, error) {
@@ -308,7 +342,10 @@ func matchMeasurement(registers [5][]byte, snapshot *policySnapshot) (*measureme
 	}
 	selected := matches[0]
 	for _, candidate := range matches[1:] {
-		if candidate.GPUCount != selected.GPUCount || !slices.Equal(candidate.ExpectedGPUs, selected.ExpectedGPUs) {
+		if candidate.GPUCount != selected.GPUCount || !slices.Equal(candidate.ExpectedGPUs, selected.ExpectedGPUs) ||
+			candidate.BindsWorkload != selected.BindsWorkload ||
+			(candidate.NVSwitchCount == nil) != (selected.NVSwitchCount == nil) ||
+			candidate.NVSwitchCount != nil && *candidate.NVSwitchCount != *selected.NVSwitchCount {
 			return nil, fmt.Errorf("%w: ambiguous measurement policy", ErrMeasurementPolicy)
 		}
 	}

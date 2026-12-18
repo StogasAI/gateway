@@ -216,14 +216,16 @@ type DiagnosticsSnapshot struct {
 	NVIDIAKeysStale         bool `json:"nvidiaKeysStale"`
 	NVIDIAServiceKeyRefused bool `json:"nvidiaServiceKeyRefused"`
 	// NVIDIA counts the calls to NVIDIA's attestation service, one for each instance that a run
-	// verifies, NVIDIAKeys the reads of its signing keys, IntelCollateral the reads of Intel's
-	// collateral, and MeasurementList the reads of Chutes' measurement list, since the gateway
-	// started. MeasurementListAgeSeconds is how long ago the last list was read.
+	// verifies and one more for its NVSwitches, NVIDIAKeys the reads of its signing keys,
+	// IntelCollateral the reads of Intel's collateral, MeasurementList the reads of Chutes'
+	// measurement list, and ImageDigestList the reads of Chutes' image digest list, since the
+	// gateway started. MeasurementListAgeSeconds is how long ago the last list was read.
 	NVIDIA                    OperationTotals   `json:"nvidia"`
 	NVIDIAKeys                OperationTotals   `json:"nvidiaKeys"`
 	IntelCollateral           OperationTotals   `json:"intelCollateral"`
 	MeasurementList           OperationTotals   `json:"measurementList"`
 	MeasurementListAgeSeconds int64             `json:"measurementListAgeSeconds,omitempty"`
+	ImageDigestList           OperationTotals   `json:"imageDigestList"`
 	Chutes                    []ChuteDiagnostic `json:"chutes"`
 }
 
@@ -314,6 +316,7 @@ type diagnostics struct {
 	nvidiaKeys           operationTotals
 	intelCollateral      operationTotals
 	measurementList      operationTotals
+	imageDigestList      operationTotals
 }
 
 // refuse counts a request or a verification that met one of the gateway's own Chutes limits.

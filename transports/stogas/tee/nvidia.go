@@ -32,7 +32,6 @@ import (
 
 const (
 	nrasIssuer       = "https://nras.attestation.nvidia.com"
-	nrasEndpoint     = nrasIssuer + "/v4/attest/gpu"
 	nrasJWKSEndpoint = nrasIssuer + "/.well-known/jwks.json"
 	// Read again after 30 to 60 minutes, at a random point, so gateways do not ask together.
 	nrasKeyTTL = time.Hour
@@ -54,7 +53,6 @@ const (
 )
 
 var (
-	gpuLabelPattern          = regexp.MustCompile(`^GPU-([0-9]+)$`)
 	requiredGPUBooleanClaims = []string{
 		"x-nvidia-gpu-driver-rim-schema-validated",
 		"x-nvidia-gpu-attestation-report-cert-chain-validated",
@@ -73,13 +71,58 @@ var (
 		"x-nvidia-gpu-driver-rim-cert-validated",
 		"x-nvidia-gpu-vbios-rim-measurements-available",
 	}
+	// The claims of NVIDIA's version 2.0 switch token, as its attestation SDK's policy for remote
+	// switch verification lists them.
+	requiredSwitchBooleanClaims = []string{
+		"x-nvidia-switch-arch-check",
+		"x-nvidia-switch-bios-rim-measurements-available",
+		"x-nvidia-switch-attestation-report-signature-verified",
+		"x-nvidia-switch-attestation-report-parsed",
+		"x-nvidia-switch-attestation-report-nonce-match",
+		"x-nvidia-switch-attestation-report-cert-chain-validated",
+		"x-nvidia-switch-bios-rim-schema-validated",
+		"x-nvidia-switch-bios-rim-signature-verified",
+		"x-nvidia-switch-bios-rim-cert-validated",
+		"x-nvidia-switch-bios-rim-fetched",
+	}
 )
 
-// ErrGPU is GPU evidence that NVIDIA's verifier or this package refuses.
+// nrasDevice is a kind of device that NVIDIA's remote verifier checks: where its evidence goes,
+// how the overall token names each device's token, and the claims that each of those tokens must
+// hold.
+type nrasDevice struct {
+	name     string
+	path     string
+	label    *regexp.Regexp
+	booleans []string
+	// versions are claims that must name the device's firmware.
+	versions []string
+}
+
+var (
+	nrasGPU = nrasDevice{
+		name:     "GPU",
+		path:     "/v4/attest/gpu",
+		label:    regexp.MustCompile(`^GPU-([0-9]+)$`),
+		booleans: requiredGPUBooleanClaims,
+		versions: []string{"x-nvidia-gpu-driver-version", "x-nvidia-gpu-vbios-version"},
+	}
+	// NVIDIA's verifier takes switch evidence as the architecture LS10, the third generation of
+	// NVSwitch that HGX boards with Hopper GPUs carry, and names it LS_10 in each token.
+	nrasSwitch = nrasDevice{
+		name:     "NVSwitch",
+		path:     "/v4/attest/switch",
+		label:    regexp.MustCompile(`^SWITCH-([0-9]+)$`),
+		booleans: requiredSwitchBooleanClaims,
+		versions: []string{"x-nvidia-switch-bios-version"},
+	}
+)
+
+// ErrGPU is GPU or NVSwitch evidence that NVIDIA's verifier or this package refuses.
 var ErrGPU = errors.New("failed NVIDIA GPU verification")
 
-// ErrNVIDIAUnavailable is GPU evidence that could not be checked because NVIDIA's verifier did not
-// answer. It says nothing about the GPUs.
+// ErrNVIDIAUnavailable is GPU or NVSwitch evidence that could not be checked because NVIDIA's
+// verifier did not answer. It says nothing about the devices.
 var ErrNVIDIAUnavailable = errors.New("NVIDIA attestation is unavailable")
 
 // acceptedGPUFamilies are the GPU types whose confidential computing mode we
@@ -97,11 +140,11 @@ func AcceptedGPUFamily(family string) bool {
 	return accepted
 }
 
-// NVIDIA verifies GPU evidence through NVIDIA's Remote Attestation Service
+// NVIDIA verifies GPU and NVSwitch evidence through NVIDIA's Remote Attestation Service
 // and checks the tokens that it signs. One serves every provider.
 type NVIDIA struct {
 	client       *http.Client
-	endpoint     string
+	origin       string
 	jwksEndpoint string
 	ctx          context.Context
 	cancel       context.CancelFunc
@@ -156,7 +199,7 @@ func NewNVIDIA(serviceKey string, observe, observeKeys CallObserver) *NVIDIA {
 				return errors.New("NVIDIA attestation redirects are not permitted")
 			},
 		},
-		endpoint:     nrasEndpoint,
+		origin:       nrasIssuer,
 		jwksEndpoint: nrasJWKSEndpoint,
 		keys:         make(map[string]*ecdsa.PublicKey),
 	}
@@ -208,13 +251,85 @@ func (v *NVIDIA) Verify(
 			return time.Time{}, time.Time{}, fmt.Errorf("%w: inconsistent GPU architecture", ErrGPU)
 		}
 		arch = itemArch
-		report, reportOK := raw["evidence"].(string)
-		certificate, certificateOK := raw["certificate"].(string)
-		if !reportOK || !certificateOK || report == "" || certificate == "" || len(report) > 4<<20 || len(certificate) > 1<<20 {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: malformed GPU evidence", ErrGPU)
+		item, err := nrasEvidenceItem(raw, nrasGPU)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
 		}
-		items = append(items, map[string]string{"evidence": report, "certificate": certificate})
+		items = append(items, item)
 	}
+	return v.verify(ctx, nrasGPU, arch, items, expectedNonce, func(claims jwt.MapClaims) error {
+		hardwareModel := claimString(claims, "hwmodel")
+		if family, exactFamily := gpuFamilyForHardwareModel(hardwareModel); exactFamily {
+			if _, allowed := allowedFamilies[family]; !allowed {
+				return fmt.Errorf("%w: NVIDIA GPU family is not allowed by the TEE policy", ErrGPU)
+			}
+			if !gpuFamilyMatchesArchitecture(family, arch) {
+				return fmt.Errorf("%w: NVIDIA GPU family and architecture disagree", ErrGPU)
+			}
+			return nil
+		}
+		hardwareArchitecture, known := gpuArchitectureForHardwareModel(hardwareModel)
+		if !known {
+			return fmt.Errorf("%w: NVIDIA GPU hardware model %q is unknown", ErrGPU, hardwareModel)
+		}
+		if hardwareArchitecture != arch || !gpuPolicyAllowsArchitecture(allowedFamilies, arch) {
+			return fmt.Errorf("%w: NVIDIA GPU hardware architecture does not match the TEE policy", ErrGPU)
+		}
+		return nil
+	})
+}
+
+// VerifySwitches checks the evidence of the NVSwitches that a TD's GPUs reach each other through,
+// as Verify checks GPUs: NVIDIA's verifier must accept each of exactly the expected number of
+// switches, with the nonce.
+func (v *NVIDIA) VerifySwitches(
+	ctx context.Context,
+	evidence []map[string]any,
+	expectedNonce string,
+	expectedCount int,
+) (checkedAt, validUntil time.Time, err error) {
+	if len(evidence) != expectedCount || expectedCount < 1 {
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: NVSwitch count does not match the provider's policy", ErrGPU)
+	}
+	items := make([]map[string]string, 0, len(evidence))
+	for _, raw := range evidence {
+		item, err := nrasEvidenceItem(raw, nrasSwitch)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		items = append(items, item)
+	}
+	return v.verify(ctx, nrasSwitch, "LS10", items, expectedNonce, func(claims jwt.MapClaims) error {
+		if hardwareModel := claimString(claims, "hwmodel"); hardwareModel != "LS_10" {
+			return fmt.Errorf("%w: NVIDIA NVSwitch hardware model %q is unknown", ErrGPU, hardwareModel)
+		}
+		return nil
+	})
+}
+
+// nrasEvidenceItem is the part of one device's evidence that NVIDIA's verifier reads.
+func nrasEvidenceItem(raw map[string]any, device nrasDevice) (map[string]string, error) {
+	report, reportOK := raw["evidence"].(string)
+	certificate, certificateOK := raw["certificate"].(string)
+	if !reportOK || !certificateOK || report == "" || certificate == "" || len(report) > 4<<20 || len(certificate) > 1<<20 {
+		return nil, fmt.Errorf("%w: malformed %s evidence", ErrGPU, device.name)
+	}
+	return map[string]string{"evidence": report, "certificate": certificate}, nil
+}
+
+// verify sends one kind of device's evidence to NVIDIA's remote verifier and checks its signed
+// answer: an overall token and one token for each device, signed by NVIDIA during the call, each
+// with the nonce, every device in production mode with secure boot, measurements that NVIDIA
+// accepts and the claims that the kind of device requires, and no device twice. check adds the
+// checks of one device's token.
+func (v *NVIDIA) verify(
+	ctx context.Context,
+	device nrasDevice,
+	arch string,
+	items []map[string]string,
+	expectedNonce string,
+	check func(jwt.MapClaims) error,
+) (checkedAt, validUntil time.Time, err error) {
 	payload, err := json.Marshal(map[string]any{
 		"nonce":          expectedNonce,
 		"evidence_list":  items,
@@ -224,21 +339,22 @@ func (v *NVIDIA) Verify(
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	body, err := v.attest(ctx, payload)
+	body, err := v.attest(ctx, v.origin+device.path, payload)
 	if err != nil {
 		// NVIDIA answers evidence that it cannot read with a client error. Its limits, outages and
-		// a refusal of the gateway itself say nothing about the GPUs.
+		// a refusal of the gateway itself say nothing about the devices.
 		var status *retry.StatusError
 		if errors.As(err, &status) && status.StatusCode >= 400 && status.StatusCode < 500 && !slices.Contains(
 			[]int{http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests},
 			status.StatusCode,
 		) {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA refused the evidence: %w", ErrGPU, err)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA refused the %s evidence: %w", ErrGPU, device.name, err)
 		}
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: %w", ErrNVIDIAUnavailable, err)
 	}
 	// NVIDIA signs its tokens during the call, so their times are checked against its end.
 	now := v.now()
+	count := len(items)
 	var envelope []json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil || len(envelope) != 2 {
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: malformed NVIDIA token envelope", ErrGPU)
@@ -248,7 +364,7 @@ func (v *NVIDIA) Verify(
 	if err := json.Unmarshal(envelope[0], &overallEnvelope); err != nil || len(overallEnvelope) != 2 || overallEnvelope[0] != "JWT" || len(overallEnvelope[1]) > maxJWTSize {
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: malformed NVIDIA overall token", ErrGPU)
 	}
-	if err := json.Unmarshal(envelope[1], &detachedTokens); err != nil || len(detachedTokens) != expectedGPUCount {
+	if err := json.Unmarshal(envelope[1], &detachedTokens); err != nil || len(detachedTokens) != count {
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: malformed NVIDIA detached tokens", ErrGPU)
 	}
 
@@ -267,10 +383,10 @@ func (v *NVIDIA) Verify(
 		return time.Time{}, time.Time{}, err
 	}
 	submods, ok := overall["submods"].(map[string]any)
-	if !ok || len(submods) != expectedGPUCount {
+	if !ok || len(submods) != count {
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: invalid NVIDIA submodule claims", ErrGPU)
 	}
-	if err := validateGPULabels(submods, expectedGPUCount); err != nil {
+	if err := validateLabels(submods, device, count); err != nil {
 		return time.Time{}, time.Time{}, err
 	}
 
@@ -293,40 +409,27 @@ func (v *NVIDIA) Verify(
 		if err != nil {
 			return time.Time{}, time.Time{}, err
 		}
-		hardwareModel := claimString(claims, "hwmodel")
-		family, exactFamily := gpuFamilyForHardwareModel(hardwareModel)
 		if !constantTimeStringEqual(claimString(claims, "eat_nonce"), expectedNonce) {
 			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA detached nonce mismatch", ErrGPU)
 		}
 		if claimString(claims, "dbgstat") != "disabled" {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU debug mode is not disabled", ErrGPU)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA %s debug mode is not disabled", ErrGPU, device.name)
 		}
 		if claimString(claims, "measres") != "success" {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU measurements failed", ErrGPU)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA %s measurements failed", ErrGPU, device.name)
 		}
 		if !claimBool(claims, "secboot") {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU secure boot is not enabled", ErrGPU)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA %s secure boot is not enabled", ErrGPU, device.name)
 		}
-		if exactFamily {
-			if _, allowed := allowedFamilies[family]; !allowed {
-				return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU family is not allowed by the TEE policy", ErrGPU)
-			}
-			if !gpuFamilyMatchesArchitecture(family, arch) {
-				return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU family and architecture disagree", ErrGPU)
-			}
-		} else {
-			hardwareArchitecture, known := gpuArchitectureForHardwareModel(hardwareModel)
-			if !known {
-				return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU hardware model %q is unknown", ErrGPU, hardwareModel)
-			}
-			if hardwareArchitecture != arch || !gpuPolicyAllowsArchitecture(allowedFamilies, arch) {
-				return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU hardware architecture does not match the TEE policy", ErrGPU)
+		if err := check(claims); err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		for _, name := range device.versions {
+			if claimString(claims, name) == "" {
+				return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA %s firmware identity is missing", ErrGPU, device.name)
 			}
 		}
-		if claimString(claims, "x-nvidia-gpu-driver-version") == "" || claimString(claims, "x-nvidia-gpu-vbios-version") == "" {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU firmware identity is missing", ErrGPU)
-		}
-		for _, name := range requiredGPUBooleanClaims {
+		for _, name := range device.booleans {
 			if !claimBool(claims, name) {
 				return time.Time{}, time.Time{}, fmt.Errorf("%w: required NVIDIA claim is false", ErrGPU)
 			}
@@ -344,10 +447,10 @@ func (v *NVIDIA) Verify(
 		}
 		uniqueID := claimString(claims, "ueid")
 		if uniqueID == "" {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA GPU identity is missing", ErrGPU)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: NVIDIA %s identity is missing", ErrGPU, device.name)
 		}
 		if _, duplicate := uniqueIDs[uniqueID]; duplicate {
-			return time.Time{}, time.Time{}, fmt.Errorf("%w: duplicate NVIDIA GPU identity", ErrGPU)
+			return time.Time{}, time.Time{}, fmt.Errorf("%w: duplicate NVIDIA %s identity", ErrGPU, device.name)
 		}
 		uniqueIDs[uniqueID] = struct{}{}
 	}
@@ -499,9 +602,9 @@ func parseNVIDIAKeys(body []byte) (map[string]*ecdsa.PublicKey, error) {
 
 // attest sends evidence with the service key. NVIDIA answers evidence that has no key, so a key
 // that it refuses, such as an expired one, is left out for an hour instead of failing every check.
-func (v *NVIDIA) attest(ctx context.Context, payload []byte) ([]byte, error) {
+func (v *NVIDIA) attest(ctx context.Context, endpoint string, payload []byte) ([]byte, error) {
 	if v.serviceKey != "" && !v.ServiceKeyRefused() {
-		body, err := v.request(ctx, http.MethodPost, v.endpoint, payload, v.serviceKey, v.observe, nil)
+		body, err := v.request(ctx, http.MethodPost, endpoint, payload, v.serviceKey, v.observe, nil)
 		var status *retry.StatusError
 		if !errors.As(err, &status) ||
 			(status.StatusCode != http.StatusUnauthorized && status.StatusCode != http.StatusForbidden) {
@@ -509,7 +612,7 @@ func (v *NVIDIA) attest(ctx context.Context, payload []byte) ([]byte, error) {
 		}
 		v.serviceKeyRefusedUntil.Store(time.Now().Add(nrasServiceKeyHold).Unix())
 	}
-	return v.request(ctx, http.MethodPost, v.endpoint, payload, "", v.observe, nil)
+	return v.request(ctx, http.MethodPost, endpoint, payload, "", v.observe, nil)
 }
 
 // ServiceKeyRefused reports whether NVIDIA refused the service key within the last hour.
@@ -599,23 +702,24 @@ func validateTokenTimes(claims jwt.MapClaims, now time.Time) (time.Time, error) 
 	return validUntil, nil
 }
 
-func validateGPULabels(submods map[string]any, expected int) error {
+// validateLabels checks that the overall token names each device once, numbered from 0.
+func validateLabels(submods map[string]any, device nrasDevice, expected int) error {
 	indices := make([]int, 0, len(submods))
 	for label := range submods {
-		matches := gpuLabelPattern.FindStringSubmatch(label)
+		matches := device.label.FindStringSubmatch(label)
 		if len(matches) != 2 {
-			return fmt.Errorf("%w: invalid NVIDIA GPU label", ErrGPU)
+			return fmt.Errorf("%w: invalid NVIDIA %s label", ErrGPU, device.name)
 		}
 		var index int
 		if _, err := fmt.Sscanf(matches[1], "%d", &index); err != nil {
-			return fmt.Errorf("%w: invalid NVIDIA GPU index", ErrGPU)
+			return fmt.Errorf("%w: invalid NVIDIA %s index", ErrGPU, device.name)
 		}
 		indices = append(indices, index)
 	}
 	sort.Ints(indices)
 	for index, value := range indices {
 		if value != index || index >= expected {
-			return fmt.Errorf("%w: non-contiguous NVIDIA GPU labels", ErrGPU)
+			return fmt.Errorf("%w: non-contiguous NVIDIA %s labels", ErrGPU, device.name)
 		}
 	}
 	return nil

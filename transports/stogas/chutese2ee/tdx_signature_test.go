@@ -25,13 +25,17 @@ func TestEvidenceKeyPossessionVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed := func(quoteField string) instanceEvidence {
-		body, err := json.Marshal(map[string]any{
-			"evidence": map[string]any{
-				quoteField:         quote,
-				"nvtrust_evidence": string(encodedGPU),
-			},
-		})
+	signed := func(quoteField string, fields ...any) instanceEvidence {
+		evidence := map[string]any{quoteField: quote, "nvtrust_evidence": string(encodedGPU)}
+		// Each pair sets a field, and nil removes it.
+		for index := 0; index+1 < len(fields); index += 2 {
+			if fields[index+1] == nil {
+				delete(evidence, fields[index].(string))
+				continue
+			}
+			evidence[fields[index].(string)] = fields[index+1]
+		}
+		body, err := json.Marshal(map[string]any{"evidence": evidence})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,10 +53,18 @@ func TestEvidenceKeyPossessionVerification(t *testing.T) {
 	}
 	// Chutes guests sign the quote as quote, and older ones as tdx_quote.
 	for _, quoteField := range []string{"quote", "tdx_quote"} {
-		verified, err := verifyEvidenceKeyPossession(signed(quoteField), certificate)
-		if err != nil || !verified {
-			t.Fatalf("valid %s proof verified=%t error=%v", quoteField, verified, err)
+		if signedBody, err := verifyEvidenceKeyPossession(signed(quoteField), certificate); err != nil ||
+			signedBody.gpu != string(encodedGPU) || signedBody.workload != nil || signedBody.nvswitch != nil {
+			t.Fatalf("valid %s proof: %#v, %v", quoteField, signedBody, err)
 		}
+	}
+	// Guests from release 1.6.0 sign the GPU evidence as gpu_evidence, with NVSwitch evidence and
+	// the workload.
+	workload := map[string]any{"image_digest": "sha256:" + strings.Repeat("ab", 32), "chute_id": "chute", "config_id": "config"}
+	bound := signed("quote", "nvtrust_evidence", nil, "gpu_evidence", string(encodedGPU), "nvswitch_evidence", "[]", "workload", workload)
+	if signedBody, err := verifyEvidenceKeyPossession(bound, certificate); err != nil || signedBody.gpu != string(encodedGPU) ||
+		signedBody.nvswitch == nil || *signedBody.nvswitch != "[]" || signedBody.workload == nil || signedBody.workload.ConfigID != "config" {
+		t.Fatalf("valid workload proof: %#v, %v", signedBody, err)
 	}
 	valid := signed("quote")
 
@@ -86,12 +98,18 @@ func TestEvidenceKeyPossessionVerification(t *testing.T) {
 			Quote:        quote,
 			GPUEvidence:  []map[string]any{{"arch": "HOPPER"}},
 		},
+		"both quote fields":     signed("quote", "tdx_quote", quote),
+		"both GPU fields":       signed("quote", "gpu_evidence", string(encodedGPU)),
+		"GPU evidence as array": signed("quote", "nvtrust_evidence", gpuEvidence),
+		"workload without a SHA-256 digest": signed("quote", "nvswitch_evidence", "[]",
+			"workload", map[string]any{"image_digest": "sha256:abc", "chute_id": "chute", "config_id": "config"}),
+		"workload without a launch config": signed("quote", "nvswitch_evidence", "[]",
+			"workload", map[string]any{"image_digest": workload["image_digest"], "chute_id": "chute"}),
 	}
 	for name, evidence := range tests {
 		t.Run(name, func(t *testing.T) {
-			verified, verifyErr := verifyEvidenceKeyPossession(evidence, certificate)
-			if verifyErr == nil || verified || !errors.Is(verifyErr, ErrAttestationFailed) {
-				t.Fatalf("unsafe proof verified=%t error=%v", verified, verifyErr)
+			if _, verifyErr := verifyEvidenceKeyPossession(evidence, certificate); !errors.Is(verifyErr, ErrAttestationFailed) {
+				t.Fatalf("unsafe proof accepted: %v", verifyErr)
 			}
 		})
 	}

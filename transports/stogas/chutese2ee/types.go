@@ -14,6 +14,7 @@ const (
 	discoveryPathPrefix      = "/e2e/instances/"
 	evidencePathPrefix       = "/chutes/"
 	measurementsPath         = "/servers/tdx/measurements"
+	imageDigestsPath         = "/chutes/image_digests"
 	ticketExpiryMargin       = 5 * time.Second
 	instanceCooldown         = 5 * time.Second
 	warmExpiryThreshold      = 15 * time.Second
@@ -51,6 +52,7 @@ const (
 	maxDiscoveryBody     = 2 << 20
 	maxEvidenceBody      = 64 << 20
 	maxMeasurementBody   = 4 << 20
+	maxImageDigestBody   = 4 << 20
 	maxDecryptedResponse = 64 << 20
 	maxEncryptedSSELine  = 8 << 20
 	// Discovery returns up to 5 instances of a chute at random. A chute runs up to 48.
@@ -78,10 +80,14 @@ func modelTargetKey(target ModelTarget) string {
 	return target.ChuteID + "\x00" + strconv.Itoa(target.GPUCount)
 }
 
+// discoveredInstance is an instance that discovery lists: its key, its tickets, and the launch
+// config and version of the chute that it started with, which a guest from release 1.6.0 attests.
 type discoveredInstance struct {
 	ID        string   `json:"instance_id"`
 	PublicKey string   `json:"e2e_pubkey"`
 	Tickets   []string `json:"nonces"`
+	ConfigID  string   `json:"config_id"`
+	Version   string   `json:"version"`
 }
 
 type discoveryResponse struct {
@@ -172,6 +178,7 @@ type attestationResult struct {
 }
 
 type instanceEvidence struct {
+	TEEType      string           `json:"tee_type"`
 	Quote        string           `json:"quote"`
 	GPUEvidence  []map[string]any `json:"gpu_evidence"`
 	InstanceID   string           `json:"instance_id"`
@@ -198,6 +205,12 @@ type measurementPolicy struct {
 	RTMR3        string   `json:"rtmr3"`
 	ExpectedGPUs []string `json:"expected_gpus"`
 	GPUCount     int      `json:"gpu_count"`
+	// NVSwitchCount is the number of NVSwitches that the host class passes through, which only a
+	// guest that binds its workload attests.
+	NVSwitchCount *int `json:"nvswitch_count"`
+	// BindsWorkload is whether the guest release, 1.6.0 or later, binds into each quote the
+	// pod's workload and the GPU and NVSwitch evidence that it returns with the quote.
+	BindsWorkload bool `json:"-"`
 }
 
 // registers lists MRTD and RTMR0-3 in quote order.
@@ -205,10 +218,16 @@ func (m measurementPolicy) registers() [5]string {
 	return [5]string{m.MRTD, m.RTMR0, m.RTMR1, m.RTMR2, m.RTMR3}
 }
 
-// record identifies what a record accepts: the measured software and the GPUs it must run with.
-// Names and versions are only labels.
+// record identifies what a record accepts: the measured software, the GPUs and NVSwitches it must
+// run with, and whether its quotes bind the workload. Names are only labels, and a version says
+// no more than whether the release binds the workload.
 func (m measurementPolicy) record() string {
-	return m.registersSHA256() + "/" + strconv.Itoa(m.GPUCount) + "/" + strings.Join(m.ExpectedGPUs, ",")
+	switches := "-"
+	if m.NVSwitchCount != nil {
+		switches = strconv.Itoa(*m.NVSwitchCount)
+	}
+	return m.registersSHA256() + "/" + strconv.Itoa(m.GPUCount) + "/" + strings.Join(m.ExpectedGPUs, ",") + "/" +
+		strconv.FormatBool(m.BindsWorkload) + "/" + switches
 }
 
 // registersSHA256 is the SHA-256 of the five registers' 240 bytes in quote order, which names

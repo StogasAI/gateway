@@ -436,7 +436,8 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 			t.Errorf("decode NRAS request: %v", err)
 		}
-		if payload.Nonce != nonce || payload.Architecture != "HOPPER" || payload.ClaimsVersion != "2.0" || len(payload.Evidence) != 1 {
+		if request.URL.Path != "/v4/attest/gpu" || payload.Nonce != nonce || payload.Architecture != "HOPPER" ||
+			payload.ClaimsVersion != "2.0" || len(payload.Evidence) != 1 {
 			t.Errorf("unexpected NRAS request: %#v", payload)
 		}
 		if requests.Add(1) == 1 {
@@ -456,7 +457,7 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 		observedMu.Unlock()
 	}, nil)
 	defer verifier.Close()
-	verifier.endpoint = server.URL
+	verifier.origin = server.URL
 	verifier.now = func() time.Time { return now }
 	verifier.keys["test-key"] = &privateKey.PublicKey
 	verifier.keysUntil = now.Add(time.Hour)
@@ -490,6 +491,140 @@ func TestNVIDIARemoteAttestationClaims(t *testing.T) {
 	// Diagnostics see every call, retries and the refused key included.
 	if want := []int{http.StatusUnauthorized, http.StatusServiceUnavailable, http.StatusOK, http.StatusOK}; !slices.Equal(observed, want) {
 		t.Fatalf("observed NVIDIA calls = %v, want %v", observed, want)
+	}
+}
+
+// NVSwitch evidence goes to NVIDIA's switch verifier, and every switch's token must hold the
+// switch claims, the nonce and the switch model that the verifier takes.
+func TestNVIDIARemoteSwitchClaims(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0).UTC()
+	nonce := hex.EncodeToString(bytes.Repeat([]byte{0x5a}, sha256.Size))
+	privateKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switchClaims := func(identity string, changes ...any) jwt.MapClaims {
+		claims := jwt.MapClaims{
+			"iss":                          nrasIssuer,
+			"iat":                          now.Add(-10 * time.Second).Unix(),
+			"nbf":                          now.Add(-10 * time.Second).Unix(),
+			"exp":                          now.Add(10 * time.Minute).Unix(),
+			"eat_nonce":                    nonce,
+			"dbgstat":                      "disabled",
+			"measres":                      "success",
+			"secboot":                      true,
+			"hwmodel":                      "LS_10",
+			"ueid":                         identity,
+			"x-nvidia-switch-bios-version": "96.10.73.00.01",
+			"x-nvidia-attestation-warning": nil,
+		}
+		for _, name := range requiredSwitchBooleanClaims {
+			claims[name] = true
+		}
+		for index := 0; index+1 < len(changes); index += 2 {
+			claims[changes[index].(string)] = changes[index+1]
+		}
+		return claims
+	}
+	answer := func(detached map[string]jwt.MapClaims) []byte {
+		tokens := make(map[string]string, len(detached))
+		submods := make(map[string]any, len(detached))
+		for label, claims := range detached {
+			token := signNRASClaimsForTest(t, privateKey, claims)
+			digest := sha256.Sum256([]byte(token))
+			tokens[label] = token
+			submods[label] = []any{"DIGEST", []any{"SHA-256", hex.EncodeToString(digest[:])}}
+		}
+		overall := signNRASClaimsForTest(t, privateKey, jwt.MapClaims{
+			"iss":                         nrasIssuer,
+			"sub":                         "NVIDIA-PLATFORM-ATTESTATION",
+			"iat":                         now.Add(-10 * time.Second).Unix(),
+			"nbf":                         now.Add(-10 * time.Second).Unix(),
+			"exp":                         now.Add(10 * time.Minute).Unix(),
+			"eat_nonce":                   nonce,
+			"x-nvidia-ver":                "2.0",
+			"x-nvidia-overall-att-result": true,
+			"submods":                     submods,
+		})
+		envelope, err := json.Marshal([]any{[]string{"JWT", overall}, tokens})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return envelope
+	}
+
+	var answerMu sync.Mutex
+	var body []byte
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		var payload struct {
+			Nonce         string              `json:"nonce"`
+			Architecture  string              `json:"arch"`
+			ClaimsVersion string              `json:"claims_version"`
+			Evidence      []map[string]string `json:"evidence_list"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			t.Errorf("decode NRAS request: %v", err)
+		}
+		if request.URL.Path != "/v4/attest/switch" || payload.Nonce != nonce || payload.Architecture != "LS10" ||
+			payload.ClaimsVersion != "2.0" || len(payload.Evidence) != 2 ||
+			payload.Evidence[1]["evidence"] != "switch-evidence-1" || len(payload.Evidence[1]) != 2 {
+			t.Errorf("unexpected NRAS request to %s: %#v", request.URL.Path, payload)
+		}
+		answerMu.Lock()
+		defer answerMu.Unlock()
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write(body)
+	}))
+	defer server.Close()
+	verifier := NewNVIDIA("", nil, nil)
+	defer verifier.Close()
+	verifier.origin = server.URL
+	verifier.now = func() time.Time { return now }
+	verifier.keys["test-key"] = &privateKey.PublicKey
+	verifier.keysUntil = now.Add(time.Hour)
+	evidence := []map[string]any{
+		{"evidence": "switch-evidence-0", "certificate": "switch-certificate"},
+		{"evidence": "switch-evidence-1", "certificate": "switch-certificate", "position": 1},
+	}
+	verify := func(detached map[string]jwt.MapClaims) error {
+		answerMu.Lock()
+		body = answer(detached)
+		answerMu.Unlock()
+		_, validUntil, err := verifier.VerifySwitches(context.Background(), evidence, nonce, 2)
+		if err == nil && !validUntil.Equal(now.Add(10*time.Minute-nrasExpiryMargin)) {
+			t.Errorf("NVSwitch result serves until %s", validUntil)
+		}
+		return err
+	}
+	if err := verify(map[string]jwt.MapClaims{"SWITCH-0": switchClaims("switch-1"), "SWITCH-1": switchClaims("switch-2")}); err != nil {
+		t.Fatalf("verify NVSwitch claims: %v", err)
+	}
+	for name, detached := range map[string]map[string]jwt.MapClaims{
+		"unknown model": {"SWITCH-0": switchClaims("switch-1", "hwmodel", "LS_20"), "SWITCH-1": switchClaims("switch-2")},
+		"false claim": {
+			"SWITCH-0": switchClaims("switch-1", "x-nvidia-switch-bios-rim-signature-verified", false),
+			"SWITCH-1": switchClaims("switch-2"),
+		},
+		"debug mode":       {"SWITCH-0": switchClaims("switch-1", "dbgstat", "enabled"), "SWITCH-1": switchClaims("switch-2")},
+		"no BIOS version":  {"SWITCH-0": switchClaims("switch-1", "x-nvidia-switch-bios-version", ""), "SWITCH-1": switchClaims("switch-2")},
+		"other nonce":      {"SWITCH-0": switchClaims("switch-1", "eat_nonce", strings.Repeat("00", sha256.Size)), "SWITCH-1": switchClaims("switch-2")},
+		"same switch":      {"SWITCH-0": switchClaims("switch-1"), "SWITCH-1": switchClaims("switch-1")},
+		"GPU labels":       {"GPU-0": switchClaims("switch-1"), "GPU-1": switchClaims("switch-2")},
+		"one switch short": {"SWITCH-0": switchClaims("switch-1")},
+	} {
+		if err := verify(detached); !errors.Is(err, ErrGPU) {
+			t.Errorf("%s: %v, want %v", name, err, ErrGPU)
+		}
+	}
+	// A host passes through all of its switches, so evidence of fewer, or of none, is refused
+	// before NVIDIA is asked.
+	for _, count := range []int{1, 0} {
+		if _, _, err := verifier.VerifySwitches(context.Background(), evidence[:count], nonce, 2); !errors.Is(err, ErrGPU) {
+			t.Errorf("%d of 2 switches: %v", count, err)
+		}
+	}
+	if _, _, err := verifier.VerifySwitches(context.Background(), nil, nonce, 0); !errors.Is(err, ErrGPU) {
+		t.Errorf("no switches to check: %v", err)
 	}
 }
 
@@ -601,7 +736,7 @@ func TestNVIDIAChecksTokenTimesAfterTheCall(t *testing.T) {
 			response.WriteHeader(status)
 		}))
 		verifier := NewNVIDIA("", nil, nil)
-		verifier.endpoint = server.URL
+		verifier.origin = server.URL
 		_, _, err := verifier.Verify(
 			context.Background(),
 			[]map[string]any{{"arch": "HOPPER", "evidence": "gpu-evidence", "certificate": "gpu-certificate"}},
@@ -622,8 +757,11 @@ func TestNVIDIAClaimHelpersFailClosed(t *testing.T) {
 	if emptyAttestationWarning("warning") || emptyAttestationWarning([]any{"warning"}) || emptyAttestationWarning(map[string]any{}) {
 		t.Fatal("non-empty or unknown warning forms must be rejected")
 	}
-	if err := validateGPULabels(map[string]any{"GPU-0": nil, "GPU-2": nil}, 2); err == nil {
+	if err := validateLabels(map[string]any{"GPU-0": nil, "GPU-2": nil}, nrasGPU, 2); err == nil {
 		t.Fatal("expected non-contiguous GPU labels to be rejected")
+	}
+	if err := validateLabels(map[string]any{"GPU-0": nil, "GPU-1": nil}, nrasSwitch, 2); err == nil {
+		t.Fatal("expected GPU labels in a switch answer to be rejected")
 	}
 	if validSubmoduleDigest([]any{"DIGEST", []any{"SHA-256", "00"}}, "token") {
 		t.Fatal("expected malformed submodule digest to be rejected")

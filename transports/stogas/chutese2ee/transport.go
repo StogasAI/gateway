@@ -316,6 +316,7 @@ func (t *Transport) Diagnostics() DiagnosticsSnapshot {
 	snapshot.NVIDIAKeys = t.diagnostics.nvidiaKeys.snapshot()
 	snapshot.IntelCollateral = t.diagnostics.intelCollateral.snapshot()
 	snapshot.MeasurementList = t.diagnostics.measurementList.snapshot()
+	snapshot.ImageDigestList = t.diagnostics.imageDigestList.snapshot()
 	if t.attestor != nil {
 		snapshot.MeasurementListAgeSeconds = int64(t.attestor.policies.age(time.Now()).Seconds())
 		snapshot.Measurements, snapshot.SkippedMeasurements = t.attestor.policies.counts()

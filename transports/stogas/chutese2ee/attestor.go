@@ -33,6 +33,7 @@ type attestor struct {
 	api          *apiClient
 	diagnostics  *diagnostics
 	policies     *policyCache
+	images       *imageDigests
 	tdx          *tee.TDX
 	gpus         *tee.NVIDIA
 	cacheMu      sync.Mutex
@@ -103,6 +104,7 @@ func newAttestor(api *apiClient, diagnostics *diagnostics, nvidiaServiceKey stri
 		api:          api,
 		diagnostics:  diagnostics,
 		policies:     &policyCache{api: api, ctx: ctx, observe: diagnostics.measurementList.record},
+		images:       &imageDigests{api: api, ctx: ctx, observe: diagnostics.imageDigestList.record},
 		tdx:          tdx,
 		gpus:         tee.NewNVIDIA(nvidiaServiceKey, diagnostics.nvidia.record, diagnostics.nvidiaKeys.record),
 		cache:        make(map[string]verifiedInstance),
@@ -422,35 +424,17 @@ func (a *attestor) verifyOnce(
 			continue
 		}
 		group.Go(func() error {
-			measurement, keyPossessionVerified, verifyErr := verifyTDXEvidence(
-				groupContext,
-				item,
-				nonce,
-				instance.PublicKey,
-				policy,
-				a.tdx,
-				time.Now(),
-			)
+			checked, verifyErr := verifyTDXEvidence(groupContext, item, chuteID, instance, nonce, policy, a.tdx, time.Now())
+			measurement := checked.measurement
 			if verifyErr == nil && target.GPUCount > measurement.GPUCount {
 				verifyErr = fmt.Errorf("%w: assigned GPU count exceeds the TEE host policy", ErrGPUAttestationFailed)
 			}
+			if verifyErr == nil && checked.workload != nil {
+				verifyErr = a.images.check(groupContext, chuteID, instance.Version, checked.workload.ImageDigest)
+			}
 			var checkedAt, validUntil time.Time
 			if verifyErr == nil {
-				binding := sha256.Sum256([]byte(nonce + instance.PublicKey))
-				var err error
-				checkedAt, validUntil, err = a.gpus.Verify(
-					groupContext,
-					item.GPUEvidence,
-					hex.EncodeToString(binding[:]),
-					target.GPUCount,
-					measurement.ExpectedGPUs,
-				)
-				switch {
-				case errors.Is(err, tee.ErrNVIDIAUnavailable):
-					verifyErr = fmt.Errorf("%w: %w", ErrVerifierUnavailable, err)
-				case err != nil:
-					verifyErr = fmt.Errorf("%w: %w", ErrGPUAttestationFailed, err)
-				}
+				checkedAt, validUntil, verifyErr = a.verifyDevices(groupContext, item, checked, nonce+instance.PublicKey, target.GPUCount)
 			}
 			if verifyErr != nil {
 				category := diagnosticErrorClass(verifyErr)
@@ -486,7 +470,7 @@ func (a *attestor) verifyOnce(
 				MeasurementVersion:    measurement.Version,
 				MeasurementSHA256:     measurement.registersSHA256(),
 				MeasurementRecord:     measurement.record(),
-				KeyPossessionVerified: keyPossessionVerified,
+				KeyPossessionVerified: checked.keyPossessionVerified,
 				VerifiedAt:            checkedAt,
 				ValidUntil:            validUntil,
 				RenewAt:               renewalTime(checkedAt, validUntil, renewAfter),
@@ -509,6 +493,35 @@ func (a *attestor) verifyOnce(
 		return result, unavailable
 	}
 	return result, nil
+}
+
+// verifyDevices has NVIDIA check the instance's GPUs and, on a host that passes them through, its
+// NVSwitches. Both carry the hash of the nonce and the instance's key, and the result serves until
+// the first of NVIDIA's results expires.
+func (a *attestor) verifyDevices(
+	ctx context.Context,
+	evidence instanceEvidence,
+	checked checkedEvidence,
+	binding string,
+	gpuCount int,
+) (checkedAt, validUntil time.Time, err error) {
+	hash := sha256.Sum256([]byte(binding))
+	nonce := hex.EncodeToString(hash[:])
+	checkedAt, validUntil, err = a.gpus.Verify(ctx, evidence.GPUEvidence, nonce, gpuCount, checked.measurement.ExpectedGPUs)
+	if err == nil && len(checked.switches) > 0 {
+		var switchesUntil time.Time
+		checkedAt, switchesUntil, err = a.gpus.VerifySwitches(ctx, checked.switches, nonce, len(checked.switches))
+		if switchesUntil.Before(validUntil) {
+			validUntil = switchesUntil
+		}
+	}
+	switch {
+	case errors.Is(err, tee.ErrNVIDIAUnavailable):
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: %w", ErrVerifierUnavailable, err)
+	case err != nil:
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: %w", ErrGPUAttestationFailed, err)
+	}
+	return checkedAt, validUntil, nil
 }
 
 func cmpError(first, next error) error {

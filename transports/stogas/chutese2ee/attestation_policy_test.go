@@ -94,6 +94,65 @@ func TestMeasurementPolicyReadsPublishedRecords(t *testing.T) {
 	}
 }
 
+// From guest release 1.6.0 a record states how many NVSwitches its host class passes through, and
+// its quotes must bind the workload. A record that does not say which release it is, or a record
+// of 1.6.0 without a switch count, is skipped. Records of the same registers that disagree on
+// either leave a quote ambiguous.
+func TestMeasurementPolicyReadsGuestReleases(t *testing.T) {
+	count := func(value int) *int { return &value }
+	record := func(version string, switches *int, mrtd byte) measurementPolicy {
+		measurement := validMeasurementForTest()
+		measurement.Version = version
+		measurement.NVSwitchCount = switches
+		measurement.MRTD = hex.EncodeToString(bytes.Repeat([]byte{mrtd}, 48))
+		return measurement
+	}
+	for name, test := range map[string]struct {
+		record   measurementPolicy
+		binds    bool
+		switches *int
+		skipped  bool
+	}{
+		"1.6.0 with NVSwitches":        {record("1.6.0", count(4), 0x31), true, count(4), false},
+		"a later release candidate":    {record("1.6.1-rc.2", count(0), 0x32), true, count(0), false},
+		"a later major release":        {record("2.0.0", count(0), 0x33), true, count(0), false},
+		"1.5.0 with a switch count":    {record("1.5.0", count(4), 0x34), false, nil, false},
+		"1.6.0 without a switch count": {record("1.6.0", nil, 0x35), false, nil, true},
+		"a negative switch count":      {record("1.6.0", count(-1), 0x36), false, nil, true},
+		"two numbers":                  {record("1.6", count(4), 0x37), false, nil, true},
+		"a prefixed version":           {record("v1.6.0", count(4), 0x38), false, nil, true},
+	} {
+		policy := supportedMeasurements(measurementRecordsForTest(t, test.record))
+		if test.skipped {
+			if len(policy.Measurements) != 0 || policy.Skipped != 1 {
+				t.Errorf("%s: %#v", name, policy)
+			}
+			continue
+		}
+		if len(policy.Measurements) != 1 {
+			t.Errorf("%s: skipped", name)
+			continue
+		}
+		got := policy.Measurements[0]
+		if got.BindsWorkload != test.binds || (got.NVSwitchCount == nil) != (test.switches == nil) ||
+			got.NVSwitchCount != nil && *got.NVSwitchCount != *test.switches {
+			t.Errorf("%s: binds the workload %t with NVSwitches %v", name, got.BindsWorkload, got.NVSwitchCount)
+		}
+	}
+
+	older := supportedMeasurements(measurementRecordsForTest(t, record("1.5.0", nil, 0x41))).Measurements[0]
+	newer := supportedMeasurements(measurementRecordsForTest(t, record("1.6.0", count(4), 0x41))).Measurements[0]
+	moreSwitches := supportedMeasurements(measurementRecordsForTest(t, record("1.6.0", count(8), 0x41))).Measurements[0]
+	if older.record() == newer.record() || newer.record() == moreSwitches.record() {
+		t.Fatal("records that accept different quotes share a name")
+	}
+	for name, pair := range map[string][]measurementPolicy{"layouts": {older, newer}, "NVSwitch counts": {newer, moreSwitches}} {
+		if _, err := matchMeasurement(quoteForMeasurementForTest(newer), &policySnapshot{Measurements: pair}); !errors.Is(err, ErrMeasurementPolicy) {
+			t.Errorf("records that differ in %s: %v", name, err)
+		}
+	}
+}
+
 func TestMeasurementPolicySkipsUnsupportedGPUFamilies(t *testing.T) {
 	future := validMeasurementForTest()
 	future.Version = "2.0.0"

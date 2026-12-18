@@ -119,7 +119,12 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 	}
 	result, err := pools.attestor.verify(t.Context(), target, discovered, true)
 	if result != nil {
-		t.Logf("%s: %d of %d instances verified; failures %v", live.Model, len(result.Instances), len(discovered), result.FailureCounts)
+		releases := map[string]int{}
+		for _, instance := range result.Instances {
+			releases[instance.MeasurementVersion]++
+		}
+		t.Logf("%s: %d of %d instances verified, by guest release %v; failures %v",
+			live.Model, len(result.Instances), len(discovered), releases, result.FailureCounts)
 		// A run succeeds while its instances fail, and names the first failure.
 		if err == nil {
 			err = result.FirstFailure
