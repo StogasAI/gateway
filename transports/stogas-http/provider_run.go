@@ -2,10 +2,12 @@ package stogashttp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"maps"
-	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/maximhq/bifrost/core/network"
@@ -21,6 +23,8 @@ import (
 // A retry waits like the OpenAI and Anthropic SDKs: half a second, doubled
 // for each retry, less up to a quarter, or longer when the provider asks. A
 // provider that asks for more than retryMaxWait gets the next pair instead.
+// The request's ID, and not chance, decides the part that spreads the waits,
+// so the request's record repeats each wait and each choice that it made.
 const (
 	retryInitialWait = 500 * time.Millisecond
 	retryMaxWait     = 8 * time.Second
@@ -358,7 +362,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		return 0, false
 	}
 	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
-		func() (time.Duration, bool) { return retryWait(r.retries, attempt) }, r.client.responseWait.remaining(),
+		func() (time.Duration, bool) { return retryWait(r.retrySeed(), r.retries, attempt) }, r.client.responseWait.remaining(),
 		r.plan.HasNextPair())
 	switch step {
 	case stepRetry:
@@ -506,10 +510,17 @@ func statusFailureAction(failure *schemas.BifrostError) failureAction {
 	}
 }
 
+// retrySeed names the bound pair's calls within the request, from which
+// retryWait spreads their waits.
+func (r *providerRun) retrySeed() string {
+	return r.state.RequestID + "/" + strconv.Itoa(r.pair.number)
+}
+
 // retryWait is the wait before the next call on a pair, and whether a retry
 // takes it: a provider that asks for more than retryMaxWait gets none.
-func retryWait(retries int, attempt *schemas.BifrostContext) (time.Duration, bool) {
-	wait := time.Duration(float64(min(retryInitialWait<<retries, retryMaxWait)) * (1 - 0.25*rand.Float64()))
+func retryWait(seed string, retries int, attempt *schemas.BifrostContext) (time.Duration, bool) {
+	spread := spreadOf(seed + "/" + strconv.Itoa(retries))
+	wait := time.Duration(float64(min(retryInitialWait<<retries, retryMaxWait)) * (1 - 0.25*spread))
 	after, ok := providerRetryAfter(attempt)
 	switch {
 	case !ok || after <= wait:
@@ -518,9 +529,17 @@ func retryWait(retries int, attempt *schemas.BifrostContext) (time.Duration, boo
 		return after, false
 	}
 	// Calls that a provider refused together get the same wait, often in
-	// whole seconds, and would otherwise retry together. A random part of a
-	// second on top spreads them, at the longest wait too.
-	return after + rand.N(time.Second), true
+	// whole seconds, and would otherwise retry together. A part of a second
+	// on top spreads them, at the longest wait too.
+	return after + time.Duration(spread*float64(time.Second)), true
+}
+
+// spreadOf maps seed evenly onto [0, 1). Requests that failed together have
+// different IDs and so wait apart, as random waits would, while one request's
+// wait can be computed again from its record.
+func spreadOf(seed string) float64 {
+	sum := sha256.Sum256([]byte(seed))
+	return float64(binary.BigEndian.Uint64(sum[:8])>>11) / (1 << 53)
 }
 
 // waitError reports why the caller no longer waits for the response.

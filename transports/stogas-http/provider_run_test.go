@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"math/rand/v2"
@@ -266,15 +267,20 @@ func TestRetryWaitBacksOffAndHonorsRetryAfter(t *testing.T) {
 	} {
 		ctx := retryAfterContext(test.headers)
 		least, most := time.Duration(math.MaxInt64), time.Duration(0)
-		for range 100 {
-			wait, retried := retryWait(test.retries, ctx)
+		for request := range 100 {
+			seed := fmt.Sprintf("req_%d/1", request)
+			wait, retried := retryWait(seed, test.retries, ctx)
 			if wait < test.min || wait > test.max || retried == test.refused {
 				t.Fatalf("%s: wait = %s retried = %v, want %s to %s", test.name, wait, retried, test.min, test.max)
 			}
+			// A request's record repeats each wait that it took.
+			if again, _ := retryWait(seed, test.retries, ctx); again != wait {
+				t.Fatalf("%s: %s waited %s and then %s", test.name, seed, wait, again)
+			}
 			least, most = min(least, wait), max(most, wait)
 		}
-		// Spread waits vary: 100 within a tenth of their range has chance below 10⁻²⁵.
-		if test.max > test.min && most-least < (test.max-test.min)/10 {
+		// The waits of requests that failed together spread over the range.
+		if test.max > test.min && most-least < (test.max-test.min)*3/4 {
 			t.Fatalf("%s: waits from %s to %s, not spread over %s to %s", test.name, least, most, test.min, test.max)
 		}
 	}
@@ -467,9 +473,9 @@ func TestNextStepCoversEveryCombination(t *testing.T) {
 							if (step == stepRetry) != (got > 0 || wait == 0 && retry) || step != stepRetry && got != 0 {
 								t.Fatalf("step %d returned wait %s", step, got)
 							}
-							// The wait, which can be random, is drawn only when a retry is possible.
+							// The wait is worked out only when a retry is possible.
 							if asked != (action == retryPair && used < retries) {
-								t.Fatalf("wait drawn=%v for action=%d used=%d/%d", asked, action, used, retries)
+								t.Fatalf("wait asked=%v for action=%d used=%d/%d", asked, action, used, retries)
 							}
 						}
 					}
