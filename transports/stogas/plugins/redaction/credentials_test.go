@@ -2,6 +2,7 @@ package redaction
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,20 @@ func referenceCredentialLabel(word string) credentialKind {
 			if letters(word[start:]) == suffix.text && !(suffix.kind == credentialToken && pageToken([]byte(word[:start]))) {
 				return suffix.kind
 			}
+		}
+	}
+	// A setting in capitals, as in APP_KEY, whose name starts as a shell requires.
+	if word != "" && word == strings.ToUpper(word) && (word[0] == '_' || word[0] >= 'A' && word[0] <= 'Z') {
+		for start := len(word) - 1; start > 1; start-- {
+			if word[start-1] != '_' || word[start] == '_' || word[start] == '-' || letters(word[start:]) != "key" {
+				continue
+			}
+			for _, part := range strings.Split(word[:start-1], "_") {
+				if slices.Contains(openKeys, strings.ToLower(part)) {
+					return credentialNone
+				}
+			}
+			return credentialKey
 		}
 	}
 	return credentialNone

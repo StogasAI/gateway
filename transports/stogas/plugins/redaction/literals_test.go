@@ -290,7 +290,8 @@ func FuzzLiteralSeedCompleteness(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if editDistance(strings.ToLower(word), strings.ToLower(text)) <= 1 {
+		// Terms and texts are compared in one form, in which a run of spaces is one space.
+		if editDistance(string(foldedForms.ofTerm(word)), string(foldedForms.ofTerm(text))) <= 1 {
 			out, _, err := NewWithPolicy(p).redactBytes([]byte("[" + text + "]"))
 			if err != nil || string(out) != "[<CUSTOM_PII>]" {
 				t.Fatalf("missed %q in %q: %s %v", word, text, out, err)

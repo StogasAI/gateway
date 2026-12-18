@@ -243,6 +243,9 @@ var (
 		EntityKoreaBusinessNumber,
 		EntityItalyVAT,
 		EntityNigeriaNIN,
+		EntityUKUTR,
+		EntityBankAccount,
+		EntityCardSecurityCode,
 	)
 	structuredIdentifierEntityMask = maskOf(
 		EntityIBAN,
@@ -255,6 +258,22 @@ var (
 		EntityUSMedicareID,
 		EntityGermanyHealthInsurance,
 		EntityGermanySocialSecurity,
+		EntityPassport,
+		EntityDriverLicense,
+		EntityIDCard,
+		EntityIndiaPAN,
+		EntityIndiaVoterID,
+		EntitySingaporeUEN,
+		EntityUSDEA,
+		EntitySWIFTCode,
+		EntityCryptoAddress,
+		EntityTaxNumber,
+		EntityHealthRecordNumber,
+		EntityLicensePlate,
+		EntityVehicleIdentificationNumber,
+		EntityCompanyRegistrationNumber,
+		EntityGermanyPhysicianNumber,
+		EntityGermanyPracticeNumber,
 	)
 )
 
@@ -337,13 +356,13 @@ func entitiesForPattern(pattern Pattern) (entityMask, bool) {
 	case PatternSocialSecurityNumber:
 		return maskOf(EntityUSSSN), true
 	case PatternCreditCardNumber:
-		return maskOf(EntityPaymentCard), true
+		return maskOf(EntityPaymentCard, EntityCardSecurityCode), true
 	case PatternIPAddress:
-		return maskOf(EntityIPAddress), true
+		return maskOf(EntityIPAddress, EntityMACAddress), true
 	case PatternAPIKeysAndSecrets:
 		return secretEntityMask, true
 	case PatternBankIdentifiers:
-		return maskOf(EntityIBAN, EntityUSRoutingNumber), true
+		return maskOf(EntityIBAN, EntityUSRoutingNumber, EntityBankAccount, EntitySWIFTCode, EntityCryptoAddress), true
 	case PatternNationalIdentifiers:
 		return maskOf(
 			EntityUSITIN, EntityUKNINO, EntityCanadaSIN,
@@ -354,11 +373,16 @@ func entitiesForPattern(pattern Pattern) (entityMask, bool) {
 			EntitySingaporeNationalID, EntityChinaResidentID, EntityIsraelNationalID,
 			EntitySouthAfricaID, EntityTurkeyNationalID, EntityGermanyTaxID,
 			EntitySwedenPersonalID, EntityKoreaBusinessNumber, EntityItalyVAT,
-			EntityNigeriaNIN, EntityGermanySocialSecurity,
+			EntityNigeriaNIN, EntityGermanySocialSecurity, EntityPassport,
+			EntityDriverLicense, EntityIDCard, EntityIndiaPAN,
+			EntityIndiaVoterID, EntitySingaporeUEN, EntityUKUTR,
+			EntityTaxNumber, EntityCompanyRegistrationNumber, EntityLicensePlate,
+			EntityVehicleIdentificationNumber,
 		), true
 	case PatternHealthIdentifiers:
 		return maskOf(EntityUKNHS, EntityAustraliaMedicare, EntityUSNPI,
-			EntityUSMedicareID, EntityGermanyHealthInsurance), true
+			EntityUSMedicareID, EntityGermanyHealthInsurance, EntityUSDEA,
+			EntityHealthRecordNumber, EntityGermanyPhysicianNumber, EntityGermanyPracticeNumber), true
 	case PatternHiddenCharacters:
 		return maskOf(EntityHiddenCharacters), true
 	default:

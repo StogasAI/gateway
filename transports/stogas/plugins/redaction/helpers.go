@@ -21,6 +21,15 @@ func isASCIIAlphanumeric(value byte) bool {
 	return isASCIILetter(value) || isASCIIDigit(value)
 }
 
+func anyASCIIDigit(value []byte) bool {
+	for _, character := range value {
+		if isASCIIDigit(character) {
+			return true
+		}
+	}
+	return false
+}
+
 func allASCIIAlphanumeric(value []byte) bool {
 	if len(value) == 0 {
 		return false
@@ -40,6 +49,13 @@ func isIdentifierByte(value byte) bool {
 func lowerASCII(value byte) byte {
 	if value >= 'A' && value <= 'Z' {
 		return value + ('a' - 'A')
+	}
+	return value
+}
+
+func upperASCII(value byte) byte {
+	if value >= 'a' && value <= 'z' {
+		return value - ('a' - 'A')
 	}
 	return value
 }

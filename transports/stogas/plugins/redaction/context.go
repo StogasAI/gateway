@@ -2,7 +2,9 @@ package redaction
 
 import (
 	"bytes"
+	"cmp"
 	"iter"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,28 +60,133 @@ var contextTerms = newWordTable(map[Entity][]string{
 		"deutsche rentenversicherung", "sozialversicherungsausweis", "german social security"},
 	EntitySwedenPersonalID: {"personnummer", "personnr", "svensk id", "swedish personal id", "samordningsnummer"},
 	EntityNigeriaNIN:       {"nigerian nin", "nigeria nin", "nimc", "nigeria id", "nigerian identification", "nigerian national identification number"},
+	EntityUKUTR:            {"utr", "unique taxpayer reference", "taxpayer reference", "self assessment", "hmrc reference"},
+	EntityUSDEA:            {"dea", "drug enforcement administration", "prescriber"},
+	EntitySingaporeUEN:     {"uen", "unique entity number", "acra", "business registration"},
+	EntityIndiaPAN:         {"pan", "permanent account number", "पैन", "स्थायी खाता संख्या"},
+	EntityIndiaVoterID:     {"voter id", "voter card", "voter", "epic", "electoral photo identity card", "elector's photo identity card", "मतदाता पहचान पत्र", "वोटर आईडी"},
+	// The words of a value that only the label right before it names (labels).
+	EntityPassport: {"passport", "pasaporte", "passeport", "reisepass", "passnummer", "passaporto", "passaporte", "paspoort", "paszport",
+		"passi", "паспорт", "pasaport", "paspor", "hộ chiếu", "護照", "护照", "旅券", "パスポート", "여권", "หนังสือเดินทาง", "جواز السفر",
+		"جواز سفر", "דרכון", "पासपोर्ट"},
+	EntityDriverLicense: {"driver's license", "driver’s license", "drivers license", "driver license", "driver's licence", "driver’s licence",
+		"drivers licence", "driver licence", "driving licence", "driving license", "dl", "dln", "führerschein", "führerscheinnummer",
+		"permis de conduire", "licencia de conducir", "licencia de manejo", "permiso de conducir", "carnet de conducir", "patente di guida",
+		"carteira de motorista", "carteira de habilitação", "cnh", "carta de condução", "rijbewijs", "rijbewijsnummer", "prawo jazdy",
+		"körkort", "kørekort", "førerkort", "ajokortti", "водительское удостоверение", "водительские права", "ehliyet", "sürücü belgesi",
+		"運転免許証", "運転免許", "免許証", "운전면허증", "운전면허", "驾驶证", "驾照", "駕照", "駕駛執照", "ใบขับขี่", "giấy phép lái xe",
+		"bằng lái", "رخصة القيادة", "רישיון נהיגה", "ड्राइविंग लाइसेंस"},
+	EntityIDCard: {"id card", "identity card", "identity document", "personalausweis", "ausweis", "ausweisnummer", "carte d'identité",
+		"carte nationale d'identité", "carta d'identità", "carta di identità", "cédula de identidad", "cédula", "identiteitskaart",
+		"identiteitsbewijs", "dowód osobisty", "cartão de cidadão", "občanský průkaz", "henkilökortti", "személyi igazolvány", "kimlik kartı",
+		"удостоверение личности", "身分證", "身份證", "身分証", "신분증", "บัตรประจำตัว", "بطاقة الهوية", "national id",
+		"national identity number", "national identification number", "identity number", "citizen id", "burgerservicenummer", "bsn",
+		"curp", "nir", "numéro de sécurité sociale", "マイナンバー", "個人番号", "umid", "unified multi-purpose id", "traffic register number"},
+	EntityBankAccount: {"bank account", "account number", "account no", "acct", "a/c", "checking account", "savings account", "current account",
+		"kontonummer", "konto", "numéro de compte", "n° de compte", "número de cuenta", "cuenta bancaria", "numero di conto", "conto corrente",
+		"número da conta", "conta bancária", "rekeningnummer", "bankrekening", "numer konta", "номер счета", "номер счёта", "расчетный счет",
+		"расчётный счёт", "hesap numarası", "口座番号", "銀行口座", "계좌번호", "银行账号", "银行账户", "账号", "帳號", "เลขที่บัญชี", "رقم الحساب",
+		"מספר חשבון", "खाता संख्या"},
+	EntitySWIFTCode: {"swift", "bic", "bank identifier code", "código swift", "código bic", "code swift", "code bic", "codice swift",
+		"codice bic", "kod swift", "код swift"},
+	EntityCardSecurityCode: {"cvv", "cvv2", "cvc", "cvc2", "csc", "cvn", "security code", "card verification", "código de seguridad",
+		"code de sécurité", "cryptogramme", "kartenprüfnummer", "prüfnummer", "sicherheitscode", "codice di sicurezza", "código de segurança",
+		"beveiligingscode", "セキュリティコード", "보안코드", "安全码", "安全碼"},
+	EntityTaxNumber: {"tax id", "tax identification number", "taxpayer identification number", "taxpayer id", "tax number", "tax no",
+		"tax reference", "tax reference number", "tax registration number", "tax file number", "tin", "ein", "fein",
+		"employer identification number", "vat number", "vat no", "vat id", "vat registration number", "vat reg no", "gstin", "gst number",
+		"gst no", "gst registration number", "income tax number", "steuernummer", "steuer-nr", "st-nr", "ust-idnr", "ust-id",
+		"umsatzsteuer-identifikationsnummer", "numéro fiscal", "numéro de tva", "n° tva", "numéro d'identification fiscale",
+		"número de identificación fiscal", "nif", "rfc", "cuit", "cuil", "rut", "ruc", "nit", "btw-nummer", "btw-id", "fiscaal nummer", "nip",
+		"inn", "инн", "vergi numarası", "vergi kimlik numarası", "npwp", "mã số thuế", "税号", "纳税人识别号", "納稅識別號", "납세자번호",
+		"เลขประจำตัวผู้เสียภาษี", "الرقم الضريبي", "מספר עוסק"},
+	EntityCompanyRegistrationNumber: {"company number", "company no", "company registration number", "company registration no",
+		"company reg no", "registered number", "organisationsnummer", "organisationsnr", "org.nr", "orgnr", "org nr", "organisation number",
+		"organization number", "handelsregisternummer", "registernummer", "firmenbuchnummer", "kvk", "kvk-nummer", "siren", "siret", "rcs",
+		"registro mercantil", "numero rea", "krs", "regon", "огрн", "cvr", "cvr-nummer", "y-tunnus", "法人番号", "统一社会信用代码",
+		"cipc", "enterprise number"},
+	EntityLicensePlate: {"license plate", "licence plate", "number plate", "plate number", "plate no", "registration plate",
+		"vehicle registration number", "vehicle registration", "car registration", "rego", "kennzeichen", "kfz-kennzeichen",
+		"nummernschild", "plaque d'immatriculation", "numéro d'immatriculation", "immatriculation", "matrícula", "número de placa",
+		"placa del vehículo", "targa", "numero di targa", "kenteken", "numer rejestracyjny", "tablica rejestracyjna", "номерной знак",
+		"госномер", "plaka", "车牌", "车牌号", "車牌", "ナンバープレート", "번호판", "차량번호", "ป้ายทะเบียน", "biển số xe", "nomor polisi",
+		"plat nomor", "رقم اللوحة", "מספר רישוי", "वाहन नंबर"},
+	EntityVehicleIdentificationNumber: {"vin", "vehicle identification number", "chassis number", "chassis no", "frame number",
+		"fahrgestellnummer", "fahrzeug-identifizierungsnummer", "numéro de châssis", "número de bastidor", "número de chasis",
+		"numero di telaio", "chassisnummer", "numer nadwozia", "номер кузова", "şasi numarası", "車台番号", "车架号", "車身號碼", "차대번호",
+		"เลขตัวถัง", "số khung"},
+	EntityHealthRecordNumber: {"mrn", "medical record number", "medical record no", "medical record", "patient id", "patient number",
+		"patient no", "chart number", "member id", "member number", "member no", "subscriber id", "subscriber number", "insurance id",
+		"insurance number", "policy number", "policy no", "health plan id", "claim number", "claim no", "claim id", "rx", "rx number",
+		"prescription number", "prescription no", "prior authorization", "prior authorization number", "prior auth", "authorization number",
+		"referral number", "health card number", "health card", "health number", "personal health number", "phn", "ohip", "ramq",
+		"patientennummer", "patienten-id", "fallnummer", "versicherungsnummer", "mitgliedsnummer", "numéro de patient", "numéro de dossier",
+		"numéro d'assuré", "número de paciente", "historia clínica", "número de afiliado", "número de póliza", "numero di cartella clinica",
+		"patiëntnummer", "numer pacjenta", "номер полиса", "診察券番号", "病历号", "病歷號", "환자번호"},
+	EntityGermanyPhysicianNumber: {"lanr", "lebenslange arztnummer", "arztnummer", "arzt-nr"},
+	EntityGermanyPracticeNumber:  {"bsnr", "betriebsstättennummer", "betriebsstätten-nr", "praxisnummer"},
 })
 
-// wordTable holds words that name something, by their first byte in either case. A space or a hyphen in
-// one stands for any run of spaces, tabs, hyphens and underscores.
-type wordTable [256][]labelWord
+// wordTable holds words that name something, by their first byte in either case and then in the order of
+// the byte after it, as followingByte returns it. A space or a hyphen in one stands for any run of spaces,
+// tabs, hyphens and underscores.
+type wordTable struct {
+	words [256][]labelWord
+	// spans holds, for each first byte that starts a word, where the words with each byte after it start
+	// in words, and where the last ones end.
+	spans [256]*[257]uint16
+}
 
 type labelWord struct {
 	text   string
 	entity Entity
+	// next is the byte after the first in the text that the word can match there.
+	next byte
 }
 
 func newWordTable(words map[Entity][]string) *wordTable {
 	var table wordTable
+	add := func(word labelWord, first, next byte) {
+		word.next = next
+		if words := table.words[first]; len(words) == 0 || words[len(words)-1] != word {
+			table.words[first] = append(words, word)
+		}
+	}
 	for entity, texts := range words {
 		for _, text := range texts {
-			first, _ := utf8.DecodeRuneInString(text)
-			lower, upper := string(first)[0], string(unicode.ToUpper(first))[0]
-			table[lower] = append(table[lower], labelWord{text, entity})
-			if upper != lower && first >= utf8.RuneSelf {
-				table[upper] = append(table[upper], labelWord{text, entity})
+			word := labelWord{text: text, entity: entity}
+			first, size := utf8.DecodeRuneInString(text)
+			if first >= utf8.RuneSelf {
+				// The text holds the word's first character in any case, with its own bytes.
+				for _, variant := range caseVariants(first) {
+					written := string(variant)
+					add(word, written[0], written[1])
+				}
+				continue
+			}
+			second, _ := utf8.DecodeRuneInString(text[size:])
+			if second < utf8.RuneSelf {
+				add(word, byte(first), followingByte(byte(second)))
+				continue
+			}
+			for _, variant := range caseVariants(second) {
+				add(word, byte(first), string(variant)[0])
 			}
 		}
+	}
+	for first, words := range table.words {
+		if len(words) == 0 {
+			continue
+		}
+		slices.SortStableFunc(words, func(a, b labelWord) int { return cmp.Compare(a.next, b.next) })
+		spans := new([257]uint16)
+		for _, word := range words {
+			spans[int(word.next)+1]++
+		}
+		for next := range 256 {
+			spans[next+1] += spans[next]
+		}
+		table.spans[first] = spans
 	}
 	return &table
 }
@@ -96,11 +203,11 @@ type numberContext struct {
 	// are those that only words name that a placeholder can still hold.
 	start, end    int
 	named, unsure entityMask
-	// last is where the last named number of each kind ended, and headed whether the heading of its column
-	// named the last phone number.
-	last   [entityCustom + 1]int
-	headed bool
-	tables tables
+	// last is where the last named number of each kind ended, recorded holds the kinds that have one, and
+	// headed those whose last value the heading of its column named.
+	last             [entityCustom + 1]int
+	recorded, headed entityMask
+	tables           tables
 }
 
 func newNumberContext(text []byte, matches *matchList) *numberContext {
@@ -117,7 +224,7 @@ func numberHeading(heading []byte) uint64 {
 	named := entityMask(0)
 	for position := range heading {
 		for entity, end := range contextTerms.at(heading, position) {
-			if entity != EntityPhone || !namesOtherNumber(heading[end:]) {
+			if labelNames(entity, heading[end:]) {
 				named |= maskOf(entity)
 			}
 		}
@@ -149,48 +256,75 @@ func (c *numberContext) names(entity Entity, start, end int) bool {
 		}
 		return false
 	}
-	c.last[entity] = end
+	c.record(entity, end)
 	return true
 }
 
-// labelsPhone reports whether a word right before the number at start names a phone number, as in "Tel.: ",
-// "phone_number=" and {"phones":[{"value":", or the heading of its column does. The next number of a list,
-// as in "Tel. 020 7946 0123 or 07700 900123", has the same label.
-func (c *numberContext) labelsPhone(start int) bool {
-	if last := c.last[EntityPhone]; last > 0 {
+// labels reports whether a word right before the value at start names entity, as in "Tel.: ",
+// "phone_number=" and {"phones":[{"value":", or the heading of its column does. The next value of a list,
+// as in "Tel. 020 7946 0123 or 07700 900123", has the same label, once record has noted the value before it.
+func (c *numberContext) labels(entity Entity, start int) bool {
+	if last := c.last[entity]; last > 0 {
 		between := c.text[min(last, start):start]
 		if start < last {
 			return false
 		}
 		// A heading names one cell and not the next.
-		if len(between) <= longestLabelGap && listSeparator(between) && !(c.headed && bytes.ContainsAny(between, columnDelimiters+"\n")) {
+		if len(between) <= longestLabelGap && listSeparator(between) && !(c.headed.has(entity) && bytes.ContainsAny(between, columnDelimiters+"\n")) {
 			return true
 		}
 	}
 	c.near(max(0, start-contextBefore), start)
 	for _, term := range c.found {
-		if term.entity == EntityPhone && term.end <= start && labelReaches(c.text[term.end:start]) {
-			c.headed = false
+		if term.entity == entity && term.end <= start && labelReaches(entity, c.text[term.end:start]) &&
+			(!commonWordLabels[strings.ToLower(string(c.text[term.start:term.end]))] || bytes.ContainsAny(c.text[term.end:start], `:=#"`)) {
+			c.headed = c.headed.without(entity)
 			return true
 		}
 	}
-	c.headed = c.heading(EntityPhone, start)
-	return c.headed
+	if !c.heading(entity, start) {
+		c.headed = c.headed.without(entity)
+		return false
+	}
+	c.headed = c.headed.with(entity)
+	return true
 }
+
+// labelCandidates returns the kinds in mask that labels can name at start: those that a word before it names,
+// that a value before it has, or that the heading of its column names. They depend only on the text before
+// start, so a value that none of them can name needs no more of the text.
+func (c *numberContext) labelCandidates(mask entityMask, start int) entityMask {
+	named, _ := c.near(max(0, start-contextBefore), start)
+	return mask & (named | c.recorded | entityMask(c.tables.heading(c.text, start).named))
+}
+
+// record notes that a value of entity that labels named ends at end, for the next one of a list.
+func (c *numberContext) record(entity Entity, end int) {
+	c.last[entity] = end
+	c.recorded = c.recorded.with(entity)
+}
+
+// labelsPhone reports whether labels names a phone number at start.
+func (c *numberContext) labelsPhone(start int) bool { return c.labels(EntityPhone, start) }
 
 // phone records that the number from start to end is a phone number, for the next one of a list.
 func (c *numberContext) phone(start, end int) {
 	if c.labelsPhone(start) {
-		c.last[EntityPhone] = end
+		c.record(EntityPhone, end)
 	}
 }
+
+// commonWordLabels are labels that are also common words, such as the German "ein" and the English "tin", so
+// they name the value after them only with a colon, an equals sign, a number sign or a quote between them, as in
+// EIN: 12-3456789 and {"tin":"123-456-789"}.
+var commonWordLabels = wordSet("ein tin inn rut nit nip")
 
 // longestLabelGap is how many characters, without spaces, can stand between a label and its number.
 const longestLabelGap = 24
 
-// labelReaches reports whether the number after gap is the one that the label before gap names: no other
-// value and no word that says otherwise stands between them.
-func labelReaches(gap []byte) bool {
+// labelReaches reports whether the value after gap is the one that the label of entity before gap names:
+// no other value and no word that says otherwise stands between them.
+func labelReaches(entity Entity, gap []byte) bool {
 	// In {"type":"mobile","number":" the next member has the number.
 	if comma := bytes.IndexByte(gap, ','); comma >= 0 {
 		if key := bytes.Trim(gap[comma+1:], " \t\r\n\":"); string(bytes.Trim(gap[:comma], " \"")) != "" || string(key) != "number" && string(key) != "value" {
@@ -213,7 +347,68 @@ func labelReaches(gap []byte) bool {
 			words, lines, last = words || isASCIILetter(character) || character >= utf8.RuneSelf, 0, character
 		}
 	}
-	return length <= longestLabelGap && !namesOtherNumber(gap)
+	return length <= longestLabelGap && labelNames(entity, gap)
+}
+
+// labelNames reports whether a label of entity names the value after what follows the label, up to the value
+// or to the end of a heading. A word there can say that the label names something else, as in phone_id,
+// passport_expiry and "account balance".
+func labelNames(entity Entity, after []byte) bool {
+	switch {
+	case entity == EntityPhone:
+		return !namesOtherNumber(after)
+	case fieldEntityMask.has(entity):
+		return fieldLabelNames(entity, after)
+	}
+	return true
+}
+
+// fieldEntityMask holds the kinds that are one field of a document, a card, an account or a record, whose
+// label can also start the name of another field of it.
+var fieldEntityMask = maskOf(EntityPassport, EntityDriverLicense, EntityIDCard, EntityBankAccount, EntitySWIFTCode,
+	EntityCardSecurityCode, EntityTaxNumber, EntityCompanyRegistrationNumber, EntityLicensePlate, EntityVehicleIdentificationNumber,
+	EntityHealthRecordNumber, EntityGermanyPhysicianNumber, EntityGermanyPracticeNumber)
+
+// otherFields are the words that name another field of a document, a card or an account, whose value can
+// look like its number: a date, an address, a phone number, an amount, another number of a bank account,
+// a file, or a count or time of a record.
+var otherFields = func() map[string]bool {
+	words := map[string]bool{}
+	for _, word := range strings.Fields(`expiry expires expired expiration exp issued issue issuing date dated valid validity until
+		dob birth born birthday renewal renewed application appointment address street zip postal postcode phone mobile fax email
+		office fee fees price cost amount balance limit total count version time timestamp routing sort transit iban branch pin
+		photo picture image scan copy file url link name holder holders owner`) {
+		words[word] = true
+	}
+	return words
+}()
+
+// fieldLabelNames reports whether a label of a document, a card or an account names the value after what
+// follows it: no address stands there, as in /passport/12345678, and no word that names another field, as
+// in passport_expiry: 2031-05-01, passportIssueDate and "account balance". The ID of a bank account is a
+// record of it, such as bank_account_id, and its code is a ledger account.
+func fieldLabelNames(entity Entity, after []byte) bool {
+	if bytes.ContainsAny(after, "/@") {
+		return false
+	}
+	for start := 0; start < len(after); {
+		if !isASCIILetter(after[start]) {
+			start++
+			continue
+		}
+		end := start + 1
+		for end < len(after) && isASCIILetter(after[end]) && !(isASCIIUpper(after[end]) && !isASCIIUpper(after[end-1])) {
+			end++
+		}
+		word := strings.ToLower(string(after[start:end]))
+		// The end of a key, such as passport_verified_at, and not of "account number at".
+		key := start > 0 && (after[start-1] == '_' || isASCIILetter(after[start-1]))
+		if otherFields[word] || key && word == "at" || entity == EntityBankAccount && (word == "id" || word == "ids" || word == "code") {
+			return false
+		}
+		start = end
+	}
+	return true
 }
 
 // listSeparator reports whether text holds only what stands between two items of a list.
@@ -250,13 +445,14 @@ func namesOtherNumber(text []byte) bool {
 
 // near returns the kinds that the words in text[from:to] name.
 func (c *numberContext) near(from, to int) (named, unsure entityMask) {
-	kept := c.found[:0]
-	for _, term := range c.found {
-		if term.start >= from {
-			kept = append(kept, term)
-		}
+	// The terms are in the order in which they start.
+	gone := 0
+	for gone < len(c.found) && c.found[gone].start < from {
+		gone++
 	}
-	c.found = kept
+	if gone > 0 {
+		c.found = c.found[:copy(c.found, c.found[gone:])]
+	}
 	for c.next = max(c.next, from); c.next < to; c.next++ {
 		c.read(c.next)
 	}
@@ -286,11 +482,16 @@ func (c *numberContext) read(position int) {
 // at yields what the words that start at position name, and where they end.
 func (t *wordTable) at(text []byte, position int) iter.Seq2[Entity, int] {
 	return func(yield func(Entity, int) bool) {
-		words := t[lowerASCII(text[position])]
-		if len(words) == 0 || sameWord(text, position) && !afterEscape(text, position) {
+		// Every word has two bytes at least.
+		if position+1 >= len(text) {
 			return
 		}
-		for _, term := range words {
+		first, next := lowerASCII(text[position]), followingByte(text[position+1])
+		spans := t.spans[first]
+		if spans == nil || spans[next] == spans[int(next)+1] || sameWord(text, position) && !afterEscape(text, position) {
+			return
+		}
+		for _, term := range t.words[first][spans[next]:spans[int(next)+1]] {
 			end, ok := contextTermEnd(text, position, term.text)
 			if ok && end < len(text) && lowerASCII(text[end]) == 's' && !sameWord(text, end+1) {
 				// Several of them.
@@ -301,6 +502,27 @@ func (t *wordTable) at(text []byte, position int) iter.Seq2[Entity, int] {
 			}
 		}
 	}
+}
+
+// caseVariants returns the characters that match the character of a word in a text: itself, and those
+// whose small letter it is.
+func caseVariants(character rune) []rune {
+	variants := []rune{character}
+	for other := unicode.SimpleFold(character); other != character; other = unicode.SimpleFold(other) {
+		if unicode.ToLower(other) == character {
+			variants = append(variants, other)
+		}
+	}
+	return variants
+}
+
+// followingByte returns the byte after the first of a word as the word table compares it: in small letters,
+// and a space for every separator.
+func followingByte(value byte) byte {
+	if contextSeparator(value) {
+		return ' '
+	}
+	return lowerASCII(value)
 }
 
 // sameWord reports whether the characters before and at position are in one word. A key joins its words

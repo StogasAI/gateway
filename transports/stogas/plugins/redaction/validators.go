@@ -1,5 +1,7 @@
 package redaction
 
+import "strings"
+
 func luhnValid(digits []byte) bool {
 	if len(digits) == 0 || !allASCIIDigits(digits) || allEqual(digits) {
 		return false
@@ -860,4 +862,143 @@ func validCalendarMonthDay(year, month, day int) bool {
 		return day <= 29
 	}
 	return day <= days[month-1]
+}
+
+// weightedDigitSum returns the sum of the digits of value, each times its weight.
+func weightedDigitSum(value []byte, weights ...int) int {
+	sum := 0
+	for index, weight := range weights {
+		sum += int(value[index]-'0') * weight
+	}
+	return sum
+}
+
+// ukUTRValid reports whether digits are a UK unique taxpayer reference, whose first digit checks the
+// other nine.
+func ukUTRValid(digits []byte) bool {
+	return len(digits) == 10 && allASCIIDigits(digits) && digits[0] == "21987654321"[weightedDigitSum(digits[1:], 6, 7, 8, 9, 10, 5, 4, 3, 2)%11]
+}
+
+// usDEAValid reports whether value, in capitals, is a DEA registration number: the kind of registrant, the
+// first letter of the last name or 9, and 7 digits, of which the last checks the others.
+func usDEAValid(value []byte) bool {
+	if len(value) != 9 || !containsByte([]byte("ABCDEFGHJKLMPRSTUX"), value[0]) || !isASCIIUpper(value[1]) && value[1] != '9' ||
+		!allASCIIDigits(value[2:]) {
+		return false
+	}
+	return weightedDigitSum(value[2:], 1, 2, 1, 2, 1, 2)%10 == int(value[8]-'0')
+}
+
+// indiaGSTINValid reports whether value, in capitals, is an Indian GST identification number: the 2 digits
+// of a state, the holder's PAN, or the TAN of a tax deductor, the count of registrations, a letter that is Z
+// for most holders, and a check character of the Luhn algorithm over the digits and letters in base 36.
+func indiaGSTINValid(value []byte) bool {
+	if len(value) != 15 || !allASCIIDigits(value[:2]) {
+		return false
+	}
+	// A PAN has 5 letters and 4 digits, and a TAN 4 and 5.
+	holder, letters := value[2:12], 0
+	for letters < 5 && isASCIIUpper(holder[letters]) {
+		letters++
+	}
+	if letters < 4 || !allASCIIDigits(holder[letters:9]) || !isASCIIUpper(holder[9]) ||
+		letters == 5 && !containsByte([]byte("ABCFGHJKLPT"), holder[3]) || value[12] == '0' {
+		return false
+	}
+	sum := 0
+	for index := range value {
+		character := value[len(value)-1-index]
+		digit := int(character - '0')
+		switch {
+		case isASCIIUpper(character):
+			digit = int(character-'A') + 10
+		case !isASCIIDigit(character):
+			return false
+		}
+		if index%2 == 1 {
+			digit *= 2
+			digit = digit/36 + digit%36
+		}
+		sum += digit
+	}
+	return sum%36 == 0
+}
+
+// ukDrivingLicenceValid reports whether value is the number of a driving licence of Great Britain as the DVLA
+// forms it: the first 5 letters of the surname, filled with 9s, the decade of birth, the month of birth, with
+// 50 added for a woman, the day and the year of birth, 2 initials, the second filled with 9, a digit and 2 check
+// letters, as in MORGA753116SM9IJ.
+func ukDrivingLicenceValid(value []byte) bool {
+	if len(value) != 16 || !isASCIIUpper(value[0]) || !allASCIIDigits(value[5:11]) || !isASCIIUpper(value[11]) ||
+		!isASCIIUpper(value[12]) && value[12] != '9' || !isASCIIDigit(value[13]) || !isASCIIUpper(value[14]) || !isASCIIUpper(value[15]) {
+		return false
+	}
+	letters := 1
+	for letters < 5 && isASCIIUpper(value[letters]) {
+		letters++
+	}
+	for _, character := range value[letters:5] {
+		if character != '9' {
+			return false
+		}
+	}
+	month, day := int(value[6]-'0')*10+int(value[7]-'0'), int(value[8]-'0')*10+int(value[9]-'0')
+	if month > 50 {
+		month -= 50
+	}
+	return month >= 1 && month <= 12 && day >= 1 && day <= 31
+}
+
+// singaporeUENValid reports whether value, in capitals, is a Singapore unique entity number: of a business
+// (8 digits and a check letter), of a local company (the year, 5 digits and a check letter), or of another
+// entity (R, S or T, the last 2 digits of a year, the kind of entity, 4 digits and a check letter).
+func singaporeUENValid(value []byte) bool {
+	switch {
+	case len(value) == 9 && allASCIIDigits(value[:8]):
+		return value[8] == "XMKECAWLJDB"[weightedDigitSum(value, 10, 4, 9, 3, 8, 2, 7, 1)%11]
+	case len(value) == 10 && allASCIIDigits(value[:9]):
+		return value[9] == "ZKCMDNERGWH"[weightedDigitSum(value, 10, 8, 6, 4, 9, 7, 5, 3, 1)%11]
+	case len(value) == 10 && containsByte([]byte("RST"), value[0]) && allASCIIDigits(value[1:3]) && allASCIIDigits(value[5:9]) &&
+		singaporeEntityKind(value[3:5]):
+		const alphabet = "ABCDEFGHJKLMNPQRSTUVWX0123456789"
+		sum := 0
+		for index, weight := range [...]int{4, 3, 5, 3, 10, 2, 2, 5, 7} {
+			sum += strings.IndexByte(alphabet, value[index]) * weight
+		}
+		// The prefix alone adds 60 at least, so the sum stays positive.
+		return value[9] == alphabet[(sum-5)%11]
+	}
+	return false
+}
+
+// singaporeEntityKind reports whether kind is one of the kinds of entity that a unique entity number of
+// another entity names, such as LL for a limited liability partnership.
+func singaporeEntityKind(kind []byte) bool {
+	const kinds = "CC CD CH CL CM CP CS CX DP FB FC FM FN GA GB GS HS LL LP MB MC MD MH MM MQ NB NR PA PB PF RF RP SM SS TC TU VH XL"
+	for index := 0; index < len(kinds); index += 3 {
+		if string(kind) == kinds[index:index+2] {
+			return true
+		}
+	}
+	return false
+}
+
+// isoCountries holds the country codes of ISO 3166-1, and XK, which SWIFT and the EU use for Kosovo.
+const isoCountries = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ
+CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH
+GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB
+LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM
+PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG
+TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW`
+
+var isoCountryCodes = func() (codes [26 * 26]bool) {
+	for code := range strings.FieldsSeq(isoCountries) {
+		codes[int(code[0]-'A')*26+int(code[1]-'A')] = true
+	}
+	return codes
+}()
+
+// isoCountry reports whether code is a country code of ISO 3166-1 in capitals.
+func isoCountry(code []byte) bool {
+	return len(code) == 2 && isASCIIUpper(code[0]) && isASCIIUpper(code[1]) && isoCountryCodes[int(code[0]-'A')*26+int(code[1]-'A')]
 }

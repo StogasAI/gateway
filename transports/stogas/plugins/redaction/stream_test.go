@@ -186,6 +186,8 @@ func TestReplyTextGivesWhatTheWholeTextGives(t *testing.T) {
 		// Values that a label or the heading of their column names, and values beside other scripts.
 		"Phone: 020 7946 0958 today", "name,phone,note\nana,020 7946 0958,x\nbo,07700 900123,y\nnext", "| Name | Phone |\n|---|---|\n| ana | 020 7946 0958 |\n| bo | 07700 900123 |\nnext",
 		"name\tcard\nana\t4532015112830366\nbo\t4532 0151 1283 0366\nnext", "电话：+447700900123。邮箱是ana@contoso.com，谢谢", "メールはana@contoso.comです。IPは198.51.100.24です",
+		// MAC addresses, which only the IP address preset finds.
+		"MAC 00:1A:2B:3C:4D:5E", "Device 001a.2b3c.4d5e is offline", "hwaddr:00:1a:2b:3c:4d:5e:6f next", "ether 3c:22:fb:12:34:56. next",
 	}
 	for _, example := range structuredExamples {
 		texts = append(texts, example.text)

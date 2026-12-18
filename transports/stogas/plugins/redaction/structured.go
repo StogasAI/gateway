@@ -2,73 +2,151 @@ package redaction
 
 import (
 	"bytes"
-	"strings"
 	"unicode"
 )
 
-func scanStructuredIdentifiers(text []byte, found *matchList, enabled entityMask) {
+// scanStructured finds the numbers and the identifiers that have a format of their own in one pass over the
+// text, so that the words that name them and the headings of its columns are read once.
+func scanStructured(text []byte, found *matchList, enabled entityMask) {
 	near := newNumberContext(text, found)
-	for start := range wordStarts(text, wordBytes) {
-		if found.growing && identifierGoesOn(text[start:]) {
-			found.mayStart(start)
-		}
-		if isASCIILetter(text[start]) {
-			if enabled.has(EntityIBAN) {
-				detectIBANAt(text, start, found)
-			}
-			if enabled.has(EntityUKNINO) {
-				detectNINOAt(text, near, start, found)
-			}
-			if enabled.has(EntitySpainDNI) {
-				detectNIEAt(text, near, start, found)
-			}
-			if enabled.has(EntityItalyFiscalCode) {
-				detectItalyFiscalCodeAt(text, start, found)
-			}
-			if enabled.has(EntitySingaporeNationalID) {
-				detectSingaporeIDAt(text, near, start, found)
-			}
-			if enabled.has(EntityGermanyHealthInsurance) {
-				detectGermanyHealthInsuranceAt(text, near, start, found)
+	identifiers, numbers := enabled&structuredIdentifierEntityMask != 0, enabled&structuredNumberEntityMask != 0
+	var scanner numberScanner
+	// wordEnd is where the last word ends, and escape where an escape at its start ends, as in \nX1234567,
+	// where the identifier starts too.
+	wordEnd, escape := 0, 0
+	for start := range len(text) {
+		if identifiers {
+			if start >= wordEnd && wordBytes[text[start]] {
+				wordEnd = start + 1
+				for wordEnd < len(text) && wordBytes[text[wordEnd]] {
+					wordEnd++
+				}
+				escape = escapeEnd(text, start)
+				scanIdentifiersAt(text, near, start, wordEnd, found, enabled)
+			} else if start == escape && start < wordEnd {
+				scanIdentifiersAt(text, near, start, wordEnd, found, enabled)
 			}
 		}
-		if isASCIIDigit(text[start]) {
-			if enabled.has(EntityUSMedicareID) {
-				detectUSMedicareIDAt(text, near, start, found)
-			}
-			if enabled.has(EntityGermanySocialSecurity) {
-				detectGermanySocialSecurityAt(text, near, start, found)
-			}
-			if enabled.has(EntitySpainDNI) {
-				detectDNIAt(text, near, start, found)
-			}
-			if enabled.has(EntityFinlandPersonalID) {
-				detectFinlandIDAt(text, near, start, found)
-			}
-			if enabled.has(EntityChinaResidentID) {
-				detectChinaIDAt(text, start, found)
-			}
+		if numbers && numberStartByte(text[start]) {
+			scanner.at(text, start, near, found, enabled)
 		}
 	}
 }
 
+// scanIdentifiersAt runs the detectors of the identifiers that start at start, where a word that ends at end
+// starts or an escape at its start ends.
+func scanIdentifiersAt(text []byte, near *numberContext, start, end int, found *matchList, enabled entityMask) {
+	if found.growing && identifierGoesOn(text[start:]) {
+		found.mayStart(start)
+	}
+	first := text[start]
+	if isASCIILetter(first) {
+		if enabled.has(EntityIBAN) {
+			detectIBANAt(text, start, found)
+		}
+		if enabled.has(EntityUKNINO) {
+			detectNINOAt(text, near, start, found)
+		}
+		if enabled.has(EntitySpainDNI) {
+			detectNIEAt(text, near, start, found)
+		}
+		if enabled.has(EntityItalyFiscalCode) {
+			detectItalyFiscalCodeAt(text, start, found)
+		}
+		if enabled.has(EntitySingaporeNationalID) {
+			detectSingaporeIDAt(text, near, start, found)
+		}
+		if enabled.has(EntityGermanyHealthInsurance) {
+			detectGermanyHealthInsuranceAt(text, near, start, found)
+		}
+		if first == 'H' && enabled.has(EntityCompanyRegistrationNumber) {
+			detectCommercialRegisterAt(text, start, end, found)
+		}
+	}
+	if isASCIIDigit(first) {
+		if enabled.has(EntityUSMedicareID) {
+			detectUSMedicareIDAt(text, near, start, found)
+		}
+		if enabled.has(EntityGermanySocialSecurity) {
+			detectGermanySocialSecurityAt(text, near, start, found)
+		}
+		if enabled.has(EntitySpainDNI) {
+			detectDNIAt(text, near, start, found)
+		}
+		if enabled.has(EntityFinlandPersonalID) {
+			detectFinlandIDAt(text, near, start, found)
+		}
+		if enabled.has(EntityChinaResidentID) {
+			detectChinaIDAt(text, start, found)
+		}
+	}
+	// The values that are one whole word, from start to end, have 8 characters or more, and each detector
+	// rejects the other lengths first.
+	if end-start >= 8 {
+		detectWholeWordAt(text, near, start, end, found, enabled)
+	}
+	if end-start <= longestDocumentNumber {
+		// A document number starts with a group that has a digit, and a license plate too or with capitals.
+		digit := anyASCIIDigit(text[start:end])
+		if digit && enabled&documentEntityMask != 0 {
+			detectDocumentNumberAt(text, near, start, found, enabled)
+		}
+		if enabled.has(EntityLicensePlate) && plateStarts(text[start:end], digit) {
+			detectLicensePlateAt(text, near, start, found)
+		}
+	}
+}
+
+// detectWholeWordAt runs the detectors of values that are the whole word from start to end.
+func detectWholeWordAt(text []byte, near *numberContext, start, end int, found *matchList, enabled entityMask) {
+	if isASCIILetter(text[start]) {
+		if enabled.has(EntityIndiaPAN) {
+			detectIndiaPANAt(text, near, start, end, found)
+		}
+		if enabled.has(EntityIndiaVoterID) {
+			detectIndiaVoterIDAt(text, near, start, end, found)
+		}
+		if enabled.has(EntityUSDEA) {
+			detectUSDEAAt(text, near, start, end, found)
+		}
+		if enabled.has(EntityDriverLicense) {
+			detectUKDrivingLicenceAt(text, start, end, found)
+		}
+	} else if enabled.has(EntityTaxNumber) {
+		detectIndiaGSTINAt(text, near, start, end, found)
+	}
+	if enabled.has(EntitySingaporeUEN) {
+		detectSingaporeUENAt(text, near, start, end, found)
+	}
+	if enabled.has(EntitySWIFTCode) {
+		detectSWIFTCodeAt(text, near, start, end, found)
+	}
+	if enabled.has(EntityCryptoAddress) {
+		detectCryptoAddressAt(text, start, end, found)
+	}
+}
+
 // identifierGoesOn reports whether more text can make an identifier of the end of a text: one word of letters
-// and digits, the groups of an IBAN, or groups in which each but the first has a digit or is one letter, as in
-// QQ 12 34 56 C. The last group can still grow, so it needs neither.
+// and digits, the groups of an IBAN, or groups in which each but the first has a digit, is one letter, as in
+// QQ 12 34 56 C, or is up to 4 capitals, as in the license plate B-MW 1234. The last group can still grow, so
+// it needs none of that.
 func identifierGoesOn(rest []byte) bool {
 	const longest = maxNINOText
 	if len(rest) > longest {
 		return false
 	}
 	iban := len(rest) >= 4 && isASCIILetter(rest[0]) && isASCIILetter(rest[1]) && isASCIIDigit(rest[2]) && isASCIIDigit(rest[3])
-	separator := func(character rune) bool { return character == ' ' || character == '-' || character == '+' }
+	separator := func(character rune) bool {
+		return character == ' ' || character == '-' || character == '+' || character == '/'
+	}
 	last := bytes.LastIndexFunc(rest, separator) + 1
 	groups := 0
 	for group := range bytes.FieldsFuncSeq(rest[:last], separator) {
 		if !allASCIIAlphanumeric(group) {
 			return false
 		}
-		if groups++; groups > 1 && !iban && len(group) > 1 && bytes.IndexFunc(group, unicode.IsDigit) < 0 {
+		if groups++; groups > 1 && !iban && len(group) > 1 && bytes.IndexFunc(group, unicode.IsDigit) < 0 &&
+			(len(group) > mostPlateLetters || bytes.IndexFunc(group, unicode.IsLower) >= 0) {
 			return false
 		}
 	}
@@ -416,13 +494,13 @@ func detectUSMedicareIDAt(text []byte, near *numberContext, start int, found *ma
 	}
 }
 
-// germanySocialSecurityText is how a social security card prints the number: 15 070649 C 103.
-const germanySocialSecurityText = "00 000000 A 000"
+// germanySocialSecurityTexts are how the number is written: without spaces, and as a social security card
+// prints it, 15 070649 C 103.
+var germanySocialSecurityTexts = [...]string{"00000000A000", "00 000000 A 000"}
 
 func detectGermanySocialSecurityAt(text []byte, near *numberContext, start int, found *matchList) {
 	var compact [12]byte
-	for _, spaces := range [...]string{"", " "} {
-		pattern := strings.ReplaceAll(germanySocialSecurityText, " ", spaces)
+	for _, pattern := range germanySocialSecurityTexts {
 		end := start + len(pattern)
 		if end > len(text) || !valueEnds(text, end) {
 			continue

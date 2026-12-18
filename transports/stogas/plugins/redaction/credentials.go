@@ -459,8 +459,9 @@ func credentialLabel(word []byte) credentialKind {
 		}
 		return suffix.kind
 	}
-	// A setting in capitals, as in APP_KEY and SENTRY_KEY.
-	if start := delimitedSuffix(word, "key"); start > 1 && word[start-1] == '_' && !hasLower(word) {
+	// A setting in capitals, as in APP_KEY and SENTRY_KEY, with a name that a shell accepts: it starts with a
+	// capital or an underscore.
+	if start := delimitedSuffix(word, "key"); start > 1 && word[start-1] == '_' && (isASCIIUpper(word[0]) || word[0] == '_') && !hasLower(word) {
 		for part := range bytes.SplitSeq(word[:start-1], []byte("_")) {
 			if slices.ContainsFunc(openKeys, func(open string) bool { return equalFoldASCII(part, open) }) {
 				return credentialNone

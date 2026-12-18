@@ -81,6 +81,26 @@ const (
 	EntityUSMedicareID
 	EntityGermanyHealthInsurance
 	EntityGermanySocialSecurity
+	EntityPassport
+	EntityDriverLicense
+	EntityIDCard
+	EntityIndiaPAN
+	EntityIndiaVoterID
+	EntitySingaporeUEN
+	EntityUKUTR
+	EntityUSDEA
+	EntityBankAccount
+	EntitySWIFTCode
+	EntityCryptoAddress
+	EntityCardSecurityCode
+	EntityMACAddress
+	EntityTaxNumber
+	EntityHealthRecordNumber
+	EntityLicensePlate
+	EntityVehicleIdentificationNumber
+	EntityCompanyRegistrationNumber
+	EntityGermanyPhysicianNumber
+	EntityGermanyPracticeNumber
 	EntityPrivateKey
 	EntityVendorToken
 	EntityJSONWebToken
@@ -657,11 +677,11 @@ func (r *Redactor) scanBuiltinText(policy *Policy, text []byte, found *matchList
 	if policy.entities.has(EntityIPAddress) {
 		scanIPAddresses(text, found)
 	}
-	if policy.entities&structuredNumberEntityMask != 0 {
-		scanStructuredNumbers(text, found, policy.entities)
+	if policy.entities.has(EntityMACAddress) {
+		scanMACAddresses(text, found)
 	}
-	if policy.entities&structuredIdentifierEntityMask != 0 {
-		scanStructuredIdentifiers(text, found, policy.entities)
+	if policy.entities&(structuredNumberEntityMask|structuredIdentifierEntityMask) != 0 {
+		scanStructured(text, found, policy.entities)
 	}
 	if policy.entities.has(EntityHiddenCharacters) {
 		for _, span := range classification.HiddenSpans(text) {
@@ -786,6 +806,46 @@ func placeholder(entity Entity) string {
 		return "<DE_HEALTH_INSURANCE_ID>"
 	case EntityGermanySocialSecurity:
 		return "<DE_SOCIAL_SECURITY_NUMBER>"
+	case EntityPassport:
+		return "<PASSPORT_NUMBER>"
+	case EntityDriverLicense:
+		return "<DRIVER_LICENSE_NUMBER>"
+	case EntityIDCard:
+		return "<ID_CARD_NUMBER>"
+	case EntityIndiaPAN:
+		return "<IN_PERMANENT_ACCOUNT_NUMBER>"
+	case EntityIndiaVoterID:
+		return "<IN_VOTER_ID>"
+	case EntitySingaporeUEN:
+		return "<SG_UNIQUE_ENTITY_NUMBER>"
+	case EntityUKUTR:
+		return "<UK_TAXPAYER_REFERENCE>"
+	case EntityUSDEA:
+		return "<US_DEA_NUMBER>"
+	case EntityBankAccount:
+		return "<BANK_ACCOUNT_NUMBER>"
+	case EntitySWIFTCode:
+		return "<SWIFT_CODE>"
+	case EntityCryptoAddress:
+		return "<CRYPTO_ADDRESS>"
+	case EntityCardSecurityCode:
+		return "<CARD_SECURITY_CODE>"
+	case EntityMACAddress:
+		return "<MAC_ADDRESS>"
+	case EntityTaxNumber:
+		return "<TAX_NUMBER>"
+	case EntityHealthRecordNumber:
+		return "<HEALTH_RECORD_NUMBER>"
+	case EntityLicensePlate:
+		return "<LICENSE_PLATE>"
+	case EntityVehicleIdentificationNumber:
+		return "<VEHICLE_IDENTIFICATION_NUMBER>"
+	case EntityCompanyRegistrationNumber:
+		return "<COMPANY_REGISTRATION_NUMBER>"
+	case EntityGermanyPhysicianNumber:
+		return "<DE_PHYSICIAN_NUMBER>"
+	case EntityGermanyPracticeNumber:
+		return "<DE_PRACTICE_NUMBER>"
 	case EntityPrivateKey:
 		return "<PRIVATE_KEY>"
 	case EntityVendorToken:

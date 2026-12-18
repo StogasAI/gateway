@@ -18,7 +18,7 @@ type numberFormat struct {
 
 var (
 	numbersOf9  = maskOf(EntityUSSSN, EntityUSITIN, EntityUSRoutingNumber, EntityCanadaSIN, EntityAustraliaTFN, EntityAustraliaACN, EntityIsraelNationalID)
-	numbersOf10 = maskOf(EntityUKNHS, EntityAustraliaMedicare, EntityUSNPI, EntityKoreaBusinessNumber, EntitySwedenPersonalID)
+	numbersOf10 = maskOf(EntityUKNHS, EntityAustraliaMedicare, EntityUSNPI, EntityKoreaBusinessNumber, EntitySwedenPersonalID, EntityUKUTR)
 	numbersOf11 = maskOf(EntityAustraliaABN, EntityBrazilCPF, EntityPolandPESEL, EntityTurkeyNationalID, EntityGermanyTaxID, EntityItalyVAT, EntityNigeriaNIN)
 	numbersOf12 = maskOf(EntityIndiaAadhaar, EntitySwedenPersonalID)
 	numbersOf13 = maskOf(EntityKoreaRRN, EntityThailandNationalID, EntitySouthAfricaID, EntityPaymentCard)
@@ -106,6 +106,7 @@ var numberFormats = func() []numberNode {
 		{text: "000000+0000", named: maskOf(EntitySwedenPersonalID)},
 		{text: "00000000-0000", named: maskOf(EntitySwedenPersonalID)},
 		{text: "00000000+0000", named: maskOf(EntitySwedenPersonalID)},
+		{text: "00000_00000", named: maskOf(EntityUKUTR)},
 	} {
 		for _, separator := range []string{" ", "-"} {
 			add(0, strings.ReplaceAll(format.text, "_", separator), format)
@@ -165,94 +166,162 @@ var numberChecks = [entityCustom]struct {
 	EntityItalyVAT:            {valid: italyVATValid, priority: 78},
 	EntityNigeriaNIN:          {valid: nigeriaNINValid, priority: 78},
 	EntityThailandNationalID:  {valid: thailandIDValid, priority: 78},
+	EntityUKUTR:               {valid: ukUTRValid, priority: 77},
 	// The numbers that Korea has issued since October 2020 have no check digit.
 	EntityKoreaRRN: {valid: koreaRRNValid, near: koreaRegistrationStructureValid, priority: 79},
 }
 
-// scanStructuredNumbers finds numbers by their format, their check digits and the words near them. A
-// space or a hyphen can end one number and can also stand between the groups of another, so each place
-// where a format ends is read by itself: adjacent numbers stay apart, and a number after a date is found.
-func scanStructuredNumbers(text []byte, found *matchList, enabled entityMask) {
-	near := newNumberContext(text, found)
-	// Match offsets refer to the text as it is. Only the digits are normalized.
-	var digits []byte
-	for start := 0; start < len(text); start++ {
-		if text[start] < utf8.RuneSelf && !isASCIIDigit(text[start]) && text[start] != '+' && text[start] != '(' || !utf8.RuneStart(text[start]) {
+// numberStartByte reports whether a number can start at a byte of a text: a digit, a plus sign, an opening
+// parenthesis, or the first byte of a character that is not ASCII, such as a digit of another script.
+func numberStartByte(character byte) bool {
+	return isASCIIDigit(character) || character == '+' || character == '(' || character >= utf8.RuneSelf && utf8.RuneStart(character)
+}
+
+// numberScanner finds numbers by their format, their check digits and the words near them. A space or a
+// hyphen can end one number and can also stand between the groups of another, so each place where a format
+// ends is read by itself: adjacent numbers stay apart, and a number after a date is found.
+type numberScanner struct {
+	// digits holds the digits of the number that is read. Match offsets refer to the text as it is, and only
+	// the digits are normalized.
+	digits []byte
+}
+
+// at finds the numbers that start at start, where numberStartByte has found that one can.
+func (s *numberScanner) at(text []byte, start int, near *numberContext, found *matchList, enabled entityMask) {
+	first, _ := structuredNumberCharacter(text[start:])
+	if first == '+' {
+		if enabled.has(EntityPhone) && !digitBefore(text, start) {
+			if end := scanInternationalPhone(text, start, found); end > 0 {
+				near.phone(start, end)
+			} else {
+				scanLabeledPhone(text, start, near, found)
+			}
+		}
+		return
+	}
+	if !isASCIIDigit(first) && first != '(' || !numberStarts(text, start) {
+		return
+	}
+	s.digits = s.digits[:0]
+	node, phone := &numberFormats[0], false
+	end := start
+	for end < len(text) {
+		character, width := structuredNumberCharacter(text[end:])
+		next := node.next[numberClasses[character]]
+		if next == 0 {
+			break
+		}
+		node = &numberFormats[next]
+		end += width
+		if isASCIIDigit(character) {
+			s.digits = append(s.digits, character)
+		}
+		kinds := (node.clear | node.named) & enabled
+		if kinds == 0 {
 			continue
 		}
-		first, _ := structuredNumberCharacter(text[start:])
-		if first == '+' {
-			if enabled.has(EntityPhone) && !digitBefore(text, start) {
-				if end := scanInternationalPhone(text, start, found); end > 0 {
-					near.phone(start, end)
-				} else {
-					scanLabeledPhone(text, start, near, found)
-				}
-			}
-			continue
+		if len(text)-end < utf8.UTFMax {
+			// The character after the number says whether it ends here or is a part of a decimal number.
+			found.mayStart(start)
 		}
-		if !isASCIIDigit(first) && first != '(' || !numberStarts(text, start) {
-			continue
-		}
-		if digits == nil {
-			digits = make([]byte, 0, 19)
-		}
-		digits = digits[:0]
-		node, phone := &numberFormats[0], false
-		end := start
-		for end < len(text) {
-			character, width := structuredNumberCharacter(text[end:])
-			next := node.next[numberClasses[character]]
-			if next == 0 {
-				break
-			}
-			node = &numberFormats[next]
-			end += width
-			if isASCIIDigit(character) {
-				digits = append(digits, character)
-			}
-			kinds := (node.clear | node.named) & enabled
-			if kinds == 0 {
+		if !numberEnds(text, end) {
+			if kinds &= phones; kinds == 0 || phoneExtensionEnd(text, start, end, found) == end {
 				continue
 			}
-			if len(text)-end < utf8.UTFMax {
-				// The character after the number says whether it ends here or is a part of a decimal number.
-				found.mayStart(start)
-			}
-			if !numberEnds(text, end) {
-				if kinds &= phones; kinds == 0 || phoneExtensionEnd(text, start, end, found) == end {
+		}
+		for ; kinds != 0; kinds &= kinds - 1 {
+			entity := Entity(bits.TrailingZeros64(uint64(kinds)) + 1)
+			check := &numberChecks[entity]
+			if !(node.clear.has(entity) && check.valid(s.digits)) {
+				valid := check.near
+				if valid == nil {
+					valid = check.valid
+				}
+				if !node.named.has(entity) || !valid(s.digits) ||
+					!(check.alone != nil && check.alone(s.digits) && !inDecimal(text, start, end)) && !near.names(entity, start, end) {
 					continue
 				}
 			}
-			for ; kinds != 0; kinds &= kinds - 1 {
-				entity := Entity(bits.TrailingZeros64(uint64(kinds)) + 1)
-				check := &numberChecks[entity]
-				if !(node.clear.has(entity) && check.valid(digits)) {
-					valid := check.near
-					if valid == nil {
-						valid = check.valid
-					}
-					if !node.named.has(entity) || !valid(digits) ||
-						!(check.alone != nil && check.alone(digits) && !inDecimal(text, start, end)) && !near.names(entity, start, end) {
-						continue
-					}
-				}
-				matchEnd := end
-				if entity == EntityPhone {
-					phone, matchEnd = true, phoneExtensionEnd(text, start, end, found)
-					near.phone(start, matchEnd)
-				}
-				found.add(start, matchEnd, entity, check.priority)
+			matchEnd := end
+			if entity == EntityPhone {
+				phone, matchEnd = true, phoneExtensionEnd(text, start, end, found)
+				near.phone(start, matchEnd)
 			}
-		}
-		if end == len(text) {
-			// The number can go on.
-			found.mayStart(start)
-		}
-		if enabled.has(EntityPhone) && !phone {
-			scanLabeledPhone(text, start, near, found)
+			found.add(start, matchEnd, entity, check.priority)
 		}
 	}
+	if end == len(text) {
+		// The number can go on.
+		found.mayStart(start)
+	}
+	if enabled.has(EntityPhone) && !phone {
+		scanLabeledPhone(text, start, near, found)
+	}
+	if enabled&labeledDigitsMask != 0 {
+		scanLabeledDigits(text, start, near, found, enabled)
+	}
+}
+
+// labeledDigitsMask holds the kinds of number that scanLabeledDigits finds.
+var labeledDigitsMask = maskOf(EntityBankAccount, EntityCardSecurityCode)
+
+// scanLabeledDigits finds the bank account number or the card security code at start that the label right
+// before it names, as in "Acct # 12345678" and "CVV: 123". Each bank writes its own account numbers, so only
+// the count of their digits tells one: a card security code has 3 or 4 in one group, and an account number
+// 6 to 18, in groups that one space or hyphen separates.
+func scanLabeledDigits(text []byte, start int, near *numberContext, found *matchList, enabled entityMask) {
+	if digitsRunIntoWord(text, start) {
+		return
+	}
+	labeled := near.labelCandidates(enabled&labeledDigitsMask, start)
+	if labeled == 0 {
+		return
+	}
+	var buffer [longestDocumentNumber]byte
+	digits := buffer[:0]
+	groups, position := 1, start
+	for position < len(text) {
+		character, width := structuredNumberCharacter(text[position:])
+		if isASCIIDigit(character) {
+			if len(digits) == len(buffer) {
+				return
+			}
+			digits = append(digits, character)
+			position += width
+			continue
+		}
+		if character != ' ' && character != '-' || len(digits) == 0 {
+			break
+		}
+		if position+width == len(text) {
+			// Another group can follow.
+			found.mayStart(start)
+			break
+		}
+		if next, _ := structuredNumberCharacter(text[position+width:]); !isASCIIDigit(next) {
+			break
+		}
+		groups++
+		position += width
+	}
+	if len(text)-position < utf8.UTFMax {
+		// More digits can follow, or what follows can make it a part of a decimal number.
+		found.mayStart(start)
+	}
+	if len(digits) < 3 || !numberEnds(text, position) || allEqual(digits) || inDecimal(text, start, position) || holdsDate(text[start:position]) {
+		return
+	}
+	entity := EntityBankAccount
+	if len(digits) <= 4 && groups == 1 {
+		entity = EntityCardSecurityCode
+	} else if len(digits) < shortestDocumentNumber {
+		return
+	}
+	if !labeled.has(entity) || !near.labels(entity, start) {
+		return
+	}
+	near.record(entity, position)
+	found.add(start, position, entity, labeledPriority)
 }
 
 // inDecimal reports whether text[start:end] is a part of a decimal number, such as the fraction of
@@ -268,6 +337,9 @@ const mostPhoneSeparators = 3
 // scanLabeledPhone finds the phone number at start that a word such as "Tel." names. Each country groups
 // its own numbers in its own way, so only the count of their digits tells one.
 func scanLabeledPhone(text []byte, start int, near *numberContext, found *matchList) {
+	if digitsRunIntoWord(text, start) || near.labelCandidates(maskOf(EntityPhone), start) == 0 {
+		return
+	}
 	const most, mostWithPrefix = 13, 17
 	var buffer [mostWithPrefix]byte
 	digits, longest := buffer[:0], most
@@ -310,7 +382,7 @@ func scanLabeledPhone(text []byte, start int, near *numberContext, found *matchL
 		return
 	}
 	end = phoneExtensionEnd(text, start, end, found)
-	near.last[EntityPhone] = end
+	near.record(EntityPhone, end)
 	found.add(start, end, EntityPhone, numberChecks[EntityPhone].priority)
 }
 
@@ -440,6 +512,16 @@ func structuredNumberCharacter(text []byte) (byte, int) {
 
 // numberStarts and numberEnds are valueStarts and valueEnds for a number, which a digit of any script
 // continues.
+// digitsRunIntoWord reports whether the digits at start run into a letter, as in 3D and 7KQ2, so that no
+// number that a label names starts there.
+func digitsRunIntoWord(text []byte, start int) bool {
+	end := start
+	for end < len(text) && isASCIIDigit(text[end]) {
+		end++
+	}
+	return end > start && end < len(text) && isASCIILetter(text[end])
+}
+
 func numberStarts(text []byte, position int) bool {
 	return valueStarts(text, position) && !digitBefore(text, position)
 }

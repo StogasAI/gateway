@@ -67,7 +67,7 @@ func TestInvalidAndEmbeddedIPLikeValuesRemainVisible(t *testing.T) {
 		"192.168.1.1x",
 		"v1.2.3.4",
 		"12:30:45",
-		"aa:bb:cc:dd:ee:ff",
+		"aa:bb:cc:dd:ee:ff:00",
 		"2001:db8:::1",
 		"2001:db8::g1",
 		"2001:db8::1x",

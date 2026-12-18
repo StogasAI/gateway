@@ -31,6 +31,10 @@ var repeatedStarts = []string{
 	// The starts and the middles of tokens.
 	"sk-ant-", "xoxb-", "AKIA", "ghs_a.", "ghs_", "1/1", "12345:A", "Q~", "AzSe", "JQQJ9", "+ASt", "NRAL", "_mmk", ".atlasv1.", "-us1", "hooks.slack.com/services/T",
 	"A3-", "MT", "s.", "sk_", "secret-token:", "access_token$production$",
+	// Values that a label names, and values that a format or a checksum tells.
+	"passport ", "passport 1", "passport 1 ", "passport 1-", "passport 12 34 ", "passport A1 ", "a/c 1", "acct 123456, ", "TIN: 1/",
+	"plate A1 ", "rego A ", "MRN 12-", "HRB 1", "1A", "1A ", "bc1q", "0x", "0xA", "4A", "0a:", "0a-", "0a0a.", "0a:0a:0a:0a:0a:0a ",
+	"27AAPFU0939F1ZV ", "MORGA753116SM9IJ ",
 }
 
 // TestRepeatedStartsStayLinear gives each of these texts to every place that reads one. The time limit

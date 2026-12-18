@@ -2,7 +2,6 @@ package redaction
 
 import (
 	"bytes"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -13,6 +12,14 @@ const (
 	longestHeading = 64
 	mostColumns    = 1 << 10
 )
+
+// columnIndexes holds, for each delimiter, its place in columnDelimiters plus one, and 0 for other bytes.
+var columnIndexes = func() (indexes [256]uint8) {
+	for index := range len(columnDelimiters) {
+		indexes[columnDelimiters[index]] = uint8(index) + 1
+	}
+	return indexes
+}()
 
 // tables reads the lines of a text for the headings of its columns. In a table only the heading says what
 // a value is, however far below it and however wide the rows are.
@@ -59,9 +66,9 @@ func (t *tables) heading(text []byte, start int) heading {
 		case isASCIIAlphanumeric(character) || character >= utf8.RuneSelf:
 			t.word = t.at + 1
 		case !t.quoted:
-			if index := strings.IndexByte(columnDelimiters, character); index >= 0 {
-				t.columns[index].count++
-				t.columns[index].cell = t.at + 1
+			if index := columnIndexes[character]; index > 0 {
+				t.columns[index-1].count++
+				t.columns[index-1].cell = t.at + 1
 			}
 		}
 	}
