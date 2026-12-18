@@ -11,7 +11,7 @@ import (
 
 // A text can be JSON itself: the arguments of a tool call, what a tool returned, or a reply that the
 // request asked for in JSON. Detectors that read such a text as it is written take the letter of an
-// escape such as \n into a match, miss a word that the writer escaped, such as Müller, and
+// escape such as \n into a match, miss a word that the writer escaped, such as M\u00fcller, and
 // replace a number or a quote, after which the text is JSON no more. So they read one view of it,
 // the document with the contents of its strings decoded. A match is replaced only inside the strings
 // and numbers that hold it, and what it changed is encoded again, so the document stays valid.
