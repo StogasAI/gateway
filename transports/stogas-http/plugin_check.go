@@ -245,7 +245,7 @@ func (s *Server) testPlugins(ctx *requestContext) {
 	tests.Wait()
 	if err := errors.Join(sendErr, askErr); err != nil {
 		if errors.Is(err, webhookclient.ErrMemory) {
-			s.writeLocalError(ctx, errRequestMemoryCapacity)
+			s.writeRequestMemoryCapacity(ctx)
 			return
 		}
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
