@@ -128,10 +128,11 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 	case "chutes-deepseek-v4-pro-0813-unknown-hosted",
 		"chutes-deepseek-v4.1-flash-1017-unknown-hosted",
 		"chutes-deepseek-v4.1-flash-1017-uncensored",
-		"chutes-deepseek-v4.1-flash-1214":
+		"chutes-deepseek-v4.1-flash-1214",
+		"chutes-deepseek-v4.1-flash-1214-uncensored":
 		// Chutes passes both to DeepSeek's chat template, which reasons less at low than at high and
-		// not at all with the switch off (captures chutes/deepseek-reasoning-efforts and
-		// chutes/tee-reasoning-controls).
+		// not at all with the switch off (captures chutes/deepseek-reasoning-efforts,
+		// chutes/tee-reasoning-controls and chutes/deepseek-1214-uncensored-reasoning).
 		if requested != "none" && requested != "low" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
 		}
