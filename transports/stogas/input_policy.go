@@ -24,19 +24,17 @@ func requiredInputString(object map[string]json.RawMessage, key string, path str
 	return value, nil
 }
 
+// rejectUnsupportedInputKeys drops the keys of object whose value is null, as unset, and refuses a
+// key outside keys. Of several, it names the first in sorted order, so that an error names the same
+// field each time.
 func rejectUnsupportedInputKeys(object map[string]json.RawMessage, path string, keys ...string) error {
-	allowed := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		allowed[key] = true
-	}
 	for key, value := range object {
 		if !rawJSONValueSet(value) {
 			delete(object, key)
-			continue
 		}
-		if !allowed[key] {
-			return invalidRequest(path + "." + key + " is not supported")
-		}
+	}
+	if key, found := unknownRawKey(object, keys...); found {
+		return invalidRequest(path + "." + key + " is not supported")
 	}
 	return nil
 }

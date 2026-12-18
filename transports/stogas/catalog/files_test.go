@@ -284,6 +284,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 // for every kind of term and their combinations, whether the day ended while the release served or
 // before it loaded. What still serves somewhere does not.
 func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
+	restoreActiveCatalog(t)
 	root, files := testFiles(t)
 	noon := func(year int, month time.Month, day int) time.Time {
 		return time.Date(year, month, day, 12, 0, 0, 0, time.UTC)
@@ -377,7 +378,6 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			}
 		}
 	}
-	loadTestCatalog(t)
 }
 
 // The test catalog's one deployment that Stogas does not serve, through its one route of the same.
@@ -389,6 +389,7 @@ const (
 // reason, while a model that Stogas serves elsewhere goes on. The gateway never reads the part
 // that holds these records, so a release loads without it.
 func TestUnservedSelectionsAreRefused(t *testing.T) {
+	restoreActiveCatalog(t)
 	root, files := testFiles(t)
 	named, err := namedFiles(root)
 	if err != nil {
@@ -442,7 +443,6 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}
 	}
-	loadTestCatalog(t)
 }
 
 // A selection whose paths have all retired or are not served names the day on which the last

@@ -170,8 +170,8 @@ func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
 	}
 	// Stogas serves the deployment with its own account too, so its credentials reach it.
 	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
+	restoreActiveCatalog(t)
 	active.Store(snap)
-	t.Cleanup(func() { loadTestCatalog(t) })
 	for _, text := range []string{`{}`, `{"routing":{"filter":"!request.store"}}`} {
 		resolved, err := ResolveRequest(RequestInput{
 			Body:   []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
@@ -215,8 +215,8 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 	}
 	// Stogas serves the deployment with its own account too, so its credentials reach it.
 	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
+	restoreActiveCatalog(t)
 	active.Store(snap)
-	t.Cleanup(func() { loadTestCatalog(t) })
 	const (
 		store  = `{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`
 		app    = `{"type":"vertex_ai_search","engine":"projects/p/locations/global/collections/default_collection/engines/b"}`

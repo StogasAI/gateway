@@ -2260,8 +2260,20 @@ func TestCatalogErrorsRemainPubliclyStable(t *testing.T) {
 	}
 }
 
+// restoreActiveCatalog puts back the catalog that was active when the test started, once it ends,
+// so that a catalog that the test installs or changes reaches none of the tests that -shuffle runs
+// after it.
+func restoreActiveCatalog(tb testing.TB) {
+	tb.Helper()
+	prior := active.Load()
+	tb.Cleanup(func() { active.Store(prior) })
+}
+
+// loadTestCatalog makes a copy of the test catalog active until the test ends, for a test that
+// changes it.
 func loadTestCatalog(t *testing.T) *snapshot {
 	t.Helper()
+	restoreActiveCatalog(t)
 	snap := testSnapshot(t)
 	active.Store(snap)
 	return snap

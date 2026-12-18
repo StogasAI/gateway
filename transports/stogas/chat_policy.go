@@ -722,24 +722,25 @@ func validatePromptCacheKey(raw json.RawMessage) error {
 }
 
 func onlyRawKeysOptional(object map[string]json.RawMessage, keys ...string) bool {
-	return unknownRawKey(object, keys...) == ""
+	_, found := unknownRawKey(object, keys...)
+	return !found
 }
 
 // unknownRawKey returns the first key of object, in sorted order, that keys does not list, so that
-// an error names the same field each time.
-func unknownRawKey(object map[string]json.RawMessage, keys ...string) string {
-	unknown := ""
+// an error names the same field each time. The empty string is a key that JSON allows, so found
+// says whether there is one.
+func unknownRawKey(object map[string]json.RawMessage, keys ...string) (unknown string, found bool) {
 	for key := range object {
-		if !slices.Contains(keys, key) && (unknown == "" || key < unknown) {
-			unknown = key
+		if !slices.Contains(keys, key) && (!found || key < unknown) {
+			unknown, found = key, true
 		}
 	}
-	return unknown
+	return unknown, found
 }
 
 // rejectUnknownRawKeys refuses an object that holds a key outside keys, and names that key.
 func rejectUnknownRawKeys(object map[string]json.RawMessage, path string, keys ...string) error {
-	if key := unknownRawKey(object, keys...); key != "" {
+	if key, found := unknownRawKey(object, keys...); found {
 		return invalidRequest(path + "." + key + " is not supported")
 	}
 	return nil
