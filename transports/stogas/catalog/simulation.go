@@ -99,7 +99,8 @@ type SimulatedCriterion struct {
 // 1 + Fallbacks of the reached pairs. FallbackOrder says which: "" or failure
 // for the next in routing order after a failure of the account and the next of
 // another deployment after any other failure, credentials for always the
-// former, and deployments for always the latter.
+// former, and deployments, routes, providers, models or authors for the next of
+// another such node after any failure.
 // Sort locates each criterion in the key's policy, which every pair shares,
 // even when routing fails; Order is the origin of the first criterion.
 // FallbacksOrigin and FallbackOrderOrigin locate the two in the first pair's policy.

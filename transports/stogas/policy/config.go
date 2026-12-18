@@ -289,18 +289,31 @@ const (
 func (r *Routing) Conversation() bool { return r.Affinity != AffinityNone }
 
 // Fallback orders: which pair a fallback calls after a pair fails. The routing order ranks the
-// pairs either way, and an order only decides whether the failed deployment's other pairs wait.
+// pairs either way, and an order only decides which of them wait: the other pairs of the failed
+// pair's deployment, route, provider, model or author wait until no pair of another one is left,
+// and then follow in routing order.
 const (
 	// FallbackOrderFailure lets what failed decide: after a failure of the provider account the
 	// next pair in routing order follows, and after any other failure the deployment's other
-	// pairs wait until no other deployment's pair is left.
+	// pairs wait.
 	FallbackOrderFailure = "failure"
 	// FallbackOrderCredentials always calls the next pair in routing order, which is the
 	// deployment's next credential where the sort leaves a deployment's credentials together.
 	FallbackOrderCredentials = "credentials"
-	// FallbackOrderDeployments always makes the failed deployment's other pairs wait.
+	// The other orders always make the pairs of the failed pair's deployment, route, provider,
+	// model or author wait. A model's groups are no such level: a model belongs to several, and
+	// every candidate of a request for a group shares it.
 	FallbackOrderDeployments = "deployments"
+	FallbackOrderRoutes      = "routes"
+	FallbackOrderProviders   = "providers"
+	FallbackOrderModels      = "models"
+	FallbackOrderAuthors     = "authors"
 )
+
+var fallbackOrders = []string{FallbackOrderFailure, FallbackOrderCredentials, FallbackOrderDeployments,
+	FallbackOrderRoutes, FallbackOrderProviders, FallbackOrderModels, FallbackOrderAuthors}
+
+var errFallbackOrder = configError("routing.fallbackOrder must be failure, credentials, deployments, routes, providers, models or authors")
 
 // What a request does about a pair that needs an encryption key that the request did not send.
 const (
@@ -322,9 +335,7 @@ func validMissingEncryptionKeys(value string) bool {
 	return value == MissingEncryptionKeysSkip || value == MissingEncryptionKeysFail
 }
 
-func validFallbackOrder(value string) bool {
-	return value == FallbackOrderFailure || value == FallbackOrderCredentials || value == FallbackOrderDeployments
-}
+func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrders, value) }
 
 // routingList is one kind of catalog ID that routing lists take, with the
 // permission that sets it.
@@ -712,7 +723,7 @@ func (c *Config) validate() error {
 		return configError("routing.affinity must be conversation or none")
 	}
 	if o := c.Routing.FallbackOrder; o != "" && !validFallbackOrder(o) {
-		return configError("routing.fallbackOrder must be failure, credentials or deployments")
+		return errFallbackOrder
 	}
 	if m := c.Routing.MissingEncryptionKeys; m != "" && !validMissingEncryptionKeys(m) {
 		return configError("routing.missingEncryptionKeys must be skip or fail")

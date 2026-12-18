@@ -295,14 +295,34 @@ type pairChoice struct {
 	index     int
 }
 
-// deploymentKey names a deployment of one provider.
-type deploymentKey struct {
-	provider   schemas.ModelProvider
-	deployment string
+// nodeKey names the catalog node whose other pairs wait after one of its pairs fails: a
+// deployment of one provider, or a route, provider, model or author.
+type nodeKey struct {
+	provider schemas.ModelProvider
+	id       string
 }
 
-func (c pairChoice) deployment() deploymentKey {
-	return deploymentKey{c.candidate.Provider, c.candidate.Deployment.ID}
+// node is the choice's node at the level that the fallback order sets back. The failure order
+// sets back deployments, and the credentials order none, so either counts deployments.
+func (c pairChoice) node(order string) nodeKey {
+	var id string
+	if order != policy.FallbackOrderDeployments {
+		ids := candidatePolicyIDs(c.candidate)
+		switch order {
+		case policy.FallbackOrderRoutes:
+			id = ids.route
+		case policy.FallbackOrderProviders:
+			id = ids.provider
+		case policy.FallbackOrderModels:
+			id = ids.model
+		case policy.FallbackOrderAuthors:
+			id = ids.author
+		}
+	}
+	if id == "" {
+		return nodeKey{c.candidate.Provider, c.candidate.Deployment.ID}
+	}
+	return nodeKey{id: id}
 }
 
 // FailureCause says what a failed pair rules out, which decides the pair that follows.
@@ -319,27 +339,27 @@ const (
 	DeploymentFailure
 )
 
-// following is the index of the pair that follows among choices: the first whose deployment
-// has not failed, else the first.
-func following(choices []pairChoice, failed []deploymentKey) int {
+// following is the index of the pair that follows among choices: the first whose node at the
+// order's level has not failed, else the first.
+func following(choices []pairChoice, failed []nodeKey, order string) int {
 	for i, choice := range choices {
-		if !slices.Contains(failed, choice.deployment()) {
+		if !slices.Contains(failed, choice.node(order)) {
 			return i
 		}
 	}
 	return 0
 }
 
-// setsBack reports whether a failure of this cause makes the failed deployment's other pairs
-// wait, under the fallback order that the request's policies set (routing.fallbackOrder).
+// setsBack reports whether a failure of this cause makes the other pairs of the failed pair's
+// node wait, under the fallback order that the request's policies set (routing.fallbackOrder).
 func setsBack(order string, cause FailureCause) bool {
 	switch order {
+	case "", policy.FallbackOrderFailure:
+		return cause == DeploymentFailure
 	case policy.FallbackOrderCredentials:
 		return false
-	case policy.FallbackOrderDeployments:
-		return true
 	}
-	return cause == DeploymentFailure
+	return true
 }
 
 // reachable marks the pairs that a request of this many calls reaches after some run of
@@ -348,19 +368,19 @@ func setsBack(order string, cause FailureCause) bool {
 func reachable(choices []pairChoice, slots int, order string) map[pairChoice]bool {
 	reached := make(map[pairChoice]bool, len(choices))
 	keeps, moves := !setsBack(order, AccountFailure), setsBack(order, DeploymentFailure)
-	var walk func(left []pairChoice, failed []deploymentKey, slots int)
-	walk = func(left []pairChoice, failed []deploymentKey, slots int) {
+	var walk func(left []pairChoice, failed []nodeKey, slots int)
+	walk = func(left []pairChoice, failed []nodeKey, slots int) {
 		if slots == 0 || len(left) == 0 {
 			return
 		}
-		i := following(left, failed)
+		i := following(left, failed, order)
 		reached[left[i]] = true
 		rest := slices.Delete(slices.Clone(left), i, i+1)
 		if keeps {
 			walk(rest, failed, slots-1)
 		}
 		if moves {
-			walk(rest, append(slices.Clip(failed), left[i].deployment()), slots-1)
+			walk(rest, append(slices.Clip(failed), left[i].node(order)), slots-1)
 		}
 	}
 	walk(choices, nil, slots)
@@ -375,10 +395,10 @@ type requestPlan struct {
 	variants *requestVariants
 	// choices are the pairs that the request can still reach, in routing order.
 	choices []pairChoice
-	// taken is the deployment of the pair handed out last, and failed lists those whose
-	// failure set their other pairs back.
-	taken  deploymentKey
-	failed []deploymentKey
+	// taken is the node of the pair handed out last at the order's level, and failed lists
+	// those whose failure set their other pairs back.
+	taken  nodeKey
+	failed []nodeKey
 	slots  int
 	// order is the routing.fallbackOrder of the request's policies.
 	order    string
@@ -794,7 +814,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		group, place int
 	}
 	var pairs []orderedPair
-	var deployments []deploymentKey
+	var nodes []nodeKey
 	for g, group := range ordered {
 		// Equal policies share routing work. Merge their credential choices
 		// back into the original preference order for this deployment.
@@ -805,14 +825,14 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			}
 		}
 		slices.SortFunc(pairs[start:], func(a, b orderedPair) int { return a.place - b.place })
-		if key := (deploymentKey{group[0].Provider, group[0].Deployment.ID}); !slices.Contains(deployments, key) {
-			deployments = append(deployments, key)
+		if key := (pairChoice{candidate: group[0]}).node(plan.order); !slices.Contains(nodes, key) {
+			nodes = append(nodes, key)
 		}
-		// Once the pairs hold as many deployments as the request has calls, every pair that a
-		// request can reach is among them: before each call, fewer deployments have failed and
-		// fewer pairs have been called than it takes to use up the pairs of the others. A
-		// simulation lists the pairs beyond.
-		if len(deployments) >= plan.slots && trace == nil {
+		// Once the pairs hold as many nodes of the order's level as the request has calls,
+		// every pair that a request can reach is among them: before each call, fewer of those
+		// nodes have failed or had a pair called than the pairs hold, and the first pair of one
+		// that has neither comes before every pair beyond. A simulation lists the pairs beyond.
+		if len(nodes) >= plan.slots && trace == nil {
 			break
 		}
 	}
@@ -888,16 +908,16 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 	}
 	p.fail(failure)
 	for {
-		if setsBack(p.order, cause) && p.taken != (deploymentKey{}) && !slices.Contains(p.failed, p.taken) {
+		if setsBack(p.order, cause) && p.taken != (nodeKey{}) && !slices.Contains(p.failed, p.taken) {
 			p.failed = append(p.failed, p.taken)
 		}
 		if p.slots == 0 || len(p.choices) == 0 {
 			break
 		}
-		i := following(p.choices, p.failed)
+		i := following(p.choices, p.failed, p.order)
 		choice := p.choices[i]
 		p.choices, p.slots = slices.Delete(p.choices, i, i+1), p.slots-1
-		p.taken = choice.deployment()
+		p.taken = choice.node(p.order)
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
 			var err error

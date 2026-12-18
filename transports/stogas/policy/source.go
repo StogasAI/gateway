@@ -653,7 +653,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		}
 		if order := doc.Routing.FallbackOrder; order != nil {
 			if !validFallbackOrder(*order) {
-				return nil, configError("routing.fallbackOrder must be failure, credentials or deployments")
+				return nil, errFallbackOrder
 			}
 			config.Routing.FallbackOrder = *order
 		}

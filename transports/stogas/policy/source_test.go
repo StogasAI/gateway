@@ -174,6 +174,8 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"routing":{"fallbacks":-1}}`, `{"routing":{"fallbacks":3}}`, `{"routing":{"fallbacks":null}}`,
 		`{"routing":{"fallbacks":{"maxPreDispatchCandidates":2}}}`,
 		`{"routing":{"fallbackOrder":"account"}}`, `{"routing":{"fallbackOrder":""}}`, `{"routing":{"fallbackOrder":null}}`, `{"routing":{"fallbackOrder":1}}`,
+		// A model belongs to several groups, and every candidate of a request for a group shares it.
+		`{"routing":{"fallbackOrder":"groups"}}`,
 		`{"routing":{"sort":[{"deployments":[]}]}}`, `{"routing":{"sort":[{"deployments":["deployment","deployment"]}]}}`,
 		`{"routing":{"sort":[{"deployments":["provider/model"]}]}}`, `{"routing":{"sort":[{"deployments":"deployment"}]}}`,
 		`{"routing":{"sort":[{"by":"provider.id","direction":"up"}]}}`,

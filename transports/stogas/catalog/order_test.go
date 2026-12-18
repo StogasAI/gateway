@@ -125,6 +125,56 @@ func TestTheFailureDecidesWhetherTheNextPairSharesTheDeployment(t *testing.T) {
 	}
 }
 
+// A fixed order makes the other pairs of the failed pair's deployment, route, provider, model or
+// author wait until no pair of another one is left, and then calls them in routing order.
+func TestAFixedOrderSetsBackThePairsOfTheFailedNodeAtItsLevel(t *testing.T) {
+	loadTestCatalog(t)
+	// Three models of two authors, in this routing order: Claude Haiku 5.5 at Anthropic and AWS,
+	// GPT-5.6 Sol at OpenAI and Claude Opus 4.6 at Anthropic.
+	mixed := []string{"anthropic-claude-haiku-5-5", "aws-claude-haiku-5-5", "openai-gpt-5.6-sol", "anthropic-claude-opus-4-6"}
+	// One model over two routes of AWS and one of Anthropic.
+	fable := []string{"aws-claude-fable-5-1", "aws-claude-fable-5-1-us", "aws-claude-fable-5-1-anthropic-hosted", "anthropic-claude-fable-5-1"}
+	for _, test := range []struct {
+		order       string
+		deployments []string
+		want        []string
+	}{
+		{policy.FallbackOrderCredentials, mixed, mixed[:3]},
+		{policy.FallbackOrderDeployments, mixed, mixed[:3]},
+		{policy.FallbackOrderProviders, mixed, mixed[:3]},
+		{policy.FallbackOrderModels, mixed, []string{mixed[0], mixed[2], mixed[3]}},
+		// Once every author has failed, the rest follow in routing order.
+		{policy.FallbackOrderAuthors, mixed, []string{mixed[0], mixed[2], mixed[1]}},
+		{policy.FallbackOrderDeployments, fable, fable[:3]},
+		{policy.FallbackOrderRoutes, fable, []string{fable[0], fable[2], fable[3]}},
+		{policy.FallbackOrderProviders, fable, []string{fable[0], fable[3], fable[1]}},
+		{policy.FallbackOrderModels, fable, fable[:3]},
+	} {
+		config := policyConfig(3)
+		config.Routing.FallbackOrder = test.order
+		config.Routing.Deployments = &policy.Lists{Allow: test.deployments}
+		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Deployments: test.deployments}})
+		var called []string
+		next, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"anthropic": {0}, "aws": {0}, "openai": {0}},
+			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
+				called = append(called, deployment.ID)
+				return nil
+			},
+		})
+		// Each failure is the account's, which the order leaves no say.
+		for range 2 {
+			if err != nil || next == nil {
+				break
+			}
+			next, err = next.NextPair(nil, AccountFailure)
+		}
+		if err != nil || !reflect.DeepEqual(called, test.want) {
+			t.Fatalf("%s over %v: called=%v error=%v", test.order, test.deployments, called, err)
+		}
+	}
+}
+
 // A tie fails a request only when some run of failures reaches a tied deployment.
 func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	loadTestCatalog(t)
@@ -152,66 +202,78 @@ func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	}
 }
 
-// reachable marks every pair that some run of failure causes takes, and no other, also where
-// planning stops at the first deployments that hold as many deployments as the request has
-// calls.
+// reachable marks every pair that some run of failure causes takes, and no other, under every
+// fallback order, also where planning stops at the first pairs that hold as many nodes of the
+// order's level as the request has calls.
 func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
-	for trial := range 2000 {
+	// Three models of two authors, served over three routes of two providers.
+	graph := compiledGraph{
+		Models: map[string]compiledModel{"m0": {AuthorID: "a0"}, "m1": {AuthorID: "a0"}, "m2": {AuthorID: "a1"}},
+		Routes: map[string]compiledRoute{"r0": {ProviderID: "openai"}, "r1": {ProviderID: "openai"}, "r2": {ProviderID: "azure"}},
+	}
+	snap := &snapshot{graph: graph}
+	orders := []string{"", policy.FallbackOrderFailure, policy.FallbackOrderCredentials, policy.FallbackOrderDeployments,
+		policy.FallbackOrderRoutes, policy.FallbackOrderProviders, policy.FallbackOrderModels, policy.FallbackOrderAuthors}
+	for trial := range 4000 {
 		// Up to five deployments with up to three credentials each, in a random routing order.
 		var choices []pairChoice
 		deployments := 1 + random.IntN(5)
-		candidates := make([]*ResolvedRequest, deployments)
-		for d := range candidates {
-			candidates[d] = &ResolvedRequest{Provider: schemas.OpenAI, Deployment: Deployment{ID: fmt.Sprintf("d%d", d)}}
+		for d := range deployments {
+			route := fmt.Sprintf("r%d", random.IntN(3))
+			candidate := &ResolvedRequest{
+				Provider:   schemas.ModelProvider(graph.Routes[route].ProviderID),
+				Deployment: Deployment{ID: fmt.Sprintf("d%d", d), ModelID: fmt.Sprintf("m%d", random.IntN(3)), RouteID: route, snapshot: snap},
+			}
 			for c := range 1 + random.IntN(3) {
-				choices = append(choices, pairChoice{candidates[d], c})
+				choices = append(choices, pairChoice{candidate, c})
 			}
 		}
 		random.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
 		slots := 1 + random.IntN(3)
-		order := []string{"", policy.FallbackOrderFailure, policy.FallbackOrderCredentials, policy.FallbackOrderDeployments}[trial%4]
+		order := orders[trial%len(orders)]
 		reached := reachable(choices, slots, order)
 		taken := map[pairChoice]bool{}
 		for run := range 1 << (slots - 1) {
 			plan := &requestPlan{choices: slices.Clone(choices), slots: slots, order: order, variants: &requestVariants{}}
 			cause := AccountFailure
 			for step := 0; plan.slots > 0 && len(plan.choices) > 0; step++ {
-				if setsBack(order, cause) && !slices.Contains(plan.failed, plan.taken) {
+				if setsBack(order, cause) && step > 0 && !slices.Contains(plan.failed, plan.taken) {
 					plan.failed = append(plan.failed, plan.taken)
 				}
-				i := following(plan.choices, plan.failed)
+				i := following(plan.choices, plan.failed, order)
 				choice := plan.choices[i]
-				// The first untried pair of a deployment that has not failed comes next, and any
-				// untried pair once every deployment has failed.
+				// The first untried pair of a node that has not failed comes next, and any untried
+				// pair once every node has failed.
 				for _, earlier := range plan.choices[:i] {
-					if !slices.Contains(plan.failed, earlier.deployment()) {
-						t.Fatalf("trial %d: %v passed over %v", trial, choice, earlier)
+					if !slices.Contains(plan.failed, earlier.node(order)) {
+						t.Fatalf("trial %d, order %q: %v passed over %v", trial, order, choice, earlier)
 					}
 				}
 				taken[choice] = true
-				plan.choices, plan.slots, plan.taken = slices.Delete(plan.choices, i, i+1), plan.slots-1, choice.deployment()
+				plan.choices, plan.slots, plan.taken = slices.Delete(plan.choices, i, i+1), plan.slots-1, choice.node(order)
 				cause = FailureCause(run >> step & 1)
 			}
 		}
 		if !maps.Equal(reached, taken) {
-			t.Fatalf("trial %d: reached %v, runs took %v", trial, reached, taken)
+			t.Fatalf("trial %d, order %q: reached %v, runs took %v", trial, order, reached, taken)
 		}
 		// A fixed order leaves one path: the first pairs in routing order, or the first pair of
-		// each deployment and then the rest in routing order.
+		// each node and then the rest in routing order.
 		switch order {
+		case "", policy.FallbackOrderFailure:
 		case policy.FallbackOrderCredentials:
 			for i, choice := range choices {
 				if reached[choice] != (i < slots) {
 					t.Fatalf("trial %d: credentials first reaches %v of %v", trial, reached, choices)
 				}
 			}
-		case policy.FallbackOrderDeployments:
+		default:
 			var want []pairChoice
-			var seen []deploymentKey
+			var seen []nodeKey
 			for _, choice := range choices {
-				if !slices.Contains(seen, choice.deployment()) {
-					seen, want = append(seen, choice.deployment()), append(want, choice)
+				if !slices.Contains(seen, choice.node(order)) {
+					seen, want = append(seen, choice.node(order)), append(want, choice)
 				}
 			}
 			for _, choice := range choices {
@@ -221,25 +283,24 @@ func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 			}
 			for i, choice := range want {
 				if reached[choice] != (i < slots) {
-					t.Fatalf("trial %d: deployments first reaches %v, want the first %d of %v", trial, reached, slots, want)
+					t.Fatalf("trial %d: %s first reaches %v, want the first %d of %v", trial, order, reached, slots, want)
 				}
 			}
 		}
-		// The pairs up to the first that holds as many deployments as calls keep every
-		// reachable pair.
+		// The pairs up to the first that holds as many nodes as calls keep every reachable pair.
 		var prefix []pairChoice
-		var seen []deploymentKey
+		var seen []nodeKey
 		for _, choice := range choices {
 			prefix = append(prefix, choice)
-			if !slices.Contains(seen, choice.deployment()) {
-				seen = append(seen, choice.deployment())
+			if !slices.Contains(seen, choice.node(order)) {
+				seen = append(seen, choice.node(order))
 			}
 			if len(seen) >= slots {
 				break
 			}
 		}
 		if !maps.Equal(reachable(prefix, slots, order), reached) {
-			t.Fatalf("trial %d: the first pairs reach %v, all reach %v", trial, reachable(prefix, slots, order), reached)
+			t.Fatalf("trial %d, order %q: the first pairs reach %v, all reach %v", trial, order, reachable(prefix, slots, order), reached)
 		}
 	}
 }

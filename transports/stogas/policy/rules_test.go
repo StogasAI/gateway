@@ -1241,6 +1241,8 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 		{"", FallbackOrderCredentials, FallbackOrderDeployments, FallbackOrderCredentials},
 		{FallbackOrderFailure, FallbackOrderCredentials, FallbackOrderDeployments, FallbackOrderFailure},
 		{FallbackOrderDeployments, "", FallbackOrderCredentials, FallbackOrderDeployments},
+		{"", FallbackOrderProviders, FallbackOrderRoutes, FallbackOrderProviders},
+		{FallbackOrderAuthors, FallbackOrderModels, "", FallbackOrderAuthors},
 	} {
 		config, err := ComposeSources([]ScopedSource{
 			{Scope: OrganizationScope, Value: source(test.organization)},
