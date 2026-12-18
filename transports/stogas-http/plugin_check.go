@@ -2,7 +2,9 @@ package stogashttp
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,10 +37,11 @@ var (
 )
 
 // pluginTest answers a test: each receiver's result in the policy's order, and the plugins that no
-// sent key opened.
+// sent key opened. Each says in Name what it is and in Message what happened, in the words that the
+// dashboard and the CLI show as they are, so that no client decides again what an answer means.
 type pluginTest struct {
-	Results  []pluginTestResult `json:"results"`
-	Untested []pluginTestPlace  `json:"untested"`
+	Results  []pluginTestResult   `json:"results"`
+	Untested []pluginTestUntested `json:"untested"`
 }
 
 // pluginTestPlace names a plugin in the rule, or in the policy itself without one.
@@ -47,16 +50,81 @@ type pluginTestPlace struct {
 	Rule   string `json:"rule,omitempty"`
 }
 
+// named names what the place holds: `Destination 2`, or `Rule "eu", destination 2` in a rule.
+func (p pluginTestPlace) named(what string) string {
+	if p.Rule == "" {
+		return strings.ToUpper(what[:1]) + what[1:]
+	}
+	return `Rule "` + p.Rule + `", ` + what
+}
+
+type pluginTestUntested struct {
+	pluginTestPlace
+	Name    string `json:"name"`
+	Message string `json:"message"`
+}
+
 // pluginTestResult names a receiver by where the policy lists it, never by its URL, which the
-// policy may encrypt. It holds the receiver's status or the reason it gave none, and never the
-// rest of its answer, so that a test reads nothing from an address that the caller cannot reach.
-// Allowed is what a screening service decided, and is absent when its answer decides nothing.
+// policy may encrypt and which often holds a credential. It holds the receiver's status or the
+// reason it gave none, and never the rest of its answer, so that a test reads nothing from an
+// address that the caller cannot reach. Allowed is what a screening service decided, and is absent
+// when its answer decides nothing. Passed says whether the receiver works: a destination took the
+// record, or a service allowed or refused the request.
 type pluginTestResult struct {
 	pluginTestPlace
 	Index   int    `json:"index"`
+	Name    string `json:"name"`
 	Status  int    `json:"status,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Allowed *bool  `json:"allowed,omitempty"`
+	Passed  bool   `json:"passed"`
+	Message string `json:"message"`
+}
+
+// pluginTestUntestedMessage says why a plugin got no test.
+const pluginTestUntestedMessage = "Not tested, because the test has no key for its encrypted settings"
+
+// describe sets whether the receiver passed and what it did. waited is how long the gateway
+// waited for its answer.
+func (r *pluginTestResult) describe(waited time.Duration) {
+	switch {
+	case r.Allowed != nil && *r.Allowed:
+		r.Passed, r.Message = true, fmt.Sprintf("Allowed the test request (%d)", r.Status)
+	case r.Allowed != nil:
+		r.Passed, r.Message = true, fmt.Sprintf("Refused the test request (%d)", r.Status)
+	case r.Status >= 300 && r.Status < 400:
+		r.Message = fmt.Sprintf("Redirected (%d). Use the URL that it redirects to.", r.Status)
+	case r.Status != 0 && r.Plugin == billing.PluginScreening:
+		r.Message = fmt.Sprintf("Answered %d without allowing or refusing the test request", r.Status)
+	case r.Status >= 200 && r.Status < 300:
+		r.Passed, r.Message = true, fmt.Sprintf("Accepted (%d)", r.Status)
+	case r.Status != 0:
+		r.Message = fmt.Sprintf("Refused (%d)", r.Status)
+	default:
+		r.Message = pluginTestFailure(r.Error, waited)
+	}
+}
+
+// pluginTestFailure says why a receiver gave no status. A class that a later client does not know
+// reads as a failure to connect.
+func pluginTestFailure(class string, waited time.Duration) string {
+	switch class {
+	case webhookclient.FailureDNS:
+		return "Host not found"
+	case webhookclient.FailureAddress:
+		return "Host address is not public"
+	case webhookclient.FailureTLS:
+		return "TLS handshake failed"
+	case webhookclient.FailureTimeout:
+		if seconds := int(waited / time.Second); seconds != 1 {
+			return fmt.Sprintf("No answer within %d seconds", seconds)
+		}
+		return "No answer within 1 second"
+	case exporter.TestErrorCredentials:
+		return "AWS refused the role. Check its trust policy."
+	default:
+		return "Connection failed"
+	}
 }
 
 func (s *Server) testPlugins(ctx *requestContext) {
@@ -108,9 +176,10 @@ func (s *Server) testPlugins(ctx *requestContext) {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_policy", "message": invalidPolicyMessage(err, len(keys) > 0), "type": "invalid_request_error"}})
 		return
 	}
-	result := pluginTest{Results: make([]pluginTestResult, len(receivers)), Untested: make([]pluginTestPlace, len(closed))}
+	result := pluginTest{Results: make([]pluginTestResult, len(receivers)), Untested: make([]pluginTestUntested, len(closed))}
 	for i, plugin := range closed {
-		result.Untested[i] = pluginTestPlace{Plugin: plugin.Plugin, Rule: plugin.Rule}
+		place := pluginTestPlace{Plugin: plugin.Plugin, Rule: plugin.Rule}
+		result.Untested[i] = pluginTestUntested{place, place.named(plugin.Plugin), pluginTestUntestedMessage}
 	}
 	if len(receivers) == 0 {
 		s.writeJSON(ctx, http.StatusOK, result)
@@ -126,7 +195,11 @@ func (s *Server) testPlugins(ctx *requestContext) {
 	// The places of the destinations and of the services in the results.
 	var exported, screened []int
 	for i, receiver := range receivers {
-		result.Results[i] = pluginTestResult{pluginTestPlace: pluginTestPlace{Plugin: receiver.Plugin, Rule: receiver.Rule}, Index: receiver.Index}
+		place, noun := pluginTestPlace{Plugin: receiver.Plugin, Rule: receiver.Rule}, "destination"
+		if receiver.Plugin == billing.PluginScreening {
+			noun = "service"
+		}
+		result.Results[i] = pluginTestResult{pluginTestPlace: place, Index: receiver.Index, Name: place.named(fmt.Sprintf("%s %d", noun, receiver.Index+1))}
 		if receiver.Plugin == billing.PluginScreening {
 			services, screened = append(services, receiver.Service), append(screened, i)
 		} else {
@@ -172,7 +245,7 @@ func (s *Server) testPlugins(ctx *requestContext) {
 	tests.Wait()
 	if err := errors.Join(sendErr, askErr); err != nil {
 		if errors.Is(err, webhookclient.ErrMemory) {
-			s.writeRequestMemoryCapacity(ctx)
+			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
@@ -181,10 +254,12 @@ func (s *Server) testPlugins(ctx *requestContext) {
 	for i, outcome := range sent {
 		at := &result.Results[exported[i]]
 		at.Status, at.Error = outcome.Status, outcome.Error
+		at.describe(exporter.AttemptTimeout)
 	}
 	for i, outcome := range asked {
 		at := &result.Results[screened[i]]
 		at.Status, at.Error, at.Allowed = outcome.Status, outcome.Error, outcome.Allowed
+		at.describe(services[i].Timeout())
 	}
 	s.writeJSON(ctx, http.StatusOK, result)
 }

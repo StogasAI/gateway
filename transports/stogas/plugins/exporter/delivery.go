@@ -26,7 +26,7 @@ const (
 	// OpenTelemetry's default export timeout and Kong HTTP Log's default timeout.
 	// It bounds connecting, TLS and waiting for response headers; large uploads
 	// are bounded by the delivery window instead.
-	attemptTimeout = 10 * time.Second
+	AttemptTimeout = 10 * time.Second
 	// Fluent Bit's default retry limit. OTLP's retryable statuses decide whether
 	// the second attempt is used.
 	maxAttempts = 2
@@ -65,7 +65,7 @@ type deliveryClient struct {
 }
 
 func newDeliveryClient(options Options) deliveryClient {
-	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: attemptTimeout, MaxConnsPerHost: maxConnsPerHost}), options}
+	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: AttemptTimeout, MaxConnsPerHost: maxConnsPerHost}), options}
 }
 
 // entry is a record in the form that a delivery sends it, between what the

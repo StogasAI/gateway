@@ -20,8 +20,7 @@ const (
 // A gateway tests an organization's export destinations and screening services
 // at up to one test every six seconds, five at once, so that a member who
 // corrects one can try again at once while nobody makes gateways send to
-// addresses of their choice at a useful rate. Control limits how many grants
-// each member gets as well.
+// addresses of their choice at a useful rate.
 var pluginTestLimit = localRequestLimit{ratePerSecond: 1.0 / 6, burst: 5}
 
 var ErrPolicyCheckGrant = &RequestError{"invalid_check_grant", "The policy check grant is invalid or expired. Run the check again.", 401}

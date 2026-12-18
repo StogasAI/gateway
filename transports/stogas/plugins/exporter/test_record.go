@@ -101,7 +101,7 @@ next:
 		return nil, webhookclient.ErrMemory
 	}
 	r.seal()
-	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	ctx, cancel := context.WithTimeout(ctx, AttemptTimeout)
 	defer cancel()
 	sent := make([]TestResult, len(receivers))
 	var wait sync.WaitGroup
