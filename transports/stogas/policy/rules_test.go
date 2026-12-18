@@ -1048,9 +1048,24 @@ func TestRulesSkipTheKeysThatTheyExclude(t *testing.T) {
 	}
 }
 
-func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
+func TestIncludeAndExcludeNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
+	for _, field := range []string{"include", "exclude"} {
+		t.Run(field, func(t *testing.T) { testListsNameOnlyResourcesUnderTheirPolicy(t, field) })
+	}
+	// A resource cannot be both a target and an exception.
+	both := `{"rules":{"r":{"include":{"keys":["` + excludedKey + `"]},"exclude":{"keys":["` + otherKey + `","` + excludedKey + `"]},"input":{"asciiOnly":true}}}}`
+	if _, err := CompileSource([]byte(both)); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("a rule listed one key in both lists: %v", err)
+	}
+	// An ID of one kind in each list is two resources.
+	if _, err := CompileSource([]byte(`{"rules":{"r":{"include":{"keys":["` + excludedKey + `"]},"exclude":{"members":["` + excludedKey + `"]},"input":{"asciiOnly":true}}}}`)); err != nil {
+		t.Fatalf("a key and a member with one ID: %v", err)
+	}
+}
+
+func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 	rule := func(exclude string) string {
-		return `{"rules":{"r":{"exclude":` + exclude + `,"input":{"asciiOnly":true}}}}`
+		return `{"rules":{"r":{"` + field + `":` + exclude + `,"input":{"asciiOnly":true}}}}`
 	}
 	for _, exclude := range []string{
 		`{}`, `[]`, `["` + excludedKey + `"]`, `null`, `{"keys":[]}`, `{"keys":null}`, `{"keys":"` + excludedKey + `"}`,
@@ -1061,16 +1076,19 @@ func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 			t.Errorf("exclude %s compiled: %v", exclude, err)
 		}
 	}
-	// Every default ordering of a chain applies, so none can leave a key out.
-	if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","exclude":{"keys":["` + excludedKey + `"]},"routing":{"sort":[{"by":"provider.id"}]}}}}`)); !errors.Is(err, ErrInvalidConfig) {
-		t.Errorf("a default ordering took exclusions: %v", err)
+	// Every default ordering of a chain applies, so none can leave a key out, and the affinity
+	// is set where the ordering is.
+	for _, settings := range []string{`"routing":{"sort":[{"by":"provider.id"}]}`, `"routing":{"affinity":"none"}`} {
+		if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","` + field + `":{"keys":["` + excludedKey + `"]},` + settings + `}}}`)); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("a default ordering took %s: %v", field, err)
+		}
 	}
 	// The last scope is a folder that three folders hold, which excludes as every folder does.
 	const deepFolder Scope = "folder at level 4"
 	kinds := map[Scope][]string{OrganizationScope: {"folders", "members", "keys"}, FolderScope: {"folders", "members", "keys"}, deepFolder: {"folders", "members", "keys"}}
 	empty := ruleSource(t, `{}`)
 	for _, scope := range []Scope{OrganizationScope, FolderScope, deepFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
-		for kind := range exclusionKinds {
+		for kind := range targetKinds {
 			source := ruleSource(t, rule(`{"`+kind+`":["`+excludedKey+`"]}`))
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: scope, Value: source}, {Scope: KeyScope, Value: empty}}
 			if scope == deepFolder {
@@ -1082,14 +1100,14 @@ func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 			}
 			_, err := ComposeSources(sources)
 			if allowed := slices.Contains(kinds[scope], kind); allowed != (err == nil) || err != nil && !errors.Is(err, ErrInvalidConfig) {
-				t.Errorf("%s policy excluding %s: allowed=%v err=%v", scope, kind, allowed, err)
+				t.Errorf("%s policy with %s %s: allowed=%v err=%v", scope, field, kind, allowed, err)
 			}
 		}
 	}
 	// A key cannot leave itself out of its own rule, and a request cannot leave its key out.
 	own := ruleSource(t, rule(`{"keys":["`+excludedKey+`"]}`))
 	if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: KeyScope, ID: excludedKey, Value: own}}); !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("a key policy excluded its own key: %v", err)
+		t.Fatalf("a key policy listed its own key in %s: %v", field, err)
 	}
 	parent, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{"delegation":{"requests":true}}`)}, {Scope: KeyScope, ID: excludedKey, Value: empty}})
 	if err != nil {
@@ -1100,7 +1118,80 @@ func TestExclusionsNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ApplyRequest(parent, request); !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("a request policy took exclusions: %v", err)
+		t.Fatalf("a request policy took %s: %v", field, err)
+	}
+}
+
+// A rule with include applies to the keys below its policy whose chain holds a
+// listed resource, less those that exclude lists, as Entra Conditional Access
+// includes and excludes users. A chain with nothing below the policy, such as
+// the policy's own preview, applies it.
+func TestRulesApplyOnlyToTheKeysThatTheyInclude(t *testing.T) {
+	org := ruleSource(t, `{"rules":{
+		"team":{"include":{"folders":["`+excludedChild+`"]},"exclude":{"keys":["`+excludedKey+`"]},"input":{"asciiOnly":true},"limits":{"monthly":{"usd":"500"}}},
+		"person":{"include":{"members":["`+excludedMember+`"],"keys":["`+otherKey+`"]},"timeouts":{"outputIdleSeconds":30}}}}`)
+	empty := ruleSource(t, `{}`)
+	chain := func(child, member, key string) []ScopedSource {
+		return []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: excludedFolder, Value: empty},
+			{Scope: FolderScope, ID: child, Value: empty}, {Scope: MemberScope, ID: member, Value: empty}, {Scope: KeyScope, ID: key, Value: empty}}
+	}
+	const elsewhere = "018f6f3d-0000-7000-8000-000000000009"
+	for _, test := range []struct {
+		name         string
+		sources      []ScopedSource
+		ascii        bool
+		idle, limits int
+	}{
+		{"a key elsewhere", chain(elsewhere, elsewhere, elsewhere), false, 0, 0},
+		{"a key in the included folder", chain(excludedChild, elsewhere, elsewhere), true, 0, 1},
+		{"the excluded key in the included folder", chain(excludedChild, elsewhere, excludedKey), false, 0, 0},
+		{"a key of the included member", chain(elsewhere, excludedMember, elsewhere), false, 30, 0},
+		{"the included key", chain(elsewhere, elsewhere, otherKey), false, 30, 0},
+		{"the included key in the included folder", chain(excludedChild, elsewhere, otherKey), true, 30, 1},
+		// An ID matches only the kind that lists it.
+		{"a member with the included key's ID", chain(elsewhere, otherKey, elsewhere), false, 0, 0},
+		// A key in no folder and of no member holds only itself.
+		{"a service key in no folder", []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: KeyScope, ID: elsewhere, Value: empty}}, false, 0, 0},
+		// The organization's own preview names nothing below it.
+		{"the organization alone", []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}}, true, 30, 1},
+		// A folder's preview names the folder, which neither rule lists.
+		{"another folder's preview", []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: elsewhere, Value: empty}}, false, 0, 0},
+		{"the included folder's preview", []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: excludedChild, Value: empty}}, true, 0, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			composed, err := ComposeSources(test.sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			active, err := composed.Activate(ruleValues{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			idle := 0
+			if active.Timeouts != nil && active.Timeouts.OutputIdleSeconds != nil {
+				idle = *active.Timeouts.OutputIdleSeconds
+			}
+			if ascii := active.Input != nil && active.Input.ASCIIOnly; ascii != test.ascii || idle != test.idle || len(active.ActiveRules) != test.limits {
+				t.Fatalf("ascii=%v idle=%d limits=%v", ascii, idle, active.ActiveRules)
+			}
+			// The digest names the rules that the chain skips after the organization's content.
+			values := make([][]string, len(test.sources))
+			for i, entry := range test.sources {
+				values[i] = []string{string(entry.Scope), entry.Value.Digest}
+			}
+			for _, rule := range org.Rules {
+				if !slices.ContainsFunc(composed.sources[0].Value.Rules, func(kept Rule) bool { return kept.Name == rule.Name }) {
+					values[0] = append(values[0], rule.Name)
+				}
+			}
+			raw, _ := json.Marshal(values)
+			if sum := sha256.Sum256(raw); ChainDigest(test.sources) != hex.EncodeToString(sum[:]) {
+				t.Fatalf("digest does not name the skipped rules %v", values[0][2:])
+			}
+			if len(org.Rules) != 2 {
+				t.Fatal("composition changed a shared source")
+			}
+		})
 	}
 }
 
@@ -1132,30 +1223,58 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 	}
 }
 
-// A kept rule's exclusions decide which keys its settings apply to, so a
-// policy that can no longer set a section cannot change them either.
-func TestChangingExclusionsNeedsTheRuleSectionsPermission(t *testing.T) {
-	folder := func(exclude string) string {
-		return `{"rules":{"ascii":{"exclude":{"keys":[` + exclude + `]},"input":{"asciiOnly":true}}}}`
-	}
-	inspect := func(delegation, proposal, previous string) error {
-		_, err := InspectSources([]InspectionSource{
-			{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"folders":` + delegation + `}}`)},
-			{Scope: FolderScope, ID: excludedFolder, Config: json.RawMessage(proposal)},
-			{Scope: KeyScope, Config: json.RawMessage(`{}`)},
-		}, &InspectionEdit{Scope: FolderScope, ID: excludedFolder, Previous: json.RawMessage(previous)})
-		return err
-	}
-	one, two := `"`+excludedKey+`"`, `"`+excludedKey+`","`+otherKey+`"`
-	if err := inspect(`["limits"]`, folder(one), folder(one)); err != nil {
-		t.Fatalf("an unchanged kept rule failed: %v", err)
-	}
-	for _, change := range [][2]string{{one, two}, {two, one}} {
-		if err := inspect(`["limits"]`, folder(change[1]), folder(change[0])); !errors.Is(err, ErrPolicyEditForbidden) {
-			t.Fatalf("exclusions of a kept rule changed from %s to %s: %v", change[0], change[1], err)
+// A rule for other keys is no part of a key's combined policy, and its list of the keys that it
+// applies to stays out of the one of a key that it holds.
+func TestInspectionLeavesOutRulesForOtherKeys(t *testing.T) {
+	org := `{"rules":{"team":{"include":{"keys":["` + excludedKey + `","` + otherKey + `"]},"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
+	inspect := func(key string) []map[string]any {
+		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
+			{Scope: KeyScope, ID: key, Config: json.RawMessage(`{}`)}}, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err := inspect(`["input"]`, folder(change[1]), folder(change[0])); err != nil {
-			t.Fatalf("a permitted section's exclusions could not change: %v", err)
+		raw, _ := json.Marshal(inspection.Effective["rules"])
+		var rules []map[string]any
+		if err := json.Unmarshal(raw, &rules); err != nil {
+			t.Fatal(err)
+		}
+		return rules
+	}
+	listed, other := inspect(excludedKey), inspect("018f6f3d-0000-7000-8000-000000000009")
+	if len(listed) != 2 || listed[1]["name"] != "team" || listed[1]["skipped"] != nil || listed[1]["config"].(map[string]any)["include"] != nil {
+		t.Fatalf("listed key: %v", listed)
+	}
+	if len(other) != 1 || other[0]["name"] != "kept" {
+		t.Fatalf("other key: %v", other)
+	}
+}
+
+// A kept rule's lists decide which keys its settings apply to, so a policy
+// that can no longer set a section cannot change them either.
+func TestChangingARulesListsNeedsTheRuleSectionsPermission(t *testing.T) {
+	for _, field := range []string{"include", "exclude"} {
+		folder := func(keys string) string {
+			return `{"rules":{"ascii":{"` + field + `":{"keys":[` + keys + `]},"input":{"asciiOnly":true}}}}`
+		}
+		inspect := func(delegation, proposal, previous string) error {
+			_, err := InspectSources([]InspectionSource{
+				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"folders":` + delegation + `}}`)},
+				{Scope: FolderScope, ID: excludedFolder, Config: json.RawMessage(proposal)},
+				{Scope: KeyScope, Config: json.RawMessage(`{}`)},
+			}, &InspectionEdit{Scope: FolderScope, ID: excludedFolder, Previous: json.RawMessage(previous)})
+			return err
+		}
+		one, two := `"`+excludedKey+`"`, `"`+excludedKey+`","`+otherKey+`"`
+		if err := inspect(`["limits"]`, folder(one), folder(one)); err != nil {
+			t.Fatalf("%s: an unchanged kept rule failed: %v", field, err)
+		}
+		for _, change := range [][2]string{{one, two}, {two, one}} {
+			if err := inspect(`["limits"]`, folder(change[1]), folder(change[0])); !errors.Is(err, ErrPolicyEditForbidden) {
+				t.Fatalf("%s of a kept rule changed from %s to %s: %v", field, change[0], change[1], err)
+			}
+			if err := inspect(`["input"]`, folder(change[1]), folder(change[0])); err != nil {
+				t.Fatalf("%s of a permitted section could not change: %v", field, err)
+			}
 		}
 	}
 }

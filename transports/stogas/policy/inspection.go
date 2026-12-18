@@ -387,11 +387,17 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	for i, entry := range entries {
 		document := documents[i]
 		for _, rule := range sources[i].Value.Rules {
+			by, skipped := rule.skippedBy(sources, i)
+			if skipped && by == (Resource{}) {
+				// The rule lists only resources that this chain doesn't hold.
+				continue
+			}
 			config := document.rules[rule.Name].fields
-			if rule.Exclude != nil {
-				// The list names other resources. This chain shows only the
-				// one of its own that the rule lists.
+			if rule.Include != nil || rule.Exclude != nil {
+				// The lists name other resources. This chain shows only the
+				// one of its own that the rule excludes.
 				config = maps.Clone(config)
+				delete(config, "include")
 				delete(config, "exclude")
 			}
 			// A default ordering joins routing.sort, whose sortFrom names its
@@ -404,7 +410,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 				}
 			}
 			item := map[string]any{"policy": inspectionReference(entry), "name": rule.Name, "config": config}
-			if by, skipped := rule.excludedBy(sources); skipped {
+			if skipped {
 				item["skipped"] = map[string]any{"scope": by.Scope, "id": by.ID}
 			}
 			if list := replacements[ruleKey{i, rule.Name}]; len(list) > 0 {

@@ -22,84 +22,97 @@ type Rule struct {
 	Value      *Source
 	Encrypted  *SourceDocument
 	HasLimits  bool
-	// Exclude lists the resources whose keys skip the rule.
-	Exclude map[Resource]struct{}
+	// Include lists the resources whose keys alone the rule applies to, and
+	// Exclude the resources whose keys skip it.
+	Include, Exclude map[Resource]struct{}
 }
 
-// exclusionKinds are the resources that a rule can exclude, under the names
-// that delegation gives them. A credential is chosen for each attempt, and
-// whoever manages members can give anyone a role, so neither can be listed.
-var exclusionKinds = map[string]Scope{"folders": FolderScope, "members": MemberScope, "keys": KeyScope}
+// targetKinds are the resources that a rule can include or exclude, under the
+// names that delegation gives them. A credential is chosen for each attempt,
+// and whoever manages members can give anyone a role, so neither can be listed.
+var targetKinds = map[string]Scope{"folders": FolderScope, "members": MemberScope, "keys": KeyScope}
 
-func parseExclusions(name string, raw json.RawMessage) (map[Resource]struct{}, error) {
+func parseTargets(name, field string, raw json.RawMessage) (map[Resource]struct{}, error) {
 	var lists map[string][]string
 	if jsonv2.Unmarshal(raw, &lists) != nil || len(lists) == 0 {
-		return nil, configError("rule %q exclude requires lists of folders, members or keys", name)
+		return nil, configError("rule %q %s requires lists of folders, members or keys", name, field)
 	}
-	excluded := map[Resource]struct{}{}
+	listed := map[Resource]struct{}{}
 	for kind, ids := range lists {
-		scope, ok := exclusionKinds[kind]
+		scope, ok := targetKinds[kind]
 		if !ok || len(ids) == 0 {
-			return nil, configError("rule %q exclude requires lists of folders, members or keys", name)
+			return nil, configError("rule %q %s requires lists of folders, members or keys", name, field)
 		}
 		for _, id := range ids {
 			resource := Resource{scope, id}
-			if _, listed := excluded[resource]; listed || !policyEntityID.MatchString(id) {
-				return nil, configError("rule %q exclude requires distinct lowercase UUIDv7 IDs", name)
+			if _, twice := listed[resource]; twice || !policyEntityID.MatchString(id) {
+				return nil, configError("rule %q %s requires distinct lowercase UUIDv7 IDs", name, field)
 			}
-			excluded[resource] = struct{}{}
+			listed[resource] = struct{}{}
 		}
 	}
-	return excluded, nil
+	return listed, nil
 }
 
-// excludedBy returns the first resource of the chain that the rule lists.
-func (r Rule) excludedBy(chain []ScopedSource) (Resource, bool) {
-	if r.Exclude == nil {
+// skippedBy reports whether a chain skips the rule of its policy at position:
+// a resource of the chain that the rule excludes, which it returns, or, for a
+// rule with include, none of the chain's folders, members and keys below the
+// policy among the listed ones. A chain that holds none below it, such as the
+// policy's own preview, decides nothing by include.
+func (r Rule) skippedBy(chain []ScopedSource, position int) (Resource, bool) {
+	if r.Include == nil && r.Exclude == nil {
 		return Resource{}, false
 	}
-	for _, entry := range chain {
+	below, included := false, r.Include == nil
+	for _, entry := range chain[position+1:] {
+		if _, kind := targetScopes[entry.Scope]; !kind || entry.ID == "" {
+			continue
+		}
 		resource := Resource{entry.Scope, entry.ID}
 		if _, listed := r.Exclude[resource]; listed {
 			return resource, true
 		}
+		_, listed := r.Include[resource]
+		below, included = true, included || listed
 	}
-	return Resource{}, false
+	return Resource{}, below && !included
 }
 
-// excludable reports whether a policy of scope can exclude resources from a rule. A policy
-// excludes only what lies under it, as it delegates: the organization and a folder hold folders
-// and keys, and members use keys of every folder, so each policy above them can list one.
-func excludable(scope Scope) bool {
+var targetScopes = map[Scope]struct{}{FolderScope: {}, MemberScope: {}, KeyScope: {}}
+
+// targetable reports whether a policy of scope can list resources in a rule. A policy lists
+// only what lies under it, as it delegates: the organization and a folder hold folders and keys,
+// and members use keys of every folder, so each policy above them can list one.
+func targetable(scope Scope) bool {
 	return scope == OrganizationScope || scope == FolderScope
 }
 
-func (s *Source) validateExclusions(scope Scope) error {
+func (s *Source) validateTargets(scope Scope) error {
+	if targetable(scope) {
+		return nil
+	}
 	for _, rule := range s.Rules {
-		for resource := range rule.Exclude {
-			if !excludable(scope) {
-				return configError("%s policies cannot exclude %ss from a rule", scope, resource.Scope)
-			}
+		if rule.Include != nil || rule.Exclude != nil {
+			return configError("%s policies cannot list folders, members or keys in a rule's include or exclude", scope)
 		}
 	}
 	return nil
 }
 
-// applyExclusions returns the chain without the rules that exclude one of its
-// resources, so that a skipped rule requires, replaces and counts nothing. A
-// source that loses rules is copied; its expressions, plugins and work
-// allowance stay shared.
-func applyExclusions(sources []ScopedSource) ([]ScopedSource, error) {
+// applyTargets returns the chain without the rules that it skips, so that a
+// skipped rule requires, replaces and counts nothing. A source that loses
+// rules is copied; its expressions, plugins and work allowance stay shared.
+func applyTargets(sources []ScopedSource) ([]ScopedSource, error) {
 	applied := sources
 	for i, entry := range sources {
-		if entry.Value == nil || !entry.Value.excludes {
+		if entry.Value == nil || !entry.Value.targets {
 			continue
 		}
-		if err := entry.Value.validateExclusions(entry.Scope); err != nil {
+		if err := entry.Value.validateTargets(entry.Scope); err != nil {
 			return nil, err
 		}
 		rules := slices.DeleteFunc(slices.Clone(entry.Value.Rules), func(rule Rule) bool {
-			_, skipped := rule.excludedBy(sources)
+			_, skipped := rule.skippedBy(sources, i)
 			return skipped
 		})
 		if len(rules) == len(entry.Value.Rules) {
@@ -158,7 +171,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 		settings := make(map[string]json.RawMessage, len(fields))
 		for field, value := range fields {
 			switch field {
-			case "when", "mode", "exclude":
+			case "when", "mode", "include", "exclude":
 			case "limits", "routing", "plugins", "input", "access", "timeouts":
 				settings[field] = value
 			default:
@@ -206,11 +219,20 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 				return nil, err
 			}
 		}
-		if value, ok := fields["exclude"]; ok {
-			var err error
-			rule.Exclude, err = parseExclusions(name, value)
-			if err != nil {
-				return nil, err
+		for _, target := range []struct {
+			field string
+			list  *map[Resource]struct{}
+		}{{"include", &rule.Include}, {"exclude", &rule.Exclude}} {
+			if value, ok := fields[target.field]; ok {
+				var err error
+				if *target.list, err = parseTargets(name, target.field, value); err != nil {
+					return nil, err
+				}
+			}
+		}
+		for resource := range rule.Include {
+			if _, both := rule.Exclude[resource]; both {
+				return nil, configError("rule %q cannot list %s %s in both include and exclude", name, resource.Scope, resource.ID)
 			}
 		}
 		rule.HasLimits = fields["limits"] != nil
@@ -238,13 +260,14 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		}
 		// Every default ordering of a chain applies, and composition places
 		// each without reading rules.
-		if rule.Value.settings&permissionSort != 0 && rule.Exclude != nil {
-			return nil, configError("rule %q cannot set routing.sort with exclude", name)
+		listed := rule.Include != nil || rule.Exclude != nil
+		if rule.Value.settings&permissionSort != 0 && listed {
+			return nil, configError("rule %q cannot set routing.sort with include or exclude", name)
 		}
 		// The affinity is what random() in the ordering draws from, so it is set where the
 		// ordering is.
-		if rule.Value.settings&permissionAffinity != 0 && (!rule.Default || rule.When != nil || rule.Exclude != nil) {
-			return nil, configError("rule %q can set routing.affinity only with mode default, no when and no exclude", name)
+		if rule.Value.settings&permissionAffinity != 0 && (!rule.Default || rule.When != nil || listed) {
+			return nil, configError("rule %q can set routing.affinity only with mode default, no when, no include and no exclude", name)
 		}
 		// A parent's fallback order holds under every child, so the order has no default.
 		if rule.Value.settings&permissionFallbackOrder != 0 && rule.Default {

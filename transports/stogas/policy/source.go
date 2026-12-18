@@ -50,8 +50,8 @@ type Source struct {
 	Config                   *Config
 	Digest                   string
 	Delegation               *Delegation
-	// excludes is set when a rule lists resources whose keys skip it.
-	excludes bool
+	// targets is set when a rule lists resources that it applies to or that skip it.
+	targets bool
 	// each holds what the limits of the policy and of its rules count each of.
 	each eachUnits
 	// work is what the policy's expressions and rules charge their cost to.
@@ -691,7 +691,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	}
 	fallbackOrderRules := 0
 	for _, rule := range source.Rules {
-		source.excludes = source.excludes || rule.Exclude != nil
+		source.targets = source.targets || rule.Include != nil || rule.Exclude != nil
 		source.each |= rule.Value.each
 		// A request could match two rules that set different orders, and rules have no order.
 		if rule.Value.settings&permissionFallbackOrder != 0 {
@@ -1075,8 +1075,8 @@ type Resource struct {
 // Identical policies may belong to different resources and organizations.
 type ScopedSource struct {
 	Scope Scope
-	// ID names the resource. Rules that exclude it are skipped; a chain that
-	// names no resources skips none.
+	// ID names the resource, which decides the rules of the policies above it
+	// that list resources; a chain that names no resources skips none.
 	ID    string
 	Value *Source
 	// Activation adds a matched rule's settings with the rule's name and the
@@ -1309,17 +1309,17 @@ func (c *Config) RequiredSorts() int { return c.requiredSorts }
 
 // ChainDigest names the settings that a chain composes: each policy's scope
 // and content and, after them, the names of its rules that the chain skips.
-// Keys with equal policies share composed settings unless a rule excludes a
+// Keys with equal policies share composed settings unless a rule lists a
 // resource of only some of them.
 func ChainDigest(sources []ScopedSource) string {
 	values := make([][]string, len(sources))
 	for i, source := range sources {
 		values[i] = []string{string(source.Scope), source.Value.Digest}
-		if !source.Value.excludes {
+		if !source.Value.targets {
 			continue
 		}
 		for _, rule := range source.Value.Rules {
-			if _, skipped := rule.excludedBy(sources); skipped {
+			if _, skipped := rule.skippedBy(sources, i); skipped {
 				values[i] = append(values[i], rule.Name)
 			}
 		}
@@ -1334,7 +1334,7 @@ func ChainDigest(sources []ScopedSource) string {
 // Policies that each compile always compose: every bound is one policy's own,
 // so no policy's edit can make another's requests fail to combine.
 func ComposeSources(chain []ScopedSource) (*Config, error) {
-	sources, err := applyExclusions(chain)
+	sources, err := applyTargets(chain)
 	if err != nil {
 		return nil, err
 	}
