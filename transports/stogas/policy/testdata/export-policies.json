@@ -421,6 +421,22 @@
     "valid": false
   },
   {
+    "name": "empty format",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "format": ""
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
     "name": "unsupported encoding",
     "source": {
       "plugins": {
@@ -1182,6 +1198,22 @@
     "valid": false
   },
   {
+    "name": "empty compression",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "compression": ""
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
     "name": "signing secret",
     "source": {
       "plugins": {
@@ -1224,6 +1256,22 @@
               "compression": "gzip",
               "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
               "url": "https://receiver.example/events"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "empty signing secret",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "signingSecret": ""
             }
           ]
         }

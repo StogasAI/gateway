@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -79,22 +78,17 @@ func TestAConditionOnAKeyExchangeThatARequestLacksFails(t *testing.T) {
 	}
 }
 
-// A rule's access list checks every fact of a real request, and only what a simulation states. A
-// simulation names the list and the policy behind each removal, and the facts that its
-// expressions read.
-func TestASimulationStatesHowItsRequestArrives(t *testing.T) {
+// A simulation runs from a dashboard and not from the client that sends the request: every access
+// list admits it, and its conditions read how the simulating request arrived.
+func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 	loadTestCatalog(t)
-	compose := func(documents ...string) *policy.Config {
+	compose := func(document string) *policy.Config {
 		t.Helper()
-		sources := make([]policy.ScopedSource, len(documents))
-		for index, document := range documents {
-			source, err := policy.CompileSource([]byte(document))
-			if err != nil {
-				t.Fatal(err)
-			}
-			sources[index] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.KeyScope}[index], Value: source}
+		source, err := policy.CompileSource([]byte(document))
+		if err != nil {
+			t.Fatal(err)
 		}
-		config, err := policy.ComposeSources(sources)
+		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,81 +96,41 @@ func TestASimulationStatesHowItsRequestArrives(t *testing.T) {
 	}
 	own := policy.Arrival{Client: policy.Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "US"},
 		Transport: policy.TransportE2EE, KeyExchange: policy.KeyExchangeMLKEM1024P384, Authentication: policy.AuthenticationSecret}
-	home := compose(`{}`, `{"rules":{"home":{"when":"provider.id == 'openai'","access":{"countries":{"allow":["eu"]},"transports":{"allow":["e2ee"]},"authentication":{"deny":["workload"]}}}}}`)
-	hybrid := compose(`{"rules":{"hybrid":{"when":"provider.id == 'openai'","access":{"keyExchanges":{"deny":["secp384r1"]}}}}}`)
-	// The organization refuses the connection mode and the key refuses the country, so the country's
-	// list, which the gateway checks first, names the key's rule.
-	both := compose(`{"rules":{"sealed":{"when":"provider.id == 'openai'","access":{"transports":{"allow":["e2ee"]}}}}}`,
-		`{"rules":{"home":{"when":"provider.id == 'openai'","access":{"countries":{"allow":["eu"]}}}}}`)
-	// Only lists check these facts, and no condition reads them.
-	listed := map[string]bool{"authentication": false, "clientCountry": false, "transport": false}
 	for _, test := range []struct {
-		name    string
-		config  *policy.Config
-		facts   map[string]string
-		removed []string
-		// matter holds the facts that can change the result: true for one that an expression reads.
-		matter map[string]bool
-		code   string
+		name, document string
+		removed        []string
+		code           string
+		// refused is the error of a request that arrives as the simulation did, where the two differ.
+		refused string
 	}{
-		{name: "nothing stated passes every list", config: home, matter: listed},
-		{name: "a stated country that the list admits", config: home, matter: listed, facts: map[string]string{"clientCountry": "FR"}},
-		{name: "a stated country that the list refuses", config: home, matter: listed, facts: map[string]string{"clientCountry": "US"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @1home country_denied"}, code: "country_denied"},
-		{name: "no known country", config: home, matter: listed, facts: map[string]string{"clientCountry": "unknown"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @1home country_denied"}, code: "country_denied"},
-		{name: "a stated connection mode", config: home, matter: listed, facts: map[string]string{"transport": "https"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @1home transport_denied"}, code: "transport_denied"},
-		{name: "a stated key exchange", config: hybrid, matter: map[string]bool{"keyExchange": false}, facts: map[string]string{"keyExchange": "secp384r1"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @0hybrid key_exchange_denied"}, code: "key_exchange_denied"},
-		{name: "a stated method", config: home, matter: listed, facts: map[string]string{"authentication": "workload"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @1home authentication_denied"}, code: "authentication_denied"},
-		{name: "two lists of two policies", config: both, matter: map[string]bool{"clientCountry": false, "transport": false}, facts: map[string]string{"clientCountry": "US", "transport": "https"},
-			removed: []string{"access openai/openai-gpt-5.6-sol#0 @1home country_denied"}, code: "country_denied"},
-		{name: "a condition that reads the country", config: compose(`{"rules":{"outside":{"when":"!('eu' in request.clientWithin)","routing":{"filter":"provider.id == 'azure'"}}}}`),
-			facts: map[string]string{"clientCountry": "DE"}, matter: map[string]bool{"clientCountry": true}},
-		// Without a stated country, conditions read the country of the request that simulates.
-		{name: "a condition that reads the simulation's own country", config: compose(`{"rules":{"outside":{"when":"!('eu' in request.clientWithin)","routing":{"filter":"provider.id == 'azure'"}}}}`),
-			matter: map[string]bool{"clientCountry": true}, removed: []string{"filter openai/openai-gpt-5.6-sol#0 @0outside provider.id == 'azure'"}, code: "model_unavailable"},
-		{name: "conditions that read every fact", matter: map[string]bool{"authentication": true, "clientCountry": true, "keyExchange": true, "transport": true},
-			config: compose(`{"rules":{"a":{"when":"request.transport == 'https'","input":{"asciiOnly":true}},"b":{"when":"request.keyExchange == 'secp384r1'","input":{"asciiOnly":true}},
-				"c":{"when":"request.authentication == 'workload'","input":{"asciiOnly":true}},"d":{"when":"request.clientCountry == 'US' || 'eu' in request.clientWithin","input":{"asciiOnly":true}}}}`)},
-		// A filter reads facts too, and one that no expression reads is not listed.
-		{name: "a filter that reads the connection mode", matter: map[string]bool{"transport": true}, config: compose(`{"routing":{"filter":"request.transport == 'e2ee' && request.interface == 'chat_completions'"}}`)},
+		{name: "lists that refuse the arrival", refused: "country_denied",
+			document: `{"rules":{"home":{"when":"provider.id == 'openai'","access":{"countries":{"allow":["eu"]},"transports":{"deny":["e2ee"]},"authentication":{"deny":["secret"]},"keyExchanges":{"allow":["secp384r1"]}}}}}`},
+		{name: "a condition that reads the country", code: "model_unavailable",
+			document: `{"rules":{"outside":{"when":"!('eu' in request.clientWithin)","routing":{"filter":"provider.id == 'azure'"}}}}`,
+			removed:  []string{"filter openai/openai-gpt-5.6-sol#0 @0outside provider.id == 'azure'"}},
+		{name: "a filter that reads the connection",
+			document: `{"routing":{"filter":"request.transport == 'e2ee' && request.authentication == 'secret'"}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			arrival, stated, possible := own.Stating(test.facts)
-			if !possible {
-				t.Fatal("the facts state no request")
-			}
-			input := RequestInput{Policy: test.config, Arrival: arrival, Stated: stated, AvailableCredentials: map[string][]int{"openai": {0}}}
+			input := RequestInput{Policy: compose(test.document), Arrival: own, AvailableCredentials: map[string][]int{"openai": {0}}}
 			simulation := SimulateRouting(input, RouteChat, "openai-gpt-5.6-sol", "", "", nil, nil)
 			if got := describeRemovals(simulation.Removed); !slices.Equal(got, test.removed) {
 				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
 			}
-			if !maps.Equal(simulation.Arrival, test.matter) {
-				t.Errorf("facts that matter %v, want %v", simulation.Arrival, test.matter)
-			}
 			if code := PublicError(simulation.Err).Code; simulation.Err != nil && code != test.code || simulation.Err == nil && test.code != "" {
 				t.Fatalf("error %v, want %q", simulation.Err, test.code)
 			}
-			// A request that arrives as stated gets the simulated answer. One that states nothing is a
-			// request that every list admits, so only a stated one is sent.
-			if len(test.facts) > 0 {
-				checkRequestPaths(t, simulation, RequestInput{Policy: test.config, Arrival: admitted(arrival, stated), AvailableCredentials: input.AvailableCredentials},
-					RouteChat, "openai-gpt-5.6-sol", "", "", test.code)
+			if test.refused == "" {
+				checkRequestPaths(t, simulation, input, RouteChat, "openai-gpt-5.6-sol", "", "", test.code)
+				return
+			}
+			input.Method, input.Path = "POST", "/v1/chat/completions"
+			input.Body = []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
+			if _, err := ResolveRequest(input); PublicError(err).Code != test.refused {
+				t.Errorf("request error %v, want %q", err, test.refused)
 			}
 		})
 	}
-}
-
-// admitted gives an arrival that states some facts the rest of a request that the lists of these
-// tests admit.
-func admitted(arrival policy.Arrival, stated policy.Permission) policy.Arrival {
-	if stated&policy.AccessCountries == 0 {
-		arrival.Client = policy.Client{Country: "FR"}
-	}
-	return arrival
 }
 
 // A rule's condition reads the kind of key that sends the request, so one policy can treat member

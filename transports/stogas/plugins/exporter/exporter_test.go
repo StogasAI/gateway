@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 type testLease struct {
@@ -289,7 +290,7 @@ func TestConnectionsSpendSharedMemoryUntilClosed(t *testing.T) {
 		e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 		await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
 		// The finished record is released; only the idle connection stays charged.
-		if budget > connectionBytes && spent.Load() != connectionBytes {
+		if budget > webhookclient.ConnectionBytes && spent.Load() != webhookclient.ConnectionBytes {
 			t.Fatalf("idle connection charge = %d", spent.Load())
 		}
 		e.Close()
@@ -360,7 +361,7 @@ func retryCases(t *testing.T, target string) {
 				w.WriteHeader(status)
 			}))
 			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, connectionBytes))
+			e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
 			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
 			e.Close()
@@ -449,7 +450,7 @@ func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
 	}))
 	defer receiver.Close()
 	defer close(release)
-	e := New(context.Background(), testOptions(true, connectionBytes))
+	e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
 	config := testConfig(receiver.URL)
 	var workers sync.WaitGroup
 	for w := range 6 {
@@ -488,7 +489,7 @@ func TestHTTPSCertificateValidationAndPublicNetworkBoundary(t *testing.T) {
 			if tc.trust {
 				roots := x509.NewCertPool()
 				roots.AddCert(receiver.Certificate())
-				e.client.transport.TLSClientConfig.RootCAs = roots
+				e.client.Transport().TLSClientConfig.RootCAs = roots
 			}
 			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
@@ -519,7 +520,7 @@ func TestHTTPEarlyRejectionReleasesRequestBody(t *testing.T) {
 			defer e.Close()
 			roots := x509.NewCertPool()
 			roots.AddCert(receiver.Certificate())
-			e.client.transport.TLSClientConfig.RootCAs = roots
+			e.client.Transport().TLSClientConfig.RootCAs = roots
 			for range 32 {
 				body := []byte(strings.Repeat("x", 2<<20))
 				r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", reservation: &reservation{engine: e, lease: &testLease{}}}
@@ -554,7 +555,7 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 			}
 		}},
 		{name: "oversized headers", attempts: maxAttempts, respond: func(w http.ResponseWriter) {
-			w.Header().Set("X-Large", strings.Repeat("x", 2*responseLimit))
+			w.Header().Set("X-Large", strings.Repeat("x", 2*webhookclient.AnswerLimit))
 			w.WriteHeader(http.StatusOK)
 		}},
 		// A wait longer than the delivery's lifetime ends it, as one past the lifetime does,
@@ -577,7 +578,7 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 				tc.respond(w)
 			}))
 			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, connectionBytes))
+			e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
 			defer e.Close()
 			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
@@ -592,11 +593,11 @@ func TestHostedDeliveryRejectsLoopbackHostnames(t *testing.T) {
 	var received atomic.Int32
 	receiver := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(false, connectionBytes))
+	e := New(context.Background(), testOptions(false, webhookclient.ConnectionBytes))
 	defer e.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(receiver.Certificate())
-	e.client.transport.TLSClientConfig.RootCAs = roots
+	e.client.Transport().TLSClientConfig.RootCAs = roots
 	url := strings.Replace(receiver.URL, "127.0.0.1", "localhost", 1)
 	e.Start(testConfig(url), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
@@ -608,8 +609,8 @@ func TestHostedDeliveryRejectsLoopbackHostnames(t *testing.T) {
 // A retry must not wait on an HTTP/2 connection that stopped answering.
 func TestDeliveryChecksItsHTTP2Connections(t *testing.T) {
 	client := newDeliveryClient(testOptions(false, 1<<20))
-	defer client.close()
-	if client.transport.HTTP2 == nil || client.transport.HTTP2.SendPingTimeout == 0 {
+	defer client.Close()
+	if client.Transport().HTTP2 == nil || client.Transport().HTTP2.SendPingTimeout == 0 {
 		t.Fatal("export delivery does not check its HTTP/2 connections")
 	}
 }
@@ -1055,22 +1056,5 @@ func TestCapturedInputOmitsToolCredentials(t *testing.T) {
 	}
 	if !reflect.DeepEqual(captured.Tools, want) {
 		t.Fatalf("captured tools = %#v", captured.Tools)
-	}
-
-	// A container's domain secrets reach the provider but never an export.
-	containers := json.RawMessage(`[{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"],"domain_secrets":[{"domain":"example.com","name":"TOKEN","value":"code-secret"},null]}}},` +
-		`{"type":"shell","environment":{"type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"],"domain_secrets":[{"domain":"example.com","name":"TOKEN","value":"shell-secret"}]}}},` +
-		`{"type":"code_interpreter","container":"cntr_1"},{"type":"shell","environment":{"type":"local"}}]`)
-	got, ok := omitToolCredentials(containers)
-	if !ok || strings.Contains(string(got), "-secret") || strings.Count(string(got), `"value":"[omitted]"`) != 2 || !strings.Contains(string(got), `"container":"cntr_1"`) {
-		t.Fatalf("container tools exported as %s", got)
-	}
-
-	plain := json.RawMessage(`[{"type":"function","name":"lookup"}]`)
-	if got, ok := omitToolCredentials(plain); !ok || string(got) != string(plain) {
-		t.Fatalf("tools without credentials changed: %s", got)
-	}
-	if _, ok := omitToolCredentials(json.RawMessage(`{"type":"mcp","authorization":"token-secret"}`)); ok {
-		t.Fatal("unreadable tools were kept")
 	}
 }

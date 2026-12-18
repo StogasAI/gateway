@@ -31,7 +31,7 @@ func TestDeliveryNeedsTLS12OrLater(t *testing.T) {
 			defer e.Close()
 			roots := x509.NewCertPool()
 			roots.AddCert(receiver.Certificate())
-			e.client.transport.TLSClientConfig.RootCAs = roots
+			e.client.Transport().TLSClientConfig.RootCAs = roots
 			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
 			if delivered := e.Diagnostics().Delivered == 1; delivered != tc.want || (received.Load() == 1) != tc.want {

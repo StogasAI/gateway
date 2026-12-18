@@ -201,10 +201,14 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	if err != nil {
 		return nil, err
 	}
+	screenings, err := active.ScreeningConfig()
+	if err != nil {
+		return nil, err
+	}
 	sections := active.PluginSources
 	parts := make([]*redaction.Policy, 0, len(sections))
 	for _, plugins := range sections {
-		// Export and text extraction compile to no matcher.
+		// Only redaction compiles to a matcher.
 		if plugins == nil || plugins.Redaction == nil {
 			continue
 		}
@@ -237,7 +241,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	if err != nil {
 		return nil, err
 	}
-	return &policy.ActivePlugins{Redaction: combined, TextExtraction: active.TextExtraction(), Export: exports}, nil
+	return &policy.ActivePlugins{Redaction: combined, TextExtraction: active.TextExtraction(), Export: exports, Screening: screenings}, nil
 }
 
 func conditionalReferenceBytes(source *sharedPolicySource) int64 {

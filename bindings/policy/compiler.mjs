@@ -4,7 +4,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 // The plugins whose values a customer key can encrypt, in the order inspection reports them.
-const encryptablePlugins = ['export', 'redaction'];
+const encryptablePlugins = ['export', 'redaction', 'screening'];
 // Whether a value holds an encrypted value, as the compiler finds them: an object whose only
 // member is `encrypted`, an object, at most eight levels inside the plugin.
 const sealed = (value, depth = 0) => {

@@ -25,6 +25,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
 const MaxSourceBytes = 256 << 10
@@ -191,16 +192,17 @@ func (v sealedValue) plaintextBytes() int { return len(v.envelope.Blob)*3/4 - 16
 var encryptablePlugins = []struct {
 	name string
 	unit Permission
-}{{"export", permissionExport}, {"redaction", permissionRedaction}}
+}{{"export", permissionExport}, {"redaction", permissionRedaction}, {"screening", permissionScreening}}
 
 // maxSealedDepth bounds how deep inside a plugin the parser looks for sealed
 // values. The plugins' own settings nest five levels deep.
 const maxSealedDepth = 8
 
-// exportHeaders is the purpose of a destination's headers. Their secrets are
-// sealed only with the URL they go to: a sealed header map beside a readable
-// URL could be copied beside another URL, which would receive the secrets.
-const exportHeaders = "plugins/export/destinations/headers"
+// receiverHeaders are the purposes of the headers of an export destination and of
+// a screening service. Their secrets are sealed only with the URL they go to: a
+// sealed header map beside a readable URL could be copied beside another URL,
+// which would receive the secrets.
+var receiverHeaders = []string{"plugins/export/destinations/headers", "plugins/screening/services/headers"}
 
 // EncryptedPlugins is the encrypted plugin settings of one policy or rule
 // that apply to a request: the plugins in Units.
@@ -384,7 +386,7 @@ func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[32]byt
 		return nil
 	}
 	if section["encrypted"] != nil {
-		return configError("encrypt plugins.export, plugins.redaction or a value inside one, not the plugins section")
+		return configError("encrypt plugins.export, plugins.redaction, plugins.screening or a value inside one, not the plugins section")
 	}
 	for _, plugin := range encryptablePlugins {
 		member := section[plugin.name]
@@ -429,8 +431,10 @@ func (p *encryptedPlugin) find(raw jsontext.Value, at []string, purpose string) 
 			return nil
 		}
 		if envelope := members["encrypted"]; len(members) == 1 && envelope.Kind() == '{' {
-			if purpose == exportHeaders || strings.HasPrefix(purpose, exportHeaders+"/") {
-				return configError("encrypt a destination's headers together with its url")
+			for _, headers := range receiverHeaders {
+				if purpose == headers || strings.HasPrefix(purpose, headers+"/") {
+					return configError("encrypt the headers in %s together with their url", strings.ReplaceAll(strings.TrimSuffix(headers, "/headers"), "/", "."))
+				}
 			}
 			value := sealedValue{at: slices.Clone(at), purpose: purpose}
 			// v2 matches field names exactly. Every envelope member is required
@@ -612,7 +616,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		return nil, configError("unsupported source schema")
 	}
 	// Null cannot silently turn an explicitly supplied requirement off.
-	if err := validateSourceMembers(canonical, reflect.TypeOf(doc)); err != nil {
+	if err := validateSourceMembers(canonical, "", reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
 	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
@@ -728,17 +732,18 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 			ProviderRequest      *bool `json:"providerRequest"`
 			IntervalMilliseconds *int  `json:"intervalMilliseconds"`
 		} `json:"padding"`
-		PromptCaching  *string          `json:"promptCaching"`
-		Redaction      *sourceRedaction `json:"redaction"`
-		TextExtraction TextExtraction   `json:"textExtraction"`
+		PromptCaching  *string                 `json:"promptCaching"`
+		Redaction      *sourceRedaction        `json:"redaction"`
+		Screening      *screeningconfig.Config `json:"screening"`
+		TextExtraction TextExtraction          `json:"textExtraction"`
 	}
 	if err := decodeStrict(raw, &doc); err != nil {
 		return nil, configError("invalid plugins: %v", err)
 	}
-	if err := validateSourceMembers(raw, reflect.TypeOf(doc)); err != nil {
+	if err := validateSourceMembers(raw, "plugins", reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Padding == nil {
+	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Padding == nil && doc.Screening == nil {
 		return nil, configError("plugins require explicit configuration")
 	}
 	var padding *Padding
@@ -764,7 +769,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Padding: padding}
+	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Padding: padding, Screening: doc.Screening}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
@@ -957,14 +962,15 @@ func (d *SourceDocument) openPlugins(organizationID string, key customerkey.Keys
 // encoding/json accepts case-insensitive aliases even with
 // DisallowUnknownFields. Use the declared JSON tags as the sole field list,
 // keeping source validation identical in Go, WASM, and the JSON Schema editor.
-// RawMessage sections retain their own typed validation at their owner.
-func validateSourceMembers(raw []byte, shape reflect.Type) error {
+// RawMessage sections retain their own typed validation at their owner. path
+// names raw's place in the policy.
+func validateSourceMembers(raw []byte, path string, shape reflect.Type) error {
 	var value any
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return err
 	}
-	var visit func(any, reflect.Type) error
-	visit = func(value any, shape reflect.Type) error {
+	var visit func(any, string, reflect.Type) error
+	visit = func(value any, path string, shape reflect.Type) error {
 		for shape != nil && shape.Kind() == reflect.Pointer {
 			shape = shape.Elem()
 		}
@@ -976,6 +982,7 @@ func validateSourceMembers(raw []byte, shape reflect.Type) error {
 			return configError("source policy fields cannot be null")
 		case map[string]any:
 			for name, child := range value {
+				childPath := strings.TrimPrefix(path+"."+name, ".")
 				var childShape reflect.Type
 				if shape != nil {
 					switch shape.Kind() {
@@ -984,11 +991,16 @@ func validateSourceMembers(raw []byte, shape reflect.Type) error {
 						if childShape == nil {
 							return configError("unknown policy field %q", name)
 						}
+						// An empty text reads as a setting that the policy leaves out, so a secret that a
+						// deployment forgot to fill in would turn its protection off.
+						if child == "" {
+							return configError("%s must not be empty", childPath)
+						}
 					case reflect.Map:
 						childShape = shape.Elem()
 					}
 				}
-				if err := visit(child, childShape); err != nil {
+				if err := visit(child, childPath, childShape); err != nil {
 					return err
 				}
 			}
@@ -997,15 +1009,15 @@ func validateSourceMembers(raw []byte, shape reflect.Type) error {
 			if shape != nil && (shape.Kind() == reflect.Slice || shape.Kind() == reflect.Array) {
 				childShape = shape.Elem()
 			}
-			for _, child := range value {
-				if err := visit(child, childShape); err != nil {
+			for i, child := range value {
+				if err := visit(child, path+"["+strconv.Itoa(i)+"]", childShape); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	}
-	return visit(value, shape)
+	return visit(value, path, shape)
 }
 
 var sourceFieldShapes sync.Map // reflect.Type -> immutable map of JSON tags

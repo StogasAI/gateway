@@ -154,7 +154,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		return nil
 	}
 	arrival := s.arrival(ctx, credential)
-	if refusal, refused := catalog.AccessRefusal(keyConfig.Config, arrival, policy.AccessLists); refused {
+	if refusal, refused := catalog.AccessRefusal(keyConfig.Config, arrival); refused {
 		run.releasePlan()
 		s.writeCatalogError(ctx, refusal)
 		return nil

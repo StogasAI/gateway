@@ -23,15 +23,18 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
-// received is one request as a receiver read it.
+// received is one request as a receiver read it. The path is decoded, and wire is the path as it
+// came.
 type received struct {
 	method, path, query string
 	host                string
 	length              int64
 	headers             http.Header
 	body                []byte
+	wire                string
 }
 
 // receiver answers each request with the status that answer gives for its
@@ -43,7 +46,7 @@ func receiver(t *testing.T, answer func(attempt int) int) (*httptest.Server, fun
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		got = append(got, received{r.Method, r.URL.Path, r.URL.RawQuery, r.Host, r.ContentLength, r.Header.Clone(), body})
+		got = append(got, received{r.Method, r.URL.Path, r.URL.RawQuery, r.Host, r.ContentLength, r.Header.Clone(), body, r.URL.EscapedPath()})
 		attempt := len(got)
 		mu.Unlock()
 		if answer != nil {
@@ -135,7 +138,25 @@ func verifySigV4(t *testing.T, got received, credentials aws.Credentials, servic
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer := v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = service == "s3" })
+	// S3 signs the object's key escaped once: every byte but the unreserved ones and slashes, as its
+	// documentation for Signature Version 4 says. A store reads the key from the decoded path, so the
+	// path must also go out in that form, as AWS's own clients send it.
+	signer := v4.NewSigner()
+	if service == "s3" {
+		var key strings.Builder
+		for _, c := range []byte(got.path) {
+			if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || strings.IndexByte("-._~/", c) >= 0 {
+				key.WriteByte(c)
+			} else {
+				fmt.Fprintf(&key, "%%%02X", c)
+			}
+		}
+		if got.wire != key.String() {
+			t.Fatalf("the path went out as %s, and S3 reads %s", got.wire, key.String())
+		}
+		again.URL.RawPath = key.String()
+		signer = v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = true })
+	}
 	if err := signer.SignHTTP(context.Background(), credentials, again, hash, service, region, at); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +499,7 @@ func TestTestRecordReachesAStoreAsDeliveryWould(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []TestResult{{Status: 200}, {Status: 200}, {Error: TestErrorCredentials}, {Error: TestErrorConnection}}; !reflect.DeepEqual(results, want) {
+	if want := []TestResult{{Status: 200}, {Status: 200}, {Error: TestErrorCredentials}, {Error: webhookclient.FailureConnection}}; !reflect.DeepEqual(results, want) {
 		t.Fatalf("results %+v", results)
 	}
 	requests := got()

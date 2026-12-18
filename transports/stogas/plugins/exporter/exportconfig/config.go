@@ -4,13 +4,9 @@ package exportconfig
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"net/netip"
-	"net/textproto"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,18 +15,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/awsname"
-	"golang.org/x/net/http/httpguts"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
 )
 
+// MaxDestinations bounds one policy, counting its rules.
+const MaxDestinations = webhook.MaxReceivers
+
+// The bounds of the resource attributes of a destination's traces.
 const (
-	// MaxDestinations bounds one policy, counting its rules. The policies of a
-	// request combine without a total of their own, as GitHub bounds the
-	// webhooks of an organization and of a repository and delivers to both.
-	MaxDestinations = 8
-	// maxPairs and maxPairBytes bound the headers of a destination, and its
-	// resource attributes.
-	maxPairs     = 32
-	maxPairBytes = 8 << 10
+	maxAttributes     = 32
+	maxAttributeBytes = 8 << 10
 )
 
 // FormatNDJSON posts the records of one request as lines of JSON, which
@@ -61,10 +55,6 @@ const (
 	placeholderDate      = "{date}"
 	placeholderHour      = "{hour}"
 )
-
-// SigningSecretPrefix starts a signing secret, as the Standard Webhooks specification writes one:
-// the prefix, then the Base64 of 24 to 64 random bytes.
-const SigningSecretPrefix = "whsec_"
 
 // SampleBySession places a request by its session, so that a destination gets every request of a
 // session or none of them.
@@ -219,34 +209,6 @@ func (d Destination) Size() int {
 		size += len(s.Region) + len(s.Service) + len(s.RoleARN) + len(s.AccessKeyID) + len(s.SecretAccessKey)
 	}
 	return size
-}
-
-// SigningKeys are the keys of the destination's signatures: its signing
-// secret's, then its previous secret's. None without a signing secret or for
-// secrets that validation would refuse.
-func (d Destination) SigningKeys() [][]byte {
-	current := signingKey(d.SigningSecret)
-	if current == nil {
-		return nil
-	}
-	if previous := signingKey(d.PreviousSigningSecret); previous != nil {
-		return [][]byte{current, previous}
-	}
-	return [][]byte{current}
-}
-
-// signingKey is the key that a signing secret writes, nil for no secret or one
-// that is not `whsec_` and the Base64 of 24 to 64 bytes.
-func signingKey(secret string) []byte {
-	encoded, ok := strings.CutPrefix(secret, SigningSecretPrefix)
-	if !ok {
-		return nil
-	}
-	key, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(key) < 24 || len(key) > 64 {
-		return nil
-	}
-	return key
 }
 
 // Outcomes are how a request ended, as its record and Analytics name it.
@@ -459,17 +421,9 @@ func (c *Config) Validate() error {
 }
 
 func (d *Destination) Validate() error {
-	u, err := url.Parse(d.URL)
-	if err != nil || len(d.URL) > 2048 || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" || (u.Scheme != "https" && u.Scheme != "http") {
+	u, ok := webhook.ParseURL(d.URL)
+	if !ok || !webhook.ValidHeaders(d.Headers) || !webhook.ValidSigningSecrets(d.SigningSecret, d.PreviousSigningSecret) {
 		return ErrConfig
-	}
-	// Loopback HTTP is accepted by the schema for local receivers. The runtime
-	// permits it only in local development; hosted delivery requires public HTTPS.
-	if u.Scheme == "http" {
-		ip, err := netip.ParseAddr(u.Hostname())
-		if err != nil || !ip.IsLoopback() {
-			return ErrConfig
-		}
 	}
 	// A placeholder stands in the path, and a brace that belongs to no
 	// placeholder is a misspelled one. The query keeps its braces.
@@ -477,35 +431,15 @@ func (d *Destination) Validate() error {
 	if strings.ContainsAny(u.Host, "{}") || strings.ContainsAny(strings.NewReplacer(placeholderRequestID, "", placeholderDate, "", placeholderHour, "").Replace(path), "{}") {
 		return ErrConfig
 	}
-	headerBytes := 0
-	seen := map[string]bool{}
-	for name, value := range d.Headers {
-		key := strings.ToLower(name)
-		if !httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(value) || seen[key] {
+	for name := range d.Headers {
+		if d.SigV4 != nil && slices.Contains(sigV4Headers, strings.ToLower(name)) {
 			return ErrConfig
 		}
-		switch key {
-		case "host", "connection", "content-length", "content-type", "content-encoding", "transfer-encoding", "trailer", "te", "upgrade", "proxy-authorization", "proxy-connection", "accept-encoding", "idempotency-key",
-			// The gateway writes these three for a signed record.
-			"webhook-id", "webhook-timestamp", "webhook-signature":
-			return ErrConfig
-		}
-		if d.SigV4 != nil && slices.Contains(sigV4Headers, key) {
-			return ErrConfig
-		}
-		seen[key] = true
-		headerBytes += len(name) + len(value)
-	}
-	if headerBytes > maxPairBytes || len(d.Headers) > maxPairs {
-		return ErrConfig
 	}
 	if !d.Trace() && d.Format != "" && d.Format != FormatNDJSON || d.Compression != "" && d.Compression != CompressionGzip {
 		return ErrConfig
 	}
-	if d.SigningSecret != "" && (d.Batches() || d.Compression != "" || signingKey(d.SigningSecret) == nil) {
-		return ErrConfig
-	}
-	if d.PreviousSigningSecret != "" && (d.SigningSecret == "" || d.PreviousSigningSecret == d.SigningSecret || signingKey(d.PreviousSigningSecret) == nil) {
+	if d.SigningSecret != "" && (d.Batches() || d.Compression != "") {
 		return ErrConfig
 	}
 	if d.SigV4 != nil {
@@ -545,7 +479,7 @@ func (d *Destination) validateResource() error {
 		}
 		size += len(name) + len(value)
 	}
-	if !d.Trace() || len(d.ResourceAttributes) > maxPairs || size > maxPairBytes {
+	if !d.Trace() || len(d.ResourceAttributes) > maxAttributes || size > maxAttributeBytes {
 		return ErrConfig
 	}
 	return nil
@@ -593,17 +527,7 @@ func Combine(configs ...*Config) (*Config, error) {
 }
 
 func (d Destination) Identity() [32]byte {
-	d.Headers, d.Content, d.Sample = d.ExportHeaders(), nil, nil
+	d.Headers, d.Content, d.Sample = webhook.CanonicalHeaders(d.Headers), nil, nil
 	b, _ := json.Marshal(d)
 	return sha256.Sum256(b)
-}
-
-func (d Destination) ExportHeaders() map[string]string {
-	result := make(map[string]string, len(d.Headers))
-	for name, value := range d.Headers {
-		// http.CanonicalHeaderKey calls this, but importing net/http here would add 1.4 MB to
-		// the policy compiler's WebAssembly.
-		result[textproto.CanonicalMIMEHeaderKey(name)] = value
-	}
-	return result
 }

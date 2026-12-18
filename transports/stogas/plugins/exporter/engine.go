@@ -13,17 +13,18 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 // Lease accounts retained export allocations in the gateway's shared budget.
 // Export admission is nonwaiting; a failed Grow drops capture, never inference.
-type Lease interface {
-	Grow(int) bool
-	Release()
-}
+type Lease = webhookclient.Lease
+
 type Options struct {
 	Local    bool
 	NewLease func() Lease
+	// UserAgent names the gateway to receivers (webhookclient.Options).
+	UserAgent string
 	// RoleCredentials signs an organization in to AWS as a role that trusts it.
 	RoleCredentials func(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error)
 }
@@ -267,9 +268,6 @@ func (r *record) release() int64 {
 }
 
 func New(ctx context.Context, options Options) *Engine {
-	if options.NewLease == nil {
-		panic("exporter requires shared memory admission")
-	}
 	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[[32]byte]*batch{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
@@ -531,7 +529,7 @@ func (c *Capture) finish(requestID string, event any) {
 		}
 		if d.Trace() && r.payloads[f].parts == nil && !formless[f] {
 			trace, err := c.traceForm(encoded, f)
-			if errors.Is(err, errMemory) {
+			if errors.Is(err, webhookclient.ErrMemory) {
 				clear(encoded)
 				for _, built := range r.payloads[formTrace141:] {
 					for _, part := range built.parts {
@@ -685,7 +683,7 @@ func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	if d.Compression != "" {
 		whole, held, err := e.pack(entries)
 		if err != nil {
-			result, sent = attempt{memoryDropped: errors.Is(err, errMemory)}, held
+			result, sent = attempt{memoryDropped: errors.Is(err, webhookclient.ErrMemory)}, held
 			return
 		}
 		defer whole.release()
@@ -801,7 +799,7 @@ func (e *Engine) Close() {
 	<-drained
 	timer.Stop()
 	e.cancel()
-	e.client.close()
+	e.client.Close()
 }
 func (e *Engine) Diagnostics() Diagnostics {
 	if e == nil {

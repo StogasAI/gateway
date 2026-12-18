@@ -21,6 +21,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
 const (
@@ -449,10 +450,11 @@ type Plugins struct {
 	Classification []string             `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
 	// Padding keeps a value that pads nothing, which replaces the defaults' padding.
-	Padding        *Padding       `json:"padding,omitempty"`
-	PromptCaching  string         `json:"promptCaching,omitempty"`
-	Redaction      *Redaction     `json:"redaction,omitempty"`
-	TextExtraction TextExtraction `json:"textExtraction,omitempty"`
+	Padding        *Padding                `json:"padding,omitempty"`
+	PromptCaching  string                  `json:"promptCaching,omitempty"`
+	Redaction      *Redaction              `json:"redaction,omitempty"`
+	Screening      *screeningconfig.Config `json:"screening,omitempty"`
+	TextExtraction TextExtraction          `json:"textExtraction,omitempty"`
 }
 
 // TextExtraction maps a kind of file to its text extraction mode. A key is a family of files,
@@ -647,7 +649,7 @@ func (r *Redaction) ChangesRequest() bool {
 
 // pluginUnits are the plugins that combine on their own: a required plugin
 // setting replaces only the defaults of the same plugin.
-const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding
+const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding | permissionScreening
 
 func (p *Plugins) units() Permission {
 	var units Permission
@@ -668,6 +670,9 @@ func (p *Plugins) units() Permission {
 	}
 	if p != nil && p.Padding != nil {
 		units |= permissionPadding
+	}
+	if p != nil && p.Screening != nil {
+		units |= permissionScreening
 	}
 	return units
 }
@@ -705,6 +710,9 @@ func (p *Plugins) only(units Permission) *Plugins {
 	}
 	if units&permissionPadding != 0 {
 		part.Padding = p.Padding
+	}
+	if units&permissionScreening != 0 {
+		part.Screening = p.Screening
 	}
 	return part
 }
@@ -934,6 +942,9 @@ func (p *Plugins) validate() error {
 		if err := p.Export.Validate(); err != nil {
 			return configError("invalid export configuration")
 		}
+		if err := p.Screening.Validate(); err != nil {
+			return configError("invalid screening configuration")
+		}
 		if p.TextExtraction != nil {
 			if err := p.TextExtraction.validate(); err != nil {
 				return err
@@ -955,7 +966,7 @@ func (p *Plugins) validate() error {
 		if p == nil {
 			return nil
 		}
-		if p.TextExtraction != nil || p.Export != nil || p.PromptCaching != "" || p.Classification != nil || p.Padding != nil {
+		if p.units() != 0 {
 			return nil
 		}
 		return configError("plugins require explicit configuration")

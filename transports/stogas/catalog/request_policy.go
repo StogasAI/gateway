@@ -20,17 +20,19 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 type requestBodyVariant struct {
-	exports   *exportconfig.Config
-	body      []byte
-	fields    map[string]json.RawMessage
-	chat      *openaiprovider.OpenAIChatRequest
-	responses *openaiprovider.OpenAIResponsesRequest
-	estimate  func(Deployment) (int, error)
-	summary   *redaction.Summary
+	exports    *exportconfig.Config
+	screenings *screeningconfig.Config
+	body       []byte
+	fields     map[string]json.RawMessage
+	chat       *openaiprovider.OpenAIChatRequest
+	responses  *openaiprovider.OpenAIResponsesRequest
+	estimate   func(Deployment) (int, error)
+	summary    *redaction.Summary
 	// redaction and restored are what the reply of the request needs: the policy, when it reads
 	// responses, and the values that the request's restoring redactions replaced.
 	redaction *redaction.Policy
@@ -602,7 +604,6 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			if values == nil {
 				continue
 			}
-			values.trace = trace
 			if found {
 				switch {
 				case existing == nil:
@@ -700,18 +701,13 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				}
 				continue
 			}
-			lists := policy.AccessLists
-			if trace != nil {
-				lists = input.Stated
-				trace.checkArrival(value.Config)
-			}
-			if refusal, refused := AccessRefusal(value.Config, input.Arrival, lists); refused {
-				keep(selection, refusal)
-				if trace != nil {
-					origin, _ := value.Config.RefusalOrigin(input.Arrival, lists)
-					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedAccess, Code: refusal.Code, Origin: &origin})
+			// A simulation runs from a dashboard and not from the client that sends the request,
+			// so access lists admit it.
+			if trace == nil {
+				if refusal, refused := AccessRefusal(value.Config, input.Arrival); refused {
+					keep(selection, refusal)
+					continue
 				}
-				continue
 			}
 			candidate := facts.request
 			candidate.CredentialIndex, candidate.policy = index, value.Config
@@ -1102,6 +1098,10 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err != nil {
 		return nil, requestPolicyError(err)
 	}
+	screenings, err := value.Config.ScreeningConfig()
+	if err != nil {
+		return nil, requestPolicyError(err)
+	}
 	compiled := value.RedactionPolicy
 	extraction := value.Config.TextExtraction()
 	if value.LoadActivePlugins != nil {
@@ -1111,7 +1111,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		if err == nil {
 			compiled = active.Redaction
 			extraction = active.TextExtraction
-			exports = active.Export
+			exports, screenings = active.Export, active.Screening
 		}
 		if err != nil {
 			return nil, err
@@ -1251,7 +1251,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 			return nil, err
 		}
 	}
-	variant := &requestBodyVariant{exports: exports, body: body, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes()}
+	variant := &requestBodyVariant{exports: exports, screenings: screenings, body: body, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes()}
 	variant.restored = redactor.Restorer()
 	if compiled.ReadsResponse() {
 		variant.redaction = compiled

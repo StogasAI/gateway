@@ -98,8 +98,6 @@ type policyRequestData struct {
 }
 
 type resolvedPolicyValues struct {
-	// trace records which facts of its arrival a simulated request's conditions read.
-	trace   *routingTrace
 	now     time.Time
 	budget  *policy.CELBudget
 	names   *policy.Names
@@ -386,7 +384,7 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	if config.DeniedAt(input.now) {
 		return ErrScheduleDenied.Code, false
 	}
-	if refusal, refused := AccessRefusal(config, input.Arrival, policy.AccessLists); refused {
+	if refusal, refused := AccessRefusal(config, input.Arrival); refused {
 		return refusal.Code, false
 	}
 	return "", false
@@ -823,7 +821,6 @@ func (v *resolvedPolicyValues) PolicyValue(path string) (policy.Value, bool) {
 		return cached.value, cached.ok
 	}
 	value, ok := v.resolveField(path)
-	v.trace.readField(path)
 	if v.fields == nil {
 		v.fields = make(map[string]cachedPolicyValue)
 	}

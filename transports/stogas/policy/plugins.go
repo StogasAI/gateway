@@ -6,6 +6,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
 // ActivePlugins contains the request's selected and decrypted plugin settings.
@@ -14,19 +15,22 @@ type ActivePlugins struct {
 	// TextExtraction gives each file its text extraction mode.
 	TextExtraction TextExtraction
 	Export         *exportconfig.Config
+	Screening      *screeningconfig.Config
 }
 
 // TextExtraction returns the text extraction settings of the policy's plugins as one set, which
 // gives each file the strongest mode that any of them sets for it, or nil when they set none.
-func (c *Config) TextExtraction() TextExtraction {
-	if c == nil {
+func (c *Config) TextExtraction() TextExtraction { return combineTextExtraction(c.pluginParts()) }
+
+// pluginParts are the plugin sections that apply: those that a chain composed, or the policy's own.
+func (c *Config) pluginParts() []*Plugins {
+	switch {
+	case c == nil:
 		return nil
+	case len(c.PluginSources) == 0 && c.Plugins != nil:
+		return []*Plugins{c.Plugins}
 	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
-	}
-	return combineTextExtraction(parts)
+	return c.PluginSources
 }
 
 // combineTextExtraction returns one set that gives each file the strongest mode that the parts
@@ -84,11 +88,7 @@ func (c *Config) InputCheck() string {
 	if c.Input != nil && c.Input.ASCIIOnly {
 		return "input.asciiOnly"
 	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
-	}
-	for _, part := range parts {
+	for _, part := range c.pluginParts() {
 		if part != nil && part.Redaction.ChangesRequest() {
 			return "plugins.redaction"
 		}
@@ -102,24 +102,37 @@ func (c *Config) InputCheck() string {
 }
 
 // ExportConfig retains independent destinations from every applicable source.
-func (c *Config) ExportConfig() (*exportconfig.Config, error) {
-	if c == nil {
-		return nil, nil
-	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
-	}
-	configs := make([]*exportconfig.Config, 0, len(parts))
+func (c *Config) ExportConfig() (*exportconfig.Config, error) { return combineExports(c.pluginParts()) }
+
+// ScreeningConfig asks the services of every applicable source, which must all allow the request.
+func (c *Config) ScreeningConfig() (*screeningconfig.Config, error) {
+	return combineScreenings(c.pluginParts())
+}
+
+func combineExports(parts []*Plugins) (*exportconfig.Config, error) {
+	return combineReceivers(parts, func(p *Plugins) *exportconfig.Config { return p.Export }, exportconfig.Combine)
+}
+
+func combineScreenings(parts []*Plugins) (*screeningconfig.Config, error) {
+	return combineReceivers(parts, func(p *Plugins) *screeningconfig.Config { return p.Screening }, screeningconfig.Combine)
+}
+
+// combineReceivers combines what each plugin section names for one plugin, or returns nil when
+// none names anything.
+func combineReceivers[T any](parts []*Plugins, of func(*Plugins) *T, combine func(...*T) (*T, error)) (*T, error) {
+	var configs []*T
 	for _, p := range parts {
-		if p != nil && p.Export != nil {
-			configs = append(configs, p.Export)
+		if p == nil {
+			continue
+		}
+		if config := of(p); config != nil {
+			configs = append(configs, config)
 		}
 	}
 	if len(configs) == 0 {
 		return nil, nil
 	}
-	return exportconfig.Combine(configs...)
+	return combine(configs...)
 }
 
 // SectionsError says which bound of one policy its plugin sections pass
@@ -142,13 +155,13 @@ func (e *SectionsError) Reason() string {
 // CheckSections bounds what the plugin sections of one policy hold together:
 // its own plugins and those of its rules, which one request can match at
 // once. The policies of a request combine without a bound of their own, so
-// these bounds are what keeps one request's matchers and deliveries finite:
-// exportconfig.MaxDestinations destinations, redaction.MaxLiterals literal
-// rules in redaction.MaxLiteralTotalBytes, and the custom patterns that one
-// redaction policy compiles. Each section passed the same bounds alone.
+// these bounds are what keeps one request's matchers, deliveries and questions
+// finite: exportconfig.MaxDestinations destinations, screeningconfig.MaxServices
+// services, redaction.MaxLiterals literal rules in
+// redaction.MaxLiteralTotalBytes, and the custom patterns that one redaction
+// policy compiles. Each section passed the same bounds alone.
 func CheckSections(sections []*Plugins) error {
 	seen := make(map[*Plugins]bool, len(sections))
-	var exports []*exportconfig.Config
 	var literals []redaction.Literal
 	patterns := map[string]bool{}
 	for _, plugins := range sections {
@@ -156,9 +169,6 @@ func CheckSections(sections []*Plugins) error {
 			continue
 		}
 		seen[plugins] = true
-		if plugins.Export != nil {
-			exports = append(exports, plugins.Export)
-		}
 		if plugins.Redaction != nil {
 			literals = append(literals, plugins.Redaction.Literals...)
 			for _, pattern := range plugins.Redaction.CustomPatterns {
@@ -166,14 +176,19 @@ func CheckSections(sections []*Plugins) error {
 			}
 		}
 	}
-	if len(exports) > 1 {
-		combined, err := exportconfig.Combine(exports...)
-		if err != nil {
-			return err
-		}
-		if len(combined.Destinations) > exportconfig.MaxDestinations {
-			return &SectionsError{err: configError("a policy exports to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
-		}
+	exports, err := combineExports(sections)
+	if err != nil {
+		return err
+	}
+	if exports != nil && len(exports.Destinations) > exportconfig.MaxDestinations {
+		return &SectionsError{err: configError("a policy exports to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
+	}
+	screenings, err := combineScreenings(sections)
+	if err != nil {
+		return err
+	}
+	if screenings != nil && len(screenings.Services) > screeningconfig.MaxServices {
+		return &SectionsError{err: configError("a policy asks at most %d screening services, counting its rules", screeningconfig.MaxServices)}
 	}
 	if redaction.ValidateLiterals(literals) != nil {
 		return &SectionsError{err: configError("a policy holds at most %d redaction literals in %d bytes, counting its rules", redaction.MaxLiterals, redaction.MaxLiteralTotalBytes)}

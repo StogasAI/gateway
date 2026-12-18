@@ -1359,6 +1359,9 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	if s.exports != nil {
 		s.exports.Close()
 	}
+	if s.screening != nil {
+		s.screening.Close()
+	}
 	if s.runtime != nil {
 		runtimeClosed := make(chan struct{})
 		go func() {

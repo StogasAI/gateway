@@ -71,23 +71,32 @@ func TestPaddingOfEveryPolicyCombines(t *testing.T) {
 	}
 }
 
-// Padding is a plugin of its own name, which an edit needs permission for like any other.
-func TestPaddingNeedsItsPermission(t *testing.T) {
-	var permission Permission
-	if err := json.Unmarshal([]byte(`["plugins.padding"]`), &permission); err != nil {
-		t.Fatal(err)
-	}
-	if raw, _ := json.Marshal(permission); permission != permissionPadding || string(raw) != `["plugins.padding"]` {
-		t.Fatalf("permission %b written as %s", permission, raw)
-	}
-	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
-	for delegated, allowed := range map[string]bool{`["timeouts"]`: false, `["plugins.redaction"]`: false, `["plugins"]`: true, `["plugins.padding"]`: true} {
-		_, err := InspectSources([]InspectionSource{
-			{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":` + delegated + `}}`)},
-			{Scope: KeyScope, Config: json.RawMessage(`{"plugins":{"padding":{"response":true}}}`)},
-		}, edit)
-		if allowed != (err == nil) || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {
-			t.Errorf("keys may set %s: %v", delegated, err)
+// Padding and screening are plugins of their own names, which an edit needs permission for like
+// any other.
+func TestPluginsNeedTheirPermissions(t *testing.T) {
+	for name, plugin := range map[string]struct {
+		permission Permission
+		settings   string
+	}{
+		"plugins.padding":   {permissionPadding, `{"padding":{"response":true}}`},
+		"plugins.screening": {permissionScreening, `{"screening":{"services":[{"url":"https://check.example/"}]}}`},
+	} {
+		var permission Permission
+		if err := json.Unmarshal([]byte(`["`+name+`"]`), &permission); err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := json.Marshal(permission); permission != plugin.permission || string(raw) != `["`+name+`"]` {
+			t.Fatalf("permission %b written as %s", permission, raw)
+		}
+		edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
+		for delegated, allowed := range map[string]bool{`["timeouts"]`: false, `["plugins.redaction"]`: false, `["plugins"]`: true, `["` + name + `"]`: true} {
+			_, err := InspectSources([]InspectionSource{
+				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":` + delegated + `}}`)},
+				{Scope: KeyScope, Config: json.RawMessage(`{"plugins":` + plugin.settings + `}`)},
+			}, edit)
+			if allowed != (err == nil) || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {
+				t.Errorf("%s: keys may set %s: %v", name, delegated, err)
+			}
 		}
 	}
 }

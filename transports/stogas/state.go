@@ -14,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
 )
 
 type contextKey string
@@ -49,12 +50,14 @@ type State struct {
 	firstTokenDelay      *uint32
 	ttftAt               time.Time
 	observedUsage        *StandardSignals
-	Signals              Signals
-	RawAPIKey            string
-	APIKeyClaims         *billing.APIKeyClaims
-	TokenCredential      *billing.TokenCredential
-	BillingFinalized     bool
-	RequestLifetime      time.Duration
+	// screening keeps what the screening services of every pair answered.
+	screening        *screening.Run
+	Signals          Signals
+	RawAPIKey        string
+	APIKeyClaims     *billing.APIKeyClaims
+	TokenCredential  *billing.TokenCredential
+	BillingFinalized bool
+	RequestLifetime  time.Duration
 	// KeepMemory keeps the request's memory charge after the request ends,
 	// until the returned function runs.
 	KeepMemory  func() (release func())

@@ -116,9 +116,11 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 }
 
 // pluginMetrics is the request record's plugin section: the pair's, with what the classifiers of
-// its policy found in the input and the output.
+// its policy found in the input and the output, and the questions that screening services got for
+// every pair.
 func (s *State) pluginMetrics() plugins.Metrics {
 	metrics := s.PluginMetrics
+	metrics.Screening = s.screening.Metrics()
 	if s.Resolution.Padding() != (policy.Padding{}) {
 		metrics.Padding = &plugins.PaddingMetrics{ResponseBytes: s.responsePaddingBytes, ProviderRequestBytes: s.providerPaddingBytes, FirstTokenDelayUS: s.firstTokenDelay}
 	}

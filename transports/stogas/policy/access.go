@@ -42,14 +42,6 @@ var keyExchanges = []string{
 	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344X448,
 }
 
-// transportKeyExchanges lists the key exchanges that each connection mode can
-// have, the one that most clients use first.
-var transportKeyExchanges = map[string][]string{
-	TransportHTTPS:       {KeyExchangeX25519MLKEM768, KeyExchangeSecP384r1MLKEM1024, KeyExchangeSecP256r1MLKEM768, KeyExchangeSecP384r1},
-	TransportAttestedTLS: {KeyExchangeSecP384r1MLKEM1024},
-	TransportE2EE:        {KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344X448},
-}
-
 // How a request proved that it may use its key: the key's secret, the token of
 // one of the key's workload identities, or the token of a member's dashboard
 // session, which the Playground sends. Request logs name the same methods.
@@ -171,58 +163,6 @@ type Arrival struct {
 	WorkloadIssuer string
 }
 
-// Facts gives the facts of the arrival that Stating takes, by the same names.
-func (a Arrival) Facts() map[string]string {
-	return map[string]string{
-		"authentication": a.Authentication, "clientCountry": a.Client.RecordedCountry(),
-		"keyExchange": a.KeyExchange, "transport": a.Transport,
-	}
-}
-
-// Stating returns the arrival with the given facts in place of its own, each by
-// the name of the request field that reads it, and the access lists that check
-// them. A connection mode brings a key exchange that it can have, and a key
-// exchange brings a mode that can have it. It reports false for a fact or a
-// value that no request has, and for a mode and a key exchange that no request
-// has together.
-func (a Arrival) Stating(facts map[string]string) (Arrival, Permission, bool) {
-	var lists Permission
-	for name, value := range facts {
-		if !ValidFieldValue("request."+name, value) {
-			return a, 0, false
-		}
-		switch name {
-		case "authentication":
-			a.Authentication, lists = value, lists|permissionAuthentication
-		case "clientCountry":
-			a.Client, lists = Client{Country: value}, lists|permissionCountries
-			if value == location.Unknown {
-				a.Client.Country = ""
-			}
-		case "keyExchange":
-			a.KeyExchange, lists = value, lists|permissionKeyExchanges
-		case "transport":
-			a.Transport, lists = value, lists|permissionTransports
-		default:
-			return a, 0, false
-		}
-	}
-	if slices.Contains(transportKeyExchanges[a.Transport], a.KeyExchange) {
-		return a, lists, true
-	}
-	switch lists & (permissionTransports | permissionKeyExchanges) {
-	case permissionTransports:
-		a.KeyExchange = transportKeyExchanges[a.Transport][0]
-	case permissionKeyExchanges:
-		a.Transport = transports[slices.IndexFunc(transports, func(mode string) bool {
-			return slices.Contains(transportKeyExchanges[mode], a.KeyExchange)
-		})]
-	case permissionTransports | permissionKeyExchanges:
-		return a, 0, false
-	}
-	return a, lists, true
-}
-
 // RecordedCountry is the client's country as a request record names it: a
 // country of the catalog, or location.Unknown for the clients that no entry of
 // access.countries holds, which are an onion client, an address that the
@@ -297,72 +237,35 @@ const (
 	AccessKeyExchanges    = permissionKeyExchanges
 	AccessAuthentication  = permissionAuthentication
 	AccessWorkloadIssuers = permissionWorkloadIssuers
-	AccessLists           = accessUnits &^ permissionSchedule
 )
 
-// Refuses returns the first of the given access lists of the policies that
-// refuses the arrival, or 0 when they all admit it. For a network or a country
-// it also returns why.
-func (c *Config) Refuses(arrival Arrival, lists Permission) (Permission, Refusal) {
-	if c == nil {
-		return 0, Admitted
-	}
-	return c.Access.refuses(arrival, lists)
-}
-
-// CheckedFacts names the facts of an arrival that the access lists of the
-// policies check, as Stating takes them.
-func (c *Config) CheckedFacts() []string {
+// Refuses returns the first access list of the policies that refuses the
+// arrival, or 0 when they all admit it. For a network or a country it also
+// returns why.
+func (c *Config) Refuses(arrival Arrival) (Permission, Refusal) {
 	if c == nil || c.Access == nil {
-		return nil
-	}
-	var facts []string
-	for _, list := range []struct {
-		fact string
-		set  *Lists
-	}{{"authentication", c.Access.Authentication}, {"clientCountry", c.Access.Countries}, {"keyExchange", c.Access.KeyExchanges}, {"transport", c.Access.Transports}} {
-		if list.set != nil {
-			facts = append(facts, list.fact)
-		}
-	}
-	return facts
-}
-
-func (a *Access) refuses(arrival Arrival, lists Permission) (Permission, Refusal) {
-	if a == nil {
 		return 0, Admitted
 	}
-	if a.Networks != nil && lists&permissionNetworks != 0 {
+	a := c.Access
+	if a.Networks != nil {
 		if refusal := a.Networks.refusal(arrival.Client); refusal != Admitted {
 			return permissionNetworks, refusal
 		}
 	}
 	switch {
-	case lists&permissionCountries != 0 && !a.Countries.admits(arrival.Client.Country):
+	case !a.Countries.admits(arrival.Client.Country):
 		return permissionCountries, RefusedCountry
-	case lists&permissionTransports != 0 && !a.Transports.admits(arrival.Transport):
+	case !a.Transports.admits(arrival.Transport):
 		return permissionTransports, Admitted
-	case lists&permissionKeyExchanges != 0 && !a.KeyExchanges.admits(arrival.KeyExchange):
+	case !a.KeyExchanges.admits(arrival.KeyExchange):
 		return permissionKeyExchanges, Admitted
-	case lists&permissionAuthentication != 0 && !a.Authentication.admits(arrival.Authentication):
+	case !a.Authentication.admits(arrival.Authentication):
 		return permissionAuthentication, Admitted
 	// Only a workload identity has an issuer.
-	case lists&permissionWorkloadIssuers != 0 && arrival.Authentication == AuthenticationWorkload && !a.WorkloadIssuers.admits(arrival.WorkloadIssuer):
+	case arrival.Authentication == AuthenticationWorkload && !a.WorkloadIssuers.admits(arrival.WorkloadIssuer):
 		return permissionWorkloadIssuers, Admitted
 	}
 	return 0, Admitted
-}
-
-// RefusalOrigin locates the first policy that sets the list with which Refuses
-// refuses the arrival.
-func (c *Config) RefusalOrigin(arrival Arrival, lists Permission) (Origin, bool) {
-	list, _ := c.Refuses(arrival, lists)
-	for i, entry := range c.sources {
-		if refused, _ := entry.Value.Config.Access.refuses(arrival, list&c.allowedSettings(entry.Value)); refused != 0 {
-			return c.origin(i), true
-		}
-	}
-	return Origin{}, false
 }
 
 func (n *Networks) validate() error {

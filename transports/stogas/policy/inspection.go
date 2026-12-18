@@ -14,7 +14,6 @@ import (
 	"cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/types"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
@@ -534,11 +533,14 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	groups := map[string]*group{}
 	var order []string
 	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Padding: combinePadding(parts)}
-	var exports []*exportconfig.Config
+	var err error
+	if plugins.Export, err = combineExports(parts); err != nil {
+		return nil, err
+	}
+	if plugins.Screening, err = combineScreenings(parts); err != nil {
+		return nil, err
+	}
 	for _, part := range parts {
-		if part.Export != nil {
-			exports = append(exports, part.Export)
-		}
 		if part.Redaction == nil {
 			continue
 		}
@@ -557,13 +559,6 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 			selected.patterns[pattern] = true
 		}
 		selected.selected.Literals = append(selected.selected.Literals, part.Redaction.Literals...)
-	}
-	if len(exports) > 0 {
-		var err error
-		plugins.Export, err = exportconfig.Combine(exports...)
-		if err != nil {
-			return nil, err
-		}
 	}
 	inspected := &inspectedPlugins{Plugins: plugins}
 	sort.Strings(order)
@@ -644,12 +639,12 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if compiled.Input != nil && compiled.Input.MediaTypes != nil {
 		add("input.mediaTypes", permissionMediaTypes, true, func(c *Config) bool { return c.Input != nil && c.Input.MediaTypes != nil })
 	}
-	// Classification, export and redaction name the policies whose settings for them combine. A
-	// required plugin replaces the defaults of that plugin alone.
+	// These plugins name the policies whose settings for them combine. A required plugin replaces
+	// the defaults of that plugin alone.
 	for _, plugin := range []struct {
 		setting string
 		unit    Permission
-	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.padding", permissionPadding}, {"plugins.redaction", permissionRedaction}} {
+	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.padding", permissionPadding}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
 		for _, part := range compiled.PluginSources {
 			if part.units()&plugin.unit != 0 {
 				add(plugin.setting, plugin.unit, true, always)

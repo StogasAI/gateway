@@ -12,6 +12,8 @@ type Metrics struct {
 	TextExtraction *TextExtractionMetrics `json:"text_extraction,omitempty"`
 	Redaction      *RedactionMetrics      `json:"redaction,omitempty"`
 	Export         *ExportMetrics         `json:"export,omitempty"`
+	// Screening is present when the request asked a screening service.
+	Screening      *ScreeningMetrics      `json:"screening,omitempty"`
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
 	// Padding is present when a policy of the request pads or sets an interval.
 	Padding *PaddingMetrics `json:"padding,omitempty"`
@@ -66,6 +68,15 @@ type TextExtractionMetrics struct {
 }
 
 type ExportMetrics struct {
+	DurationUS uint32 `json:"duration_us"`
+}
+
+// ScreeningMetrics counts the questions that screening services got about the request, and those of
+// them that got no answer, which a policy may let pass. DurationUS is how long the request waited
+// for them. The record names no service, because a policy may encrypt them.
+type ScreeningMetrics struct {
+	Asked      uint32 `json:"asked"`
+	Unanswered uint32 `json:"unanswered"`
 	DurationUS uint32 `json:"duration_us"`
 }
 

@@ -22,8 +22,8 @@ type apiCredential struct {
 	Stored *billing.StoredByokGrant
 	// PolicyCheck is the grant that a policy check may carry instead of an API key.
 	PolicyCheck *billing.PolicyCheckGrant
-	// ExportTest is the grant that an export test carries instead of an API key.
-	ExportTest *billing.PolicyCheckGrant
+	// PluginTest is the grant that a plugin test carries instead of an API key.
+	PluginTest *billing.PolicyCheckGrant
 	Raw        string
 }
 
@@ -110,7 +110,7 @@ func validCredentialValue(value string) bool {
 func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	route, ok := catalog.RouteForPath(ctx.request.URL.Path)
 	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == keyDeploymentsPath ||
-		ctx.request.URL.Path == exportTestPath || ctx.request.URL.Path == byokCheckPath || isStoredByokPath(ctx.request.URL.Path) {
+		ctx.request.URL.Path == pluginTestPath || ctx.request.URL.Path == byokCheckPath || isStoredByokPath(ctx.request.URL.Path) {
 		route, ok = catalog.RouteChat, true
 	}
 	if !ok {
@@ -152,15 +152,15 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 		clearInferenceCredentials(ctx)
 		return apiCredential{Check: grant}, true
 	}
-	// An export test takes only its grant, and only an export test takes one.
-	if ctx.request.URL.Path == exportTestPath {
-		grant, err := s.runtime.ParseExportTestGrant(token)
+	// A plugin test takes only its grant, and only a plugin test takes one.
+	if ctx.request.URL.Path == pluginTestPath {
+		grant, err := s.runtime.ParsePluginTestGrant(token)
 		if err != nil {
 			s.writeBillingError(ctx, err)
 			return apiCredential{}, false
 		}
 		clearInferenceCredentials(ctx)
-		return apiCredential{ExportTest: grant}, true
+		return apiCredential{PluginTest: grant}, true
 	}
 	// Only Control uses a stored credential, with a grant for the one use.
 	if isStoredByokPath(ctx.request.URL.Path) {

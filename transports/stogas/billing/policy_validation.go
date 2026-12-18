@@ -9,6 +9,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -19,7 +20,7 @@ type PolicyValidation struct {
 }
 
 // UncheckedPolicyPlugin names an encrypted plugin whose root the check did not
-// receive: export or redaction, in the policy itself or in one of its rules.
+// receive, in the policy itself or in one of its rules.
 type UncheckedPolicyPlugin struct {
 	PolicyValidationReference
 	Rule   string `json:"rule,omitempty"`
@@ -239,18 +240,24 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 	return checked, nil
 }
 
-// PolicyExportDestination is an export destination that a policy names: in the rule, or in the
-// policy itself when Rule is empty, at Index of that list.
-type PolicyExportDestination struct {
-	Rule        string
-	Index       int
-	Destination exportconfig.Destination
+// The plugins that name receivers: services outside the gateway that it calls.
+const (
+	PluginExport    = "export"
+	PluginScreening = "screening"
+)
+
+// PolicyReceiver is a receiver that a policy names, at Index of its plugin's list in the rule, or
+// in the policy itself when Rule is empty: an export destination or a screening service.
+type PolicyReceiver struct {
+	Plugin, Rule string
+	Index        int
+	Destination  exportconfig.Destination
+	Service      screeningconfig.Service
 }
 
-// PolicyExports checks one policy alone and lists the export destinations that it and its rules
-// name, and the rules whose export settings stayed closed because the request sent no key for
-// them, with "" for the policy's own.
-func (s *Service) PolicyExports(source json.RawMessage, organizationID string, key customerkey.Keys) (destinations []PolicyExportDestination, closed []string, err error) {
+// PolicyReceivers checks one policy alone and lists the receivers that it and its rules name, and
+// those of their plugins that stayed closed because the request sent no key for them.
+func (s *Service) PolicyReceivers(source json.RawMessage, organizationID string, key customerkey.Keys) (receivers []PolicyReceiver, closed []UncheckedPolicyPlugin, err error) {
 	var sources []*sharedPolicySource
 	defer func() { s.keyConfigs.releaseSources(sources) }()
 	checked, err := s.checkPolicySource(source, organizationID, key, &sources)
@@ -258,17 +265,24 @@ func (s *Service) PolicyExports(source json.RawMessage, organizationID string, k
 		return nil, nil, err
 	}
 	for _, section := range checked.sections {
-		if section.plugins == nil || section.plugins.Export == nil {
+		if section.plugins == nil {
 			continue
 		}
-		for index, destination := range section.plugins.Export.Destinations {
-			destinations = append(destinations, PolicyExportDestination{Rule: section.rule, Index: index, Destination: destination})
+		if export := section.plugins.Export; export != nil {
+			for index, destination := range export.Destinations {
+				receivers = append(receivers, PolicyReceiver{Plugin: PluginExport, Rule: section.rule, Index: index, Destination: destination})
+			}
+		}
+		if screening := section.plugins.Screening; screening != nil {
+			for index, service := range screening.Services {
+				receivers = append(receivers, PolicyReceiver{Plugin: PluginScreening, Rule: section.rule, Index: index, Service: service})
+			}
 		}
 	}
 	for _, plugin := range checked.unchecked {
-		if plugin.Plugin == "export" {
-			closed = append(closed, plugin.Rule)
+		if plugin.Plugin == PluginExport || plugin.Plugin == PluginScreening {
+			closed = append(closed, plugin)
 		}
 	}
-	return destinations, closed, nil
+	return receivers, closed, nil
 }

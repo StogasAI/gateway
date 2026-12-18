@@ -140,7 +140,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
-	stamp := at.Format("2006-01-02T15:04:05.000Z")
+	stamp := RecordTime(at)
 	zero := ZeroChargeUSD
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
 	return RequestEvent{
@@ -239,7 +239,7 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 		input.Token.member(input.Claims), input.Token.Authentication(), input.Token.workloadIdentity(),
 		input.Limit, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots,
 	}
-	stamp := at.Format("2006-01-02T15:04:05.000Z")
+	stamp := RecordTime(at)
 	group := b.groups[key]
 	if group == nil {
 		keyWindow := windowed{input.Claims.KeyID, key.window}

@@ -17,6 +17,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
@@ -166,6 +168,9 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	if err != nil {
 		return billingFailure{err}
 	}
+	if err := r.screen(resolution); err != nil {
+		return err
+	}
 	wireModel := resolution.Model
 	if err := r.server.runtime.ApplyUpstreamCredentials(pair.ctx, state); err != nil {
 		return billingFailure{err}
@@ -182,6 +187,43 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	resolution.ReleaseInput()
 	pair.request = request
 	return nil
+}
+
+// screeningFailure is a pair that a screening service of its policies refused, or left without the
+// answer that they require.
+type screeningFailure struct{ catalog.APIError }
+
+func (f screeningFailure) Unwrap() error { return f.APIError }
+
+// screen asks the screening services of the pair's policies whether its provider may get the
+// request, for as long as the caller waits.
+func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
+	if resolution.ScreeningConfig == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.client.request.Context(), r.client.responseWait.remaining())
+	defer cancel()
+	err := r.state.Screen(ctx, r.server.screening, resolution.ScreeningConfig)
+	if err == nil {
+		return nil
+	}
+	if ended := r.waitError(); ended != nil {
+		return ended
+	}
+	var refusal screening.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		message := "A screening service refused this request"
+		if refusal.Reason != "" {
+			message += ": " + refusal.Reason
+		}
+		return screeningFailure{catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_refused", Type: catalog.ErrorTypeInvalidRequest, Message: message}}
+	case errors.Is(err, screening.ErrUnavailable):
+		return screeningFailure{catalog.APIError{StatusCode: http.StatusServiceUnavailable, Code: "screening_unavailable", Type: "service_unavailable", Message: "A screening service that your policy requires did not answer. Try again."}}
+	case errors.Is(err, webhookclient.ErrMemory):
+		return errRequestMemoryCapacity
+	}
+	return err
 }
 
 // prepareBody runs the pair's local steps up to its provider body: its credential's policy, its
@@ -273,13 +315,14 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 }
 
 // localCause is what a pair's failure before its provider call rules out. A refusal of the
-// pair's credential, hold or limits rules out the pair alone, and so does history that only
-// another provider account reads. The pair's preparation fails for what the deployment takes, as
-// does a call that never reached the provider.
+// pair's credential, hold or limits rules out the pair alone, and so do history that only
+// another provider account reads and the screening services of the pair's policies. The pair's
+// preparation fails for what the deployment takes, as does a call that never reached the provider.
 func localCause(err error) catalog.FailureCause {
 	var refusal billingFailure
+	var screened screeningFailure
 	var otherAccount catalog.OtherAccountError
-	if errors.As(err, &refusal) || errors.As(err, &otherAccount) {
+	if errors.As(err, &refusal) || errors.As(err, &screened) || errors.As(err, &otherAccount) {
 		return catalog.AccountFailure
 	}
 	return catalog.DeploymentFailure

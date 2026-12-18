@@ -145,7 +145,7 @@ func NormalizeStogasErrorCode(code string, status int) string {
 		"model_ambiguous", "model_retired", "model_unavailable", "output_timeout", "parameter_limit_exceeded", "permission_denied",
 		"provider_not_allowed", "provider_state_unsupported", "provider_unavailable", "rate_limit_exceeded", "redaction_refused",
 		"reasoning_mode_unavailable", "request_body_timeout", "request_timeout", "request_too_large", "response_encoding_failed",
-		"stogas_response_proof_failed", "route_not_found", "schedule_denied", "service_tier_unavailable",
+		"stogas_response_proof_failed", "route_not_found", "schedule_denied", "screening_refused", "screening_unavailable", "service_tier_unavailable",
 		"unsupported_media_type", "unsupported_reasoning_mode", "unsupported_request", "unsupported_service_tier", "unsupported_tool",
 		// A provider call that never reached the provider can fail with these: the transport
 		// proves so itself, and the provider account errors keep the code that the reply shows.

@@ -125,20 +125,57 @@ func TestSealedValuesStayInTheirSetting(t *testing.T) {
 	}
 }
 
-// Headers carry the destination's credentials, so they are sealed only together
+// Headers carry the receiver's credentials, so they are sealed only together
 // with the URL that receives them.
 func TestSealedHeadersNeedTheirURL(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
-	headers := sealTest(t, root, "org", "plugins/export/destinations/headers", `{"Authorization":"Bearer secret"}`)
-	value := sealTest(t, root, "org", "plugins/export/destinations/headers/Authorization", `"Bearer secret"`)
-	for _, raw := range []string{
-		`{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}`,
-		`{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","headers":{"Authorization":` + value + `}}]}}}`,
-		`{"rules":{"eu":{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}}}`,
+	for _, receivers := range []string{"export/destinations", "screening/services"} {
+		plugin, list, _ := strings.Cut(receivers, "/")
+		headers := sealTest(t, root, "org", "plugins/"+receivers+"/headers", `{"Authorization":"Bearer secret"}`)
+		value := sealTest(t, root, "org", "plugins/"+receivers+"/headers/Authorization", `"Bearer secret"`)
+		section := func(headers string) string {
+			return `{"plugins":{"` + plugin + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}`
+		}
+		want := "encrypt the headers in plugins." + plugin + "." + list + " together with their url"
+		for _, raw := range []string{section(headers), section(`{"Authorization":` + value + `}`), `{"rules":{"eu":` + section(headers) + `}}`} {
+			if _, err := ParseSourceDocument([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("accepted headers apart from their url: %v", err)
+			}
+		}
+	}
+}
+
+// A service's URL, its signing secret and the whole service can be sealed, and a policy that
+// seals any of them needs its key as a whole.
+func TestSealedScreeningServicesOpen(t *testing.T) {
+	root := make([]byte, 32)
+	rand.Read(root)
+	const org, secret = "org", "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	url := sealTest(t, root, org, "plugins/screening/services/url", `"https://check.example/a?token=secret"`)
+	signing := sealTest(t, root, org, "plugins/screening/services/signingSecret", `"`+secret+`"`)
+	service := sealTest(t, root, org, "plugins/screening/services", `{"url":"https://check.example/b","headers":{"Authorization":"Bearer secret"},"onFailure":"allow"}`)
+	whole := sealTest(t, root, org, "plugins/screening", `{"services":[{"url":"https://check.example/c"}]}`)
+	for raw, want := range map[string]string{
+		`{"services":[{"url":` + url + `,"signingSecret":` + signing + `},` + service + `]}`: `[{"url":"https://check.example/a?token=secret","signingSecret":"` + secret + `"},{"url":"https://check.example/b","headers":{"Authorization":"Bearer secret"},"onFailure":"allow"}]`,
+		whole: `[{"url":"https://check.example/c"}]`,
 	} {
-		if _, err := ParseSourceDocument([]byte(raw)); err == nil || !strings.Contains(err.Error(), "headers together with its url") {
-			t.Fatalf("accepted headers apart from their url: %v", err)
+		document, err := ParseSourceDocument([]byte(`{"plugins":{"screening":` + raw + `}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if document.EncryptedUnits() != permissionScreening {
+			t.Fatalf("encrypted units %b", document.EncryptedUnits())
+		}
+		if _, err := document.Open(org, nil); !errors.Is(err, customerkey.ErrKey) {
+			t.Fatalf("opened without its key: %v", err)
+		}
+		source, err := document.Open(org, sealTestKeys(t, map[string][]byte{"root": root}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if services, _ := json.Marshal(source.Config.Plugins.Screening.Services); string(services) != want {
+			t.Fatalf("services %s, want %s", services, want)
 		}
 	}
 }

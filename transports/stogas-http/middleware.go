@@ -305,6 +305,6 @@ func chain(handler requestHandler, middlewares ...func(requestHandler) requestHa
 }
 
 func isGatewayRequestPath(path string) bool {
-	return path == policyValidationPath || path == policySimulationPath || path == keyDeploymentsPath || path == exportTestPath || path == byokCheckPath || isStoredByokPath(path) ||
+	return path == policyValidationPath || path == policySimulationPath || path == keyDeploymentsPath || path == pluginTestPath || path == byokCheckPath || isStoredByokPath(path) ||
 		isInferencePath(path)
 }

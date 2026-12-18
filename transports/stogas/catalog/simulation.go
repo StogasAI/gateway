@@ -37,8 +37,6 @@ const (
 	RemovedCondition = "condition"
 	// A deny period of an access schedule covers the current time.
 	RemovedSchedule = "schedule"
-	// An access list refuses how the request arrives; Code says which.
-	RemovedAccess = "access"
 	// A routing filter is false, or reads a fact the deployment does not state.
 	RemovedFilter = "filter"
 	// A request calls at most 1 + policy.MaxFallbacks credentials of a deployment.
@@ -114,10 +112,6 @@ type RoutingSimulation struct {
 	FallbacksOrigin     *policy.Origin
 	FallbackOrder       string
 	FallbackOrderOrigin *policy.Origin
-	// Arrival holds the facts of the request's arrival that can change the result, by the names
-	// that policy.Arrival.Stating takes: true for one that an expression read, and false for one
-	// that only access lists check.
-	Arrival map[string]bool
 	// Ambiguous lists the tied models of a model_ambiguous request, or the
 	// tied deployments of a deployment_ambiguous one.
 	Ambiguous []string
@@ -126,14 +120,13 @@ type RoutingSimulation struct {
 
 // SimulateRouting runs request routing up to its pair plan. It prepares no
 // credential, opens no encrypted content and calls no provider. Conditions read
-// the input's arrival, and only its stated access lists check it. Tools are the
+// the input's arrival, and no access list checks it. Tools are the
 // types of a Responses request's tools, and toolChoice its tool_choice, which
 // routing reads for the hosted tools that the request lists and lets the model
 // call.
 func SimulateRouting(input RequestInput, route Route, model, tier, mode string, tools []string, toolChoice json.RawMessage) *RoutingSimulation {
 	plan, trace, err := simulatedPlan(input, route, model, tier, mode, tools, toolChoice, time.Now().UTC())
-	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err, FallbackOrder: policy.FallbackOrderFailure,
-		Arrival: trace.arrival}
+	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err, FallbackOrder: policy.FallbackOrderFailure}
 	// Credential policies and conditional rules set no criteria, so the key's
 	// policy holds the ones that every pair uses.
 	if config := input.Policy; config != nil && config.Routing.Query != nil {
@@ -176,7 +169,7 @@ func simulatedPlan(input RequestInput, route Route, model, tier, mode string, to
 	if route == RouteMessages {
 		input.messages, route = true, RouteResponses
 	}
-	trace := &routingTrace{arrival: map[string]bool{}}
+	trace := &routingTrace{}
 	input.now, input.state, input.trace = now, stateAt(now), trace
 	if input.policyBudget == nil {
 		input.policyBudget = policy.NewCELBudget()
@@ -226,31 +219,6 @@ type routingTrace struct {
 	groups map[pairGroup]RemovedCandidate
 	// filters holds the filter that rules out each model by its own facts, or -1 (rulesOut).
 	filters map[string]int
-	// arrival is RoutingSimulation.Arrival.
-	arrival map[string]bool
-}
-
-// arrivalFacts names the fact of an arrival that each field of the request reads.
-var arrivalFacts = map[string]string{
-	"request.authentication": "authentication", "request.clientCountry": "clientCountry", "request.clientWithin": "clientCountry",
-	"request.keyExchange": "keyExchange", "request.transport": "transport",
-}
-
-// readField notes that an expression read the field.
-func (t *routingTrace) readField(path string) {
-	if t == nil {
-		return
-	}
-	if fact, ok := arrivalFacts[path]; ok {
-		t.arrival[fact] = true
-	}
-}
-
-// checkArrival notes the facts that the access lists of a candidate's policies check.
-func (t *routingTrace) checkArrival(config *policy.Config) {
-	for _, fact := range config.CheckedFacts() {
-		t.arrival[fact] = t.arrival[fact]
-	}
 }
 
 type pairGroup struct {

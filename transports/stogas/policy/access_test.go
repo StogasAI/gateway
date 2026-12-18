@@ -15,29 +15,37 @@ import (
 // The tests of each access list ask about that list alone.
 
 func (c *Config) ClientRefusal(client Client) Refusal {
-	_, refusal := c.Refuses(Arrival{Client: client}, permissionNetworks|permissionCountries)
+	_, refusal := c.refusing(func(all, one *Access) { one.Networks, one.Countries = all.Networks, all.Countries }, Arrival{Client: client})
 	return refusal
 }
 
 func (c *Config) TransportDenied(transport string) bool {
-	return c.refusesOne(Arrival{Transport: transport}, permissionTransports)
+	list, _ := c.refusing(func(all, one *Access) { one.Transports = all.Transports }, Arrival{Transport: transport})
+	return list == AccessTransports
 }
 
 func (c *Config) KeyExchangeDenied(keyExchange string) bool {
-	return c.refusesOne(Arrival{KeyExchange: keyExchange}, permissionKeyExchanges)
+	list, _ := c.refusing(func(all, one *Access) { one.KeyExchanges = all.KeyExchanges }, Arrival{KeyExchange: keyExchange})
+	return list == AccessKeyExchanges
 }
 
 func (c *Config) AuthenticationDenied(authentication string) bool {
-	return c.refusesOne(Arrival{Authentication: authentication}, permissionAuthentication)
+	list, _ := c.refusing(func(all, one *Access) { one.Authentication = all.Authentication }, Arrival{Authentication: authentication})
+	return list == AccessAuthentication
 }
 
 func (c *Config) WorkloadIssuerDenied(issuer string) bool {
-	return c.refusesOne(Arrival{Authentication: AuthenticationWorkload, WorkloadIssuer: issuer}, permissionWorkloadIssuers)
+	list, _ := c.refusing(func(all, one *Access) { one.WorkloadIssuers = all.WorkloadIssuers }, Arrival{Authentication: AuthenticationWorkload, WorkloadIssuer: issuer})
+	return list == AccessWorkloadIssuers
 }
 
-func (c *Config) refusesOne(arrival Arrival, list Permission) bool {
-	refused, _ := c.Refuses(arrival, list)
-	return refused == list
+func (c *Config) refusing(pick func(all, one *Access), arrival Arrival) (Permission, Refusal) {
+	if c == nil || c.Access == nil {
+		return c.Refuses(arrival)
+	}
+	one := &Access{}
+	pick(c.Access, one)
+	return (&Config{Access: one}).Refuses(arrival)
 }
 
 // A condition on how a request arrives takes the names that access lists and records use, so a
@@ -106,86 +114,6 @@ func TestAClientIsWithinExactlyTheRegionsWhoseListsAdmitIt(t *testing.T) {
 	for name, client := range map[string]Client{"onion": {Onion: true}, "an address in no country": {Address: netip.MustParseAddr("10.0.0.1")}, "a country that the catalog lacks": {Country: "ZZ"}} {
 		if within := client.Within(); client.RecordedCountry() != location.Unknown || !slices.Equal(within, []string{location.Unknown}) {
 			t.Errorf("%s: recorded %s, within %q", name, client.RecordedCountry(), within)
-		}
-	}
-}
-
-func TestAnArrivalStatesOnlyWhatOneRequestCanHave(t *testing.T) {
-	own := Arrival{Client: Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "US"}, Transport: TransportE2EE, KeyExchange: KeyExchangeMLKEM1024P384, Authentication: AuthenticationSecret}
-	for _, test := range []struct {
-		name  string
-		facts map[string]string
-		want  Arrival
-		lists Permission
-		bad   bool
-	}{
-		{name: "nothing", want: own},
-		{name: "a country replaces the client", facts: map[string]string{"clientCountry": "DE"},
-			want: Arrival{Client: Client{Country: "DE"}, Transport: own.Transport, KeyExchange: own.KeyExchange, Authentication: own.Authentication}, lists: AccessCountries},
-		{name: "no known country", facts: map[string]string{"clientCountry": "unknown"},
-			want: Arrival{Transport: own.Transport, KeyExchange: own.KeyExchange, Authentication: own.Authentication}, lists: AccessCountries},
-		{name: "a method", facts: map[string]string{"authentication": "workload"},
-			want: Arrival{Client: own.Client, Transport: own.Transport, KeyExchange: own.KeyExchange, Authentication: AuthenticationWorkload}, lists: AccessAuthentication},
-		{name: "the mode that the request has", facts: map[string]string{"transport": "e2ee"}, want: own, lists: AccessTransports},
-		{name: "a mode brings a key exchange of its own", facts: map[string]string{"transport": "https"},
-			want: Arrival{Client: own.Client, Transport: TransportHTTPS, KeyExchange: KeyExchangeX25519MLKEM768, Authentication: own.Authentication}, lists: AccessTransports},
-		{name: "a key exchange brings a mode", facts: map[string]string{"keyExchange": "secp384r1"},
-			want: Arrival{Client: own.Client, Transport: TransportHTTPS, KeyExchange: KeyExchangeSecP384r1, Authentication: own.Authentication}, lists: AccessKeyExchanges},
-		{name: "another key exchange of the same mode", facts: map[string]string{"keyExchange": KeyExchangeMLKEM1024P384FrodoKEM1344X448},
-			want: Arrival{Client: own.Client, Transport: TransportE2EE, KeyExchange: KeyExchangeMLKEM1024P384FrodoKEM1344X448, Authentication: own.Authentication}, lists: AccessKeyExchanges},
-		{name: "everything", facts: map[string]string{"authentication": "dashboard", "clientCountry": "JP", "keyExchange": "secp384r1mlkem1024", "transport": "attested_tls"},
-			want:  Arrival{Client: Client{Country: "JP"}, Transport: TransportAttestedTLS, KeyExchange: KeyExchangeSecP384r1MLKEM1024, Authentication: AuthenticationDashboard},
-			lists: AccessAuthentication | AccessCountries | AccessKeyExchanges | AccessTransports},
-		{name: "a mode and a key exchange that no request has together", facts: map[string]string{"keyExchange": "mlkem1024-p384", "transport": "https"}, bad: true},
-		{name: "attested TLS without its key exchange", facts: map[string]string{"keyExchange": "x25519mlkem768", "transport": "attested_tls"}, bad: true},
-		{name: "a region", facts: map[string]string{"clientCountry": "eu"}, bad: true},
-		{name: "the list of places", facts: map[string]string{"clientWithin": "eu"}, bad: true},
-		{name: "an empty value", facts: map[string]string{"transport": ""}, bad: true},
-		{name: "a field that is no fact of an arrival", facts: map[string]string{"interface": "responses"}, bad: true},
-		{name: "a network", facts: map[string]string{"network": "203.0.113.0/24"}, bad: true},
-	} {
-		arrival, lists, possible := own.Stating(test.facts)
-		if possible == test.bad || possible && (arrival != test.want || lists != test.lists) {
-			t.Errorf("%s: %+v, lists %b, %v", test.name, arrival, lists, possible)
-		}
-	}
-	// Each key exchange that a list can name belongs to a connection mode, or stating it would
-	// find none.
-	for _, keyExchange := range keyExchanges {
-		arrival, _, possible := Arrival{}.Stating(map[string]string{"keyExchange": keyExchange})
-		if !possible || arrival.Transport == "" {
-			t.Errorf("no connection mode has %s", keyExchange)
-		}
-	}
-}
-
-// The origin of a refusal is a policy that sets the list which the error names, also when a
-// broader policy refuses the same request with another list.
-func TestRefusalOriginSetsTheListThatTheErrorNames(t *testing.T) {
-	config, err := ComposeSources([]ScopedSource{
-		{Scope: OrganizationScope, Value: ruleSource(t, `{"access":{"transports":{"allow":["e2ee"]}}}`)},
-		{Scope: FolderScope, Value: ruleSource(t, `{"access":{"countries":{"deny":["asia"]}}}`)},
-		{Scope: KeyScope, Value: ruleSource(t, `{"access":{"countries":{"deny":["JP"]}}}`)},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		name    string
-		arrival Arrival
-		lists   Permission
-		list    Permission
-		source  int
-	}{
-		{"two lists of two policies", Arrival{Client: Client{Country: "JP"}, Transport: TransportHTTPS}, AccessLists, AccessCountries, 1},
-		{"the list that remains", Arrival{Client: Client{Country: "JP"}, Transport: TransportHTTPS}, AccessTransports, AccessTransports, 0},
-		{"an admitted request", Arrival{Client: Client{Country: "DE"}, Transport: TransportE2EE}, AccessLists, 0, -1},
-		{"lists that nobody asked about", Arrival{Client: Client{Country: "JP"}, Transport: TransportHTTPS}, AccessNetworks | AccessAuthentication, 0, -1},
-	} {
-		list, _ := config.Refuses(test.arrival, test.lists)
-		origin, found := config.RefusalOrigin(test.arrival, test.lists)
-		if list != test.list || found != (test.source >= 0) || found && origin.Source != test.source {
-			t.Errorf("%s: list %b, origin %+v, %v", test.name, list, origin, found)
 		}
 	}
 }

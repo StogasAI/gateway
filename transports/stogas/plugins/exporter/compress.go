@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/klauspost/compress/gzip"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 const (
@@ -24,7 +25,7 @@ func (e *Engine) pack(entries []entry) (*record, []entry, error) {
 	scratch := e.reserve()
 	defer scratch.release()
 	if !scratch.grow(compressorBytes) {
-		return nil, entries, errMemory
+		return nil, entries, webhookclient.ErrMemory
 	}
 	first := entries[0].record
 	for {
@@ -66,7 +67,7 @@ func (p *pieces) Write(data []byte) (int, error) {
 		last := len(p.parts) - 1
 		if last < 0 || len(p.parts[last]) == compressedPiece {
 			if !p.reservation.grow(compressedPiece) {
-				return written, errMemory
+				return written, webhookclient.ErrMemory
 			}
 			p.parts = append(p.parts, make([]byte, 0, compressedPiece))
 			last++

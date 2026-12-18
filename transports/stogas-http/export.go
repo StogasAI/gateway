@@ -3,15 +3,17 @@ package stogashttp
 import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
-type exportMemoryLease struct{ lease *requestMemoryLease }
+// webhookLease charges what outlives a request: the records of exports, and the connections to the
+// receivers of exports and screening.
+type webhookLease struct{ lease *requestMemoryLease }
 
-func (l exportMemoryLease) Grow(n int) bool { return l.lease.grow(n) }
-func (l exportMemoryLease) Release()        { l.lease.release() }
-func (s *Server) exportLease() exporter.Lease {
-	return exportMemoryLease{s.memory.newLease(requestLifetimeMemory)}
+func (l webhookLease) Grow(n int) bool { return l.lease.grow(n) }
+func (l webhookLease) Release()        { l.lease.release() }
+func (s *Server) newWebhookLease() webhookclient.Lease {
+	return webhookLease{s.memory.newLease(requestLifetimeMemory)}
 }
 
 // Unary exports keep the provider result even when the caller stopped waiting

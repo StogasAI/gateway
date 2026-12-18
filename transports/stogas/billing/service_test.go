@@ -619,7 +619,8 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Classification: &plugins.ClassificationMetrics{Language: &plugins.LanguageMetrics{Input: "unknown", Output: "unknown"},
 				HiddenCharacters: &plugins.HiddenCharactersMetrics{Input: count, Output: &count}, DurationUS: count},
 			Padding:         &plugins.PaddingMetrics{ResponseBytes: count, ProviderRequestBytes: count, FirstTokenDelayUS: &count},
-			ResponseHealing: &plugins.ResponseHealingMetrics{Repaired: count, DurationUS: count}},
+			ResponseHealing: &plugins.ResponseHealingMetrics{Repaired: count, DurationUS: count},
+			Screening:       &plugins.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
 		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128)},
 	}

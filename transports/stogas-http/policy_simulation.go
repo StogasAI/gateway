@@ -95,25 +95,15 @@ type policySimulation struct {
 	Fallbacks       int               `json:"fallbacks"`
 	FallbacksOrigin *simulationOrigin `json:"fallbacksOrigin"`
 	// FallbackOrder is the routing.fallbackOrder that applies, failure when no policy sets one.
-	FallbackOrder       string            `json:"fallbackOrder"`
-	FallbackOrderOrigin *simulationOrigin `json:"fallbackOrderOrigin"`
-	// Arrival holds each fact of the request's arrival that can change the result.
-	Arrival     map[string]simulationFact         `json:"arrival"`
-	Order       *simulationOrigin                 `json:"order"`
-	Sort        []simulationCriterion             `json:"sort"`
-	Removed     []simulationRemoval               `json:"removed"`
-	Truncated   int                               `json:"truncated"`
-	Ambiguous   []string                          `json:"ambiguous"`
-	Credentials map[string][]simulationCredential `json:"credentials"`
-	Error       *simulationError                  `json:"error"`
-}
-
-// simulationFact is a fact of a simulated request's arrival: Value is the one that the simulation
-// used. Expressions read it from the input or, without one there, from the request that simulates.
-// A fact that only access lists check has no value until the input states one, and passes them.
-type simulationFact struct {
-	Value *string `json:"value"`
-	Read  bool    `json:"read"`
+	FallbackOrder       string                            `json:"fallbackOrder"`
+	FallbackOrderOrigin *simulationOrigin                 `json:"fallbackOrderOrigin"`
+	Order               *simulationOrigin                 `json:"order"`
+	Sort                []simulationCriterion             `json:"sort"`
+	Removed             []simulationRemoval               `json:"removed"`
+	Truncated           int                               `json:"truncated"`
+	Ambiguous           []string                          `json:"ambiguous"`
+	Credentials         map[string][]simulationCredential `json:"credentials"`
+	Error               *simulationError                  `json:"error"`
 }
 
 // simulationCriterion is one routing.sort criterion that the key's policies
@@ -193,10 +183,6 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		// EncryptionKeys lists the labels of the keys that the simulated
 		// request sends. Without it, the request sends every registered key.
 		EncryptionKeys *[]string
-		// Arrival states how the simulated request arrives. Each fact that it
-		// leaves out passes every access list, and conditions read this
-		// request's own country and connection, and the key's secret.
-		Arrival map[string]string
 	}
 	valid := ctx.request.URL.RawQuery == ""
 	for name, raw := range fields {
@@ -218,8 +204,6 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 			target = &input.Policy
 		case "encryptionKeys":
 			target = &input.EncryptionKeys
-		case "arrival":
-			target = &input.Arrival
 		default:
 			valid = false
 			continue
@@ -232,12 +216,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	if input.Tools != nil || input.ToolChoice != nil {
 		valid = valid && route != catalog.RouteChat && simulatedTools(input.Tools, input.ToolChoice)
 	}
-	own := s.arrival(ctx, credential)
-	own.Authentication = policy.AuthenticationSecret
-	arrival, stated, possible := own.Stating(input.Arrival)
-	if !valid || !known || !possible ||
+	if !valid || !known ||
 		input.Policy != nil && (!input.Policy.Scope.Valid() || input.Policy.ID == "" || len(input.Policy.ID) > 64 || len(input.Policy.Config) == 0) {
-		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Provide interface as chat_completions, responses or messages, optional model, serviceTier and reasoningMode strings, for responses and messages optional tools listing up to 128 tool types and an optional toolChoice as a mode or an object with only its types, optional encryptionKeys as a list of registered labels, an optional arrival with clientCountry, transport, keyExchange and authentication values that one request can have, and an optional policy with scope, id and config", "type": "invalid_request_error"}})
+		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Provide interface as chat_completions, responses or messages, optional model, serviceTier and reasoningMode strings, for responses and messages optional tools listing up to 128 tool types and an optional toolChoice as a mode or an object with only its types, optional encryptionKeys as a list of registered labels and an optional policy with scope, id and config", "type": "invalid_request_error"}})
 		return
 	}
 	if s.runtime == nil || s.runtime.Billing() == nil {
@@ -251,7 +232,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return
 	}
 	result := policySimulation{Pairs: []simulationPair{}, Removed: []simulationRemoval{}, Sort: []simulationCriterion{}, Ambiguous: []string{}, Credentials: map[string][]simulationCredential{},
-		FallbackOrder: policy.FallbackOrderFailure, Arrival: map[string]simulationFact{}}
+		FallbackOrder: policy.FallbackOrderFailure}
 	if input.Policy != nil {
 		result.Draft = "not_applicable"
 		if applied {
@@ -314,13 +295,11 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	}
 	chains := map[simulationCandidate]*billing.PolicyVersions{}
 	routing := keyRoutingInput(config, now, chains)
-	routing.Arrival, routing.Stated = arrival, stated
-	// The key's own lists refuse a whole request, before its routing. The routing of one that they
-	// refuse runs as if they did not, for the facts that its policies read.
-	refusal, refused := catalog.AccessRefusal(config.Config, arrival, stated)
-	if refused {
-		routing.Stated = 0
-	}
+	// A simulation runs from a dashboard and not from the client that sends the request, so
+	// access lists admit it, and conditions read this request's own country and connection, and
+	// the key's secret as the method.
+	routing.Arrival = s.arrival(ctx, credential)
+	routing.Arrival.Authentication = policy.AuthenticationSecret
 	// A balanced list draws for each request, so the simulation shows its credentials by weight,
 	// the one that most often comes first at the top.
 	routing.OrderCredentials = func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
@@ -346,29 +325,6 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return nil
 	}
 	simulation := catalog.SimulateRouting(routing, route, input.Model, input.ServiceTier, input.ReasoningMode, input.Tools, input.ToolChoice)
-	facts := arrival.Facts()
-	matters := func(fact string, read bool) {
-		entry := simulationFact{Read: read}
-		if _, given := input.Arrival[fact]; given || read {
-			value := facts[fact]
-			entry.Value = &value
-		}
-		result.Arrival[fact] = entry
-	}
-	for _, fact := range config.Config.CheckedFacts() {
-		matters(fact, false)
-	}
-	for fact, read := range simulation.Arrival {
-		matters(fact, read)
-	}
-	if refused {
-		result.Error = &simulationError{Code: refusal.Code, Message: refusal.Message}
-		if origin, ok := config.Config.RefusalOrigin(arrival, stated); ok {
-			result.Error.Origin, _ = originFor(&origin, config.Versions, input.Policy)
-		}
-		s.writeJSON(ctx, http.StatusOK, result)
-		return
-	}
 	for _, removed := range simulation.Removed {
 		versions := config.Versions
 		if removed.Credential != nil {

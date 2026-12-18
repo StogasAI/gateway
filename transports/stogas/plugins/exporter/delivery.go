@@ -2,32 +2,24 @@ package exporter
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"crypto/tls"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"maps"
 	"net/http"
-	"net/netip"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/maximhq/bifrost/core/network"
+	"github.com/aws/smithy-go/encoding/httpbinding"
 	"github.com/maximhq/bifrost/core/providers/utils/awsauth"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
-	"github.com/maximhq/bifrost/transports/stogas/http2health"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 const (
-	responseLimit = 64 << 10
 	// Kong HTTP Log's retry time, OpenTelemetry's maximum export time and
 	// APISIX's buffer duration all bound in-memory delivery to one minute.
 	deliveryWindow = time.Minute
@@ -40,20 +32,16 @@ const (
 	maxAttempts = 2
 	// OpenTelemetry's initial retry interval and Fluent Bit's backoff base,
 	// randomized by half in either direction as OpenTelemetry does.
-	retryDelay = 5 * time.Second
+	retryDelay    = 5 * time.Second
+	shutdownDrain = 5 * time.Second
 	// An organization's requests start at its platform rate, 120 a second by
 	// default and at most 240, and its rejections add at most 416 records a
-	// minute on each gateway. HTTP/1.1 carries one delivery per connection,
-	// so 128 connections keep up at 240 a second while a receiver answers
-	// within about 530 ms, as one on another continent does. HTTP/2
-	// multiplexes deliveries within each connection. Connections open only on
-	// demand.
+	// minute on each gateway. HTTP/1.1 carries one delivery per connection, so
+	// 128 connections keep up at 240 a second while a receiver answers within
+	// about 530 ms, as one on another continent does. HTTP/2 multiplexes
+	// deliveries within each connection. A delivery that waits for a connection
+	// delays nothing but itself.
 	maxConnsPerHost = 128
-	// Idle connections stay charged until they close. This keeps the fan-out of
-	// one policy at its bound, eight hosts at the per-host limit, ready for
-	// reuse.
-	maxIdleConns  = exportconfig.MaxDestinations * maxConnsPerHost
-	shutdownDrain = 5 * time.Second
 	// A receiver of batches gets the records that finish within the
 	// OpenTelemetry Collector batch processor's default timeout of the first in
 	// one request, because receivers such as Langfuse Cloud count requests, from
@@ -64,64 +52,20 @@ const (
 	// Go 1.27 measured about 13 KiB per delivery waiting for an HTTP/1.1
 	// connection and 19 KiB per HTTP/2 stream, mostly goroutine stacks.
 	deliveryStateBytes = 20 << 10
-	// Go 1.27 measured about 40 KiB per idle HTTP/1.1 connection and 55 KiB per
-	// HTTP/2 connection, including TLS buffers and goroutine stacks.
-	connectionBytes = 64 << 10
 )
 
 var (
 	errRecordReleased = errors.New("export record released")
-	errMemory         = errors.New("export memory unavailable")
-	errAddress        = errors.New("export address refused")
 	errCredentials    = errors.New("export credentials refused")
 )
 
 type deliveryClient struct {
-	client    *http.Client
-	transport *http.Transport
-	options   Options
+	*webhookclient.Client
+	options Options
 }
 
-// Each open connection spends the shared budget, so receivers cannot hold
-// memory that admission does not see.
 func newDeliveryClient(options Options) deliveryClient {
-	safeDial := network.SSRFSafeDialContext(attemptTimeout)
-	dial := func(ctx context.Context, networkName, address string) (net.Conn, error) {
-		host, _, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		lease := options.NewLease()
-		if !lease.Grow(connectionBytes) {
-			lease.Release()
-			return nil, errMemory
-		}
-		var conn net.Conn
-		if ip, parseErr := netip.ParseAddr(host); options.Local && parseErr == nil && ip.IsLoopback() {
-			conn, err = (&net.Dialer{Timeout: attemptTimeout}).DialContext(ctx, networkName, address)
-		} else {
-			conn, err = safeDial(ctx, networkName, address)
-		}
-		if err != nil {
-			lease.Release()
-			return nil, err
-		}
-		return &chargedConn{Conn: conn, release: sync.OnceFunc(lease.Release)}, nil
-	}
-	transport := &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true, MaxIdleConns: maxIdleConns, MaxIdleConnsPerHost: maxConnsPerHost, MaxConnsPerHost: maxConnsPerHost, IdleConnTimeout: deliveryWindow, TLSHandshakeTimeout: attemptTimeout, ResponseHeaderTimeout: attemptTimeout, MaxResponseHeaderBytes: responseLimit, DisableCompression: true, HTTP2: http2health.Config()}
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return deliveryClient{client: client, transport: transport, options: options}
-}
-func (c deliveryClient) close() { c.transport.CloseIdleConnections() }
-
-type chargedConn struct {
-	net.Conn
-	release func()
-}
-
-func (c *chargedConn) Close() error {
-	c.release()
-	return c.Conn.Close()
+	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: attemptTimeout, MaxConnsPerHost: maxConnsPerHost}), options}
 }
 
 // entry is a record in the form that a delivery sends it, between what the
@@ -213,7 +157,7 @@ type attempt struct {
 // of JSON, or OTLP export requests, which are one export request of all their
 // spans when they follow one another. The first record names the request, also
 // when it is released since, so that a retry keeps the name. It returns no
-// records when none is left or the URL may not be called.
+// records when none is left.
 func (c deliveryClient) request(ctx context.Context, d destination, entries []entry) (*http.Request, []entry, error) {
 	live, size := unreleased(entries)
 	if len(live) == 0 {
@@ -225,8 +169,8 @@ func (c deliveryClient) request(ctx context.Context, d destination, entries []en
 	}
 	first := entries[0].record
 	req, err := http.NewRequestWithContext(ctx, method, d.Target(first.requestID, first.fields.started()), &deliveryBody{entries: live})
-	if err != nil || (!c.options.Local && req.URL.Scheme != "https") {
-		return nil, nil, errAddress
+	if err != nil {
+		return nil, nil, err
 	}
 	// The key lets receivers drop retried duplicates and lets net/http replay a
 	// request whose reused connection closed before the receiver saw it.
@@ -247,7 +191,7 @@ func (c deliveryClient) request(ctx context.Context, d destination, entries []en
 	}
 	req.Header.Set("Idempotency-Key", first.requestID)
 	req.ContentLength = size
-	if keys := d.SigningKeys(); keys != nil {
+	if keys := webhook.SigningKeys(d.SigningSecret, d.PreviousSigningSecret); keys != nil {
 		if err := signWebhook(req, keys, live[0]); err != nil {
 			return nil, live, err
 		}
@@ -261,30 +205,14 @@ func (c deliveryClient) request(ctx context.Context, d destination, entries []en
 }
 
 // signWebhook adds the Standard Webhooks headers of the one record that a
-// signed destination gets in a request: the record's ID, the attempt's time,
-// and for each key the HMAC-SHA256 of both and the body as sent, so a retry
-// signs again and its receiver's time check passes.
+// signed destination gets in a request, whose ID is the record's.
 func signWebhook(req *http.Request, keys [][]byte, e entry) error {
 	e.record.mu.Lock()
 	defer e.record.mu.Unlock()
 	if e.record.released {
 		return errRecordReleased
 	}
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-	signatures := make([]string, len(keys))
-	for i, key := range keys {
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(e.record.requestID + "." + timestamp + "."))
-		for _, part := range e.record.payloads[e.form].parts {
-			mac.Write(part)
-		}
-		signatures[i] = "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
-	}
-	// The specification names the headers in lower case, which HTTP/2 sends anyway, and
-	// separates the signatures of several secrets with spaces.
-	req.Header["webhook-id"] = []string{e.record.requestID}
-	req.Header["webhook-timestamp"] = []string{timestamp}
-	req.Header["webhook-signature"] = []string{strings.Join(signatures, " ")}
+	maps.Copy(req.Header, webhook.Sign(keys, e.record.requestID, time.Now(), e.record.payloads[e.form].parts...))
 	return nil
 }
 
@@ -307,7 +235,13 @@ func (c deliveryClient) signAWS(ctx context.Context, req *http.Request, s *expor
 	}
 	// S3 asks for the body's hash in a header of its own.
 	req.Header.Set("X-Amz-Content-Sha256", hash)
-	return awsauth.Sign(ctx, req, credentials, hash, s.ServiceName(), s.Region)
+	service := s.ServiceName()
+	if service == "s3" {
+		// S3 signs an object's key escaped once, '=' of a partition as %3D, and core's signer signs
+		// the path as it goes out, so the path goes out escaped as AWS's own S3 client sends it.
+		req.URL.RawPath = httpbinding.EscapePath(req.URL.Path, false)
+	}
+	return awsauth.Sign(ctx, req, credentials, hash, service, s.Region)
 }
 
 // send makes one attempt for the entries that are not released and returns
@@ -321,15 +255,15 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 		// AWS refuses the role until its owner changes it. Any other failure passes.
 		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, accesstoken.ErrCredential)}, sent
 	}
-	response, err := c.client.Do(req)
-	if errors.Is(err, errMemory) {
+	response, err := c.Do(req)
+	switch {
+	case errors.Is(err, webhookclient.ErrMemory):
 		return attempt{memoryDropped: true}, sent
-	}
-	if err != nil {
-		return attempt{retryable: ctx.Err() == nil}, sent
+	case err != nil:
+		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, webhookclient.ErrAddress)}, sent
 	}
 	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, responseLimit))
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookclient.AnswerLimit))
 	switch response.StatusCode {
 	case http.StatusInternalServerError:
 		// Object stores ask for another PUT after an error of their own. Another

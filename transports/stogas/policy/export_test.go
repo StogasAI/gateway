@@ -10,26 +10,30 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 )
 
-func TestExportSourceContract(t *testing.T) {
-	raw, err := os.ReadFile("testdata/export-policies.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rows []struct {
-		Name   string
-		Source json.RawMessage
-		Valid  bool
-	}
-	if err = json.Unmarshal(raw, &rows); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range rows {
-		t.Run(row.Name, func(t *testing.T) {
-			_, err := CompileSource(row.Source)
-			if (err == nil) != row.Valid {
-				t.Fatalf("valid=%v error=%v", row.Valid, err)
-			}
-		})
+// Each file lists what a plugin that names receivers takes and refuses, for every implementation
+// that checks a policy.
+func TestReceiverSourceContracts(t *testing.T) {
+	for _, plugin := range []string{"export", "screening"} {
+		raw, err := os.ReadFile("testdata/" + plugin + "-policies.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []struct {
+			Name   string
+			Source json.RawMessage
+			Valid  bool
+		}
+		if err = json.Unmarshal(raw, &rows); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			t.Run(plugin+"/"+row.Name, func(t *testing.T) {
+				_, err := CompileSource(row.Source)
+				if (err == nil) != row.Valid {
+					t.Fatalf("valid=%v error=%v", row.Valid, err)
+				}
+			})
+		}
 	}
 }
 

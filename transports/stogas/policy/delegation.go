@@ -47,7 +47,8 @@ const (
 	permissionAffinity
 	permissionFallbackOrder
 	permissionMissingEncryptionKeys
-	allPermissions     = permissionMissingEncryptionKeys | (permissionMissingEncryptionKeys - 1)
+	permissionScreening
+	allPermissions     = permissionScreening | (permissionScreening - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -74,7 +75,7 @@ var permissionSections = map[string]Permission{
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding,
+	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding | permissionScreening,
 	"plugins.classification":        permissionClassification,
 	"plugins.padding":               permissionPadding,
 	"plugins.export":                permissionExport,
@@ -84,6 +85,7 @@ var permissionSections = map[string]Permission{
 	"plugins.textExtraction.office": permissionOfficeExtraction,
 	"plugins.textExtraction.pdf":    permissionPDFExtraction,
 	"plugins.redaction":             permissionRedaction,
+	"plugins.screening":             permissionScreening,
 	"plugins.encrypted":             permissionEncryptedPlugins,
 	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
 	"routing.filter":                permissionFilter,

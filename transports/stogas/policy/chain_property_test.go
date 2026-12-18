@@ -157,6 +157,8 @@ var requirementChoices = []struct {
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
 	{"plugins.redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}}}},
+	{"plugins.export.destinations", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://b.example/", "content": false}}}},
+	{"plugins.screening.services", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://a.example/", "onFailure": "allow"}}}},
 	{"plugins.textExtraction.pdf", []any{"off", "auto", "always"}},
 	{"plugins.textExtraction.office", []any{"off", "auto", "always"}},
 	{"plugins.textExtraction.text", []any{"off", "auto", "always"}},

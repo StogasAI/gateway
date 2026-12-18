@@ -20,6 +20,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
@@ -90,10 +91,10 @@ func (e APIError) Error() string {
 	return e.Message
 }
 
-// AccessRefusal returns the refusal that the given access lists of the policies give an arrival,
-// or false when they admit it. The message names what the gateway saw.
-func AccessRefusal(config *policy.Config, arrival policy.Arrival, lists policy.Permission) (APIError, bool) {
-	list, refusal := config.Refuses(arrival, lists)
+// AccessRefusal returns the refusal that the access lists of the policies give an arrival, or
+// false when they admit it. The message names what the gateway saw.
+func AccessRefusal(config *policy.Config, arrival policy.Arrival) (APIError, bool) {
+	list, refusal := config.Refuses(arrival)
 	var denied APIError
 	switch list {
 	case 0:
@@ -210,11 +211,7 @@ type RequestInput struct {
 	Arrival policy.Arrival
 	// KeyKind is the kind of key that sends the request: policy.KeyKindMember or
 	// policy.KeyKindService.
-	KeyKind string
-	// Stated, which only a simulation reads, holds the access lists that check Arrival. The others
-	// admit the simulated request, because it runs from a dashboard and not from the client that
-	// sends the request.
-	Stated              policy.Permission
+	KeyKind             string
 	Policy              *policy.Config
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
@@ -348,6 +345,9 @@ type ResolvedRequest struct {
 	// credential target keeps data at rest (RequestInput.CredentialTarget).
 	Deployment   Deployment
 	ExportConfig *exportconfig.Config
+	// ScreeningConfig names the services that must allow the request before the pair's provider
+	// gets it.
+	ScreeningConfig *screeningconfig.Config
 
 	// The catalog model that Model named before SetWireModel bound a customer's deployment.
 	reportedModel string
@@ -523,7 +523,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.redactionSummary = variant.summary
 	r.replyRedaction, r.restored = variant.redaction, variant.restored
 	r.inputLanguage, r.inputHidden, r.inputClassificationTime = variant.language, variant.hidden, variant.classificationTime
-	r.ExportConfig = variant.exports
+	r.ExportConfig, r.ScreeningConfig = variant.exports, variant.screenings
 	r.retainPolicyDecision(config)
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
 	r.policyBodyBytes = len(input.Body)

@@ -529,21 +529,31 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 		if expected == (worth{}) {
 			continue
 		}
-		started := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, Status: schemas.Ptr("in_progress")}
+		empty := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, Status: schemas.Ptr("in_progress")}
 		whole := filled(reflect.TypeFor[*schemas.ResponsesMessage](), 10).Interface().(*schemas.ResponsesMessage)
 		whole.Type = &kind
-		if got := (worth{responsesItemOutput(started), responsesItemOutput(whole)}); got != expected {
+		starts, ends := itemEvent(schemas.ResponsesStreamResponseTypeOutputItemAdded), itemEvent(schemas.ResponsesStreamResponseTypeOutputItemDone)
+		if got := (worth{starts(empty), ends(whole)}); got != expected {
 			t.Errorf("%s is worth %v, want %v", kind, got, expected)
+		}
+		// What another than the model made gives nothing at its start, also where it comes whole,
+		// and its end counts whatever it holds, such as the empty list of a server without tools.
+		if expected == result {
+			if got := (worth{starts(whole), ends(empty)}); got != expected {
+				t.Errorf("%s is worth %v when it starts whole and ends empty, want %v", kind, got, expected)
+			}
 		}
 	}
 	for kind := range want {
 		t.Errorf("core has no %s item", kind)
 	}
 
-	// A listing that failed is what the server returned, as its tools are.
-	failed := &schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeMCPListTools), ResponsesToolMessage: &schemas.ResponsesToolMessage{Error: &schemas.ResponsesToolMessageError{}}}
-	if got := responsesItemOutput(failed); got != otherOutput {
-		t.Errorf("a failed MCP listing is output of kind %d, want %d", got, otherOutput)
+}
+
+// itemEvent gives what an item is worth in an event of the given type.
+func itemEvent(kind schemas.ResponsesStreamResponseType) func(*schemas.ResponsesMessage) outputKind {
+	return func(item *schemas.ResponsesMessage) outputKind {
+		return responsesEventOutput(&schemas.BifrostResponsesStreamResponse{Type: kind, Item: item})
 	}
 }
 

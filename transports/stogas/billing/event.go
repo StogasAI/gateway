@@ -176,13 +176,14 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		upstreamCostUSD = new(money.USD)
 	}
 	billedCostUSD := calculateBilledCostUSD(authorization, upstreamCostUSD)
+	stamp := RecordTime(createdAt)
 	return RequestEvent{
 		SchemaVersion:           RequestLogSchemaVersion,
 		PolicyVersions:          input.PolicyVersions,
 		ReportOnlyRefusals:      reportOnlyRefusals(input.ReportOnlyRefusals),
 		RequestID:               authorization.RequestID,
-		CreatedAt:               createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
-		LastRequestAt:           createdAt.UTC().Format("2006-01-02T15:04:05.000Z"),
+		CreatedAt:               stamp,
+		LastRequestAt:           stamp,
 		RequestCount:            1,
 		APIKeyID:                authorization.KeyID,
 		MemberFolderID:          authorization.MemberFolderID,
@@ -229,6 +230,9 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		GatewayVersion: strings.TrimSpace(input.GatewayVersion),
 	}, nil
 }
+
+// RecordTime writes a time as request records do, in UTC with milliseconds.
+func RecordTime(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 // requestMetadata keeps metadata an object in every record, including exports.
 func requestMetadata(metadata map[string]string) map[string]string {

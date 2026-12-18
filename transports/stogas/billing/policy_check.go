@@ -12,16 +12,17 @@ const (
 	policyCheckGrantAudience    = "stogas-policy-check"
 	policyCheckGrantScope       = "policy-check"
 	policyCheckGrantMaxLifetime = 5 * time.Minute
-	exportTestGrantPrefix       = "stogas_export_test_v1."
-	exportTestGrantAudience     = "stogas-export-test"
-	exportTestGrantScope        = "export-test"
+	pluginTestGrantPrefix       = "stogas_plugin_test_v1."
+	pluginTestGrantAudience     = "stogas-plugin-test"
+	pluginTestGrantScope        = "plugin-test"
 )
 
-// A gateway sends an organization's test records at up to one every six
-// seconds, five at once, so that a member who corrects a destination can try
-// again at once while nobody makes gateways send to addresses of their choice
-// at a useful rate. Control limits how many grants each member gets as well.
-var exportTestLimit = localRequestLimit{ratePerSecond: 1.0 / 6, burst: 5}
+// A gateway tests an organization's export destinations and screening services
+// at up to one test every six seconds, five at once, so that a member who
+// corrects one can try again at once while nobody makes gateways send to
+// addresses of their choice at a useful rate. Control limits how many grants
+// each member gets as well.
+var pluginTestLimit = localRequestLimit{ratePerSecond: 1.0 / 6, burst: 5}
 
 var ErrPolicyCheckGrant = &RequestError{"invalid_check_grant", "The policy check grant is invalid or expired. Run the check again.", 401}
 
@@ -106,19 +107,19 @@ func (g *PolicyCheckGrant) admissionKey() string {
 	return "policy-check:" + g.ActorUserID + ":" + g.OrganizationID
 }
 
-// ParseExportTestGrant verifies a grant that Control signed for a member who may send test records
-// in an active organization, and admits the test at the organization's rate of them. An API key
-// never sends one: a test posts to a URL that the request names, which no leaked key should do.
-func (s *Service) ParseExportTestGrant(raw string) (*PolicyCheckGrant, error) {
+// ParsePluginTestGrant verifies a grant that Control signed for a member who may test plugins in an
+// active organization, and admits the test at the organization's rate of them. An API key never
+// tests: a test posts to a URL that the request names, which no leaked key should do.
+func (s *Service) ParsePluginTestGrant(raw string) (*PolicyCheckGrant, error) {
 	if s == nil {
 		return nil, ErrPolicyCheckGrant
 	}
 	now := time.Now()
-	grant, err := parseMemberGrant(raw, exportTestGrantPrefix, exportTestGrantAudience, exportTestGrantScope, s.inferenceTokenPublicKey, now)
+	grant, err := parseMemberGrant(raw, pluginTestGrantPrefix, pluginTestGrantAudience, pluginTestGrantScope, s.inferenceTokenPublicKey, now)
 	if err != nil {
 		return nil, err
 	}
-	if retryAfter := s.credentialRequests.allow("export-test:"+grant.OrganizationID, now, exportTestLimit); retryAfter > 0 {
+	if retryAfter := s.credentialRequests.allow("plugin-test:"+grant.OrganizationID, now, pluginTestLimit); retryAfter > 0 {
 		return nil, &retryAfterError{ErrRateLimit, retryAfter}
 	}
 	return grant, nil

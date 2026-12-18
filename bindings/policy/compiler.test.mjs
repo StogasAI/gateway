@@ -47,8 +47,9 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 			scope: 'role',
 			config: {
 				routing: { filter: `model.id != 'blocked-${index}'` },
-				// Inspection reports a policy's export before its redaction.
+				// Inspection reports a policy's plugins by name.
 				plugins: {
+					...(index === 1 && { screening: { encrypted: envelope(6, 1000) } }),
 					redaction: { encrypted: envelope(byte) },
 					...(index === 1 && {
 						textExtraction: { text: 'always' },
@@ -77,6 +78,7 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 				['redaction', { encrypted: envelope(1) }],
 				['export', { encrypted: envelope(4, 1000) }],
 				['redaction', { encrypted: envelope(2) }],
+				['screening', { encrypted: envelope(6, 1000) }],
 				['redaction', { encrypted: envelope(1) }],
 				['export', { destinations: [{ url: { encrypted: envelope(5, 1000) }, content: false }] }]
 			]

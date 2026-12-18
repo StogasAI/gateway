@@ -180,8 +180,9 @@ func responsesEventOutput(event *schemas.BifrostResponsesStreamResponse) outputK
 	}
 	item := responsesItemOutput(event.Item)
 	if event.Type == schemas.ResponsesStreamResponseTypeOutputItemAdded && item == otherOutput {
-		// OpenAI and Azure put encrypted reasoning into the event that starts a reasoning item,
-		// before the model has reasoned. The event that ends the item holds all of it.
+		// Such an item gives the client nothing until its end, which holds all of it: a listing
+		// starts without its tools, and OpenAI and Azure start a reasoning item with encrypted
+		// content before the model has reasoned.
 		item = noOutput
 	}
 	kind := max(
@@ -237,16 +238,16 @@ func responsesBlockOutput(block *schemas.ResponsesMessageContentBlock) outputKin
 	return kind
 }
 
-// responsesItemOutput is the output of one item of a reply. A tool call counts from its start,
-// when its type and its name say which tool the model called, so that the time a hosted tool runs
-// stays out of the time to first token.
+// responsesItemOutput is the output of one item of a reply once it ends. A tool call counts from its
+// start, when its type and its name say which tool the model called, so that the time a hosted tool
+// runs stays out of the time to first token.
 func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 	if item == nil || item.Type == nil {
 		return noOutput
 	}
-	kind, tool := noOutput, item.ResponsesToolMessage
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeReasoning:
+		kind := noOutput
 		if content := item.Content; content != nil {
 			kind = generated(content.ContentStr)
 			for index := range content.ContentBlocks {
@@ -260,15 +261,10 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 			}
 		}
 		return kind
-	case schemas.ResponsesMessageTypeMCPListTools:
-		return kindOf(otherOutput, tool != nil && (tool.Error != nil || tool.ResponsesMCPListTools != nil && len(tool.ResponsesMCPListTools.Tools) > 0))
-	case schemas.ResponsesMessageTypeShellCallOutput:
-		return kindOf(otherOutput, tool != nil && tool.Output != nil && len(tool.Output.ResponsesShellCallOutput) > 0)
-	case schemas.ResponsesMessageTypeToolSearchOutput:
-		return kindOf(otherOutput, len(item.ToolSearchOutputTools) > 0)
-	case schemas.ResponsesMessageTypeCompaction:
-		// OpenAI's compaction is encrypted content, as that of a reasoning item.
-		return kindOf(otherOutput, item.ResponsesReasoning != nil && hasText(item.ResponsesReasoning.EncryptedContent))
+	case schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeShellCallOutput,
+		schemas.ResponsesMessageTypeToolSearchOutput, schemas.ResponsesMessageTypeCompaction:
+		// OpenAI's compaction is encrypted, so no client can read what the model wrote there.
+		return otherOutput
 	default:
 		// The checks let no other item through than a tool call and the result alone of a call that
 		// waited in Claude's last reply.

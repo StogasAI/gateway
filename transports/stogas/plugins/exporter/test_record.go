@@ -3,46 +3,18 @@ package exporter
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
-	"net"
-	"net/http/httptrace"
-	"net/netip"
-	"net/url"
 	"sync"
-	"sync/atomic"
 
-	"github.com/maximhq/bifrost/core/network"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
-// Why a test record got no answer from its receiver. The classes say what the
-// person who set the destination can change, and never repeat an error's text,
-// which could name an address inside a network.
-const (
-	// TestErrorDNS is a host that did not resolve.
-	TestErrorDNS = "dns"
-	// TestErrorAddress is a URL that delivery refuses: a host that resolves to
-	// an address that is not public, or plain HTTP outside local development.
-	TestErrorAddress = "address"
-	// TestErrorTLS is a failed handshake, such as a certificate that does not
-	// verify for the host.
-	TestErrorTLS = "tls"
-	// TestErrorCredentials is an AWS role that AWS does not let the
-	// organization assume.
-	TestErrorCredentials = "credentials"
-	// TestErrorTimeout is a receiver that did not answer within the time of
-	// one delivery attempt.
-	TestErrorTimeout = "timeout"
-	// TestErrorConnection is every other failure to connect or to exchange the
-	// request and its answer.
-	TestErrorConnection = "connection"
-)
-
-// ErrTestCapacity is the gateway's shared memory refusing the test, as it
-// refuses a request.
-var ErrTestCapacity = errors.New("export test memory unavailable")
+// TestErrorCredentials is an AWS role that AWS does not let the organization
+// assume. Every other reason that a test record got no answer from its receiver
+// is one of webhookclient's failures.
+const TestErrorCredentials = "credentials"
 
 // TestRecord is the record that a test sends: a request record as the gateway
 // writes them, the model that its trace names, and the bodies of the request
@@ -68,7 +40,8 @@ type TestResult struct {
 // apply, since a test that a sample left out would say nothing. One attempt
 // bounds what a caller can make a gateway send, and reports a receiver that
 // fails only sometimes as it is. Destinations that name one receiver share one
-// record and its result.
+// record and its result. Its error is webhookclient.ErrMemory when the shared
+// memory refuses the test.
 func (e *Engine) Test(ctx context.Context, destinations []exportconfig.Destination, test TestRecord) ([]TestResult, error) {
 	encoded, fields, err := encodeRecord(test.Event)
 	if err != nil {
@@ -125,7 +98,7 @@ next:
 		size += cap(trace)
 	}
 	if !held.grow(size) {
-		return nil, ErrTestCapacity
+		return nil, webhookclient.ErrMemory
 	}
 	r.seal()
 	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
@@ -140,7 +113,7 @@ next:
 	for i := range destinations {
 		results[i] = sent[receiver[i]]
 		if results[i].Error == testErrorMemory {
-			return nil, ErrTestCapacity
+			return nil, webhookclient.ErrMemory
 		}
 	}
 	return results, nil
@@ -170,56 +143,17 @@ func (c deliveryClient) test(ctx context.Context, d destination, entries []entry
 		return TestResult{Error: TestErrorCredentials}
 	case errors.Is(err, errCredentials):
 		// AWS did not answer the sign-in.
-		return TestResult{Error: TestErrorConnection}
+		return TestResult{Error: webhookclient.FailureConnection}
 	case err != nil:
-		return TestResult{Error: TestErrorAddress}
+		return TestResult{Error: webhookclient.FailureAddress}
 	}
-	// A handshake can end after the attempt's time, on the connection's own goroutine.
-	var handshakeFailed atomic.Bool
-	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
-			if err != nil {
-				handshakeFailed.Store(true)
-			}
-		},
-	}))
-	response, err := c.client.Do(req)
-	if err == nil {
-		response.Body.Close()
-		return TestResult{Status: response.StatusCode}
-	}
-	var timeout net.Error
-	var lookup *net.DNSError
+	response, failure, err := c.Try(req)
 	switch {
-	case errors.Is(err, errMemory):
+	case err != nil:
 		return TestResult{Error: testErrorMemory}
-	case ctx.Err() != nil || errors.As(err, &timeout) && timeout.Timeout():
-		return TestResult{Error: TestErrorTimeout}
-	case errors.As(err, &lookup):
-		return TestResult{Error: TestErrorDNS}
-	case handshakeFailed.Load():
-		return TestResult{Error: TestErrorTLS}
-	case !c.reachable(ctx, req.URL):
-		return TestResult{Error: TestErrorAddress}
+	case failure != "":
+		return TestResult{Error: failure}
 	}
-	return TestResult{Error: TestErrorConnection}
-}
-
-// reachable reports whether delivery may connect to the URL's host: each of its
-// addresses is public, or loopback in local development. The dial refuses the
-// others with an error that has no type of its own, so a failed test asks again.
-func (c deliveryClient) reachable(ctx context.Context, target *url.URL) bool {
-	if ip, err := netip.ParseAddr(target.Hostname()); c.options.Local && err == nil && ip.IsLoopback() {
-		return true
-	}
-	addresses, err := net.DefaultResolver.LookupIP(ctx, "ip", target.Hostname())
-	if err != nil {
-		return true
-	}
-	for _, address := range addresses {
-		if !network.IsPublicIP(address) {
-			return false
-		}
-	}
-	return true
+	response.Body.Close()
+	return TestResult{Status: response.StatusCode}
 }

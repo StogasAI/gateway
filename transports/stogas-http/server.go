@@ -24,6 +24,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	proxyproto "github.com/pires/go-proxyproto"
 	"golang.org/x/net/netutil"
 )
@@ -61,6 +62,7 @@ var (
 
 type Server struct {
 	exports               *exporter.Engine
+	screening             *webhookclient.Client
 	config                stogas.Config
 	logger                schemas.Logger
 	runtime               *stogas.Runtime
@@ -149,9 +151,12 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		networkLists: lists,
 		share:        newCPUShare(),
 	}
-	s.exports = exporter.New(context.Background(), exporter.Options{
-		Local: config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork, NewLease: s.exportLease, RoleCredentials: runtime.AWSRoleCredentials,
-	})
+	localReceivers := config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork
+	userAgent := "stogas-gateway/" + strings.TrimPrefix(stogas.GatewayVersion, "v")
+	s.exports = exporter.New(context.Background(), exporter.Options{Local: localReceivers, NewLease: s.newWebhookLease, UserAgent: userAgent, RoleCredentials: runtime.AWSRoleCredentials})
+	// Each question belongs to a request that admission counts, and waiting for another
+	// organization's connection to the same host could fail it, so the connections have no bound.
+	s.screening = webhookclient.New(webhookclient.Options{Local: localReceivers, NewLease: s.newWebhookLease, UserAgent: userAgent})
 	if secure != nil {
 		s.proofs = secure.Proofs
 		s.sessions = secure.Sessions
@@ -161,6 +166,7 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 	if err := s.routes(); err != nil {
 		lists.close()
 		s.exports.Close()
+		s.screening.Close()
 		if secure != nil {
 			secure.Close()
 		}
@@ -198,8 +204,8 @@ func (s *Server) routes() error {
 			s.simulatePolicy(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == keyDeploymentsPath:
 			s.keyDeployments(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == exportTestPath:
-			s.testExport(ctx)
+		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == pluginTestPath:
+			s.testPlugins(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == byokCheckPath:
 			s.checkByok(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokProbePath:

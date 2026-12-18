@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
 )
 
 func sampleOf(t *testing.T, raw string) *Sample {
@@ -412,7 +414,7 @@ func TestFormatNamesAKnownShape(t *testing.T) {
 // records, and makes a receiver of its own: two secrets get two records.
 func TestSigningSecretValidation(t *testing.T) {
 	secret := func(bytes int) string {
-		return SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, bytes))
+		return webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, bytes))
 	}
 	for name, tc := range map[string]struct {
 		destination Destination
@@ -423,8 +425,8 @@ func TestSigningSecretValidation(t *testing.T) {
 		"64 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(64)}, true},
 		"23 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(23)}, false},
 		"65 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(65)}, false},
-		"no prefix":        {Destination{URL: "https://a.example/", SigningSecret: strings.TrimPrefix(secret(32), SigningSecretPrefix)}, false},
-		"not Base64":       {Destination{URL: "https://a.example/", SigningSecret: SigningSecretPrefix + "not base64!"}, false},
+		"no prefix":        {Destination{URL: "https://a.example/", SigningSecret: strings.TrimPrefix(secret(32), webhook.SigningSecretPrefix)}, false},
+		"not Base64":       {Destination{URL: "https://a.example/", SigningSecret: webhook.SigningSecretPrefix + "not base64!"}, false},
 		"OTLP":             {Destination{URL: "https://a.example/", SigningSecret: secret(32), Format: FormatOTLPGenAI01}, false},
 		"previous secret":  {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(24)}, true},
 		"previous alone":   {Destination{URL: "https://a.example/", PreviousSigningSecret: secret(32)}, false},
@@ -439,7 +441,7 @@ func TestSigningSecretValidation(t *testing.T) {
 	}
 	one := Destination{URL: "https://a.example/", SigningSecret: secret(32)}
 	other := one
-	other.SigningSecret = SigningSecretPrefix + base64.StdEncoding.EncodeToString([]byte("another secret of 24 bytes!!"))
+	other.SigningSecret = webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString([]byte("another secret of 24 bytes!!"))
 	if one.SameReceiver(other) || !one.SameReceiver(one) {
 		t.Fatal("a signing secret is part of the receiver")
 	}
@@ -491,7 +493,7 @@ func TestPathPlaceholdersNameEachRequest(t *testing.T) {
 // NDJSON and gzip are the batch format and the compression. A signature covers one record as its
 // receiver reads it, so a batch and a compressed body take no signing secret.
 func TestBatchFormatAndCompressionValidation(t *testing.T) {
-	secret := SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, 32))
+	secret := webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, 32))
 	for name, tc := range map[string]struct {
 		destination Destination
 		valid       bool

@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 type receivedTest struct {
@@ -131,7 +133,7 @@ func TestTestRecordReachesEachDestinationInItsForm(t *testing.T) {
 func TestSignedRecordsVerifyAsStandardWebhooks(t *testing.T) {
 	receiver, received := testReceiver(t, func(string) int { return 200 })
 	key := []byte("0123456789abcdef0123456789abcdef")
-	secret := exportconfig.SigningSecretPrefix + base64.StdEncoding.EncodeToString(key)
+	secret := webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(key)
 	destination := exportconfig.Destination{URL: receiver.URL, SigningSecret: secret}
 	if err := destination.Validate(); err != nil {
 		t.Fatal(err)
@@ -173,8 +175,8 @@ func TestPreviousSecretSignsBesideTheNewOne(t *testing.T) {
 	keys := [][]byte{[]byte("0123456789abcdef0123456789abcdef"), []byte("the previous key of 24 b")}
 	destination := exportconfig.Destination{
 		URL:                   receiver.URL,
-		SigningSecret:         exportconfig.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[0]),
-		PreviousSigningSecret: exportconfig.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[1]),
+		SigningSecret:         webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[0]),
+		PreviousSigningSecret: webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(keys[1]),
 	}
 	if err := destination.Validate(); err != nil {
 		t.Fatal(err)
@@ -222,7 +224,7 @@ func TestTestRecordNamesWhyNoAnswerCame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []string{TestErrorTLS, TestErrorConnection, TestErrorDNS} {
+	for i, want := range []string{webhookclient.FailureTLS, webhookclient.FailureConnection, webhookclient.FailureDNS} {
 		if results[i] != (TestResult{Error: want}) {
 			t.Fatalf("destination %d: %+v, want %s", i, results[i], want)
 		}
@@ -231,7 +233,7 @@ func TestTestRecordNamesWhyNoAnswerCame(t *testing.T) {
 	defer hosted.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(untrusted.Certificate())
-	hosted.client.transport.TLSClientConfig.RootCAs = roots
+	hosted.client.Transport().TLSClientConfig.RootCAs = roots
 	results, err = hosted.Test(context.Background(), []exportconfig.Destination{
 		{URL: plain.URL}, {URL: untrusted.URL}, {URL: strings.Replace(untrusted.URL, "127.0.0.1", "localhost", 1)},
 	}, testEvent("id"))
@@ -239,7 +241,7 @@ func TestTestRecordNamesWhyNoAnswerCame(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, result := range results {
-		if result != (TestResult{Error: TestErrorAddress}) {
+		if result != (TestResult{Error: webhookclient.FailureAddress}) {
 			t.Fatalf("hosted destination %d: %+v", i, result)
 		}
 	}
@@ -258,12 +260,12 @@ func TestTestRecordStopsAtTheAttemptTimeAndTheMemoryLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	results, err := e.Test(ctx, []exportconfig.Destination{{URL: slow.URL}}, testEvent("id"))
-	if err != nil || results[0] != (TestResult{Error: TestErrorTimeout}) {
+	if err != nil || results[0] != (TestResult{Error: webhookclient.FailureTimeout}) {
 		t.Fatalf("slow receiver: %+v, %v", results, err)
 	}
 	small := New(context.Background(), testOptions(true, 1<<10))
 	defer small.Close()
-	if _, err := small.Test(context.Background(), []exportconfig.Destination{{URL: slow.URL}}, testEvent("id")); !errors.Is(err, ErrTestCapacity) {
+	if _, err := small.Test(context.Background(), []exportconfig.Destination{{URL: slow.URL}}, testEvent("id")); !errors.Is(err, webhookclient.ErrMemory) {
 		t.Fatalf("memory refusal: %v", err)
 	}
 }
