@@ -41,10 +41,15 @@ func TestAzureServedOtherReadsOnlyAzuresOwnForm(t *testing.T) {
 	}
 }
 
+// The catalog chain of the target's deployment, which a request holds.
+const azureHeldChain = "sha256:a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2"
+
 func azureReplyState(binding *billing.AzureBinding, served string) *State {
+	resolution := azureTestResolution()
+	resolution.Deployment.ChainHash = azureHeldChain
 	state := &State{Pair: Pair{
 		Authorization: &billing.Authorization{AzureBinding: binding, OrganizationID: testOrganizationID, RequestID: "request", CreatedAt: time.Now().UTC()},
-		Resolution:    azureTestResolution(),
+		Resolution:    resolution,
 	}, StartedAt: time.Now().UTC(), UpstreamCostUSD: "0", RequestType: string(schemas.ChatCompletionRequest)}
 	state.beginProviderAttempt(time.Now().UTC())
 	state.setLatestProviderAttemptUpstream(billing.UpstreamRecord{Model: served})
@@ -93,6 +98,16 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 	none("the target had stopped")
 	if len(authorizer.finalEvents) != 5 {
 		t.Fatalf("%d of 5 requests settled", len(authorizer.finalEvents))
+	}
+	// A reply cannot retarget a request or raise its price, so the record keeps the deployment and
+	// chain that the request held, which state its price and data handling, and names what Azure ran.
+	for _, event := range authorizer.finalEvents[2:] {
+		attempts := event.ProviderAttempts
+		if len(attempts) != 1 || attempts[0].Deployment != "azure-gpt-5.6-sol" ||
+			attempts[0].CatalogChainHash != azureHeldChain || attempts[0].ResolvedCatalogChainHash != "" ||
+			attempts[0].ProviderModel != "gpt-5.6-sol-2026-09-22" || attempts[0].DataHandling == nil {
+			t.Fatalf("attempts = %+v", attempts)
+		}
 	}
 
 	// Another target of the credential is stopped by its own reply only.
