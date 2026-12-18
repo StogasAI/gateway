@@ -2904,11 +2904,10 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 		tool := entry.Tool
 		var name providerToolName
 		if chat {
-			function, ok := rawObject(tool["function"])
-			if !ok || rawString(tool["type"]) != "function" {
+			var ok bool
+			if name, ok = chatToolName(tool); !ok {
 				continue
 			}
-			name = providerToolName{kind: schemas.ResponsesToolTypeFunction, name: rawString(function["name"])}
 		} else {
 			name = providerToolName{kind: catalog.CanonicalResponsesToolType(rawString(tool["type"])), namespace: entry.Namespace, name: rawString(tool["name"])}
 			switch name.kind {
@@ -2948,13 +2947,27 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 	return tools
 }
 
+// chatToolName names a Chat Completions tool, or the tool that a tool_choice names: a function or
+// a custom tool, which holds its name in the object of its type.
+func chatToolName(object map[string]json.RawMessage) (providerToolName, bool) {
+	kind := rawString(object["type"])
+	if kind != string(schemas.ResponsesToolTypeFunction) && kind != string(schemas.ResponsesToolTypeCustom) {
+		return providerToolName{}, false
+	}
+	definition, ok := rawObject(object[kind])
+	if !ok {
+		return providerToolName{}, false
+	}
+	return providerToolName{kind: schemas.ResponsesToolType(kind), name: rawString(definition["name"])}, true
+}
+
 func selectedProviderTools(chat bool, object map[string]json.RawMessage) map[providerToolName]bool {
 	if chat {
-		function, ok := rawObject(object["function"])
+		name, ok := chatToolName(object)
 		if !ok {
 			return nil
 		}
-		return map[providerToolName]bool{{kind: schemas.ResponsesToolTypeFunction, name: rawString(function["name"])}: true}
+		return map[providerToolName]bool{name: true}
 	}
 	if rawString(object["type"]) == "allowed_tools" {
 		selected := map[providerToolName]bool{}

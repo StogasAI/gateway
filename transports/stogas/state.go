@@ -190,8 +190,10 @@ func (s *State) ResponseError() *schemas.BifrostError {
 }
 
 type providerChatToolCall struct {
-	id        string
-	name      string
+	id   string
+	name string
+	// custom marks a call of a custom tool, whose arguments are the free text of its input.
+	custom    bool
 	arguments *bytes.Buffer
 	// A streamed call starts with its first delta and ends with its last.
 	startedAt time.Time

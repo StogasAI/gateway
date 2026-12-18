@@ -6,6 +6,8 @@ models:
   maxOutputTokens: 1048576
   inputModalities: [text, image, video]
   outputModalities: [text]
+  capabilities:
+    customTools: false
   reasoning: optional
   openWeights: true
   weightsUrl: https://huggingface.co/MiniMaxAI/MiniMax-M3

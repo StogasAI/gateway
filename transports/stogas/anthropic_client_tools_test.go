@@ -148,7 +148,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728"},
 		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728"},
 		"a shell call in history":    {`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "shell_call input items are supported only for OpenAI deployments"},
-		"Chat Completions on Claude": {"chat", "Only function tools are supported"},
+		"Chat Completions on Claude": {"chat", "Only function and custom tools are supported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, body := "/v1/responses", test.body

@@ -2864,11 +2864,124 @@ func TestResponsesStreamToBifrostChatResponse_MapsOutputTextDeltaLogProbs(t *tes
 	}
 }
 
-func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
-	rtc := &ResponsesToolChoice{ResponsesToolChoiceStruct: &ResponsesToolChoiceStruct{
-		Type: ResponsesToolChoiceTypeAllowedTools, Mode: Ptr("required"),
-		Tools: []ResponsesToolChoiceAllowedToolDef{{Type: "custom", Name: Ptr("exec")}},
+func customToolCallItem() ResponsesMessage {
+	return ResponsesMessage{
+		ID:     Ptr("ctc_1"),
+		Type:   Ptr(ResponsesMessageTypeCustomToolCall),
+		Status: Ptr("completed"),
+		ResponsesToolMessage: &ResponsesToolMessage{
+			CallID:                  Ptr("call_1"),
+			Name:                    Ptr("code_exec"),
+			ResponsesCustomToolCall: &ResponsesCustomToolCall{Input: "print(1)"},
+		},
+	}
+}
+
+func requireCustomChatToolCall(t *testing.T, tc ChatAssistantMessageToolCall, input string) {
+	t.Helper()
+	if tc.Type == nil || *tc.Type != string(ChatToolTypeCustom) {
+		t.Fatalf("tool call type = %v, want custom", tc.Type)
+	}
+	if tc.ID == nil || *tc.ID != "call_1" {
+		t.Fatalf("tool call id = %v, want call_1", tc.ID)
+	}
+	if tc.Custom == nil || tc.Custom.Name == nil || *tc.Custom.Name != "code_exec" || tc.Custom.Input != input {
+		t.Fatalf("custom = %+v, want code_exec/%q", tc.Custom, input)
+	}
+}
+
+// A chat request served through the Responses API answers a custom tool call with a
+// chat custom tool call, not an empty choices list.
+func TestResponsesToChatResponse_CustomToolCall(t *testing.T) {
+	resp := &BifrostResponsesResponse{ID: Ptr("resp_1"), Status: Ptr(ResponsesResponseStatusCompleted), Output: []ResponsesMessage{customToolCallItem()}}
+	chat := resp.ToBifrostChatResponse()
+	if len(chat.Choices) != 1 {
+		t.Fatalf("choices = %d, want 1", len(chat.Choices))
+	}
+	choice := chat.Choices[0]
+	if choice.FinishReason == nil || *choice.FinishReason != string(BifrostFinishReasonToolCalls) {
+		t.Fatalf("finish_reason = %v, want tool_calls", choice.FinishReason)
+	}
+	calls := choice.Message.ChatAssistantMessage.ToolCalls
+	if len(calls) != 1 {
+		t.Fatalf("tool calls = %d, want 1", len(calls))
+	}
+	requireCustomChatToolCall(t, calls[0], "print(1)")
+}
+
+// The stream's events convert on one state: the call starts with its name and an empty input,
+// the input follows in deltas, and a done event sends only what the deltas left out.
+func TestResponsesStreamToChat_CustomToolCall(t *testing.T) {
+	var state ResponsesToChatStreamState
+	item := customToolCallItem()
+	item.ResponsesCustomToolCall = &ResponsesCustomToolCall{}
+	added := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: Ptr(0), Item: &item}).ToBifrostChatResponse(&state)
+	calls := added.Choices[0].Delta.ToolCalls
+	if len(calls) != 1 {
+		t.Fatalf("added: tool calls = %d, want 1", len(calls))
+	}
+	requireCustomChatToolCall(t, calls[0], "")
+
+	delta := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: Ptr(0), ItemID: Ptr("ctc_1"), Delta: Ptr("pri")}).ToBifrostChatResponse(&state)
+	calls = delta.Choices[0].Delta.ToolCalls
+	if len(calls) != 1 || calls[0].Custom == nil || calls[0].Custom.Input != "pri" || calls[0].Custom.Name != nil || calls[0].Type != nil {
+		t.Fatalf("delta: tool calls = %+v, want one custom input delta", calls)
+	}
+
+	done := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCustomToolCallInputDone, OutputIndex: Ptr(0), ItemID: Ptr("ctc_1"), Input: Ptr("print(1)")}).ToBifrostChatResponse(&state)
+	calls = done.Choices[0].Delta.ToolCalls
+	if len(calls) != 1 || calls[0].Custom == nil || calls[0].Custom.Input != "nt(1)" {
+		t.Fatalf("done: tool calls = %+v, want the rest of the input", calls)
+	}
+	finished := customToolCallItem()
+	if again := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeOutputItemDone, OutputIndex: Ptr(0), Item: &finished}).ToBifrostChatResponse(&state); len(again.Choices[0].Delta.ToolCalls) != 0 {
+		t.Fatalf("item done: tool calls = %+v, want none", again.Choices[0].Delta.ToolCalls)
+	}
+
+	completed := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCompleted, Response: &BifrostResponsesResponse{Output: []ResponsesMessage{customToolCallItem()}}}).ToBifrostChatResponse(&state)
+	if fr := completed.Choices[0].FinishReason; fr == nil || *fr != string(BifrostFinishReasonToolCalls) {
+		t.Fatalf("finish_reason = %v, want tool_calls", fr)
+	}
+}
+
+// Replayed chat history keeps a custom call and its result custom on the Responses wire;
+// OpenAI pairs a custom_tool_call only with a custom_tool_call_output.
+func TestChatToResponsesRequest_CustomToolCallHistory(t *testing.T) {
+	req := &BifrostChatRequest{Input: []ChatMessage{
+		{Role: ChatMessageRoleUser, Content: &ChatMessageContent{ContentStr: Ptr("run it")}},
+		{Role: ChatMessageRoleAssistant, ChatAssistantMessage: &ChatAssistantMessage{ToolCalls: []ChatAssistantMessageToolCall{{
+			ID: Ptr("call_1"), Type: Ptr("custom"), Custom: &ChatAssistantMessageToolCallCustom{Name: Ptr("code_exec"), Input: "print(1)"},
+		}}}},
+		{Role: ChatMessageRoleTool, ChatToolMessage: &ChatToolMessage{ToolCallID: Ptr("call_1")}, Content: &ChatMessageContent{ContentStr: Ptr("1")}},
 	}}
+	if gap := req.ResponsesGap(); gap != nil {
+		t.Fatalf("gap = %+v", gap)
+	}
+	input := req.ToResponsesRequest().Input
+	if len(input) != 3 {
+		t.Fatalf("input items = %d, want 3", len(input))
+	}
+	call := input[1]
+	if *call.Type != ResponsesMessageTypeCustomToolCall || call.ResponsesCustomToolCall == nil || call.ResponsesCustomToolCall.Input != "print(1)" ||
+		*call.Name != "code_exec" || *call.CallID != "call_1" || call.Arguments != nil {
+		t.Fatalf("call item = %+v", call)
+	}
+	if output := input[2]; *output.Type != ResponsesMessageTypeCustomToolCallOutput || *output.CallID != "call_1" {
+		t.Fatalf("output item type = %v, want custom_tool_call_output", *output.Type)
+	}
+}
+
+func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
+	choice := &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{
+		Type: ChatToolChoiceTypeAllowedTools,
+		AllowedTools: &ChatToolChoiceAllowedTools{Mode: "required", Tools: []ChatToolChoiceAllowedToolsTool{
+			{Type: "custom", Custom: &ChatToolChoiceCustom{Name: "exec"}},
+		}},
+	}}
+	rtc := responsesToolChoice(choice)
+	if got := rtc.ResponsesToolChoiceStruct.Tools[0].Name; got == nil || *got != "exec" {
+		t.Fatalf("responses entry name = %v", got)
+	}
 	back := rtc.ToChatToolChoice().ChatToolChoiceStruct.AllowedTools.Tools[0]
 	if back.Type != "custom" || back.Custom == nil || back.Custom.Name != "exec" || back.Function.Name != "" {
 		t.Fatalf("chat entry = %+v", back)

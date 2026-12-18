@@ -6,6 +6,7 @@
 	"credential.accountOptions": "string_list",
 	"credential.kind": "string",
 	"deployment.approvalRequired": "boolean",
+	"deployment.capabilities.customTools": "boolean",
 	"deployment.capabilities.explicitPromptCaching": "boolean",
 	"deployment.capabilities.functionCalling": "boolean",
 	"deployment.capabilities.implicitPromptCaching": "boolean",

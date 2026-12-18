@@ -90,20 +90,20 @@ func chatParamsResponsesGap(p *ChatParameters) *ConversionGap {
 			return &ConversionGap{"response_format.json_schema", "a JSON schema format without its json_schema object"}
 		}
 	}
-	// Only function tools and their calls are converted.
+	// Only function and custom tools and their calls are converted.
 	for i := range p.Tools {
-		if tool := &p.Tools[i]; tool.Type != ChatToolTypeFunction {
+		if tool := &p.Tools[i]; tool.Type != ChatToolTypeFunction && tool.Type != ChatToolTypeCustom {
 			return &ConversionGap{"tools[" + strconv.Itoa(i) + "].type", string(tool.Type) + " tools"}
 		}
 	}
 	if choice := p.ToolChoice; choice != nil && choice.ChatToolChoiceStruct != nil {
 		switch c := choice.ChatToolChoiceStruct; c.Type {
 		case ChatToolChoiceTypeNone, ChatToolChoiceTypeAuto, ChatToolChoiceTypeAny, ChatToolChoiceTypeRequired,
-			ChatToolChoiceTypeFunction:
+			ChatToolChoiceTypeFunction, ChatToolChoiceTypeCustom:
 		case ChatToolChoiceTypeAllowedTools:
 			if c.AllowedTools != nil {
 				for i, tool := range c.AllowedTools.Tools {
-					if tool.Type != string(ChatToolTypeFunction) {
+					if tool.Type != string(ChatToolTypeFunction) && tool.Type != string(ChatToolTypeCustom) {
 						return &ConversionGap{"tool_choice.allowed_tools.tools[" + strconv.Itoa(i) + "].type", tool.Type + " tools"}
 					}
 				}
@@ -158,11 +158,14 @@ func chatAssistantResponsesGap(message *ChatMessage, path string) *ConversionGap
 	}
 	for k, call := range assistant.ToolCalls {
 		callPath := path + ".tool_calls[" + strconv.Itoa(k) + "]"
+		// A call is a custom tool's when it holds the custom tool's input, whatever its type says.
+		kind := string(ChatToolTypeFunction)
+		if call.Custom != nil {
+			kind = string(ChatToolTypeCustom)
+		}
 		switch {
-		case call.Type != nil && *call.Type != string(ChatToolTypeFunction):
-			return &ConversionGap{callPath + ".type", *call.Type + " tool calls"}
-		case call.Custom != nil:
-			return &ConversionGap{callPath + ".custom", "custom tool calls"}
+		case call.Type != nil && *call.Type != kind:
+			return &ConversionGap{callPath + ".type", "tool calls whose type does not match their fields"}
 		case len(call.ExtraContent) > 0:
 			return &ConversionGap{callPath + ".extra_content", "extra content on tool calls"}
 		}
@@ -209,8 +212,21 @@ func (cr *BifrostChatRequest) ToResponsesRequest() *BifrostResponsesRequest {
 		Fallbacks: cr.Fallbacks,
 		Params:    cr.Params.toResponsesParameters(),
 	}
+	// OpenAI pairs a custom tool's call only with a custom tool's output, which a tool message
+	// gives when it answers a custom call.
+	custom := map[string]bool{}
 	for i := range cr.Input {
-		brr.Input = append(brr.Input, cr.Input[i].ToResponsesMessages()...)
+		items := cr.Input[i].ToResponsesMessages()
+		for j := range items {
+			switch item := &items[j]; {
+			case item.ResponsesToolMessage == nil || item.ResponsesToolMessage.CallID == nil:
+			case *item.Type == ResponsesMessageTypeCustomToolCall:
+				custom[*item.ResponsesToolMessage.CallID] = true
+			case *item.Type == ResponsesMessageTypeFunctionCallOutput && custom[*item.ResponsesToolMessage.CallID]:
+				item.Type = Ptr(ResponsesMessageTypeCustomToolCallOutput)
+			}
+		}
+		brr.Input = append(brr.Input, items...)
 	}
 	return brr
 }
@@ -295,6 +311,13 @@ func responsesToolChoice(choice *ChatToolChoice) *ResponsesToolChoice {
 		return &ResponsesToolChoice{ResponsesToolChoiceStruct: &ResponsesToolChoiceStruct{
 			Type: ResponsesToolChoiceTypeFunction, Name: Ptr(c.Function.Name),
 		}}
+	case ChatToolChoiceTypeCustom:
+		if c.Custom == nil {
+			return nil
+		}
+		return &ResponsesToolChoice{ResponsesToolChoiceStruct: &ResponsesToolChoiceStruct{
+			Type: ResponsesToolChoiceTypeCustom, Name: Ptr(c.Custom.Name),
+		}}
 	case ChatToolChoiceTypeAllowedTools:
 		allowed := &ResponsesToolChoiceStruct{Type: ResponsesToolChoiceTypeAllowedTools, Tools: []ResponsesToolChoiceAllowedToolDef{}}
 		if c.AllowedTools != nil {
@@ -302,7 +325,11 @@ func responsesToolChoice(choice *ChatToolChoice) *ResponsesToolChoice {
 				allowed.Mode = Ptr(c.AllowedTools.Mode)
 			}
 			for _, tool := range c.AllowedTools.Tools {
-				allowed.Tools = append(allowed.Tools, ResponsesToolChoiceAllowedToolDef{Type: tool.Type, Name: Ptr(tool.Function.Name)})
+				name := tool.Function.Name
+				if tool.Custom != nil {
+					name = tool.Custom.Name
+				}
+				allowed.Tools = append(allowed.Tools, ResponsesToolChoiceAllowedToolDef{Type: tool.Type, Name: Ptr(name)})
 			}
 		}
 		return &ResponsesToolChoice{ResponsesToolChoiceStruct: allowed}
@@ -311,9 +338,10 @@ func responsesToolChoice(choice *ChatToolChoice) *ResponsesToolChoice {
 }
 
 // ToResponsesMessages converts a Chat Completions message to the Responses items that carry it: a
-// user, system or developer message to a message, a tool message to a function call's output, and
-// an assistant message to its reasoning, then a message with its text and refusal, then a function
-// call for each tool call, the order in which a Responses reply gives them. The items take no IDs
+// user, system or developer message to a message, a tool message to a function call's output, which
+// ToResponsesRequest makes a custom tool's output when it answers a custom call, and an assistant
+// message to its reasoning, then a message with its text and refusal, then a function or custom
+// tool call for each tool call, the order in which a Responses reply gives them. The items take no IDs
 // or statuses, which describe a reply, except the IDs of reasoning, which OpenAI pairs with its
 // encrypted content, and the incomplete status that marks the output of a tool that failed, as
 // Bifrost's Responses conversions read it. Each part that ResponsesGap reports stays out.
@@ -434,13 +462,20 @@ func responsesAssistantItems(cm *ChatMessage) []ResponsesMessage {
 		})
 	}
 	for _, call := range assistant.ToolCalls {
-		items = append(items, ResponsesMessage{
+		item := ResponsesMessage{
 			Type:         Ptr(ResponsesMessageTypeFunctionCall),
 			CacheControl: call.CacheControl,
 			ResponsesToolMessage: &ResponsesToolMessage{
 				CallID: call.ID, Name: call.Function.Name, Arguments: Ptr(call.Function.Arguments),
 			},
-		})
+		}
+		if custom := call.Custom; custom != nil {
+			item.Type = Ptr(ResponsesMessageTypeCustomToolCall)
+			item.ResponsesToolMessage = &ResponsesToolMessage{
+				CallID: call.ID, Name: custom.Name, ResponsesCustomToolCall: &ResponsesCustomToolCall{Input: custom.Input},
+			}
+		}
+		items = append(items, item)
 	}
 	if len(items) == 0 {
 		items = append(items, ResponsesMessage{
@@ -629,7 +664,7 @@ func placeCitations(texts []string, annotations []ChatAssistantMessageAnnotation
 
 // ToBifrostChatResponse converts a Responses reply to Chat Completions. Its one choice holds the
 // reply's reasoning, the text and the refusal of its messages, each joined in order, and a tool call
-// for each function call. The text takes the citations of its parts, with their indexes counted from
+// for each function or custom tool call. The text takes the citations of its parts, with their indexes counted from
 // the start of the whole text, and the log probabilities of its tokens. The IDs, statuses and phases
 // of items stay out, as do items of other kinds, which a converted request never asks for.
 func (r *BifrostResponsesResponse) ToBifrostChatResponse() *BifrostChatResponse {
@@ -741,6 +776,14 @@ func (c *chatReplyParts) add(item *ResponsesMessage) {
 				Function: ChatAssistantMessageToolCallFunction{Name: call.Name, Arguments: arguments},
 			})
 		}
+	case ResponsesMessageTypeCustomToolCall:
+		if call := item.ResponsesToolMessage; call != nil {
+			custom := &ChatAssistantMessageToolCallCustom{Name: call.Name}
+			if call.ResponsesCustomToolCall != nil {
+				custom.Input = call.ResponsesCustomToolCall.Input
+			}
+			c.calls = append(c.calls, ChatAssistantMessageToolCall{Type: Ptr(string(ChatToolTypeCustom)), ID: call.CallID, Custom: custom})
+		}
 	}
 }
 
@@ -833,8 +876,8 @@ func chatFinishReason(status *string, incomplete *ResponsesResponseIncompleteDet
 // one for each event, as Bifrost's stream hooks take one chunk for each that the provider gives. An
 // event that adds nothing that a chunk carries, such as one that opens a part, gives a chunk with an
 // empty delta. The chunks carry the reply that ToBifrostChatResponse gives: the role in the first,
-// then reasoning, text and refusals as they come, a tool call for each function call, numbered in
-// order, and the finish reason and the usage in the chunk of the event that ends the response. A
+// then reasoning, text and refusals as they come, a tool call for each function or custom tool call,
+// numbered in order, and the finish reason and the usage in the chunk of the event that ends the response. A
 // done event sends what the deltas before it left out, for providers that send a value whole. The
 // zero value is ready for a new stream.
 type ResponsesToChatStreamState struct {
@@ -847,7 +890,7 @@ type ResponsesToChatStreamState struct {
 	started      bool
 	// parts holds what each part of the output has sent.
 	parts map[streamPartKey]*streamPart
-	// calls are the tool call indexes of the function calls, by output index.
+	// calls are the tool call indexes of the function and custom tool calls, by output index.
 	calls map[int]uint16
 	// details counts the reasoning details that the stream has numbered, and encrypted marks the
 	// reasoning items whose encrypted content it sent. reasoned reports reasoning text sent.
@@ -867,6 +910,7 @@ const (
 	streamReasoning
 	streamSummary
 	streamArguments
+	streamCustomInput
 )
 
 // streamPartKey names a part by its item's output index, its kind and its index among the item's
@@ -969,9 +1013,13 @@ func (rsr *BifrostResponsesStreamResponse) ToBifrostChatResponse(state *Response
 			state.sendRest(streamPartKey{output, streamSummary, summary}, text(rsr.Part.Text), rsr.ItemID, delta)
 		}
 	case ResponsesStreamResponseTypeFunctionCallArgumentsDelta:
-		state.sendArguments(output, text(rsr.Delta), false, delta)
+		state.sendCallInput(output, streamArguments, text(rsr.Delta), false, delta)
 	case ResponsesStreamResponseTypeFunctionCallArgumentsDone:
-		state.sendArguments(output, text(rsr.Arguments), true, delta)
+		state.sendCallInput(output, streamArguments, text(rsr.Arguments), true, delta)
+	case ResponsesStreamResponseTypeCustomToolCallInputDelta:
+		state.sendCallInput(output, streamCustomInput, text(rsr.Delta), false, delta)
+	case ResponsesStreamResponseTypeCustomToolCallInputDone:
+		state.sendCallInput(output, streamCustomInput, text(rsr.Input), true, delta)
 	case ResponsesStreamResponseTypeCompleted, ResponsesStreamResponseTypeIncomplete:
 		status := ResponsesResponseStatusCompleted
 		if rsr.Type == ResponsesStreamResponseTypeIncomplete {
@@ -1147,39 +1195,52 @@ func (s *ResponsesToChatStreamState) sendAnnotation(key streamPartKey, index int
 	}
 }
 
-// sendArguments sends a function call's arguments: a delta, or what the whole arguments add to
-// what the call has sent.
-func (s *ResponsesToChatStreamState) sendArguments(output int, arguments string, whole bool, delta *ChatStreamResponseChoiceDelta) {
-	key := streamPartKey{output, streamArguments, 0}
-	part := s.record(key)
+// sendCallInput sends what a tool call takes, a function call's arguments or a custom tool call's
+// input, which kind names: a delta, or what the whole value adds to what the call has sent.
+func (s *ResponsesToChatStreamState) sendCallInput(output int, kind streamPartKind, value string, whole bool, delta *ChatStreamResponseChoiceDelta) {
+	part := s.record(streamPartKey{output, kind, 0})
 	if whole {
-		rest, ok := strings.CutPrefix(arguments, part.value.String())
+		rest, ok := strings.CutPrefix(value, part.value.String())
 		if !ok {
 			return
 		}
-		arguments = rest
+		value = rest
 	}
-	if arguments == "" {
+	if value == "" {
 		return
 	}
-	part.value.WriteString(arguments)
+	part.value.WriteString(value)
 	index, started := s.calls[output]
 	if !started {
 		index = uint16(len(s.calls))
 		s.calls[output] = index
 	}
 	for i := range delta.ToolCalls {
-		if delta.ToolCalls[i].Index == index {
-			delta.ToolCalls[i].Function.Arguments += arguments
+		if call := &delta.ToolCalls[i]; call.Index == index {
+			appendCallInput(call, kind, value)
 			return
 		}
 	}
-	delta.ToolCalls = append(delta.ToolCalls, ChatAssistantMessageToolCall{Index: index, Function: ChatAssistantMessageToolCallFunction{Arguments: arguments}})
+	call := ChatAssistantMessageToolCall{Index: index}
+	appendCallInput(&call, kind, value)
+	delta.ToolCalls = append(delta.ToolCalls, call)
 }
 
-// item handles an item's added or done event: a function call's first event starts its tool call,
-// and each event sends what the item holds that its deltas left out, with the encrypted content of
-// reasoning when the item is done.
+// appendCallInput adds to a function call's arguments, or to a custom tool call's input.
+func appendCallInput(call *ChatAssistantMessageToolCall, kind streamPartKind, value string) {
+	if kind != streamCustomInput {
+		call.Function.Arguments += value
+		return
+	}
+	if call.Custom == nil {
+		call.Custom = &ChatAssistantMessageToolCallCustom{}
+	}
+	call.Custom.Input += value
+}
+
+// item handles an item's added or done event: a function or custom tool call's first event starts
+// its tool call, and each event sends what the item holds that its deltas left out, with the
+// encrypted content of reasoning when the item is done.
 func (s *ResponsesToChatStreamState) item(output int, item *ResponsesMessage, done bool, delta *ChatStreamResponseChoiceDelta, choice *BifrostResponseChoice) {
 	switch responsesItemType(item) {
 	case ResponsesMessageTypeFunctionCall:
@@ -1196,7 +1257,23 @@ func (s *ResponsesToChatStreamState) item(output int, item *ResponsesMessage, do
 			})
 		}
 		if call.Arguments != nil {
-			s.sendArguments(output, *call.Arguments, true, delta)
+			s.sendCallInput(output, streamArguments, *call.Arguments, true, delta)
+		}
+	case ResponsesMessageTypeCustomToolCall:
+		call := item.ResponsesToolMessage
+		if call == nil {
+			return
+		}
+		if _, started := s.calls[output]; !started {
+			index := uint16(len(s.calls))
+			s.calls[output] = index
+			delta.ToolCalls = append(delta.ToolCalls, ChatAssistantMessageToolCall{
+				Index: index, Type: Ptr(string(ChatToolTypeCustom)), ID: call.CallID,
+				Custom: &ChatAssistantMessageToolCallCustom{Name: call.Name},
+			})
+		}
+		if call.ResponsesCustomToolCall != nil {
+			s.sendCallInput(output, streamCustomInput, call.ResponsesCustomToolCall.Input, true, delta)
 		}
 	case ResponsesMessageTypeMessage:
 		if item.Content == nil {

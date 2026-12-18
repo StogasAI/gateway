@@ -266,7 +266,7 @@ func literalSecret(value string) schemas.SecretVar {
 	return schemas.SecretVar{Val: value, SecretType: schemas.SecretTypePlainText}
 }
 
-// modelCapabilities overrides four of core's per-model defaults for every model.
+// modelCapabilities overrides five of core's per-model defaults for every model.
 //
 // Speed: the catalog decides which deployments run at Fast, and the adapters send speed for no
 // others. Core's own list of Fast models names them one by one and drops speed from a model it does
@@ -286,11 +286,16 @@ func literalSecret(value string) schemas.SecretVar {
 // holds, while Gemini 3.5 Flash and 3.1 Flash-Lite continue its text and Gemini 3.8 Flash and 3.5
 // Flash-Lite refuse it (capture google-cloud/generate-content-trailing-model-turn). The provider
 // decides, as for every other model.
+//
+// Custom tools: the catalog decides which deployments take them, routing sends a custom tool only
+// to those, and their checks refuse a custom call for any other. Core would otherwise turn the
+// custom tools of a model that it does not know into function tools, and so drop their grammars.
 var modelCapabilities = schemas.ModelCapabilities{
 	SupportsFastMode:             schemas.Ptr(true),
 	SupportsEagerInputStreaming:  schemas.Ptr(false),
 	SupportsMultimodalToolOutput: schemas.Ptr(true),
 	SupportsAssistantPrefill:     schemas.Ptr(true),
+	SupportsCustomTools:          schemas.Ptr(true),
 }
 
 // laterSystemCapabilities also keeps a system message in place after the conversation starts, for

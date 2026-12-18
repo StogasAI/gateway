@@ -7,6 +7,7 @@ routes:
     streaming: true
     functionCalling: true
     parallelFunctionCalling: true
+    customTools: true
     implicitPromptCaching: true
     explicitPromptCaching: true
     structuredOutputs: true

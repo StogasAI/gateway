@@ -49,7 +49,7 @@ func BenchmarkProviderToolChecks(b *testing.B) {
 		last := fmt.Sprintf("tool_%d", count-1)
 		b.Run(fmt.Sprintf("chat_name/%d", count), func(b *testing.B) {
 			for b.Loop() {
-				if !providerChatToolNameAllowed(chat, last) {
+				if !providerChatToolNameAllowed(chat, schemas.ResponsesToolTypeFunction, last) {
 					b.Fatal("declared tool rejected")
 				}
 			}

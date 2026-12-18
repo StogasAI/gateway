@@ -160,7 +160,16 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 			return ErrProviderResponseMalformed
 		}
 		seen[index] = struct{}{}
-		if call.Type != nil && *call.Type != "function" {
+		// A custom tool's call holds its name and input under custom, also in a stream's later
+		// deltas, which name no type (capture openai/custom-tools).
+		kind, input := schemas.ResponsesToolTypeFunction, call.Function.Arguments
+		if call.Custom != nil {
+			if call.Function.Name != nil || call.Function.Arguments != "" {
+				return ErrProviderResponseMalformed
+			}
+			kind, input = schemas.ResponsesToolTypeCustom, call.Custom.Input
+		}
+		if call.Type != nil && *call.Type != string(kind) {
 			return ErrProviderResponseMalformed
 		}
 		if rawProviderExtensionSet(call.ExtraContent) {
@@ -177,19 +186,20 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 			}
 			seenIDs[id] = struct{}{}
 		}
-		name := ""
-		if call.Function.Name != nil {
-			name = *call.Function.Name
-			if !providerChatToolNameAllowed(state, name) {
-				return ErrProviderResponseMalformed
-			}
+		name := call.Function.Name
+		if call.Custom != nil {
+			name = call.Custom.Name
 		}
-		if !streaming && (call.Type == nil || id == "" || name == "") {
+		if name != nil && !providerChatToolNameAllowed(state, kind, *name) {
+			return ErrProviderResponseMalformed
+		}
+		named := name != nil && *name != ""
+		if !streaming && (call.Type == nil || id == "" || !named) {
 			return ErrProviderResponseMalformed
 		}
 		if state == nil {
-			if streaming && (call.Type == nil || id == "" || name == "") ||
-				!streaming && !catalog.ValidateJSONObjectText(call.Function.Arguments) {
+			if streaming && (call.Type == nil || id == "" || !named) ||
+				!streaming && kind == schemas.ResponsesToolTypeFunction && !catalog.ValidateJSONObjectText(input) {
 				return ErrProviderResponseMalformed
 			}
 			continue
@@ -207,22 +217,24 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 			state.chatToolCallIDs[id] = index
 		}
 		observed, exists := state.chatToolCalls[index]
-		if streaming && !exists && (call.Type == nil || id == "" || name == "") {
+		if streaming && !exists && (call.Type == nil || id == "" || !named) {
 			return ErrProviderResponseMalformed
 		}
-		if observed.id != "" && id != "" && observed.id != id || observed.name != "" && name != "" && observed.name != name {
+		if exists && observed.custom != (kind == schemas.ResponsesToolTypeCustom) ||
+			observed.id != "" && id != "" && observed.id != id || observed.name != "" && named && observed.name != *name {
 			return ErrProviderResponseMalformed
 		}
+		observed.custom = kind == schemas.ResponsesToolTypeCustom
 		if observed.id == "" {
 			observed.id = id
 		}
-		if observed.name == "" {
-			observed.name = name
+		if observed.name == "" && named {
+			observed.name = *name
 		}
 		if observed.arguments == nil {
 			observed.arguments = &bytes.Buffer{}
 		}
-		if !appendProviderBuffer(observed.arguments, call.Function.Arguments) {
+		if !appendProviderBuffer(observed.arguments, input) {
 			return ErrProviderResponseMalformed
 		}
 		if streaming {
@@ -332,10 +344,10 @@ func validateProviderChatLogProbs(logProbs *schemas.BifrostLogProbs) error {
 }
 
 // validateProviderChatToolCompletion checks the calls of a reply against the reason that ended it.
-// A call that the provider finished holds a JSON object. A reply that the provider cut, at the
-// output limit or for its content filter, keeps the call that it was writing with its unfinished
-// arguments, as OpenAI sends it (capture openai/tool-call-cut-at-output-limit), and may hold no
-// call although the request required one.
+// A function call that the provider finished holds a JSON object, and a custom call holds any text.
+// A reply that the provider cut, at the output limit or for its content filter, keeps the call that
+// it was writing with its unfinished arguments, as OpenAI sends it (capture
+// openai/tool-call-cut-at-output-limit), and may hold no call although the request required one.
 func validateProviderChatToolCompletion(state *State, finishReason string) error {
 	if !validProviderFinishReason(state, finishReason) {
 		return ErrProviderResponseMalformed
@@ -349,7 +361,7 @@ func validateProviderChatToolCompletion(state *State, finishReason string) error
 			if !ok || call.id == "" || call.name == "" || call.arguments == nil {
 				return ErrProviderResponseMalformed
 			}
-			if !(cut && index == toolCalls-1) && !catalog.ValidateJSONObjectText(call.arguments.String()) {
+			if !call.custom && !(cut && index == toolCalls-1) && !catalog.ValidateJSONObjectText(call.arguments.String()) {
 				return ErrProviderResponseMalformed
 			}
 		}
@@ -391,7 +403,7 @@ func validProviderFinishReason(state *State, value string) bool {
 	}
 }
 
-func providerChatToolNameAllowed(state *State, name string) bool {
+func providerChatToolNameAllowed(state *State, kind schemas.ResponsesToolType, name string) bool {
 	return state != nil && state.Resolution != nil && state.Resolution.WireView().Route == catalog.RouteChat &&
-		state.providerTools().names[providerToolName{kind: schemas.ResponsesToolTypeFunction, name: name}]
+		state.providerTools().names[providerToolName{kind: kind, name: name}]
 }

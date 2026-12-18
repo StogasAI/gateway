@@ -48,16 +48,13 @@ func TestResponsesGapNamesWhatResponsesCannotCarry(t *testing.T) {
 			"response_format.type", "the grammar response format"},
 		{"schema format without its schema", params(ChatParameters{ResponseFormat: format(map[string]any{"type": "json_schema"})}),
 			"response_format.json_schema", "a JSON schema format without its json_schema object"},
-		{"custom tool", params(ChatParameters{Tools: []ChatTool{function, {Type: ChatToolTypeCustom, Name: "patch"}}}), "tools[1].type", "custom tools"},
 		{"Anthropic server tool", params(ChatParameters{Tools: []ChatTool{{Type: "web_search_20250305", Name: "web_search"}}}),
 			"tools[0].type", "web_search_20250305 tools"},
-		{"custom tool choice", params(ChatParameters{Tools: []ChatTool{function},
-			ToolChoice: &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{Type: ChatToolChoiceTypeCustom}}}), "tool_choice.type", "custom tools"},
-		{"allowed custom tool", params(ChatParameters{Tools: []ChatTool{function}, ToolChoice: &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{
+		{"allowed hosted tool", params(ChatParameters{Tools: []ChatTool{function}, ToolChoice: &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{
 			Type: ChatToolChoiceTypeAllowedTools, AllowedTools: &ChatToolChoiceAllowedTools{Mode: "auto", Tools: []ChatToolChoiceAllowedToolsTool{
-				{Type: "function", Function: ChatToolChoiceFunction{Name: "lookup"}}, {Type: "custom"},
+				{Type: "function", Function: ChatToolChoiceFunction{Name: "lookup"}}, {Type: "web_search"},
 			}},
-		}}}), "tool_choice.allowed_tools.tools[1].type", "custom tools"},
+		}}}), "tool_choice.allowed_tools.tools[1].type", "web_search tools"},
 		{"message name", messages(ChatMessage{Role: ChatMessageRoleUser, Name: Ptr("ann"), Content: user.Content}), "messages[0].name", "message names"},
 		{"unknown role", messages(user, ChatMessage{Role: "critic", Content: user.Content}), "messages[1].role", "critic messages"},
 		{"refusal in a user message", messages(ChatMessage{Role: ChatMessageRoleUser, Content: blocks(text("x"), refusal)}),
@@ -78,7 +75,10 @@ func TestResponsesGapNamesWhatResponsesCannotCarry(t *testing.T) {
 			{Type: "url_citation", URLCitation: ChatAssistantMessageAnnotationCitation{StartIndex: 0, EndIndex: 5, URL: Ptr("https://example.com/1")}},
 			{Type: "url_citation", URLCitation: ChatAssistantMessageAnnotationCitation{StartIndex: 4, EndIndex: 8, URL: Ptr("https://example.com/2")}},
 		}})), "messages[0].annotations[1]", "citations that no single text part holds"},
-		{"custom tool call", messages(call(ChatAssistantMessageToolCall{Type: Ptr("custom")})), "messages[0].tool_calls[0].type", "custom tool calls"},
+		{"custom tool call without its input", messages(call(ChatAssistantMessageToolCall{Type: Ptr("custom")})),
+			"messages[0].tool_calls[0].type", "tool calls whose type does not match their fields"},
+		{"function call with a custom input", messages(call(ChatAssistantMessageToolCall{Type: Ptr("function"), Custom: &ChatAssistantMessageToolCallCustom{Input: "x"}})),
+			"messages[0].tool_calls[0].type", "tool calls whose type does not match their fields"},
 		{"tool call extra content", messages(call(ChatAssistantMessageToolCall{ExtraContent: json.RawMessage(`{"google":{"thought_signature":"x"}}`)})),
 			"messages[0].tool_calls[0].extra_content", "extra content on tool calls"},
 	}
@@ -100,9 +100,16 @@ func TestResponsesGapAcceptsWhatResponsesCarries(t *testing.T) {
 			LogProbs: Ptr(true), TopLogProbs: Ptr(2), PresencePenalty: Ptr(0.1), FrequencyPenalty: Ptr(0.2),
 			Reasoning:      &ChatReasoning{Effort: Ptr("high"), Display: Ptr("summarized"), Mode: Ptr("pro")},
 			ResponseFormat: &schema,
-			Tools:          []ChatTool{{Type: ChatToolTypeFunction, Function: &ChatToolFunction{Name: "lookup"}}},
+			Tools: []ChatTool{
+				{Type: ChatToolTypeFunction, Function: &ChatToolFunction{Name: "lookup"}},
+				{Type: ChatToolTypeCustom, Custom: &ChatToolCustom{Name: "patch", Format: &ChatToolCustomFormat{
+					Type: "grammar", Grammar: &ChatToolCustomGrammarFormat{Definition: "^[a-z]+$", Syntax: "regex"},
+				}}},
+			},
 			ToolChoice: &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{Type: ChatToolChoiceTypeAllowedTools,
-				AllowedTools: &ChatToolChoiceAllowedTools{Mode: "required", Tools: []ChatToolChoiceAllowedToolsTool{{Type: "function", Function: ChatToolChoiceFunction{Name: "lookup"}}}}}},
+				AllowedTools: &ChatToolChoiceAllowedTools{Mode: "required", Tools: []ChatToolChoiceAllowedToolsTool{
+					{Type: "function", Function: ChatToolChoiceFunction{Name: "lookup"}}, {Type: "custom", Custom: &ChatToolChoiceCustom{Name: "patch"}},
+				}}}},
 		},
 		Input: responsesBridgeConversation(),
 	}

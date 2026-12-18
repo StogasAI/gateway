@@ -110,8 +110,12 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 		if alias, ok := aliases[call.name]; ok {
 			name, namespace = alias.Name, alias.Namespace
 		}
+		itemType := schemas.ResponsesMessageTypeFunctionCall
+		if call.custom {
+			itemType = schemas.ResponsesMessageTypeCustomToolCall
+		}
 		calls = append(calls, billing.ToolCallInput{
-			Type: string(schemas.ResponsesMessageTypeFunctionCall), Name: name, Namespace: namespace,
+			Type: string(itemType), Name: name, Namespace: namespace,
 			CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}

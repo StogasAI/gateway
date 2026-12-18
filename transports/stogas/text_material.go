@@ -47,14 +47,14 @@ const (
 )
 
 // chatOutputText visits the output text of a Chat choice: the content and refusals that a person
-// reads, the reply, and the arguments of its tool calls.
+// reads, the reply, and what its tool calls pass.
 func chatOutputText(choice *schemas.BifrostResponseChoice, visit func(source textSource, text string, reply bool)) {
 	if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 		delta := stream.Delta
 		visit(textSource{kind: chatContent, part: -1}, stringValue(delta.Content), true)
 		visit(textSource{kind: chatRefusal, part: -1}, stringValue(delta.Refusal), true)
 		for _, call := range delta.ToolCalls {
-			visit(textSource{kind: chatCall, item: int(call.Index)}, call.Function.Arguments, false)
+			visit(textSource{kind: chatCall, item: int(call.Index)}, chatCallInput(call), false)
 		}
 	}
 	if unary := choice.ChatNonStreamResponseChoice; unary != nil && unary.Message != nil {
@@ -69,10 +69,19 @@ func chatOutputText(choice *schemas.BifrostResponseChoice, visit func(source tex
 		if assistant := message.ChatAssistantMessage; assistant != nil {
 			visit(textSource{kind: chatRefusal, part: -1}, stringValue(assistant.Refusal), true)
 			for i, call := range assistant.ToolCalls {
-				visit(textSource{kind: chatCall, item: i}, call.Function.Arguments, false)
+				visit(textSource{kind: chatCall, item: i}, chatCallInput(call), false)
 			}
 		}
 	}
+}
+
+// chatCallInput is what a Chat tool call passes to its tool: a function's arguments, or a custom
+// tool's input.
+func chatCallInput(call schemas.ChatAssistantMessageToolCall) string {
+	if call.Custom != nil {
+		return call.Custom.Input
+	}
+	return call.Function.Arguments
 }
 
 // responsesItemOutputText visits the output text of the Responses item at index: the text and

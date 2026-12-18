@@ -17,6 +17,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 		}{
 			{"stream", `"stream":true`, `"stream":true`, func(c *Capabilities) { c.Streaming = false }},
 			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }},
+			{"custom tools", `"tools":[{"type":"custom","custom":{"name":"test"}}]`, `"tools":[{"type":"custom","name":"test"}]`, func(c *Capabilities) { c.CustomTools = false }},
 			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }},
 			{"tool choice none", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}],"tool_choice":"none"`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}],"tool_choice":"none"`, func(c *Capabilities) { c.ToolChoiceNone = false }},
 			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }},
@@ -153,6 +154,41 @@ func TestNamespaceToolsRequireFunctionCalling(t *testing.T) {
 	required, err := requestCapabilities(raw, RouteResponses, Capabilities{})
 	if err != nil || !required.FunctionCalling {
 		t.Fatalf("required %+v, %v", required, err)
+	}
+}
+
+// A custom tool needs a deployment that takes custom tools: on its own, in a namespace, or with its
+// type spelled with escapes. A function tool does not, whatever its name.
+func TestCustomToolsNeedADeploymentThatTakesThem(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		route      Route
+		custom     bool
+	}{
+		{"Chat Completions", `{"messages":[{"role":"user","content":"hello"}],"tools":[{"type":"custom","custom":{"name":"dial"}}]}`, RouteChat, true},
+		{"Responses", `{"input":"hello","tools":[{"type":"custom","name":"dial"}]}`, RouteResponses, true},
+		{"a namespace", `{"input":"hello","tools":[{"type":"namespace","name":"phone","description":"Phone tools.","tools":[{"type":"function","name":"hang_up"},{"type":"custom","name":"dial"}]}]}`, RouteResponses, true},
+		{"an escaped type", `{"input":"hello","tools":[{"type":"\u0063ustom","name":"dial"}]}`, RouteResponses, true},
+		{"a function named custom", `{"input":"hello","tools":[{"type":"function","name":"custom"}]}`, RouteResponses, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := DecodeRequestBody([]byte(tc.body), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			functions := Capabilities{FunctionCalling: true}
+			required, err := requestCapabilities(raw, tc.route, functions)
+			if err != nil || required.CustomTools != tc.custom {
+				t.Fatalf("required %+v, %v", required, err)
+			}
+			err = validateRequestCapabilities(required, functions)
+			if tc.custom != (err != nil && err.Error() == "custom tool calling is not supported for the selected deployment") {
+				t.Fatalf("a deployment without custom tools: %v", err)
+			}
+			if err := validateRequestCapabilities(required, Capabilities{FunctionCalling: true, CustomTools: true}); err != nil {
+				t.Fatalf("a deployment with custom tools: %v", err)
+			}
+		})
 	}
 }
 

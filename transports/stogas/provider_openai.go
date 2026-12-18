@@ -1039,20 +1039,11 @@ func validateTool(route openAIAdapterRoute, tool map[string]json.RawMessage) err
 			return errOpenAIUnsupportedTool
 		}
 	}
-	if route == openAIAdapterRouteChat {
-		switch toolType {
-		case "":
-			return errOpenAIInvalidProviderToolSpec
-		case "function":
-			return nil
-		default:
-			return errOpenAIUnsupportedTool
-		}
-	}
-	switch {
-	case toolType == "":
+	// Chat Completions takes function and custom tools, which the client runs.
+	switch toolType {
+	case "":
 		return errOpenAIInvalidProviderToolSpec
-	case toolType == "function":
+	case "function", "custom":
 		return nil
 	default:
 		return errOpenAIUnsupportedTool

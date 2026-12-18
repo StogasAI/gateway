@@ -384,11 +384,14 @@ type Sampling struct {
 type Capabilities struct {
 	FunctionCalling         bool `json:"functionCalling"`
 	ParallelFunctionCalling bool `json:"parallelFunctionCalling"`
-	ImplicitPromptCaching   bool `json:"implicitPromptCaching"`
-	ExplicitPromptCaching   bool `json:"explicitPromptCaching"`
-	Streaming               bool `json:"streaming"`
-	StructuredOutputs       bool `json:"structuredOutputs"`
-	SystemMessages          bool `json:"systemMessages"`
+	// CustomTools says that the model takes OpenAI's custom tools itself and keeps a call's input to
+	// the tool's grammar. Routing sends custom tools and custom calls to no other deployment.
+	CustomTools           bool `json:"customTools"`
+	ImplicitPromptCaching bool `json:"implicitPromptCaching"`
+	ExplicitPromptCaching bool `json:"explicitPromptCaching"`
+	Streaming             bool `json:"streaming"`
+	StructuredOutputs     bool `json:"structuredOutputs"`
+	SystemMessages        bool `json:"systemMessages"`
 	// ToolChoice says that the model calls the tool that tool_choice requires or names, and
 	// ToolChoiceNone that it calls none and writes no call under tool_choice none.
 	ToolChoice     bool `json:"toolChoice"`

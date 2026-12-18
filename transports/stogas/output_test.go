@@ -211,6 +211,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/chat-completions-reasoning: zai-org/glm-5.2-maas stream":                                                                       {1, 1},
 		"openai/search-models-chat: stream":                                                                                                          {0, 0},
 		"openai/tool-call-cut-at-output-limit: chat stream":                                                                                          {0, 0},
+		"openai/custom-tools: openai chat stream":                                                                                                    {0, 0},
+		"openai/custom-tools: azure chat stream":                                                                                                     {1, 1},
 
 		// Gemini sends no chunk before its first text or thought.
 		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                 {0, 0},
@@ -440,8 +442,8 @@ func checkFields[T any](t *testing.T, kind func(*T) outputKind, generated, other
 
 // TestEveryFieldOfAReplyIsOutputOrNot names each field that a provider's reply can have. The last
 // list of a part also holds the fields that the checks of a reply refuse or remove, or that no
-// request the gateway takes asks for: Chat audio, custom tool calls and Azure's search context, and
-// the images, files, signatures and encrypted parts inside a message.
+// request the gateway takes asks for: Chat audio and Azure's search context, and the images, files,
+// signatures and encrypted parts inside a message.
 func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 	checkFields(t, responsesEventOutput,
 		"Response Item Part Delta Text Refusal Arguments Input Command Diff Code PartialImageB64",
@@ -477,7 +479,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 	}, "Summary Text", "Signature Data", "ID Index Type Format")
 	checkFields(t, func(call *schemas.ChatAssistantMessageToolCall) outputKind {
 		return assistantOutput(&schemas.ChatAssistantMessage{ToolCalls: []schemas.ChatAssistantMessageToolCall{*call}})
-	}, "Function", "", "Index Type ID Custom ExtraContent CacheControl ThoughtSignature")
+	}, "Function Custom", "", "Index Type ID ExtraContent CacheControl ThoughtSignature")
 	checkFields(t, func(message *schemas.ChatMessage) outputKind {
 		return chatOutput(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: message}}}})
 	}, "Content ChatAssistantMessage", "", "Name Role ChatToolMessage")

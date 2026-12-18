@@ -1,0 +1,1637 @@
+{
+	"shows": "OpenAI and Azure take a custom tool whose input a regex grammar limits, on Chat Completions and on Responses, and the model's input matches the grammar. Chat answers with a tool call of type custom that holds custom.name and custom.input, and a stream names the tool in the call's first delta and sends the input as custom.input deltas. Responses answers with a custom_tool_call item. Both take the call and its result back in the next request.",
+	"recorded": "2026-12-18",
+	"exchanges": [
+		{
+			"name": "openai chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "custom",
+						"custom": {
+							"name": "dial"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EwKf6yEA0GfOFbl4WufOFxCzJ52rd",
+					"object": "chat.completion",
+					"created": 1797571156,
+					"model": "gpt-6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_9RupNOeujwKJFP0VWlJqgbFC",
+										"type": "custom",
+										"custom": {
+											"name": "dial",
+											"input": "555-1234"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 197,
+						"completion_tokens": 14,
+						"total_tokens": 211,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai chat result",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call_9RupNOeujwKJFP0VWlJqgbFC",
+									"type": "custom",
+									"custom": {
+										"name": "dial",
+										"input": "555-1234"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_9RupNOeujwKJFP0VWlJqgbFC",
+							"content": "Dialed."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": "none",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EwKf7j30oelQb6fH1NBfPL6iYmBIQ",
+					"object": "chat.completion",
+					"created": 1797571157,
+					"model": "gpt-6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "I can’t place the call right now.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 226,
+						"completion_tokens": 12,
+						"total_tokens": 238,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai chat stream",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "custom",
+						"custom": {
+							"name": "dial"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": null,
+									"tool_calls": [
+										{
+											"index": 0,
+											"id": "call_uIcMhaLcMndyaiMhoiYzX6eq",
+											"type": "custom",
+											"custom": {
+												"name": "dial",
+												"input": ""
+											}
+										}
+									],
+									"refusal": null
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "w1MScj4"
+					},
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"custom": {
+												"input": "555"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "Qp9mWRwE"
+					},
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"custom": {
+												"input": "-"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "Ri97DJluWU"
+					},
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"custom": {
+												"input": "123"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "KssIeHmi"
+					},
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"custom": {
+												"input": "4"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "4r0aOoRdfV"
+					},
+					{
+						"id": "chatcmpl-EwKf8SKCoVlWabayXbvsuKPQhLvgL",
+						"object": "chat.completion.chunk",
+						"created": 1797571158,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {},
+								"finish_reason": "tool_calls"
+							}
+						],
+						"obfuscation": "gSE"
+					}
+				]
+			}
+		},
+		{
+			"name": "openai responses",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"syntax": "regex",
+								"definition": "^[0-9]{3}-[0-9]{4}$"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797571159,
+					"created_at": 1797571159,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0828a5e98b73ec80016b24c257507087d29944e8f62796ca6e",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"call_id": "call_ca34fc7690c9456da2920d480a9fe62c",
+							"id": "ctc_0828a5e98b73ec80016b24c257b7e887d2b68febf584797994",
+							"input": "555-1234",
+							"name": "dial",
+							"status": "completed",
+							"type": "custom_tool_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Dials a phone number.",
+							"format": {
+								"definition": "^[0-9]{3}-[0-9]{4}$",
+								"syntax": "regex",
+								"type": "grammar"
+							},
+							"name": "dial",
+							"type": "custom"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 115,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 130
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai responses result",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						},
+						{
+							"call_id": "call_ca34fc7690c9456da2920d480a9fe62c",
+							"input": "555-1234",
+							"name": "dial",
+							"type": "custom_tool_call"
+						},
+						{
+							"type": "custom_tool_call_output",
+							"call_id": "call_ca34fc7690c9456da2920d480a9fe62c",
+							"output": "Dialed."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"syntax": "regex",
+								"definition": "^[0-9]{3}-[0-9]{4}$"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797571160,
+					"created_at": 1797571160,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_02928e7114bc9d0f016b24c257f23087d29e2899e873076005",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Called 555-1234.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_02928e7114bc9d0f016b24c2581d2487d28907c0b328ba86d9",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Dials a phone number.",
+							"format": {
+								"definition": "^[0-9]{3}-[0-9]{4}$",
+								"syntax": "regex",
+								"type": "grammar"
+							},
+							"name": "dial",
+							"type": "custom"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 144,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 155
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "custom",
+						"custom": {
+							"name": "dial"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"custom": {
+											"input": "555-1234",
+											"name": "dial"
+										},
+										"id": "call_YXU610B1zJwesf4Fpdep0R2z",
+										"type": "custom"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797571160,
+					"id": "chatcmpl-EwKfAnoxyRapDdG3joNjkOh6qlhNm",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261116171858-0a806402-prefill-r7-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 14,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 5,
+							"engine_ttft_ms": 116,
+							"engine_ttlt_ms": 198,
+							"pre_inference_ms": 128,
+							"service_tbt_ms": 6,
+							"service_ttft_ms": 576,
+							"service_ttlt_ms": 653,
+							"user_visible_ttft_ms": 448
+						},
+						"prompt_tokens": 197,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 211
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat result",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"custom": {
+										"input": "555-1234",
+										"name": "dial"
+									},
+									"id": "call_YXU610B1zJwesf4Fpdep0R2z",
+									"type": "custom"
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_YXU610B1zJwesf4Fpdep0R2z",
+							"content": "Dialed."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": "none",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "I can’t place a call right now.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797571161,
+					"id": "chatcmpl-EwKfBvJUrE77YzkbIFIpUBzUezy3o",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261116171858-0a806402-prefill-r7-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 12,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"latency_checkpoint": {
+							"engine_tbt_ms": 9,
+							"engine_ttft_ms": 190,
+							"engine_ttlt_ms": 313,
+							"pre_inference_ms": 110,
+							"service_tbt_ms": 9,
+							"service_ttft_ms": 633,
+							"service_ttlt_ms": 740,
+							"user_visible_ttft_ms": 523
+						},
+						"prompt_tokens": 226,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 238
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat stream",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"format": {
+									"type": "grammar",
+									"grammar": {
+										"syntax": "regex",
+										"definition": "^[0-9]{3}-[0-9]{4}$"
+									}
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "custom",
+						"custom": {
+							"name": "dial"
+						}
+					},
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [],
+						"created": 0,
+						"id": "",
+						"model": "",
+						"object": "",
+						"prompt_filter_results": [
+							{
+								"prompt_index": 0,
+								"content_filter_results": {
+									"hate": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"jailbreak": {
+										"detected": false,
+										"filtered": false
+									},
+									"self_harm": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"sexual": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"violence": {
+										"filtered": false,
+										"severity": "safe"
+									}
+								}
+							}
+						]
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"content": null,
+									"refusal": null,
+									"role": "assistant",
+									"tool_calls": [
+										{
+											"custom": {
+												"input": "",
+												"name": "dial"
+											},
+											"id": "call_041TT7lgGVnNIgPBYyqbmCgw",
+											"index": 0,
+											"type": "custom"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "kckPOv2Gg7k",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"custom": {
+												"input": "555"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "QwVFjjtyqmzN",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"custom": {
+												"input": "-"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "ZQxwCDB7uXG7Vl",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"custom": {
+												"input": "123"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "eV0eSRdh4oNM",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"custom": {
+												"input": "4"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "bLovtd4dNT6dO5",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1797571162,
+						"id": "chatcmpl-EwKfCCo1Qh3H17FDieqZImJP0HE7L",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "bYTDwXK",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null
+					}
+				]
+			}
+		},
+		{
+			"name": "azure responses",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"syntax": "regex",
+								"definition": "^[0-9]{3}-[0-9]{4}$"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0701595c617a4de3016b24c25ba19887d1a67789a5e67cf62b",
+					"object": "response",
+					"created_at": 1797571163,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797571164,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 109,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 8,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "ctc_0701595c617a4de3016b24c25c358087d1bf2a1f89af5aea1b",
+							"type": "custom_tool_call",
+							"status": "completed",
+							"call_id": "call_k9dcIq2rqdNrMjNJz64KQD8h",
+							"input": "555-1234",
+							"name": "dial"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "custom",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"definition": "^[0-9]{3}-[0-9]{4}$",
+								"syntax": "regex"
+							},
+							"name": "dial"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 115,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 130
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure responses result",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the dial tool with the phone number five five five, one two three four."
+						},
+						{
+							"type": "custom_tool_call",
+							"call_id": "call_k9dcIq2rqdNrMjNJz64KQD8h",
+							"input": "555-1234",
+							"name": "dial"
+						},
+						{
+							"type": "custom_tool_call_output",
+							"call_id": "call_k9dcIq2rqdNrMjNJz64KQD8h",
+							"output": "Dialed."
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"syntax": "regex",
+								"definition": "^[0-9]{3}-[0-9]{4}$"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0657a084e0477802016b24c25c937087d1929f753dea514412",
+					"object": "response",
+					"created_at": 1797571164,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1797571165,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 149,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 16,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0657a084e0477802016b24c25d0a3487d18baa2e06da29fda9",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Dialed 555-1234."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "custom",
+							"description": "Dials a phone number.",
+							"format": {
+								"type": "grammar",
+								"definition": "^[0-9]{3}-[0-9]{4}$",
+								"syntax": "regex"
+							},
+							"name": "dial"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 144,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 156
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

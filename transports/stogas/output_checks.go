@@ -164,8 +164,9 @@ func (s *State) checkOutputs() outputChecks {
 func (s *State) checkChatOutputs(checker *outputChecker, checks *outputChecks) {
 	switch s.chatFinishReason {
 	case string(schemas.BifrostFinishReasonToolCalls):
+		// A custom call's input is free text, which the provider keeps to the tool's grammar.
 		for index := range len(s.chatToolCalls) {
-			if call, ok := s.chatToolCalls[uint16(index)]; ok && call.arguments != nil {
+			if call, ok := s.chatToolCalls[uint16(index)]; ok && !call.custom && call.arguments != nil {
 				checks.addToolCall(checker.toolCall("", call.name, call.arguments.Bytes()))
 			}
 		}

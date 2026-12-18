@@ -1265,6 +1265,9 @@ func TestWrapConvertedStreamPostHookRunner_ToolCallIndexes(t *testing.T) {
 	argsDelta := func(output int, callID string) *schemas.BifrostResponsesStreamResponse {
 		return &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, OutputIndex: schemas.Ptr(output), ItemID: schemas.Ptr("item_" + callID), Delta: schemas.Ptr(`{}`)}
 	}
+	inputDelta := func(output int, callID string) *schemas.BifrostResponsesStreamResponse {
+		return &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: schemas.Ptr(output), ItemID: schemas.Ptr("item_" + callID), Delta: schemas.Ptr("print(1)")}
+	}
 	nonTool := func(output int, itemType schemas.ResponsesMessageType) *schemas.BifrostResponsesStreamResponse {
 		return &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(output), Item: &schemas.ResponsesMessage{Type: schemas.Ptr(itemType)}}
 	}
@@ -1291,7 +1294,7 @@ func TestWrapConvertedStreamPostHookRunner_ToolCallIndexes(t *testing.T) {
 	t.Run("no reasoning item", func(t *testing.T) {
 		got := run(
 			added(0, schemas.ResponsesMessageTypeFunctionCall, "a"), argsDelta(0, "a"),
-			added(1, schemas.ResponsesMessageTypeFunctionCall, "b"), argsDelta(1, "b"),
+			added(1, schemas.ResponsesMessageTypeCustomToolCall, "b"), inputDelta(1, "b"),
 		)
 		assert.Equal(t, []uint16{0, 0, 1, 1}, got)
 	})

@@ -835,15 +835,8 @@ func validateResponsesCustomTool(tool map[string]json.RawMessage, path string) (
 			if err := rejectUnsupportedResponsesToolKeys(format, path+".format", "type", "definition", "syntax"); err != nil {
 				return "", err
 			}
-			if _, err := requiredInputString(format, "definition", path+".format", false); err != nil {
+			if err := validateCustomToolGrammar(format, path+".format"); err != nil {
 				return "", err
-			}
-			syntax, err := requiredInputString(format, "syntax", path+".format", false)
-			if err != nil {
-				return "", err
-			}
-			if syntax != "lark" && syntax != "regex" {
-				return "", invalidRequest(path + ".format.syntax must be lark or regex")
 			}
 		default:
 			return "", invalidRequest(path + ".format.type must be text or grammar")
@@ -1773,16 +1766,16 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			}
 			turn.result(rawString(item["call_id"]))
 		case "custom_tool_call":
-			if !responsesCustomCallInputSupported(state) {
-				return invalidRequest("custom_tool_call input items are supported only for OpenAI-format deployments")
+			if !takesCustomTools(state) {
+				return invalidRequest(path + ": " + customToolsUnsupported)
 			}
 			if err := validateResponsesToolCallInput(state, item, path, "custom", &validation); err != nil {
 				return err
 			}
 			turn.call()
 		case "custom_tool_call_output":
-			if !responsesCustomCallInputSupported(state) {
-				return invalidRequest("custom_tool_call_output input items are supported only for OpenAI-format deployments")
+			if !takesCustomTools(state) {
+				return invalidRequest(path + ": " + customToolsUnsupported)
 			}
 			if err := validateResponsesToolCallOutputInput(state, item, path, "custom", &validation); err != nil {
 				return err
@@ -2890,17 +2883,11 @@ func validateResponsesInputItemIdentity(item map[string]json.RawMessage, path st
 	return nil
 }
 
-func responsesCustomCallInputSupported(state *State) bool {
-	if state == nil || state.Resolution == nil {
-		return false
-	}
-	switch state.Resolution.Provider {
-	case schemas.OpenAI:
-		return true
-	case schemas.Azure, catalog.ProviderAWS:
-		return !stateUsesClaudeWire(state)
-	case catalog.ProviderGoogleCloud:
-		return state.Resolution.RunsOpenAIOnGoogleCloud()
-	}
-	return false
+// customToolsUnsupported refuses a custom tool's call or output that a conversation sends back to a
+// deployment without custom tools, which routing kept for the request's other tools.
+const customToolsUnsupported = "custom tool calls are not supported for the selected deployment"
+
+// takesCustomTools reports whether the deployment takes custom tools and their calls itself.
+func takesCustomTools(state *State) bool {
+	return state != nil && state.Resolution != nil && state.Resolution.Deployment.Capabilities.CustomTools
 }

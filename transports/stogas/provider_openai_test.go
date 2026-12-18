@@ -24,6 +24,7 @@ func TestValidateToolsAcceptsSupportedTools(t *testing.T) {
 		body  string
 	}{
 		{"chat function", openAIAdapterRouteChat, `{"tools":[{"type":"function","function":{"name":"lookup"}}]}`},
+		{"chat custom", openAIAdapterRouteChat, `{"tools":[{"type":"custom","custom":{"name":"lookup"}}]}`},
 		{"responses function", openAIAdapterRouteResponses, `{"tools":[{"type":"function","name":"lookup"}]}`},
 		{"responses custom", openAIAdapterRouteResponses, `{"tools":[{"type":"custom","name":"lookup"}]}`},
 		{"responses web search", openAIAdapterRouteResponses, `{"tools":[{"type":"web_search"}]}`},
@@ -48,7 +49,6 @@ func TestValidateToolsRejectsOpenAINativeToolsAndBadShapes(t *testing.T) {
 		err  error
 	}{
 		{"missing type", `{"tools":[{"function":{"name":"lookup"}}]}`, errOpenAIInvalidProviderToolSpec},
-		{"chat custom", `{"tools":[{"type":"custom","name":"lookup"}]}`, errOpenAIUnsupportedTool},
 		{"chat local shell alias", `{"tools":[{"type":"local_shell"}]}`, errOpenAIUnsupportedTool},
 		{"chat apply patch", `{"tools":[{"type":"apply_patch"}]}`, errOpenAIUnsupportedTool},
 		{"chat shell local", `{"tools":[{"type":"shell","environment":{"type":"local"}}]}`, errOpenAIUnsupportedTool},

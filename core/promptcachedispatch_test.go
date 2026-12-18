@@ -2561,7 +2561,7 @@ func collectChatStream(t *testing.T, ctx *schemas.BifrostContext, stub *customTo
 }
 
 // A chat custom tool rewritten to a function for a model without custom tools comes back
-// to the caller as a custom call.
+// to the caller as a custom call, on the chat wire and through the Responses conversion.
 func TestDispatchChat_RestoresRewrittenCustomToolCalls(t *testing.T) {
 	t.Run("chat", func(t *testing.T) {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -2572,10 +2572,28 @@ func TestDispatchChat_RestoresRewrittenCustomToolCalls(t *testing.T) {
 		require.Equal(t, schemas.ChatToolTypeFunction, stub.chatReq.Params.Tools[0].Type)
 		requireRestoredCustomCall(t, resp.Choices[0].Message.ChatAssistantMessage.ToolCalls, "print(1)")
 	})
+	t.Run("chat via responses", func(t *testing.T) {
+		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+		ctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
+		stub := &customToolStub{stubProvider: stubProvider{key: schemas.OpenAI}}
+		req := customToolChatRequest(schemas.OpenAI, "gpt-4o")
+		resp, bifrostErr := (&Bifrost{}).dispatchChat(ctx, stub, &schemas.ProviderConfig{}, schemas.Key{}, req, req)
+		require.Nil(t, bifrostErr)
+		require.Equal(t, schemas.ResponsesToolTypeFunction, stub.responsesReq.Params.Tools[0].Type)
+		requireRestoredCustomCall(t, resp.Choices[0].Message.ChatAssistantMessage.ToolCalls, "print(1)")
+	})
 	t.Run("chat stream", func(t *testing.T) {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 		stub := &customToolStub{stubProvider: stubProvider{key: schemas.Anthropic}}
 		calls := collectChatStream(t, ctx, stub, customToolChatRequest(schemas.Anthropic, "claude-sonnet-5-5"))
+		requireRestoredCustomCall(t, calls, "print(1)")
+		require.Empty(t, calls[0].Function.Arguments)
+	})
+	t.Run("chat stream via responses", func(t *testing.T) {
+		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+		ctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
+		stub := &customToolStub{stubProvider: stubProvider{key: schemas.OpenAI}}
+		calls := collectChatStream(t, ctx, stub, customToolChatRequest(schemas.OpenAI, "gpt-4o"))
 		requireRestoredCustomCall(t, calls, "print(1)")
 		require.Empty(t, calls[0].Function.Arguments)
 	})

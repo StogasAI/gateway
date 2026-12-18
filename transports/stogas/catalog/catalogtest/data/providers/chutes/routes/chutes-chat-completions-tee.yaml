@@ -8,6 +8,7 @@ routes:
     streaming: true
     functionCalling: true
     parallelFunctionCalling: false
+    customTools: false
     implicitPromptCaching: true
     explicitPromptCaching: false
     structuredOutputs: true

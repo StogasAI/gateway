@@ -144,11 +144,14 @@ func (o *OfferedTools) add(toolType, namespace, name string) {
 	}
 }
 
-// AddChatTools adds the tools of a Chat Completions request, which takes only functions.
+// AddChatTools adds the tools of a Chat Completions request: functions and custom tools.
 func (o *OfferedTools) AddChatTools(tools []schemas.ChatTool) {
 	for _, tool := range tools {
-		if tool.Function != nil {
+		switch {
+		case tool.Function != nil:
 			o.add(string(tool.Type), "", tool.Function.Name)
+		case tool.Custom != nil:
+			o.add(string(tool.Type), "", tool.Custom.Name)
 		}
 	}
 }

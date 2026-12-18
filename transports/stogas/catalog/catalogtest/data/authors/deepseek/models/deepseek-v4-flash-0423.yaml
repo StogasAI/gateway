@@ -6,6 +6,8 @@ models:
   maxOutputTokens: 384000
   inputModalities: [text]
   outputModalities: [text]
+  capabilities:
+    customTools: false
   reasoning: optional
   reasoningEfforts: [high, max]
   openWeights: true

@@ -12,6 +12,8 @@ models:
   maxOutputTokens: 128000
   inputModalities: [text, image]
   outputModalities: [text]
+  capabilities:
+    customTools: false
   reasoning: optional
   openWeights: true
   weightsUrl: https://huggingface.co/mistralai/Mistral-Medium-3.5-128B

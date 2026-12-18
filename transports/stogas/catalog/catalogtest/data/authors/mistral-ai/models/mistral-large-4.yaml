@@ -12,6 +12,8 @@ models:
   maxOutputTokens: 1048576
   inputModalities: [text, image]
   outputModalities: [text]
+  capabilities:
+    customTools: false
   reasoning: required
   reasoningEfforts: [low, medium, high]
   openWeights: true

@@ -11,6 +11,8 @@ models:
   maxOutputTokens: 262144
   inputModalities: [text, image, video]
   outputModalities: [text]
+  capabilities:
+    customTools: false
   reasoning: required
   reasoningEfforts: [low, high, max]
   openWeights: true

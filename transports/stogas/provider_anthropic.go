@@ -706,9 +706,6 @@ func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[stri
 	if rawType == "mcp" {
 		return hostedToolOffered(state, tool)
 	}
-	if rawType == "custom" {
-		return invalidRequest("Custom tools are not supported for Anthropic-format deployments because free-form input formats are not preserved by the provider translation")
-	}
 	if anthropicResponsesToolTypeSupported(rawType) {
 		if err := hostedToolOffered(state, tool); err != nil {
 			return err

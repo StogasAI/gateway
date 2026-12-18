@@ -1041,13 +1041,23 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 	}
 	for index, call := range calls {
 		callPath := fmt.Sprintf("%s[%d]", path, index)
+		// A call holds its tool's name and what it passes under the call's type: a function's
+		// arguments, or a custom tool's input.
+		kind, input := rawString(call["type"]), "arguments"
+		switch kind {
+		case "function":
+		case "custom":
+			if !takesCustomTools(state) {
+				return invalidRequest(callPath + ": " + customToolsUnsupported)
+			}
+			input = "input"
+		default:
+			return invalidRequest(callPath + ".type must be function or custom")
+		}
 		// A reply's tool calls carry an index, which a client that sends the reply back keeps. No
 		// provider gets it.
-		if err := rejectUnsupportedInputKeys(call, callPath, "index", "type", "id", "function"); err != nil {
+		if err := rejectUnsupportedInputKeys(call, callPath, "index", "type", "id", kind); err != nil {
 			return err
-		}
-		if rawString(call["type"]) != "function" {
-			return invalidRequest(callPath + ".type must be function")
 		}
 		callID, err := requiredInputString(call, "id", callPath, false)
 		if err != nil {
@@ -1059,26 +1069,27 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 		if validation.allCallIDs[callID] {
 			return invalidRequest(callPath + ".id duplicates another assistant tool call")
 		}
-		var function map[string]json.RawMessage
-		if err := sonic.Unmarshal(call["function"], &function); err != nil || function == nil {
-			return invalidRequest(callPath + ".function must be an object")
+		definitionPath := callPath + "." + kind
+		var definition map[string]json.RawMessage
+		if err := sonic.Unmarshal(call[kind], &definition); err != nil || definition == nil {
+			return invalidRequest(definitionPath + " must be an object")
 		}
-		if err := rejectUnsupportedInputKeys(function, callPath+".function", "name", "arguments"); err != nil {
+		if err := rejectUnsupportedInputKeys(definition, definitionPath, "name", input); err != nil {
 			return err
 		}
-		name, err := requiredInputString(function, "name", callPath+".function", false)
+		name, err := requiredInputString(definition, "name", definitionPath, false)
 		if err != nil {
 			return err
 		}
-		if err := validateName(name, callPath+".function.name"); err != nil {
+		if err := validateName(name, definitionPath+".name"); err != nil {
 			return err
 		}
-		arguments, err := requiredInputString(function, "arguments", callPath+".function", true)
+		value, err := requiredInputString(definition, input, definitionPath, true)
 		if err != nil {
 			return err
 		}
-		if !catalog.ValidateJSONObjectText(arguments) {
-			return invalidRequest(callPath + ".function.arguments must encode a JSON object")
+		if kind == "function" && !catalog.ValidateJSONObjectText(value) {
+			return invalidRequest(definitionPath + ".arguments must encode a JSON object")
 		}
 		validation.allCallIDs[callID] = true
 		validation.pending[callID] = true
@@ -1287,6 +1298,8 @@ func validateOptionalChatMessageName(message map[string]json.RawMessage, path st
 	return err
 }
 
+// validateChatTools checks the tools of a Chat Completions request: function tools, and the custom
+// tools whose call carries free text, which routing sends only to a deployment that takes them.
 func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {
 	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
 		return nil, nil
@@ -1300,55 +1313,108 @@ func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {
 	for index, tool := range tools {
 		path := fmt.Sprintf("tools[%d]", index)
 		kind := rawString(tool["type"])
-		if kind == "custom" {
-			return nil, invalidRequest("custom tools are not supported in Chat Completions; use /v1/responses")
-		}
+		var keys []string
 		switch kind {
 		case "function":
 			if err := rejectUnsupportedInputKeys(tool, path, "type", "function", "cache_control"); err != nil {
 				return nil, err
 			}
-			var function map[string]json.RawMessage
-			if err := sonic.Unmarshal(tool["function"], &function); err != nil || function == nil {
-				return nil, invalidRequest(path + ".function must be an object")
-			}
-			if err := rejectUnsupportedInputKeys(function, path+".function", "name", "description", "parameters", "strict"); err != nil {
+			keys = []string{"name", "description", "parameters", "strict"}
+		case "custom":
+			if err := rejectUnsupportedInputKeys(tool, path, "type", "custom"); err != nil {
 				return nil, err
 			}
-			name, err := requiredInputString(function, "name", path+".function", false)
-			if err != nil {
-				return nil, err
-			}
-			if err := validateName(name, path+".function.name"); err != nil {
-				return nil, err
-			}
-			if seenNames[name] {
-				return nil, invalidRequest(path + ".function.name duplicates another tool")
-			}
-			if description, ok := function["description"]; ok {
-				if _, ok := rawStringValue(description); !ok {
-					return nil, invalidRequest(path + ".function.description must be a string")
-				}
-			}
-			if parameters, ok := function["parameters"]; ok {
-				var schema map[string]json.RawMessage
-				if err := sonic.Unmarshal(parameters, &schema); err != nil || schema == nil {
-					return nil, invalidRequest(path + ".function.parameters must be an object")
-				}
-			}
-			if strict, ok := function["strict"]; ok {
-				var value bool
-				if err := sonic.Unmarshal(strict, &value); err != nil {
-					return nil, invalidRequest(path + ".function.strict must be a boolean")
-				}
-			}
-			seenNames[name] = true
-			refs = append(refs, chatToolRef{kind: kind, name: name})
+			keys = []string{"name", "description", "format"}
 		default:
-			return nil, invalidRequest("Only function tools are supported")
+			return nil, invalidRequest("Only function and custom tools are supported")
 		}
+		// A tool holds its definition under its type's name.
+		definitionPath := path + "." + kind
+		var definition map[string]json.RawMessage
+		if err := sonic.Unmarshal(tool[kind], &definition); err != nil || definition == nil {
+			return nil, invalidRequest(definitionPath + " must be an object")
+		}
+		if err := rejectUnsupportedInputKeys(definition, definitionPath, keys...); err != nil {
+			return nil, err
+		}
+		name, err := requiredInputString(definition, "name", definitionPath, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateName(name, definitionPath+".name"); err != nil {
+			return nil, err
+		}
+		if seenNames[name] {
+			return nil, invalidRequest(definitionPath + ".name duplicates another tool")
+		}
+		if description, ok := definition["description"]; ok {
+			if _, ok := rawStringValue(description); !ok {
+				return nil, invalidRequest(definitionPath + ".description must be a string")
+			}
+		}
+		if parameters, ok := definition["parameters"]; ok {
+			var schema map[string]json.RawMessage
+			if err := sonic.Unmarshal(parameters, &schema); err != nil || schema == nil {
+				return nil, invalidRequest(definitionPath + ".parameters must be an object")
+			}
+		}
+		if strict, ok := definition["strict"]; ok {
+			var value bool
+			if err := sonic.Unmarshal(strict, &value); err != nil {
+				return nil, invalidRequest(definitionPath + ".strict must be a boolean")
+			}
+		}
+		if format, ok := definition["format"]; ok {
+			if err := validateChatCustomToolFormat(format, definitionPath+".format"); err != nil {
+				return nil, err
+			}
+		}
+		seenNames[name] = true
+		refs = append(refs, chatToolRef{kind: kind, name: name})
 	}
 	return refs, nil
+}
+
+// validateChatCustomToolFormat checks the input format of a custom tool, which Chat Completions
+// spells with its grammar in an object of its own.
+func validateChatCustomToolFormat(raw json.RawMessage, path string) error {
+	format, ok := rawObject(raw)
+	if !ok || format == nil {
+		return invalidRequest(path + " must be an object")
+	}
+	switch rawString(format["type"]) {
+	case "text":
+		return rejectUnsupportedInputKeys(format, path, "type")
+	case "grammar":
+		if err := rejectUnsupportedInputKeys(format, path, "type", "grammar"); err != nil {
+			return err
+		}
+		grammar, ok := rawObject(format["grammar"])
+		if !ok || grammar == nil {
+			return invalidRequest(path + ".grammar must be an object")
+		}
+		if err := rejectUnsupportedInputKeys(grammar, path+".grammar", "definition", "syntax"); err != nil {
+			return err
+		}
+		return validateCustomToolGrammar(grammar, path+".grammar")
+	default:
+		return invalidRequest(path + ".type must be text or grammar")
+	}
+}
+
+// validateCustomToolGrammar checks the grammar that a custom tool's input must match.
+func validateCustomToolGrammar(grammar map[string]json.RawMessage, path string) error {
+	if _, err := requiredInputString(grammar, "definition", path, false); err != nil {
+		return err
+	}
+	syntax, err := requiredInputString(grammar, "syntax", path, false)
+	if err != nil {
+		return err
+	}
+	if syntax != "lark" && syntax != "regex" {
+		return invalidRequest(path + ".syntax must be lark or regex")
+	}
+	return nil
 }
 
 // validateName refuses the name of a tool or an output schema that holds a character other than a
@@ -1398,34 +1464,31 @@ func validateChatToolChoice(raw json.RawMessage, tools []chatToolRef) error {
 		return invalidRequest("tool_choice must be auto, none, required, or a supported tool object")
 	}
 	kind := rawString(object["type"])
-	switch kind {
-	case "function":
-		if len(tools) == 0 {
-			return invalidRequest("tool_choice requires supported tools")
-		}
-		if err := rejectUnsupportedInputKeys(object, "tool_choice", "type", "function"); err != nil {
-			return err
-		}
-		var function map[string]json.RawMessage
-		if err := sonic.Unmarshal(object["function"], &function); err != nil || function == nil {
-			return invalidRequest("tool_choice.function must be an object")
-		}
-		if err := rejectUnsupportedInputKeys(function, "tool_choice.function", "name"); err != nil {
-			return err
-		}
-		name, err := requiredInputString(function, "name", "tool_choice.function", false)
-		if err != nil || !validName(name) {
-			return invalidRequest("tool_choice must name a function tool")
-		}
-		if !chatToolExists(tools, kind, name) {
-			return invalidRequest("tool_choice selects an unknown " + kind + " tool")
-		}
-		return nil
-	case "custom":
-		return invalidRequest("custom tool_choice is not supported in Chat Completions; use /v1/responses")
-	default:
+	if kind != "function" && kind != "custom" {
 		return invalidRequest("tool_choice must be auto, none, required, or a supported tool object")
 	}
+	if len(tools) == 0 {
+		return invalidRequest("tool_choice requires supported tools")
+	}
+	// A choice names its tool under the tool's type.
+	if err := rejectUnsupportedInputKeys(object, "tool_choice", "type", kind); err != nil {
+		return err
+	}
+	var named map[string]json.RawMessage
+	if err := sonic.Unmarshal(object[kind], &named); err != nil || named == nil {
+		return invalidRequest("tool_choice." + kind + " must be an object")
+	}
+	if err := rejectUnsupportedInputKeys(named, "tool_choice."+kind, "name"); err != nil {
+		return err
+	}
+	name, err := requiredInputString(named, "name", "tool_choice."+kind, false)
+	if err != nil || !validName(name) {
+		return invalidRequest("tool_choice must name a " + kind + " tool")
+	}
+	if !chatToolExists(tools, kind, name) {
+		return invalidRequest("tool_choice selects an unknown " + kind + " tool")
+	}
+	return nil
 }
 
 func chatToolExists(tools []chatToolRef, kind string, name string) bool {

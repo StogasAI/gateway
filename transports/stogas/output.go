@@ -165,8 +165,11 @@ func assistantOutput(message *schemas.ChatAssistantMessage) outputKind {
 		kind = max(kind, generated(&image.URL, image.FileID))
 	}
 	for index := range message.ToolCalls {
-		function := &message.ToolCalls[index].Function
-		kind = max(kind, generated(function.Name, &function.Arguments))
+		call := &message.ToolCalls[index]
+		kind = max(kind, generated(call.Function.Name, &call.Function.Arguments))
+		if custom := call.Custom; custom != nil {
+			kind = max(kind, generated(custom.Name, &custom.Input))
+		}
 	}
 	return kind
 }

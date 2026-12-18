@@ -1531,9 +1531,10 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 			}
 		})
 	}
-	// Chat Completions takes only function tools, so no request reaches a data store through it.
+	// Chat Completions takes only function and custom tools, so no request reaches a data store
+	// through it.
 	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
-	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Only function tools are supported") {
+	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Only function and custom tools are supported") {
 		t.Fatalf("Chat Completions took a data store: %v", err)
 	}
 	// A reply without usage, such as an error, charged nothing.

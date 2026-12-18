@@ -23,8 +23,17 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 			return required, invalidField("stream")
 		}
 	}
-	var tools []struct{ Type string }
-	if value, ok := raw["tools"]; ok && !shared.FunctionCalling {
+	// A custom tool, on its own or in a namespace, needs a deployment that takes custom tools: one
+	// without them can only describe the tool's grammar to its model. The checks of each deployment
+	// refuse a custom call that a conversation sends back to one without them. JSON spells the type
+	// only plainly or with \u escapes, so tools without either declare no custom tool.
+	value, ok := raw["tools"]
+	customs := !shared.CustomTools && (bytes.Contains(value, []byte("custom")) || bytes.Contains(value, []byte(`\u`)))
+	if ok && (!shared.FunctionCalling || customs) {
+		var tools []struct {
+			Type  string
+			Tools []struct{ Type string }
+		}
 		if err := json.Unmarshal(value, &tools); err != nil {
 			return required, invalidField("tools")
 		}
@@ -32,8 +41,15 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 			// A namespace holds function and custom tools, and the model calls shell, apply_patch
 			// and computer as it calls a function.
 			switch CanonicalResponsesToolType(tool.Type) {
-			case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace,
-				schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
+			case schemas.ResponsesToolTypeCustom:
+				required.FunctionCalling, required.CustomTools = true, true
+			case schemas.ResponsesToolTypeNamespace:
+				required.FunctionCalling = true
+				for _, member := range tool.Tools {
+					required.CustomTools = required.CustomTools || member.Type == string(schemas.ResponsesToolTypeCustom)
+				}
+			case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch,
+				schemas.ResponsesToolTypeComputer:
 				required.FunctionCalling = true
 			}
 		}
@@ -90,11 +106,12 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 // Features supported by every candidate cannot narrow the selection. Avoid
 // traversing prompt containers merely to rediscover that they are acceptable.
 func sharedRequestCapabilities(selections []routingSelection) Capabilities {
-	shared := Capabilities{Streaming: true, FunctionCalling: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true, SystemMessages: true}
+	shared := Capabilities{Streaming: true, FunctionCalling: true, CustomTools: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true, SystemMessages: true}
 	for _, selection := range selections {
 		c := selection.deployment.Capabilities
 		shared.Streaming = shared.Streaming && c.Streaming
 		shared.FunctionCalling = shared.FunctionCalling && c.FunctionCalling
+		shared.CustomTools = shared.CustomTools && c.CustomTools
 		shared.ToolChoice = shared.ToolChoice && c.ToolChoice
 		shared.ToolChoiceNone = shared.ToolChoiceNone && c.ToolChoiceNone
 		shared.StructuredOutputs = shared.StructuredOutputs && c.StructuredOutputs
@@ -110,6 +127,7 @@ func validateRequestCapabilities(required, supported Capabilities) error {
 	}{
 		{"streaming", required.Streaming, supported.Streaming},
 		{"function calling", required.FunctionCalling, supported.FunctionCalling},
+		{"custom tool calling", required.CustomTools, supported.CustomTools},
 		{"tool choice", required.ToolChoice, supported.ToolChoice},
 		{"tool choice none", required.ToolChoiceNone, supported.ToolChoiceNone},
 		{"structured outputs", required.StructuredOutputs, supported.StructuredOutputs},
