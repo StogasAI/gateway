@@ -195,9 +195,6 @@ type RequestInput struct {
 	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
-	// OrganizationID keys what the provider gets for an identifier that a policy redacts
-	// (redaction.Pseudonym).
-	OrganizationID string
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
 	// that take them (MessagesBetas).
 	AnthropicBeta []string
@@ -1503,7 +1500,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body), organizationID: input.OrganizationID,
+		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body),
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,
@@ -1668,11 +1665,8 @@ func piiRedactionError(err error) error {
 		}
 		return refusal
 	}
-	// One request has one scan budget, which every pattern and term list of its policies
-	// spends on the text, so the message says which of the two to reduce.
 	for limit, message := range map[error]string{
-		redaction.ErrWorkLimit:    "The request has too much text for its redaction patterns and terms to scan. Send less text, or narrow the patterns.",
-		redaction.ErrMatchLimit:   "The request has too many redaction matches. Send less text, or narrow the patterns and terms.",
+		redaction.ErrWorkLimit:    "The redaction patterns and terms of its policies need too much work for this request. Narrow them, or send less text.",
 		redaction.ErrNestingLimit: "The request's JSON is nested too deeply to redact.",
 	} {
 		if errors.Is(err, limit) {

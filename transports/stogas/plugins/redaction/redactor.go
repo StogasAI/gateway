@@ -7,31 +7,33 @@ import (
 	"slices"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/maximhq/bifrost/transports/stogas/meteredregexp"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
 )
 
+// A request, and a reply, has one budget of work for its custom patterns, its terms, the lookahead of
+// the built-in detectors and the matches of them all. A unit is one step of a pattern, about 4 ns.
 const (
-	// maxMatches bounds the values that one request or response has replaced. The longest context of a
-	// model is about 8 MB of text, where a list of phone numbers or IP addresses has a value every 13
-	// bytes.
-	maxMatches = 1 << 20
-	// A text can have minTextMatches matches, or one for every bytesPerMatch of a longer text: more than
-	// a list of personal data has, and few enough for the memory that the request reserves for its text.
-	// What stops there is a rule that matches single characters.
-	minTextMatches = 1 << 16
-	bytesPerMatch  = 8
-	// maxScanWork bounds what the custom patterns, terms and repeated lookahead of one request cost. A
-	// unit is one step of a pattern, about 4 ns, so it is about a quarter of a second.
-	maxScanWork = 64 * 1024 * 1024
+	// minScanWork is the budget of a short text, about a quarter of a second.
+	minScanWork = 64 << 20
+	// scanWorkPerByte is the budget of a text of more than 1 MiB for each of its bytes, because
+	// everything else that a request costs grows with its text too. A chain has 39 policies at most.
+	// A list of terms takes one unit a byte and a pattern that starts with fixed text a quarter, so
+	// every policy can have both, whatever the length of the text: about 50 units a byte, and up to 8
+	// more to read for terms the text of any language, with accents decomposed or escaped.
+	scanWorkPerByte = 64
+	// matchWork is what a match takes, about 200 ns: it is kept, put in order and replaced.
+	matchWork = 50
 	// skippedBytesPerUnit is how many bytes a search for the next place where a pattern can start
-	// passes in that time: 8 at best and 3 at worst.
+	// passes in the time of a unit: 8 at best and 3 at worst.
 	skippedBytesPerUnit = 4
+	// minRoom is the least room that a list gets.
+	minRoom = 16
 )
 
-var ErrMatchLimit = errors.New("PII redaction match limit exceeded")
 var ErrWorkLimit = errors.New("redaction work limit exceeded")
 var ErrNonASCII = errors.New("input text must contain only ASCII characters")
 
@@ -99,24 +101,35 @@ type match struct {
 	restore bool
 }
 
-// matchList holds the matches of one text. It takes a limited number, so that it stays small beside the
-// memory that a request reserves for the text, and it is full once there is one more.
+// matchList holds the matches of one text. err is why it takes no more: the request has no work or
+// no memory left for one.
 type matchList struct {
-	all   []match
-	limit int
-	full  bool
+	redactor *Redactor
+	all      []match
+	err      error
+	// growing marks the text of a stream, which has not ended. No match that its next pieces can add,
+	// change or remove starts before open, so each detector reports what it cannot decide yet.
+	growing bool
+	open    int
 }
 
-func newMatchList(text []byte) *matchList {
-	return &matchList{limit: max(minTextMatches, len(text)/bytesPerMatch)}
-}
+// mayStart says that the text after this one decides a match which starts at position.
+func (l *matchList) mayStart(position int) { l.open = min(l.open, position) }
 
 func (l *matchList) add(start, end int, entity Entity, priority uint8) {
-	if len(l.all) == l.limit {
-		l.full = true
-	} else if end > start {
-		l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority})
+	if end <= start || l.err != nil {
+		return
 	}
+	if !l.redactor.chargeScanWork(matchWork) {
+		l.err = ErrWorkLimit
+		return
+	}
+	if len(l.all) == cap(l.all) {
+		if l.all, l.err = withRoom(l.all, 1, l.redactor.reserveScratch); l.err != nil {
+			return
+		}
+	}
+	l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority})
 }
 
 // shift moves the matches from first on, which were found in a part of the text that starts at offset.
@@ -188,16 +201,21 @@ type Redactor struct {
 	// characters took for classification.
 	duration   time.Duration
 	hiddenTime time.Duration
-	// scanWork is what the scans of whole texts have cost, and interimWork what the scans of texts
-	// that a stream has not ended have (ReplyText).
+	// textBytes is the length of the texts that the detectors have read whole, which sets the budget
+	// of work. scanWork is what those scans have cost, and interimWork what the scans of texts that a
+	// stream has not ended have (ReplyText), which have a budget of their own.
+	textBytes   uint64
 	scanWork    uint64
 	interimWork uint64
 	custom      meteredregexp.Machine
 	asciiOnly   bool
 	// view is the document that the detectors read, or nil when they read text.
-	view             *documentView
-	expansion        int
-	reserveExpansion func(int) error
+	view *documentView
+	// expansion is how much longer the texts have become. scratch is the memory that the scans of the
+	// current text have taken, and scratchPeak the most that those of one text took.
+	expansion            int
+	scratch, scratchPeak int
+	reserveExpansion     func(int) error
 	// sealedDetails counts the reasoning details that the walk has passed and that keep their
 	// message's reasoning text as it is, so that a message knows whether it holds one.
 	sealedDetails int
@@ -293,9 +311,11 @@ func (r *Redactor) measure(original, text []byte) {
 	}
 }
 
+func (r *Redactor) scanBudget() uint64 { return max(minScanWork, scanWorkPerByte*r.textBytes) }
+
 func (r *Redactor) chargeScanWork(amount uint64) bool {
-	if amount > maxScanWork-r.scanWork {
-		r.scanWork = maxScanWork
+	if budget := r.scanBudget(); amount > budget-r.scanWork {
+		r.scanWork = budget
 		return false
 	}
 	r.scanWork += amount
@@ -310,7 +330,63 @@ func (r *Redactor) reserveGrowth(bytes int) error {
 		return nil
 	}
 	r.expansion += bytes
-	return r.reserveExpansion(r.expansion)
+	return r.reserveExpansion(r.expansion + r.scratchPeak)
+}
+
+// withRoom returns a list with room for more. reserve admits the memory of both lists while one is copied.
+func withRoom[T any](list []T, more int, reserve func(int) error) ([]T, error) {
+	size := int(unsafe.Sizeof(*new(T)))
+	room := minRoom + (len(list)+more)*3/2
+	if reserve != nil {
+		if err := reserve(room * size); err != nil {
+			return list, err
+		}
+		_ = reserve(-cap(list) * size)
+	}
+	return append(make([]T, 0, room), list...), nil
+}
+
+// reserveScratch admits memory that the scans of the current text need until they end. A list that a
+// longer one replaced gives its memory back.
+func (r *Redactor) reserveScratch(bytes int) error {
+	r.scratch += bytes
+	if r.scratch <= r.scratchPeak || r.reserveExpansion == nil {
+		return nil
+	}
+	r.scratchPeak = r.scratch
+	return r.reserveExpansion(r.expansion + r.scratchPeak)
+}
+
+// scanText is one text that the detectors read.
+type scanText struct {
+	bytes []byte
+	// terms is the text in the form of terms, which the first list of terms reads for all of them.
+	terms *termText
+	// growing and open are those of a matchList.
+	growing bool
+	open    int
+}
+
+// newScan starts the scans of a text.
+func (r *Redactor) newScan(text []byte) *scanText {
+	r.scratch = 0
+	return &scanText{bytes: text, open: len(text)}
+}
+
+// readTerms reads the form of a text in which terms are compared.
+func (r *Redactor) readTerms(text *scanText) error {
+	if text.terms != nil {
+		return nil
+	}
+	read, err := readTerms(text.bytes, textForms(), r.reserveScratch)
+	if err != nil {
+		return err
+	}
+	if !r.chargeScanWork(read.work) {
+		return ErrWorkLimit
+	}
+	text.terms = &read
+	return nil
 }
 
 func (r *Redactor) redactBytes(text []byte) ([]byte, bool, error) {
@@ -335,11 +411,25 @@ func (r *Redactor) redactBytes(text []byte) ([]byte, bool, error) {
 	if r.bare {
 		matches = matchesOfName(text, matches)
 	}
-	out, err := r.fill(make([]byte, 0, len(text)), text, 0, len(text), matches)
-	if err != nil {
+	grown := growth(matches)
+	if err := r.reserveGrowth(grown); err != nil {
 		return nil, false, err
 	}
-	return out, true, r.reserveGrowth(len(out) - len(text))
+	out, err := r.fill(make([]byte, 0, len(text)+grown), text, 0, len(text), matches)
+	return out, err == nil, err
+}
+
+// growth is how many bytes the placeholders of the matches add to their text at most.
+func growth(matches []match) int {
+	const number = len("_4294967295")
+	bytes := 0
+	for _, found := range matches {
+		bytes += len(placeholder(found.entity)) - (found.end - found.start)
+		if found.restore {
+			bytes += number
+		}
+	}
+	return bytes
 }
 
 // maxNameCharacters is the longest name of a message that OpenAI takes.
@@ -378,7 +468,9 @@ func (r *Redactor) reads() bool {
 // find returns the matches of a text that the redactions of the current part replace, in order and
 // without an overlap. A match of a refusing redaction returns a RefusedError. find also counts the
 // matches that a recording redaction finds and no other replaces.
-func (r *Redactor) find(text []byte) ([]match, error) {
+func (r *Redactor) find(source []byte) ([]match, error) {
+	r.textBytes += uint64(len(source))
+	text := r.newScan(source)
 	if refused, err := r.scan(r.policy.at(r.part, ActionRefuse), text); err != nil {
 		return nil, err
 	} else if len(refused) > 0 {
@@ -412,9 +504,6 @@ func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]by
 				break
 			}
 			continue
-		}
-		if r.items >= maxMatches {
-			return nil, ErrMatchLimit
 		}
 		r.items++
 		name := placeholder(found.entity)
@@ -455,11 +544,14 @@ func saturatingAdd(total, more uint32) uint32 {
 }
 
 // scan returns the matches of one set of detectors in text, merged where they overlap.
-func (r *Redactor) scan(policy *Policy, text []byte) ([]match, error) {
+func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
+	text := source.bytes
 	if policy == nil || len(text) < policy.minimumBytes {
+		source.open = 0
 		return nil, nil
 	}
-	found := newMatchList(text)
+	found := &matchList{redactor: r, growing: source.growing, open: len(text)}
+	defer func() { source.open = min(source.open, found.open) }()
 	if err := r.scanBuiltins(policy, text, found); err != nil {
 		return nil, err
 	}
@@ -476,18 +568,23 @@ func (r *Redactor) scan(policy *Policy, text []byte) ([]match, error) {
 			return nil, err
 		}
 	}
+	if len(policy.literals) > 0 {
+		if err := r.readTerms(source); err != nil {
+			return nil, err
+		}
+	}
 	longestRun, neededRun := 0, 0
 	for _, matcher := range policy.literals {
 		neededRun = max(neededRun, matcher.minWordRun)
 	}
 	if neededRun > 0 {
-		longestRun = longestASCIIWordRun(text, neededRun)
+		longestRun = longestASCIIWordRun(source.terms.text, neededRun)
 	}
 	for _, matcher := range policy.literals {
-		if matcher.minWordRun > longestRun {
+		if matcher.minWordRun > longestRun && !source.growing {
 			continue
 		}
-		if err := r.scanLiterals(text, found, matcher); err != nil {
+		if err := r.scanLiterals(source, found, matcher); err != nil {
 			return nil, err
 		}
 	}
@@ -537,6 +634,10 @@ func (r *Redactor) scanBuiltins(policy *Policy, text []byte, found *matchList) e
 	}
 	start := max(0, len(text)-len(bytes.TrimLeft(text, " \t\r\n"))-1)
 	end := start + len(bytes.TrimRight(text[start:], " \t\r\n"))
+	if found.growing {
+		// More text can follow the space.
+		start, end = 0, len(text)
+	}
 	if err := r.scanBuiltinText(policy, text[start:min(len(text), end+1)], found); err != nil {
 		return err
 	}
@@ -566,11 +667,16 @@ func (r *Redactor) scanBuiltinText(policy *Policy, text []byte, found *matchList
 		for _, span := range classification.HiddenSpans(text) {
 			found.add(span.Start, span.End, EntityHiddenCharacters, 1)
 		}
+		// A run of them goes on, and one alone becomes a run.
+		for open := len(text); open > 0; found.mayStart(open) {
+			character, width := utf8.DecodeLastRune(text[:open])
+			if !classification.DefaultIgnorable(character) {
+				break
+			}
+			open -= width
+		}
 	}
-	if found.full {
-		return ErrMatchLimit
-	}
-	return nil
+	return found.err
 }
 
 func normalizeMatches(matches []match) []match {

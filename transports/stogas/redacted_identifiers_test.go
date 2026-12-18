@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 	"testing"
 
@@ -16,9 +15,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
-// The fields that identify a user or label a request reach a customer's own provider account as its
-// policies leave them, on every interface and in the field that each provider has for them. The
-// request record and the reply keep the client's metadata.
+// A value that identifies a user or labels a request and that a redaction matches never reaches the
+// customer's own provider account, on every interface and in the field that each provider has for it,
+// and the values beside it do. The request record and the reply keep the client's metadata.
 func TestRedactedIdentifiersReachProviders(t *testing.T) {
 	catalogtest.UseFallback(t)
 	_, customer := customerOpenAICredential(t)
@@ -29,9 +28,6 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 		}
 		return compiled
 	}
-	const organization = "org-test"
-	pseudonym := func(value string) string { return redaction.Pseudonym(value, organization) }
-	ana, cache := pseudonym("ana@contoso.com"), pseudonym("chat of li@contoso.com")
 	const identifiers = `"user":"ana@contoso.com","safety_identifier":"user-17","prompt_cache_key":"chat of li@contoso.com","metadata":{"owner":"ana@contoso.com","team":"search"}`
 	resolve := func(path, model, fields string, action redaction.Action) (*State, *schemas.BifrostContext, map[string]any, error) {
 		body := `{"model":"` + model + `",` + map[string]string{
@@ -39,7 +35,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 			"/v1/responses":        `"input":"hi",`,
 			"/v1/messages":         `"max_tokens":16,"messages":[{"role":"user","content":"hi"}],`,
 		}[path] + fields + `}`
-		input := catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body), RedactionPolicy: policy(action), OrganizationID: organization}
+		input := catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body), RedactionPolicy: policy(action)}
 		resolution, err := catalog.ResolveRequest(input)
 		if err != nil {
 			return nil, nil, nil, err
@@ -84,15 +80,17 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 		items               uint32
 	}{
 		{name: "openai", model: "provider:openai gpt-5.5", fields: identifiers, paths: []string{"/v1/chat/completions", "/v1/responses"},
-			want: map[string]any{"user": ana, "safety_identifier": "user-17", "prompt_cache_key": cache}, items: 2},
+			want: map[string]any{"safety_identifier": "user-17"}, items: 2},
 		{name: "openai stores the reply", model: "provider:openai gpt-5.5", fields: identifiers + `,"store":true`, paths: []string{"/v1/chat/completions", "/v1/responses"},
-			want: map[string]any{"user": ana, "safety_identifier": "user-17", "prompt_cache_key": cache, "metadata": map[string]any{"owner": ana, "team": "search"}}, items: 3},
+			want: map[string]any{"safety_identifier": "user-17", "metadata": map[string]any{"team": "search"}}, items: 3},
+		{name: "openai stores the reply without metadata", model: "provider:openai gpt-5.5", fields: `"metadata":{"owner":"ana@contoso.com"},"store":true`, paths: []string{"/v1/chat/completions", "/v1/responses"}, items: 1},
 		{name: "claude", model: "anthropic-claude-sonnet-5", fields: `"user":"ana@contoso.com"`, paths: []string{"/v1/chat/completions", "/v1/responses"},
-			want: map[string]any{"metadata": map[string]any{"user_id": ana}}, items: 1},
+			items: 1},
 		{name: "claude's own interface", model: "anthropic-claude-sonnet-5", fields: `"metadata":{"user_id":"ana@contoso.com"}`, paths: []string{"/v1/messages"},
-			want: map[string]any{"metadata": map[string]any{"user_id": ana}}, items: 1},
+			items: 1},
 		{name: "gemini", model: "google-cloud-gemini-3.8-flash", fields: `"user":"ana@contoso.com","labels":{"safety_identifier":"ana@contoso.com","team":"search"}`, paths: []string{"/v1/chat/completions", "/v1/responses"},
-			want: map[string]any{"labels": map[string]any{"safety_identifier": ana, "team": "search"}}, items: 2},
+			want: map[string]any{"labels": map[string]any{"team": "search"}}, items: 2},
+		{name: "gemini without labels", model: "google-cloud-gemini-3.8-flash", fields: `"labels":{"safety_identifier":"ana@contoso.com"}`, paths: []string{"/v1/chat/completions", "/v1/responses"}, items: 1},
 	} {
 		for _, path := range test.paths {
 			name := test.name + " " + path
@@ -113,7 +111,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 					t.Errorf("%s: %+v, want %d items", name, metrics, test.items)
 				}
 				// The record labels the request with the client's metadata, and the reply repeats it.
-				if strings.Contains(test.fields, `"owner"`) && !maps.Equal(state.Metadata, map[string]string{"owner": "ana@contoso.com", "team": "search"}) {
+				if strings.Contains(test.fields, `"owner"`) && state.Metadata["owner"] != "ana@contoso.com" {
 					t.Errorf("%s: the record has metadata %v", name, state.Metadata)
 				}
 				if path == "/v1/responses" && strings.Contains(test.fields, `"owner"`) {
@@ -136,13 +134,15 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 		}
 	}
 	// Claude on Google Cloud takes the labels in a header.
-	_, ctx, _, err := resolve("/v1/chat/completions", "google-cloud-claude-fable-5-1", `"labels":{"owner":"ana@contoso.com"}`, redaction.ActionReplace)
-	if err != nil {
-		t.Fatal(err)
-	}
-	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-	if want := base64.StdEncoding.EncodeToString([]byte(`{"owner":"` + ana + `"}`)); len(headers[googleCloudLabelsHeader]) != 1 || headers[googleCloudLabelsHeader][0] != want {
-		t.Errorf("labels header %v, want %s", headers[googleCloudLabelsHeader], want)
+	for labels, want := range map[string]string{`{"owner":"ana@contoso.com","team":"search"}`: `{"team":"search"}`, `{"owner":"ana@contoso.com"}`: ""} {
+		_, ctx, _, err := resolve("/v1/chat/completions", "google-cloud-claude-fable-5-1", `"labels":`+labels, redaction.ActionReplace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
+		if sent, err := base64.StdEncoding.DecodeString(strings.Join(headers[googleCloudLabelsHeader], ",")); err != nil || string(sent) != want {
+			t.Errorf("labels header %s, want %s: %v", sent, want, err)
+		}
 	}
 	// A request that stores nothing sends no metadata, so its policy has nothing to refuse there.
 	if _, _, wire, err := resolve("/v1/responses", "provider:openai gpt-5.5", `"metadata":{"owner":"ana@contoso.com"}`, redaction.ActionRefuse); err != nil || wire["metadata"] != nil {

@@ -107,13 +107,13 @@ func TestHiddenCountsAFlagUntilItEnds(t *testing.T) {
 	}
 }
 
-// defaultIgnorable agrees with the derivation of Default_Ignorable_Code_Point in Unicode's
+// DefaultIgnorable agrees with the derivation of Default_Ignorable_Code_Point in Unicode's
 // DerivedCoreProperties.txt from the properties of the unicode package, and Write decodes every
 // such character.
 func TestDefaultIgnorableMatchesUnicode(t *testing.T) {
 	// A new Unicode version can add default ignorable characters or change their derivation.
 	if unicode.Version != "17.0.0" {
-		t.Fatalf("unicode tables are version %s: check defaultIgnorable and this derivation against that version's DerivedCoreProperties.txt, then update both", unicode.Version)
+		t.Fatalf("unicode tables are version %s: check DefaultIgnorable and this derivation against that version's DerivedCoreProperties.txt, then update both", unicode.Version)
 	}
 	derived := func(r rune) bool {
 		if unicode.Is(unicode.White_Space, r) || r >= 0xFFF9 && r <= 0xFFFB || r >= 0x13430 && r <= 0x13440 ||
@@ -130,7 +130,7 @@ func TestDefaultIgnorableMatchesUnicode(t *testing.T) {
 			continue
 		}
 		want := derived(r)
-		if got := defaultIgnorable(r); got != want {
+		if got := DefaultIgnorable(r); got != want {
 			t.Errorf("U+%04X: got %v, want %v", r, got, want)
 		}
 		if encoded := string(r); want && !mayHide(encoded[0], encoded[1]) {

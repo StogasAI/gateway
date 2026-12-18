@@ -13,6 +13,10 @@ func scanIPAddresses(text []byte, found *matchList) {
 	first := len(found.all)
 	scanIPv4Addresses(text, found)
 	scanIPv6Addresses(text, found, found.all[first:])
+	if found.growing {
+		// An address and its zone are one run of visible characters.
+		found.mayStart(lastWordStart(text))
+	}
 }
 
 func scanIPv4Addresses(text []byte, found *matchList) {

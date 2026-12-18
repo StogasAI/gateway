@@ -118,6 +118,8 @@ type credentialValue struct {
 	assigned, setting bool
 	// alone reports that no other word follows the value on its line.
 	alone bool
+	// open reports that more text can change where the value ends or what follows it.
+	open bool
 }
 
 // scanCredentials finds the values that a word before them or the heading of their column names.
@@ -173,7 +175,10 @@ func (r *Redactor) scanCredentials(text []byte, found *matchList) error {
 
 // scanLabeledCredential adds the value that the label in text[label:labelEnd] names.
 func (r *Redactor) scanLabeledCredential(text []byte, label, labelEnd int, kind credentialKind, found *matchList) error {
-	value, ok := r.credentialAfter(text, label, labelEnd)
+	value, ok, open := r.credentialAfter(text, label, labelEnd)
+	if found.growing && open {
+		found.mayStart(labelEnd)
+	}
 	switch {
 	case !ok:
 		return nil
@@ -220,6 +225,9 @@ func (r *Redactor) scanCell(text []byte, start int, column heading, found *match
 func (r *Redactor) addCredential(text []byte, value credentialValue, kind credentialKind, found *matchList) error {
 	if err := r.endCredential(text, &value); err != nil {
 		return err
+	}
+	if found.growing && value.open {
+		found.mayStart(value.start)
 	}
 	if kind == credentialBearer || kind == credentialBasic {
 		// The credentials of an HTTP scheme have an alphabet of their own (RFC 9110, token68).
@@ -298,6 +306,10 @@ func scanCommandUsers(text []byte, found *matchList) {
 			for at < end && text[at] != quote && text[at] != '\n' {
 				at++
 			}
+			if at == len(text) {
+				// The value can go on.
+				found.mayStart(value)
+			}
 			password := bytes.TrimRight(text[value:at], "\\")
 			if colon := bytes.IndexByte(password, ':'); colon > 0 {
 				password = password[colon+1:]
@@ -365,11 +377,18 @@ func (r *Redactor) scanCookies(text []byte, start int, found *matchList) error {
 		for at < len(text) && text[at] > ' ' && bytes.IndexByte([]byte("=;,\"'"), text[at]) < 0 {
 			at++
 		}
+		if at == len(text) {
+			// The name, its value or the list can go on.
+			found.mayStart(name)
+		}
 		if at == name || at == len(text) || text[at] != '=' {
 			return nil
 		}
 		value := at + 1
 		for at = value; at < len(text) && text[at] > ' ' && bytes.IndexByte([]byte(";,\"'"), text[at]) < 0; at++ {
+		}
+		if at == len(text) {
+			found.mayStart(name)
 		}
 		if !r.chargeScanWork(uint64(at-name) * 16) {
 			return ErrWorkLimit
@@ -384,8 +403,36 @@ func (r *Redactor) scanCookies(text []byte, start int, found *matchList) error {
 	return nil
 }
 
+// labelEndings holds the last two letters of each label, which most words do not end in.
+var labelEndings = func() *[26 * 26]bool {
+	var endings [26 * 26]bool
+	add := func(label string) { endings[labelEnding(label[len(label)-2], label[len(label)-1])] = true }
+	for label := range credentialLabels {
+		add(label)
+	}
+	for _, suffix := range credentialSuffixes {
+		add(suffix.text)
+	}
+	add("key")
+	return &endings
+}()
+
+// labelEnding returns the place of two lowercase letters in labelEndings.
+func labelEnding(first, second byte) int { return int(first-'a')*26 + int(second-'a') }
+
 // credentialLabel returns what a word of ASCII letters, digits, underscores and hyphens names.
 func credentialLabel(word []byte) credentialKind {
+	var letters [2]byte
+	found := len(letters)
+	for at := len(word) - 1; at >= 0 && found > 0; at-- {
+		if word[at] != '_' && word[at] != '-' {
+			found--
+			letters[found] = lowerASCII(word[at])
+		}
+	}
+	if found > 0 || !isASCIILetter(letters[0]) || !isASCIILetter(letters[1]) || !labelEndings[labelEnding(letters[0], letters[1])] {
+		return credentialNone
+	}
 	// A longer word can still end with a label.
 	var normalized [18]byte // the longest whole label: awssecretaccesskey
 	length := 0
@@ -481,13 +528,16 @@ func credentialLabelOf(text []byte) credentialKind {
 
 // credentialAfter finds where the value of the label in text[label:labelEnd] starts. Between them stand an
 // equals sign, a colon, an arrow, a tag or the line of a table, or words as in "my password for the server
-// is".
-func (r *Redactor) credentialAfter(text []byte, label, labelEnd int) (value credentialValue, ok bool) {
+// is". open reports that more text can change what it finds.
+func (r *Redactor) credentialAfter(text []byte, label, labelEnd int) (value credentialValue, ok, open bool) {
 	const longestGap, longestTag = 64, 256
 	if startsElement(text, label) {
 		// <password>hunter2</password>
 		tag := bytes.IndexByte(text[labelEnd:min(len(text), labelEnd+longestTag)], '>')
-		return credentialValue{start: labelEnd + tag + 1, delimiter: '<', assigned: true, setting: true}, tag >= 0
+		if tag < 0 {
+			return value, false, len(text) < labelEnd+longestTag
+		}
+		return credentialValue{start: labelEnd + tag + 1, delimiter: '<', assigned: true, setting: true}, true, false
 	}
 	before := byte(' ')
 	if label > 0 {
@@ -496,28 +546,41 @@ func (r *Redactor) credentialAfter(text []byte, label, labelEnd int) (value cred
 	value.assigned = before == '-'
 	// Chinese, Japanese and Thai put no space after the label.
 	separated := text[labelEnd-1] >= utf8.RuneSelf
-	at, limit, said, tagged, lines := labelEnd, min(len(text), labelEnd+longestGap), false, false, 0
+	at, gapEnd, said, tagged, lines := labelEnd, labelEnd+longestGap, false, false, 0
+	limit := min(len(text), gapEnd)
+	// A search that reaches the end of the text before the end of the gap can go on.
+	cut := func() bool { return limit == len(text) && limit < gapEnd }
 	// The end of a key in quotes, which needs an assignment after it.
 	key := at < limit && strings.IndexByte("\"'`", text[at]) >= 0
 	if key {
 		at++
 	}
-	if next := valueMember(text[labelEnd:limit]); next > 0 {
+	next, read := valueMember(text[labelEnd:limit])
+	open = read && cut()
+	if next > 0 {
 		at, key, separated, value.assigned = labelEnd+next, true, true, true
 	}
 	for at < limit {
 		character, width := utf8.DecodeRune(text[at:])
+		// The character after this one can be the space after a dash, and the five after it can make a space
+		// of an ampersand.
+		open = open || len(text)-at < len("&nbsp;")
+		tagEnd := at
+		if character == '<' {
+			tagEnd, read = htmlTagEnd(text, at)
+			open = open || read
+		}
 		switch {
 		case character == '\n':
 			if lines++; !value.assigned && !said && !tagged || before == '-' || lines > 2 {
-				return value, false
+				return value, false, open
 			}
 			separated = true
 		case character == ' ' || character == '\t' || character == '\r' || unicode.Is(unicode.Zs, character):
 			separated = true
 		case character == ':' && before == '$':
 			// The value of a variable and no name, as in "$PWD:/app".
-			return value, false
+			return value, false, open
 		case character == '=' || character == ':' || character == '：' || character == '＝' || character == '→':
 			value.setting = value.setting || character == '=' && at == labelEnd &&
 				(before == '&' || before == '?' || !hasLower(text[label:labelEnd]))
@@ -528,44 +591,46 @@ func (r *Redactor) credentialAfter(text []byte, label, labelEnd int) (value cred
 			value.delimiter, separated = '|', true
 		case character == '*' || separated && (character == '-' || character == '–' || character == '—') && at+width < limit && text[at+width] == ' ':
 			// The end of bold text, and a dash between two parts of a line.
-		case character == '<' && htmlTagEnd(text, at) > at:
-			width = htmlTagEnd(text, at) - at
-			limit = min(len(text), at+width+longestGap)
+		case tagEnd > at:
+			width, gapEnd = tagEnd-at, tagEnd+longestGap
+			limit = min(len(text), gapEnd)
 			separated, tagged, lines = true, true, 0
 		case bytes.HasPrefix(text[at:], []byte("&nbsp;")):
 			separated, width = true, len("&nbsp;")
 		case !separated || key && !value.assigned:
-			return value, false
+			return value, false, open
 		case character == '"' || character == '\'' || character == '`':
 			if !key && (r.view != nil && character == '"' && r.view.structural(at) || closesString(text[:label], byte(character))) {
-				return value, false
+				return value, false, open
 			}
 			value.start, value.quote = at+width, byte(character)
-			return value, true
+			return value, true, open
 		case unicode.Is(unicode.Pi, character) || character >= utf8.RuneSelf && unicode.Is(unicode.Ps, character):
 			// A typographic quote. The closing one ends the value like any punctuation of another script.
 		default:
-			if next := sayingEnd(text[at:limit]); next > 0 && !said && !value.assigned {
+			next, read := sayingEnd(text[at:limit])
+			if open = open || read && cut(); next > 0 && !said && !value.assigned {
 				at += next
 				said = true
 				continue
 			}
 			value.start = at
-			return value, true
+			return value, true, open
 		}
 		at += width
 	}
-	return value, false
+	return value, false, open || cut()
 }
 
 // valueMember returns where the value starts when another member holds it, as in
 // {"name":"DB_PASSWORD","value":"hunter2"}, key="password" value="hunter2" and <name>password</name>
-// <value>hunter2</value>, or 0. The text starts after the label.
-func valueMember(text []byte) int {
+// <value>hunter2</value>, or 0. The text starts after the label. read reports that the search reached the
+// end of text.
+func valueMember(text []byte) (start int, read bool) {
 	for at := 0; at < len(text); {
 		if !isASCIILetter(text[at]) {
 			if strings.IndexByte(" \t\r\n\"',</>", text[at]) < 0 {
-				return 0
+				return 0, false
 			}
 			at++
 			continue
@@ -585,12 +650,12 @@ func valueMember(text []byte) int {
 				end++
 			}
 			if end < len(text) && strings.IndexByte(":=>", text[end]) >= 0 {
-				return end + 1
+				return end + 1, false
 			}
 		}
-		return 0
+		return 0, end == len(text)
 	}
-	return 0
+	return 0, true
 }
 
 // startsElement reports whether the name at label starts an element of XML, as in <password> and
@@ -609,8 +674,8 @@ func startsElement(text []byte, label int) bool {
 var htmlTags = wordSet(`a b i p u br dd dl dt em h1 h2 h3 h4 h5 h6 hr li ol td th tr ul div kbd pre code font span label small tbody table strong`)
 
 // htmlTagEnd returns where the tag at start ends, as in </b> and <td class="name">, or start when there is
-// none.
-func htmlTagEnd(text []byte, start int) int {
+// none. read reports that the search reached the end of text.
+func htmlTagEnd(text []byte, start int) (int, bool) {
 	const longestName, longestTag = 6, 512
 	name := start + 1
 	if name < len(text) && text[name] == '/' {
@@ -620,14 +685,17 @@ func htmlTagEnd(text []byte, start int) int {
 	for end < len(text) && end-name <= longestName && isASCIIAlphanumeric(text[end]) {
 		end++
 	}
+	if end == len(text) {
+		return start, true
+	}
 	if !htmlTags[strings.ToLower(string(text[name:end]))] {
-		return start
+		return start, false
 	}
 	closing := bytes.IndexByte(text[end:min(len(text), end+longestTag)], '>')
 	if closing < 0 {
-		return start
+		return start, len(text) < end+longestTag
 	}
-	return end + closing + 1
+	return end + closing + 1, false
 }
 
 // closesString reports whether a quote after a label ends the string that the label is in, as in
@@ -647,8 +715,9 @@ func startsLine(text []byte, label int) bool {
 }
 
 // sayingEnd returns where the words end that a sentence puts between a label and its value, or 0 when
-// text does not start with such words: "is", or "for the server is".
-func sayingEnd(text []byte) int {
+// text does not start with such words: "is", or "for the server is". read reports that a word reached the
+// end of text.
+func sayingEnd(text []byte) (saying int, read bool) {
 	for word, at := 0, 0; word < 8; word++ {
 		end := at
 		for end < len(text) {
@@ -659,25 +728,26 @@ func sayingEnd(text []byte) int {
 			end += width
 			if word == 0 && unspaced(character) && credentialCopulas[string(text[at:end])] {
 				// Chinese, Japanese and Thai put no space after it.
-				return end
+				return end, false
 			}
 		}
+		read = end == len(text)
 		written := string(bytes.ToLower(text[at:end]))
 		if credentialCopulas[written] {
-			return end
+			return end, read
 		}
-		if word == 0 && !credentialPrepositions[written] || end == len(text) || end == at {
-			return 0
+		if word == 0 && !credentialPrepositions[written] || read || end == at {
+			return 0, read
 		}
 		if text[end] == ':' {
-			return end
+			return end, false
 		}
 		if text[end] != ' ' {
-			return 0
+			return 0, false
 		}
 		at = end + 1
 	}
-	return 0
+	return 0, false
 }
 
 // endCredential finds where the value ends: at its closing quote or the end of its cell, and otherwise at
@@ -722,8 +792,12 @@ scan:
 			break scan
 		case character == '\\' && end+1 < len(text) && strings.IndexByte("nrt\"'", text[end+1]) >= 0:
 			break scan
-		case character == '<' && end > value.start && (bytes.HasPrefix(text[end:], []byte("</")) || htmlTagEnd(text, end) > end):
-			break scan
+		case character == '<' && end > value.start:
+			tagEnd, read := htmlTagEnd(text, end)
+			value.open = value.open || read
+			if bytes.HasPrefix(text[end:], []byte("</")) || tagEnd > end {
+				break scan
+			}
 		}
 		end += width
 	}
@@ -736,6 +810,10 @@ scan:
 	}
 	next, _ := utf8.DecodeRune(text[end:])
 	value.alone = end == value.end || !unicode.IsLetter(next)
+	// More text can go on with the value, double the quote that ends a cell, close the element that holds
+	// it, or say what follows it.
+	value.open = value.open || end == len(text) || value.quote != 0 && value.delimiter != 0 && value.end+1 == len(text) ||
+		value.delimiter == '<' && len(text)-value.end < len("</")
 	return nil
 }
 

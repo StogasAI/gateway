@@ -367,49 +367,28 @@ func TestCustomPatternsComposeWithBuiltInsAndJSON(t *testing.T) {
 	}
 }
 
-func TestDisabledDetectorMatchesDoNotConsumeTheLimit(t *testing.T) {
+func TestMatchesOfDisabledDetectorsCostNothing(t *testing.T) {
 	t.Parallel()
-	policy := mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}})
-	source := []byte(strings.Repeat("+44 (20) 7123 4567 ", minTextMatches+1) + "alice@corp.io")
-	redactor := NewWithPolicy(policy)
-	out, changed, err := redactor.redactBytes(source)
-	if err != nil || !changed || redactor.Summary().ItemsRedacted != 1 || bytes.Contains(out, []byte("alice@corp.io")) {
-		t.Fatalf("disabled matches affected selected detector: changed=%t summary=%#v err=%v", changed, redactor.Summary(), err)
+	redactor := NewWithPolicy(mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}}))
+	out, changed, err := redactor.redactBytes([]byte(strings.Repeat("+44 (20) 7123 4567 ", 1000) + "alice@corp.io"))
+	if err != nil || !changed || redactor.items != 1 || redactor.scanWork != matchWork || bytes.Contains(out, []byte("alice@corp.io")) {
+		t.Fatalf("changed=%t items=%d work=%d err=%v", changed, redactor.items, redactor.scanWork, err)
 	}
 }
 
-func TestCustomPatternMatchLimitFailsClosed(t *testing.T) {
+func TestMatchesPastTheBudgetChangeNothing(t *testing.T) {
 	t.Parallel()
-	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `z`}}})
-	redactor := NewWithPolicy(policy)
-	if _, _, err := redactor.redactBytes(bytes.Repeat([]byte("z"), minTextMatches+1)); !errors.Is(err, ErrMatchLimit) {
-		t.Fatalf("custom match limit error=%v", err)
+	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: "z"}, {Expression: "EMP-[0-9]+"}}})
+	text := []byte(strings.Repeat("z", 1000) + " EMP-1")
+	whole := NewWithPolicy(policy)
+	if _, _, err := whole.redactBytes(text); err != nil || whole.items != 1001 {
+		t.Fatalf("items=%d err=%v", whole.items, err)
 	}
-	if redactor.Summary().ItemsRedacted != 0 {
-		t.Fatalf("failed custom redaction changed metrics: %#v", redactor.Summary())
-	}
-}
-
-func TestCustomMatchBudgetAllowsAnUnmatchedLaterRequirement(t *testing.T) {
-	t.Parallel()
-	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{
-		{Expression: "z"}, {Expression: "EMP-[0-9]+"},
-	}})
-	for _, count := range []int{minTextMatches - 1, minTextMatches, minTextMatches + 1} {
-		for _, suffix := range []string{"", " EMP-1"} {
-			redactor := NewWithPolicy(policy)
-			_, _, err := redactor.redactBytes([]byte(strings.Repeat("z", count) + suffix))
-			matches := count
-			if suffix != "" {
-				matches++
-			}
-			if matches > minTextMatches {
-				if !errors.Is(err, ErrMatchLimit) || redactor.Summary().ItemsRedacted != 0 {
-					t.Fatalf("over budget: matches=%d err=%v summary=%#v", matches, err, redactor.Summary())
-				}
-			} else if err != nil || redactor.Summary().ItemsRedacted != uint32(matches) {
-				t.Fatalf("within budget: matches=%d err=%v summary=%#v", matches, err, redactor.Summary())
-			}
+	for _, left := range []uint64{whole.scanWork - 1, whole.scanWork - matchWork, matchWork, 0} {
+		redactor := NewWithPolicy(policy)
+		redactor.scanWork = minScanWork - left
+		if out, changed, err := redactor.redactBytes(text); !errors.Is(err, ErrWorkLimit) || out != nil || changed || redactor.items != 0 {
+			t.Fatalf("with %d units left: changed=%t items=%d err=%v", left, changed, redactor.items, err)
 		}
 	}
 }
@@ -457,7 +436,7 @@ func FuzzConfiguredRedaction(f *testing.F) {
 		}
 		redactor := NewWithPolicy(policy)
 		out, changed, err := redactor.redactBytes(source)
-		if errors.Is(err, ErrMatchLimit) || errors.Is(err, ErrWorkLimit) {
+		if errors.Is(err, ErrWorkLimit) {
 			return
 		}
 		summary := redactor.Summary()
@@ -561,7 +540,7 @@ func FuzzCustomPatternRedaction(f *testing.F) {
 		}
 		redactor := NewWithPolicy(policy)
 		out, changed, err := redactor.redactBytes(source)
-		if errors.Is(err, ErrMatchLimit) || errors.Is(err, ErrWorkLimit) {
+		if errors.Is(err, ErrWorkLimit) {
 			return
 		}
 		if err != nil || changed != !bytes.Equal(source, out) || changed != (redactor.Summary().ItemsRedacted > 0) {
@@ -653,8 +632,10 @@ func TestCombinationHasNoTotalAndEveryPassChargesWork(t *testing.T) {
 	if passes := policies * (uint64(len(text)) + skipWork(len(text))); redactor.scanWork < passes {
 		t.Fatalf("scan work %d is below the %d of the passes", redactor.scanWork, passes)
 	}
-	large := []byte(strings.Repeat("a", maxScanWork*skippedBytesPerUnit/(policies*(1+skippedBytesPerUnit))+1))
-	if _, _, err := NewWithPolicy(combined).redactBytes(large); !errors.Is(err, ErrWorkLimit) {
+	// Both fit the budget of any text (TestWorkBudget), and the passes of one more text do not.
+	redactor = NewWithPolicy(combined)
+	redactor.scanWork = minScanWork - policies*(uint64(len(text))+skipWork(len(text)))
+	if _, _, err := redactor.redactBytes(text); !errors.Is(err, ErrWorkLimit) {
 		t.Fatalf("text past the work of the passes was scanned: %v", err)
 	}
 }

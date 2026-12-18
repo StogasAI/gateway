@@ -173,7 +173,7 @@ var numberChecks = [entityCustom]struct {
 // space or a hyphen can end one number and can also stand between the groups of another, so each place
 // where a format ends is read by itself: adjacent numbers stay apart, and a number after a date is found.
 func scanStructuredNumbers(text []byte, found *matchList, enabled entityMask) {
-	near := newNumberContext(text)
+	near := newNumberContext(text, found)
 	// Match offsets refer to the text as it is. Only the digits are normalized.
 	var digits []byte
 	for start := 0; start < len(text); start++ {
@@ -199,7 +199,8 @@ func scanStructuredNumbers(text []byte, found *matchList, enabled entityMask) {
 		}
 		digits = digits[:0]
 		node, phone := &numberFormats[0], false
-		for end := start; end < len(text); {
+		end := start
+		for end < len(text) {
 			character, width := structuredNumberCharacter(text[end:])
 			next := node.next[numberClasses[character]]
 			if next == 0 {
@@ -214,8 +215,12 @@ func scanStructuredNumbers(text []byte, found *matchList, enabled entityMask) {
 			if kinds == 0 {
 				continue
 			}
+			if len(text)-end < utf8.UTFMax {
+				// The character after the number says whether it ends here or is a part of a decimal number.
+				found.mayStart(start)
+			}
 			if !numberEnds(text, end) {
-				if kinds &= phones; kinds == 0 || phoneExtensionEnd(text, end) == end {
+				if kinds &= phones; kinds == 0 || phoneExtensionEnd(text, start, end, found) == end {
 					continue
 				}
 			}
@@ -234,11 +239,15 @@ func scanStructuredNumbers(text []byte, found *matchList, enabled entityMask) {
 				}
 				matchEnd := end
 				if entity == EntityPhone {
-					phone, matchEnd = true, phoneExtensionEnd(text, end)
+					phone, matchEnd = true, phoneExtensionEnd(text, start, end, found)
 					near.phone(start, matchEnd)
 				}
 				found.add(start, matchEnd, entity, check.priority)
 			}
+		}
+		if end == len(text) {
+			// The number can go on.
+			found.mayStart(start)
 		}
 		if enabled.has(EntityPhone) && !phone {
 			scanLabeledPhone(text, start, near, found)
@@ -263,7 +272,14 @@ func scanLabeledPhone(text []byte, start int, near *numberContext, found *matchL
 	var buffer [mostWithPrefix]byte
 	digits, longest := buffer[:0], most
 	end, count, groups, between := 0, 0, 0, 1
-	for position := start; position < len(text) && position-start < maxPhoneText; {
+	position := start
+	defer func() {
+		if position == len(text) {
+			// More digits can follow.
+			found.mayStart(start)
+		}
+	}()
+	for position < len(text) && position-start < maxPhoneText {
 		character, width := structuredNumberCharacter(text[position:])
 		if !isASCIIDigit(character) {
 			if between++; between > mostPhoneSeparators || numberClasses[character] == 0 || character == ':' || character == '+' && position > start {
@@ -293,7 +309,7 @@ func scanLabeledPhone(text []byte, start int, near *numberContext, found *matchL
 		groups == 4 && ipv4DotCount(text[start:end]) == 3 || !near.labelsPhone(start) {
 		return
 	}
-	end = phoneExtensionEnd(text, end)
+	end = phoneExtensionEnd(text, start, end, found)
 	near.last[EntityPhone] = end
 	found.add(start, end, EntityPhone, numberChecks[EntityPhone].priority)
 }
@@ -354,7 +370,14 @@ func scanInternationalPhone(text []byte, start int, found *matchList) (phoneEnd 
 	raw := written[:0]
 	var buffer [15]byte
 	digits := buffer[:0]
-	for end, between := start, 0; end < len(text) && len(raw) < cap(raw); {
+	end, between := start, 0
+	defer func() {
+		if end == len(text) {
+			// More digits can follow.
+			found.mayStart(start)
+		}
+	}()
+	for end < len(text) && len(raw) < cap(raw) {
 		character, width := structuredNumberCharacter(text[end:])
 		if numberClasses[character] == 0 || character == ':' || character == '+' && end > start || between > mostPhoneSeparators {
 			break
@@ -372,7 +395,7 @@ func scanInternationalPhone(text []byte, start int, found *matchList) (phoneEnd 
 		if len(digits) < 10 || digitAt(text, end) || !internationalPhoneValid(raw, digits) {
 			continue
 		}
-		phoneEnd = phoneExtensionEnd(text, end)
+		phoneEnd = phoneExtensionEnd(text, start, end, found)
 		found.add(start, phoneEnd, EntityPhone, numberChecks[EntityPhone].priority)
 	}
 	return phoneEnd
@@ -435,11 +458,22 @@ func digitAt(text []byte, position int) bool {
 	return unicode.IsDigit(character)
 }
 
-// Include a short, explicitly marked extension only after a validated phone.
-// Do not infer a region or consume an unmarked adjacent number.
-func phoneExtensionEnd(text []byte, end int) int {
+// phoneExtensionEnd returns where the phone number that starts at start and ends at end ends with the
+// extension that a marker gives it, as in "ext. 204". It takes no number without a marker. When more text
+// can change that, it says so to found.
+func phoneExtensionEnd(text []byte, start, end int, found *matchList) int {
+	const longest = 64
+	extended, read := extensionEnd(text, end, min(len(text), end+longest))
+	if read == len(text) && len(text) < end+longest {
+		found.mayStart(start)
+	}
+	return extended
+}
+
+// extensionEnd returns where the extension after end ends, or end, and where the reading stopped. It reads
+// no further than limit.
+func extensionEnd(text []byte, end, limit int) (extended, read int) {
 	position := end
-	limit := min(len(text), end+64)
 	for position < limit && (text[position] == ' ' || text[position] == '\t') {
 		position++
 	}
@@ -449,9 +483,13 @@ func phoneExtensionEnd(text []byte, end int) int {
 			markerEnd += len(marker)
 			break
 		}
+		if rest := text[position:limit]; len(rest) < len(marker) && equalFoldASCII(rest, marker[:len(rest)]) {
+			// This marker, or a longer one, can still follow.
+			return end, limit
+		}
 	}
 	if markerEnd == position {
-		return end
+		return end, position
 	}
 	position = markerEnd
 	if position < limit && (text[position] == '.' || text[position] == ':') {
@@ -470,9 +508,9 @@ func phoneExtensionEnd(text []byte, end int) int {
 		digits++
 	}
 	if digits == 0 || !numberEnds(text, position) {
-		return end
+		return end, position
 	}
-	return position
+	return position, position
 }
 
 func northAmericanPhoneValid(digits []byte) bool {

@@ -19,6 +19,7 @@ import (
 func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 	loadTestCatalog(t)
 	const size = 8 << 20
+	const tooMuchWork = "The redaction patterns and terms of its policies need too much work for this request. Narrow them, or send less text."
 	no := false
 	for _, test := range []struct {
 		name, text, want string
@@ -29,15 +30,8 @@ func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 			options: redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}}},
 		{name: "a term of one character in prose", text: strings.Repeat("the sea ", size/8), items: size / 8,
 			options: redaction.Options{Literals: []redaction.Literal{{Text: "t", WholeWord: &no}}}},
-		{name: "a term of one character that fills the text", text: strings.Repeat("e", size),
-			options: redaction.Options{Literals: []redaction.Literal{{Text: "e", WholeWord: &no}}},
-			want:    "The request has too many redaction matches. Send less text, or narrow the patterns and terms."},
-		{name: "a pattern of one character that fills the text", text: strings.Repeat("e", size),
-			options: redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: "e"}}},
-			want:    "The request has too many redaction matches. Send less text, or narrow the patterns and terms."},
 		{name: "a pattern that reads the rest of the text for each match", text: strings.Repeat("a", 32768),
-			options: redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `a.*z|a`}}},
-			want:    "The request has too much text for its redaction patterns and terms to scan. Send less text, or narrow the patterns."},
+			options: redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `a.*z|a`}}}, want: tooMuchWork},
 	} {
 		redactionPolicy, err := redaction.CompilePolicy(test.options)
 		if err != nil {
@@ -72,7 +66,7 @@ func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 	loadTestCatalog(t)
 	redactionPolicy, err := redaction.CompilePolicy(redaction.Options{
-		CustomPatterns: []redaction.CustomPattern{{Expression: "EMP-[0-9]+"}},
+		CustomPatterns: []redaction.CustomPattern{{Expression: "a.*z|a"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +97,8 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 		} {
 			t.Run(path+"/"+test.name, func(t *testing.T) {
 				raw := map[string]any{"model": test.model}
-				text := strings.Repeat("EMP-1 ", 65_537)
+				// The pattern reads the rest of the text for each match.
+				text := strings.Repeat("a", 32_768)
 				if path == "/v1/responses" {
 					raw["input"] = text
 				} else {

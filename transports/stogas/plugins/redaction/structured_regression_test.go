@@ -118,8 +118,8 @@ func TestEmailsInWebAddresses(t *testing.T) {
 	}
 }
 
-// Every detector but those of secrets decides a match within the reach that a stream holds back, also
-// one whose groups a text puts far apart.
+// The groups of a number make one match only when they sit close together, so a detector never reads
+// far ahead for the rest of a number.
 func TestNumbersFarApartAreNoMatch(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

@@ -179,7 +179,6 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Arrival:              arrival,
 		KeyKind:              keyConfig.Claims.KeyKind(),
 		Policy:               keyConfig.Config,
-		OrganizationID:       keyConfig.Claims.OrganizationID,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int {

@@ -1,10 +1,17 @@
 package redaction
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+	"unicode"
+)
 
 func scanStructuredIdentifiers(text []byte, found *matchList, enabled entityMask) {
-	near := newNumberContext(text)
+	near := newNumberContext(text, found)
 	for start := range wordStarts(text, wordBytes) {
+		if found.growing && identifierGoesOn(text[start:]) {
+			found.mayStart(start)
+		}
 		if isASCIILetter(text[start]) {
 			if enabled.has(EntityIBAN) {
 				detectIBANAt(text, start, found)
@@ -43,6 +50,29 @@ func scanStructuredIdentifiers(text []byte, found *matchList, enabled entityMask
 			}
 		}
 	}
+}
+
+// identifierGoesOn reports whether more text can make an identifier of the end of a text: one word of letters
+// and digits, the groups of an IBAN, or groups in which each but the first has a digit or is one letter, as in
+// QQ 12 34 56 C. The last group can still grow, so it needs neither.
+func identifierGoesOn(rest []byte) bool {
+	const longest = maxNINOText
+	if len(rest) > longest {
+		return false
+	}
+	iban := len(rest) >= 4 && isASCIILetter(rest[0]) && isASCIILetter(rest[1]) && isASCIIDigit(rest[2]) && isASCIIDigit(rest[3])
+	separator := func(character rune) bool { return character == ' ' || character == '-' || character == '+' }
+	last := bytes.LastIndexFunc(rest, separator) + 1
+	groups := 0
+	for group := range bytes.FieldsFuncSeq(rest[:last], separator) {
+		if !allASCIIAlphanumeric(group) {
+			return false
+		}
+		if groups++; groups > 1 && !iban && len(group) > 1 && bytes.IndexFunc(group, unicode.IsDigit) < 0 {
+			return false
+		}
+	}
+	return last == len(rest) || allASCIIAlphanumeric(rest[last:])
 }
 
 func detectIBANAt(text []byte, start int, found *matchList) {

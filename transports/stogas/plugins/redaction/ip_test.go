@@ -2,7 +2,6 @@ package redaction
 
 import (
 	"bytes"
-	"errors"
 	"testing"
 )
 
@@ -129,9 +128,6 @@ func FuzzIPAddressRedaction(f *testing.F) {
 	f.Fuzz(func(t *testing.T, source []byte) {
 		redactor := NewWithPolicy(policy)
 		out, changed, err := redactor.redactBytes(source)
-		if errors.Is(err, ErrMatchLimit) {
-			return
-		}
 		if err != nil || changed != !bytes.Equal(source, out) || changed != (redactor.Summary().ItemsRedacted > 0) {
 			t.Fatalf("IP result output=%q changed=%t summary=%#v err=%v", out, changed, redactor.Summary(), err)
 		}

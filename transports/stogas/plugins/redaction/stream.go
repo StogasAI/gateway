@@ -1,106 +1,15 @@
 package redaction
 
 import (
-	"bytes"
 	"errors"
-	"regexp/syntax"
-	"unicode/utf8"
 )
 
-// A text of a streamed reply can go to the client before it ends, changed exactly as the whole
-// text will be, when each detector decides a match from a bounded stretch of text. The reach of
-// a detector is that bound: no byte further than the reach after the first byte of a match
-// changes whether the match exists or where it ends. A scan of the text so far then finds, as
-// they will stay, every match that starts more than the reach before the end of the text.
-//
-// The detectors of secrets have no reach: a private key, a token, a database URL and the value of
-// a credential have no length limit, and the text before their end holds no match yet. A custom
-// pattern has the reach of its longest match, and none when a repeat has no upper limit.
-const (
-	// builtinReach bounds the built-in detectors other than those of secrets. The longest are an
-	// IPv6 address before an IPv4 address with a zone (390 bytes) and an email address (330
-	// bytes); a number reads 48 characters, a phone extension and its context (270 bytes).
-	builtinReach = 512
-	// maxStreamReach is the longest reach that a reply streams with. A text is given out that far
-	// behind the model, so a longer one would hold most replies whole anyway.
-	maxStreamReach = 4096
-	// streamStep is the least new text that a text is scanned again for. Each scan reads the text
-	// from its start, so a text is also scanned again only once it has grown by a 64th: the
-	// scans of a long text then read 64 times its length at most.
-	streamStep = 128
-)
-
-// detectorReach returns the reach of the detectors together, or 0 when they have none, which is
-// also the reach of a policy that nothing computed it for.
-func detectorReach(entities entityMask, custom []*customMatcher, literals bool) int {
-	if entities&secretEntityMask != 0 {
-		return 0
-	}
-	reach := 0
-	if entities != 0 {
-		reach = builtinReach
-	}
-	if literals {
-		// A term, one more byte of a fuzzy match, and the character after it.
-		reach = max(reach, MaxLiteralBytes+1+utf8.UTFMax)
-	}
-	for _, pattern := range custom {
-		parsed, err := syntax.Parse(pattern.expression, syntax.Perl)
-		if err != nil {
-			return 0
-		}
-		longest, bounded := regexpMaxBytes(parsed)
-		if !bounded {
-			return 0
-		}
-		// A word boundary and an end of line read the character after the match.
-		reach = max(reach, longest+utf8.UTFMax)
-	}
-	if reach > maxStreamReach {
-		return 0
-	}
-	return reach
-}
-
-// regexpMaxBytes returns the bytes of the longest text that an expression matches. It reports
-// false when a repeat has no upper limit or the text is longer than a reply streams with.
-func regexpMaxBytes(expression *syntax.Regexp) (longest int, bounded bool) {
-	switch expression.Op {
-	case syntax.OpLiteral:
-		// A letter can match another of its case that takes more bytes.
-		longest = len(expression.Rune) * utf8.UTFMax
-	case syntax.OpCharClass, syntax.OpAnyCharNotNL, syntax.OpAnyChar:
-		longest = utf8.UTFMax
-	case syntax.OpCapture, syntax.OpQuest, syntax.OpRepeat:
-		if longest, bounded = regexpMaxBytes(expression.Sub[0]); !bounded {
-			return 0, false
-		}
-		if expression.Op == syntax.OpRepeat {
-			if expression.Max < 0 {
-				return 0, false
-			}
-			longest *= expression.Max
-		}
-	case syntax.OpConcat, syntax.OpAlternate:
-		for _, child := range expression.Sub {
-			part, bounded := regexpMaxBytes(child)
-			if !bounded {
-				return 0, false
-			}
-			if expression.Op == syntax.OpAlternate {
-				longest = max(longest, part)
-			} else if longest += part; longest > maxStreamReach {
-				return 0, false
-			}
-		}
-	case syntax.OpEmptyMatch, syntax.OpNoMatch, syntax.OpBeginLine, syntax.OpEndLine, syntax.OpBeginText, syntax.OpEndText,
-		syntax.OpWordBoundary, syntax.OpNoWordBoundary:
-	default:
-		// A star, a plus, and any operation that a later Go adds.
-		return 0, false
-	}
-	return longest, longest <= maxStreamReach
-}
+// A text of a streamed reply goes to the client before it ends, changed exactly as the whole text will be.
+// Each scan of the text so far finds its matches, and each detector says where a match can start that later
+// text can still add, change or remove: a value that the text has not ended, or one that a word after it can
+// still name (matchList.open). The text before the earliest of these goes out. Each scan reads the text from
+// its start, so a text is scanned again once it has grown by more than a 64th: the scans of a long text read
+// at most 65 times its length, and those of a short one run for each piece.
 
 // Refuses reports whether a redaction refuses a reply that it matches. Such a reply is held until
 // it ends, because a refused reply gives the client none of its text.
@@ -116,9 +25,8 @@ type ReplyText struct {
 	replace  *Policy
 	// restore says that the text gets its values back, and inJSON that it is JSON.
 	restore, inJSON bool
-	// waits says that only the end of the text decides what it becomes: a detector without a reach
-	// reads it, a redaction can refuse it, a signature can follow it, or it is JSON, which is changed
-	// as a whole.
+	// waits says that only the end of the text decides what it becomes: a redaction can refuse it, or
+	// it can be replaced in, and a signature can follow it or it is JSON, which is changed as a whole.
 	waits bool
 	// text is the text from position on, with the request's values back. tail is what the pieces end
 	// in that may become a placeholder, and before the byte that precedes it.
@@ -130,7 +38,7 @@ type ReplyText struct {
 	matches     []match
 	final, sent int
 	// scanned is the length of the text at the last scan, and whole stops the scans before the last
-	// one once they reach a limit of redaction, so the scan of the whole text decides.
+	// one once their work runs out, so the scan of the whole text decides.
 	scanned int
 	whole   bool
 }
@@ -148,7 +56,7 @@ type TextKind struct {
 // NewReplyText starts one text of a reply.
 func (r *Redactor) NewReplyText(kind TextKind) *ReplyText {
 	t := &ReplyText{redactor: r, replace: r.policy.at(PartResponse, ActionReplace), restore: !kind.Reasoning && r.values != nil, inJSON: kind.JSON}
-	t.waits = kind.Signable || r.Refuses() || t.replace != nil && (t.inJSON || t.replace.reach == 0) || t.inJSON && t.restore && r.values.escapes
+	t.waits = r.Refuses() || t.replace != nil && (kind.Signable || t.inJSON) || t.inJSON && t.restore && r.values.escapes
 	return t
 }
 
@@ -206,35 +114,32 @@ func (t *ReplyText) Len() int { return t.position + len(t.text) }
 func (t *ReplyText) Unfinished() bool { return len(t.tail) > 0 }
 
 // Final returns how much of the text is final. It scans the text when it has grown enough.
-func (t *ReplyText) Final() (int, error) {
+func (t *ReplyText) Final(reserve func(int) error) (int, error) {
 	switch {
 	case t.waits:
 		return t.final, nil
 	case t.replace == nil:
 		t.final = t.Len()
 		return t.final, nil
-	case t.whole || len(t.text)-t.scanned < max(streamStep, t.scanned/64):
+	case t.whole || len(t.text)-t.scanned <= t.scanned/64:
 		return t.final, nil
 	}
-	return t.final, t.scan()
+	return t.final, t.scan(reserve)
 }
 
 // scan finds the matches of the text so far and how much of the text they leave final.
-func (t *ReplyText) scan() error {
+func (t *ReplyText) scan(reserve func(int) error) error {
 	r := t.redactor
 	t.scanned = len(t.text)
-	// The built-in detectors do not read the white space that ends a text.
-	bound := len(bytes.TrimRight(t.text, " \t\r\n")) - t.replace.reach
-	if bound <= t.final {
-		return nil
-	}
-	defer r.time(nil)()
+	defer r.time(reserve)()
 	// These scans read the text again, so all of them together have a budget of their own, and the
 	// scans of the whole texts have the reply's.
+	text := r.newScan(t.text)
+	text.growing = true
 	r.scanWork, r.interimWork = r.interimWork, r.scanWork
-	matches, err := r.scan(t.replace, t.text)
+	matches, err := r.scan(t.replace, text)
 	r.scanWork, r.interimWork = r.interimWork, r.scanWork
-	if errors.Is(err, ErrWorkLimit) || errors.Is(err, ErrMatchLimit) {
+	if errors.Is(err, ErrWorkLimit) {
 		t.whole = true
 		return nil
 	}
@@ -242,16 +147,20 @@ func (t *ReplyText) scan() error {
 		return err
 	}
 	t.matches = matches
-	// A match that ends after the bound can still grow, and so can a match that later text
-	// joins to it. The matches are in order and none overlaps another.
+	t.final = max(t.final, finalBefore(matches, text.open))
+	return nil
+}
+
+// finalBefore returns how much of a text is final when no match that later text adds or changes starts before
+// open. A match that ends after open can still grow, and so can one that later text joins to it. The matches
+// are in order and none overlaps another.
+func finalBefore(matches []match, open int) int {
 	for _, found := range matches {
-		if found.end > bound {
-			bound = min(bound, found.start)
-			break
+		if found.end > open {
+			return min(open, found.start)
 		}
 	}
-	t.final = max(t.final, bound)
-	return nil
+	return open
 }
 
 // End says that the text has ended, so all of it is final. It changes the whole text as RedactReply
@@ -275,11 +184,13 @@ func (t *ReplyText) End(reserve func(int) error) (rewritten bool, err error) {
 		r.restored += change.restored
 		t.text, rewritten = change.text, change.changed()
 	} else if t.replace != nil {
-		matches, err := r.scan(t.replace, t.text)
+		r.textBytes += uint64(len(t.text))
+		text := r.newScan(t.text)
+		matches, err := r.scan(t.replace, text)
 		if err != nil {
 			return false, err
 		}
-		recorded, err := r.scan(r.policy.at(PartResponse, ActionRecord), t.text)
+		recorded, err := r.scan(r.policy.at(PartResponse, ActionRecord), text)
 		if err != nil {
 			return false, err
 		}
@@ -323,9 +234,6 @@ func (t *ReplyText) Take(end int, reserve func(int) error) (string, error) {
 	if position < end {
 		out = append(out, t.text[position:end]...)
 		position = end
-	}
-	if uint64(r.items)+uint64(replaced) > maxMatches {
-		return "", ErrMatchLimit
 	}
 	if err := r.reserveGrowth(len(out) - (position - t.sent)); err != nil {
 		return "", err

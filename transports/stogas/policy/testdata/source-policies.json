@@ -336,16 +336,16 @@
               "fuzzy": false
             },
             {
+              "text": "SECRETABC",
+              "ignoreCase": true,
+              "wholeWord": true,
+              "fuzzy": false
+            },
+            {
               "text": "secretabc",
               "ignoreCase": false,
               "wholeWord": true,
               "fuzzy": true
-            },
-            {
-              "text": "secretabc",
-              "ignoreCase": true,
-              "wholeWord": true,
-              "fuzzy": false
             }
           ]
         }

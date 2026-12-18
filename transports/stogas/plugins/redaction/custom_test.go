@@ -43,7 +43,8 @@ func TestCustomMatcherPreservesRE2Semantics(t *testing.T) {
 }
 
 // Random texts over a small alphabet reach many states of each program. The
-// matcher must redact them as regexp's leftmost-longest search does.
+// matcher must redact them as regexp's leftmost-longest search does, and each
+// start of a text must leave open what the rest of it can change.
 func TestCustomMatcherMatchesRegexpOnRandomTexts(t *testing.T) {
 	patterns := []string{
 		`a+b`, `(?:ab)+`, `a.*z|a`, `abcd|bc`, `a|ab|abc`, `b+|ab+a`, `[ab]+1`, `(?:a|ab)(?:c|bcd)`, `a{2,3}b?`,
@@ -56,10 +57,13 @@ func TestCustomMatcherMatchesRegexpOnRandomTexts(t *testing.T) {
 		policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: pattern}}})
 		oracle := regexp.MustCompile(pattern)
 		oracle.Longest()
-		for range 2000 {
+		for index := range 2000 {
 			var text []byte
 			for range rng.IntN(48) {
 				text = append(text, alphabet[rng.IntN(len(alphabet))]...)
+			}
+			if index%4 == 0 {
+				requireOpenIsFinal(t, policy, string(text))
 			}
 			out, _, err := NewWithPolicy(policy).redactBytes(text)
 			if out == nil {
@@ -80,7 +84,7 @@ func TestCustomBudgetExactBoundary(t *testing.T) {
 	}
 	for _, deficit := range []uint64{0, 1} {
 		redactor := NewWithPolicy(policy)
-		redactor.scanWork = maxScanWork - first.scanWork + deficit
+		redactor.scanWork = minScanWork - first.scanWork + deficit
 		out, changed, err := redactor.redactBytes([]byte("abc"))
 		if deficit == 0 {
 			if err != nil || !changed || string(out) != "<CUSTOM_PII>" {
@@ -98,7 +102,7 @@ func TestCustomWorkBudgetStopsAdversarialScans(t *testing.T) {
 			policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: pattern}}})
 			redactor := NewWithPolicy(policy)
 			out, changed, err := redactor.redactBytes(bytes.Repeat([]byte("a"), 32768))
-			if !errors.Is(err, ErrWorkLimit) || out != nil || changed || redactor.items != 0 || redactor.scanWork != maxScanWork {
+			if !errors.Is(err, ErrWorkLimit) || out != nil || changed || redactor.items != 0 || redactor.scanWork != minScanWork {
 				t.Fatalf("changed=%t error=%v items=%d work=%d", changed, err, redactor.items, redactor.scanWork)
 			}
 		})
@@ -109,7 +113,7 @@ func TestCustomBudgetNeverTreatsExhaustionAsRealEOF(t *testing.T) {
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `a+$`}}})
 	redactor := NewWithPolicy(policy)
 	// The work runs out inside the run of a, where an end of the text would match.
-	redactor.scanWork = maxScanWork - 12
+	redactor.scanWork = minScanWork - 12
 	out, changed, err := redactor.redactBytes([]byte("aaaaaaaaaz"))
 	if !errors.Is(err, ErrWorkLimit) || out != nil || changed {
 		t.Fatalf("got %q, changed=%t, error=%v", out, changed, err)
@@ -119,7 +123,7 @@ func TestCustomBudgetNeverTreatsExhaustionAsRealEOF(t *testing.T) {
 func TestCustomBudgetSharedAcrossFieldsAndPatterns(t *testing.T) {
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `EMP-[0-9]+`}, {Expression: `OTHER-[0-9]+`}}})
 	redactor := NewWithPolicy(policy)
-	redactor.scanWork = maxScanWork - 300
+	redactor.scanWork = minScanWork - 300
 	input := map[string]json.RawMessage{
 		"input":        json.RawMessage(`"EMP-123"`),
 		"instructions": json.RawMessage(`"OTHER-` + strings.Repeat("1", 300) + `"`),
@@ -151,7 +155,7 @@ func TestCustomPrefixSkipsImpossibleMatchesWithoutSpendingLookaheadBudget(t *tes
 	policy := mustCompilePolicy(t, Options{CustomPatterns: []CustomPattern{{Expression: `客户-[0-9]{6}\b`}}})
 	redactor := NewWithPolicy(policy)
 	input := append(bytes.Repeat([]byte("ordinary 客 text "), 100_000), []byte("é客户-123456 end")...)
-	redactor.scanWork = maxScanWork - skipWork(len(input)) - 1000
+	redactor.scanWork = scanWorkPerByte*uint64(len(input)) - skipWork(len(input)) - 1000
 	out, changed, err := redactor.redactBytes(input)
 	if err != nil || !changed || !bytes.HasSuffix(out, []byte("é<CUSTOM_PII> end")) || redactor.items != 1 {
 		t.Fatalf("changed=%t error=%v items=%d", changed, err, redactor.items)

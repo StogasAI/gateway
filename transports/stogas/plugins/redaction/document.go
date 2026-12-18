@@ -3,6 +3,7 @@ package redaction
 import (
 	"bytes"
 	"iter"
+	"strconv"
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -167,7 +168,11 @@ type documentEdit struct {
 func (e *documentEdit) write(source []byte, depth int) ([]byte, error) {
 	var out []byte
 	copied := 0
-	for position := 0; position < len(source) && len(e.matches) > 0; {
+	// names has an entry for each object and array that the walk is in. Once a key has changed, the walk
+	// reads the keys up to the end.
+	var names []keyNames
+	renamed := false
+	for position := 0; position < len(source) && (len(e.matches) > 0 || renamed); {
 		start, changed := position, []byte(nil)
 		var err error
 		switch {
@@ -179,12 +184,25 @@ func (e *documentEdit) write(source []byte, depth int) ([]byte, error) {
 			}
 			if nested {
 				changed, err = e.write(content, depth+1)
-				break
+			} else {
+				e.position++
+				changed, err = e.value(len(content))
+				e.position++
 			}
-			e.position++
-			changed, err = e.value(len(content))
-			e.position++
+			// Only a key that holds a placeholder can have the name that another key gets.
+			if err == nil && (changed != nil || bytes.IndexByte(content, '>') >= 0) {
+				if next := skipJSONSpace(source, position); next < len(source) && source[next] == ':' {
+					renamed = renamed || changed != nil
+					changed, err = names[len(names)-1].apart(e.redactor, content, changed)
+				}
+			}
 		case jsonPunctuation(source[start]):
+			switch source[start] {
+			case '{', '[':
+				names = append(names, nil)
+			case '}', ']':
+				names = names[:len(names)-1]
+			}
 			position++
 			e.position++
 		default:
@@ -204,6 +222,50 @@ func (e *documentEdit) write(source []byte, depth int) ([]byte, error) {
 		return nil, nil
 	}
 	return append(out, source[copied:]...), nil
+}
+
+// keyNames holds the names of the keys of one object that a placeholder is in.
+type keyNames map[string]keyName
+
+// keyName is the key that has a name, and the number that the next other key with that name gets.
+type keyName struct {
+	key  string
+	next int
+}
+
+// keyNameBytes is what the name of one key costs beside its own bytes.
+const keyNameBytes = 128
+
+// apart returns the new name of a key, or nil when the key stays as it is. name is the key with its
+// matches replaced, or nil when it has none. All values of one kind have the same placeholder, so keys
+// that held different values would become one key: a reader of the document would lose all entries but
+// one, and a provider can refuse the document. The second one is <EMAIL_ADDRESS>_2 instead.
+func (n *keyNames) apart(r *Redactor, key, name []byte) ([]byte, error) {
+	written := key
+	if name != nil {
+		written = name
+	}
+	if other, taken := (*n)[string(written)]; taken {
+		if other.key == string(key) {
+			return name, nil
+		}
+		base := string(written)
+		for taken {
+			written = strconv.AppendInt(append([]byte(base), '_'), int64(other.next), 10)
+			other.next++
+			_, taken = (*n)[string(written)]
+		}
+		(*n)[base] = other
+		name = written
+	}
+	if err := r.reserveGrowth(len(key) + len(written) + keyNameBytes); err != nil {
+		return nil, err
+	}
+	if *n == nil {
+		*n = keyNames{}
+	}
+	(*n)[string(written)] = keyName{key: string(key), next: 2}
+	return name, nil
 }
 
 // value passes the next value of the view, and returns its text with its matches replaced, or nil
@@ -356,13 +418,13 @@ func appendDecoded(out, encoded []byte) []byte {
 			out = append(out, letter)
 			continue
 		}
-		character := jsonHexRune(encoded)
+		character := hexNumber(encoded[:4])
 		encoded = encoded[4:]
 		if utf16.IsSurrogate(character) {
 			// Two escapes make one character, and half of a pair stands for none.
 			pair := rune(unicode.ReplacementChar)
 			if bytes.HasPrefix(encoded, []byte(`\u`)) {
-				pair = utf16.DecodeRune(character, jsonHexRune(encoded[2:]))
+				pair = utf16.DecodeRune(character, hexNumber(encoded[2:6]))
 			}
 			if pair != unicode.ReplacementChar {
 				encoded = encoded[6:]
@@ -373,16 +435,16 @@ func appendDecoded(out, encoded []byte) []byte {
 	}
 }
 
-func jsonHexRune(digits []byte) rune {
-	character := rune(0)
-	for _, digit := range digits[:4] {
-		character <<= 4
-		switch {
-		case isASCIIDigit(digit):
-			character |= rune(digit - '0')
-		default:
-			character |= rune(lowerASCII(digit)-'a') + 10
+// hexNumber reads hexadecimal digits.
+func hexNumber(digits []byte) rune {
+	number := rune(0)
+	for _, digit := range digits {
+		number <<= 4
+		if isASCIIDigit(digit) {
+			number |= rune(digit - '0')
+		} else {
+			number |= rune(lowerASCII(digit)-'a') + 10
 		}
 	}
-	return character
+	return number
 }

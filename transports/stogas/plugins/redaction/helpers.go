@@ -1,6 +1,9 @@
 package redaction
 
-import "iter"
+import (
+	"iter"
+	"unicode/utf8"
+)
 
 func isASCIILetter(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
@@ -159,6 +162,16 @@ func escapeEnd(text []byte, word int) int {
 		}
 	}
 	return word
+}
+
+// lastWordStart returns where the visible ASCII characters start that end a text, or where a run of them
+// that a value can end starts, whichever is later. A value of such characters is no longer than that.
+func lastWordStart(text []byte) int {
+	start := len(text)
+	for start > max(0, len(text)-longestToken) && text[start-1] > ' ' && text[start-1] < utf8.RuneSelf {
+		start--
+	}
+	return start
 }
 
 func hexDigits(text []byte, count int) bool {

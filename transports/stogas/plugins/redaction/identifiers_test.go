@@ -4,73 +4,48 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"regexp"
-	"strings"
 	"testing"
 )
 
-func TestIdentifiersBecomePseudonyms(t *testing.T) {
+func TestMatchedIdentifiersAreLeftOut(t *testing.T) {
 	t.Parallel()
-	const key = "org_1"
-	ana, li := Pseudonym("ana@contoso.com", key), Pseudonym("li@contoso.com", key)
-	if ana == li || ana == Pseudonym("ana@contoso.com", "org_2") || ana != Pseudonym("ana@contoso.com", key) {
-		t.Fatal("a pseudonym must stand for one value of one organization")
-	}
-	// Google Cloud takes these characters in a label's name and value, and at most 63 of them.
-	if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`).MatchString(ana) {
-		t.Fatalf("%s fits no label", ana)
-	}
-	// The customer finds its user behind one: openssl dgst -sha512 -hmac org_1.
-	if want := "redacted_695fe3c027cfa105107d2808ae75b2fe"; ana != want {
-		t.Fatalf("pseudonym %s, want %s", ana, want)
-	}
-
 	emails := func(action Action, parts ...Part) Options {
 		return Options{Patterns: []Pattern{PatternEmailAddress}, Action: action, Parts: PartsOf(parts...)}
 	}
-	const request = `{"user":"ana@contoso.com","safety_identifier":"user-17","prompt_cache_key":"chat li@contoso.com",
-		"labels":{"team":"search","owner":"li@contoso.com","ana@contoso.com":"x","gone":null},"metadata":{"to":"ana@contoso.com"},"session_id":"ana@contoso.com"}`
-	replaced := map[string]string{
-		"user": ana, "safety_identifier": "user-17", "prompt_cache_key": Pseudonym("chat li@contoso.com", key),
-		"labels": `{"owner":"` + li + `","team":"search","` + ana + `":"x"}`,
-	}
+	const (
+		request = `{"user":"ana@contoso.com","safety_identifier":"user-17","prompt_cache_key":"chat of ana@contoso.com and li@contoso.com",
+			"labels":{"team":"search","owner":"li@contoso.com","ana@contoso.com":"li@contoso.com","gone":null},"metadata":{"to":"ana@contoso.com"},"session_id":"ana@contoso.com"}`
+		left = `{"safety_identifier":"user-17","labels":{"team":"search"},"metadata":{"to":"ana@contoso.com"},"session_id":"ana@contoso.com"}`
+	)
 	for _, test := range []struct {
 		name               string
 		policy             Options
-		want               map[string]string
+		want               string
 		replaced, recorded uint32
 	}{
-		{name: "replace", policy: emails(ActionReplace), want: replaced, replaced: 4},
-		// No placeholder of an identifier can come back in a reply.
-		{name: "restore", policy: emails(ActionRestore), want: replaced, replaced: 4},
-		{name: "record", policy: emails(ActionRecord), recorded: 4},
-		{name: "the user's text", policy: emails(ActionReplace, PartUser), want: replaced, replaced: 4},
-		{name: "other parts", policy: emails(ActionReplace, PartSystem, PartAssistant, PartToolResults, PartTools, PartResponse)},
-		{name: "another detector", policy: Options{Patterns: []Pattern{PatternPhoneNumber}}},
+		{name: "replace", policy: emails(ActionReplace), want: left, replaced: 6},
+		{name: "restore", policy: emails(ActionRestore), want: left, replaced: 6},
+		// A count is what replacing would add.
+		{name: "record", policy: emails(ActionRecord), want: request, recorded: 6},
+		{name: "the user's text", policy: emails(ActionReplace, PartUser), want: left, replaced: 6},
+		{name: "other parts", policy: emails(ActionReplace, PartSystem, PartAssistant, PartToolResults, PartTools, PartResponse), want: request},
+		{name: "another detector", policy: Options{Patterns: []Pattern{PatternPhoneNumber}}, want: request},
 	} {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(request), &fields); err != nil {
 			t.Fatal(err)
 		}
 		redactor := NewWithPolicy(mustCompilePolicy(t, test.policy))
-		if err := redactor.RedactIdentifiers(fields, key); err != nil {
+		if err := redactor.RedactIdentifiers(fields); err != nil {
 			t.Fatal(err)
 		}
-		var want map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(request), &want); err != nil {
+		encoded, err := json.Marshal(fields)
+		if err != nil {
 			t.Fatal(err)
 		}
-		for field, value := range test.want {
-			if !strings.HasPrefix(value, "{") {
-				value = `"` + value + `"`
-			}
-			want[field] = json.RawMessage(value)
-		}
-		for field := range want {
-			var got, expected any
-			if json.Unmarshal(fields[field], &got) != nil || json.Unmarshal(want[field], &expected) != nil || !reflect.DeepEqual(got, expected) {
-				t.Errorf("%s: %s = %s, want %s", test.name, field, fields[field], want[field])
-			}
+		var got, want any
+		if json.Unmarshal(encoded, &got) != nil || json.Unmarshal([]byte(test.want), &want) != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %s, want %s", test.name, encoded, test.want)
 		}
 		if summary := redactor.Summary(); summary.ItemsRedacted != test.replaced || summary.ItemsRecorded != test.recorded || summary.ItemsRestored != 0 {
 			t.Errorf("%s: %+v", test.name, summary)
@@ -90,7 +65,7 @@ func TestRefusedIdentifiersNameTheirField(t *testing.T) {
 			value = `{"owner":"ana@contoso.com"}`
 		}
 		fields := map[string]json.RawMessage{field: json.RawMessage(value)}
-		err := NewWithPolicy(policy).RedactIdentifiers(fields, "org_1")
+		err := NewWithPolicy(policy).RedactIdentifiers(fields)
 		var refused *RefusedError
 		if !errors.As(err, &refused) || refused.Field != field || refused.Placeholder() != "<EMAIL_ADDRESS>" || string(fields[field]) != value {
 			t.Errorf("%s: %v, %s", field, err, fields[field])
@@ -104,11 +79,14 @@ func TestRefusedIdentifiersNameTheirField(t *testing.T) {
 				fields[field] = json.RawMessage(value)
 			}
 		}
-		if err := NewWithPolicy(policy).RedactIdentifiers(fields, "org_1"); err != nil {
+		if err := NewWithPolicy(policy).RedactIdentifiers(fields); err != nil {
 			t.Errorf("%s: %v", value, err)
 		}
+		if value != "" && string(fields["user"]) != value {
+			t.Errorf("%s became %s", value, fields["user"])
+		}
 	}
-	if err := (*Redactor)(nil).RedactIdentifiers(map[string]json.RawMessage{"user": json.RawMessage(`"ana@contoso.com"`)}, ""); err != nil {
+	if err := (*Redactor)(nil).RedactIdentifiers(map[string]json.RawMessage{"user": json.RawMessage(`"ana@contoso.com"`)}); err != nil {
 		t.Error(err)
 	}
 }

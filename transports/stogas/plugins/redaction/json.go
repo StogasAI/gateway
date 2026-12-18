@@ -114,7 +114,7 @@ func (r *Redactor) RedactRequestFields(raw map[string]json.RawMessage, surface S
 		return nil
 	}
 	startedAt := time.Now()
-	r.expansion, r.reserveExpansion = 0, reserveExpansion
+	r.expansion, r.scratchPeak, r.reserveExpansion = 0, 0, reserveExpansion
 	defer func() {
 		r.duration += time.Since(startedAt)
 		r.reserveExpansion = nil
@@ -683,10 +683,15 @@ func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, 
 	baseItems, baseExpansion := r.items, r.expansion
 	change, err := r.change(text)
 	if errors.Is(err, ErrNonASCII) {
-		return r.recordASCIIViolation(start, end, replacements)
+		r.items++
+		*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1})
+		return nil
 	}
 	if refused := (*RefusedError)(nil); errors.As(err, &refused) {
-		return r.recordRefusal(start, end, refused.Entity, replacements)
+		// The end of the walk reports the refusal, unless protected replay holds its text.
+		r.items++
+		*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: refused.Entity})
+		return nil
 	}
 	if err != nil {
 		return err
@@ -752,26 +757,6 @@ func (r *Redactor) change(text []byte) (change textChange, err error) {
 		change.text, change.redacted, err = r.redactBytes(change.text)
 	}
 	return change, err
-}
-
-// recordRefusal keeps a refusal for the end of the walk, which reports it unless protected
-// replay holds its text.
-func (r *Redactor) recordRefusal(start, end int, entity Entity, replacements *[]jsonReplacement) error {
-	if r.items >= maxMatches {
-		return ErrMatchLimit
-	}
-	r.items++
-	*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: entity})
-	return nil
-}
-
-func (r *Redactor) recordASCIIViolation(start, end int, replacements *[]jsonReplacement) error {
-	if r.items >= maxMatches {
-		return ErrMatchLimit
-	}
-	r.items++
-	*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1})
-	return nil
 }
 
 // discardJSONReplacements leaves the text of a span as it is. first is the first replacement that

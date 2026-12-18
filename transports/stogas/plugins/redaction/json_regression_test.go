@@ -27,7 +27,7 @@ func TestEscapedStringRedactionDoesNotExpandUnchangedHTML(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if string(raw["input"]) != strings.Replace(input, "~", "<CUSTOM_PII>", 1) || expansion != len("<CUSTOM_PII>")-1 {
+	if string(raw["input"]) != strings.Replace(input, "~", "<CUSTOM_PII>", 1) || expansion != len("<CUSTOM_PII>")-1+r.scratchPeak {
 		t.Fatal("redaction expanded unchanged HTML or missed the replacement growth")
 	}
 	var decoded string
@@ -47,12 +47,13 @@ func TestExpansionAdmissionFailureKeepsEveryOriginalField(t *testing.T) {
 	calls := 0
 	err = r.RedactRequestFields(raw, SurfaceResponses, func(bytes int) error {
 		calls++
-		if calls == 2 {
+		// The list of matches, the growth of the first field, and that of the second.
+		if calls == 3 {
 			return capacity
 		}
 		return nil
 	})
-	if !errors.Is(err, capacity) || calls != 2 || r.Summary().ItemsRedacted != 0 || r.InputTextBytes() != 0 || string(raw["input"]) != `"~"` || string(raw["instructions"]) != `"~"` {
+	if !errors.Is(err, capacity) || calls != 3 || r.Summary().ItemsRedacted != 0 || r.InputTextBytes() != 0 || string(raw["input"]) != `"~"` || string(raw["instructions"]) != `"~"` {
 		t.Fatalf("memory failure partially applied redaction: calls=%d err=%v", calls, err)
 	}
 }

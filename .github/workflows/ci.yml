@@ -30,12 +30,12 @@ jobs:
     # elapsed time. One upstream core test counts the allocations of the whole process, to which
     # goroutines that other tests leave running add.
     # Redaction tests that repeat a whole scan at every cut of a text, until the scan budget runs
-    # out, or over megabytes of one text, run on one goroutine. They take seconds without the
-    # race detector and several minutes with it and coverage, which brought the package to Go's
-    # 10-minute limit.
+    # out, over megabytes of one text or over every character of Unicode, run on one goroutine.
+    # They take seconds without the race detector and minutes with it and coverage, which brought
+    # the package to Go's 10-minute limit.
     env:
       TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestSettlementBatchesRequestsThatFinishDuringACall)$'
-      SCAN_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestMatchLimits|TestPrivateKeysWithoutAnEndHideNoneAfterThem)$'
+      SCAN_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder)$'
       CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

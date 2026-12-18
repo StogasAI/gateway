@@ -19,8 +19,7 @@ import (
 //
 // A match can span two chunks of a stream, and text that the client has can not be taken back.
 // The client therefore gets each text of a stream only as far as no later chunk can change it
-// (redaction.ReplyText): some hundred bytes behind the provider for detectors with a reach, and at
-// its end for other detectors. A reply that a redaction can refuse waits until it ends.
+// (redaction.ReplyText). A reply that a redaction can refuse waits until it ends.
 type ReplyRedaction struct {
 	state    *State
 	redactor func() *redaction.Redactor
@@ -318,7 +317,7 @@ func (r *ReplyRedaction) Add(chunks []*schemas.BifrostStreamChunk) (int, error) 
 	}
 	for _, key := range r.liveOrder {
 		text := r.live[key]
-		final, err := text.stream.Final()
+		final, err := text.stream.Final(r.grow(r.view("")))
 		if err != nil {
 			return 0, err
 		}
@@ -657,7 +656,7 @@ func ReplyRedactionError(err error) *schemas.BifrostError {
 		status, errorType, code, message = http.StatusBadRequest, "invalid_request_error", "redaction_refused", "Policy refuses a response that matches "+refused.Placeholder()
 	case errors.Is(err, ErrProviderResponseTooLarge):
 		return UpstreamProtocolError(err)
-	case errors.Is(err, redaction.ErrWorkLimit), errors.Is(err, redaction.ErrMatchLimit), errors.Is(err, redaction.ErrNestingLimit):
+	case errors.Is(err, redaction.ErrWorkLimit), errors.Is(err, redaction.ErrNestingLimit):
 		status, errorType, code, message = http.StatusBadGateway, "upstream_protocol_error", "upstream_response_too_large", "The response has too much text for the policy's redactions to scan"
 	}
 	allowFallbacks := false

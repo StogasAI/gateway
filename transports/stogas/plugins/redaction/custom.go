@@ -123,7 +123,7 @@ func (r *Redactor) scanCustomValues(found *matchList, expression *customMatcher)
 // can end far after it is found, such as a.*z|a, reads the rest of the text
 // for each match, which the meter stops.
 func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression *customMatcher) error {
-	if r.scanWork == maxScanWork {
+	if r.scanWork == r.scanBudget() {
 		return ErrWorkLimit
 	}
 	// The search for a literal prefix reads the text once. The number of
@@ -152,8 +152,8 @@ func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression 
 		}
 		if len(current.Dense) == 0 {
 			if scan.Start >= 0 {
-				if found.add(scan.Start, scan.End, entityCustom, 64); found.full {
-					return ErrMatchLimit
+				if found.add(scan.Start, scan.End, entityCustom, 64); found.err != nil {
+					return found.err
 				}
 				// A match holds at least one rune.
 				position, scan.Start = scan.End, -1
@@ -165,6 +165,7 @@ func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression 
 				// start a match. This byte search is linear and charged above.
 				skipped := bytes.Index(text[position:], expression.prefix)
 				if skipped < 0 {
+					found.mayStart(len(text) - partialPrefix(text[position:], expression.prefix))
 					break
 				}
 				if skipped > 0 {
@@ -225,6 +226,9 @@ func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression 
 			instruction := &expression.Inst[thread.PC]
 			scan.Work += expression.Cost(thread.PC)
 			if meteredregexp.MatchesRune(instruction, character) {
+				if position+width == len(text) {
+					found.mayStart(thread.Start)
+				}
 				scan.Follow(next, instruction.Out, thread.Start, position+width, character, after)
 			}
 		}
@@ -237,6 +241,16 @@ func (r *Redactor) scanCustomPatterns(text []byte, found *matchList, expression 
 		before, position = character, position+width
 	}
 	return nil
+}
+
+// partialPrefix returns how many of the last bytes of text start prefix without ending it.
+func partialPrefix(text, prefix []byte) int {
+	for length := min(len(text), len(prefix)-1); length > 0; length-- {
+		if bytes.HasPrefix(prefix, text[len(text)-length:]) {
+			return length
+		}
+	}
+	return 0
 }
 
 func customPatternTouchesPlaceholder(expression *regexp.Regexp) bool {

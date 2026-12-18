@@ -25,6 +25,10 @@ func scanEmails(text []byte, found *matchList) {
 		if sign == 0 {
 			continue
 		}
+		if found.growing && emailDomainEnd(text, at+sign) == len(text) {
+			// The domain can go on.
+			found.mayStart(emailStart(text, from, at))
+		}
 		end := emailEnd(text, at+sign)
 		if end == 0 {
 			continue
@@ -36,6 +40,31 @@ func scanEmails(text []byte, found *matchList) {
 		found.add(start, end, EntityEmail, 80)
 		from = end
 	}
+	if found.growing {
+		// The text can end in the part of an address before its sign.
+		start := len(text)
+		for start > from && len(text)-start < maxEmailName+len("%40") {
+			character, width := utf8.DecodeLastRune(text[:start])
+			if !isEmailCharacter(character, true) {
+				break
+			}
+			start -= width
+		}
+		found.mayStart(start)
+	}
+}
+
+// emailDomainEnd returns where the characters that a domain can have end, after start.
+func emailDomainEnd(text []byte, start int) int {
+	end := start
+	for end < len(text) && end-start <= maxEmailDomain {
+		character, width := utf8.DecodeRune(text[end:])
+		if !isEmailCharacter(character, false) {
+			break
+		}
+		end += width
+	}
+	return end
 }
 
 // notMailbox reports whether the part of an address before its sign names no mailbox: the service of a
@@ -151,14 +180,7 @@ func emailEscape(digits []byte) bool {
 // with the characters that it can have, unless those make no domain: then at the last top-level domain
 // that something else follows, as in contoso.com_2024.csv and contoso.com1.
 func emailEnd(text []byte, start int) int {
-	end := start
-	for end < len(text) && end-start <= maxEmailDomain {
-		character, width := utf8.DecodeRune(text[end:])
-		if !isEmailCharacter(character, false) {
-			break
-		}
-		end += width
-	}
+	end := emailDomainEnd(text, start)
 	goesOn := end-start > maxEmailDomain || end < len(text) && text[end] == '_'
 	for end > start && (text[end-1] == '.' || text[end-1] == '-') {
 		end--

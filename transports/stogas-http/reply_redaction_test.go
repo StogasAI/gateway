@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,8 +22,7 @@ var (
 	recordPhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRecord}
 	refusePhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRefuse}
 	restoreEmails = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}, Action: redaction.ActionRestore}
-	// replaceSecrets has detectors without a bound on the text that decides a match, which hold a
-	// Chat Completions reply until the provider's stream ends.
+	// replaceSecrets replaces secrets, whose values have no longest length, and phone numbers.
 	replaceSecrets = redaction.Options{Patterns: append([]redaction.Pattern{redaction.PatternAPIKeysAndSecrets}, phoneNumbers...), Parts: redaction.PartsOf(redaction.PartResponse)}
 )
 
@@ -133,23 +133,27 @@ const heldReplyFiller = "The quarterly review covers shipping, returns and the s
 
 // The client of a reply that a redaction replaces in gets the reply behind the provider: a
 // value that spans two chunks is replaced whole, and the text that later chunks can still change
-// waits for them.
+// waits for them. Secrets, which have no longest length, wait only while they can go on.
 func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := heldReplyState(t, replacePhones)
+		state := heldReplyState(t, replaceSecrets)
 		stream := make(chan *schemas.BifrostStreamChunk)
 		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 		defer reader.Close()
 		sent, ended := readHeldReply(reader)
 
 		stream <- heldReplyChunk("Call +44 20 ", false)
-		stream <- heldReplyChunk("7123 4567 today. ", false)
 		synctest.Wait()
 		if contents := heldReplyContents(t, sent()); len(contents) != 0 {
 			t.Fatalf("the client got %q before a later chunk could no longer change it", contents)
+		}
+		stream <- heldReplyChunk("7123 4567 today. ", false)
+		synctest.Wait()
+		if contents := heldReplyContents(t, sent()); !slices.Equal(contents, []string{"Call <PHONE_NUMBER>", " today. "}) {
+			t.Fatalf("the client got %q once no later chunk could change it", contents)
 		}
 		for range 12 {
 			stream <- heldReplyChunk(heldReplyFiller, false)
@@ -188,21 +192,21 @@ func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 	})
 }
 
-// The client of a reply whose detectors have no bound gets no text until the provider's stream
-// ends, and then every event that the provider sent, with each text changed whole.
-func TestStreamHoldsAReplyWhoseDetectorsHaveNoBound(t *testing.T) {
+// The client of a reply that a redaction can refuse gets keepalives and no text until the provider's
+// stream ends, and then every event that the provider sent.
+func TestStreamHoldsAReplyThatARedactionCanRefuse(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := heldReplyState(t, replaceSecrets)
+		state := heldReplyState(t, refusePhones)
 		stream := make(chan *schemas.BifrostStreamChunk)
 		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 		defer reader.Close()
 		sent, ended := readHeldReply(reader)
 
-		stream <- heldReplyChunk("Call +44 20 ", false)
-		stream <- heldReplyChunk("7123 4567 today", false)
+		stream <- heldReplyChunk("Call the office ", false)
+		stream <- heldReplyChunk("today", false)
 		for range 12 {
 			stream <- heldReplyChunk(heldReplyFiller, false)
 		}
@@ -219,13 +223,13 @@ func TestStreamHoldsAReplyWhoseDetectorsHaveNoBound(t *testing.T) {
 
 		body := sent()
 		contents := heldReplyContents(t, body)
-		if len(contents) != 15 || contents[0] != "Call <PHONE_NUMBER> today"+strings.Repeat(heldReplyFiller, 12)+"." || strings.Join(contents[1:], "") != "" {
+		if len(contents) != 15 || contents[0] != "Call the office " || strings.Join(contents, "") != "Call the office today"+strings.Repeat(heldReplyFiller, 12)+"." {
 			t.Fatalf("contents = %q", contents)
 		}
-		if strings.Contains(body, "7123") || !strings.Contains(body, "data: [DONE]") {
+		if !strings.Contains(body, "data: [DONE]") {
 			t.Fatalf("body = %q", body)
 		}
-		if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 1 {
+		if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 0 {
 			t.Fatalf("metrics = %+v", metrics)
 		}
 	})
@@ -269,7 +273,7 @@ func TestStreamThatFailsWhileHeldSendsOnlyTheFailure(t *testing.T) {
 	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 	defer reader.Close()
 	go func() {
-		stream <- heldReplyChunk("Call +44 20 7123 4567 or ask", false)
+		stream <- heldReplyChunk("Call +44 20 7123 4567 or +44 20", false)
 		status, kind := http.StatusBadGateway, "upstream_error"
 		stream <- &schemas.BifrostStreamChunk{BifrostError: &schemas.BifrostError{StatusCode: &status, Type: &kind, Error: &schemas.ErrorField{Type: &kind, Message: "upstream closed the stream"}}}
 		close(stream)
@@ -370,8 +374,9 @@ func TestARedactedStreamTimesWhatTheClientGets(t *testing.T) {
 		"record":                     {[]redaction.Options{recordPhones}, answer, 1000, false},
 		"restore":                    {[]redaction.Options{restoreEmails}, "Dear <EMAIL_ADDRESS_1>, " + answer, 1000, false},
 		"restore, cut in a value":    {[]redaction.Options{restoreEmails}, "<EMAIL_ADD", 2000, false},
-		"replace with a bound":       {[]redaction.Options{replacePhones}, answer, 2000, false},
-		"replace without a bound":    {[]redaction.Options{replaceSecrets}, answer, 5000, false},
+		"replace":                    {[]redaction.Options{replacePhones}, answer, 1000, false},
+		"replace secrets":            {[]redaction.Options{replaceSecrets}, answer, 1000, false},
+		"replace, cut in a value":    {[]redaction.Options{replacePhones}, "Call +44 20 ", 2000, false},
 		"refuse":                     {[]redaction.Options{refusePhones}, answer, 5000, false},
 		"refused":                    {[]redaction.Options{refusePhones}, "Call +44 20 7123 4567.", 0, true},
 		"every action without a hit": {[]redaction.Options{restoreEmails, recordPhones, replaceSecrets, refusePhones}, answer, 5000, false},
@@ -525,7 +530,7 @@ func TestAClientThatLeavesAHeldReply(t *testing.T) {
 
 // A provider can close its stream without a chunk that ends it. The client then gets what was held.
 func TestAHeldReplyEndsWithTheProvidersConnection(t *testing.T) {
-	for name, options := range map[string]redaction.Options{"replace": replacePhones, "without a bound": replaceSecrets, "refuse": refusePhones} {
+	for name, options := range map[string]redaction.Options{"replace": replacePhones, "secrets": replaceSecrets, "refuse": refusePhones} {
 		t.Run(name, func(t *testing.T) {
 			run := startHeldReply(t, 2*minimumRequestWeightBytes, options)
 			go func() {

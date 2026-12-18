@@ -116,7 +116,7 @@ func TestTokenFormats(t *testing.T) {
 }
 
 func vendorTokens(text string) (tokens []string) {
-	found := newMatchList([]byte(text))
+	found := &matchList{redactor: &Redactor{}}
 	scanVendorTokens([]byte(text), found)
 	for _, match := range normalizeMatches(found.all) {
 		tokens = append(tokens, text[match.start:match.end])

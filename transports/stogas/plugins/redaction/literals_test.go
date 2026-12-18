@@ -52,13 +52,13 @@ func TestLiteralOneEditExhaustiveOracle(t *testing.T) {
 	}
 	for _, a := range words {
 		for _, b := range words {
-			for _, fold := range []bool{false, true} {
+			for _, forms := range []*termForms{exactForms, foldedForms} {
 				x, y := a, b
-				if fold {
-					x, y = folded(x), folded(y)
+				if forms.fold {
+					x, y = strings.ToLower(x), strings.ToLower(y)
 				}
-				if got, want := oneASCIIEdit(a, []byte(b), fold), editDistance(x, y) <= 1; got != want {
-					t.Fatalf("%q/%q fold=%v: %v != %v", a, b, fold, got, want)
+				if got, want := oneASCIIEdit(forms.ofTerm(a), []byte(b), forms.bytes), editDistance(x, y) <= 1; got != want {
+					t.Fatalf("%q/%q fold=%v: %v != %v", a, b, forms.fold, got, want)
 				}
 			}
 		}
@@ -111,7 +111,8 @@ func TestSharedDictionariesSkipTextWithoutAnyPossibleSeed(t *testing.T) {
 	}
 	text := bytes.Repeat([]byte("small words and spaces "), 10_000)
 	redactor := NewWithPolicy(policy)
-	redactor.scanWork = maxScanWork - 1
+	// Only the form of the text can be read with the work that is left.
+	redactor.scanWork = minScanWork - uint64(len(text))
 	out, changed, err := redactor.redactBytes(text)
 	if err != nil || changed || !bytes.Equal(out, text) {
 		t.Fatalf("impossible dictionary matches used lookahead work: changed=%t error=%v", changed, err)
@@ -261,7 +262,7 @@ func TestMaximumCombinedPlanSharesOneWorkBudget(t *testing.T) {
 	if err := r.RedactRequestFields(raw, SurfaceResponses, nil); !errors.Is(err, ErrWorkLimit) {
 		t.Fatalf("maximum combined plan did not fail closed: %v", err)
 	}
-	if !bytes.Equal(raw["input"], input) || r.items != 0 || r.scanWork != maxScanWork {
+	if !bytes.Equal(raw["input"], input) || r.items != 0 || r.scanWork != minScanWork {
 		t.Fatalf("partial replacement or renewed work budget: items=%d work=%d", r.items, r.scanWork)
 	}
 }
@@ -289,7 +290,7 @@ func FuzzLiteralSeedCompleteness(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if editDistance(folded(word), folded(text)) <= 1 {
+		if editDistance(strings.ToLower(word), strings.ToLower(text)) <= 1 {
 			out, _, err := NewWithPolicy(p).redactBytes([]byte("[" + text + "]"))
 			if err != nil || string(out) != "[<CUSTOM_PII>]" {
 				t.Fatalf("missed %q in %q: %s %v", word, text, out, err)

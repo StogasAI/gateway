@@ -475,7 +475,7 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if final, err := stream.Final(); err != nil || final != end {
+		if final, err := stream.Final(nil); err != nil || final != end {
 			t.Fatalf("final=%d of %d err=%v", final, end, err)
 		}
 		if text, err := stream.Take(end, nil); err != nil || text != piece {
@@ -620,7 +620,7 @@ func TestAPlaceholderWithoutBracketsComesBack(t *testing.T) {
 				if _, err := stream.Write(piece, nil); err != nil {
 					t.Fatal(err)
 				}
-				final, err := stream.Final()
+				final, err := stream.Final(nil)
 				if err != nil {
 					t.Fatal(err)
 				}

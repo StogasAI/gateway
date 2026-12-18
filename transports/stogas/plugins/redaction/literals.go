@@ -1,7 +1,9 @@
 package redaction
 
 import (
-	"encoding/json"
+	"bytes"
+	"cmp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -14,9 +16,9 @@ const (
 	MaxLiteralTotalBytes = 65536
 )
 
-// Literal is text, not an expression. Case folding affects ASCII letters only.
-// A nil WholeWord requires word boundaries. Fuzzy permits one ASCII edit,
-// including an adjacent transposition, and always requires word boundaries.
+// Literal is a term: text, not an expression. It matches every way of writing that text (termText), with
+// IgnoreCase in either case of its letters. A nil WholeWord requires word boundaries. Fuzzy permits one edit,
+// including an adjacent transposition, of a term in ASCII, and always requires word boundaries.
 type Literal struct {
 	Text       string `json:"text"`
 	IgnoreCase bool   `json:"ignoreCase"`
@@ -33,16 +35,22 @@ func ValidateLiterals(rules []Literal) error {
 		if len(rule.Text) == 0 || len(rule.Text) > MaxLiteralBytes || !utf8.ValidString(rule.Text) {
 			return policyError("literal text must be valid UTF-8 and 1–256 bytes")
 		}
-		total += len(rule.Text)
+		form := foldedForms.ofTerm(rule.Text)
+		if len(bytes.TrimSpace(form)) == 0 {
+			return policyError("literal text requires a visible character")
+		}
+		if len(form) > MaxLiteralBytes {
+			return policyError("literal text exceeds %d bytes in its normal form", MaxLiteralBytes)
+		}
+		total += max(len(rule.Text), len(form))
 		if total > MaxLiteralTotalBytes {
 			return policyError("literal text exceeds %d bytes", MaxLiteralTotalBytes)
 		}
 		if rule.Fuzzy {
-			if len(rule.Text) < 8 || len(rule.Text) > 64 || !wholeWord(rule) ||
-				!asciiWord(rule.Text[0]) || !asciiWord(rule.Text[len(rule.Text)-1]) {
+			if len(form) < 8 || len(form) > 64 || !wholeWord(rule) || !asciiWord(form[0]) || !asciiWord(form[len(form)-1]) {
 				return policyError("fuzzy literals require 8–64 ASCII bytes and word boundaries")
 			}
-			for _, b := range []byte(rule.Text) {
+			for _, b := range form {
 				if b < 32 || b > 126 {
 					return policyError("fuzzy literals require printable ASCII")
 				}
@@ -58,9 +66,16 @@ type literalEdge struct {
 	state int
 }
 type literalNode struct {
-	edges        []literalEdge
-	anchors      []literalAnchor
-	fail, output int
+	edges   []literalEdge
+	anchors []literalAnchor
+	// depth is how many bytes of a seed lead to the node.
+	fail, output, depth int
+}
+
+// literalTerm is a term in the forms in which texts are compared with it.
+type literalTerm struct {
+	folded, exact                []byte
+	ignoreCase, wholeWord, fuzzy bool
 }
 
 // A compact Aho–Corasick trie uses failure/output links rather than copying
@@ -68,33 +83,20 @@ type literalNode struct {
 // and retained memory are linear in the bounded seed text. All overlaps remain
 // visible. Candidate verification, including rejected candidates, is metered.
 type literalMatcher struct {
-	nodes      []literalNode
-	root       [256]int
-	rules      []Literal
-	bytes      int64
-	minWordRun int
+	nodes []literalNode
+	root  [256]int
+	terms []literalTerm
+	bytes int64
+	// minWordRun is the longest word of the seed whose longest word is the shortest, and longestFuzzy
+	// the longest text that a fuzzy term matches.
+	minWordRun, longestFuzzy int
 }
 
-func asciiFold(b byte) byte {
-	if b >= 'A' && b <= 'Z' {
-		return b + 32
-	}
-	return b
-}
-func asciiWord(b byte) bool {
-	return b == '_' || b >= '0' && b <= '9' || asciiFold(b) >= 'a' && asciiFold(b) <= 'z'
-}
+func asciiWord(b byte) bool { return b == '_' || isASCIIAlphanumeric(b) }
 func wordRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_'
 }
 func wholeWord(rule Literal) bool { return rule.WholeWord == nil || *rule.WholeWord }
-func folded(text string) string {
-	b := []byte(text)
-	for i := range b {
-		b[i] = asciiFold(b[i])
-	}
-	return string(b)
-}
 
 func compileLiterals(rules []Literal) (*literalMatcher, error) {
 	if err := ValidateLiterals(rules); err != nil {
@@ -104,36 +106,37 @@ func compileLiterals(rules []Literal) (*literalMatcher, error) {
 		return nil, nil
 	}
 	m := &literalMatcher{nodes: []literalNode{{}}, minWordRun: MaxLiteralBytes}
-	// Copy caller-owned values, including optional pointers. No request data is retained.
 	for _, rule := range rules {
-		rule.Text = strings.Clone(rule.Text)
-		if rule.WholeWord != nil {
-			value := *rule.WholeWord
-			rule.WholeWord = &value
+		term := literalTerm{folded: foldedForms.ofTerm(rule.Text), ignoreCase: rule.IgnoreCase, wholeWord: wholeWord(rule), fuzzy: rule.Fuzzy}
+		if !rule.IgnoreCase {
+			term.exact = exactForms.ofTerm(rule.Text)
 		}
-		m.rules = append(m.rules, rule)
+		if rule.Fuzzy {
+			m.longestFuzzy = max(m.longestFuzzy, len(term.folded)+1)
+		}
+		m.terms = append(m.terms, term)
 	}
 	type transition struct {
 		state int
 		b     byte
 	}
 	transitions := make(map[transition]int)
-	add := func(seed string, a literalAnchor) {
+	add := func(seed []byte, a literalAnchor) {
 		state := 0
 		wordRun, longestRun := 0, 0
-		for i := range len(seed) {
-			if asciiWord(seed[i]) {
+		for _, b := range seed {
+			if asciiWord(b) {
 				wordRun++
 				longestRun = max(longestRun, wordRun)
 			} else {
 				wordRun = 0
 			}
-			key := transition{state, asciiFold(seed[i])}
+			key := transition{state, b}
 			next, ok := transitions[key]
 			if !ok {
 				next = len(m.nodes)
 				transitions[key] = next
-				m.nodes = append(m.nodes, literalNode{})
+				m.nodes = append(m.nodes, literalNode{depth: m.nodes[state].depth + 1})
 				m.nodes[state].edges = append(m.nodes[state].edges, literalEdge{key.b, next})
 			}
 			state = next
@@ -142,25 +145,25 @@ func compileLiterals(rules []Literal) (*literalMatcher, error) {
 		m.nodes[state].anchors = append(m.nodes[state].anchors, a)
 	}
 	frequency := make(map[string]int)
-	for _, rule := range rules {
-		if rule.Fuzzy {
-			text := folded(rule.Text)
-			for cut := 4; cut <= len(text)-4; cut++ {
-				frequency[text[:cut]]++
-				frequency[text[cut:]]++
+	for _, term := range m.terms {
+		if term.fuzzy {
+			for cut := 4; cut <= len(term.folded)-4; cut++ {
+				frequency[string(term.folded[:cut])]++
+				frequency[string(term.folded[cut:])]++
 			}
 		}
 	}
-	for id, rule := range rules {
-		if !rule.Fuzzy {
-			add(rule.Text, literalAnchor{id, 0, len(rule.Text)})
+	for id, term := range m.terms {
+		text := term.folded
+		if !term.fuzzy {
+			add(text, literalAnchor{id, 0, len(text)})
 			continue
 		}
-		text := folded(rule.Text)
 		cut := len(text) / 2
-		best := max(frequency[text[:cut]], frequency[text[cut:]])
+		score := func(cut int) int { return max(frequency[string(text[:cut])], frequency[string(text[cut:])]) }
+		best := score(cut)
 		for candidate := 4; candidate <= len(text)-4; candidate++ {
-			score := max(frequency[text[:candidate]], frequency[text[candidate:]])
+			score := score(candidate)
 			if score < best || score == best && abs(2*candidate-len(text)) < abs(2*cut-len(text)) {
 				cut, best = candidate, score
 			}
@@ -170,9 +173,9 @@ func compileLiterals(rules []Literal) (*literalMatcher, error) {
 		// A swap across the partition changes both halves; this third seed
 		// covers that case. Swaps within a half leave the other half exact.
 		if text[cut-1] != text[cut] {
-			seed := []byte(text[:cut])
+			seed := bytes.Clone(text[:cut])
 			seed[cut-1] = text[cut]
-			add(string(seed), literalAnchor{id, 0, cut})
+			add(seed, literalAnchor{id, 0, cut})
 		}
 	}
 	for i := range m.nodes {
@@ -197,12 +200,12 @@ func compileLiterals(rules []Literal) (*literalMatcher, error) {
 		}
 	}
 	// Conservative retained allocation accounting, including slice capacities.
-	m.bytes = 4096 + int64(cap(m.nodes))*80 + int64(cap(m.rules))*64
+	m.bytes = 4096 + int64(cap(m.nodes))*80 + int64(cap(m.terms))*64
 	for _, node := range m.nodes {
 		m.bytes += int64(cap(node.edges))*16 + int64(cap(node.anchors))*24
 	}
-	for _, rule := range m.rules {
-		m.bytes += int64(len(rule.Text)) + 8
+	for _, term := range m.terms {
+		m.bytes += int64(len(term.folded)+len(term.exact)) + 16
 	}
 	return m, nil
 }
@@ -289,171 +292,172 @@ func unspaced(character rune) bool {
 		unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
 }
 
-func (r *Redactor) scanLiterals(text []byte, found *matchList, m *literalMatcher) error {
+// scanLiterals finds the terms of one matcher in a text whose form termsOf has read.
+func (r *Redactor) scanLiterals(source *scanText, found *matchList, m *literalMatcher) error {
+	t := source.terms
+	text := t.text
 	if !r.chargeScanWork(uint64(len(text))) {
 		return ErrWorkLimit
 	}
-	state := 0
+	state, settled := 0, 0
 	for index, b := range text {
-		state = m.next(state, asciiFold(b))
+		state = m.next(state, termBytes[b])
+		if index < t.settled {
+			settled = state
+		}
 		for output := state; output != 0; output = m.nodes[output].output {
 			for _, a := range m.nodes[output].anchors {
-				rule := m.rules[a.rule]
+				term := &m.terms[a.rule]
 				start := index + 1 - a.length - a.offset
 				lo, hi := 0, 0
-				if rule.Fuzzy {
+				if term.fuzzy {
 					lo, hi = -1, 1
 				}
 				for delta := lo; delta <= hi; delta++ {
-					if !r.chargeScanWork(8) {
-						return ErrWorkLimit
-					}
 					s := start + delta
-					if s < 0 || s >= len(text) || !utf8.RuneStart(text[s]) {
+					if s < 0 || s >= len(text) {
 						continue
 					}
-					for length := len(rule.Text) + lo; length <= len(rule.Text)+hi; length++ {
-						e := s + length
-						if e > len(text) || e < len(text) && !utf8.RuneStart(text[e]) || wholeWord(rule) && !literalBoundary(text, s, e) {
-							continue
-						}
-						if rule.Fuzzy && (!asciiWord(text[s]) || !asciiWord(text[e-1])) {
-							continue
-						}
-						if !r.chargeScanWork(uint64(2*len(rule.Text) + 1)) {
+					for length := len(term.folded) + lo; length <= len(term.folded)+hi; length++ {
+						// Each place where the term can start and end costs the checks of its boundaries.
+						if !r.chargeScanWork(8) {
 							return ErrWorkLimit
 						}
-						candidate := text[s:e]
-						ok := false
-						if rule.Fuzzy {
-							ok = oneASCIIEdit(rule.Text, candidate, rule.IgnoreCase)
-						} else {
-							ok = equalLiteral(rule.Text, candidate, rule.IgnoreCase)
-						}
-						if !ok {
+						e := s + length
+						if e > len(text) || term.wholeWord && !literalBoundary(text, s, e) {
 							continue
 						}
-						if found.add(s, e, entityCustom, 1); found.full {
-							return ErrMatchLimit
+						if term.fuzzy && (!asciiWord(text[s]) || !asciiWord(text[e-1])) {
+							continue
+						}
+						if !r.chargeScanWork(uint64(2*len(term.folded) + 1)) {
+							return ErrWorkLimit
+						}
+						from, to := t.start(s), t.end(e)
+						if !term.matches(text[s:e], source.bytes[from:to]) {
+							continue
+						}
+						if found.add(from, to, entityCustom, 1); found.err != nil {
+							return found.err
 						}
 					}
 				}
 			}
 		}
 	}
+	// A term that the text has not ended starts as deep before its end as the state is, and one with an
+	// edit a whole term before it.
+	found.mayStart(t.start(max(0, t.settled-max(m.nodes[settled].depth, m.longestFuzzy))))
 	return nil
 }
 
-func equalLiteral(a string, b []byte, fold bool) bool {
-	if len(a) != len(b) {
+// matches reports whether a text is the term. candidate is in the folded form, and source is what it
+// stands for. The seed of a term without an edit has compared the whole candidate.
+func (term *literalTerm) matches(candidate, source []byte) bool {
+	if term.fuzzy && !oneASCIIEdit(term.folded, candidate, &termBytes) {
 		return false
 	}
-	for i := range b {
-		if !equalASCII(a[i], b[i], fold) {
+	if term.ignoreCase {
+		return true
+	}
+	exact, _ := readTerms(source, exactForms, nil)
+	if term.fuzzy {
+		return oneASCIIEdit(term.exact, exact.text, &exactBytes)
+	}
+	// The source holds more than the term where the term ends inside a ligature.
+	for rest := exact.text; len(rest) >= len(term.exact); rest = rest[1:] {
+		if equalTerm(term.exact, rest[:len(term.exact)], &exactBytes) {
+			return true
+		}
+	}
+	return false
+}
+
+// equalTerm compares a term with a text of its length. form gives the form of the text's bytes.
+func equalTerm(term, text []byte, form *[256]byte) bool {
+	for i, b := range text {
+		if term[i] != form[b] {
 			return false
 		}
 	}
 	return true
 }
-func equalASCII(a, b byte, fold bool) bool {
-	if fold {
-		return asciiFold(a) == asciiFold(b)
-	}
-	return a == b
-}
-func oneASCIIEdit(a string, b []byte, fold bool) bool {
-	for _, c := range b {
-		if c >= utf8.RuneSelf {
+
+// oneASCIIEdit reports whether one edit at most makes text the term.
+func oneASCIIEdit(term, text []byte, form *[256]byte) bool {
+	for _, b := range text {
+		if b >= utf8.RuneSelf {
 			return false
 		}
 	}
-	if abs(len(a)-len(b)) > 1 {
+	if abs(len(term)-len(text)) > 1 {
 		return false
 	}
 	i := 0
-	for i < len(a) && i < len(b) && equalASCII(a[i], b[i], fold) {
+	for i < len(term) && i < len(text) && term[i] == form[text[i]] {
 		i++
 	}
-	if i == min(len(a), len(b)) {
+	if i == min(len(term), len(text)) {
 		return true
 	}
 	x, y := i, i
-	if len(a) == len(b) {
-		if i+1 < len(a) && equalASCII(a[i], b[i+1], fold) && equalASCII(a[i+1], b[i], fold) {
-			return equalLiteral(a[i+2:], b[i+2:], fold)
+	if len(term) == len(text) {
+		if i+1 < len(term) && term[i] == form[text[i+1]] && term[i+1] == form[text[i]] {
+			return equalTerm(term[i+2:], text[i+2:], form)
 		}
 		x++
 		y++
-	} else if len(a) > len(b) {
+	} else if len(term) > len(text) {
 		x++
 	} else {
 		y++
 	}
-	return equalLiteral(a[x:], b[y:], fold)
+	return equalTerm(term[x:], text[y:], form)
 }
 
-// NormalizeLiterals removes only rules whose match set is already covered.
-// Independent fuzzy/case flags never combine into a more permissive rule.
+// NormalizeLiterals puts terms in order and removes each whose matches another one finds too. Independent
+// fuzzy and case flags never combine into a more permissive rule.
 func NormalizeLiterals(rules []Literal) []Literal {
-	groups := map[string][]Literal{}
-	for _, rule := range rules {
+	type normalLiteral struct {
+		rule  Literal
+		exact string
+	}
+	covers := func(a, b normalLiteral) bool {
+		return (a.rule.IgnoreCase || !b.rule.IgnoreCase && a.exact == b.exact) && (a.rule.Fuzzy || !b.rule.Fuzzy) &&
+			(!wholeWord(a.rule) || wholeWord(b.rule))
+	}
+	// The order also decides which of two ways to write one term stays.
+	ordered := slices.Clone(rules)
+	slices.SortFunc(ordered, compareLiterals)
+	groups := map[string][]normalLiteral{}
+	for _, rule := range ordered {
 		word := wholeWord(rule)
 		rule.WholeWord = &word
-		if rule.IgnoreCase {
-			rule.Text = folded(rule.Text)
-		}
-		key := folded(rule.Text)
-		group := groups[key]
-		covered := false
-		for _, parent := range group {
-			if literalCovers(parent, rule) {
-				covered = true
-				break
-			}
-		}
-		if covered {
+		next, key := normalLiteral{rule, string(exactForms.ofTerm(rule.Text))}, string(foldedForms.ofTerm(rule.Text))
+		if slices.ContainsFunc(groups[key], func(other normalLiteral) bool { return covers(other, next) }) {
 			continue
 		}
-		next := group[:0]
-		for _, child := range group {
-			if !literalCovers(rule, child) {
-				next = append(next, child)
-			}
-		}
-		groups[key] = append(next, rule)
+		groups[key] = append(slices.DeleteFunc(groups[key], func(other normalLiteral) bool { return covers(next, other) }), next)
 	}
-	type orderedLiteral struct {
-		rule     Literal
-		identity string
-	}
-	ordered := make([]orderedLiteral, 0, len(rules))
+	out := make([]Literal, 0, len(rules))
 	for _, group := range groups {
-		for _, rule := range group {
-			ordered = append(ordered, orderedLiteral{rule, literalIdentity(rule)})
+		for _, literal := range group {
+			out = append(out, literal.rule)
 		}
 	}
-	sort.Slice(ordered, func(i, j int) bool { return ordered[i].identity < ordered[j].identity })
-	out := make([]Literal, len(ordered))
-	for i, entry := range ordered {
-		out[i] = entry.rule
-	}
+	slices.SortFunc(out, compareLiterals)
 	return out
 }
 
-func literalCovers(a, b Literal) bool {
-	return (a.IgnoreCase || !b.IgnoreCase && a.Text == b.Text) && (a.Fuzzy || !b.Fuzzy) && (!wholeWord(a) || wholeWord(b))
-}
-
-func literalIdentity(rule Literal) string {
-	// The source compiler uses this same field order, including explicit defaults.
-	if rule.IgnoreCase {
-		rule.Text = folded(rule.Text)
+func compareLiterals(a, b Literal) int {
+	flags := func(rule Literal) (number int) {
+		for _, set := range []bool{rule.IgnoreCase, wholeWord(rule), rule.Fuzzy} {
+			number *= 2
+			if set {
+				number++
+			}
+		}
+		return number
 	}
-	raw, _ := json.Marshal(struct {
-		Text       string `json:"text"`
-		IgnoreCase bool   `json:"ignoreCase"`
-		WholeWord  bool   `json:"wholeWord"`
-		Fuzzy      bool   `json:"fuzzy"`
-	}{rule.Text, rule.IgnoreCase, wholeWord(rule), rule.Fuzzy})
-	return string(raw)
+	return cmp.Or(strings.Compare(a.Text, b.Text), flags(a)-flags(b))
 }

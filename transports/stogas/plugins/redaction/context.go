@@ -87,13 +87,15 @@ func newWordTable(words map[Entity][]string) *wordTable {
 // numberContext finds what names the numbers of one text. A detector asks about numbers in the order in
 // which they start, so the text is read once, however many numbers it holds.
 type numberContext struct {
-	text []byte
-	next int
+	text    []byte
+	matches *matchList
+	next    int
 	// found holds the words that the surroundings of the current or a later number can hold.
 	found []foundTerm
-	// start, end and named keep the last answer: the kinds that the words near text[start:end] name.
-	start, end int
-	named      entityMask
+	// start, end and named keep the last answer: the kinds that the words near text[start:end] name. unsure
+	// are those that only words name that a placeholder can still hold.
+	start, end    int
+	named, unsure entityMask
 	// last is where the last named number of each kind ended, and headed whether the heading of its column
 	// named the last phone number.
 	last   [entityCustom + 1]int
@@ -101,8 +103,8 @@ type numberContext struct {
 	tables tables
 }
 
-func newNumberContext(text []byte) *numberContext {
-	return &numberContext{text: text, tables: tables{names: numberHeading}}
+func newNumberContext(text []byte, matches *matchList) *numberContext {
+	return &numberContext{text: text, matches: matches, tables: tables{names: numberHeading}}
 }
 
 // heading reports whether the heading of the column of the number at start names entity.
@@ -126,15 +128,25 @@ func numberHeading(heading []byte) uint64 {
 type foundTerm struct {
 	start, end int
 	entity     Entity
+	// open says that the text ends in what can still become a placeholder that holds the word.
+	open bool
 }
 
 // names reports whether a word near text[start:end] names entity, or the heading of its column, or the
 // number before it that has such a name is near. The caller has checked everything else about the number.
 func (c *numberContext) names(entity Entity, start, end int) bool {
 	if c.start != start || c.end != end {
-		c.start, c.end, c.named = start, end, c.near(max(0, start-contextBefore), min(len(c.text), end+contextAfter))
+		c.start, c.end = start, end
+		c.named, c.unsure = c.near(max(0, start-contextBefore), min(len(c.text), end+contextAfter))
+	}
+	if c.unsure.has(entity) {
+		c.matches.mayStart(start)
 	}
 	if !c.named.has(entity) && (c.last[entity] == 0 || start-c.last[entity] > contextBefore) && !c.heading(entity, start) {
+		if end+contextAfter+utf8.UTFMax >= len(c.text) {
+			// The word can still follow.
+			c.matches.mayStart(start)
+		}
 		return false
 	}
 	c.last[entity] = end
@@ -237,7 +249,7 @@ func namesOtherNumber(text []byte) bool {
 }
 
 // near returns the kinds that the words in text[from:to] name.
-func (c *numberContext) near(from, to int) entityMask {
+func (c *numberContext) near(from, to int) (named, unsure entityMask) {
 	kept := c.found[:0]
 	for _, term := range c.found {
 		if term.start >= from {
@@ -248,22 +260,26 @@ func (c *numberContext) near(from, to int) entityMask {
 	for c.next = max(c.next, from); c.next < to; c.next++ {
 		c.read(c.next)
 	}
-	named := entityMask(0)
+	sure := entityMask(0)
 	for _, term := range c.found {
 		if term.end <= to {
 			named |= maskOf(term.entity)
+			if !term.open {
+				sure |= maskOf(term.entity)
+			}
 		}
 	}
-	return named
+	return named, named &^ sure
 }
 
 // read adds the terms that start at position.
 func (c *numberContext) read(position int) {
 	for entity, end := range contextTerms.at(c.text, position) {
-		if contextInsidePlaceholder(c.text, position) {
+		inside, open := contextInsidePlaceholder(c.text, position)
+		if inside {
 			return
 		}
-		c.found = append(c.found, foundTerm{start: position, end: end, entity: entity})
+		c.found = append(c.found, foundTerm{start: position, end: end, entity: entity, open: open})
 	}
 }
 
@@ -302,27 +318,30 @@ func sameWord(text []byte, position int) bool {
 	return position == 1 || !isASCIILetter(text[position-2])
 }
 
-// contextInsidePlaceholder reports whether a placeholder holds position. A placeholder describes an
-// earlier match and is no word of the source. This affects context only: what is around it is still
-// redacted.
-func contextInsidePlaceholder(text []byte, position int) bool {
+// contextInsidePlaceholder reports whether a placeholder holds position, and whether the text ends in what
+// can still become one that does. A placeholder describes an earlier match and is no word of the source.
+// This affects context only: what is around it is still redacted.
+func contextInsidePlaceholder(text []byte, position int) (inside, open bool) {
 	for start := position; start >= max(0, position-64); start-- {
 		if text[start] == '>' {
-			return false
+			return false, false
 		}
 		if text[start] != '<' {
 			continue
 		}
 		for entity := EntityEmail; entity <= entityCustom; entity++ {
 			value := placeholder(entity)
-			end := start + len(value)
-			if end <= len(text) && string(text[start:end]) == value {
-				return true
+			if rest := text[start:]; len(rest) >= len(value) {
+				if string(rest[:len(value)]) == value {
+					return true, false
+				}
+			} else if string(rest) == value[:len(rest)] {
+				open = true
 			}
 		}
-		return false
+		return false, open
 	}
-	return false
+	return false, false
 }
 
 // contextTermEnd returns where the term that text holds at start ends, in any case of its letters.

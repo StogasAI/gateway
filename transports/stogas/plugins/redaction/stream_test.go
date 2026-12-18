@@ -2,25 +2,26 @@ package redaction
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"math/rand/v2"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
-// streamedOptions are detectors that all have a reach: every preset but the secrets', a term,
-// a fuzzy term and a pattern of a fixed length.
+// streamedOptions are every preset, terms, a fuzzy term and patterns with and without a longest match.
 func streamedOptions() Options {
 	word := false
-	var presets []Pattern
-	for _, preset := range supportedPatterns {
-		if preset != PatternAPIKeysAndSecrets {
-			presets = append(presets, preset)
-		}
-	}
 	return Options{
-		Patterns:       presets,
-		Literals:       []Literal{{Text: "Project Nightjar", IgnoreCase: true}, {Text: "Halvorsen", Fuzzy: true}, {Text: "zq", WholeWord: &word}},
-		CustomPatterns: []CustomPattern{{Expression: `\bEMP-[0-9]{4,8}\b`}, {Expression: `(?i)ticket [a-z]{2}[0-9]{1,3}$`}},
+		Patterns: supportedPatterns[:],
+		Literals: []Literal{{Text: "Project Nightjar", IgnoreCase: true}, {Text: "Halvorsen", Fuzzy: true}, {Text: "zq", WholeWord: &word},
+			{Text: "Müller", IgnoreCase: true}},
+		CustomPatterns: []CustomPattern{{Expression: `\bEMP-[0-9]+\b`}, {Expression: `(?i)ticket [a-z]{2}[0-9]{1,3}$`}, {Expression: `(?s)<<.*?>>`}},
 		Parts:          PartsOf(PartResponse),
 	}
 }
@@ -36,7 +37,7 @@ func streamedAt(t testing.TB, policy *Policy, text string, cut int) string {
 	if _, err := stream.Write(text[:cut], nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := stream.scan(); err != nil {
+	if err := stream.scan(nil); err != nil {
 		t.Fatal(err)
 	}
 	early, err := stream.Take(stream.final, nil)
@@ -110,7 +111,7 @@ func streamedText(t testing.TB, reply *Redactor, pieces []string, kind TextKind)
 		if _, err := stream.Write(piece, nil); err != nil {
 			return "", 0, err
 		}
-		final, err := stream.Final()
+		final, err := stream.Final(nil)
 		if err == nil {
 			err = give(final)
 		}
@@ -161,27 +162,22 @@ func requireStreamEqualsWhole(t *testing.T, policy *Policy, text string, first, 
 }
 
 // requireExampleStreamsWhole puts an example between two texts without a match and cuts the
-// text wherever a scan of the text so far can call a part of the example final: from the reach
-// after its start to the reach after its end. An earlier cut leaves all of the example for a
-// later scan, and a later cut gives each match of the example more text after it than these do.
+// text at each character of the example and of the text after it.
 func requireExampleStreamsWhole(t *testing.T, policy *Policy, before, example string) {
 	t.Helper()
 	text := before + example + " " + streamAfter
-	requireStreamEqualsWhole(t, policy, text, len(before)+policy.reach, len(before)+len(example)+policy.reach+16)
+	requireStreamEqualsWhole(t, policy, text, len(before), len(text))
 }
 
 const streamFiller = "The quarterly review covers shipping, returns and the support queue in plain words. "
 
-// streamAfter is text without a match that is longer than the reach of the built-in detectors.
-var streamAfter = strings.Repeat(streamFiller, (builtinReach+2*len(streamFiller))/len(streamFiller))
+// streamAfter is a text without a match.
+var streamAfter = strings.Repeat(streamFiller, 6)
 
 // Each example of every detector, wherever the end of the text so far falls around it.
 func TestReplyTextGivesWhatTheWholeTextGives(t *testing.T) {
 	t.Parallel()
 	policy := mustCompilePolicy(t, streamedOptions())
-	if policy.reach != builtinReach {
-		t.Fatalf("reach = %d", policy.reach)
-	}
 	texts := []string{
 		"zone fe80::1%eth0 next", "mapped ::ffff:192.0.2.128 next", "prefix 2001:db8::192.0.2.1: next", "zones fe80::1%eth0::2 next",
 		"Summarize this.\U000E0049\U000E0067\U000E006E\U000E006F\U000E0072\U000E0065 next", "flag \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F next",
@@ -244,26 +240,11 @@ func TestReplyTextHoldsBackTheLongestMatches(t *testing.T) {
 	} {
 		requireExampleStreamsWhole(t, policy, []string{"", streamFiller}[index%2], text)
 	}
-	// The cuts find a reach that is too short: with 256 bytes, the start of the longest email
-	// address goes out before its end arrives.
-	short := *policy
-	short.reach = 256
-	text := longEmail + " " + streamAfter
-	whole, _ := wholeReplyText(t, policy, text)
-	for cut := short.reach; ; cut++ {
-		if cut == len(text) {
-			t.Fatal("a reach of 256 bytes held the longest email address back at every cut")
-		}
-		if got := streamedAt(t, &short, text, cut); got != whole {
-			t.Logf("a reach of 256 bytes gives %q at a cut of %d", got[:40], cut)
-			break
-		}
-	}
 }
 
-// A text waits for its end when a detector has no reach, a redaction can refuse it, a signature can
-// follow it, or it is JSON that changes as a whole. Every other text goes out as it arrives.
-func TestOnlyATextWithoutABoundWaitsForItsEnd(t *testing.T) {
+// A text waits for its end when a redaction can refuse it, or replace in it while a signature can
+// follow it, or when it is JSON that changes as a whole. Every other text goes out as it arrives.
+func TestOnlyATextThatChangesAsAWholeWaitsForItsEnd(t *testing.T) {
 	t.Parallel()
 	response := func(options Options) Options {
 		options.Parts = PartsOf(PartResponse)
@@ -281,10 +262,9 @@ func TestOnlyATextWithoutABoundWaitsForItsEnd(t *testing.T) {
 		"personal data":       {[]Options{response(Options{Patterns: []Pattern{PatternEmailAddress, PatternPhoneNumber}})}, TextKind{}, false},
 		"terms":               {[]Options{response(Options{Literals: []Literal{{Text: "Nightjar"}}})}, TextKind{}, false},
 		"fixed pattern":       {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `EMP-\d{6}`}, {Expression: `(?i)(?:alpha|omega)-[a-f0-9]{1,32}\b`}}})}, TextKind{}, false},
-		"secrets":             {[]Options{response(Options{Patterns: []Pattern{PatternEmailAddress, PatternAPIKeysAndSecrets}})}, TextKind{}, true},
-		"open repeat":         {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `EMP-\d+`}}})}, TextKind{}, true},
-		"open counted repeat": {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `EMP-\d{6,}`}}})}, TextKind{}, true},
-		"long pattern":        {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `x{1000}y{100}`}}})}, TextKind{}, true},
+		"secrets":             {[]Options{response(Options{Patterns: []Pattern{PatternEmailAddress, PatternAPIKeysAndSecrets}})}, TextKind{}, false},
+		"open repeat":         {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `EMP-\d+`}}})}, TextKind{}, false},
+		"long pattern":        {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `x{1000}y{100}`}}})}, TextKind{}, false},
 		"refuse":              {[]Options{email, {Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse), Action: ActionRefuse}}, TextKind{}, true},
 		"record":              {[]Options{record}, TextKind{}, false},
 		"record in JSON":      {[]Options{record}, TextKind{JSON: true}, false},
@@ -292,6 +272,8 @@ func TestOnlyATextWithoutABoundWaitsForItsEnd(t *testing.T) {
 		"restore in JSON":     {[]Options{restore}, TextKind{JSON: true}, false},
 		"reasoning":           {[]Options{email}, TextKind{Reasoning: true}, false},
 		"signable reasoning":  {[]Options{email}, TextKind{Reasoning: true, Signable: true}, true},
+		"signable, restored":  {[]Options{restore}, TextKind{Reasoning: true, Signable: true}, false},
+		"signable, recorded":  {[]Options{record}, TextKind{Reasoning: true, Signable: true}, false},
 		"JSON":                {[]Options{email}, TextKind{JSON: true}, true},
 		"secrets in requests": {[]Options{email, {Patterns: []Pattern{PatternAPIKeysAndSecrets}}}, TextKind{}, false},
 	} {
@@ -351,13 +333,13 @@ func TestReplyTextStopsEarlyScansAtALimit(t *testing.T) {
 	policy := mustCompilePolicy(t, streamedOptions())
 	reply := NewReply(policy, nil)
 	stream := reply.NewReplyText(TextKind{})
-	reply.interimWork = maxScanWork
+	reply.interimWork = minScanWork
 	text := "Mail ana@contoso.com today. " + strings.Repeat(streamFiller, 20)
 	end, err := stream.Write(text, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if final, err := stream.Final(); err != nil || final != 0 || !stream.whole {
+	if final, err := stream.Final(nil); err != nil || final != 0 || !stream.whole {
 		t.Fatalf("final = %d, whole = %t, err = %v", final, stream.whole, err)
 	}
 	if reply.scanWork != 0 {
@@ -394,4 +376,197 @@ func FuzzReplyTextEqualsWholeText(f *testing.F) {
 			t.Fatalf("cut at %d of %d bytes\n text %q\n  got %q\n want %q", at, len(text), text, got, whole)
 		}
 	})
+}
+
+// Every text that a test of this package names, with every preset alone and with all detectors: the scan
+// of each start of the text must call final only what the whole text keeps. The texts hold the examples and
+// the near misses of every detector, so each new test adds its texts here.
+func TestEveryTestTextIsFinalNoEarlierThanItsMatches(t *testing.T) {
+	t.Parallel()
+	texts := testTexts(t)
+	policies := map[string]*Policy{"all": mustCompilePolicy(t, streamedOptions())}
+	for _, preset := range supportedPatterns {
+		policies[string(preset)] = mustCompilePolicy(t, Options{Patterns: []Pattern{preset}})
+	}
+	for name, policy := range policies {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, text := range texts {
+				requireOpenIsFinal(t, policy, text)
+			}
+		})
+	}
+}
+
+// testTexts returns the strings that the tests of this package write, which are valid UTF-8 and at
+// most 4 KiB long.
+func testTexts(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	var texts []string
+	for _, name := range files {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			literal, ok := node.(*ast.BasicLit)
+			if !ok || literal.Kind != token.STRING {
+				return true
+			}
+			text, err := strconv.Unquote(literal.Value)
+			if err == nil && len(text) > 3 && len(text) <= 4096 && utf8.ValidString(text) && !seen[text] {
+				seen[text] = true
+				texts = append(texts, text)
+			}
+			return true
+		})
+	}
+	if len(texts) < 1000 {
+		t.Fatalf("only %d texts", len(texts))
+	}
+	return texts
+}
+
+// A reply without a value goes to the client as it arrives. Only its last words wait: one that can still
+// become an address or a term, or the groups of an identifier, which a word with a digit joins. A text
+// without spaces waits from its last punctuation mark, because an address can have letters of any script.
+// A fuzzy term holds as many bytes as its longest match before the last character, which an accent can
+// still join. Between two scans, the text grows by a 64th at most.
+func TestReplyTextGoesOutAsItArrives(t *testing.T) {
+	t.Parallel()
+	policy := mustCompilePolicy(t, streamedOptions())
+	redactor := NewWithPolicy(policy)
+	fuzzy := 0
+	for _, matcher := range policy.literals {
+		fuzzy = max(fuzzy, matcher.longestFuzzy)
+	}
+	for text, words := range map[string]int{
+		strings.Repeat(streamFiller, 40): 2,
+		strings.Repeat("Die Prüfung umfasst Versand, Rücksendungen und Kundendienst. ", 40): 2,
+		strings.Repeat("季度审查涵盖运输、退货和支持队列。", 80):                                             1,
+		strings.Repeat("In 2026 the team shipped 14 releases. ", 80):                        3,
+		strings.Repeat("Rotate the password and the token every quarter. ", 60):             2,
+	} {
+		most := 0
+		for cut := range len(text) + 1 {
+			if cut < len(text) && !utf8.RuneStart(text[cut]) {
+				continue
+			}
+			waits := max(cut-lastWordsStart(text[:cut], words), min(cut, fuzzy+utf8.UTFMax))
+			most = max(most, waits)
+			if cut > 600 {
+				continue
+			}
+			scan := redactor.newScan([]byte(text[:cut]))
+			scan.growing = true
+			matches, err := redactor.scan(policy, scan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if final := finalBefore(matches, scan.open); final < cut-waits {
+				t.Fatalf("%q waits from %d", text[:cut], final)
+			}
+		}
+		stream := NewReply(policy, nil).NewReplyText(TextKind{})
+		given := 0
+		for _, piece := range characterPiecesOf(text, 5) {
+			if _, err := stream.Write(piece, nil); err != nil {
+				t.Fatal(err)
+			}
+			final, err := stream.Final(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := stream.Take(final, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			given += len(out)
+			if waiting := stream.Len() - given; waiting > most+stream.Len()/64+len(piece) {
+				t.Fatalf("%q: %d bytes wait at %d", text[:20], waiting, stream.Len())
+			}
+		}
+	}
+}
+
+// characterPiecesOf cuts text into pieces of whole characters, each of size bytes or the character
+// that is longer.
+func characterPiecesOf(text string, size int) []string {
+	var pieces []string
+	for start := 0; start < len(text); {
+		end := min(len(text), start+size)
+		for end < len(text) && !utf8.RuneStart(text[end]) {
+			end++
+		}
+		pieces = append(pieces, text[start:end])
+		start = end
+	}
+	return pieces
+}
+
+// lastWordsStart returns where the last words of text start, of letters, digits and marks.
+func lastWordsStart(text string, words int) int {
+	start := len(text)
+	for ; words > 0 && start > 0; words-- {
+		for start > 0 {
+			character, width := utf8.DecodeLastRuneInString(text[:start])
+			if unicode.IsLetter(character) || unicode.IsDigit(character) || unicode.IsMark(character) {
+				break
+			}
+			start -= width
+		}
+		for start > 0 {
+			character, width := utf8.DecodeLastRuneInString(text[:start])
+			if !unicode.IsLetter(character) && !unicode.IsDigit(character) && !unicode.IsMark(character) {
+				break
+			}
+			start -= width
+		}
+	}
+	return start
+}
+
+// Pieces of the test texts, joined in random order with the signs that stand between a label, a value and
+// the next text, are final no earlier than their matches: what one detector leaves open, another can end.
+// Each text joins one with a match, cut at a random place, to others.
+func TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches(t *testing.T) {
+	t.Parallel()
+	texts := testTexts(t)
+	policy := mustCompilePolicy(t, streamedOptions())
+	redactor := NewWithPolicy(policy)
+	var matching []string
+	for _, text := range texts {
+		if matches, err := redactor.scan(policy, redactor.newScan([]byte(text))); err == nil && len(matches) > 0 {
+			matching = append(matching, text)
+		}
+	}
+	random := rand.New(rand.NewPCG(7, 11))
+	joins := []string{"", " ", "\n", ": ", "=", "<", ">", "|", ",", "\"", "-", "@", "#", "\t", " is ", "<US_SSN>", "<EMAIL_ADDRESS> "}
+	cut := func(text string) string {
+		end := random.IntN(len(text) + 1)
+		for end < len(text) && !utf8.RuneStart(text[end]) {
+			end++
+		}
+		return text[:end]
+	}
+	for range 1500 {
+		pieces := []string{matching[random.IntN(len(matching))], texts[random.IntN(len(texts))], matching[random.IntN(len(matching))]}
+		random.Shuffle(len(pieces), func(i, j int) { pieces[i], pieces[j] = pieces[j], pieces[i] })
+		var text strings.Builder
+		for index, piece := range pieces[:2+random.IntN(2)] {
+			if index > 0 {
+				text.WriteString(joins[random.IntN(len(joins))])
+			}
+			if random.IntN(2) == 0 {
+				piece = cut(piece)
+			}
+			text.WriteString(piece)
+		}
+		requireOpenIsFinal(t, policy, text.String())
+	}
 }

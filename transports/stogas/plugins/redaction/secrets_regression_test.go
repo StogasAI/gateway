@@ -123,7 +123,7 @@ func TestDatabaseCredentialURLRequiresARealPassword(t *testing.T) {
 		"postgresql://app:xxxxxxxx@db.internal/data",
 		"postgresql://app:${DB_PASSWORD}@db.internal/data",
 	} {
-		found := newMatchList(nil)
+		found := &matchList{redactor: &Redactor{}}
 		if scanDatabaseCredentials([]byte(source), found, allBuiltInEntityMask); len(found.all) != 0 {
 			t.Fatalf("URL without valid userinfo %q produced matches=%#v", source, found.all)
 		}

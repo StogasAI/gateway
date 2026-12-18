@@ -1,11 +1,17 @@
 package redaction
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Texts that once made a detector read the same bytes again and again, so that the time grew with the
@@ -28,7 +34,7 @@ var repeatedStarts = []string{
 }
 
 // TestRepeatedStartsStayLinear gives each of these texts to every place that reads one. The time limit
-// is 30 times what the slowest takes. A stream scans its text up to 64 times by design (ReplyText), so
+// is 30 times what the slowest takes. The scans of a stream read its text up to 65 times by design (ReplyText), so
 // its case has one detector and shows what the stream itself does with the text.
 func TestRepeatedStartsStayLinear(t *testing.T) {
 	t.Parallel()
@@ -108,7 +114,7 @@ func TestRepeatedStartsStayLinear(t *testing.T) {
 				if took := time.Since(startedAt); took > most {
 					t.Errorf("%q repeated to %d bytes took %s", period, len(text), took)
 				}
-				if err != nil && !errors.Is(err, ErrWorkLimit) && !errors.Is(err, ErrMatchLimit) && !errors.Is(err, ErrNestingLimit) {
+				if err != nil && !errors.Is(err, ErrWorkLimit) && !errors.Is(err, ErrNestingLimit) {
 					t.Errorf("%q: %v", period, err)
 				}
 			}
@@ -116,40 +122,122 @@ func TestRepeatedStartsStayLinear(t *testing.T) {
 	}
 }
 
-func TestMatchLimits(t *testing.T) {
-	t.Parallel()
+// TestWorkBudget gives 3 MiB of text, past the length from which the budget grows with the text, to the
+// rules that match most of it, and to as many lists of terms and patterns as a chain of policies has at
+// most, on text of several scripts and forms.
+func TestWorkBudget(t *testing.T) {
+	const longest, policies = 3 << 20, 39
 	no := false
-	addresses := Options{Patterns: []Pattern{PatternIPAddress}}
-	for _, test := range []struct {
-		name, period string
-		count        int
-		policy       Options
-		limit        bool
-	}{
-		{"a list of addresses", "10.0.0.1 ", 4 * minTextMatches, addresses, false},
-		{"a short text of nothing but values", "::1 ", minTextMatches, addresses, false},
-		{"a longer text of nothing but values", "::1 ", minTextMatches + 1, addresses, true},
-		{"a term of one character in prose", "the sea ", 2 * minTextMatches, Options{Literals: []Literal{{Text: "t", WholeWord: &no}}}, false},
-		{"a text that repeats a term of one character", "e", minTextMatches + 1, Options{Literals: []Literal{{Text: "e", WholeWord: &no}}}, true},
-		{"a text that repeats a pattern of one character", "e", minTextMatches + 1, Options{CustomPatterns: []CustomPattern{{Expression: "e"}}}, true},
-	} {
-		for _, action := range []Action{ActionReplace, ActionRestore, ActionRecord} {
-			options := test.policy
-			options.Action = action
-			redactor := NewWithPolicy(mustCompilePolicy(t, options))
-			_, _, err := redactor.redactBytes([]byte(strings.Repeat(test.period, test.count)))
-			if test.limit && !errors.Is(err, ErrMatchLimit) || !test.limit && (err != nil || int(redactor.items+redactor.recorded) != test.count) {
-				t.Errorf("%s, action %d: %d items, %d recorded, %v", test.name, action, redactor.items, redactor.recorded, err)
-			}
+	letter := func(text string) Options { return Options{Literals: []Literal{{Text: text, WholeWord: &no}}} }
+	lists := make([]Options, policies)
+	for i := range lists {
+		// A list whose terms are all longer than the text's words would not read it.
+		lists[i] = Options{
+			Literals:       []Literal{{Text: fmt.Sprintf("code%02d", i)}},
+			CustomPatterns: []CustomPattern{{Expression: fmt.Sprintf("EMP%02d-[0-9]{6}", i)}},
 		}
 	}
-	// The texts of one request share its total.
-	redactor := newTestRedactor()
-	redactor.items = maxMatches - 1
-	if _, _, err := redactor.redactBytes([]byte("ana@corp.io")); err != nil {
-		t.Fatal(err)
+	for _, test := range []struct {
+		name, period string
+		matches      int
+		policies     []Options
+		stops        bool
+	}{
+		{"a list of addresses", "10.0.0.1 ", 1, []Options{{Patterns: []Pattern{PatternIPAddress}}}, false},
+		{"a term of one letter", "the sea is near here ", 5, []Options{letter("e")}, false},
+		{"a pattern of one letter", "the sea is near here ", 5, []Options{{CustomPatterns: []CustomPattern{{Expression: "e"}}}}, false},
+		{"a term of every second character", "e ", 1, []Options{letter("e")}, false},
+		{"a list of terms and a pattern in each policy", strings.Repeat("a plain sentence ", 40) + "about code07 ", 1, lists, false},
+		{"the same on curly quotes and dashes", strings.Repeat("\u201cYes,\u201d she said \u2014 \u2018fine\u2019. ", 25) + "about code07 ", 1, lists, false},
+		{"the same on web addresses", strings.Repeat("https://example.com/search?q=the+quick+brown+fox&page=2 ", 12) + "about code07 ", 1, lists, false},
+		{"the same on decomposed Vietnamese", strings.Repeat(norm.NFD.String("Tiếng Việt là ngôn ngữ chính thức của Việt Nam. "), 12) + "about code07 ", 1, lists, false},
+		{"the same on decomposed Korean", strings.Repeat(norm.NFD.String("한국어는 대한민국의 공용어이다. "), 12) + "about code07 ", 1, lists, false},
+		{"the same on Greek capitals", strings.Repeat("ΣΊΣΥΦΟΣ ΚΑΙ ΑΘΗΝΑ ", 30) + "about code07 ", 1, lists, false},
+		{"the same on escapes of JSON", strings.Repeat(`{"name":"M\u00fcller"} `, 25) + "about code07 ", 1, lists, false},
+		{"a text that only repeats a term", "e", 1, []Options{letter("e")}, false},
+		{"a term of one letter in each policy", "the sea is near here ", 5, slices.Repeat([]Options{letter("e")}, policies), true},
+		{"a text that only repeats a pattern", "e", 1, []Options{{CustomPatterns: []CustomPattern{{Expression: "e"}}}}, false},
+		{"a pattern that reads the rest of the text for each match", "a", 1, []Options{{CustomPatterns: []CustomPattern{{Expression: "a.*z|a"}}}}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			text := []byte(strings.Repeat(test.period, longest/len(test.period)))
+			for _, action := range []Action{ActionReplace, ActionRestore, ActionRecord} {
+				var parts []*Policy
+				for _, options := range test.policies {
+					options.Action = action
+					parts = append(parts, mustCompilePolicy(t, options))
+				}
+				policy, err := CombinePolicies(parts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				redactor := NewWithPolicy(policy)
+				startedAt := time.Now()
+				_, _, err = redactor.redactBytes(text)
+				if took := time.Since(startedAt); took > 30*time.Second {
+					t.Errorf("action %d took %s", action, took)
+				}
+				switch want := longest / len(test.period) * test.matches; {
+				case test.stops:
+					if !errors.Is(err, ErrWorkLimit) {
+						t.Errorf("action %d: error = %v, want ErrWorkLimit", action, err)
+					}
+				case err != nil || int(redactor.items+redactor.recorded) != want:
+					t.Errorf("action %d: %d items, %d recorded, want %d, %v", action, redactor.items, redactor.recorded, want, err)
+				}
+			}
+		})
 	}
-	if _, _, err := redactor.redactBytes([]byte("bob@corp.io")); !errors.Is(err, ErrMatchLimit) {
-		t.Fatalf("error = %v, want ErrMatchLimit", err)
+}
+
+// TestWorkBudgetGrowsWithTheText shares one budget between the texts of a request, which grows as the
+// detectors read them.
+func TestWorkBudgetGrowsWithTheText(t *testing.T) {
+	t.Parallel()
+	redactor := newTestRedactor()
+	redactor.scanWork = minScanWork - matchWork
+	if _, _, err := redactor.redactBytes([]byte("ana@corp.io")); err != nil || redactor.scanWork != minScanWork {
+		t.Fatalf("work = %d, %v", redactor.scanWork, err)
+	}
+	if _, _, err := redactor.redactBytes([]byte("bob@corp.io")); !errors.Is(err, ErrWorkLimit) {
+		t.Fatalf("error = %v, want ErrWorkLimit", err)
+	}
+	if _, _, err := redactor.redactBytes(append(bytes.Repeat([]byte("plain words "), 200_000), "bob@corp.io"...)); err != nil || redactor.items != 2 {
+		t.Fatalf("%d items, %v", redactor.items, err)
+	}
+}
+
+// TestMatchesReserveTheirMemory admits the list of a text's matches before it grows, beside the shorter
+// list that it replaces, and once for texts that follow each other.
+func TestMatchesReserveTheirMemory(t *testing.T) {
+	t.Parallel()
+	addresses := mustCompilePolicy(t, Options{Patterns: []Pattern{PatternIPAddress}})
+	text := []byte(strings.Repeat("192.168.100.200 ", 1000))
+	least := 1000 * int(unsafe.Sizeof(match{}))
+	redactor := NewWithPolicy(addresses)
+	reserved := 0
+	redactor.reserveExpansion = func(total int) error {
+		reserved = total
+		return nil
+	}
+	for range 3 {
+		if _, _, err := redactor.redactBytes(text); err != nil {
+			t.Fatal(err)
+		}
+		if reserved < least || reserved > 3*least {
+			t.Fatalf("reserved %d bytes for a list of at least %d", reserved, least)
+		}
+	}
+	full := errors.New("full")
+	redactor = NewWithPolicy(addresses)
+	redactor.reserveExpansion = func(total int) error {
+		if total > least/2 {
+			return full
+		}
+		return nil
+	}
+	if _, _, err := redactor.redactBytes(text); !errors.Is(err, full) || redactor.items != 0 {
+		t.Fatalf("%d items, error = %v", redactor.items, err)
 	}
 }

@@ -7,6 +7,10 @@ import (
 )
 
 func (r *Redactor) scanSecrets(text []byte, found *matchList, enabled entityMask) error {
+	if found.growing {
+		// Tokens, hashes and web addresses are runs of visible characters.
+		found.mayStart(lastWordStart(text))
+	}
 	if enabled.has(EntityPrivateKey) {
 		scanPrivateKeys(text, found)
 	}
@@ -40,6 +44,9 @@ func scanPrivateKeys(text []byte, found *matchList) {
 	// ends holds where the next key of each kind ends, so that a text which names many keys without
 	// their ends is searched once for each kind.
 	var ends [len(privateKeyKinds)]int
+	if found.growing {
+		found.mayStart(len(text) - partialPrefix(text, []byte(begin)))
+	}
 	for position := 0; ; {
 		next := bytes.Index(text[position:], []byte(begin))
 		if next < 0 {
@@ -48,6 +55,10 @@ func scanPrivateKeys(text []byte, found *matchList) {
 		start := position + next
 		position = start + len(begin)
 		for kind, label := range privateKeyKinds {
+			if found.growing && len(text)-position < len(label+dashes) && bytes.HasPrefix([]byte(label+dashes), text[position:]) {
+				// The label goes on.
+				found.mayStart(start)
+			}
 			if !bytes.HasPrefix(text[position:], []byte(label+dashes)) {
 				continue
 			}
@@ -63,6 +74,9 @@ func scanPrivateKeys(text []byte, found *matchList) {
 			if ends[kind]-body <= maxPrivateKeyBytes && ends[kind] <= len(text) {
 				found.add(start, ends[kind], EntityPrivateKey, 100)
 				position = ends[kind]
+			} else if len(text)-body <= maxPrivateKeyBytes {
+				// Its end can follow.
+				found.mayStart(start)
 			}
 			break
 		}
@@ -232,6 +246,10 @@ func scanDatabaseCredentials(text []byte, found *matchList, enabled entityMask) 
 			end := runEnd
 			if end-start > 4096 {
 				continue
+			}
+			if end == len(text) {
+				// The address can go on.
+				found.mayStart(start)
 			}
 			userinfoStart := colon + 3
 			at := bytes.IndexByte(text[userinfoStart:end], '@')

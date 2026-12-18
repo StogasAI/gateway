@@ -25,7 +25,7 @@ var (
 	replacePhones = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart}
 	recordPhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionRecord}
 	refusePhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionRefuse}
-	// replaceOpen has a detector without a bound on what decides its match.
+	// replaceOpen has a pattern whose match has no longest length.
 	replaceOpen = redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `case [0-9]+`}}, Parts: responsePart}
 )
 
@@ -403,17 +403,21 @@ func TestClaudesSignedReasoningStaysInAChatStream(t *testing.T) {
 			t.Errorf("%s: reasoning = %q, detail = %q, want %q", name, *delta.Reasoning, *delta.ReasoningDetails[0].Text, test.want)
 		}
 	}
-	// The reasoning of a model that signs none streams: the client has it before the stream ends.
+	// The reasoning of a model that signs none streams: the client has it before the stream ends. So
+	// does Claude's when no redaction replaces in it, because restoring leaves reasoning as it is.
 	long := strings.Repeat("The quarterly review covers shipping and returns. ", 40)
-	for _, signs := range []bool{false, true} {
-		reply := replyRedactionOf(t, "hello", replacePhones)
-		reply.signs = signs
+	for _, test := range []struct {
+		signs, waits bool
+		options      redaction.Options
+	}{{false, false, replacePhones}, {true, true, replacePhones}, {true, false, restoreEmails}} {
+		reply := replyRedactionOf(t, "I am a@corp.io", test.options)
+		reply.signs = test.signs
 		var chunks []*schemas.BifrostStreamChunk
 		for _, piece := range pieces(long, 50) {
 			chunks = append(chunks, chatReasoning(piece))
 		}
-		if early, err := streamReply(reply, chunks); err != nil || signs == (early > 0) {
-			t.Errorf("signs = %t: the client had %d of %d chunks, err = %v", signs, early, len(chunks), err)
+		if early, err := streamReply(reply, chunks); err != nil || test.waits == (early > 0) {
+			t.Errorf("signs = %t, %v: the client had %d of %d chunks, err = %v", test.signs, test.options.Action, early, len(chunks), err)
 		}
 	}
 }
@@ -728,12 +732,12 @@ var scriptedPolicies = map[string]struct {
 	"restore quotes":                {[]redaction.Options{restoreEmails, restoreQuotes}, waitsForJSON},
 	"replace":                       {[]redaction.Options{replacePhones}, waitsForJSON},
 	"replace and restore":           {[]redaction.Options{restoreEmails, restoreQuotes, replacePhones}, waitsForJSON},
-	"replace without a bound":       {[]redaction.Options{restoreEmails, replaceOpen}, waitsForTexts},
+	"replace with an open pattern":  {[]redaction.Options{restoreEmails, replaceOpen}, waitsForJSON},
 	"record":                        {[]redaction.Options{recordPhones}, waitsForNothing},
 	"record and restore":            {[]redaction.Options{restoreEmails, restoreQuotes, recordPhones}, waitsForJSON},
-	"replace, record and restore":   {[]redaction.Options{restoreEmails, restoreQuotes, recordPhones, replaceOpen}, waitsForTexts},
+	"replace, record and restore":   {[]redaction.Options{restoreEmails, restoreQuotes, recordPhones, replaceOpen}, waitsForJSON},
 	"refuse what the reply has not": {[]redaction.Options{restoreEmails, restoreQuotes, replacePhones, {Literals: []redaction.Literal{{Text: "Nightjar"}}, Parts: responsePart, Action: redaction.ActionRefuse}}, waitsForReply},
-	"every detector":                {[]redaction.Options{everyDetector(redaction.ActionReplace, responsePart), everyDetector(redaction.ActionRestore, 0)}, waitsForTexts},
+	"every detector":                {[]redaction.Options{everyDetector(redaction.ActionReplace, responsePart), everyDetector(redaction.ActionRestore, 0)}, waitsForJSON},
 }
 
 // streamWait says what has to end before the client of a stream gets it.
@@ -742,7 +746,6 @@ type streamWait uint8
 const (
 	waitsForNothing streamWait = iota
 	waitsForJSON
-	waitsForTexts
 	waitsForReply
 )
 
@@ -819,7 +822,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 						}
 						// The texts of a Chat Completions stream end only with the stream, and the one here gives
 						// the reply's own text first.
-						held := policy.waits == waitsForReply || name == "chat" && (policy.waits == waitsForTexts || policy.waits == waitsForJSON && jsonOutput)
+						held := policy.waits == waitsForReply || name == "chat" && policy.waits == waitsForJSON && jsonOutput
 						if size < 64 && held == (early > 0) {
 							t.Errorf("%s: the client had %d chunks when the stream ended", label, early)
 						}
@@ -940,7 +943,7 @@ func TestReplyRedactionErrors(t *testing.T) {
 	t.Parallel()
 	got := map[string]string{}
 	for name, err := range map[string]error{
-		"work": redaction.ErrWorkLimit, "matches": redaction.ErrMatchLimit, "nesting": redaction.ErrNestingLimit, "other": errors.New("broken"), "size": ErrProviderResponseTooLarge,
+		"work": redaction.ErrWorkLimit, "nesting": redaction.ErrNestingLimit, "other": errors.New("broken"), "size": ErrProviderResponseTooLarge,
 	} {
 		failure := ReplyRedactionError(fmt.Errorf("wrapped: %w", err))
 		if failure.AllowFallbacks == nil || *failure.AllowFallbacks {
@@ -949,7 +952,7 @@ func TestReplyRedactionErrors(t *testing.T) {
 		got[name] = fmt.Sprintf("%d %s", *failure.StatusCode, *failure.Error.Code)
 	}
 	want := map[string]string{
-		"work": "502 upstream_response_too_large", "matches": "502 upstream_response_too_large", "nesting": "502 upstream_response_too_large",
+		"work": "502 upstream_response_too_large", "nesting": "502 upstream_response_too_large",
 		"other": "500 response_encoding_failed", "size": "502 upstream_response_too_large",
 	}
 	if !maps.Equal(got, want) {

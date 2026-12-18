@@ -1,9 +1,6 @@
 package redaction
 
 import (
-	"crypto/hmac"
-	"crypto/sha512"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -13,96 +10,87 @@ import (
 // request's prefix up in.
 var identifierFields = [...]string{"user", "safety_identifier", "prompt_cache_key"}
 
-// RedactIdentifiers changes the request fields that identify a user or label a request at the
-// provider: identifierFields, and Google Cloud's labels. No model reads them, so they are no input
-// text, and a placeholder would give all of a customer's users one identifier. The redactions of the
-// user's text read them, and a value that one of them changes becomes its Pseudonym under key. A
+// RedactIdentifiers leaves out what identifies a user or labels a request at the provider where a
+// redaction replaces or restores a value in it: identifierFields, and each of Google Cloud's labels.
+// No model reads them, so they are no input text, and the redactions of the user's text read them.
+// A placeholder would give all of a customer's users one identifier, and a hash of a value from a
+// list, such as an email address, can be guessed. Every provider takes a request without them. A
 // failure leaves raw intact.
-func (r *Redactor) RedactIdentifiers(raw map[string]json.RawMessage, key string) error {
-	changed := map[string]json.RawMessage{}
+func (r *Redactor) RedactIdentifiers(raw map[string]json.RawMessage) error {
+	var matched []string
 	for _, field := range identifierFields {
 		var value string
-		if json.Unmarshal(raw[field], &value) != nil || value == "" {
+		if json.Unmarshal(raw[field], &value) != nil {
 			continue
 		}
-		name, err := r.identifier(field, value, key)
+		found, err := r.identifies(field, value)
 		if err != nil {
 			return err
 		}
-		if name != value {
-			changed[field], _ = json.Marshal(name)
+		if found {
+			matched = append(matched, field)
 		}
 	}
-	labels, err := r.RedactLabels("labels", raw["labels"], key)
+	labels, changed, err := r.RedactLabels("labels", raw["labels"])
 	if err != nil {
 		return err
 	}
-	if labels != nil {
-		changed["labels"], _ = json.Marshal(labels)
+	if changed {
+		raw["labels"], _ = json.Marshal(labels)
 	}
-	maps.Copy(raw, changed)
+	for _, field := range matched {
+		delete(raw, field)
+	}
 	return nil
 }
 
-// RedactLabels changes the names and values of an object of strings as RedactIdentifiers does, and
-// returns nil when none changes. field names the object in the request.
-func (r *Redactor) RedactLabels(field string, raw json.RawMessage, key string) (map[string]string, error) {
+// RedactLabels leaves out each entry of an object of strings as RedactIdentifiers does, and reports
+// whether it left one out. field names the object in the request.
+func (r *Redactor) RedactLabels(field string, raw json.RawMessage) (map[string]string, bool, error) {
 	var labels map[string]*string
 	if len(raw) == 0 || json.Unmarshal(raw, &labels) != nil {
-		return nil, nil
+		return nil, false, nil
 	}
-	out, changed := make(map[string]string, len(labels)), false
+	kept, changed := make(map[string]string, len(labels)), false
 	// In order, so that the same request always fails with the same match.
 	for _, name := range slices.Sorted(maps.Keys(labels)) {
 		// A label of null counts as absent.
 		if labels[name] == nil {
 			continue
 		}
-		to, err := r.identifier(field, name, key)
+		found, err := r.identifies(field, name, *labels[name])
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		value, err := r.identifier(field, *labels[name], key)
-		if err != nil {
-			return nil, err
+		if found {
+			changed = true
+			continue
 		}
-		out[to] = value
-		changed = changed || to != name || value != *labels[name]
+		kept[name] = *labels[name]
 	}
-	if !changed {
-		return nil, nil
-	}
-	return out, nil
+	return kept, changed, nil
 }
 
-func (r *Redactor) identifier(field, value, key string) (string, error) {
+// identifies reports whether a redaction keeps one of the values of a field from the provider.
+func (r *Redactor) identifies(field string, values ...string) (bool, error) {
 	if r == nil {
-		return value, nil
+		return false, nil
 	}
 	defer r.time(nil)()
 	part := r.part
 	r.part = PartUser
 	defer func() { r.part = part }()
-	matches, err := r.find([]byte(value))
-	if refused, ok := err.(*RefusedError); ok {
-		refused.Field = field
+	found := false
+	for _, value := range values {
+		matches, err := r.find([]byte(value))
+		if refused, ok := err.(*RefusedError); ok {
+			refused.Field = field
+		}
+		if err != nil {
+			return false, err
+		}
+		r.items += uint32(len(matches))
+		found = found || len(matches) > 0
 	}
-	if err != nil || len(matches) == 0 {
-		return value, err
-	}
-	r.items++
-	return Pseudonym(value, key), nil
-}
-
-// Pseudonym stands for an identifier that a redaction keeps from the provider: always the same for
-// one value, so that the provider can still tell users apart, act on one of them and find the cache
-// of a key. It is the start of the value's HMAC-SHA512 under key, the organization's ID, so the
-// customer can find the user behind it, and a provider, which does not get the ID, cannot by hashing
-// a list of email addresses.
-// It fits every field that takes an identifier: OpenAI and Azure take 64 characters, and a label 63
-// lowercase letters, digits, underscores and hyphens.
-func Pseudonym(value, key string) string {
-	mac := hmac.New(sha512.New, []byte(key))
-	mac.Write([]byte(value))
-	return "redacted_" + hex.EncodeToString(mac.Sum(nil)[:16])
+	return found, nil
 }

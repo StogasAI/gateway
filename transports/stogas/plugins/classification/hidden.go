@@ -198,7 +198,7 @@ func (h *Hidden) read(r rune, start, end int) {
 		h.flag = 1
 	}
 	switch {
-	case !defaultIgnorable(r):
+	case !DefaultIgnorable(r):
 		h.run = 0
 	case r == zwj && h.prev == selector16 && h.run == 1:
 		// The selector stood alone, so the joiner starts a run of its own.
@@ -271,9 +271,9 @@ func (h *Hidden) rgiPrefix(n int) bool {
 	return false
 }
 
-// defaultIgnorable reports the Default_Ignorable_Code_Point property of Unicode 17.0
+// DefaultIgnorable reports the Default_Ignorable_Code_Point property of Unicode 17.0
 // (DerivedCoreProperties.txt). Tag characters are handled before this is called.
-func defaultIgnorable(r rune) bool {
+func DefaultIgnorable(r rune) bool {
 	switch {
 	case r < 0xAD:
 		return false

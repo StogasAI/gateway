@@ -71,8 +71,6 @@ type requestVariants struct {
 	// them again, one pair at a time, so the pairs share it.
 	pdfTime    time.Duration
 	inputBytes int
-	// organizationID keys the pseudonyms of the identifiers that a policy redacts.
-	organizationID string
 	// attachments are the request's attachments, where they can narrow the candidates.
 	attachments []Attachment
 	// files are its inline text files, Office files and PDFs, which stay files where a pair's
@@ -1077,20 +1075,21 @@ func (v *requestVariants) bodyFor(selection routingSelection, value RequestPolic
 }
 
 // storedMetadata returns the metadata that labels the stored reply at its provider, when a redaction
-// changes it. The request record and the reply keep the client's, from the request's fields.
-func (v *requestVariants) storedMetadata(redactor *redaction.Redactor, deployment Deployment, raw json.RawMessage) (*map[string]any, error) {
+// leaves some of it out. The request record and the reply keep the client's, from the request's
+// fields.
+func (v *requestVariants) storedMetadata(redactor *redaction.Redactor, deployment Deployment, raw json.RawMessage) (metadata *map[string]any, changed bool, err error) {
 	if !v.providerState.on(deployment).Store {
-		return nil, nil
+		return nil, false, nil
 	}
-	changed, err := redactor.RedactLabels("metadata", raw, v.organizationID)
-	if err != nil || changed == nil {
-		return nil, err
+	kept, changed, err := redactor.RedactLabels("metadata", raw)
+	if err != nil || len(kept) == 0 {
+		return nil, changed, err
 	}
-	metadata := make(map[string]any, len(changed))
-	for name, value := range changed {
-		metadata[name] = value
+	labels := make(map[string]any, len(kept))
+	for name, value := range kept {
+		labels[name] = value
 	}
-	return &metadata, nil
+	return &labels, changed, nil
 }
 
 func (v *requestVariants) prepareBody(selection routingSelection, value RequestPolicy, surface redaction.Surface) (*requestBodyVariant, error) {
@@ -1232,10 +1231,10 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := redactor.RedactRequestFields(fields, surface, reserveExpansion); err != nil {
 		return nil, piiRedactionError(err)
 	}
-	if err := redactor.RedactIdentifiers(fields, v.organizationID); err != nil {
+	if err := redactor.RedactIdentifiers(fields); err != nil {
 		return nil, piiRedactionError(err)
 	}
-	metadata, err := v.storedMetadata(redactor, selection.deployment, fields["metadata"])
+	metadata, relabeled, err := v.storedMetadata(redactor, selection.deployment, fields["metadata"])
 	if err != nil {
 		return nil, piiRedactionError(err)
 	}
@@ -1278,7 +1277,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if v.route == RouteChat {
 		variant.chat = &openaiprovider.OpenAIChatRequest{}
 		err = variant.chat.UnmarshalJSON(body)
-		if metadata != nil {
+		if relabeled {
 			variant.chat.ChatParameters.Metadata = metadata
 		}
 	} else {
@@ -1286,7 +1285,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		if err = sonic.Unmarshal(body, variant.responses); err == nil {
 			claudeBlocksFromOpenRouter(fields["input"], variant.responses.Input.OpenAIResponsesRequestInputArray)
 		}
-		if metadata != nil {
+		if relabeled {
 			variant.responses.ResponsesParameters.Metadata = metadata
 		}
 	}

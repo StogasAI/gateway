@@ -23,7 +23,8 @@ const (
 // values the same way on every turn, because the walk reads its text in the same order. The
 // values never leave the gateway: they go back only into the response of the same request.
 type Restorer struct {
-	numbers map[restoredValue]uint32
+	// placeholders are the placeholders by their values.
+	placeholders map[restoredValue]string
 	// values are the values by the name of their placeholder, such as EMAIL_ADDRESS_1.
 	values map[string]restorable
 	counts [entityCustom + 1]uint32
@@ -50,31 +51,33 @@ type restorable struct {
 // when the request has not held it before.
 func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 	if r.restorer == nil {
-		r.restorer = &Restorer{numbers: map[restoredValue]uint32{}, values: map[string]restorable{}}
+		r.restorer = &Restorer{placeholders: map[restoredValue]string{}, values: map[string]restorable{}}
 	}
 	restorer := r.restorer
-	key := restoredValue{entity, string(value)}
-	number, known := restorer.numbers[key]
+	numbered, known := restorer.placeholders[restoredValue{entity, string(value)}]
 	if !known {
 		// The value is kept beside the request text that held it.
 		if err := r.reserveGrowth(len(value) + restoredValueBytes); err != nil {
 			return "", err
 		}
 		restorer.counts[entity]++
-		number = restorer.counts[entity]
-		restorer.numbers[key] = number
+		base := placeholder(entity)
+		numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(restorer.counts[entity]), 10) + ">"
+		kept := string(value)
+		restorer.placeholders[restoredValue{entity, kept}] = numbered
+		restorer.values[numbered[1:len(numbered)-1]] = restorable{value: kept}
 		restorer.escapes = restorer.escapes || len(encodeJSONString(value)) > len(`""`)+len(value)
 	}
-	base := placeholder(entity)
-	name := base[1:len(base)-1] + "_" + strconv.FormatUint(uint64(number), 10)
-	if !known || r.bare && !restorer.values[name].bare {
-		restorer.values[name] = restorable{value: key.value, bare: r.bare}
+	if !r.bare {
+		return numbered, nil
 	}
-	if r.bare {
+	name := numbered[1 : len(numbered)-1]
+	if kept := restorer.values[name]; !kept.bare {
+		kept.bare = true
+		restorer.values[name] = kept
 		restorer.bare[entity], restorer.anyBare = true, true
-		return name, nil
 	}
-	return "<" + name + ">", nil
+	return name, nil
 }
 
 // restore puts the values back where a text of a reply holds their placeholders. inJSON says that

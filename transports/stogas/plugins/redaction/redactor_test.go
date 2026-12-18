@@ -401,9 +401,9 @@ func FuzzRedactBytes(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, source []byte) {
 		if len(source) <= 8192 {
-			bounded, original := newMatchList(source), newMatchList(source)
-			boundedErr := newTestRedactor().scanBuiltins(testDetectorPolicy, source, bounded)
-			originalErr := newTestRedactor().scanBuiltinText(testDetectorPolicy, source, original)
+			bounded, original := &matchList{redactor: newTestRedactor()}, &matchList{redactor: newTestRedactor()}
+			boundedErr := bounded.redactor.scanBuiltins(testDetectorPolicy, source, bounded)
+			originalErr := original.redactor.scanBuiltinText(testDetectorPolicy, source, original)
 			if boundedErr == nil && originalErr == nil && !reflect.DeepEqual(normalizeMatches(bounded.all), normalizeMatches(original.all)) {
 				t.Fatalf("padding optimization changed built-in matches: %v != %v", bounded.all, original.all)
 			}
@@ -411,7 +411,7 @@ func FuzzRedactBytes(f *testing.F) {
 		redactor := newTestRedactor()
 		out, changed, err := redactor.redactBytes(source)
 		if err != nil {
-			if !errors.Is(err, ErrMatchLimit) && !errors.Is(err, ErrWorkLimit) {
+			if !errors.Is(err, ErrWorkLimit) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			return
@@ -446,7 +446,7 @@ func FuzzRedactJSON(f *testing.F) {
 		for _, context := range []jsonValueContext{jsonContextGeneral, jsonContextChatMessages, jsonContextResponsesInput} {
 			redactor := newTestRedactor()
 			out, _, err := redactor.redactJSONContext(source, context)
-			if errors.Is(err, ErrNestingLimit) || errors.Is(err, ErrMatchLimit) || errors.Is(err, ErrWorkLimit) {
+			if errors.Is(err, ErrNestingLimit) || errors.Is(err, ErrWorkLimit) {
 				continue
 			}
 			if err != nil {
