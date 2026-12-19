@@ -35,7 +35,7 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 		return PublicBillingError{504, "request_timeout", schemas.RequestTimedOut, "The request exceeded its time limit."}
 	}
 	if errors.Is(err, policy.ErrPolicyWorkLimit) {
-		return PublicBillingError{400, "policy_work_limit_exceeded", "invalid_request_error", "A policy exceeded its expression work limit. Reduce the cost of its conditions, filters and sort expressions."}
+		return PublicBillingError{400, "policy_work_limit_exceeded", "invalid_request_error", "A policy is too complex for this request. Simplify its expressions."}
 	}
 	if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) && sections.Scope != "" {
 		return PublicBillingError{400, "invalid_request", "invalid_request_error", fmt.Sprintf("The %s policy is invalid: %s.", sections.Scope, sections.Reason())}
