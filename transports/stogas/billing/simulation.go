@@ -33,7 +33,11 @@ func (s *Service) SimulationConfig(ctx context.Context, credential *TokenCredent
 		return nil, false, ErrGatewayUnavailable
 	}
 	applied := draft != nil && row.replacePolicy(*draft)
-	snapshot, err := s.composeKeyConfig(row, policySourcePins{}, nil)
+	var snapshot *KeyConfigSnapshot
+	var err error
+	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, policySourcePins{}, nil) }); refused != nil {
+		return nil, applied, refused
+	}
 	if snapshot != nil {
 		// The snapshot keeps ordinary references to the sources it composed.
 		s.keyConfigs.releaseSources(snapshot.sourceRefs)

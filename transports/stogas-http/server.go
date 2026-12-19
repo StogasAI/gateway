@@ -138,6 +138,8 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		// The boot's key signs every request log row in minute batches.
 		runtime.Billing().SetLogSigner(secure.Proofs)
 	}
+	share := newCPUShare()
+	runtime.Billing().ShareCPU(share.run)
 	lists := startNetworkLists(ctx, confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin), logger)
 
 	s := &Server{
@@ -149,7 +151,7 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 		runtime:      runtime,
 		secure:       secure,
 		networkLists: lists,
-		share:        newCPUShare(),
+		share:        share,
 	}
 	localReceivers := config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork
 	userAgent := "stogas-gateway/" + strings.TrimPrefix(stogas.GatewayVersion, "v")
@@ -259,7 +261,7 @@ func (s *Server) routes() error {
 			},
 		}
 	}
-	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.ipRequestAdmission, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission, s.requestDecompression), false, &s.publicConnections)
+	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.ipRequestAdmission, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
 	// Shared pools check /ready. The pool that routes a node's encryption
 	// sessions checks /live, so it keeps delivering their requests while the
 	// node refuses them during a drain or pause.
@@ -324,9 +326,6 @@ func (s *Server) Start() error {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
-	stopShare := make(chan struct{})
-	defer close(stopShare)
-	go s.share.run(stopShare)
 
 	s.logger.Info("stogas gateway listening on %s", serverAddr)
 	s.logger.Info("stogas gateway private readiness listening on %s", readinessAddr)

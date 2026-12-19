@@ -40,8 +40,6 @@ func InstallApproved(root []byte, files map[string][]byte, identity Identity, at
 	if err := candidate.servesWithheld(); err != nil {
 		return err
 	}
-	activationMu.Lock()
-	defer activationMu.Unlock()
 	active.Store(candidate)
 	return nil
 }

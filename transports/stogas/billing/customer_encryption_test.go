@@ -69,7 +69,7 @@ func TestEncryptedPolicyWarmCacheRequiresKeyAndRefreshKeepsPlan(t *testing.T) {
 	wrong, _ := customerkey.ParseKeys(map[string]string{"default": base64.RawURLEncoding.EncodeToString(make([]byte, 32))})
 	defer wrong.Clear()
 	for _, supplied := range []customerkey.Keys{nil, wrong, key} {
-		got, err := s.cachedOrFetchKeyConfig(context.Background(), "api", nil, nil, "", supplied, nil)
+		got, err := s.cachedOrFetchKeyConfig(context.Background(), "api", nil, nil, "", supplied, nil, waitHere)
 		if supplied.Identity() == key.Identity() {
 			if err != nil || got != snapshot {
 				t.Fatal("warm lookup fetched the database", err)
@@ -394,7 +394,7 @@ func BenchmarkEncryptedPolicy(b *testing.B) {
 		s.keyConfigs.releaseSources(sources)
 		defer s.keyConfigs.close()
 		for b.Loop() {
-			if _, err := s.cachedOrFetchKeyConfig(context.Background(), "api", nil, nil, "", key, nil); err != nil {
+			if _, err := s.cachedOrFetchKeyConfig(context.Background(), "api", nil, nil, "", key, nil, waitHere); err != nil {
 				b.Fatal(err)
 			}
 		}

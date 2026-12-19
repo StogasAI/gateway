@@ -74,6 +74,11 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 	first.TakeEveryPair()
 	resolution, separator := first, ""
 	for resolution != nil {
+		// Each write gave up the request's place. The answer has begun, so a caller that left only
+		// ends it.
+		if run.share.resume() != nil {
+			break
+		}
 		err := run.accountPolicyMemory()
 		if err == nil && separator != "" {
 			if refusal := s.runtime.Billing().AdmitPreparation(run.credential.Claims, run.credential.Token); refusal != nil {
@@ -84,7 +89,6 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 		if err == nil {
 			call, err = s.dryRunCall(run, resolution)
 		}
-		run.finishPreprocessing()
 		if call.Deployment == "" {
 			call = dryRunCall{Deployment: resolution.Deployment.ID, Provider: string(resolution.Provider)}
 		}
@@ -92,6 +96,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 			call.Body, call.Headers, call.Error = nil, nil, localErrorResponse(err).payload["error"]
 		}
 		data, encodeErr := sonic.Marshal(call)
+		run.finishPreprocessing()
 		if encodeErr != nil {
 			break
 		}
@@ -100,6 +105,9 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 		clear(data)
 		separator = ","
 		if err != nil && stopsRequest(err) {
+			break
+		}
+		if run.share.resume() != nil {
 			break
 		}
 		run.finishPreprocessing = s.beginWork(run.share, run.bodyBytes)

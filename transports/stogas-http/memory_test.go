@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -76,10 +77,10 @@ func TestJSONStructureReservationSurvivesBodyResizeAndTransfersOnlyRetainedWork(
 	if err := lease.admitJSON(int(requestMemoryBudgetBytes)); !errors.Is(err, errRequestMemoryCapacity) || admission.reserved.Load() != before {
 		t.Fatal("failed JSON admission changed existing reservations")
 	}
-	if !lease.resize(4096) || admission.reserved.Load() <= before {
+	if lease.resize(4096) != nil || admission.reserved.Load() <= before {
 		t.Fatal("body growth lost the structure reservation")
 	}
-	if !lease.resize(0) || admission.reserved.Load() <= minimumRequestWeightBytes {
+	if lease.resize(0) != nil || admission.reserved.Load() <= minimumRequestWeightBytes {
 		t.Fatal("body release dropped still-live typed objects")
 	}
 	if err := lease.admitJSON(1); err != nil || admission.reserved.Load() != int64(values)*requestJSONValueBytes {
@@ -323,7 +324,7 @@ func TestRequestMemoryLeaseCanShrinkBeforeTransfer(t *testing.T) {
 	if !ok {
 		t.Fatal("expected maximum request reservation")
 	}
-	if !lease.resize(2 * 1024 * 1024) {
+	if lease.resize(2*1024*1024) != nil {
 		t.Fatal("expected reservation to shrink")
 	}
 	if got, want := admission.reserved.Load(), int64(10*1024*1024); got != want {
@@ -420,30 +421,6 @@ func TestRequestMemoryDiagnosticsSeparateReservationClasses(t *testing.T) {
 	}
 }
 
-func TestRequestPreparationIsChargedBeforeWork(t *testing.T) {
-	server := &Server{memory: &requestMemoryAdmission{}}
-	ctx := newTestRequest(t)
-	ctx.memory.release()
-	ctx.request.Method = http.MethodPost
-	testRequestURI(ctx, "/v1/chat/completions")
-	testRequestBody(ctx, `{"messages":[{"role":"user","content":"`+strings.Repeat("a", 1<<20)+`"}]}`)
-	server.memory.budget = requestMemoryWeight(cap(ctx.body), 0) + requestPreparationWeight(len(ctx.body), cap(ctx.body)) - 1
-	ctx.memory, _ = server.memory.acquire(cap(ctx.body))
-	ctx.credential = &apiCredential{Raw: "authenticated-fixture"}
-	// No runtime or database is installed: reaching configuration fetch instead
-	// of admission would fail this test.
-	server.inference(ctx)
-	if testResponse(ctx).Code != http.StatusServiceUnavailable || !strings.Contains(testResponse(ctx).Body.String(), "gateway_capacity_exceeded") {
-		t.Fatalf("preparation started without its memory charge: %d, %s", testResponse(ctx).Code, testResponse(ctx).Body.String())
-	}
-	if retryAfter := ctx.writer.Header().Get("Retry-After"); retryAfter != "1" && retryAfter != "2" {
-		t.Fatalf("capacity refusal Retry-After = %q", retryAfter)
-	}
-	if server.memory.reserved.Load() != 0 {
-		t.Fatal("rejected preparation retained memory")
-	}
-}
-
 // Admission charges preparation at its peak until the input is released, and the
 // request weight afterward. Measure the live heap of complete local preparation
 // for the shapes that hold the most copies, so that a decoder or Bifrost change
@@ -498,12 +475,7 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 		}
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 			Body: body, Fields: fields, Method: http.MethodPost, Path: mustCatalogPath(t, route), RedactionPolicy: matcher,
-			ReserveBody: func(bytes int) error {
-				if !lease.resize(max(cap(body), bytes)) {
-					return errRequestMemoryCapacity
-				}
-				return nil
-			},
+			ReserveBody: func(bytes int) error { return lease.resize(max(cap(body), bytes)) },
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -596,6 +568,25 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 			}
 			runtime.KeepAlive(request)
 			request.lease.release()
+		}
+	}
+}
+
+// Bodies are copied and cleared in steps, whatever their length.
+func TestBodiesCopyAndClearWhole(t *testing.T) {
+	for _, length := range []int{0, 1, bodyStep - 1, bodyStep, bodyStep + 1, 3*bodyStep + 7} {
+		from := make([]byte, length)
+		for index := range from {
+			from[index] = byte(index%251) + 1
+		}
+		to := make([]byte, length, length+bodyStep)
+		copyBody(to, from)
+		if !bytes.Equal(to, from) {
+			t.Fatalf("a copy of %d bytes differs", length)
+		}
+		clearBody(to)
+		if bytes.Count(to, []byte{0}) != length {
+			t.Fatalf("%d bytes were not cleared", length)
 		}
 	}
 }

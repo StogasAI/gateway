@@ -3,7 +3,6 @@ package billing
 import (
 	"encoding/json"
 	"fmt"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -126,36 +125,44 @@ func TestKeyCacheReplacementPreservesPlanAndCredentialsGeneration(t *testing.T) 
 	}
 }
 
-func TestRedactionBuildFailureBusyAndIndependentPlans(t *testing.T) {
+// Requests that need a matcher at once wait for one build of it, whether it succeeds or fails, and no
+// request waits for the matcher of another policy.
+func TestRequestsWaitForOneMatcherBuild(t *testing.T) {
 	var cache keyConfigCache
+	defer cache.close()
 	now := time.Now()
-	first := cache.put("a", matcherSnapshot("a", "ProjectAurora"), now)
-	first.matchers[0].building = true
-	if _, err := first.RedactionPolicy(); err != ErrGatewayUnavailable {
-		t.Fatalf("duplicate build queued: %v", err)
+	good := cache.put("good", matcherSnapshot("good", "ProjectAurora"), now)
+	broken := matcherSnapshot("broken", "ProjectAurora")
+	broken.Config.Plugins.Redaction.CustomPatterns = []string{"("}
+	broken = cache.put("broken", broken, now)
+	var policies sync.Map
+	var group sync.WaitGroup
+	for range 32 {
+		group.Go(func() {
+			compiled, err := good.RedactionPolicy()
+			if err != nil || !compiled.Enabled() {
+				t.Errorf("a request that waited for the build: %v", err)
+			}
+			policies.Store(compiled, true)
+		})
+		group.Go(func() {
+			if compiled, err := broken.RedactionPolicy(); err == nil || compiled != nil {
+				t.Error("a policy that does not compile let a request pass without its redaction")
+			}
+		})
 	}
-	bad := matcherSnapshot("bad", "ProjectAurora")
-	bad.Config.Plugins.Redaction.CustomPatterns = []string{"("}
-	bad = cache.put("bad", bad, now)
-	if _, err := bad.RedactionPolicy(); err == nil || err == ErrGatewayUnavailable || bad.matchers[0].building {
-		t.Fatalf("independent invalid plan was not validated/cleared: %v", err)
-	}
-	first.matchers[0].building = false
-	if _, err := first.RedactionPolicy(); err != nil {
-		t.Fatal(err)
-	}
-	stats := cache.redactionDiagnostics()
-	if stats.Builds != 2 || stats.BuildFailures != 1 || stats.Busy != 1 || stats.Building != 0 || stats.BuildMaxMicros > stats.BuildTotalMicros {
-		t.Fatalf("incorrect compilation diagnostics: %+v", stats)
+	group.Wait()
+	distinct := 0
+	policies.Range(func(any, any) bool { distinct++; return true })
+	if stats := cache.redactionDiagnostics(); distinct != 1 || stats.Builds != 2 || stats.BuildFailures != 1 || stats.Hits+stats.Misses != 64 || stats.BuildMaxMicros > stats.BuildTotalMicros {
+		t.Fatalf("%d matchers, diagnostics %+v", distinct, stats)
 	}
 }
 
 func TestKeyCacheConcurrentBuildEvictionAndClose(t *testing.T) {
 	var cache keyConfigCache
 	var workers sync.WaitGroup
-	// Exercise eviction below the cold-build capacity. Saturation legitimately
-	// returns ErrGatewayUnavailable and has its own capacity/recovery test.
-	for i := range min(32, runtime.GOMAXPROCS(0)) {
+	for i := range 32 {
 		workers.Go(func() {
 			key := fmt.Sprint(i)
 			for range 10 {
@@ -204,29 +211,4 @@ func TestKeyCacheRefreshRetainsMatcherAndRejectsStaleAuthority(t *testing.T) {
 	if stats := cache.redactionDiagnostics(); stats.Builds != 1 {
 		t.Fatalf("refresh compilation count: %+v", stats)
 	}
-}
-
-func TestColdMatcherCapacityDoesNotBlockWarmPolicies(t *testing.T) {
-	var cache keyConfigCache
-	warm := cache.put("warm", matcherSnapshot("warm", "ProjectAurora"), time.Now())
-	ready, err := warm.RedactionPolicy()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cold := cache.put("cold", matcherSnapshot("cold", "AnotherProject"), time.Now())
-	cache.planStats.Building = runtime.GOMAXPROCS(0)
-	if got, err := warm.RedactionPolicy(); err != nil || got != ready {
-		t.Fatal("warm policy blocked by cold compilation", err)
-	}
-	if _, err := cold.RedactionPolicy(); err != ErrGatewayUnavailable {
-		t.Fatal("cold capacity was not enforced", err)
-	}
-	if cold.matchers[0].building {
-		t.Fatal("rejected build retained a slot")
-	}
-	cache.planStats.Building = 0
-	if _, err := cold.RedactionPolicy(); err != nil {
-		t.Fatal("capacity did not recover", err)
-	}
-	cache.close()
 }

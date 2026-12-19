@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,10 @@ import (
 
 var errRequestBodyTooLarge = errors.New("request body too large")
 var errRequestMemoryCapacity = errors.New("request memory capacity exhausted")
+
+// errRequestMemoryShare refuses memory to an organization that holds its part, while the gateway
+// is short of it.
+var errRequestMemoryShare = fmt.Errorf("%w: the organization holds its part", errRequestMemoryCapacity)
 
 func securityHeaders(next requestHandler) requestHandler {
 	return func(ctx *requestContext) {
@@ -106,7 +111,8 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 			next(ctx)
 			return
 		}
-		if _, ok := s.requireInferenceHeaders(ctx); !ok {
+		credential, ok := s.requireInferenceHeaders(ctx)
+		if !ok {
 			closeUnreadRequest(ctx)
 			return
 		}
@@ -122,17 +128,22 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 		}
 		if !admitted {
 			closeUnreadRequest(ctx)
-			s.writeRequestMemoryCapacity(ctx)
+			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
 		ctx.memory = lease
 		defer func() {
 			if !lease.transferred {
-				clear(ctx.body)
+				clearBody(ctx.body)
 				ctx.body = nil
 				lease.release()
 			}
 		}()
+		if !s.memory.admitOrganization(credential.shareOwner(), lease) {
+			closeUnreadRequest(ctx)
+			s.writeLocalError(ctx, errRequestMemoryShare)
+			return
+		}
 		body, err := readAdmittedBody(ctx.request.Body, maxBytes, lease, 0, ctx.request.ContentLength)
 		_ = ctx.request.Body.Close()
 		if err != nil {
@@ -154,6 +165,24 @@ func (s *Server) publicAdmission(next requestHandler) requestHandler {
 	}
 }
 
+// bodyStep is how much of a body one copy or clear takes. Go cannot interrupt a
+// goroutine inside one, and a garbage collection that starts meanwhile stops
+// every other goroutine until it ends: one copy of a body of 64 MiB into new
+// memory held every request up for 75 ms.
+const bodyStep = 1 << 20
+
+func copyBody(to, from []byte) {
+	for at := 0; at < len(from); at += bodyStep {
+		copy(to[at:], from[at:min(len(from), at+bodyStep)])
+	}
+}
+
+func clearBody(body []byte) {
+	for at := 0; at < len(body); at += bodyStep {
+		clear(body[at:min(len(body), at+bodyStep)])
+	}
+}
+
 // Reserve before allocating. Growth includes the old and new allocations until
 // copying ends. An upload never waits for memory while retaining a partial body.
 func readAdmittedBody(reader io.Reader, maxBytes int, lease *requestMemoryLease, retained int, sizeHint int64) ([]byte, error) {
@@ -161,19 +190,19 @@ func readAdmittedBody(reader io.Reader, maxBytes int, lease *requestMemoryLease,
 	keep := false
 	defer func() {
 		if !keep {
-			clear(body)
+			clearBody(body)
 		}
 	}()
 	finish := func() ([]byte, error) {
 		// Unknown-length uploads can end partway through a doubled buffer. Copy
 		// only when it reduces the lifetime reservation, and only if both copies
 		// fit now. Compaction must never reject an otherwise valid upload.
-		if requestMemoryWeight(len(body), 0) < requestMemoryWeight(cap(body), 0) && lease.resize(retained+cap(body)+len(body)) {
+		if requestMemoryWeight(len(body), 0) < requestMemoryWeight(cap(body), 0) && lease.resize(retained+cap(body)+len(body)) == nil {
 			compact := make([]byte, len(body))
-			copy(compact, body)
-			clear(body)
+			copyBody(compact, body)
+			clearBody(body)
 			body = compact
-			if !lease.resize(retained + cap(body)) {
+			if lease.resize(retained+cap(body)) != nil {
 				panic("shrinking a live body lease failed")
 			}
 		}
@@ -209,14 +238,14 @@ func readAdmittedBody(reader io.Reader, maxBytes int, lease *requestMemoryLease,
 			if sizeHint > int64(cap(body)) && sizeHint < int64(capacity) {
 				capacity = int(sizeHint)
 			}
-			if !lease.resize(retained + cap(body) + capacity) {
-				return nil, errRequestMemoryCapacity
+			if err := lease.resize(retained + cap(body) + capacity); err != nil {
+				return nil, err
 			}
 			grown := make([]byte, len(body), capacity)
-			copy(grown, body)
-			clear(body)
+			copyBody(grown, body)
+			clearBody(body)
 			body = grown
-			if !lease.resize(retained + cap(body)) {
+			if lease.resize(retained+cap(body)) != nil {
 				panic("shrinking a live body lease failed")
 			}
 			body = append(body, extra[:read]...)
@@ -227,7 +256,7 @@ func readAdmittedBody(reader io.Reader, maxBytes int, lease *requestMemoryLease,
 			return finish()
 		}
 		if err != nil {
-			clear(body)
+			clearBody(body)
 			return nil, err
 		}
 	}
@@ -246,8 +275,8 @@ func (s *Server) writeBodyReadError(ctx *requestContext, err error, maxBytes int
 	switch {
 	case errors.Is(err, errRequestBodyTooLarge):
 		s.writeRequestBodyTooLarge(ctx, maxBytes)
-	case errors.Is(err, errRequestMemoryCapacity):
-		s.writeRequestMemoryCapacity(ctx)
+	case errors.Is(err, errRequestMemoryCapacity), cancelledLocally(err):
+		s.writeLocalError(ctx, err)
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		message := fmt.Sprintf("The request body did not arrive within %d minutes.", serverReadTimeout/time.Minute)
 		s.writeError(ctx, http.StatusRequestTimeout, map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error", "code": "request_body_timeout"}})
@@ -264,32 +293,52 @@ func (s *Server) writeRequestBodyTooLarge(ctx *requestContext, maxBytes int) {
 	s.writeError(ctx, http.StatusRequestEntityTooLarge, map[string]any{"error": map[string]any{"message": fmt.Sprintf("Decompressed request body exceeds max allowed size of %d bytes", maxBytes), "type": "invalid_request_error"}})
 }
 
-func (s *Server) requestDecompression(next requestHandler) requestHandler {
-	return func(ctx *requestContext) {
-		encoding := strings.ToLower(strings.TrimSpace(ctx.request.Header.Get("Content-Encoding")))
-		if encoding == "" {
-			next(ctx)
-			return
-		}
-		if isGatewayRequestPath(ctx.request.URL.Path) {
-			if _, ok := s.requireInferenceHeaders(ctx); !ok {
-				return
-			}
-		}
-		maxBytes := s.config.MaxRequestBodyMiB * 1024 * 1024
-		body, err := decompressRequestBody(ctx.body, encoding, maxBytes, ctx.memory)
-		if err != nil {
-			s.writeBodyReadError(ctx, err, maxBytes)
-			return
-		}
-
-		clear(ctx.body)
-		ctx.body = body
-		_ = ctx.memory.resize(cap(body))
-		ctx.request.Header.Del("Content-Encoding")
-		ctx.request.Header.Del("Content-Length")
-		next(ctx)
+// decodeBody gives a request its place and reads its body there. Only the upload comes before the
+// place, because a compressed body of under 1 KB can hold 128 MiB, which takes a processor about
+// half a second to decompress and decode. The handler keeps the place for its own work. It gives
+// the place back before it waits for anything else, and when it ends. decodeBody reports false
+// after it has written the response.
+func (s *Server) decodeBody(ctx *requestContext, credential apiCredential) (map[string]json.RawMessage, bool) {
+	if !s.enterShare(ctx, credential.shareOwner()) {
+		return nil, false
 	}
+	maxBytes := s.config.MaxRequestBodyMiB * 1024 * 1024
+	if err := decompressBody(ctx, maxBytes); err != nil {
+		ctx.share.leave()
+		s.writeBodyReadError(ctx, err, maxBytes)
+		return nil, false
+	}
+	finish := s.jsonDecode.begin(len(ctx.body))
+	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
+	finish()
+	if err == nil {
+		err = ctx.share.pause()
+	}
+	if err != nil {
+		ctx.share.leave()
+		s.writeLocalError(ctx, err)
+		return nil, false
+	}
+	return fields, true
+}
+
+// decompressBody replaces a compressed body with what it holds.
+func decompressBody(ctx *requestContext, maxBytes int) error {
+	encoding := strings.ToLower(strings.TrimSpace(ctx.request.Header.Get("Content-Encoding")))
+	if encoding == "" {
+		return nil
+	}
+	body, err := decompressRequestBody(ctx.body, encoding, maxBytes, ctx.memory, ctx.share.pause)
+	if err != nil {
+		return err
+	}
+	clearBody(ctx.body)
+	ctx.body = body
+	_ = ctx.memory.resize(cap(body))
+	ctx.share.resize(len(body))
+	ctx.request.Header.Del("Content-Encoding")
+	ctx.request.Header.Del("Content-Length")
+	return ctx.share.pause()
 }
 
 func isInferencePath(path string) bool {

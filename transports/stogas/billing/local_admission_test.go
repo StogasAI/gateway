@@ -102,7 +102,7 @@ func TestLocalLimitsChargeCredentialsAndTheirOrganization(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty()
-	if _, err := service.ConfigForToken(context.Background(), credential, nil); !errors.Is(err, ErrRateLimit) {
+	if _, err := service.ConfigForToken(context.Background(), credential, nil, waitHere); !errors.Is(err, ErrRateLimit) {
 		t.Fatalf("dashboard escaped the organization's bucket: %v", err)
 	}
 	if allowance, _ := entry(&service.credentialRequests, tokenAdmissionKey(credential)); allowance.tokens != credentialRequestLimit(defaultPlatformRequestsPerSecond).burst {

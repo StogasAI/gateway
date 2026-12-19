@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"runtime"
 	"strconv"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -247,14 +246,7 @@ func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.Sourc
 			}
 			return source.value, nil
 		}
-		// Compilation is bounded by available CPUs; misses do not create another queue.
-		if c.closed || c.sourceBuilds >= runtime.GOMAXPROCS(0) {
-			c.mu.Unlock()
-			return nil, ErrGatewayUnavailable
-		}
-		c.sourceBuilds++
 		c.mu.Unlock()
-		defer func() { c.mu.Lock(); c.sourceBuilds--; c.mu.Unlock() }()
 		return build()
 	})
 	if err != nil {
@@ -361,9 +353,7 @@ func (c *keyConfigCache) internSourcePluginsLocked(config *policy.Config) *share
 	if plan == nil {
 		plugins := &policy.Plugins{Redaction: config.Plugins.Redaction}
 		raw, _ := json.Marshal(plugins)
-		plan = &sharedRedactionPlan{owner: c, digest: digest, config: &policy.Config{Plugins: plugins}, bytes: int64(len(raw))*4 + 256}
-		c.plans[digest] = plan
-		c.bytes += plan.bytes
+		plan = c.addPlanLocked(digest, &policy.Config{Plugins: plugins}, int64(len(raw))*4+256)
 	}
 	plan.refs++
 	// Keep one copy of a dictionary: a limits-only revision drops its own. A

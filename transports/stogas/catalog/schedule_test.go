@@ -144,6 +144,41 @@ func TestRequestsUseTheCatalogStateInEffect(t *testing.T) {
 	}
 }
 
+// A newly approved catalog takes its place while requests are being prepared. Each of them keeps the
+// catalog that it started with, and the requests that start afterwards read the new one.
+func TestARequestKeepsTheCatalogThatItStartedWith(t *testing.T) {
+	previous := active.Load()
+	t.Cleanup(func() { active.Store(previous) })
+	loadTestCatalog(t)
+	approved, err := snapshotFromCatalogBytes(catalogWithSchedule(t, []map[string]any{
+		{"start": "2000-01-01T00:00:00Z", "graph": map[string]any{"deployments": map[string]any{
+			"openai-gpt-5.6-sol": promotedDeployment(t, "openai-gpt-5.6-sol"),
+		}}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pauses := 0
+	for _, test := range []struct{ name, output string }{{"during its preparation", "20"}, {"before it started", "10"}} {
+		resolved, err := ResolveRequest(RequestInput{
+			Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hello"}`),
+			Method: "POST",
+			Path:   "/v1/responses",
+			Policy: policyConfig(1),
+			Pause:  func() error { pauses++; active.Store(approved); return nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outputRate(resolved.Deployment) != test.output || (resolved.Deployment.ChainHash == promotedChainHash) != (test.output == "10") {
+			t.Fatalf("a catalog that was installed %s: %#v", test.name, resolved.Deployment)
+		}
+	}
+	if pauses == 0 {
+		t.Fatal("no catalog was installed during a preparation")
+	}
+}
+
 // catalogNode returns a copy of a node of the test catalog.
 func catalogNode(t *testing.T, kind, id string) map[string]any {
 	t.Helper()

@@ -762,9 +762,16 @@ func (s *Server) writeBillingError(ctx *requestContext, err error) {
 	s.writeErrorResponse(ctx, billingErrorResponse(err))
 }
 
-func (s *Server) writeRequestMemoryCapacity(ctx *requestContext) {
-	s.memory.refusedCapacity()
-	s.writeErrorResponse(ctx, capacityErrorResponse())
+// writeLocalError answers a failure before a provider call. Nobody waits for the answer of a
+// caller that left, and no refusal is recorded.
+func (s *Server) writeLocalError(ctx *requestContext, err error) {
+	if cancelledLocally(err) {
+		return
+	}
+	if errors.Is(err, errRequestMemoryCapacity) && !errors.Is(err, errRequestMemoryShare) {
+		s.memory.refusedCapacity()
+	}
+	s.writeErrorResponse(ctx, localErrorResponse(err))
 }
 
 type errorResponse struct {
@@ -848,6 +855,8 @@ func localErrorResponse(err error) errorResponse {
 		response := providerErrorResponse(nil, unsent.failure, unsent.ctx)
 		attributeProvider(response.payload, unsent.failure, unsent.provider)
 		return response
+	case errors.Is(err, errRequestMemoryShare):
+		return billingErrorResponse(stogasbilling.RateLimited(time.Second))
 	case errors.Is(err, errRequestMemoryCapacity):
 		return capacityErrorResponse()
 	case errors.As(err, &refusal), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -520,6 +521,82 @@ func TestSourceDeltaRequiresPinnedIdentityAndRevision(t *testing.T) {
 	}
 }
 
+// waitHere waits for the database where the caller stands.
+func waitHere(wait func() error) error { return wait() }
+
+// A key whose settings are not cached waits for the database without its request's place, and its
+// policies compile in a place of its organization, once for every request that waits. Cached settings
+// need neither, and a place that the organization does not get in time refuses the waiting requests
+// without a cached failure.
+func TestColdSettingsWaitWithoutAPlaceAndCompileInOne(t *testing.T) {
+	settings := fakeRow{result: "ok", waitMS: -1, columns: map[string]string{
+		"key_id": "key", "credentials_generation": "1",
+		"key_claims":     `{"keyId":"key","organizationId":"org","responsibleId":"user"}`,
+		"policy_sources": `[{"scope":"organization","id":"org","revision":1,"source":{"input":{"asciiOnly":true}}},{"scope":"key","id":"key","revision":1,"source":null}]`,
+	}}
+	var mu sync.Mutex
+	var steps []string
+	step := func(name string) {
+		mu.Lock()
+		defer mu.Unlock()
+		steps = append(steps, name)
+	}
+	answered := make(chan struct{})
+	service := scriptedService(t, 1, func(fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse) {
+		step("query")
+		<-answered
+		return []fakeRow{settings}, nil
+	})
+	refuse := true
+	service.ShareCPU(func(organization string, do func()) error {
+		step("place of " + organization)
+		if refuse {
+			return RateLimited(time.Second)
+		}
+		do()
+		return nil
+	})
+	claims := &APIKeyClaims{KeyID: "key", OrganizationID: "org", ResponsibleID: "user"}
+	request := func() (*KeyConfigSnapshot, error) {
+		return service.ConfigForAPIKey(context.Background(), "secret", claims, nil, func(wait func() error) error {
+			step("leave")
+			defer step("return")
+			return wait()
+		})
+	}
+	close(answered)
+	if snapshot, err := request(); snapshot != nil || !errors.Is(err, ErrRateLimit) {
+		t.Fatalf("a compilation without a place: %v", err)
+	}
+	if want := []string{"leave", "query", "place of org", "return"}; !slices.Equal(steps, want) {
+		t.Fatalf("steps %q, want %q", steps, want)
+	}
+	refuse, steps, answered = false, nil, make(chan struct{})
+	var group sync.WaitGroup
+	for range 8 {
+		group.Go(func() {
+			if snapshot, err := request(); err != nil || snapshot.Config.Input == nil || !snapshot.Config.Input.ASCIIOnly {
+				t.Errorf("settings %+v: %v", snapshot, err)
+			}
+		})
+	}
+	waitFor(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(steps) == 9
+	})
+	close(answered)
+	group.Wait()
+	slices.Sort(steps)
+	if want := append(append(slices.Repeat([]string{"leave"}, 8), "place of org", "query"), slices.Repeat([]string{"return"}, 8)...); !slices.Equal(steps, want) {
+		t.Fatalf("steps %q, want %q", steps, want)
+	}
+	steps = nil
+	if _, err := request(); err != nil || len(steps) != 0 {
+		t.Fatalf("cached settings took %q: %v", steps, err)
+	}
+}
+
 // A key with a policy that does not compile keeps the failure in its cache entry, with the sources that
 // compiled, so its retries reach neither PostgreSQL nor the compiler, and a sibling key reuses the
 // organization's policy.
@@ -539,7 +616,7 @@ func TestFailedChainAnswersFromCacheAndSharesItsCompiledSources(t *testing.T) {
 	s.keyConfigs.put("api:first", failed, time.Now())
 	s.keyConfigs.releaseSources(failed.sourceRefs)
 	// Without a database, a lookup that missed the cache would fail as unavailable.
-	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims); snapshot != nil || !errors.Is(err, policy.ErrInvalidConfig) {
+	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims, waitHere); snapshot != nil || !errors.Is(err, policy.ErrInvalidConfig) {
 		t.Fatalf("retry was not answered from the cache: %v", err)
 	}
 	sibling := *claims

@@ -4,49 +4,62 @@ import (
 	"bytes"
 	"compress/gzip"
 	"compress/zlib"
+	"context"
 	"errors"
 	"io"
 	"math/rand/v2"
+	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
+	stogas "github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
+
+var requestCodecs = []string{"gzip", "deflate", "br", "zstd"}
+
+func encodeBody(t *testing.T, encoding string, body []byte) []byte {
+	t.Helper()
+	var encoded bytes.Buffer
+	var writer io.WriteCloser
+	var err error
+	switch encoding {
+	case "gzip":
+		writer = gzip.NewWriter(&encoded)
+	case "deflate":
+		writer = zlib.NewWriter(&encoded)
+	case "br":
+		writer = brotli.NewWriter(&encoded)
+	case "zstd":
+		writer, err = zstd.NewWriter(&encoded)
+	}
+	if err == nil {
+		_, err = writer.Write(body)
+	}
+	if err == nil {
+		err = writer.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded.Bytes()
+}
 
 func TestRequestCodecsBoundDecodedOutputAndReleaseScratch(t *testing.T) {
 	payload := bytes.Repeat([]byte("private text "), 10000)
-	for _, encoding := range []string{"gzip", "deflate", "br", "zstd"} {
+	for _, encoding := range requestCodecs {
 		t.Run(encoding, func(t *testing.T) {
-			var encoded bytes.Buffer
-			var writer io.WriteCloser
-			switch encoding {
-			case "gzip":
-				writer = gzip.NewWriter(&encoded)
-			case "deflate":
-				writer = zlib.NewWriter(&encoded)
-			case "br":
-				writer = brotli.NewWriter(&encoded)
-			case "zstd":
-				var err error
-				writer, err = zstd.NewWriter(&encoded)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if _, err := writer.Write(payload); err != nil {
-				t.Fatal(err)
-			}
-			if err := writer.Close(); err != nil {
-				t.Fatal(err)
-			}
+			encoded := encodeBody(t, encoding, payload)
 			for _, maximum := range []int{len(payload) - 1, len(payload), len(payload) + 1} {
 				admission := newRequestMemoryAdmission()
-				lease, ok := admission.acquire(encoded.Cap())
+				lease, ok := admission.acquire(cap(encoded))
 				if !ok {
 					t.Fatal("initial reservation")
 				}
-				decoded, err := decompressRequestBody(encoded.Bytes(), encoding, maximum, lease)
+				decoded, err := decompressRequestBody(encoded, encoding, maximum, lease, func() error { return nil })
 				if maximum < len(payload) {
 					if !errors.Is(err, errRequestBodyTooLarge) {
 						t.Fatalf("oversize %s=%v", encoding, err)
@@ -85,7 +98,7 @@ func TestZstdBodiesOfEverySizeArriveWhole(t *testing.T) {
 	decode := func(encoded []byte, maximum int) ([]byte, error) {
 		lease, _ := newRequestMemoryAdmission().acquire(cap(encoded))
 		defer lease.release()
-		return decompressRequestBody(encoded, "zstd", maximum, lease)
+		return decompressRequestBody(encoded, "zstd", maximum, lease, func() error { return nil })
 	}
 	for name, source := range map[string][]byte{"text": text, "noise": noise, "zeros": make([]byte, 3<<20)} {
 		sizes := []int{1, 1000, 2_500_000}
@@ -123,4 +136,114 @@ func TestZstdBodiesOfEverySizeArriveWhole(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Decompression pauses between its steps, and ends where a pause does, such as when the caller left.
+func TestDecompressionEndsAtAPause(t *testing.T) {
+	payload := bytes.Repeat([]byte("private text "), 300_000)
+	for _, encoding := range requestCodecs {
+		encoded := encodeBody(t, encoding, payload)
+		admission := newRequestMemoryAdmission()
+		lease, _ := admission.acquire(cap(encoded))
+		pauses := 0
+		decoded, err := decompressRequestBody(encoded, encoding, 128<<20, lease, func() error {
+			if pauses++; pauses == 4 {
+				return context.Canceled
+			}
+			return nil
+		})
+		if decoded != nil || !errors.Is(err, context.Canceled) || pauses != 4 {
+			t.Errorf("%s: %d bytes after %d pauses, %v", encoding, len(decoded), pauses, err)
+		}
+		if lease.release(); admission.reserved.Load() != 0 {
+			t.Errorf("%s: left %d bytes of memory reserved", encoding, admission.reserved.Load())
+		}
+	}
+}
+
+// decodeBody reads the fields of a body in any encoding, and answers one that it cannot read. The
+// request keeps its place only with its fields.
+func TestDecodeBody(t *testing.T) {
+	body := `{"model":"gpt-5"}`
+	tests := []struct {
+		name, encoding string
+		body           []byte
+		status         int
+		message        string
+	}{
+		{"no encoding", "", []byte(body), http.StatusOK, ""},
+		{"spaces and capitals around the encoding", " GZIP ", gzipBody(t, body), http.StatusOK, ""},
+		{"a body in another encoding than it names", "gzip", []byte(body), http.StatusBadRequest, "Invalid compressed request body"},
+		{"a body over the size limit", "gzip", gzipBody(t, strings.Repeat("a", 1<<20+1)), http.StatusRequestEntityTooLarge, "exceeds max allowed size"},
+		{"an empty body", "gzip", gzipBody(t, ""), http.StatusBadRequest, "invalid_json"},
+		{"JSON without fields", "gzip", gzipBody(t, `[]`), http.StatusBadRequest, "invalid_json"},
+	}
+	for _, encoding := range requestCodecs {
+		tests = append(tests, struct {
+			name, encoding string
+			body           []byte
+			status         int
+			message        string
+		}{encoding, encoding, encodeBody(t, encoding, []byte(body)), http.StatusOK, ""})
+	}
+	for _, test := range tests {
+		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, share: newCPUShare()}
+		ctx := newTestRequest(t)
+		testRequestBody(ctx, test.body)
+		ctx.request.Header.Set("Content-Encoding", test.encoding)
+		fields, ok := server.decodeBody(ctx, apiCredential{Claims: &billing.APIKeyClaims{OrganizationID: "a"}})
+		working := server.share.diagnostics().Working
+		if test.status == http.StatusOK {
+			if !ok || string(fields["model"]) != `"gpt-5"` || string(ctx.body) != body || ctx.request.Header.Get("Content-Encoding") != "" || working != 1 {
+				t.Errorf("%s: fields %q, body %q, %d places taken", test.name, fields, ctx.body, working)
+			}
+			continue
+		}
+		if response := testResponse(ctx); ok || working != 0 || response.Code != test.status || !strings.Contains(response.Body.String(), test.message) {
+			t.Errorf("%s: read: %t, %d places taken, answer %d %s", test.name, ok, working, response.Code, response.Body)
+		}
+	}
+}
+
+// A compressed body of a few bytes can hold megabytes, so the request decompresses it only once it
+// has its place, and counts from then on as the size that it has.
+func TestCompressedBodyWaitsForItsPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 128}, share: newCPUShare(), memory: newRequestMemoryAdmission()}
+		share := server.share
+		share.places, share.beside = 1, 0
+		other, _ := shareRequest(smallRequest)
+		held, err := share.enter(other, "other")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := newTestRequest(t)
+		ctx.memory.release()
+		body := gzipBody(t, `{"input":"`+strings.Repeat("a", largeRequest)+`"}`)
+		testRequestBody(ctx, body)
+		ctx.memory, _ = server.memory.acquire(cap(body))
+		ctx.request.Header.Set("Content-Encoding", "gzip")
+		read := make(chan bool, 1)
+		go func() {
+			_, ok := server.decodeBody(ctx, apiCredential{Claims: &billing.APIKeyClaims{OrganizationID: "a"}})
+			read <- ok
+		}()
+		synctest.Wait()
+		if got := share.diagnostics(); got.Waiting != 1 || len(ctx.body) > 1<<16 || server.memory.reserved.Load() != minimumRequestWeightBytes {
+			t.Fatalf("before its place: body of %d bytes, %d bytes of memory, diagnostics %+v", len(ctx.body), server.memory.reserved.Load(), got)
+		}
+		held.leave()
+		if !<-read || len(ctx.body) < largeRequest || server.memory.reserved.Load() < requestMemoryWeight(largeRequest, 0) {
+			t.Fatalf("body of %d bytes, %d bytes of memory: %s", len(ctx.body), server.memory.reserved.Load(), testResponse(ctx).Body)
+		}
+		if working := share.orgs["a"].working; working[shareClass(smallRequest)] != 0 || working[shareClass(largeRequest)] != 1 {
+			t.Fatalf("places by size %v", working)
+		}
+		// A place that a smaller request took is free for the next one.
+		ctx.share.leave()
+		if got := share.diagnostics(); got.Working != 0 || share.orgs["a"].runs(shareClasses-1) != 0 {
+			t.Fatalf("diagnostics %+v, places by size %v", got, share.orgs["a"].working)
+		}
+		ctx.memory.release()
+	})
 }

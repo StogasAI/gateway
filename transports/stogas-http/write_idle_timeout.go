@@ -41,6 +41,9 @@ type responseWriter struct {
 	control  *http.ResponseController
 	deadline time.Time
 	idle     time.Duration
+	// share is the request's place among the requests that prepare. Each Write of an answer gives
+	// it up, so a caller that reads slowly or not at all never holds one.
+	share *shareTicket
 	// pads completes each Write to whole blocks, and stream says that a Write holds whole
 	// events of an event stream. padding is the buffer that the last part of a Write is
 	// completed in.
@@ -54,6 +57,7 @@ type responseWriter struct {
 // padded Write completes its last part and sends both in one write, so that no flush, and so
 // no TLS or session record, has the length of the data alone.
 func (w *responseWriter) Write(data []byte) (int, error) {
+	w.share.leave()
 	written := 0
 	for len(data) > 0 {
 		deadline := time.Now().Add(w.idle)
@@ -92,7 +96,7 @@ func (w *responseWriter) Write(data []byte) (int, error) {
 }
 
 func boundedResponse(ctx *requestContext) *responseWriter {
-	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout}
+	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share}
 }
 
 // writeResponse sends a whole body. Only a JSON document has bytes that its reader skips, so
@@ -119,6 +123,8 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	defer stop()
 	defer source.Close()
 	writer := boundedResponse(ctx)
+	// The stream's own goroutine prepares a fallback while this one writes keepalives.
+	writer.share = nil
 	writer.pads, writer.stream = ctx.padding.Response, true
 	defer func() { source.delivered(writer.added) }()
 	interval := time.Duration(ctx.padding.IntervalMilliseconds) * time.Millisecond

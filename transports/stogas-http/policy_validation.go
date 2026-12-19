@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -42,15 +41,11 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 		s.writeCatalogError(ctx, catalog.ErrInvalidJSON)
 		return
 	}
-	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
-	if err != nil {
-		if errors.Is(err, errRequestMemoryCapacity) {
-			s.writeRequestMemoryCapacity(ctx)
-			return
-		}
-		s.writeCatalogError(ctx, err)
+	fields, ok := s.decodeBody(ctx, credential)
+	if !ok {
 		return
 	}
+	defer func() { ctx.share.leave() }()
 	key, err := takeEncryptionKeys(fields)
 	if err != nil {
 		s.writeBillingError(ctx, err)
@@ -74,6 +69,7 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 	if credential.PolicyCheck != nil {
 		organizationID = credential.PolicyCheck.OrganizationID
 	} else {
+		ctx.share.leave()
 		claims, err := s.runtime.Billing().AuthorizePolicyValidation(ctx.request.Context(), credential.Raw, credential.Token)
 		if err != nil {
 			s.writeBillingError(ctx, err)
@@ -81,14 +77,10 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 		}
 		organizationID = claims.OrganizationID
 	}
-	ticket, ok := s.enterShare(ctx, organizationID)
-	if !ok {
+	if !s.enterShare(ctx, organizationID) {
 		return
 	}
-	started := time.Now()
 	result, err := s.runtime.Billing().ValidatePolicySources(sources, organizationID, key)
-	ticket.chargeSince(started)
-	ticket.leave()
 	if err != nil {
 		if errors.Is(err, customerkey.ErrKey) || errors.Is(err, billing.ErrGatewayUnavailable) {
 			s.writeBillingError(ctx, err)

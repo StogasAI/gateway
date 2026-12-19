@@ -2,8 +2,8 @@ package billing
 
 import (
 	"crypto/sha256"
-	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -12,13 +12,17 @@ import (
 )
 
 type sharedRedactionPlan struct {
-	owner    *keyConfigCache
-	digest   [32]byte
-	config   *policy.Config
-	compiled *redaction.Policy
-	bytes    int64
-	refs     int
-	building bool
+	owner  *keyConfigCache
+	digest [32]byte
+	config *policy.Config
+	// matcher builds the matcher once. The requests that need it meanwhile wait
+	// for that build, which takes about 80 ms for the largest dictionary and
+	// 5 ms for a thousand names. Each request builds in its CPU place, which
+	// bounds how many dictionaries build at once.
+	matcher func() (*redaction.Policy, error)
+	built   bool
+	bytes   int64
+	refs    int
 }
 
 // redactionPlanDigest identifies a matcher by the redaction settings alone.
@@ -64,32 +68,35 @@ func (snapshot *PolicySnapshot) RedactionIdentity() [32]byte {
 	return redactionSourcesDigest(snapshot.Config)
 }
 
+// addPlanLocked caches a plan without a reference or a matcher yet.
+func (c *keyConfigCache) addPlanLocked(digest [32]byte, config *policy.Config, bytes int64) *sharedRedactionPlan {
+	plan := &sharedRedactionPlan{owner: c, digest: digest, config: config, bytes: bytes}
+	plan.matcher = sync.OnceValues(plan.build)
+	c.plans[digest] = plan
+	c.bytes += bytes
+	return plan
+}
+
 func (plan *sharedRedactionPlan) get() (*redaction.Policy, error) {
 	c := plan.owner
 	c.mu.Lock()
-	if plan.compiled != nil {
+	if plan.built {
 		c.planStats.Hits++
-		compiled := plan.compiled
-		c.mu.Unlock()
-		return compiled, nil
+	} else {
+		c.planStats.Misses++
 	}
-	c.planStats.Misses++
-	// Bound scratch memory and CPU for distinct cold dictionaries as well as duplicate builds.
-	if plan.building || c.planStats.Building >= runtime.GOMAXPROCS(0) {
-		c.planStats.Busy++
-		c.mu.Unlock()
-		return nil, ErrGatewayUnavailable
-	}
-	plan.building = true
-	c.planStats.Building++
 	c.mu.Unlock()
+	return plan.matcher()
+}
+
+func (plan *sharedRedactionPlan) build() (*redaction.Policy, error) {
+	c := plan.owner
 	started := time.Now()
 	compiled, err := policy.CompileRedaction(plan.config)
 	micros := uint64(time.Since(started).Microseconds())
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	plan.building = false
-	c.planStats.Building--
+	plan.built = true
 	c.planStats.Builds++
 	c.planStats.BuildTotalMicros += micros
 	c.planStats.BuildMaxMicros = max(c.planStats.BuildMaxMicros, micros)
@@ -97,7 +104,6 @@ func (plan *sharedRedactionPlan) get() (*redaction.Policy, error) {
 		c.planStats.BuildFailures++
 		return nil, err
 	}
-	plan.compiled = compiled
 	weight := compiled.MemoryBytes()
 	plan.bytes += weight
 	c.planStats.LargestEntryBytes = max(c.planStats.LargestEntryBytes, plan.bytes)
@@ -119,8 +125,6 @@ type PolicyCacheDiagnostics struct {
 	Misses            uint64 `json:"misses"`
 	Evictions         uint64 `json:"evictions"`
 	Expired           uint64 `json:"expired"`
-	Building          int    `json:"building"`
-	Busy              uint64 `json:"busy"`
 	Builds            uint64 `json:"builds"`
 	BuildFailures     uint64 `json:"buildFailures"`
 	BuildTotalMicros  uint64 `json:"buildTotalMicros"`

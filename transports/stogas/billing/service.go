@@ -257,6 +257,19 @@ type Service struct {
 	apiKeyPepperFingerprint string
 	inferenceTokenPublicKey *inferenceTokenKey
 	byok                    *byokDecryptor
+	cpu                     func(organization string, do func()) error
+}
+
+// ShareCPU makes the compilation of an organization's policies take its turn among all work for
+// organizations. Call it before serving.
+func (s *Service) ShareCPU(run func(organization string, do func()) error) { s.cpu = run }
+
+func (s *Service) shareCPU(organization string, do func()) error {
+	if s.cpu == nil {
+		do()
+		return nil
+	}
+	return s.cpu(organization, do)
 }
 
 type DiagnosticsSnapshot struct {

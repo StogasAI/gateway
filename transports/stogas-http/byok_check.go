@@ -1,7 +1,6 @@
 package stogashttp
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -22,15 +21,11 @@ func (s *Server) checkByok(ctx *requestContext) {
 		s.writeCatalogError(ctx, catalog.ErrInvalidJSON)
 		return
 	}
-	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
-	if err != nil {
-		if errors.Is(err, errRequestMemoryCapacity) {
-			s.writeRequestMemoryCapacity(ctx)
-			return
-		}
-		s.writeCatalogError(ctx, err)
+	fields, ok := s.decodeBody(ctx, credential)
+	if !ok {
 		return
 	}
+	defer func() { ctx.share.leave() }()
 	keys, err := takeEncryptionKeys(fields)
 	if err != nil {
 		s.writeBillingError(ctx, err)
@@ -48,6 +43,7 @@ func (s *Server) checkByok(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
+	ctx.share.leave()
 	result, err := s.runtime.CheckByok(ctx.request.Context(), credential.Check, keys)
 	if err != nil {
 		s.writeBillingError(ctx, err)

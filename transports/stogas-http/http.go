@@ -247,18 +247,19 @@ func (s *Server) inference(ctx *requestContext) {
 		var admitted bool
 		lease, admitted = s.memory.acquire(cap(ctx.body))
 		if !admitted {
-			s.writeRequestMemoryCapacity(ctx)
+			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
 	}
 	ctx.memory = lease
-	// Preparation charges its peak until the run releases its input. A request
-	// that fails first keeps that charge until finalization releases its state.
+	// Preparation charges its peak from its start until the run releases its
+	// input. A request that fails first keeps that charge until finalization
+	// releases its state.
 	preparation := s.memory.newLease(requestLifetimeMemory)
 	requestComplete := true
 	defer func() {
 		if requestComplete {
-			clear(ctx.body)
+			clearBody(ctx.body)
 			ctx.body = nil
 			preparation.release()
 			lease.release()
@@ -295,14 +296,10 @@ func (s *Server) inference(ctx *requestContext) {
 			defer preparation.release()
 			defer s.requests.end()
 			finalize()
-			clear(body)
+			clearBody(body)
 		}()
 	}()
 
-	if !preparation.grow(int(requestPreparationWeight(len(ctx.body), cap(ctx.body)))) {
-		s.writeRequestMemoryCapacity(ctx)
-		return
-	}
 	run := s.startRun(ctx, requestStartedAt, preparation)
 	if run == nil {
 		return

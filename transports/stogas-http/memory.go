@@ -275,31 +275,27 @@ func (a *requestMemoryAdmission) failureCounter(class memoryReservationClass) *a
 	}
 }
 
-func (l *requestMemoryLease) resize(bodyBytes int) bool {
+// resize charges a body of bodyBytes. Only a larger body can be refused.
+func (l *requestMemoryLease) resize(bodyBytes int) error {
 	if l == nil || l.admission == nil {
-		return false
+		return errRequestMemoryCapacity
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.released.Load() {
-		return false
+		return errRequestMemoryCapacity
 	}
 	weight := max(requestMemoryWeight(bodyBytes, l.structure+l.response), l.retained)
-	delta := weight - l.weight
-	if delta == 0 {
-		l.bodyBytes = bodyBytes
-		return true
-	}
-	if delta > 0 {
-		if !l.take(delta, l.admission.budgetBytes()) {
-			return false
+	if delta := weight - l.weight; delta > 0 {
+		if err := l.admit(delta); err != nil {
+			return err
 		}
-	} else {
+	} else if delta < 0 {
 		l.give(l.class, -delta)
 	}
 	l.weight = weight
 	l.bodyBytes = bodyBytes
-	return true
+	return nil
 }
 
 // The structure charge follows the original request lease through inference,
@@ -322,10 +318,27 @@ func (l *requestMemoryLease) admitJSON(values int) error {
 		return errRequestMemoryCapacity
 	}
 	weight := max(requestMemoryWeight(l.bodyBytes, structure+l.response), l.retained)
-	if !l.take(weight-l.weight, l.admission.budgetBytes()) {
-		return errRequestMemoryCapacity
+	if err := l.admit(weight - l.weight); err != nil {
+		return err
 	}
 	l.structure, l.weight = structure, weight
+	return nil
+}
+
+// growInput reserves bytes that the request needs before its provider call.
+func (l *requestMemoryLease) growInput(bytes int64) error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.released.Load() {
+		return errRequestMemoryCapacity
+	}
+	if err := l.admit(bytes); err != nil {
+		return err
+	}
+	l.weight += bytes
 	return nil
 }
 
@@ -436,6 +449,18 @@ func (l *requestMemoryLease) shrink(bytes int) {
 
 func (l *requestMemoryLease) release() { l.reclaim() }
 
+// admit takes bytes that a request needs before its provider call, unless its
+// organization holds its part of the budget already. Callers hold l.mu.
+func (l *requestMemoryLease) admit(bytes int64) error {
+	if !l.admission.fitsPart(l.owner, bytes) {
+		return errRequestMemoryShare
+	}
+	if !l.take(bytes, l.admission.budgetBytes()) {
+		return errRequestMemoryCapacity
+	}
+	return nil
+}
+
 // take reserves bytes for the lease and counts them for its organization.
 // Callers hold l.mu.
 func (l *requestMemoryLease) take(bytes, budget int64) bool {
@@ -452,17 +477,27 @@ func (l *requestMemoryLease) give(class memoryReservationClass, bytes int64) {
 	l.owner.add(-bytes)
 }
 
-// attach counts the lease for o from now on, unless it already counts for an
-// organization or holds nothing more.
+// attach counts the lease for o from now on, and no longer for the bearer of a
+// token that it counted for. A lease that holds nothing more counts for nobody.
 func (l *requestMemoryLease) attach(o *memoryOwner) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.owner != nil || l.released.Load() && l.weight == 0 {
+	if l.released.Load() && l.weight == 0 {
 		l.admission.detach(o)
 		return
 	}
+	if previous := l.owner; previous != nil {
+		previous.add(-l.weight)
+		l.admission.detach(previous)
+	}
 	l.owner = o
 	o.add(l.weight)
+}
+
+func (l *requestMemoryLease) countsFor(org string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.owner != nil && l.owner.id == org
 }
 
 // settle ends the lease's count for its organization once the lease holds

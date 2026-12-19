@@ -12,9 +12,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
-func decompressRequestBody(encoded []byte, encoding string, maximum int, lease *requestMemoryLease) ([]byte, error) {
+// decompressRequestBody calls pause between its steps, and ends with the error that pause returns.
+func decompressRequestBody(encoded []byte, encoding string, maximum int, lease *requestMemoryLease, pause func() error) ([]byte, error) {
 	if encoding == "zstd" {
-		return decodeZstdBody(encoded, maximum, lease)
+		return decodeZstdBody(encoded, maximum, lease, pause)
 	}
 	raw := bytes.NewReader(encoded)
 	var decoded io.Reader
@@ -45,7 +46,21 @@ func decompressRequestBody(encoded []byte, encoding string, maximum int, lease *
 	}
 	// Decoder state and its reference to encoded bytes end before the caller
 	// releases the compressed-body reservation and enters provider processing.
-	return readAdmittedBody(decoded, maximum, lease, cap(encoded), -1)
+	return readAdmittedBody(pausingReader{decoded, pause}, maximum, lease, cap(encoded), -1)
+}
+
+// pausingReader pauses before each read of at most 1 MiB, which Brotli, the slowest codec,
+// decompresses in about 3 ms.
+type pausingReader struct {
+	reader io.Reader
+	pause  func() error
+}
+
+func (r pausingReader) Read(data []byte) (int, error) {
+	if err := r.pause(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(data[:min(len(data), 1<<20)])
 }
 
 const (
@@ -56,7 +71,7 @@ const (
 )
 
 // decodeZstdBody decodes into the body itself, which also serves as the decoder's window.
-func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease) ([]byte, error) {
+func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease, pause func() error) ([]byte, error) {
 	decoder, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(uint64(max(maximum, zstdWindowBytes))), zstd.WithDecodeAllCapLimit(true))
 	if err != nil {
 		return nil, err
@@ -64,20 +79,18 @@ func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease) ([]b
 	defer decoder.Close()
 	var output []byte
 	for capacity := min(32<<10, maximum); ; capacity = min(maximum, capacity*2) {
-		if !lease.resize(cap(encoded) + cap(output) + capacity) {
-			clear(output)
-			return nil, errRequestMemoryCapacity
+		if err := lease.resize(cap(encoded) + cap(output) + capacity); err != nil {
+			return nil, err
 		}
-		clear(output)
 		output = make([]byte, 0, capacity)
-		if !lease.resize(cap(encoded) + cap(output)) {
+		if lease.resize(cap(encoded)+cap(output)) != nil {
 			panic("shrinking a live body lease failed")
 		}
 		decoded, err := decoder.DecodeAll(encoded, output)
 		if err == nil {
 			return decoded, nil
 		}
-		clear(output[:cap(output)])
+		clearBody(output[:cap(output)])
 		// The decoder can report a block that does not fit the output as a broken one. With room for a
 		// whole block, only a broken one stops it.
 		if !errors.Is(err, zstd.ErrDecoderSizeExceeded) && capacity-len(decoded) >= zstdBlockBytes {
@@ -85,6 +98,9 @@ func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease) ([]b
 		}
 		if capacity == maximum {
 			return nil, errRequestBodyTooLarge
+		}
+		if err := pause(); err != nil {
+			return nil, err
 		}
 	}
 }

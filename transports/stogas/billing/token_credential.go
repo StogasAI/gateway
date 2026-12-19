@@ -75,6 +75,9 @@ func (c *TokenCredential) Authentication() string {
 	return policy.AuthenticationDashboard
 }
 
+// Bearer names whose token it is: a workload's or a member's dashboard session's.
+func (c *TokenCredential) Bearer() string { return tokenAdmissionKey(c) }
+
 // workloadIdentity names the workload identity that the token acts for, or is empty.
 func (c *TokenCredential) workloadIdentity() string {
 	if c == nil {

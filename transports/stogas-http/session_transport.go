@@ -74,7 +74,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		lease, ok := s.memory.acquire(0)
 		if !ok {
 			closeUnreadRequest(ctx)
-			s.writeRequestMemoryCapacity(ctx)
+			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
 		ctx.memory = lease
@@ -87,7 +87,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		defer releaseTransport()
 		defer func() {
 			if !lease.transferred {
-				clear(ctx.body)
+				clearBody(ctx.body)
 				ctx.body = nil
 				lease.release()
 			}

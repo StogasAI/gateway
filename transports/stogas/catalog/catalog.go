@@ -4,15 +4,15 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
+// active is the approved catalog. A catalog never changes once it is loaded, so a request reads the
+// one that it started with, and a new one takes its place at any time.
 var active atomic.Pointer[snapshot]
-var activationMu sync.RWMutex
 
 func init() {
 	snap, err := loadSnapshot()

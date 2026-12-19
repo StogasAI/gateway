@@ -197,24 +197,29 @@ type keyConfigRow struct {
 	EncryptionKeys        map[string]string
 }
 
+// ConfigForAPIKey reads a key's settings. A request that does not find them in the cache waits for
+// the database in outside, so that it can give up what working requests share meanwhile.
 func (s *Service) ConfigForAPIKey(
 	ctx context.Context,
 	rawAPIKey string,
 	claims *APIKeyClaims,
 	encryptionKeys customerkey.Keys,
+	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
 	if s == nil || claims == nil {
 		return nil, ErrInvalidAPIKey
 	}
 	apiKeyHash := hashAPIKey(rawAPIKey, s.apiKeyPepper)
 	cacheKey := "api:" + apiKeyHash
-	return s.cachedOrFetchKeyConfig(ctx, cacheKey, &apiKeyHash, nil, claims.KeyID, encryptionKeys, claims)
+	return s.cachedOrFetchKeyConfig(ctx, cacheKey, &apiKeyHash, nil, claims.KeyID, encryptionKeys, claims, outside)
 }
 
+// ConfigForToken reads the settings of the key that a token names, as ConfigForAPIKey does.
 func (s *Service) ConfigForToken(
 	ctx context.Context,
 	credential *TokenCredential,
 	encryptionKeys customerkey.Keys,
+	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
 	if s == nil || credential == nil {
 		return nil, ErrInvalidAPIKey
@@ -228,6 +233,7 @@ func (s *Service) ConfigForToken(
 		credential.KeyID,
 		encryptionKeys,
 		nil,
+		outside,
 	)
 	if err != nil {
 		return nil, err
@@ -246,25 +252,30 @@ func (s *Service) cachedOrFetchKeyConfig(
 	expectedKeyID string,
 	encryptionKeys customerkey.Keys,
 	claims *APIKeyClaims,
+	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
 	if snapshot, err := s.keyConfigs.current(cacheKey, time.Now()); err != nil {
 		return nil, err
 	} else if snapshot != nil {
 		return snapshot, snapshot.checkEncryptionKeys(encryptionKeys)
 	}
-	value, err, _ := s.keyConfigFlights.Do(cacheKey, func() (any, error) {
-		if snapshot, err := s.keyConfigs.current(cacheKey, time.Now()); snapshot != nil || err != nil {
-			return snapshot, err
-		}
-		return s.fetchKeyConfig(
-			ctx,
-			cacheKey,
-			hashedKey,
-			token,
-			expectedKeyID,
-			encryptionKeys,
-			claims,
-		)
+	var value any
+	err := outside(func() (err error) {
+		value, err, _ = s.keyConfigFlights.Do(cacheKey, func() (any, error) {
+			if snapshot, err := s.keyConfigs.current(cacheKey, time.Now()); snapshot != nil || err != nil {
+				return snapshot, err
+			}
+			return s.fetchKeyConfig(
+				ctx,
+				cacheKey,
+				hashedKey,
+				token,
+				expectedKeyID,
+				encryptionKeys,
+				claims,
+			)
+		})
+		return err
 	})
 	if err != nil {
 		snapshot, _ := value.(*KeyConfigSnapshot)
@@ -355,7 +366,11 @@ func (s *Service) fetchKeyConfig(
 	if claims != nil && (row.Claims == nil || row.Claims.KeyID != claims.KeyID || row.Claims.OrganizationID != claims.OrganizationID || row.Claims.ResponsibleID != claims.ResponsibleID || derefString(row.Claims.MemberFolderID) != derefString(claims.MemberFolderID)) {
 		return nil, ErrInvalidAPIKey
 	}
-	snapshot, err := s.composeKeyConfig(row, pins, encryptionKeys)
+	// Several requests may wait for these settings, so compiling them takes a place of its own.
+	var snapshot *KeyConfigSnapshot
+	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, pins, encryptionKeys) }); refused != nil {
+		return nil, refused
+	}
 	if snapshot == nil {
 		return nil, err
 	}

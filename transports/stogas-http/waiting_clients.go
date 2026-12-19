@@ -71,7 +71,7 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 		}
 		if !s.memory.reserve(requestLifetimeMemory, requestRetainedBytes) {
 			closeUnreadRequest(ctx)
-			s.writeRequestMemoryCapacity(ctx)
+			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
 		response := &publicResponse{ResponseWriter: ctx.writer, control: control, waiting: &s.waitingClients, memory: s.memory, ctx: ctx, upload: -1}

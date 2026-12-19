@@ -44,7 +44,6 @@ type keyConfigCache struct {
 	sources           map[string]*sharedPolicySource
 	sourceOwners      map[policySourceOwner]ownedPolicySource
 	sourceFlights     singleflight.Group
-	sourceBuilds      int
 	plans             map[[32]byte]*sharedRedactionPlan
 	credentials       map[[32]byte]*sharedCredential
 	credentialSources map[[32]byte]*sharedCredentialPolicy
@@ -287,9 +286,7 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 					raw, _ := json.Marshal(config.Plugins)
 					weight += int64(len(raw)) * 4
 				}
-				plan = &sharedRedactionPlan{owner: c, digest: digest, config: config, bytes: weight}
-				c.plans[digest] = plan
-				c.bytes += plan.bytes
+				plan = c.addPlanLocked(digest, config, weight)
 			}
 			plan.refs++
 			snapshot.matchers = append(snapshot.matchers, plan)

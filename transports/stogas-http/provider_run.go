@@ -190,6 +190,10 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	}
 	// The body names the Azure deployment that the hold chose.
 	if stogas.BindHeldAccount(r.keyConfig, state, wireModel) {
+		if err := r.share.resume(); err != nil {
+			return err
+		}
+		defer r.share.leave()
 		if request, err = resolution.ToBifrost(pair.ctx); err != nil {
 			return err
 		}
@@ -265,11 +269,20 @@ func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.Resolv
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
 		return nil, err
 	}
+	if err := r.share.pause(); err != nil {
+		return nil, err
+	}
 	if err := state.Adapter.EstimateHold(state); err != nil {
+		return nil, err
+	}
+	if err := r.share.pause(); err != nil {
 		return nil, err
 	}
 	request, err := resolution.ToBifrost(pair.ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.share.pause(); err != nil {
 		return nil, err
 	}
 	if err := stogas.PrepareProviderRequest(pair.ctx, state, request); err != nil {
@@ -294,8 +307,13 @@ func (r *providerRun) bindFrom(first *catalog.ResolvedRequest) bool {
 // stopped the previous pair, or nil after a provider failure, and cause is what
 // the failure rules out.
 func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
+	defer r.share.leave()
 	for {
-		if err := r.waitError(); err != nil {
+		err := r.waitError()
+		if err == nil {
+			err = r.share.resume()
+		}
+		if err != nil {
 			r.local = err
 			return false
 		}

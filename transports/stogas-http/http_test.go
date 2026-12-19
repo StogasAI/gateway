@@ -364,19 +364,22 @@ func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testi
 			testRequestBody(ctx, `{"`+field+`":[`+strings.Repeat(`{},`, 6000)+`{}]}`)
 			ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 			t.Cleanup(ctx.memory.release)
-			ctx.credential = &apiCredential{Raw: "authenticated-fixture"}
 			// No runtime/database is installed: reaching configuration fetch
-			// instead of admission would fail this test.
+			// instead of admission would fail this test. A request that counts
+			// for somebody is refused for its part of the memory.
+			status, code := http.StatusServiceUnavailable, "gateway_capacity_exceeded"
+			ctx.credential = &apiCredential{Raw: "authenticated-fixture"}
 			switch path {
 			case policyValidationPath:
 				server.validatePolicy(ctx)
 			case policySimulationPath:
+				status, code = http.StatusTooManyRequests, "rate_limit_exceeded"
 				ctx.credential = &apiCredential{Token: &billing.TokenCredential{}}
 				server.simulatePolicy(ctx)
 			default:
 				server.inference(ctx)
 			}
-			if testResponse(ctx).Code != http.StatusServiceUnavailable || !strings.Contains(testResponse(ctx).Body.String(), "gateway_capacity_exceeded") {
+			if testResponse(ctx).Code != status || !strings.Contains(testResponse(ctx).Body.String(), code) {
 				t.Fatalf("dense JSON bypassed admission: %d, %s", testResponse(ctx).Code, testResponse(ctx).Body.String())
 			}
 			ctx.memory.release()
@@ -582,52 +585,42 @@ func TestReadinessRouteIsPrivateAndExclusive(t *testing.T) {
 	}
 }
 
-func TestRequestDecompressionGzip(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	testRequestBody(ctx, gzipBody(t, `{"model":"gpt-5"}`))
+func TestRequestBodyAdmissionChecksHeadersBeforeReadingStream(t *testing.T) {
+	for _, test := range []struct {
+		name, key, contentType string
+		status                 int
+	}{
+		{"no API key", "", "application/json", http.StatusUnauthorized},
+		{"another content type", "Bearer test-key", "text/plain", http.StatusUnsupportedMediaType},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
+			ctx := newTestRequest(t)
+			testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+			ctx.request.Method = http.MethodPost
+			ctx.request.Header.Set("Authorization", test.key)
+			ctx.request.Header.Set("Content-Type", test.contentType)
+			ctx.request.Header.Set("Content-Encoding", "gzip")
+			reader := &countingRequestReader{reader: strings.NewReader("not gzip")}
+			testRequestBodyStream(ctx, reader, reader.reader.Len())
 
-	called := false
-	server.requestDecompression(func(ctx *requestContext) {
-		called = true
-		if got := string(ctx.body); got != `{"model":"gpt-5"}` {
-			t.Fatalf("expected decompressed body, got %q", got)
-		}
-		if encoding := string(ctx.request.Header.Get("Content-Encoding")); encoding != "" {
-			t.Fatalf("expected content encoding to be removed, got %q", encoding)
-		}
-	})(ctx)
+			server.requestBodyAdmission(func(*requestContext) {
+				t.Fatal("next handler should not be called")
+			})(ctx)
 
-	if !called {
-		t.Fatal("expected next handler to be called")
-	}
-}
-
-func TestRequestBodyAdmissionAuthenticatesBeforeReadingStream(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
-	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
-	ctx.request.Method = http.MethodPost
-	ctx.request.Header.Set("Content-Type", "application/json")
-	reader := &countingRequestReader{reader: strings.NewReader(`{"model":"gpt-5"}`)}
-	testRequestBodyStream(ctx, reader, reader.reader.Len())
-
-	server.requestBodyAdmission(func(*requestContext) {
-		t.Fatal("next handler should not be called")
-	})(ctx)
-
-	if reader.reads != 0 {
-		t.Fatalf("unauthenticated request body was read %d times", reader.reads)
-	}
-	if testResponse(ctx).Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", testResponse(ctx).Code)
-	}
-	if !(ctx.writer.Header().Get("Connection") == "close") {
-		t.Fatal("rejected streamed request must close its connection")
-	}
-	if used := server.memory.reserved.Load(); used != 0 {
-		t.Fatalf("rejected request retained %d memory bytes", used)
+			if reader.reads != 0 {
+				t.Fatalf("a refused request's body was read %d times", reader.reads)
+			}
+			if testResponse(ctx).Code != test.status {
+				t.Fatalf("status = %d, want %d", testResponse(ctx).Code, test.status)
+			}
+			if ctx.writer.Header().Get("Connection") != "close" {
+				t.Fatal("rejected streamed request must close its connection")
+			}
+			if used := server.memory.reserved.Load(); used != 0 {
+				t.Fatalf("rejected request retained %d memory bytes", used)
+			}
+		})
 	}
 }
 
@@ -697,133 +690,6 @@ func TestRequestBodyAdmissionRejectsDeclaredOversizeWithoutReading(t *testing.T)
 	}
 	if !(ctx.writer.Header().Get("Connection") == "close") {
 		t.Fatal("oversized streamed request must close its connection")
-	}
-}
-
-func TestCompressedBodyKeepsMaximumReservationUntilBoundedDecompression(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
-	compressed := gzipBody(t, `{"model":"gpt-5"}`)
-	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
-	ctx.request.Method = http.MethodPost
-	ctx.request.Header.Set("Authorization", "Bearer test-key")
-	ctx.request.Header.Set("Content-Type", "application/json")
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	testRequestBodyStream(ctx, bytes.NewReader(compressed), len(compressed))
-
-	server.requestBodyAdmission(func(ctx *requestContext) {
-		if got, want := server.memory.reserved.Load(), minimumRequestWeightBytes; got != want {
-			t.Fatalf("pre-decompression reservation = %d, want %d", got, want)
-		}
-		server.requestDecompression(func(ctx *requestContext) {
-			if got, want := server.memory.reserved.Load(), minimumRequestWeightBytes; got != want {
-				t.Fatalf("post-decompression reservation = %d, want %d", got, want)
-			}
-			lease := requestMemoryLeaseForInference(ctx)
-			if lease == nil {
-				t.Fatal("request memory lease was not transferred")
-			}
-			lease.release()
-		})(ctx)
-	})(ctx)
-
-	if used := server.memory.reserved.Load(); used != 0 {
-		t.Fatalf("completed compressed request retained %d memory bytes", used)
-	}
-}
-
-func TestRequestDecompressionRejectsInvalidCompressedBody(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	testRequestBody(ctx, "not gzip")
-
-	server.requestDecompression(func(ctx *requestContext) {
-		t.Fatal("next handler should not be called")
-	})(ctx)
-
-	if testResponse(ctx).Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", testResponse(ctx).Code)
-	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "Invalid compressed request body") {
-		t.Fatalf("expected invalid compression error, got %s", testResponse(ctx).Body.Bytes())
-	}
-}
-
-func TestRequestDecompressionEnforcesDecompressedSize(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	testRequestBody(ctx, gzipBody(t, strings.Repeat("a", 1024*1024+1)))
-
-	server.requestDecompression(func(ctx *requestContext) {
-		t.Fatal("next handler should not be called")
-	})(ctx)
-
-	if testResponse(ctx).Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("expected 413, got %d", testResponse(ctx).Code)
-	}
-}
-
-func TestRequestDecompressionChecksAPIKeyBeforeCompressedBody(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	testRequestURI(ctx, "/v1/chat/completions")
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	ctx.request.Header.Set("Content-Type", "text/plain")
-	testRequestBody(ctx, "not gzip")
-
-	server.requestDecompression(func(ctx *requestContext) {
-		t.Fatal("next handler should not be called")
-	})(ctx)
-
-	if testResponse(ctx).Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 before decompression, got %d", testResponse(ctx).Code)
-	}
-}
-
-func TestRequestDecompressionChecksContentTypeBeforeCompressedBody(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	testRequestURI(ctx, "/v1/responses")
-	ctx.request.Header.Set("Authorization", "Bearer test-key")
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	ctx.request.Header.Set("Content-Type", "text/plain")
-	testRequestBody(ctx, "not gzip")
-
-	server.requestDecompression(func(ctx *requestContext) {
-		t.Fatal("next handler should not be called")
-	})(ctx)
-
-	if testResponse(ctx).Code != http.StatusUnsupportedMediaType {
-		t.Fatalf("expected 415 before decompression, got %d", testResponse(ctx).Code)
-	}
-}
-
-func TestRequestDecompressionCachesInferenceCredential(t *testing.T) {
-	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
-	ctx.request.Header.Set("Authorization", "Bearer test-key")
-	ctx.request.Header.Set("Content-Encoding", "gzip")
-	ctx.request.Header.Set("Content-Type", "application/json")
-	testRequestBody(ctx, gzipBody(t, `{}`))
-
-	called := false
-	server.requestDecompression(func(ctx *requestContext) {
-		called = true
-		ctx.request.Header.Set("Content-Type", "text/plain")
-		credential, ok := server.requireInferenceEnvelope(ctx)
-		if !ok {
-			t.Fatalf("expected cached inference credential to pass, got status %d body %s", testResponse(ctx).Code, testResponse(ctx).Body.Bytes())
-		}
-		if credential.Raw != "test-key" {
-			t.Fatalf("expected cached token, got %q", credential.Raw)
-		}
-	})(ctx)
-
-	if !called {
-		t.Fatal("expected next handler to be called")
 	}
 }
 

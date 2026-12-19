@@ -34,6 +34,24 @@ func (c apiCredential) authentication() (method, issuer string) {
 	return c.Token.Authentication(), c.Token.WorkloadIssuer
 }
 
+// shareOwner names whom the request's work and memory count for: its organization, or the bearer
+// of its token until the database names the organization. Control's own checks count for nobody.
+func (c apiCredential) shareOwner() string {
+	switch {
+	case c.Claims != nil:
+		return c.Claims.OrganizationID
+	case c.Token != nil && c.Token.Claims != nil:
+		return c.Token.Claims.OrganizationID
+	case c.Token != nil:
+		return c.Token.Bearer()
+	case c.Check != nil:
+		return c.Check.OrganizationID
+	case c.PolicyCheck != nil:
+		return c.PolicyCheck.OrganizationID
+	}
+	return ""
+}
+
 var (
 	errMalformedAPIKeyHeader   = errors.New("malformed API key header")
 	errConflictingAPIKeyHeader = errors.New("conflicting API key headers")

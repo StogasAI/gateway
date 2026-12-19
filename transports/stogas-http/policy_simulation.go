@@ -161,15 +161,11 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "Routing simulations need a dashboard session", "type": "permission_denied"}})
 		return
 	}
-	fields, err := catalog.DecodeRequestBody(ctx.body, ctx.memory.admitJSON)
-	if err != nil {
-		if errors.Is(err, errRequestMemoryCapacity) {
-			s.writeRequestMemoryCapacity(ctx)
-			return
-		}
-		s.writeCatalogError(ctx, err)
+	fields, ok := s.decodeBody(ctx, credential)
+	if !ok {
 		return
 	}
+	defer func() { ctx.share.leave() }()
 	var input struct {
 		Interface     string
 		Model         string
@@ -225,8 +221,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
+	ctx.share.leave()
 	config, applied, err := s.runtime.Billing().SimulationConfig(ctx.request.Context(), credential.Token, input.Policy)
-	if errors.Is(err, billing.ErrInvalidAPIKey) || errors.Is(err, billing.ErrDashboardKeyDenied) ||
+	if errors.Is(err, billing.ErrInvalidAPIKey) || errors.Is(err, billing.ErrDashboardKeyDenied) || errors.Is(err, billing.ErrRateLimit) ||
 		errors.Is(err, billing.ErrGatewayUnavailable) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		s.writeBillingError(ctx, err)
 		return
@@ -247,12 +244,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return
 	}
 	ctx.claims = config.Claims
-	ticket, ok := s.enterShare(ctx, shareOrganization(credential, config))
-	if !ok {
+	if !s.enterShare(ctx, shareOrganization(credential, config)) {
 		return
 	}
-	defer ticket.leave()
-	defer ticket.chargeSince(time.Now())
 	if input.EncryptionKeys != nil {
 		seen := make(map[string]bool, len(*input.EncryptionKeys))
 		for _, label := range *input.EncryptionKeys {
@@ -298,7 +292,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	// A simulation runs from a dashboard and not from the client that sends the request, so
 	// access lists admit it, and conditions read this request's own country and connection, and
 	// the key's secret as the method.
-	routing.Arrival = s.arrival(ctx, credential)
+	routing.Arrival, routing.Pause = s.arrival(ctx, credential), ctx.share.pause
 	routing.Arrival.Authentication = policy.AuthenticationSecret
 	// A balanced list draws for each request, so the simulation shows its credentials by weight,
 	// the one that most often comes first at the top.
@@ -325,6 +319,9 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return nil
 	}
 	simulation := catalog.SimulateRouting(routing, route, input.Model, input.ServiceTier, input.ReasoningMode, input.Tools, input.ToolChoice)
+	if cancelledLocally(simulation.Err) {
+		return
+	}
 	for _, removed := range simulation.Removed {
 		versions := config.Versions
 		if removed.Credential != nil {
