@@ -199,7 +199,7 @@ func ssrfSafeDialContext(resolver ipLookuper, dial func(ctx context.Context, net
 		}
 		for _, ip := range ips {
 			if !IsPublicIP(ip) && !allow.Permits(host, ip) {
-				return nil, fmt.Errorf("blocked connection to non-public address %s (host %s)", ip, host)
+				return nil, &PrivateTargetNotAllowedError{Host: host, IP: ip}
 			}
 		}
 		return dial(ctx, netw, net.JoinHostPort(ips[0].String(), port))

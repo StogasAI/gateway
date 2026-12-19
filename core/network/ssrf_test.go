@@ -111,7 +111,8 @@ func TestSSRFSafeDialContextBlocksNonPublicResolution(t *testing.T) {
 	}, nil)
 
 	_, err := dial(context.Background(), "tcp", "evil.example:443")
-	if err == nil || !strings.Contains(err.Error(), "blocked connection to non-public address") {
+	var blocked *PrivateTargetNotAllowedError
+	if !errors.As(err, &blocked) || !strings.Contains(err.Error(), "blocked connection to non-public address") {
 		t.Fatalf("expected blocked-connection error, got %v", err)
 	}
 }

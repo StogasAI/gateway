@@ -604,6 +604,10 @@ func TestHostedDeliveryRejectsLoopbackHostnames(t *testing.T) {
 	if received.Load() != 0 || e.Diagnostics().Delivered != 0 {
 		t.Fatal("hosted delivery reached a loopback receiver through its hostname")
 	}
+	// The address stays refused, so the record fails without a retry.
+	if diagnostics := e.Diagnostics(); diagnostics.Retried != 0 || diagnostics.Failed != 1 {
+		t.Fatalf("a refused address ended with %+v", diagnostics)
+	}
 }
 
 // A retry must not wait on an HTTP/2 connection that stopped answering.

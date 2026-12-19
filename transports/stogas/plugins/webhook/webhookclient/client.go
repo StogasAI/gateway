@@ -6,11 +6,11 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/netip"
-	"net/url"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -121,6 +121,9 @@ func New(options Options) *Client {
 		}
 		if err != nil {
 			lease.Release()
+			if blocked := (*network.PrivateTargetNotAllowedError)(nil); errors.As(err, &blocked) {
+				err = fmt.Errorf("%w: %w", ErrAddress, err)
+			}
 			return nil, err
 		}
 		return &chargedConn{Conn: conn, release: sync.OnceFunc(lease.Release)}, nil
@@ -187,27 +190,8 @@ func (c *Client) Try(request *http.Request) (*http.Response, string, error) {
 		return nil, FailureDNS, nil
 	case handshakeFailed.Load():
 		return nil, FailureTLS, nil
-	case errors.Is(err, ErrAddress), !c.reachable(ctx, request.URL):
+	case errors.Is(err, ErrAddress):
 		return nil, FailureAddress, nil
 	}
 	return nil, FailureConnection, nil
-}
-
-// reachable reports whether the client may connect to the URL's host: each of its addresses is
-// public, or loopback in local development. The dial refuses the others with an error that has no
-// type of its own, so a failed call asks again.
-func (c *Client) reachable(ctx context.Context, target *url.URL) bool {
-	if ip, err := netip.ParseAddr(target.Hostname()); c.options.Local && err == nil && ip.IsLoopback() {
-		return true
-	}
-	addresses, err := net.DefaultResolver.LookupIP(ctx, "ip", target.Hostname())
-	if err != nil {
-		return true
-	}
-	for _, address := range addresses {
-		if !network.IsPublicIP(address) {
-			return false
-		}
-	}
-	return true
 }
