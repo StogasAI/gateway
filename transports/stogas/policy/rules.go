@@ -29,19 +29,26 @@ type Rule struct {
 
 // targetKinds are the resources that a rule can include or exclude, under the
 // names that delegation gives them. A credential is chosen for each attempt,
-// and whoever manages members can give anyone a role, so neither can be listed.
-var targetKinds = map[string]Scope{"folders": FolderScope, "members": MemberScope, "keys": KeyScope}
+// so it cannot be listed. Only include lists roles: a rule for a role covers a
+// member while they hold it, as the role's own policy does, but an excluded
+// role would let whoever gives roles take a member out of a rule that they
+// cannot edit.
+var targetKinds = map[string]Scope{"folders": FolderScope, "roles": RoleScope, "members": MemberScope, "keys": KeyScope}
 
 func parseTargets(name, field string, raw json.RawMessage) (map[Resource]struct{}, error) {
+	kinds := "folders, members or keys"
+	if field == "include" {
+		kinds = "folders, roles, members or keys"
+	}
 	var lists map[string][]string
 	if jsonv2.Unmarshal(raw, &lists) != nil || len(lists) == 0 {
-		return nil, configError("rule %q %s requires lists of folders, members or keys", name, field)
+		return nil, configError("rule %q %s requires lists of %s", name, field, kinds)
 	}
 	listed := map[Resource]struct{}{}
 	for kind, ids := range lists {
 		scope, ok := targetKinds[kind]
-		if !ok || len(ids) == 0 {
-			return nil, configError("rule %q %s requires lists of folders, members or keys", name, field)
+		if !ok || len(ids) == 0 || scope == RoleScope && field != "include" {
+			return nil, configError("rule %q %s requires lists of %s", name, field, kinds)
 		}
 		for _, id := range ids {
 			resource := Resource{scope, id}
@@ -56,8 +63,8 @@ func parseTargets(name, field string, raw json.RawMessage) (map[Resource]struct{
 
 // skippedBy reports whether a chain skips the rule of its policy at position:
 // a resource of the chain that the rule excludes, which it returns, or, for a
-// rule with include, none of the chain's folders, members and keys below the
-// policy among the listed ones. A chain that holds none below it, such as the
+// rule with include, none of the chain's folders, roles, members and keys below
+// the policy among the listed ones. A chain that holds none below it, such as the
 // policy's own preview, decides nothing by include.
 func (r Rule) skippedBy(chain []ScopedSource, position int) (Resource, bool) {
 	if r.Include == nil && r.Exclude == nil {
@@ -78,11 +85,11 @@ func (r Rule) skippedBy(chain []ScopedSource, position int) (Resource, bool) {
 	return Resource{}, below && !included
 }
 
-var targetScopes = map[Scope]struct{}{FolderScope: {}, MemberScope: {}, KeyScope: {}}
+var targetScopes = map[Scope]struct{}{FolderScope: {}, RoleScope: {}, MemberScope: {}, KeyScope: {}}
 
 // targetable reports whether a policy of scope can list resources in a rule. A policy lists
 // only what lies under it, as it delegates: the organization and a folder hold folders and keys,
-// and members use keys of every folder, so each policy above them can list one.
+// and members, with their roles, use keys of every folder, so each policy above them can list one.
 func targetable(scope Scope) bool {
 	return scope == OrganizationScope || scope == FolderScope
 }
@@ -93,7 +100,7 @@ func (s *Source) validateTargets(scope Scope) error {
 	}
 	for _, rule := range s.Rules {
 		if rule.Include != nil || rule.Exclude != nil {
-			return configError("%s policies cannot list folders, members or keys in a rule's include or exclude", scope)
+			return configError("%s policies cannot list folders, roles, members or keys in a rule's include or exclude", scope)
 		}
 	}
 	return nil

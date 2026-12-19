@@ -1069,7 +1069,7 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 	}
 	for _, exclude := range []string{
 		`{}`, `[]`, `["` + excludedKey + `"]`, `null`, `{"keys":[]}`, `{"keys":null}`, `{"keys":"` + excludedKey + `"}`,
-		`{"roles":["` + excludedKey + `"]}`, `{"credentials":["` + excludedKey + `"]}`, `{"Keys":["` + excludedKey + `"]}`,
+		`{"credentials":["` + excludedKey + `"]}`, `{"Keys":["` + excludedKey + `"]}`,
 		`{"keys":["key"]}`, `{"keys":["` + strings.ToUpper(excludedKey) + `"]}`, `{"keys":["` + excludedKey + `","` + excludedKey + `"]}`,
 	} {
 		if _, err := CompileSource([]byte(rule(exclude))); !errors.Is(err, ErrInvalidConfig) {
@@ -1085,10 +1085,17 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 	}
 	// The last scope is a folder that three folders hold, which excludes as every folder does.
 	const deepFolder Scope = "folder at level 4"
-	kinds := map[Scope][]string{OrganizationScope: {"folders", "members", "keys"}, FolderScope: {"folders", "members", "keys"}, deepFolder: {"folders", "members", "keys"}}
+	kinds := map[Scope][]string{OrganizationScope: {"folders", "roles", "members", "keys"}, FolderScope: {"folders", "roles", "members", "keys"}, deepFolder: {"folders", "roles", "members", "keys"}}
 	empty := ruleSource(t, `{}`)
 	for _, scope := range []Scope{OrganizationScope, FolderScope, deepFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
 		for kind := range targetKinds {
+			if kind == "roles" && field != "include" {
+				// Only include lists roles, which the compiler refuses before any scope is known.
+				if _, err := CompileSource([]byte(rule(`{"roles":["` + excludedKey + `"]}`))); !errors.Is(err, ErrInvalidConfig) {
+					t.Errorf("%s listed a role: %v", field, err)
+				}
+				continue
+			}
 			source := ruleSource(t, rule(`{"`+kind+`":["`+excludedKey+`"]}`))
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: scope, Value: source}, {Scope: KeyScope, Value: empty}}
 			if scope == deepFolder {
@@ -1192,6 +1199,52 @@ func TestRulesApplyOnlyToTheKeysThatTheyInclude(t *testing.T) {
 				t.Fatal("composition changed a shared source")
 			}
 		})
+	}
+}
+
+// An included role covers the keys of every member who holds it: one role of
+// several is enough, an excluded member still skips the rule, and a key of no
+// member holds no role. An organization and a folder list roles alike.
+func TestRulesIncludeTheRolesOfAKeysMember(t *testing.T) {
+	const includedRole, otherRole, otherMember = "018f6f3d-0000-7000-8000-00000000000a", "018f6f3d-0000-7000-8000-00000000000c", "018f6f3d-0000-7000-8000-00000000000d"
+	listing := ruleSource(t, `{"rules":{"contractors":{"include":{"roles":["`+includedRole+`"]},"exclude":{"members":["`+excludedMember+`"]},"input":{"asciiOnly":true}}}}`)
+	empty := ruleSource(t, `{}`)
+	for _, scope := range []Scope{OrganizationScope, FolderScope} {
+		above := []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: listing}, {Scope: FolderScope, ID: excludedFolder, Value: empty}}
+		if scope == FolderScope {
+			above = []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: empty}, {Scope: FolderScope, ID: excludedFolder, Value: listing}}
+		}
+		for _, test := range []struct {
+			name    string
+			roles   []string
+			member  string
+			applies bool
+		}{
+			{"the included role among others", []string{otherRole, includedRole}, otherMember, true},
+			{"another role", []string{otherRole}, otherMember, false},
+			{"no role", nil, otherMember, false},
+			{"the included role of the excluded member", []string{includedRole}, excludedMember, false},
+			{"a service key", nil, "", false},
+		} {
+			sources := slices.Clone(above)
+			for _, role := range test.roles {
+				sources = append(sources, ScopedSource{Scope: RoleScope, ID: role, Value: empty})
+			}
+			if test.member != "" {
+				sources = append(sources, ScopedSource{Scope: MemberScope, ID: test.member, Value: empty})
+			}
+			composed, err := ComposeSources(append(sources, ScopedSource{Scope: KeyScope, ID: otherKey, Value: empty}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			active, err := composed.Activate(ruleValues{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if applies := active.Input != nil && active.Input.ASCIIOnly; applies != test.applies {
+				t.Errorf("%s policy, %s: applies=%v", scope, test.name, applies)
+			}
+		}
 	}
 }
 
