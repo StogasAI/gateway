@@ -79,22 +79,26 @@ func TestClassificationOfAChatStream(t *testing.T) {
 func TestClassificationTimesTheOutput(t *testing.T) {
 	state := classifiedState(t, "/v1/chat/completions", `["language"]`,
 		`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"Please translate this email into a more formal tone."}]}`)
-	_, _, input := state.Resolution.InputClassification()
+	clock := state.Resolution.PluginClock()
+	input := clock.Took(plugins.Classification)
+	if input <= 0 {
+		t.Fatal("reading the input took no time")
+	}
 	text := germanReply
 	chunk := validChatProviderChunk("chat_stream", false)
 	chunk.Choices[0].Delta.Content = &text
 	state.classifyChatOutput(chunk)
-	read := state.reply.took
-	if read <= 0 {
+	read := clock.Took(plugins.Classification)
+	if read <= input {
 		t.Fatal("reading the output took no time")
 	}
 	first := state.pluginMetrics().Classification
-	if state.reply.took <= read || first.DurationUS != plugins.Microseconds(input+state.reply.took) {
-		t.Fatalf("the record took %d us of %v input and %v output", first.DurationUS, input, state.reply.took)
+	classified := clock.Took(plugins.Classification)
+	if classified <= read || first.DurationUS != plugins.Microseconds(classified) {
+		t.Fatalf("the record took %d us of %v", first.DurationUS, classified)
 	}
-	classified := state.reply.took
-	if second := state.pluginMetrics().Classification; second.Language.Output != "de" || state.reply.took != classified {
-		t.Fatalf("a second record classified %q again in %v", second.Language.Output, state.reply.took-classified)
+	if second := state.pluginMetrics().Classification; second.Language.Output != "de" || clock.Took(plugins.Classification) != classified {
+		t.Fatalf("a second record classified %q again in %v", second.Language.Output, clock.Took(plugins.Classification)-classified)
 	}
 }
 

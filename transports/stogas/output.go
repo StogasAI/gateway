@@ -9,13 +9,15 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// outputKind is what a part of a reply gives the client. The first generated output of a stream
-// ends its time to first token. Output of either kind restarts the policy's output idle limit and
-// marks the provider's call as one that had output.
+// outputKind is what a part of a reply gives the client. Output of any kind ends a stream's time
+// to first chunk when it arrives from the provider, restarts the policy's output idle limit and
+// marks the provider's call as one that had output. Once the client has it, the first reasoning or
+// answer ends the time to first token, and the first answer the time to first answer token.
 //
-// These functions read what an event holds and not its type, because the checks of a provider's
-// reply run first and let each event hold its own fields alone. What those checks refuse is left
-// out here (output_test.go names every field and item).
+// These functions read what an event holds and, beyond the type that tells reasoning from an
+// answer, not its type, because the checks of a provider's reply run first and let each event hold
+// its own fields alone. What those checks refuse is left out here (output_test.go names every
+// field and item).
 type outputKind uint8
 
 const (
@@ -25,15 +27,25 @@ const (
 	// otherOutput is what the model did not write, such as a citation or the result of a hosted
 	// tool, and reasoning that only its provider can read.
 	otherOutput
-	// generatedOutput is what the model made: text, a refusal, readable reasoning, an image or a
-	// tool call.
-	generatedOutput
+	// reasoningOutput is what the model writes before its answer that a client can read: its
+	// reasoning, a summary of it, and the summary of a compaction.
+	reasoningOutput
+	// answerOutput is the model's answer: text, a refusal, an image or a tool call.
+	answerOutput
 )
 
-// generated is the kind of texts that the model writes, which a stream can send empty.
-func generated(texts ...*string) outputKind {
-	return kindOf(generatedOutput, hasText(texts...))
+// answer is the kind of texts of the model's answer, which a stream can send empty.
+func answer(texts ...*string) outputKind {
+	return kindOf(answerOutput, hasText(texts...))
 }
+
+// reasoning is the kind of texts that the model writes before its answer.
+func reasoning(texts ...*string) outputKind {
+	return kindOf(reasoningOutput, hasText(texts...))
+}
+
+// asReasoning is the kind of a part that belongs to reasoning, whatever text it holds.
+func asReasoning(kind outputKind) outputKind { return min(kind, reasoningOutput) }
 
 func kindOf(kind outputKind, present bool) outputKind {
 	if present {
@@ -51,10 +63,10 @@ func hasText(texts ...*string) bool {
 	return false
 }
 
-// FirstTokenIn reports whether the events of a chunk give the client the first output that the
-// model generated, which ObserveStreamOutput times.
+// FirstTokenIn reports whether the events of a chunk give the client the first reasoning or answer
+// of the model, which ObserveStreamOutput times.
 func (s *State) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
-	return s != nil && s.TTFTMS == nil && max(s.unsentOutput, streamOutput(chunk)) == generatedOutput
+	return s != nil && s.TTFTMS == nil && max(s.unsentOutput, streamOutput(chunk)) >= reasoningOutput
 }
 
 // ObserveStreamOutput notes the output of a chunk once the client has its events. Output of a
@@ -68,8 +80,13 @@ func (s *State) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, delivered
 	if !delivered || s.unsentOutput == noOutput {
 		return
 	}
-	if s.unsentOutput == generatedOutput {
-		s.observeTTFT()
+	// One reading keeps the first token at or before the first answer.
+	now := time.Now()
+	if s.unsentOutput >= reasoningOutput {
+		s.observeTTFT(now)
+	}
+	if s.unsentOutput == answerOutput {
+		s.observeTTFAT(now)
 	}
 	s.ProviderOutputObserved = true
 	s.unsentOutput = noOutput
@@ -132,7 +149,7 @@ func chatOutput(response *schemas.BifrostChatResponse) outputKind {
 		choice := &response.Choices[index]
 		if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 			delta := stream.Delta
-			kind = max(kind, generated(delta.Content), assistantOutput(&schemas.ChatAssistantMessage{
+			kind = max(kind, answer(delta.Content), assistantOutput(&schemas.ChatAssistantMessage{
 				Refusal: delta.Refusal, Reasoning: delta.Reasoning, ReasoningDetails: delta.ReasoningDetails,
 				Images: delta.Images, Annotations: delta.Annotations, ToolCalls: delta.ToolCalls,
 			}))
@@ -140,9 +157,9 @@ func chatOutput(response *schemas.BifrostChatResponse) outputKind {
 		if whole := choice.ChatNonStreamResponseChoice; whole != nil && whole.Message != nil {
 			kind = max(kind, assistantOutput(whole.Message.ChatAssistantMessage))
 			if content := whole.Message.Content; content != nil {
-				kind = max(kind, generated(content.ContentStr))
+				kind = max(kind, answer(content.ContentStr))
 				for part := range content.ContentBlocks {
-					kind = max(kind, generated(content.ContentBlocks[part].Text, content.ContentBlocks[part].Refusal))
+					kind = max(kind, answer(content.ContentBlocks[part].Text, content.ContentBlocks[part].Refusal))
 				}
 			}
 		}
@@ -154,21 +171,21 @@ func assistantOutput(message *schemas.ChatAssistantMessage) outputKind {
 	if message == nil {
 		return noOutput
 	}
-	kind := max(generated(message.Refusal, message.Reasoning), kindOf(otherOutput, len(message.Annotations) > 0))
+	kind := max(answer(message.Refusal), reasoning(message.Reasoning), kindOf(otherOutput, len(message.Annotations) > 0))
 	for index := range message.ReasoningDetails {
 		detail := &message.ReasoningDetails[index]
 		// Claude's signature holds the thinking that its reply leaves out.
-		kind = max(kind, generated(detail.Summary, detail.Text), kindOf(otherOutput, hasText(detail.Data, detail.Signature)))
+		kind = max(kind, reasoning(detail.Summary, detail.Text), kindOf(otherOutput, hasText(detail.Data, detail.Signature)))
 	}
 	for index := range message.Images {
 		image := &message.Images[index].ImageURL
-		kind = max(kind, generated(&image.URL, image.FileID))
+		kind = max(kind, answer(&image.URL, image.FileID))
 	}
 	for index := range message.ToolCalls {
 		call := &message.ToolCalls[index]
-		kind = max(kind, generated(call.Function.Name, &call.Function.Arguments))
+		kind = max(kind, answer(call.Function.Name, &call.Function.Arguments))
 		if custom := call.Custom; custom != nil {
-			kind = max(kind, generated(custom.Name, &custom.Input))
+			kind = max(kind, answer(custom.Name, &custom.Input))
 		}
 	}
 	return kind
@@ -188,10 +205,14 @@ func responsesEventOutput(event *schemas.BifrostResponsesStreamResponse) outputK
 		// content before the model has reasoned.
 		item = noOutput
 	}
+	text := max(answer(event.Delta, event.Text), responsesBlockOutput(event.Part))
+	if reasoningEvent(event.Type) {
+		text = asReasoning(text)
+	}
 	kind := max(
 		item,
-		generated(event.Delta, event.Text, event.Refusal, event.Arguments, event.Input, event.Command, event.Diff, event.Code, event.PartialImageB64),
-		responsesBlockOutput(event.Part),
+		text,
+		answer(event.Refusal, event.Arguments, event.Input, event.Command, event.Diff, event.Code, event.PartialImageB64),
 		responsesOutput(event.Response),
 		kindOf(otherOutput, event.Annotation != nil || len(event.Output) > 0),
 	)
@@ -211,17 +232,20 @@ func claudeEventOutput(raw any) outputKind {
 	}
 	kind := noOutput
 	if block := event.ContentBlock; block != nil {
-		// A text or thinking block starts empty and fills with deltas. A call starts with the
-		// name of the tool that the model called, and every other block holds what the model did
-		// not write, such as a tool's result or reasoning that only Anthropic can read.
-		kind = generated(block.Name, block.Text, block.Thinking)
-		if kind == noOutput && block.Type != anthropicprovider.AnthropicContentBlockTypeText &&
-			block.Type != anthropicprovider.AnthropicContentBlockTypeThinking {
-			kind = otherOutput
+		// A text, thinking or compaction block starts empty and fills with deltas. A call starts
+		// with the name of the tool that the model called, and every other block holds what the
+		// model did not write, such as a tool's result or reasoning that only Anthropic can read.
+		kind = max(answer(block.Name, block.Text), reasoning(block.Thinking))
+		switch block.Type {
+		case anthropicprovider.AnthropicContentBlockTypeText, anthropicprovider.AnthropicContentBlockTypeThinking,
+			anthropicprovider.AnthropicContentBlockTypeCompaction:
+		default:
+			kind = max(kind, otherOutput)
 		}
 	}
 	if delta := event.Delta; delta != nil {
-		kind = max(kind, generated(delta.Text, delta.Thinking, delta.PartialJSON, delta.Content),
+		// A compaction's delta holds its summary.
+		kind = max(kind, answer(delta.Text, delta.PartialJSON), reasoning(delta.Thinking, delta.Content),
 			kindOf(otherOutput, hasText(delta.Signature) || delta.Citation != nil))
 	}
 	return kind
@@ -241,14 +265,29 @@ func responsesBlockOutput(block *schemas.ResponsesMessageContentBlock) outputKin
 	if block == nil {
 		return noOutput
 	}
-	kind := generated(block.Text)
+	kind := answer(block.Text)
+	switch block.Type {
+	case schemas.ResponsesOutputMessageContentTypeReasoning, schemas.ResponsesOutputMessageContentTypeSummaryText:
+		kind = asReasoning(kind)
+	}
 	if refusal := block.ResponsesOutputMessageContentRefusal; refusal != nil {
-		kind = max(kind, generated(&refusal.Refusal))
+		kind = max(kind, answer(&refusal.Refusal))
 	}
 	if compaction := block.ResponsesOutputMessageContentCompaction; compaction != nil {
-		kind = max(kind, generated(&compaction.Summary))
+		kind = max(kind, reasoning(&compaction.Summary))
 	}
 	return kind
+}
+
+// reasoningEvent reports whether the texts of an event of the type are reasoning or its summary.
+func reasoningEvent(kind schemas.ResponsesStreamResponseType) bool {
+	switch kind {
+	case schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded, schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,
+		schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, schemas.ResponsesStreamResponseTypeReasoningSummaryTextDone,
+		schemas.ResponsesStreamResponseTypeReasoningTextDelta, schemas.ResponsesStreamResponseTypeReasoningTextDone:
+		return true
+	}
+	return false
 }
 
 // responsesItemOutput is the output of one item of a reply once it ends. A tool call counts from its
@@ -262,16 +301,19 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeReasoning:
 		kind := noOutput
 		if content := item.Content; content != nil {
-			kind = generated(content.ContentStr)
+			kind = answer(content.ContentStr)
 			for index := range content.ContentBlocks {
 				kind = max(kind, responsesBlockOutput(&content.ContentBlocks[index]))
 			}
 		}
-		if reasoning := item.ResponsesReasoning; reasoning != nil {
-			kind = max(kind, kindOf(otherOutput, hasText(reasoning.EncryptedContent)))
-			for index := range reasoning.Summary {
-				kind = max(kind, generated(&reasoning.Summary[index].Text))
+		if thought := item.ResponsesReasoning; thought != nil {
+			kind = max(kind, kindOf(otherOutput, hasText(thought.EncryptedContent)))
+			for index := range thought.Summary {
+				kind = max(kind, reasoning(&thought.Summary[index].Text))
 			}
+		}
+		if *item.Type == schemas.ResponsesMessageTypeReasoning {
+			kind = asReasoning(kind)
 		}
 		return kind
 	case schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeShellCallOutput,
@@ -284,6 +326,6 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 		if call, result := anthropicprovider.ServerCallBlocks(item); result && !call {
 			return otherOutput
 		}
-		return generatedOutput
+		return answerOutput
 	}
 }

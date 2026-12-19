@@ -15,6 +15,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 )
 
 func TestBifrostRetryFeedsProviderAttemptsIntoFinalEvent(t *testing.T) {
@@ -599,5 +600,36 @@ func TestChutesSafeRetriesRetainEachInvocationInFinalEvent(t *testing.T) {
 	}
 	if last := event.ProviderAttempts[2]; last.ProviderResponseID != "completed-invocation" {
 		t.Fatalf("final invocation missing response identity: %#v", last)
+	}
+}
+
+// TestPluginTimeOutsideCalls checks which plugin time the record takes out of the gateway's own
+// time: the work before the first provider call and after the last one. The work between the
+// first call's start and the last call's end lies in the provider's time already.
+func TestPluginTimeOutsideCalls(t *testing.T) {
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	clock := resolution.PluginClock()
+	before := clock.Total() + 3*time.Millisecond
+	clock.Add(plugins.Screening, 3*time.Millisecond)
+	if got := state.pluginTimeOutsideCalls(); got != before {
+		t.Fatalf("without a call: %v, want all %v", got, before)
+	}
+	first := state.beginProviderAttempt(time.Now())
+	clock.Add(plugins.ResponseRedaction, 5*time.Millisecond)
+	state.finishProviderAttempt(first, time.Now(), nil, nil)
+	clock.Add(plugins.Screening, 7*time.Millisecond)
+	second := state.beginProviderAttempt(time.Now())
+	clock.Add(plugins.ResponseRedaction, 11*time.Millisecond)
+	if got := state.pluginTimeOutsideCalls(); got != before {
+		t.Fatalf("during the last call: %v, want %v", got, before)
+	}
+	state.finishProviderAttempt(second, time.Now(), nil, nil)
+	clock.Add(plugins.Export, 13*time.Millisecond)
+	if got := state.pluginTimeOutsideCalls(); got != before+13*time.Millisecond {
+		t.Fatalf("after the last call: %v, want %v", got, before+13*time.Millisecond)
 	}
 }

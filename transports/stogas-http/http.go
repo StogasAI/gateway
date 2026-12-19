@@ -614,7 +614,10 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer func() { finishProviderStream(run.cancel, pending, stream) }()
 		// Finish downstream delivery independently of provider teardown. Provider
 		// admission and retained state remain charged until teardown completes.
+		// The gateway's own time ends once delivery has the last bytes, or once the
+		// client is gone.
 		finishDelivery := func() {
+			state.MarkResponseReady()
 			wait.stop()
 			if stopObservation != nil {
 				stopObservation()

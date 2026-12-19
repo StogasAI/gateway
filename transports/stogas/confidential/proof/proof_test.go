@@ -65,7 +65,7 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha256": strings.Repeat("9", 64)},
 			FinishReason:        "stop", Byok: &credential, AccountOptions: []string{"option"},
 		}},
-		Performance: billing.RequestPerformance{TotalMS: 20, RateLimitWaitMS: 1, FirstOutputMS: &count, TTFTMS: &count,
+		Performance: billing.RequestPerformance{TotalMS: 20, GatewayUS: 900, RateLimitWaitMS: 1, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count,
 			ToolCalls: []billing.ToolCall{{Type: "function"}}, AnsweredCalls: []string{"call"}},
 		Usage: billing.RequestUsage{UpstreamCostUSD: "20", BilledCostUSD: "20", Meters: billing.EventMeters{}},
 	}

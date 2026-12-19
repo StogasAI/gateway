@@ -63,6 +63,6 @@ func finalizeExportMetrics(state *State) {
 	}
 	state.FinalEvent.Plugins.Export = nil
 	if state.Export.Due(state.FinalEvent.Outcome()) {
-		state.FinalEvent.Plugins.Export = &plugins.ExportMetrics{DurationUS: *state.Export.Duration()}
+		state.FinalEvent.Plugins.Export = &plugins.ExportMetrics{DurationUS: plugins.Microseconds(state.Resolution.PluginClock().Took(plugins.Export))}
 	}
 }

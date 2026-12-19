@@ -15,7 +15,7 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 	ttftMS := uint32(150)
 	credentialID := "0198f4cc-6c25-7000-8000-000000000001"
 	event := &billing.RequestEvent{
-		Performance: billing.RequestPerformance{TotalMS: 180, RateLimitWaitMS: 4, FirstOutputMS: &ttftMS, TTFTMS: &ttftMS},
+		Performance: billing.RequestPerformance{TotalMS: 180, GatewayUS: 21000, RateLimitWaitMS: 4, TTFCMS: &ttftMS, TTFTMS: &ttftMS, TTFATMS: &ttftMS},
 		// Provider time runs from the first call's start at 10 ms to the last call's end at 150 ms.
 		ProviderAttempts: []billing.ProviderAttempt{
 			{
@@ -38,15 +38,17 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 
 	metadata := stogas.FinalMetadata(&stogas.State{Pair: stogas.Pair{Resolution: testResolution()}, FinalEvent: event})
 	timing := metadata.Performance
-	if timing.TotalMS != 180 || timing.RateLimitWaitMS != 4 {
-		t.Fatalf("proof timing = %#v, want total=180 wait=4", timing)
+	if timing.TotalMS != 180 || timing.GatewayUS != 21000 || timing.RateLimitWaitMS != 4 {
+		t.Fatalf("proof timing = %#v, want total=180 gateway=21000 wait=4", timing)
 	}
 	// The calls carry the provider time, as in the record.
 	if calls := metadata.ProviderAttempts; len(calls) != 2 || calls[0].StartMS != 10 || calls[1].StartMS+calls[1].LatencyMS != 150 {
 		t.Fatalf("proof calls = %#v", calls)
 	}
-	if timing.TTFTMS == nil || *timing.TTFTMS != 150 || timing.FirstOutputMS == nil || *timing.FirstOutputMS != 150 {
-		t.Fatalf("proof TTFT = %#v and first output = %#v, want 150", timing.TTFTMS, timing.FirstOutputMS)
+	for _, at := range []*uint32{timing.TTFCMS, timing.TTFTMS, timing.TTFATMS} {
+		if at == nil || *at != 150 {
+			t.Fatalf("proof first chunk, token and answer = %v %v %v, want 150", timing.TTFCMS, timing.TTFTMS, timing.TTFATMS)
+		}
 	}
 }
 

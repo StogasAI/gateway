@@ -18,6 +18,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
@@ -182,7 +183,9 @@ type RequestInput struct {
 	// meanwhile.
 	state        *snapshot
 	policyBudget *policy.CELBudget
-	trace        *routingTrace
+	// clock adds up the time that the request's plugins take, for every pair.
+	clock *plugins.Clock
+	trace *routingTrace
 	// tools, set by a simulation, are the tools that its request lists. A simulated request has
 	// no body to read them from.
 	tools *requestTools
@@ -374,13 +377,14 @@ type ResolvedRequest struct {
 	redactionSummary   *redaction.Summary
 	replyRedaction     *redaction.Policy
 	restored           *redaction.Restorer
-	// classifiers are the classifiers that the pair's policy runs, inputLanguage and inputHidden
-	// what they found in the input, and inputClassificationTime how long they took on it.
-	classifiers             []string
-	inputLanguage           string
-	inputHidden             int
-	inputClassificationTime time.Duration
-	responses               *openaiprovider.OpenAIResponsesRequest
+	// classifiers are the classifiers that the pair's policy runs, and inputLanguage and
+	// inputHidden what they found in the input.
+	classifiers   []string
+	inputLanguage string
+	inputHidden   int
+	// clock adds up the time that the request's plugins take, which every pair shares.
+	clock     *plugins.Clock
+	responses *openaiprovider.OpenAIResponsesRequest
 	// wireBody is the body of a bridged request on the interface that its provider takes, and wire
 	// is the request as its provider gets it. Translate makes both.
 	wireBody map[string]json.RawMessage
@@ -519,7 +523,8 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.inputFiles = variant.files
 	r.redactionSummary = variant.summary
 	r.replyRedaction, r.restored = variant.redaction, variant.restored
-	r.inputLanguage, r.inputHidden, r.inputClassificationTime = variant.language, variant.hidden, variant.classificationTime
+	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
+	r.clock = input.clock
 	r.ExportConfig, r.ScreeningConfig = variant.exports, variant.screenings
 	r.retainPolicyDecision(config)
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
@@ -562,6 +567,7 @@ func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 	input.now = time.Now().UTC()
 	input.state = stateAt(input.now)
 	input.policyBudget = policy.NewCELBudget()
+	input.clock = &plugins.Clock{}
 
 	route, ok, methodOK := routeForInput(input)
 	if !ok {
@@ -955,11 +961,19 @@ func (r *ResolvedRequest) Classifiers() []string {
 // newest user message that holds prose, or "" without one, and the hidden characters of the
 // input text, with the time that the classifiers took on the input. The hidden characters are
 // counted in the scan of the request's text that every request runs.
-func (r *ResolvedRequest) InputClassification() (language string, hidden int, took time.Duration) {
+func (r *ResolvedRequest) InputClassification() (language string, hidden int) {
 	if r == nil {
-		return "", 0, 0
+		return "", 0
 	}
-	return r.inputLanguage, r.inputHidden, r.inputClassificationTime
+	return r.inputLanguage, r.inputHidden
+}
+
+// PluginClock adds up the time that the request's plugins take, for every pair.
+func (r *ResolvedRequest) PluginClock() *plugins.Clock {
+	if r == nil {
+		return nil
+	}
+	return r.clock
 }
 
 // SetWireModel binds the already authorized catalog deployment to the exact
@@ -1500,7 +1514,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body),
+		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body), clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,

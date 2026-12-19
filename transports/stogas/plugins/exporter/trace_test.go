@@ -211,7 +211,7 @@ func traceEvent() *billing.RequestEvent {
 			{Provider: "azure", Status: "rate_limited", StatusCode: pointer(429), ErrorCode: "rate_limit_exceeded", StartMS: 5, LatencyMS: 40},
 			{Provider: "openai", Status: "success", StatusCode: pointer(200), StartMS: 50, LatencyMS: 900, ProviderResponseID: "chatcmpl-1", ProviderModel: "gpt-5.6-sol-2026-05-01", FinishReason: "tool_calls"},
 		},
-		Performance: billing.RequestPerformance{TotalMS: 1000, TTFTMS: pointer(uint32(250))},
+		Performance: billing.RequestPerformance{TotalMS: 1000, TTFCMS: pointer(uint32(250)), TTFTMS: pointer(uint32(400))},
 		Usage: billing.RequestUsage{UpstreamCostUSD: "0.01", BilledCostUSD: "0.0123", Meters: billing.EventMeters{
 			"total_input_tokens": {Quantity: "120"}, "cached_input_tokens": {Quantity: "100"}, "total_cache_write_tokens": {Quantity: "8"},
 			"total_output_tokens": {Quantity: "60"}, "reasoning_tokens": {Quantity: "20", USD: pointer("0.001")},

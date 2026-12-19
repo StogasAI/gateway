@@ -21,21 +21,23 @@ type replyClassification struct {
 	source textSource
 	// counted says that the hidden characters of some output text were counted.
 	counted bool
-	// took is the time that reading the output took, with the language of its sample.
-	took     time.Duration
+	// language is the language of the sample, once a record needed it.
 	language *string
 }
 
-func (c *replyClassification) timed(start time.Time) { c.took += time.Since(start) }
+// timeClassification counts the time since start as the classifiers' time.
+func (s *State) timeClassification(start time.Time) {
+	s.Resolution.PluginClock().Add(plugins.Classification, time.Since(start))
+}
 
 // outputLanguage classifies the sample once, when the record needs it.
-func (c *replyClassification) outputLanguage() string {
-	if c.language == nil {
-		defer c.timed(time.Now())
-		language := c.sample.Language()
-		c.language = &language
+func (s *State) outputLanguage() string {
+	if s.reply.language == nil {
+		defer s.timeClassification(time.Now())
+		language := s.reply.sample.Language()
+		s.reply.language = &language
 	}
-	return *c.language
+	return *s.reply.language
 }
 
 func (c *replyClassification) read(source textSource, text string, sample, count bool) {
@@ -74,7 +76,7 @@ func (s *State) classifyChatOutput(response *schemas.BifrostChatResponse) {
 	if !language && !hidden || response == nil {
 		return
 	}
-	defer s.reply.timed(time.Now())
+	defer s.timeClassification(time.Now())
 	for i := range response.Choices {
 		chatOutputText(&response.Choices[i], func(source textSource, text string, reply bool) {
 			s.reply.read(source, text, reply && language, hidden)
@@ -87,7 +89,7 @@ func (s *State) classifyResponsesOutput(response *schemas.BifrostResponsesRespon
 	if !language && !hidden || response == nil {
 		return
 	}
-	defer s.reply.timed(time.Now())
+	defer s.timeClassification(time.Now())
 	for i := range response.Output {
 		responsesItemOutputText(i, &response.Output[i], func(source textSource, text string, reply bool) {
 			s.reply.read(source, text, reply && language, hidden)
@@ -103,7 +105,7 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 	if !language && !hidden || event == nil || event.OutputIndex == nil {
 		return
 	}
-	defer s.reply.timed(time.Now())
+	defer s.timeClassification(time.Now())
 	index := *event.OutputIndex
 	if output, reply := responsesOutputDelta(event.Type); output {
 		source := textSource{kind: responsesValue, item: index}
@@ -136,10 +138,28 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 
 // pluginMetrics is the request record's plugin section: the pair's, with what the classifiers of
 // its policy found in the input and the output, and the questions that screening services got for
-// every pair.
+// every pair. Each time is what the plugin took on the request, for every pair.
 func (s *State) pluginMetrics() plugins.Metrics {
 	metrics := s.PluginMetrics
-	metrics.Screening = s.screening.Metrics()
+	clock := s.Resolution.PluginClock()
+	if took := clock.Took(plugins.TextExtraction); took > 0 || metrics.TextExtraction != nil {
+		metrics.TextExtraction = &plugins.TextExtractionMetrics{DurationUS: plugins.Microseconds(took)}
+		if extracted := s.PluginMetrics.TextExtraction; extracted != nil {
+			metrics.TextExtraction.FilesExtracted = extracted.FilesExtracted
+		}
+	}
+	if took := clock.Took(plugins.Redaction) + clock.Took(plugins.ResponseRedaction); took > 0 || metrics.Redaction != nil {
+		redaction := plugins.RedactionMetrics{}
+		if metrics.Redaction != nil {
+			redaction = *metrics.Redaction
+		}
+		redaction.DurationUS = plugins.Microseconds(clock.Took(plugins.Redaction))
+		redaction.ResponseDurationUS = plugins.Microseconds(clock.Took(plugins.ResponseRedaction))
+		metrics.Redaction = &redaction
+	}
+	if metrics.Screening = s.screening.Metrics(); metrics.Screening != nil {
+		metrics.Screening.DurationUS = plugins.Microseconds(clock.Took(plugins.Screening))
+	}
 	if s.Resolution.Padding() != (policy.Padding{}) {
 		metrics.Padding = &plugins.PaddingMetrics{ResponseBytes: s.responsePaddingBytes, ProviderRequestBytes: s.providerPaddingBytes, FirstTokenDelayUS: s.firstTokenDelay}
 	}
@@ -147,12 +167,12 @@ func (s *State) pluginMetrics() plugins.Metrics {
 	if len(classifiers) == 0 {
 		return metrics
 	}
-	language, hidden, took := s.Resolution.InputClassification()
+	language, hidden := s.Resolution.InputClassification()
 	result := &plugins.ClassificationMetrics{}
 	for _, name := range classifiers {
 		switch name {
 		case policy.ClassifierLanguage:
-			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.reply.outputLanguage()}
+			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.outputLanguage()}
 		case policy.ClassifierHiddenCharacters:
 			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
 			if s.reply.counted {
@@ -160,7 +180,7 @@ func (s *State) pluginMetrics() plugins.Metrics {
 			}
 		}
 	}
-	result.DurationUS = plugins.Microseconds(took + s.reply.took)
+	result.DurationUS = plugins.Microseconds(clock.Took(plugins.Classification))
 	metrics.Classification = result
 	return metrics
 }

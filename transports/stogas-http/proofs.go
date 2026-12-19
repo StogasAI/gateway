@@ -124,6 +124,7 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 			}
 		}
 	}
+	state.MarkResponseReady()
 	s.writeResponse(ctx, statusCode, "application/json", data)
 }
 

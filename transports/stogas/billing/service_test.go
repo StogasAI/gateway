@@ -610,7 +610,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
 		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeMLKEM1024P384FrodoKEM1344X448, ClientCountry: location.Unknown, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
-		Performance: RequestPerformance{TotalMS: count, RateLimitWaitMS: count, FirstOutputMS: &count, TTFTMS: &count},
+		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
 		Plugins: plugins.Metrics{TextExtraction: &plugins.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
 			Redaction: &plugins.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,

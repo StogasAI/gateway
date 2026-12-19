@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -67,7 +68,7 @@ func TestInputClassification(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			language, hidden, _ := resolved.InputClassification()
+			language, hidden := resolved.InputClassification()
 			if len(resolved.Classifiers()) != test.classifiers || language != test.language || hidden != test.hidden {
 				t.Fatalf("classifiers %q, language %q, hidden %d; want %d classifiers, %q, %d",
 					resolved.Classifiers(), language, hidden, test.classifiers, test.language, test.hidden)
@@ -98,7 +99,7 @@ func TestInputClassificationTime(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, took := resolved.InputClassification(); (took > 0) != test.counted {
+		if took := resolved.PluginClock().Took(plugins.Classification); (took > 0) != test.counted {
 			t.Fatalf("%s: classification took %s", test.policy, took)
 		}
 	}

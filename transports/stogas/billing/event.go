@@ -43,6 +43,7 @@ type EventInput struct {
 	ProviderAttempts      []ProviderAttemptInput
 	RateLimitWait         time.Duration
 	TTFTMS                *uint32
+	TTFATMS               *uint32
 	FirstOutputAt         time.Time
 	CacheReadSavingsUSD   *string
 	CacheWriteOverheadUSD *string
@@ -74,6 +75,11 @@ type EventInput struct {
 	ToolCalls []ToolCallInput
 	// AnsweredCallIDs are the IDs that the input's results name after the latest model turn.
 	AnsweredCallIDs []string
+	// PluginTimeOutsideCalls is the time that plugins took before the first provider call and
+	// after the last, and ResponseReadyAt when the response was ready for the client, or zero.
+	// The gateway's own time leaves out both the plugins' time and any wait for the client.
+	PluginTimeOutsideCalls time.Duration
+	ResponseReadyAt        time.Time
 }
 
 type ProviderAttemptInput struct {
@@ -143,13 +149,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	if err != nil {
 		return RequestEvent{}, fmt.Errorf("invalid upstream cost: %w", err)
 	}
-	ttftMS := cloneUint32Pointer(input.TTFTMS)
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
-	if !stream {
-		ttftMS = nil
-	} else if ttftMS != nil && *ttftMS > totalTimeMS {
-		*ttftMS = totalTimeMS
-	}
 	pricing, err := ValidateMeters(input.Meters)
 	if err != nil {
 		return RequestEvent{}, err
@@ -213,9 +213,11 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		NodeID:                  strings.ToLower(strings.TrimSpace(input.NodeID)),
 		Performance: RequestPerformance{
 			TotalMS:         totalTimeMS,
+			GatewayUS:       requestGatewayTime(input, startedAt, finishedAt),
 			RateLimitWaitMS: requestRateLimitWait(input.RateLimitWait, providerAttempts, totalTimeMS),
-			FirstOutputMS:   requestFirstOutput(input, stream, startedAt, providerAttempts),
-			TTFTMS:          ttftMS,
+			TTFCMS:          requestTTFC(input, stream, startedAt, providerAttempts),
+			TTFTMS:          streamTime(input.TTFTMS, stream, totalTimeMS),
+			TTFATMS:         streamTime(input.TTFATMS, stream, totalTimeMS),
 			ToolCalls:       requestToolCalls(input.ToolCalls, startedAt, totalTimeMS),
 			AnsweredCalls:   requestAnsweredCalls(input.AnsweredCallIDs),
 		},
@@ -258,16 +260,49 @@ func encryptionKeyIDs(ids []string) []string {
 	return ids
 }
 
-// requestFirstOutput places the provider's first output on the request clock, within the provider
-// calls. A response that is not streamed arrives whole, when its last call ends, so only a stream
-// records it.
-func requestFirstOutput(input EventInput, stream bool, startedAt time.Time, attempts []ProviderAttempt) *uint32 {
+// requestTTFC places the provider's first output on the request clock, within the provider calls:
+// the time to first chunk. A response that is not streamed arrives whole, when its last call ends,
+// so only a stream records it.
+func requestTTFC(input EventInput, stream bool, startedAt time.Time, attempts []ProviderAttempt) *uint32 {
 	if !stream || input.FirstOutputAt.IsZero() || len(attempts) == 0 || input.FirstOutputAt.Before(input.ProviderAttempts[0].StartedAt) {
 		return nil
 	}
 	last := attempts[len(attempts)-1]
 	value := min(uint32Duration(input.FirstOutputAt.Sub(startedAt)), last.StartMS+last.LatencyMS)
 	return &value
+}
+
+// streamTime is a time that the gateway measured until the client had a part of a stream, within
+// the request. A response that is not streamed has none.
+func streamTime(measured *uint32, stream bool, totalTimeMS uint32) *uint32 {
+	if !stream || measured == nil {
+		return nil
+	}
+	value := min(*measured, totalTimeMS)
+	return &value
+}
+
+// requestGatewayTime is the gateway's own time: the time before the first provider call and after
+// the last one until the response was ready for the client, without the platform request rate's
+// wait and the time that plugins took there. The calls lie where the record places them.
+func requestGatewayTime(input EventInput, startedAt, finishedAt time.Time) uint32 {
+	total := max(finishedAt.Sub(startedAt), 0)
+	span := total
+	if ready := input.ResponseReadyAt; !ready.IsZero() {
+		span = min(max(ready.Sub(startedAt), 0), total)
+	}
+	outside := span
+	if attempts := input.ProviderAttempts; len(attempts) > 0 {
+		at := func(reading time.Time) time.Duration { return min(max(reading.Sub(startedAt), 0), total) }
+		first, start := at(attempts[0].StartedAt), time.Duration(0)
+		for _, attempt := range attempts {
+			start = max(at(attempt.StartedAt), start)
+		}
+		last := attempts[len(attempts)-1]
+		end := start + min(max(last.CompletedAt.Sub(last.StartedAt), 0), total-start)
+		outside = min(first, span) + max(span-end, 0)
+	}
+	return plugins.Microseconds(outside - max(input.RateLimitWait, 0) - max(input.PluginTimeOutsideCalls, 0))
 }
 
 // requestRateLimitWait ends by the start of the first provider call, which the wait held.

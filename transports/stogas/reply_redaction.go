@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -37,6 +38,8 @@ type ReplyRedaction struct {
 	// views are the readings of the reply, and grown the bytes that all of them added to it.
 	views map[string]*replyView
 	grown int
+	// counted is the time of the views that the request's plugin clock has.
+	counted time.Duration
 	// signedChoices and signedDetails are the reasoning of a Chat Completions stream that its
 	// provider signed.
 	signedChoices map[int]bool
@@ -630,6 +633,7 @@ func (r *ReplyRedaction) record() {
 	if r.request != nil {
 		metrics = *r.request
 	}
+	var took time.Duration
 	for _, view := range r.views {
 		found := view.redactor.Summary()
 		if found == nil {
@@ -638,8 +642,14 @@ func (r *ReplyRedaction) record() {
 		metrics.ResponseItemsRedacted = max(metrics.ResponseItemsRedacted, found.ItemsRedacted)
 		metrics.ItemsRestored = max(metrics.ItemsRestored, found.ItemsRestored)
 		metrics.ResponseItemsRecorded = max(metrics.ResponseItemsRecorded, found.ItemsRecorded)
-		metrics.ResponseDurationUS += found.DurationUS
+		took += time.Duration(found.DurationUS) * time.Microsecond
 	}
+	// The record states what redaction took on the request, for every pair.
+	clock := r.state.Resolution.PluginClock()
+	clock.Add(plugins.ResponseRedaction, took-r.counted)
+	r.counted = took
+	metrics.DurationUS = plugins.Microseconds(clock.Took(plugins.Redaction))
+	metrics.ResponseDurationUS = plugins.Microseconds(clock.Took(plugins.ResponseRedaction))
 	r.state.PluginMetrics.Redaction = &metrics
 	if event := r.state.FinalEvent; event != nil {
 		event.Plugins.Redaction = &metrics

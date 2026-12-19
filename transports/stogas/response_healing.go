@@ -54,7 +54,9 @@ func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) e
 	case reply.ResponsesResponse != nil:
 		heal(responsesHealedText(reply.ResponsesResponse))
 	}
-	metrics := &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(time.Since(startedAt))}
+	took := time.Since(startedAt)
+	state.Resolution.PluginClock().Add(plugins.ResponseHealing, took)
+	metrics := &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(took)}
 	state.PluginMetrics.ResponseHealing = metrics
 	if event := state.FinalEvent; event != nil {
 		event.Plugins.ResponseHealing = metrics

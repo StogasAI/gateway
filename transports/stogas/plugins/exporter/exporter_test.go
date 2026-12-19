@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
@@ -266,11 +267,15 @@ func TestMemoryPressureDropsWholeCapture(t *testing.T) {
 func TestMemoryPressureAtStartKeepsExportCoverage(t *testing.T) {
 	e := New(context.Background(), testOptions(true, deliveryStateBytes))
 	defer e.Close()
-	c := e.Start(testConfig("http://127.0.0.1:1"), "id", "", Trace{})
-	if c == nil || c.Active() || *c.Duration() != 0 {
-		t.Fatalf("dropped capture = %+v, want an inactive capture with zero duration", c)
+	clock := &plugins.Clock{}
+	c := e.Start(testConfig("http://127.0.0.1:1"), "id", "", Trace{}).Timed(clock)
+	if c == nil || c.Active() {
+		t.Fatalf("dropped capture = %+v, want an inactive capture", c)
 	}
 	c.Input(map[string]json.RawMessage{"model": json.RawMessage(`"model"`)}, false)
+	if took := clock.Took(plugins.Export); took != 0 {
+		t.Fatalf("a dropped capture took %v", took)
+	}
 	c.Finish("dropped", "success", testRecord("dropped"))
 	if d := e.Diagnostics(); d.MemoryDropped != 1 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
 		t.Fatalf("diagnostics = %+v, want one memory drop and nothing retained", d)
@@ -930,7 +935,7 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 	tenth := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL, Sample: &exportconfig.Sample{0.1, 0.1, 0.1, 0.1, 0.1}}}}
 
 	c := e.Start(tenth, outside, "", Trace{})
-	if c != nil || c.Active() || c.Duration() != nil || c.Hold() != nil || e.Diagnostics().ReservedBytes != 0 {
+	if c != nil || c.Active() || c.Timed(&plugins.Clock{}) != nil || c.Hold() != nil || e.Diagnostics().ReservedBytes != 0 {
 		t.Fatalf("a request outside every sample started a capture: %+v", e.Diagnostics())
 	}
 	for _, outcome := range exportconfig.Outcomes {
@@ -992,7 +997,7 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 		{URL: receiver.URL + "/tenth", Sample: &exportconfig.Sample{0.1, 0.1, 0.1, 0.1, 0.1}},
 	}}
 	c = pressed.Start(failures, outside, "", Trace{})
-	if c == nil || c.held() || !c.Due("failed") || !c.Due("rejected") || c.Due("success") || *c.Duration() != 0 {
+	if c == nil || c.held() || !c.Due("failed") || !c.Due("rejected") || c.Due("success") {
 		t.Fatalf("dropped capture = %+v", c)
 	}
 	// Only the destination that the request reaches counts as dropped.

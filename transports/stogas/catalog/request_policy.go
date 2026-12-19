@@ -18,6 +18,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
@@ -39,11 +40,9 @@ type requestBodyVariant struct {
 	restored  *redaction.Restorer
 	textBytes int
 	files     inputfiles.Stats
-	// language and hidden are what the policy's classifiers found in the input, and
-	// classificationTime how long they took on it.
-	language           string
-	hidden             int
-	classificationTime time.Duration
+	// language and hidden are what the policy's classifiers found in the input.
+	language string
+	hidden   int
 }
 
 type requestPolicyResult struct {
@@ -71,6 +70,8 @@ type requestVariants struct {
 	// them again, one pair at a time, so the pairs share it.
 	pdfTime    time.Duration
 	inputBytes int
+	// clock adds up the time that the plugins take on each body.
+	clock *plugins.Clock
 	// attachments are the request's attachments, where they can narrow the candidates.
 	attachments []Attachment
 	// files are its inline text files, Office files and PDFs, which stay files where a pair's
@@ -1192,6 +1193,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		}
 	}
 	files, err := inputfiles.Process(fields, v.route == RouteResponses, options)
+	v.clock.Add(plugins.TextExtraction, files.ExtractionTime)
 	switch {
 	case StopsPlan(err):
 		return nil, err
@@ -1256,11 +1258,15 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		variant.redaction = compiled
 	}
 	variant.files = files
-	variant.hidden, variant.classificationTime = redactor.HiddenCharacters()
+	if summary := variant.summary; summary != nil {
+		v.clock.Add(plugins.Redaction, time.Duration(summary.DurationUS)*time.Microsecond)
+	}
+	var took time.Duration
+	variant.hidden, took = redactor.HiddenCharacters()
+	v.clock.Add(plugins.Classification, took)
 	if slices.Contains(classifiers, policy.ClassifierLanguage) {
-		var took time.Duration
 		variant.language, took = v.inputLanguage()
-		variant.classificationTime += took
+		v.clock.Add(plugins.Classification, took)
 	}
 	if err := v.step(); err != nil {
 		return nil, err

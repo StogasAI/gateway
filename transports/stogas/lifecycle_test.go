@@ -2388,13 +2388,13 @@ func TestTTFTUsesRequestClockAndRemainsFirstObservation(t *testing.T) {
 	state := &State{
 		StartedAt: time.Now().UTC().Add(-30 * time.Millisecond),
 	}
-	state.observeTTFT()
+	state.observeTTFT(time.Now())
 	if state.TTFTMS == nil || *state.TTFTMS < 25 || *state.TTFTMS > 100 {
 		t.Fatalf("expected the gateway request clock, got %#v", state.TTFTMS)
 	}
 	first := *state.TTFTMS
 	state.StartedAt = time.Now().UTC().Add(-time.Second)
-	state.observeTTFT()
+	state.observeTTFT(time.Now())
 	if *state.TTFTMS != first {
 		t.Fatalf("the first generated token must remain authoritative, got %#v", state.TTFTMS)
 	}
@@ -2402,14 +2402,14 @@ func TestTTFTUsesRequestClockAndRemainsFirstObservation(t *testing.T) {
 
 func TestTTFTRejectsFutureClockAndSaturates(t *testing.T) {
 	future := &State{StartedAt: time.Now().UTC().Add(time.Second)}
-	future.observeTTFT()
+	future.observeTTFT(time.Now())
 	if future.TTFTMS != nil {
 		t.Fatalf("future request clock produced TTFT: %#v", future.TTFTMS)
 	}
 
 	maximum := uint64(^uint32(0))
 	saturated := &State{StartedAt: time.Now().UTC().Add(-time.Duration(maximum+1_000) * time.Millisecond)}
-	saturated.observeTTFT()
+	saturated.observeTTFT(time.Now())
 	if saturated.TTFTMS == nil || *saturated.TTFTMS != ^uint32(0) {
 		t.Fatalf("TTFT did not saturate: %#v", saturated.TTFTMS)
 	}

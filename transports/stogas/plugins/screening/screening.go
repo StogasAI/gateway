@@ -174,18 +174,17 @@ func (a answer) verdict(service screeningconfig.Service) error {
 type Run struct {
 	answers           map[questionKey]answer
 	asked, unanswered uint32
-	took              time.Duration
 }
 
 // questionKey names a question: the service with its settings, and all that it gets.
 type questionKey struct{ service, message [32]byte }
 
-// Metrics is nil for a request that asked no service.
+// Metrics is nil for a request that asked no service. The caller times the questions.
 func (r *Run) Metrics() *plugins.ScreeningMetrics {
 	if r == nil || r.asked == 0 {
 		return nil
 	}
-	return &plugins.ScreeningMetrics{Asked: r.asked, Unanswered: r.unanswered, DurationUS: plugins.Microseconds(r.took)}
+	return &plugins.ScreeningMetrics{Asked: r.asked, Unanswered: r.unanswered}
 }
 
 // Ask asks every service at once and returns nil when all of them allow the request. The first
@@ -197,8 +196,6 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []
 	if len(services) == 0 {
 		return nil
 	}
-	started := time.Now()
-	defer func() { r.took += time.Since(started) }()
 	type question struct {
 		service screeningconfig.Service
 		payload payload

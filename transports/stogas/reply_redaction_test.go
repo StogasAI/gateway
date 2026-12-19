@@ -53,7 +53,12 @@ func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Opt
 	if err := request.RedactRequestFields(map[string]json.RawMessage{"messages": messages}, redaction.SurfaceChat, nil); err != nil {
 		t.Fatal(err)
 	}
-	state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+	// A resolved request has the clock that the record takes the redaction's time from.
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &State{Pair: Pair{Resolution: resolution}}
 	return newReplyRedaction(state, func() *redaction.Redactor { return redaction.NewReply(policy, request.Restorer()) }, nil)
 }
 

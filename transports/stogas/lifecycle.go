@@ -440,6 +440,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		ProviderAttempts:        state.providerAttemptInputs(),
 		RateLimitWait:           state.RateLimitWait,
 		TTFTMS:                  state.TTFTMS,
+		TTFATMS:                 state.TTFATMS,
 		FirstOutputAt:           state.FirstOutputAt,
 		CacheReadSavingsUSD:     cacheSavings,
 		CacheWriteOverheadUSD:   cacheWriteOverhead,
@@ -465,6 +466,8 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		StartedAt:               state.StartedAt,
 		ToolCalls:               state.loggedToolCalls(),
 		AnsweredCallIDs:         state.answeredCallIDs,
+		PluginTimeOutsideCalls:  state.pluginTimeOutsideCalls(),
+		ResponseReadyAt:         state.ResponseReadyAt,
 	})
 	if err != nil {
 		markFinalPricingFailure(state, err)
@@ -480,6 +483,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 			Plugins:                 state.pluginMetrics(),
 			RateLimitWait:           state.RateLimitWait,
 			TTFTMS:                  state.TTFTMS,
+			TTFATMS:                 state.TTFATMS,
 			FirstOutputAt:           state.FirstOutputAt,
 			NodeID:                  state.NodeID,
 			GatewayVersion:          state.GatewayVersion,
@@ -503,6 +507,8 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 			StartedAt:               state.StartedAt,
 			ToolCalls:               state.loggedToolCalls(),
 			AnsweredCallIDs:         state.answeredCallIDs,
+			PluginTimeOutsideCalls:  state.pluginTimeOutsideCalls(),
+			ResponseReadyAt:         state.ResponseReadyAt,
 		})
 		if err != nil {
 			return nil

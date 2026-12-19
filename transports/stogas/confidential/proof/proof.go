@@ -59,9 +59,11 @@ type ProviderAttempt struct {
 // Performance holds the record's times without its tool calls, which the response itself shows.
 type Performance struct {
 	TotalMS         uint32  `json:"total_ms"`
+	GatewayUS       uint32  `json:"gateway_us"`
 	RateLimitWaitMS uint32  `json:"rate_limit_wait_ms"`
-	FirstOutputMS   *uint32 `json:"first_output_ms"`
+	TTFCMS          *uint32 `json:"ttfc_ms"`
 	TTFTMS          *uint32 `json:"ttft_ms"`
+	TTFATMS         *uint32 `json:"ttfat_ms"`
 }
 
 // Select takes the caller's part of a finished request record.
@@ -70,8 +72,8 @@ func Select(event *billing.RequestEvent) Metadata {
 		RequestID: event.RequestID, CreatedAt: event.CreatedAt, Transport: event.Transport, KeyExchange: event.KeyExchange,
 		CatalogVersion: event.CatalogVersion, ProviderAttempts: make([]ProviderAttempt, len(event.ProviderAttempts)),
 		Performance: Performance{
-			TotalMS: event.Performance.TotalMS, RateLimitWaitMS: event.Performance.RateLimitWaitMS,
-			FirstOutputMS: event.Performance.FirstOutputMS, TTFTMS: event.Performance.TTFTMS,
+			TotalMS: event.Performance.TotalMS, GatewayUS: event.Performance.GatewayUS, RateLimitWaitMS: event.Performance.RateLimitWaitMS,
+			TTFCMS: event.Performance.TTFCMS, TTFTMS: event.Performance.TTFTMS, TTFATMS: event.Performance.TTFATMS,
 		},
 		Usage: event.Usage, GatewayVersion: event.GatewayVersion,
 	}
@@ -130,6 +132,16 @@ type Object struct {
 	Salts   *Salts  `json:"salts,omitempty"`
 }
 
+// validPerformance reports whether each time on the request clock falls within the request.
+func validPerformance(performance Performance) bool {
+	for _, at := range []*uint32{performance.TTFCMS, performance.TTFTMS, performance.TTFATMS} {
+		if at != nil && *at > performance.TotalMS {
+			return false
+		}
+	}
+	return true
+}
+
 // ValidMetadata reports whether the metadata is that of a request that a provider served, which
 // is the only request that gets a receipt.
 func ValidMetadata(metadata Metadata) bool {
@@ -138,8 +150,7 @@ func ValidMetadata(metadata Metadata) bool {
 		metadata.CatalogVersion == nil || *metadata.CatalogVersion == 0 || *metadata.CatalogVersion > 9007199254740991 ||
 		len(metadata.ProviderAttempts) == 0 ||
 		(metadata.PolicyVersionsSHA512 != "" && !isLowerHex(metadata.PolicyVersionsSHA512, 64)) ||
-		!validUsage(metadata.Usage) ||
-		(metadata.Performance.TTFTMS != nil && *metadata.Performance.TTFTMS > metadata.Performance.TotalMS) {
+		!validUsage(metadata.Usage) || !validPerformance(metadata.Performance) {
 		return false
 	}
 	for _, attempt := range metadata.ProviderAttempts {

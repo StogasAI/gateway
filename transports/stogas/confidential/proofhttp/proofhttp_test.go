@@ -240,7 +240,7 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	metadata := proof.Metadata{
 		RequestID: strings.Repeat("r", 36), CreatedAt: "2026-10-16T12:00:00.000Z", Transport: "attested_tls", CatalogVersion: new(uint64(9007199254740991)),
 		PolicyVersionsSHA512: strings.Repeat("f", 128), GatewayVersion: "v" + strings.Repeat("9", 31),
-		Performance: proof.Performance{TotalMS: count, RateLimitWaitMS: count, FirstOutputMS: &count, TTFTMS: &count},
+		Performance: proof.Performance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       billing.RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: billing.EventMeters{}},
 	}
 	// The data handling that billing's TestLargestRequestLogFitsTheLimit allows a call.

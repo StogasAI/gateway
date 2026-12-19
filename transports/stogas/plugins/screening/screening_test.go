@@ -134,7 +134,7 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 				if tc.want == ErrUnavailable {
 					unanswered = 1
 				}
-				if metrics := run.Metrics(); metrics == nil || metrics.Asked != 1 || metrics.Unanswered != unanswered || metrics.DurationUS == 0 {
+				if metrics := run.Metrics(); metrics == nil || metrics.Asked != 1 || metrics.Unanswered != unanswered {
 					t.Errorf("on failure %q: metrics %+v", onFailure, metrics)
 				}
 			}

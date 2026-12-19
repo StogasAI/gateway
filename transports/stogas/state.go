@@ -96,6 +96,7 @@ type State struct {
 	ProviderCompletedAt    time.Time
 	RateLimitWait          time.Duration
 	TTFTMS                 *uint32
+	TTFATMS                *uint32
 	FirstOutputAt          time.Time
 	LastOutputAt           time.Time
 	ProviderOutputObserved bool
@@ -143,6 +144,10 @@ type State struct {
 	clientStopText         textMaterial
 	clientStopTextObserved bool
 	clientStopTextTaken    bool
+	// ResponseReadyAt is when the gateway handed the whole response to the client's connection,
+	// or stopped delivery because the client left or its deadline passed, and zero until then.
+	// The gateway's own time ends there, before any wait for the client.
+	ResponseReadyAt time.Time
 
 	// toolCalls are the response's first tool calls in output order, for the request log, and
 	// toolCallPositions find a Responses item's call among them. answeredCallIDs are the IDs
@@ -259,6 +264,9 @@ type providerAttemptObservation struct {
 	Upstream     billing.UpstreamRecord
 	// stopped says that the gateway stopped the call and recorded its outcome.
 	stopped bool
+	// pluginsAtStart and pluginsAtEnd are the time that the request's plugins had taken when the
+	// call started and when it ended, which tell their time outside calls from the gateway's.
+	pluginsAtStart, pluginsAtEnd time.Duration
 }
 
 // HeldTokens is what a hold reserves under token limits. Input includes cache reads and writes,
@@ -291,18 +299,12 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string, claims *bil
 
 func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
 	pair := Pair{Resolution: resolution, Adapter: adapter}
+	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
-		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{
-			FilesExtracted: uint32(min(files.Extracted, math.MaxUint32)),
-			DurationUS:     plugins.Microseconds(files.ExtractionTime),
-		}
+		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary != nil {
-		pair.PluginMetrics.Redaction = &plugins.RedactionMetrics{
-			ItemsRedacted: summary.ItemsRedacted,
-			ItemsRecorded: summary.ItemsRecorded,
-			DurationUS:    summary.DurationUS,
-		}
+		pair.PluginMetrics.Redaction = &plugins.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsRecorded: summary.ItemsRecorded}
 	}
 	return pair
 }
@@ -372,23 +374,35 @@ func (s *State) ClientStopped() time.Time {
 	return s.ClientStoppedAt
 }
 
-// observeTTFT records request start through the first generated token-bearing
-// payload accepted by the downstream stream. This includes all gateway work,
-// retries, provider time, and any backpressure before that payload.
-func (s *State) observeTTFT() {
+// observeTTFT records the time from the request's start until the client's stream accepted the
+// first reasoning or answer of the model. This includes all gateway work, retries, provider time,
+// and any backpressure before it.
+func (s *State) observeTTFT(at time.Time) {
 	if s == nil || s.TTFTMS != nil || s.StartedAt.IsZero() {
 		return
 	}
-	s.ttftAt = time.Now()
-	latencyMS := s.ttftAt.Sub(s.StartedAt).Milliseconds()
-	if latencyMS < 0 {
+	s.ttftAt = at
+	s.TTFTMS = s.sinceStart(at)
+}
+
+// observeTTFAT records the time until the client's stream accepted the first answer of the model,
+// which follows any reasoning, whether or not the client can read it.
+func (s *State) observeTTFAT(at time.Time) {
+	if s == nil || s.TTFATMS != nil || s.StartedAt.IsZero() {
 		return
 	}
-	value := uint32(latencyMS)
-	if latencyMS > int64(^uint32(0)) {
-		value = ^uint32(0)
+	s.TTFATMS = s.sinceStart(at)
+}
+
+// sinceStart is the time from the request's start until at, in whole milliseconds, or nil when a
+// wall clock that moved back puts at before the start.
+func (s *State) sinceStart(at time.Time) *uint32 {
+	elapsed := at.Sub(s.StartedAt)
+	if elapsed < 0 {
+		return nil
 	}
-	s.TTFTMS = &value
+	value := uint32(min(elapsed.Milliseconds(), math.MaxUint32))
+	return &value
 }
 
 func (s *State) beginProviderAttempt(startedAt time.Time) int {
@@ -401,13 +415,10 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	s.providerAttemptsMu.Lock()
 	defer s.providerAttemptsMu.Unlock()
 	if count := len(s.providerAttempts); count > 0 {
-		previous := &s.providerAttempts[count-1]
-		if previous.CompletedAt.IsZero() {
-			previous.CompletedAt = maxProviderAttemptTime(startedAt, previous.StartedAt)
-		}
+		s.endProviderAttempt(&s.providerAttempts[count-1], startedAt)
 	}
 	// The request's owner binds another pair only between provider calls.
-	attempt := providerAttemptObservation{StartedAt: startedAt}
+	attempt := providerAttemptObservation{StartedAt: startedAt, pluginsAtStart: s.Resolution.PluginClock().Total()}
 	if s.Resolution != nil {
 		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
 		attempt.AccountOptions = s.Resolution.AccountOptions()
@@ -443,9 +454,7 @@ func (s *State) finishProviderAttempt(index int, completedAt time.Time, response
 		return
 	}
 	attempt := &s.providerAttempts[index]
-	if attempt.CompletedAt.IsZero() {
-		attempt.CompletedAt = maxProviderAttemptTime(completedAt, attempt.StartedAt)
-	}
+	s.endProviderAttempt(attempt, completedAt)
 	if !attempt.stopped {
 		attempt.Response = response
 		attempt.Error = bifrostErr
@@ -505,9 +514,39 @@ func (s *State) completeLatestProviderAttempt(completedAt time.Time) {
 	if len(s.providerAttempts) == 0 {
 		return
 	}
-	attempt := &s.providerAttempts[len(s.providerAttempts)-1]
+	s.endProviderAttempt(&s.providerAttempts[len(s.providerAttempts)-1], completedAt)
+}
+
+// endProviderAttempt marks when a call ended, once, with the time that plugins had taken by then.
+// The caller holds providerAttemptsMu.
+func (s *State) endProviderAttempt(attempt *providerAttemptObservation, completedAt time.Time) {
 	if attempt.CompletedAt.IsZero() {
 		attempt.CompletedAt = maxProviderAttemptTime(completedAt, attempt.StartedAt)
+		attempt.pluginsAtEnd = s.Resolution.PluginClock().Total()
+	}
+}
+
+// pluginTimeOutsideCalls is the time that plugins took before the first provider call and after
+// the last one ended, or in the whole request when no call reached a provider.
+func (s *State) pluginTimeOutsideCalls() time.Duration {
+	total := s.Resolution.PluginClock().Total()
+	s.providerAttemptsMu.Lock()
+	defer s.providerAttemptsMu.Unlock()
+	if len(s.providerAttempts) == 0 {
+		return total
+	}
+	outside := s.providerAttempts[0].pluginsAtStart
+	if last := s.providerAttempts[len(s.providerAttempts)-1]; !last.CompletedAt.IsZero() {
+		outside += total - last.pluginsAtEnd
+	}
+	return outside
+}
+
+// MarkResponseReady notes when the gateway handed the whole response to the client's connection
+// or stopped delivery. The first call counts.
+func (s *State) MarkResponseReady() {
+	if s != nil && s.ResponseReadyAt.IsZero() {
+		s.ResponseReadyAt = time.Now()
 	}
 }
 

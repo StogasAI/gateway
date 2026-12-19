@@ -155,18 +155,17 @@ type Capture struct {
 	request, response, metadata []byte
 	events                      [][]byte
 	reservation                 *reservation
-	duration                    time.Duration
+	// clock counts the time that capture adds to the request: copying public content and
+	// describing inline attachments. Event encoding and delivery come after the response.
+	clock *plugins.Clock
 }
 
-// Duration is the time capture added to the request: copying public content
-// and describing inline attachments. Event encoding and delivery come after
-// the response.
-func (c *Capture) Duration() *uint32 {
-	if c == nil {
-		return nil
+// Timed counts the capture's time on clock and returns the capture.
+func (c *Capture) Timed(clock *plugins.Clock) *Capture {
+	if c != nil {
+		c.clock = clock
 	}
-	value := plugins.Microseconds(c.duration)
-	return &value
+	return c
 }
 
 // Active reports whether content is still captured, so callers can skip
@@ -178,7 +177,7 @@ func (c *Capture) Active() bool { return c.held() && c.content }
 func (c *Capture) held() bool { return c != nil && c.reservation != nil }
 
 func (c *Capture) measure(startedAt time.Time) {
-	c.duration += time.Since(startedAt)
+	c.clock.Add(plugins.Export, time.Since(startedAt))
 }
 
 // payload is a record in one form, as parts that a delivery sends in order.

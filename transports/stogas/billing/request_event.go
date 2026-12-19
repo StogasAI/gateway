@@ -73,11 +73,17 @@ func (s *NullableString) UnmarshalJSON(raw []byte) error {
 // Provider attempts hold the provider calls' starts and durations.
 type RequestPerformance struct {
 	TotalMS uint32 `json:"total_ms"`
+	// GatewayUS is the gateway's own time outside provider calls, without waits and plugins.
+	GatewayUS uint32 `json:"gateway_us"`
 	// RateLimitWaitMS is how long the platform request rate held the first
 	// provider call, which starts when the wait ends.
-	RateLimitWaitMS uint32  `json:"rate_limit_wait_ms"`
-	FirstOutputMS   *uint32 `json:"first_output_ms"`
-	TTFTMS          *uint32 `json:"ttft_ms"`
+	RateLimitWaitMS uint32 `json:"rate_limit_wait_ms"`
+	// TTFCMS is when the provider's first output arrived, TTFTMS when the client had the model's
+	// first reasoning or answer, and TTFATMS when it had the first answer. Each is null without
+	// a stream or without such output.
+	TTFCMS  *uint32 `json:"ttfc_ms"`
+	TTFTMS  *uint32 `json:"ttft_ms"`
+	TTFATMS *uint32 `json:"ttfat_ms"`
 	// ToolCalls are the response's first tool calls in output order, and AnsweredCalls are the
 	// IDs of the calls that the request's input answers after the latest model turn. A later
 	// request's AnsweredCalls name the calls of this one that its client ran.

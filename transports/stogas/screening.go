@@ -7,6 +7,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
@@ -21,6 +22,7 @@ func (s *State) Screen(ctx context.Context, client *webhookclient.Client, config
 	if config == nil || len(config.Services) == 0 {
 		return nil
 	}
+	defer func(started time.Time) { s.Resolution.PluginClock().Add(plugins.Screening, time.Since(started)) }(time.Now())
 	message, err := screening.NewMessage(s.screeningFacts(), s.Resolution.RawBody(), s.Resolution.Route == catalog.RouteResponses)
 	if err != nil {
 		return err
