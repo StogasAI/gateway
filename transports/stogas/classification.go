@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"math"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
@@ -20,6 +21,21 @@ type replyClassification struct {
 	source textSource
 	// counted says that the hidden characters of some output text were counted.
 	counted bool
+	// took is the time that reading the output took, with the language of its sample.
+	took     time.Duration
+	language *string
+}
+
+func (c *replyClassification) timed(start time.Time) { c.took += time.Since(start) }
+
+// outputLanguage classifies the sample once, when the record needs it.
+func (c *replyClassification) outputLanguage() string {
+	if c.language == nil {
+		defer c.timed(time.Now())
+		language := c.sample.Language()
+		c.language = &language
+	}
+	return *c.language
 }
 
 func (c *replyClassification) read(source textSource, text string, sample, count bool) {
@@ -58,6 +74,7 @@ func (s *State) classifyChatOutput(response *schemas.BifrostChatResponse) {
 	if !language && !hidden || response == nil {
 		return
 	}
+	defer s.reply.timed(time.Now())
 	for i := range response.Choices {
 		chatOutputText(&response.Choices[i], func(source textSource, text string, reply bool) {
 			s.reply.read(source, text, reply && language, hidden)
@@ -70,6 +87,7 @@ func (s *State) classifyResponsesOutput(response *schemas.BifrostResponsesRespon
 	if !language && !hidden || response == nil {
 		return
 	}
+	defer s.reply.timed(time.Now())
 	for i := range response.Output {
 		responsesItemOutputText(i, &response.Output[i], func(source textSource, text string, reply bool) {
 			s.reply.read(source, text, reply && language, hidden)
@@ -85,6 +103,7 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 	if !language && !hidden || event == nil || event.OutputIndex == nil {
 		return
 	}
+	defer s.reply.timed(time.Now())
 	index := *event.OutputIndex
 	if output, reply := responsesOutputDelta(event.Type); output {
 		source := textSource{kind: responsesValue, item: index}
@@ -133,7 +152,7 @@ func (s *State) pluginMetrics() plugins.Metrics {
 	for _, name := range classifiers {
 		switch name {
 		case policy.ClassifierLanguage:
-			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.reply.sample.Language()}
+			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.reply.outputLanguage()}
 		case policy.ClassifierHiddenCharacters:
 			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
 			if s.reply.counted {
@@ -141,7 +160,7 @@ func (s *State) pluginMetrics() plugins.Metrics {
 			}
 		}
 	}
-	result.DurationUS = plugins.Microseconds(took)
+	result.DurationUS = plugins.Microseconds(took + s.reply.took)
 	metrics.Classification = result
 	return metrics
 }
