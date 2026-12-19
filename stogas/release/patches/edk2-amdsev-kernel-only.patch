@@ -1,8 +1,8 @@
 diff --git a/BaseTools/Source/C/GenFw/Elf32Convert.c b/BaseTools/Source/C/GenFw/Elf32Convert.c
-index 7b4fb44..0f05bfc 100644
+index d08cf05..e82e3d1 100644
 --- a/BaseTools/Source/C/GenFw/Elf32Convert.c
 +++ b/BaseTools/Source/C/GenFw/Elf32Convert.c
-@@ -550,7 +550,7 @@ ScanSections32 (
+@@ -548,7 +548,7 @@ ScanSections32 (
    }
  
    NtHdr->Pe32.FileHeader.NumberOfSections = mCoffNbrSections;
@@ -12,10 +12,10 @@ index 7b4fb44..0f05bfc 100644
    NtHdr->Pe32.FileHeader.PointerToSymbolTable = 0;
    NtHdr->Pe32.FileHeader.NumberOfSymbols = 0;
 diff --git a/BaseTools/Source/C/GenFw/Elf64Convert.c b/BaseTools/Source/C/GenFw/Elf64Convert.c
-index 1208137..ed326c6 100644
+index 4b8afb0..6bd072f 100644
 --- a/BaseTools/Source/C/GenFw/Elf64Convert.c
 +++ b/BaseTools/Source/C/GenFw/Elf64Convert.c
-@@ -1227,7 +1227,7 @@ ScanSections64 (
+@@ -1225,7 +1225,7 @@ ScanSections64 (
    }
  
    NtHdr->Pe32Plus.FileHeader.NumberOfSections = mCoffNbrSections;
@@ -25,10 +25,10 @@ index 1208137..ed326c6 100644
    NtHdr->Pe32Plus.FileHeader.PointerToSymbolTable = 0;
    NtHdr->Pe32Plus.FileHeader.NumberOfSymbols = 0;
 diff --git a/MdeModulePkg/Bus/Pci/PciBusDxe/PciEnumeratorSupport.c b/MdeModulePkg/Bus/Pci/PciBusDxe/PciEnumeratorSupport.c
-index ae94462..d0fdd2e 100644
+index 893045b..18c9655 100644
 --- a/MdeModulePkg/Bus/Pci/PciBusDxe/PciEnumeratorSupport.c
 +++ b/MdeModulePkg/Bus/Pci/PciBusDxe/PciEnumeratorSupport.c
-@@ -453,13 +453,10 @@ PciSearchDevice (
+@@ -468,13 +468,10 @@ PciSearchDevice (
    }
  
    //
@@ -327,7 +327,7 @@ index 0000000..cc4d1f5
 +  return &Madt;
 +}
 diff --git a/OvmfPkg/AmdSev/AmdSevX64.dsc b/OvmfPkg/AmdSev/AmdSevX64.dsc
-index 2fbcd01..044c3e7 100644
+index 0b642b7..d0fb967 100644
 --- a/OvmfPkg/AmdSev/AmdSevX64.dsc
 +++ b/OvmfPkg/AmdSev/AmdSevX64.dsc
 @@ -25,7 +25,6 @@
@@ -338,7 +338,7 @@ index 2fbcd01..044c3e7 100644
  
    #
    # Defines for default states.  These can be changed on the command line.
-@@ -739,7 +738,8 @@
+@@ -740,7 +739,8 @@
    # ACPI Support
    #
    MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
@@ -348,7 +348,7 @@ index 2fbcd01..044c3e7 100644
    MdeModulePkg/Universal/Acpi/S3SaveStateDxe/S3SaveStateDxe.inf
    MdeModulePkg/Universal/Acpi/BootScriptExecutorDxe/BootScriptExecutorDxe.inf
    MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
-@@ -755,7 +755,6 @@
+@@ -756,7 +756,6 @@
    MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
  
    OvmfPkg/AmdSev/SecretDxe/SecretDxe.inf
@@ -357,7 +357,7 @@ index 2fbcd01..044c3e7 100644
  !include OvmfPkg/Include/Dsc/ShellComponents.dsc.inc
  !include OvmfPkg/Include/Dsc/OvmfRngComponents.dsc.inc
 diff --git a/OvmfPkg/AmdSev/AmdSevX64.fdf b/OvmfPkg/AmdSev/AmdSevX64.fdf
-index f860050..2c6beb9 100644
+index 1f795ea..8b318ac 100644
 --- a/OvmfPkg/AmdSev/AmdSevX64.fdf
 +++ b/OvmfPkg/AmdSev/AmdSevX64.fdf
 @@ -105,7 +105,6 @@ INF  MdeModulePkg/Universal/ReportStatusCodeRouter/Pei/ReportStatusCodeRouterPei
@@ -378,9 +378,9 @@ index f860050..2c6beb9 100644
 -INF  OvmfPkg/VirtioScsiDxe/VirtioScsi.inf
 -
  INF  MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
+ INF  MdeModulePkg/Universal/TimestampDxe/TimestampDxe.inf
  INF  MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
- INF  MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
-@@ -182,16 +176,8 @@ INF  MdeModulePkg/Application/UiApp/UiApp.inf
+@@ -183,16 +177,8 @@ INF  MdeModulePkg/Application/UiApp/UiApp.inf
  INF  MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
  INF  OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf
  INF  MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
@@ -397,7 +397,7 @@ index f860050..2c6beb9 100644
  INF  MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
  INF  MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf
  INF  MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf
-@@ -200,39 +186,13 @@ INF  OvmfPkg/SioBusDxe/SioBusDxe.inf
+@@ -201,39 +187,13 @@ INF  OvmfPkg/SioBusDxe/SioBusDxe.inf
  !if $(SOURCE_DEBUG_ENABLE) == FALSE
  INF  MdeModulePkg/Bus/Pci/PciSioSerialDxe/PciSioSerialDxe.inf
  !endif
@@ -439,7 +439,7 @@ index f860050..2c6beb9 100644
  INF  OvmfPkg/PlatformDxe/Platform.inf
  INF  OvmfPkg/AmdSevDxe/AmdSevDxe.inf
  INF  OvmfPkg/IoMmuDxe/IoMmuDxe.inf
-@@ -252,8 +212,7 @@ INF  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
+@@ -253,8 +213,7 @@ INF  MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
  !include OvmfPkg/Include/Fdf/OvmfTpmDxe.fdf.inc
  
  !include OvmfPkg/Include/Fdf/ShellDxe.fdf.inc
@@ -449,7 +449,7 @@ index f860050..2c6beb9 100644
  
  ################################################################################
  
-@@ -369,6 +328,12 @@ FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
+@@ -370,6 +329,12 @@ FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
      VERSION   STRING="$(INF_VERSION)" Optional BUILD_NUM=$(BUILD_NUMBER)
    }
  
@@ -463,10 +463,10 @@ index f860050..2c6beb9 100644
    FILE RAW = $(NAMED_GUID) {
      RAW BIN   Align = 16   |.bin
 diff --git a/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c b/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
-index 3edb92f..b9d730c 100644
+index f294ab9..e77ef72 100644
 --- a/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
 +++ b/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
-@@ -1619,20 +1619,6 @@ PlatformBootManagerAfterConsole (
+@@ -1639,20 +1639,6 @@ PlatformBootManagerAfterConsole (
  
    DEBUG ((DEBUG_INFO, "PlatformBootManagerAfterConsole\n"));
  
@@ -487,7 +487,7 @@ index 3edb92f..b9d730c 100644
    //
    // Get current Boot Mode
    //
-@@ -1645,25 +1631,22 @@ PlatformBootManagerAfterConsole (
+@@ -1665,25 +1651,22 @@ PlatformBootManagerAfterConsole (
    //
    ASSERT (BootMode == BOOT_WITH_FULL_CONFIGURATION);
  

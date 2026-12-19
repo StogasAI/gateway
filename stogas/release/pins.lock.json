@@ -9,9 +9,9 @@
 	},
 	"releaseSources": {
 		"edk2": {
-			"version": "edk2-stable202608",
-			"commit": "2970e5699ba6267f3384ffab20f96647578aebc8",
-			"narSha256": "0xzzaa13j04a0hixw0b880i6105j2gh5jgir2g6pa9c02xfd8195"
+			"version": "edk2-stable202611",
+			"commit": "556dcfb466e9f05affeaff881d738807f8156d3c",
+			"narSha256": "0qrcb801lf08kdr752ad41n1sw69ysi2ba00ddpfzmxzyhwrn3xq"
 		},
 		"efiloader": {
 			"commit": "699b3142085c6432332e6f7cc7fec49a2f4faa5a",
