@@ -142,9 +142,10 @@ func (d Destination) Trace() bool {
 	return d.Format == FormatOTLPGenAI141 || d.Format == FormatOTLPGenAI01
 }
 
-// Batches reports whether one request can hold several records. A document of
-// JSON holds one.
-func (d Destination) Batches() bool { return d.Format != "" }
+// Batches reports whether one request can hold several records: lines or
+// traces of a format. A document of JSON holds one, and so does a store's
+// object, which its record's ID names.
+func (d Destination) Batches() bool { return d.Format != "" && !d.Stores() }
 
 // Stores reports whether each request makes an object of its own, which the
 // record's ID in the URL's path names. Object stores take an object by PUT, and

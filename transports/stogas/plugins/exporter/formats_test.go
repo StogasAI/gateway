@@ -290,8 +290,8 @@ func destination0(d exportconfig.Destination) destination {
 }
 
 // Records that finish together go to an NDJSON receiver as the lines of one request, each a
-// record on one line whatever line breaks its bodies hold. A URL that names the record stores the
-// request under its first record.
+// record on one line whatever line breaks its bodies hold. A URL that names the record stores each
+// record as an object of its own, under its own name and day.
 func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 	server, got := receiver(t, nil)
 	e := New(context.Background(), testOptions(true, 16<<20))
@@ -318,17 +318,17 @@ func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 	}
 	await(t, func() bool { return e.Diagnostics().Delivered == 9 })
 	var plain int
+	stored := map[string]bool{}
 	for _, request := range got() {
-		switch request.path {
-		case "/json":
+		switch {
+		case request.path == "/json":
 			plain++
 			var record map[string]any
 			if err := json.Unmarshal(request.body, &record); err != nil || request.method != http.MethodPost || request.headers.Get("Content-Type") != "application/json" {
 				t.Fatalf("%s %s: %v", request.method, request.body, err)
 			}
-		case "/insert", "/bucket/2026-11-20/req_a.ndjson":
-			stored := request.path != "/insert"
-			if request.headers.Get("Content-Type") != "application/x-ndjson" || request.headers.Get("Idempotency-Key") != "req_a" || (request.method == http.MethodPut) != stored {
+		case request.path == "/insert":
+			if request.headers.Get("Content-Type") != "application/x-ndjson" || request.headers.Get("Idempotency-Key") != "req_a" || request.method != http.MethodPost {
 				t.Fatalf("%s %s: %v", request.method, request.path, request.headers)
 			}
 			records := lines(t, request.body)
@@ -336,20 +336,26 @@ func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 				t.Fatalf("%s holds %d lines", request.path, len(records))
 			}
 			for i, record := range records {
-				_, bodies := record["request"]
-				if record["request_id"] != ids[i] || bodies == stored {
+				if record["request_id"] != ids[i] || record["request"].(map[string]any)["messages"].([]any)[0].(map[string]any)["content"] != "a line\nbreak" {
 					t.Fatalf("line %d of %s: %v", i, request.path, record)
 				}
-				if bodies && record["request"].(map[string]any)["messages"].([]any)[0].(map[string]any)["content"] != "a line\nbreak" {
-					t.Fatalf("the line changed a string: %v", record["request"])
-				}
 			}
+		case strings.HasPrefix(request.path, "/bucket/2026-11-20/"):
+			id := strings.TrimSuffix(strings.TrimPrefix(request.path, "/bucket/2026-11-20/"), ".ndjson")
+			records := lines(t, request.body)
+			if request.method != http.MethodPut || request.headers.Get("Content-Type") != "application/x-ndjson" || request.headers.Get("Idempotency-Key") != id || len(records) != 1 || records[0]["request_id"] != id {
+				t.Fatalf("%s %s: %v %s", request.method, request.path, request.headers, request.body)
+			}
+			if _, bodies := records[0]["request"]; bodies {
+				t.Fatalf("%s holds bodies", request.path)
+			}
+			stored[id] = true
 		default:
 			t.Fatalf("unexpected %s %s", request.method, request.path)
 		}
 	}
-	if plain != 3 || len(got()) != 5 {
-		t.Fatalf("%d JSON requests of %d", plain, len(got()))
+	if plain != 3 || len(stored) != 3 || len(got()) != 7 {
+		t.Fatalf("%d JSON requests and %d objects of %d", plain, len(stored), len(got()))
 	}
 }
 
