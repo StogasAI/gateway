@@ -209,7 +209,17 @@ func claudeEventOutput(raw any) outputKind {
 	if data, _ := raw.(string); data == "" || sonic.UnmarshalString(data, &event) != nil {
 		return noOutput
 	}
-	kind := kindOf(otherOutput, event.ContentBlock != nil)
+	kind := noOutput
+	if block := event.ContentBlock; block != nil {
+		// A text or thinking block starts empty and fills with deltas. A call starts with the
+		// name of the tool that the model called, and every other block holds what the model did
+		// not write, such as a tool's result or reasoning that only Anthropic can read.
+		kind = generated(block.Name, block.Text, block.Thinking)
+		if kind == noOutput && block.Type != anthropicprovider.AnthropicContentBlockTypeText &&
+			block.Type != anthropicprovider.AnthropicContentBlockTypeThinking {
+			kind = otherOutput
+		}
+	}
 	if delta := event.Delta; delta != nil {
 		kind = max(kind, generated(delta.Text, delta.Thinking, delta.PartialJSON, delta.Content),
 			kindOf(otherOutput, hasText(delta.Signature) || delta.Citation != nil))
