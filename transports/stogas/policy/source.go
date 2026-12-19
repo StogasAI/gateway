@@ -747,10 +747,8 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 		return nil, configError("plugins require explicit configuration")
 	}
 	var padding *Padding
+	// An empty padding pads nothing, as an empty redaction redacts nothing, and replaces defaults.
 	if set := doc.Padding; set != nil {
-		if set.Response == nil && set.ProviderRequest == nil && set.IntervalMilliseconds == nil {
-			return nil, configError("plugins.padding must set response, providerRequest or intervalMilliseconds")
-		}
 		padding = &Padding{}
 		if set.Response != nil {
 			padding.Response = *set.Response

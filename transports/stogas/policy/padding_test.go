@@ -26,6 +26,7 @@ func TestPaddingOfEveryPolicyCombines(t *testing.T) {
 		"the longest interval":   {[]string{plugin(`{"intervalMilliseconds":100}`), plugin(`{"intervalMilliseconds":250}`)}, Padding{IntervalMilliseconds: 250}},
 		"a default":              {[]string{byDefault(`{"response":true}`)}, Padding{Response: true}},
 		"a requirement replaces": {[]string{byDefault(`{"response":true}`), plugin(`{"response":false}`)}, Padding{}},
+		"an empty one replaces":  {[]string{byDefault(`{"response":true}`), plugin(`{}`)}, Padding{}},
 		"another plugin's requirement leaves the default": {[]string{byDefault(`{"response":true}`), `{"plugins":{"promptCaching":"off"}}`}, Padding{Response: true}},
 		"a rule that applies":                             {[]string{`{"rules":{"padded":{"when":"request.interface == 'messages'","plugins":{"padding":{"response":true}}}}}`}, Padding{Response: true}},
 		"a rule that does not":                            {[]string{`{"rules":{"padded":{"when":"request.interface == 'responses'","plugins":{"padding":{"response":true}}}}}`}, Padding{}},
@@ -52,12 +53,12 @@ func TestPaddingOfEveryPolicyCombines(t *testing.T) {
 			}
 		})
 	}
-	for _, padding := range []string{`true`, `{}`, `{"response":"on"}`, `{"response":true,"block":64}`, `{"intervalMilliseconds":0}`, `{"intervalMilliseconds":49}`, `{"intervalMilliseconds":2001}`, `{"intervalMilliseconds":1.5}`} {
+	for _, padding := range []string{`true`, `{"response":"on"}`, `{"response":true,"block":64}`, `{"intervalMilliseconds":0}`, `{"intervalMilliseconds":49}`, `{"intervalMilliseconds":2001}`, `{"intervalMilliseconds":1.5}`} {
 		if _, err := CompileSource([]byte(plugin(padding))); err == nil {
 			t.Errorf("%s compiled", padding)
 		}
 	}
-	for _, padding := range []string{`{"intervalMilliseconds":50}`, `{"intervalMilliseconds":2000}`, `{"response":false}`} {
+	for _, padding := range []string{`{}`, `{"intervalMilliseconds":50}`, `{"intervalMilliseconds":2000}`, `{"response":false}`} {
 		if _, err := CompileSource([]byte(plugin(padding))); err != nil {
 			t.Errorf("%s: %v", padding, err)
 		}
