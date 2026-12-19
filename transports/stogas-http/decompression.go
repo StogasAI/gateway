@@ -48,8 +48,16 @@ func decompressRequestBody(encoded []byte, encoding string, maximum int, lease *
 	return readAdmittedBody(decoded, maximum, lease, cap(encoded), -1)
 }
 
+const (
+	// zstdBlockBytes is the most that one block of a frame holds.
+	zstdBlockBytes = 128 << 10
+	// zstdWindowBytes is the window that a frame of an HTTP body may name, whatever its size (RFC 9659).
+	zstdWindowBytes = 8 << 20
+)
+
+// decodeZstdBody decodes into the body itself, which also serves as the decoder's window.
 func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease) ([]byte, error) {
-	decoder, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(uint64(maximum)), zstd.WithDecodeAllCapLimit(true))
+	decoder, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(uint64(max(maximum, zstdWindowBytes))), zstd.WithDecodeAllCapLimit(true))
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +78,9 @@ func decodeZstdBody(encoded []byte, maximum int, lease *requestMemoryLease) ([]b
 			return decoded, nil
 		}
 		clear(output[:cap(output)])
-		if !errors.Is(err, zstd.ErrDecoderSizeExceeded) {
+		// The decoder can report a block that does not fit the output as a broken one. With room for a
+		// whole block, only a broken one stops it.
+		if !errors.Is(err, zstd.ErrDecoderSizeExceeded) && capacity-len(decoded) >= zstdBlockBytes {
 			return nil, err
 		}
 		if capacity == maximum {
