@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
@@ -85,6 +86,9 @@ type providerPair struct {
 	request *schemas.BifrostRequest
 	number  int  // its place among the run's pairs
 	ownKey  bool // it calls with the customer's own credential
+	// exports are the destinations of its export: its own, and those of every
+	// earlier pair whose call reached a provider.
+	exports *exportconfig.Config
 }
 
 type providerCall[T any] func(*schemas.BifrostContext, *schemas.BifrostRequest) (T, *schemas.BifrostError)
@@ -140,7 +144,16 @@ func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRequest) error {
 	state := r.state
 	if r.keyConfig.Claims != nil {
-		state.Export = r.server.exports.Start(resolution.ExportConfig, state.RequestID, state.SessionID, exporter.Trace{Model: resolution.Deployment.ModelID, TraceID: state.TraceID, ParentSpanID: state.ParentSpanID})
+		pair.exports = resolution.ExportConfig
+		// A pair whose call reached a provider sent the prompt, so its destinations get the
+		// request's record whichever pair ends the request. r.called carries every such pair's.
+		if r.called != nil && r.called.exports != nil {
+			var err error
+			if pair.exports, err = exportconfig.Combine(r.called.exports, resolution.ExportConfig); err != nil {
+				return err
+			}
+		}
+		state.Export = r.server.exports.Start(pair.exports, state.RequestID, state.SessionID, exporter.Trace{Model: resolution.Deployment.ModelID, TraceID: state.TraceID, ParentSpanID: state.ParentSpanID})
 	}
 	resolution.ExportConfig = nil
 	request, err := r.prepareBody(pair, resolution)
