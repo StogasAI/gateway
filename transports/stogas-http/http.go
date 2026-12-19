@@ -12,6 +12,7 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
+	"github.com/tidwall/sjson"
 	"net/http"
 )
 
@@ -822,9 +823,13 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				if err == nil {
 					state.Export.Event(encoded)
-					if event.client != nil {
+					if event.withoutUsage {
+						// Taken from the bytes that reply redaction changed, which the payload is not,
+						// with null usage as in the client's other chunks.
+						var client []byte
+						client, err = sjson.SetRawBytes(encoded, "usage", []byte("null"))
 						clear(encoded)
-						encoded, err = marshalPayload(event.client)
+						encoded = client
 					}
 				}
 				if err != nil {
@@ -1125,13 +1130,13 @@ func inferenceStreamResponseLimitExceeded(current, next int) bool {
 }
 
 // streamEvent is an event of a provider chunk. The export keeps payload. The
-// client gets client instead when it is set, and nothing for an export-only
-// event.
+// client gets it without usage when withoutUsage is set, and nothing for an
+// export-only event.
 type streamEvent struct {
-	name       string
-	payload    any
-	client     any
-	exportOnly bool
+	name         string
+	payload      any
+	withoutUsage bool
+	exportOnly   bool
 	// responses is the Responses event that payload holds, or the chunk whose Claude event a
 	// Messages stream's payload holds.
 	responses *schemas.BifrostResponsesStreamResponse
@@ -1185,9 +1190,7 @@ func clientStreamEvent(chunk *schemas.BifrostStreamChunk, model string, includeC
 			if len(chat.Choices) == 0 {
 				event.exportOnly = true
 			} else {
-				filtered := *chat
-				filtered.Usage = nil
-				event.client = publicResponsePayload(&filtered, model)
+				event.withoutUsage = true
 			}
 		}
 		return event, true

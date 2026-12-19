@@ -34,6 +34,12 @@ func heldReplyState(t *testing.T, options ...redaction.Options) *stogas.State {
 
 func heldReplyStateTo(t *testing.T, text string, options ...redaction.Options) *stogas.State {
 	t.Helper()
+	return heldReplyStateFor(t, `{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"`+text+`"}]}`, options...)
+}
+
+// heldReplyStateFor is a streamed Chat Completions request with the body and the redactions.
+func heldReplyStateFor(t *testing.T, body string, options ...redaction.Options) *stogas.State {
+	t.Helper()
 	var policies []*redaction.Policy
 	for _, option := range options {
 		policy, err := redaction.CompilePolicy(option)
@@ -47,8 +53,7 @@ func heldReplyStateTo(t *testing.T, text string, options ...redaction.Options) *
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
-		Body: []byte(`{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"` + text + `"}]}`),
+		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy, Body: []byte(body),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -188,6 +193,39 @@ func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 		}
 		if state.ResponseError() != nil {
 			t.Fatalf("failure = %+v", state.ResponseError())
+		}
+	})
+}
+
+// A client that asks for no usage gets a chunk that carries usage beside its choices without the
+// usage, and redacted as the export gets it: a citation in that chunk passes no reply redaction by.
+func TestStreamWithoutUsageKeepsReplyRedaction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := newTestRequest(t)
+		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+		defer cancel()
+		// Citations come only with web search.
+		state := heldReplyStateFor(t, `{"model":"gpt-5-search-api","stream":true,"web_search_options":{},"messages":[{"role":"user","content":"Who answers support calls?"}]}`, replacePhones)
+		stream := make(chan *schemas.BifrostStreamChunk)
+		reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
+		defer reader.Close()
+		sent, ended := readHeldReply(reader)
+
+		last := heldReplyChunk("Done.", true)
+		last.BifrostChatResponse.Model = state.Resolution.ReportedModel()
+		last.BifrostChatResponse.Choices[0].Delta.Annotations = []schemas.ChatAssistantMessageAnnotation{{
+			Type:        "url_citation",
+			URLCitation: schemas.ChatAssistantMessageAnnotationCitation{Title: "Call +44 20 7123 4567", URL: schemas.Ptr("https://example.com/")},
+		}}
+		last.BifrostChatResponse.Usage = &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}
+		stream <- last
+		close(stream)
+		<-ended
+
+		body := sent()
+		if strings.Contains(body, "7123") || strings.Contains(body, "prompt_tokens") || !strings.Contains(body, `"usage":null`) ||
+			!strings.Contains(body, "Call <PHONE_NUMBER>") || !strings.Contains(body, "data: [DONE]") {
+			t.Fatalf("the client got %q", body)
 		}
 	})
 }
