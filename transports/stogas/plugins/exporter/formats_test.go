@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,7 +22,6 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 // received is one request as a receiver read it. The path is decoded, and wire is the path as it
@@ -469,67 +467,6 @@ func TestTraceResourceHoldsTheDestinationsAttributes(t *testing.T) {
 		if written := len(traceResource(set, "v1.2.3", 1<<40)); written > resourceBytes(set, "v1.2.3") {
 			t.Fatalf("a resource of %d bytes was counted as %d", written, resourceBytes(set, "v1.2.3"))
 		}
-	}
-}
-
-// A test sends a store what delivery would: the object's name, compression and signature. A role
-// that AWS refuses is named as the reason, and never the address.
-func TestTestRecordReachesAStoreAsDeliveryWould(t *testing.T) {
-	server, got := receiver(t, nil)
-	refusal := fmt.Errorf("%w: role", accesstoken.ErrCredential)
-	options := testOptions(true, 16<<20)
-	options.RoleCredentials = func(_ context.Context, organizationID, _, roleARN string) (aws.Credentials, error) {
-		switch {
-		case organizationID != "org_test":
-			return aws.Credentials{}, errors.New("wrong organization")
-		case strings.HasSuffix(roleARN, "/refused"):
-			return aws.Credentials{}, refusal
-		case strings.HasSuffix(roleARN, "/unanswered"):
-			return aws.Credentials{}, accesstoken.ErrUnavailable
-		}
-		return aws.Credentials{AccessKeyID: "ASIAROLE", SecretAccessKey: "role-secret", SessionToken: "session-token"}, nil
-	}
-	e := New(context.Background(), options)
-	defer e.Close()
-	role := func(name string) *exportconfig.SigV4 {
-		return &exportconfig.SigV4{Region: "us-east-1", RoleARN: "arn:aws:iam::123456789012:role/" + name}
-	}
-	test := testEvent("01990000-0000-7000-8000-000000000002")
-	test.Event.(map[string]any)["organization_id"] = "org_test"
-	results, err := e.Test(context.Background(), []exportconfig.Destination{
-		{URL: server.URL + "/bucket/{date}/{hour}/{request_id}.json.gz", Compression: exportconfig.CompressionGzip, SigV4: role("export")},
-		{URL: server.URL + "/lines", Format: exportconfig.FormatNDJSON},
-		{URL: server.URL + "/bucket/{request_id}", SigV4: role("refused")},
-		{URL: server.URL + "/bucket/{request_id}", SigV4: role("unanswered")},
-	}, test)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []TestResult{{Status: 200}, {Status: 200}, {Error: TestErrorCredentials}, {Error: webhookclient.FailureConnection}}; !reflect.DeepEqual(results, want) {
-		t.Fatalf("results %+v", results)
-	}
-	requests := got()
-	if len(requests) != 2 {
-		t.Fatalf("%d requests", len(requests))
-	}
-	for _, request := range requests {
-		switch request.path {
-		case "/bucket/2026-12-11/10/01990000-0000-7000-8000-000000000002.json.gz":
-			var record map[string]any
-			if err := json.Unmarshal(gunzip(t, request.body), &record); err != nil || record["test"] != true || request.method != http.MethodPut {
-				t.Fatalf("%s %v: %v", request.method, record, err)
-			}
-			verifySigV4(t, request, aws.Credentials{AccessKeyID: "ASIAROLE", SecretAccessKey: "role-secret", SessionToken: "session-token"}, "s3", "us-east-1")
-		case "/lines":
-			if records := lines(t, request.body); len(records) != 1 || records[0]["test"] != true || records[0]["request"] == nil {
-				t.Fatalf("lines %s", request.body)
-			}
-		default:
-			t.Fatalf("unexpected path %s", request.path)
-		}
-	}
-	if d := e.Diagnostics(); d.ReservedBytes != 0 {
-		t.Fatalf("a test kept memory: %+v", d)
 	}
 }
 

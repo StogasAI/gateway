@@ -157,16 +157,15 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 	})
 	aborted := service(t, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	for name, tc := range map[string]struct {
-		client  *webhookclient.Client
-		url     string
-		failure string
+		client *webhookclient.Client
+		url    string
 	}{
-		"down":                          {client, closed.URL, webhookclient.FailureConnection},
-		"silent":                        {client, silent, webhookclient.FailureTimeout},
-		"silent after it starts":        {client, started, webhookclient.FailureTimeout},
-		"closes without an answer":      {client, aborted, webhookclient.FailureConnection},
-		"plain HTTP outside a test":     {hosted, silent, webhookclient.FailureAddress},
-		"an address inside the network": {hosted, "https://localhost:1/", webhookclient.FailureAddress},
+		"down":                          {client, closed.URL},
+		"silent":                        {client, silent},
+		"silent after it starts":        {client, started},
+		"closes without an answer":      {client, aborted},
+		"plain HTTP outside a test":     {hosted, silent},
+		"an address inside the network": {hosted, "https://localhost:1/"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -181,10 +180,6 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 			services[0].OnFailure = screeningconfig.FailureAllow
 			if err := (&Run{}).Ask(t.Context(), tc.client, services, testMessage(t, chat)); err != nil {
 				t.Errorf("optional: %v", err)
-			}
-			results, err := Test(t.Context(), tc.client, services, Facts{}, []byte(chat))
-			if want := []TestResult{{Error: tc.failure}}; err != nil || !reflect.DeepEqual(results, want) {
-				t.Errorf("a test says %+v, %v, want %+v", results, err, want)
 			}
 		})
 	}
@@ -249,9 +244,6 @@ func TestQuestionsNeedMemory(t *testing.T) {
 	services := []screeningconfig.Service{{URL: service(t, says(`{"allowed":true}`)), OnFailure: screeningconfig.FailureAllow}}
 	if err := (&Run{}).Ask(t.Context(), client, services, testMessage(t, chat)); err != webhookclient.ErrMemory {
 		t.Errorf("a question without memory: %v", err)
-	}
-	if _, err := Test(t.Context(), client, services, Facts{}, []byte(chat)); !errors.Is(err, webhookclient.ErrMemory) {
-		t.Errorf("a test without memory: %v", err)
 	}
 }
 
@@ -441,29 +433,5 @@ func TestReasonsStayOnOneLine(t *testing.T) {
 		if got != want || len(got) > maxReasonBytes || !utf8.ValidString(got) {
 			t.Errorf("%.40q: %.40q of %d bytes, want %.40q", reason, got, len(got), want)
 		}
-	}
-}
-
-// A test asks every service, marks its question as a test, and says what each did in their order.
-func TestATestReportsEveryService(t *testing.T) {
-	client, _ := testClient(t, true)
-	marked := func(answer string, status int) screeningconfig.Service {
-		return screeningconfig.Service{URL: service(t, func(w http.ResponseWriter, r *http.Request) {
-			var message struct {
-				Test    bool            `json:"test"`
-				Request json.RawMessage `json:"request"`
-			}
-			if json.NewDecoder(r.Body).Decode(&message) != nil || !message.Test || string(message.Request) != `{"messages":[{"role":"user","content":"Hello"}],"model":"gpt-5.6-sol"}` {
-				t.Errorf("a test sent %+v", message)
-			}
-			w.WriteHeader(status)
-			io.WriteString(w, answer)
-		})}
-	}
-	results, err := Test(t.Context(), client, []screeningconfig.Service{
-		marked(`{"allowed":true}`, 200), marked(`{"allowed":false,"reason":"No tests."}`, 200), marked(`{"ok":true}`, 200), marked(`{"error":"key"}`, 401),
-	}, Facts{Model: "stogas-test"}, []byte(chat))
-	if want := []TestResult{{Status: 200, Allowed: new(true)}, {Status: 200, Allowed: new(false)}, {Status: 200}, {Status: 401}}; err != nil || !reflect.DeepEqual(results, want) {
-		t.Fatalf("results %+v, %v", results, err)
 	}
 }

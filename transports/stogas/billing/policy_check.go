@@ -12,16 +12,7 @@ const (
 	policyCheckGrantAudience    = "stogas-policy-check"
 	policyCheckGrantScope       = "policy-check"
 	policyCheckGrantMaxLifetime = 5 * time.Minute
-	pluginTestGrantPrefix       = "stogas_plugin_test_v1."
-	pluginTestGrantAudience     = "stogas-plugin-test"
-	pluginTestGrantScope        = "plugin-test"
 )
-
-// A gateway tests an organization's export destinations and screening services
-// at up to one test every six seconds, five at once, so that a member who
-// corrects one can try again at once while nobody makes gateways send to
-// addresses of their choice at a useful rate.
-var pluginTestLimit = localRequestLimit{ratePerSecond: 1.0 / 6, burst: 5}
 
 var ErrPolicyCheckGrant = &RequestError{"invalid_check_grant", "The policy check grant is invalid or expired. Run the check again.", 401}
 
@@ -49,13 +40,7 @@ func IsPolicyCheckGrant(raw string) bool {
 }
 
 func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, now time.Time) (*PolicyCheckGrant, error) {
-	return parseMemberGrant(raw, policyCheckGrantPrefix, policyCheckGrantAudience, policyCheckGrantScope, publicKey, now)
-}
-
-// parseMemberGrant verifies a grant that Control signed for a member of an organization, of the
-// kind that the prefix, audience and scope name.
-func parseMemberGrant(raw, prefix, audience, scope string, publicKey *inferenceTokenKey, now time.Time) (*PolicyCheckGrant, error) {
-	token, ok := strings.CutPrefix(raw, prefix)
+	token, ok := strings.CutPrefix(raw, policyCheckGrantPrefix)
 	if !ok || publicKey == nil {
 		return nil, ErrPolicyCheckGrant
 	}
@@ -74,8 +59,8 @@ func parseMemberGrant(raw, prefix, audience, scope string, publicKey *inferenceT
 	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
 	now = now.UTC()
 	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != audience ||
-		claims.Scope != scope ||
+		claims.Audience != policyCheckGrantAudience ||
+		claims.Scope != policyCheckGrantScope ||
 		subjectErr != nil || subject == uuid.Nil || subject.String() != claims.Subject ||
 		organizationErr != nil || organization == uuid.Nil || organization.String() != claims.Organization ||
 		jwtIDErr != nil || jwtID == uuid.Nil ||
@@ -104,22 +89,4 @@ func (s *Service) ParsePolicyCheckGrant(raw string) (*PolicyCheckGrant, error) {
 
 func (g *PolicyCheckGrant) admissionKey() string {
 	return "policy-check:" + g.ActorUserID + ":" + g.OrganizationID
-}
-
-// ParsePluginTestGrant verifies a grant that Control signed for a member who may test plugins in an
-// active organization, and admits the test at the organization's rate of them. An API key never
-// tests: a test posts to a URL that the request names, which no leaked key should do.
-func (s *Service) ParsePluginTestGrant(raw string) (*PolicyCheckGrant, error) {
-	if s == nil {
-		return nil, ErrPolicyCheckGrant
-	}
-	now := time.Now()
-	grant, err := parseMemberGrant(raw, pluginTestGrantPrefix, pluginTestGrantAudience, pluginTestGrantScope, s.inferenceTokenPublicKey, now)
-	if err != nil {
-		return nil, err
-	}
-	if retryAfter := s.credentialRequests.allow("plugin-test:"+grant.OrganizationID, now, pluginTestLimit); retryAfter > 0 {
-		return nil, &retryAfterError{ErrRateLimit, retryAfter}
-	}
-	return grant, nil
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -449,74 +448,4 @@ func validationSources(raw []json.RawMessage) []PolicyValidationSource {
 		result = append(result, PolicyValidationSource{PolicyValidationReference: PolicyValidationReference{Scope: scope}, Config: raw[i]})
 	}
 	return result
-}
-
-// A test of a policy's plugins reaches the export destinations and the screening services of the
-// policy and of each rule that the sent keys open, and names the plugins that stayed closed.
-func TestPolicyReceiversListsWhatTheSentKeysOpen(t *testing.T) {
-	const org = "test-organization"
-	root := make([]byte, 32)
-	for i := range root {
-		root[i] = byte(i + 7)
-	}
-	keys, err := customerkey.ParseKeys(map[string]string{"exports": base64.RawURLEncoding.EncodeToString(root)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Clear)
-	seal := func(plugin, settings string) json.RawMessage {
-		return json.RawMessage(sealTestEnvelope(t, root, keys["exports"].ID(), org, "plugins/"+plugin, settings))
-	}
-	export := seal("export", `{"destinations":[{"url":"https://private.example/a"},{"url":"https://private.example/b","format":"otlp-genai-0.1"}]}`)
-	screening := seal("screening", `{"services":[{"url":"https://private.example/check"}]}`)
-	redaction := seal("redaction", `{"presets":["email_address"]}`)
-	source, _ := json.Marshal(map[string]any{
-		"plugins": map[string]any{
-			"export":    map[string]any{"destinations": []any{map[string]any{"url": "https://open.example/"}}},
-			"screening": map[string]any{"services": []any{map[string]any{"url": "https://open.example/check"}}},
-		},
-		"rules": map[string]any{
-			"open":   map[string]any{"when": `provider.id == "openai"`, "plugins": map[string]any{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://rule.example/"}}}}},
-			"sealed": map[string]any{"when": `provider.id == "azure"`, "plugins": map[string]any{"export": map[string]any{"encrypted": export}, "screening": map[string]any{"encrypted": screening}}},
-			"plain":  map[string]any{"when": `provider.id == "aws"`, "plugins": map[string]any{"textExtraction": map[string]any{"text": "always"}, "redaction": map[string]any{"encrypted": redaction}}},
-		},
-	})
-	s := &Service{}
-	list := func(source json.RawMessage, sent customerkey.Keys) (map[string]string, []UncheckedPolicyPlugin) {
-		t.Helper()
-		receivers, closed, err := s.PolicyReceivers(source, org, sent)
-		if err != nil {
-			t.Fatal(err)
-		}
-		urls := map[string]string{}
-		for _, r := range receivers {
-			urls[fmt.Sprintf("%s:%s/%d", r.Rule, r.Plugin, r.Index)] = r.Destination.URL + r.Service.URL
-		}
-		if len(urls) != len(receivers) {
-			t.Fatalf("two receivers share a place: %+v", receivers)
-		}
-		return urls, closed
-	}
-	open := map[string]string{":export/0": "https://open.example/", ":screening/0": "https://open.example/check", "open:export/0": "https://rule.example/"}
-	// An encrypted redaction names no receiver, so a test leaves it out.
-	if urls, closed := list(source, nil); !reflect.DeepEqual(urls, open) || !reflect.DeepEqual(closed, []UncheckedPolicyPlugin{{Rule: "sealed", Plugin: "export"}, {Rule: "sealed", Plugin: "screening"}}) {
-		t.Fatalf("without the key: %v, closed %v", urls, closed)
-	}
-	maps.Copy(open, map[string]string{"sealed:export/0": "https://private.example/a", "sealed:export/1": "https://private.example/b", "sealed:screening/0": "https://private.example/check"})
-	if urls, closed := list(source, keys); !reflect.DeepEqual(urls, open) || closed != nil {
-		t.Fatalf("with the key: %v, closed %v", urls, closed)
-	}
-	// The policy's own encrypted plugin is named with no rule.
-	own, _ := json.Marshal(map[string]any{"plugins": map[string]any{"screening": map[string]any{"encrypted": screening}}})
-	if urls, closed := list(own, nil); len(urls) != 0 || !reflect.DeepEqual(closed, []UncheckedPolicyPlugin{{Plugin: "screening"}}) {
-		t.Fatalf("the policy's own screening: %v, closed %v", urls, closed)
-	}
-	for _, invalid := range []string{`{"plugins":{"export":{"destinations":[{"url":"ftp://x"}]}}}`, `{"plugins":{"screening":{"services":[{"url":"ftp://x"}]}}}`} {
-		if _, _, err := s.PolicyReceivers(json.RawMessage(invalid), org, nil); err == nil {
-			t.Fatalf("an invalid policy was tested: %s", invalid)
-		}
-	}
-	if s.keyConfigs.bytes != 0 {
-		t.Fatalf("a test kept %d bytes of policy", s.keyConfigs.bytes)
-	}
 }

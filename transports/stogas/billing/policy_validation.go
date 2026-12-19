@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -127,20 +125,12 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 	return result, nil
 }
 
-// checkedPolicy is one policy that was checked alone: its compiled settings,
-// the plugin settings of the policy and of each rule, and the encrypted
-// plugins that stayed closed because the check did not receive their roots.
+// checkedPolicy is one policy that was checked alone: its compiled settings and
+// the encrypted plugins that stayed closed because the check did not receive
+// their roots.
 type checkedPolicy struct {
 	value     *policy.Source
-	sections  []policySection
 	unchecked []UncheckedPolicyPlugin
-}
-
-// policySection is the plugin settings of a policy, or of the rule it names.
-// A rule whose encrypted plugins were opened has a second section for them.
-type policySection struct {
-	rule    string
-	plugins *policy.Plugins
 }
 
 // checkPolicySource compiles one policy and checks it alone, without each
@@ -195,14 +185,15 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 			return nil, err
 		}
 	}
-	checked.sections = []policySection{{plugins: compiled.value.Config.Plugins}}
+	// A rule whose encrypted plugins were opened has a second section for them.
+	sections := []*policy.Plugins{compiled.value.Config.Plugins}
 	for _, shared := range compiled.rulePlans {
 		if _, err := shared.get(); err != nil {
 			return nil, err
 		}
 	}
 	for _, rule := range compiled.value.Rules {
-		checked.sections = append(checked.sections, policySection{rule: rule.Name, plugins: rule.Value.Config.Plugins})
+		sections = append(sections, rule.Value.Config.Plugins)
 		if rule.Encrypted == nil {
 			continue
 		}
@@ -228,61 +219,10 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 				return nil, err
 			}
 		}
-		checked.sections = append(checked.sections, policySection{rule: rule.Name, plugins: opened.value.Config.Plugins})
-	}
-	sections := make([]*policy.Plugins, len(checked.sections))
-	for i, section := range checked.sections {
-		sections[i] = section.plugins
+		sections = append(sections, opened.value.Config.Plugins)
 	}
 	if err := policy.CheckSections(sections); err != nil {
 		return nil, err
 	}
 	return checked, nil
-}
-
-// The plugins that name receivers: services outside the gateway that it calls.
-const (
-	PluginExport    = "export"
-	PluginScreening = "screening"
-)
-
-// PolicyReceiver is a receiver that a policy names, at Index of its plugin's list in the rule, or
-// in the policy itself when Rule is empty: an export destination or a screening service.
-type PolicyReceiver struct {
-	Plugin, Rule string
-	Index        int
-	Destination  exportconfig.Destination
-	Service      screeningconfig.Service
-}
-
-// PolicyReceivers checks one policy alone and lists the receivers that it and its rules name, and
-// those of their plugins that stayed closed because the request sent no key for them.
-func (s *Service) PolicyReceivers(source json.RawMessage, organizationID string, key customerkey.Keys) (receivers []PolicyReceiver, closed []UncheckedPolicyPlugin, err error) {
-	var sources []*sharedPolicySource
-	defer func() { s.keyConfigs.releaseSources(sources) }()
-	checked, err := s.checkPolicySource(source, organizationID, key, &sources)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, section := range checked.sections {
-		if section.plugins == nil {
-			continue
-		}
-		if export := section.plugins.Export; export != nil {
-			for index, destination := range export.Destinations {
-				receivers = append(receivers, PolicyReceiver{Plugin: PluginExport, Rule: section.rule, Index: index, Destination: destination})
-			}
-		}
-		if screening := section.plugins.Screening; screening != nil {
-			for index, service := range screening.Services {
-				receivers = append(receivers, PolicyReceiver{Plugin: PluginScreening, Rule: section.rule, Index: index, Service: service})
-			}
-		}
-	}
-	for _, plugin := range checked.unchecked {
-		if plugin.Plugin == PluginExport || plugin.Plugin == PluginScreening {
-			closed = append(closed, plugin)
-		}
-	}
-	return receivers, closed, nil
 }

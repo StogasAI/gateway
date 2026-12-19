@@ -9,10 +9,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptrace"
 	"net/netip"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/maximhq/bifrost/core/network"
@@ -45,24 +43,6 @@ var (
 	ErrMemory = errors.New("webhook memory unavailable")
 	// ErrAddress is a URL that the gateway may not call.
 	ErrAddress = errors.New("webhook address refused")
-)
-
-// Why a call got no answer from its receiver. The classes say what the person who set the receiver
-// can change, and never repeat an error's text, which could name an address inside a network.
-const (
-	// FailureDNS is a host that did not resolve.
-	FailureDNS = "dns"
-	// FailureAddress is a URL that the client refuses: a host that resolves to
-	// an address that is not public, or plain HTTP outside local development.
-	FailureAddress = "address"
-	// FailureTLS is a failed handshake, such as a certificate that does not
-	// verify for the host.
-	FailureTLS = "tls"
-	// FailureTimeout is a receiver that did not answer within the call's time.
-	FailureTimeout = "timeout"
-	// FailureConnection is every other failure to connect or to exchange the
-	// request and its answer.
-	FailureConnection = "connection"
 )
 
 // Lease accounts memory in the gateway's shared budget. Grow never waits, and reports false when
@@ -160,38 +140,4 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 		request.Header.Set("User-Agent", c.options.UserAgent)
 	}
 	return c.http.Do(request)
-}
-
-// Try sends a request as Do does, and says which of the failures above left it without an answer.
-// Its error is ErrMemory alone, which is the gateway's failure and not the receiver's.
-func (c *Client) Try(request *http.Request) (*http.Response, string, error) {
-	ctx := request.Context()
-	// A handshake can end after the call's time, on the connection's own goroutine.
-	var handshakeFailed atomic.Bool
-	request = request.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
-			if err != nil {
-				handshakeFailed.Store(true)
-			}
-		},
-	}))
-	response, err := c.Do(request)
-	if err == nil {
-		return response, "", nil
-	}
-	var timeout net.Error
-	var lookup *net.DNSError
-	switch {
-	case errors.Is(err, ErrMemory):
-		return nil, "", ErrMemory
-	case ctx.Err() != nil || errors.As(err, &timeout) && timeout.Timeout():
-		return nil, FailureTimeout, nil
-	case errors.As(err, &lookup):
-		return nil, FailureDNS, nil
-	case handshakeFailed.Load():
-		return nil, FailureTLS, nil
-	case errors.Is(err, ErrAddress):
-		return nil, FailureAddress, nil
-	}
-	return nil, FailureConnection, nil
 }

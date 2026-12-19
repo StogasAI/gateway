@@ -2,7 +2,6 @@
 package screening
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -47,7 +46,6 @@ func (r Refusal) Error() string { return "a screening service refused the reques
 type Facts struct {
 	SchemaVersion      uint8             `json:"schema_version"`
 	Type               string            `json:"type"`
-	Test               bool              `json:"test,omitempty"`
 	RequestID          string            `json:"request_id"`
 	CreatedAt          string            `json:"created_at"`
 	OrganizationID     string            `json:"organization_id"`
@@ -230,8 +228,8 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []
 	results := make(chan result, len(questions))
 	for _, q := range questions {
 		go func() {
-			call, err := ask(asking, client, q.service, source, q.payload)
-			results <- result{q, call.answer, err}
+			said, err := ask(asking, client, q.service, source, q.payload)
+			results <- result{q, said, err}
 		}()
 	}
 	r.asked += uint32(len(questions))
@@ -257,22 +255,16 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []
 	return nil
 }
 
-// call is one question's outcome: the status that the service sent and its answer, or why it sent
-// none.
-type call struct {
-	answer
-	status  int
-	failure string
-}
-
 // ask sends a service its message once. A caller whose request fails sends it again, so a question
-// is never repeated here, beyond what net/http does when a reused connection has closed.
-func ask(ctx context.Context, client *webhookclient.Client, service screeningconfig.Service, source *source, message payload) (call, error) {
+// is never repeated here, beyond what net/http does when a reused connection has closed. A service
+// that gives no answer decides nothing, and the error is webhookclient.ErrMemory alone, which is
+// the gateway's failure and not the service's.
+func ask(ctx context.Context, client *webhookclient.Client, service screeningconfig.Service, source *source, message payload) (answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, service.Timeout())
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, service.URL, source.body(message.parts))
 	if err != nil {
-		return call{failure: webhookclient.FailureAddress}, nil
+		return answer{}, nil
 	}
 	request.GetBody = func() (io.ReadCloser, error) { return source.body(message.parts), nil }
 	request.ContentLength = message.size
@@ -287,28 +279,24 @@ func ask(ctx context.Context, client *webhookclient.Client, service screeningcon
 	if keys := webhook.SigningKeys(service.SigningSecret, service.PreviousSigningSecret); keys != nil {
 		maps.Copy(request.Header, source.sign(keys, id, message.parts))
 	}
-	response, failure, err := client.Try(request)
-	if err != nil || failure != "" {
-		return call{failure: failure}, err
+	response, err := client.Do(request)
+	switch {
+	case errors.Is(err, webhookclient.ErrMemory):
+		return answer{}, webhookclient.ErrMemory
+	case err != nil:
+		return answer{}, nil
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, webhookclient.AnswerLimit+1))
-	switch {
-	case ctx.Err() != nil:
-		return call{failure: webhookclient.FailureTimeout}, nil
-	case err != nil:
-		return call{failure: webhookclient.FailureConnection}, nil
-	}
-	result := call{status: response.StatusCode}
-	if len(body) > webhookclient.AnswerLimit {
-		return result, nil
+	if err != nil || len(body) > webhookclient.AnswerLimit {
+		return answer{}, nil
 	}
 	// A no holds with every status, because a service may well send it as 403, and a yes only with
 	// a successful one.
-	if said := readAnswer(body); !said.allowed || result.status >= 200 && result.status < 300 {
-		result.answer = said
+	if said := readAnswer(body); !said.allowed || response.StatusCode >= 200 && response.StatusCode < 300 {
+		return said, nil
 	}
-	return result, nil
+	return answer{}, nil
 }
 
 // readAnswer reads {"allowed": true} or {"allowed": false, "reason": "…"}. A no counts whatever
@@ -392,45 +380,3 @@ func (b *body) Read(dst []byte) (int, error) {
 }
 
 func (b *body) Close() error { return nil }
-
-// TestResult is what a service did with a test message: its status and whether it allowed the
-// request, or why it gave no answer. Allowed is nil for an answer that decides nothing.
-type TestResult struct {
-	Status  int
-	Error   string
-	Allowed *bool
-}
-
-// Test asks each service about a sample request, as a request would, and returns the results in
-// the order of the services. The message holds "test": true.
-func Test(ctx context.Context, client *webhookclient.Client, services []screeningconfig.Service, facts Facts, request []byte) ([]TestResult, error) {
-	facts.Test = true
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(bytes.Clone(request), &fields); err != nil {
-		return nil, err
-	}
-	message, err := NewMessage(facts, fields, false)
-	if err != nil {
-		return nil, err
-	}
-	results, errs := make([]TestResult, len(services)), make([]error, len(services))
-	source := &source{}
-	defer source.stop()
-	var wait sync.WaitGroup
-	for i, service := range services {
-		payload, err := message.payload(service)
-		if err != nil {
-			return nil, err
-		}
-		wait.Go(func() {
-			var got call
-			got, errs[i] = ask(ctx, client, service, source, payload)
-			results[i] = TestResult{Status: got.status, Error: got.failure}
-			if got.decided {
-				results[i].Allowed = &got.allowed
-			}
-		})
-	}
-	wait.Wait()
-	return results, errors.Join(errs...)
-}
