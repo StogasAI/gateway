@@ -2,6 +2,7 @@
 package screening
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -300,18 +301,42 @@ func ask(ctx context.Context, client *webhookclient.Client, service screeningcon
 }
 
 // readAnswer reads {"allowed": true} or {"allowed": false, "reason": "…"}. A no counts whatever
-// else the answer holds, and an answer without a boolean decides nothing.
+// else the answer holds, a yes under the same name included, where a JSON decoder would keep the
+// last. An answer that is not one JSON object with a boolean "allowed" decides nothing.
 func readAnswer(body []byte) answer {
-	var fields map[string]json.RawMessage
-	var allowed *bool
-	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields["allowed"], &allowed) != nil || allowed == nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return answer{}
 	}
+	said := answer{allowed: true}
 	var reason string
-	if !*allowed {
-		_ = json.Unmarshal(fields["reason"], &reason)
+	for decoder.More() {
+		name, err := decoder.Token()
+		var value json.RawMessage
+		if err != nil || decoder.Decode(&value) != nil {
+			return answer{}
+		}
+		switch name {
+		case "allowed":
+			var allowed *bool
+			if json.Unmarshal(value, &allowed) != nil || allowed == nil {
+				return answer{}
+			}
+			said.decided, said.allowed = true, said.allowed && *allowed
+		case "reason":
+			_ = json.Unmarshal(value, &reason)
+		}
 	}
-	return answer{decided: true, allowed: *allowed, reason: cleanReason(reason)}
+	if _, err := decoder.Token(); err != nil || !said.decided {
+		return answer{}
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return answer{}
+	}
+	if !said.allowed {
+		said.reason = cleanReason(reason)
+	}
+	return said
 }
 
 // cleanReason puts a reason on one line of at most maxReasonBytes.

@@ -113,6 +113,11 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 		{"another answer", 200, `{"verdict":true}`, ErrUnavailable, true},
 		{"a bare boolean", 200, `true`, ErrUnavailable, true},
 		{"an unfinished answer", 200, `{"allowed":true`, ErrUnavailable, true},
+		{"a yes after a no", 200, `{"allowed":false,"reason":"Blocked","allowed":true}`, Refusal{"Blocked"}, false},
+		{"a no after a yes", 200, `{"allowed":true,"allowed":false}`, Refusal{}, false},
+		{"a yes twice", 200, `{"allowed":true,"allowed":true}`, nil, true},
+		{"a yes with more after it", 200, `{"allowed":true} {"allowed":true}`, ErrUnavailable, true},
+		{"a no with more after it", 200, `{"allowed":false}x`, ErrUnavailable, true},
 		{"an answer over the limit", 200, `{"allowed":true,"note":"` + strings.Repeat("x", webhookclient.AnswerLimit) + `"}`, ErrUnavailable, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,7 +307,9 @@ func TestWhatAServiceGets(t *testing.T) {
 	client, _ := testClient(t, true)
 	const (
 		secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-		image  = "iVBORw0KGgo="
+		// A rotation signs with the previous secret too, which writes 32 bytes of 0x10.
+		previous = "whsec_EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBA="
+		image    = "iVBORw0KGgo="
 	)
 	body := `{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"What is this?"},{"type":"input_image","image_url":"data:image/png;base64,` + image + `"}]}],` +
 		`"tools":[{"type":"mcp","server_label":"crm","server_url":"https://crm.example/mcp?token=secret","authorization":"secret"}]}`
@@ -329,9 +336,13 @@ func TestWhatAServiceGets(t *testing.T) {
 					t.Errorf("%s with headers %v for %d bytes", r.Method, r.Header, len(got))
 				}
 				id, at := r.Header.Get("Webhook-Id"), r.Header.Get("Webhook-Timestamp")
-				mac := hmac.New(sha256.New, make([]byte, 32))
-				fmt.Fprintf(mac, "%s.%s.%s", id, at, got)
-				if want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil)); r.Header.Get("Webhook-Signature") != want || id == "" || r.Header.Get("Idempotency-Key") != id {
+				var signatures []string
+				for _, key := range [][]byte{make([]byte, 32), bytes.Repeat([]byte{0x10}, 32)} {
+					mac := hmac.New(sha256.New, key)
+					fmt.Fprintf(mac, "%s.%s.%s", id, at, got)
+					signatures = append(signatures, "v1,"+base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+				}
+				if want := strings.Join(signatures, " "); r.Header.Get("Webhook-Signature") != want || id == "" || r.Header.Get("Idempotency-Key") != id {
 					t.Errorf("signature %q of %q, want %q", r.Header.Get("Webhook-Signature"), id, want)
 				}
 				io.WriteString(w, `{"allowed":true}`)
@@ -340,7 +351,7 @@ func TestWhatAServiceGets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := (&Run{}).Ask(t.Context(), client, []screeningconfig.Service{{URL: url, Content: tc.content, SigningSecret: secret, Headers: map[string]string{"authorization": "Bearer gateway"}}}, message); err != nil {
+			if err := (&Run{}).Ask(t.Context(), client, []screeningconfig.Service{{URL: url, Content: tc.content, SigningSecret: secret, PreviousSigningSecret: previous, Headers: map[string]string{"authorization": "Bearer gateway"}}}, message); err != nil {
 				t.Fatal(err)
 			}
 			var said Facts
