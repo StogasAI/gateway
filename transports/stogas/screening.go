@@ -53,7 +53,7 @@ func (s *State) screeningFacts() screening.Facts {
 		Model:          s.Resolution.Deployment.ModelID,
 		Stream:         stream,
 		SessionID:      s.SessionID,
-		TraceID:        s.TraceID,
+		TraceID:        s.Trace.TraceID,
 		Metadata:       s.Metadata,
 		AppTitle:       s.App.Title,
 		AppURL:         s.App.URL,

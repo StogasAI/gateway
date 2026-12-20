@@ -18,6 +18,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 )
 
@@ -47,6 +48,8 @@ func wireFields(t *testing.T, data []byte) []wireField {
 			data = data[n:]
 		case 1:
 			field.varint, data = binary.LittleEndian.Uint64(data), data[8:]
+		case 5:
+			field.varint, data = uint64(binary.LittleEndian.Uint32(data)), data[4:]
 		case 2:
 			size, n := binary.Uvarint(data)
 			if n <= 0 || uint64(len(data)-n) < size {
@@ -113,10 +116,10 @@ func wireAttributes(t *testing.T, fields []wireField, number int) map[string]any
 }
 
 type wireSpan struct {
-	traceID, spanID, parentID, name, statusMessage string
-	kind, statusCode                               uint64
-	start, end                                     time.Time
-	attributes                                     map[string]any
+	traceID, spanID, traceState, parentID, name, statusMessage string
+	kind, statusCode, flags                                    uint64
+	start, end                                                 time.Time
+	attributes                                                 map[string]any
 }
 
 type wireTrace struct {
@@ -168,6 +171,8 @@ func decodeSpan(t *testing.T, data []byte) wireSpan {
 			span.traceID = hex.EncodeToString(field.data)
 		case 2:
 			span.spanID = hex.EncodeToString(field.data)
+		case 3:
+			span.traceState = string(field.data)
 		case 4:
 			span.parentID = hex.EncodeToString(field.data)
 		case 5:
@@ -178,6 +183,8 @@ func decodeSpan(t *testing.T, data []byte) wireSpan {
 			span.start = time.Unix(0, int64(field.varint)).UTC()
 		case 8:
 			span.end = time.Unix(0, int64(field.varint)).UTC()
+		case 16:
+			span.flags = field.varint
 		case 15:
 			for _, status := range wireFields(t, field.data) {
 				if status.number == 2 {
@@ -235,7 +242,8 @@ func encodeTrace(t *testing.T, v conventions, event any, metadata string, trace 
 
 func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 	metadata := `{"request_id":"req_trace","policy_versions_sha512":"feed","usage":{"billed_cost_usd":"9"},"node_id":"node-1","receipt":{"schema":"stogas.receipt.v1","signature":"sig"}}`
-	trace := encodeTrace(t, conventions141, traceEvent(), metadata, Trace{Model: "gpt-5.6-sol", TraceID: testTraceID, ParentSpanID: testParentID}, nil)
+	caller := Trace{Model: "gpt-5.6-sol", Provider: "openai", TraceID: testTraceID, ParentSpanID: testParentID, TraceFlags: 0x03, TraceState: "dd=s:1,ot=th:8"}
+	trace := encodeTrace(t, conventions141, traceEvent(), metadata, caller, nil)
 	if trace.resourceSpansCount != 1 || trace.scope != "stogas.gateway.export" || !reflect.DeepEqual(trace.schemaURLs, []string{"https://opentelemetry.io/schemas/1.41.0", "https://opentelemetry.io/schemas/1.41.0"}) {
 		t.Fatalf("unexpected envelope: %+v", trace)
 	}
@@ -251,10 +259,17 @@ func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 		!root.start.Equal(start) || !root.end.Equal(start.Add(time.Second)) || root.statusCode != 0 {
 		t.Fatalf("unexpected request span: %+v", root)
 	}
+	// The caller's span is the request span's remote parent, and every span keeps the caller's
+	// trace state and random flag. The spans are sampled, as the gateway recorded them.
+	for i, span := range trace.spans {
+		if want := uint64(0x103) | map[bool]uint64{true: 0x200}[i == 0]; span.flags != want || span.traceState != caller.TraceState {
+			t.Errorf("span %d has flags %#x and trace state %q, want %#x and %q", i, span.flags, span.traceState, want, caller.TraceState)
+		}
+	}
 	for key, want := range map[string]any{
 		"gen_ai.operation.name": "chat", "gen_ai.provider.name": "openai", "gen_ai.conversation.id": "session-1",
 		"gen_ai.request.model": "gpt-5.6-sol", "gen_ai.output.type": "json", "gen_ai.request.max_tokens": int64(512),
-		"gen_ai.request.temperature": 0.5, "gen_ai.request.top_k": int64(40), "gen_ai.request.seed": int64(7), "gen_ai.request.stream": true,
+		"gen_ai.request.temperature": 0.5, "gen_ai.request.top_k": float64(40), "gen_ai.request.seed": int64(7), "gen_ai.request.stream": true,
 		"gen_ai.response.finish_reasons": []any{"tool_call"}, "gen_ai.response.id": "chatcmpl-1", "gen_ai.response.model": "gpt-5.6-sol-2026-05-01",
 		"gen_ai.response.time_to_first_chunk": 0.25, "gen_ai.usage.input_tokens": int64(120), "gen_ai.usage.cache_read.input_tokens": int64(100),
 		"gen_ai.usage.cache_creation.input_tokens": int64(8), "gen_ai.usage.output_tokens": int64(60), "gen_ai.usage.reasoning.output_tokens": int64(20),
@@ -326,6 +341,25 @@ func TestTraceExportFollowsTheConventionsItNames(t *testing.T) {
 	}
 }
 
+// The conventions type the sampling parameters, which the record writes as plain JSON numbers.
+func TestTraceExportTypesTheRequestParametersAsTheConventionsDo(t *testing.T) {
+	event := traceEvent()
+	event.RequestSettings.Temperature, event.RequestSettings.TopP = pointer(1.0), pointer(1.0)
+	event.RequestSettings.FrequencyPenalty, event.RequestSettings.PresencePenalty = pointer(0.0), pointer(-2.0)
+	for v, topK := range map[conventions]any{conventions141: float64(40), conventions01: int64(40)} {
+		attributes := encodeTrace(t, v, event, `{}`, Trace{}, nil).spans[0].attributes
+		for key, want := range map[string]any{
+			"gen_ai.request.temperature": 1.0, "gen_ai.request.top_p": 1.0, "gen_ai.request.frequency_penalty": 0.0,
+			"gen_ai.request.presence_penalty": -2.0, "gen_ai.request.top_k": topK, "gen_ai.request.seed": int64(7),
+			"gen_ai.request.max_tokens": int64(512),
+		} {
+			if got := attributes[key]; got != want {
+				t.Errorf("%v: %s = %#v, want %#v", v, key, got, want)
+			}
+		}
+	}
+}
+
 // A structured value keeps each JSON value's type and text.
 func TestStructuredValuesKeepEveryJSONType(t *testing.T) {
 	var p protobuf
@@ -386,6 +420,11 @@ func TestTraceExportNamesItsOwnTraceWithoutACallers(t *testing.T) {
 	if len(root.traceID) != 32 || root.traceID == testTraceID || root.parentID != "" || !reflect.DeepEqual(first.spans, again.spans) {
 		t.Fatalf("unexpected spans: %+v", first.spans)
 	}
+	for i, span := range first.spans {
+		if span.flags != 0x101 || span.traceState != "" {
+			t.Errorf("span %d has flags %#x and trace state %q", i, span.flags, span.traceState)
+		}
+	}
 	event.RequestID = "req_other"
 	if other := encodeTrace(t, conventions141, event, `{}`, Trace{}, nil).spans[0]; other.traceID == root.traceID || other.spanID == root.spanID || other.name != "chat" {
 		t.Fatalf("another request shares IDs: %+v", other)
@@ -393,8 +432,41 @@ func TestTraceExportNamesItsOwnTraceWithoutACallers(t *testing.T) {
 	// The record of repeated rejections keeps one request's trace, which is not
 	// the trace of every request it counts.
 	event.TraceID = testTraceID
-	if other := encodeTrace(t, conventions141, event, `{}`, Trace{TraceID: strings.Repeat("ab", 16), ParentSpanID: testParentID}, nil).spans[0]; other.traceID != testTraceID || other.parentID != "" {
+	another := Trace{TraceID: strings.Repeat("ab", 16), ParentSpanID: testParentID, TraceFlags: 0x03, TraceState: "dd=s:1"}
+	if other := encodeTrace(t, conventions141, event, `{}`, another, nil).spans[0]; other.traceID != testTraceID || other.parentID != "" || other.flags != 0x101 || other.traceState != "" {
 		t.Fatalf("a span joined another trace's parent: %+v", other)
+	}
+}
+
+// Each provider that the gateway ships in its catalog has its name decided: the conventions' where
+// they list the provider, and the catalog's own otherwise. A provider that the catalog adds fails
+// until it has one.
+func TestTraceExportNamesEveryProviderOfTheCatalog(t *testing.T) {
+	names := map[string]string{
+		"anthropic": "anthropic", "aws": "aws.bedrock", "azure": "azure.ai.openai", "chutes": "chutes",
+		"google-ai-studio": "gcp.gemini", "google-cloud": "gcp.vertex_ai", "openai": "openai",
+	}
+	root, _, err := catalog.Fallback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed struct {
+		Summaries struct {
+			Routes map[string]struct {
+				ProviderID string `json:"providerId"`
+			} `json:"routes"`
+		} `json:"summaries"`
+	}
+	if err := json.Unmarshal(root, &listed); err != nil || len(listed.Summaries.Routes) == 0 {
+		t.Fatalf("read the catalog's routes: %v", err)
+	}
+	for id, route := range listed.Summaries.Routes {
+		want, ok := names[route.ProviderID]
+		if !ok {
+			t.Errorf("route %s: provider %q has no name for the conventions", id, route.ProviderID)
+		} else if got := traceProvider(route.ProviderID); got != want {
+			t.Errorf("route %s: provider %q is %q, want %q", id, route.ProviderID, got, want)
+		}
 	}
 }
 
@@ -403,16 +475,16 @@ func TestTraceExportMarksFailuresAndRejections(t *testing.T) {
 	rejected.ProviderAttempts, rejected.Performance, rejected.Usage.Meters = nil, billing.RequestPerformance{}, billing.EventMeters{}
 	rejected.GatewayError = &billing.EventError{Code: "rate_limit_exceeded", Status: 429}
 	rejected.RequestCount, rejected.LastRequestAt = 4, "2026-11-20T10:00:30.250Z"
-	trace := encodeTrace(t, conventions141, rejected, `{}`, Trace{Model: "gpt-5.6-sol"}, nil)
+	trace := encodeTrace(t, conventions141, rejected, `{}`, Trace{Model: "gemini-3.5-pro", Provider: "google-ai-studio"}, nil)
 	root := trace.spans[0]
 	if len(trace.spans) != 1 || root.statusCode != 2 || root.attributes["error.type"] != "rate_limit_exceeded" || root.attributes["stogas.gateway_error.status"] != int64(429) ||
 		root.attributes["stogas.request_count"] != int64(4) || root.end.Sub(root.start) != 30*time.Second {
 		t.Fatalf("unexpected rejection: %+v", root)
 	}
-	for _, absent := range []string{"gen_ai.provider.name", "gen_ai.response.finish_reasons"} {
-		if _, named := root.attributes[absent]; named {
-			t.Fatalf("a request that no provider received names %s", absent)
-		}
+	// A request that no provider received names the provider of the deployment that it was for,
+	// and no reason why a reply ended.
+	if root.attributes["gen_ai.provider.name"] != "gcp.gemini" || root.attributes["gen_ai.response.finish_reasons"] != nil {
+		t.Fatalf("unexpected rejection attributes: %v", root.attributes)
 	}
 
 	failed := traceEvent()
@@ -731,14 +803,25 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			[]byte(`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","role":"assistant","content":[]}}`),
 			[]byte(`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Do"}`),
 			[]byte(`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"ne \"so"}`),
+			// Each content part keeps its own text.
+			[]byte(`{"type":"response.refusal.delta","output_index":1,"content_index":1,"delta":"No."}`),
 			[]byte(`{"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","call_id":"call_4","name":"lookup","arguments":""}}`),
 			[]byte(`{"type":"response.function_call_arguments.delta","output_index":2,"delta":"{\"q\":"}`),
 			[]byte(`{"type":"response.output_item.added","output_index":3,"item":{"type":"reasoning","id":"rs_3","summary":[]}}`),
-			[]byte(`{"type":"response.reasoning_text.delta","output_index":3,"content_index":0,"delta":"More."}`),
+			// Each summary part too, which the conventions' reasoning joins with a blank line.
+			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":3,"summary_index":0,"delta":"First."}`),
+			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":3,"summary_index":1,"delta":"Second."}`),
 		}
 		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: started}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
-			{"type":"reasoning","content":"Think."},{"type":"text","content":"Done \"so"},
-			{"type":"tool_call","id":"call_4","name":"lookup","arguments":"{\"q\":"},{"type":"reasoning","content":"More."}]}]`)
+			{"type":"reasoning","content":"Think."},{"type":"text","content":"Done \"so"},{"type":"refusal","content":"No."},
+			{"type":"tool_call","id":"call_4","name":"lookup","arguments":"{\"q\":"},{"type":"reasoning","content":"First.\n\nSecond."}]}]`)
+		// An item's reasoning text keeps its parts as well.
+		reasoning := [][]byte{
+			[]byte(`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_4","summary":[]}}`),
+			[]byte(`{"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"More."}`),
+		}
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: reasoning}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+			{"type":"reasoning","content":"More."}]}]`)
 		// The provider runs a shell call in its own container and writes the output, and a
 		// computer call can hold several actions.
 		hosted := `[

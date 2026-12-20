@@ -62,10 +62,6 @@ type Options struct {
 	// AnswerTimeout bounds the wait for an answer once the request is sent, or is zero when the
 	// context of each call bounds the whole of it.
 	AnswerTimeout time.Duration
-	// MaxConnsPerHost bounds the connections to one host, and further calls wait for one. Receivers
-	// of several organizations can share a host, so it is zero, for no bound, where a call that
-	// waits for another organization's would fail a request.
-	MaxConnsPerHost int
 }
 
 // Client calls receivers over HTTPS. It connects to public addresses alone, follows no redirect and
@@ -108,7 +104,7 @@ func New(options Options) *Client {
 		}
 		return &chargedConn{Conn: conn, release: sync.OnceFunc(lease.Release)}, nil
 	}
-	transport := &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true, MaxIdleConns: maxIdle, MaxIdleConnsPerHost: maxIdlePerHost, MaxConnsPerHost: options.MaxConnsPerHost, IdleConnTimeout: idleTimeout, TLSHandshakeTimeout: connectTimeout, ResponseHeaderTimeout: options.AnswerTimeout, MaxResponseHeaderBytes: AnswerLimit, DisableCompression: true, HTTP2: http2health.Config()}
+	transport := &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true, MaxIdleConns: maxIdle, MaxIdleConnsPerHost: maxIdlePerHost, IdleConnTimeout: idleTimeout, TLSHandshakeTimeout: connectTimeout, ResponseHeaderTimeout: options.AnswerTimeout, MaxResponseHeaderBytes: AnswerLimit, DisableCompression: true, HTTP2: http2health.Config()}
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &Client{http: client, transport: transport, options: options}
 }

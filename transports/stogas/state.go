@@ -65,8 +65,8 @@ type State struct {
 	StartedAt   time.Time
 	RequestType string
 	SessionID   string
-	// TraceID and ParentSpanID are the caller's, from its traceparent header.
-	TraceID, ParentSpanID string
+	// Trace is the caller's trace context.
+	Trace TraceContext
 	// EncryptionKeyIDs are the roots the request needs, sorted: those of
 	// every pair it may try.
 	EncryptionKeyIDs []string

@@ -1651,11 +1651,16 @@ func TestRequestTraceFollowsW3CTraceContext(t *testing.T) {
 		name   string
 		values []string
 		want   string
+		flags  byte
 	}{
 		{name: "none"},
-		{name: "version 00", values: []string{valid}, want: trace},
-		{name: "later version with more fields", values: []string{"cc-" + trace + "-00f067aa0ba902b7-01-what-the-future-holds"}, want: trace},
-		{name: "later version", values: []string{"cc-" + trace + "-00f067aa0ba902b7-01"}, want: trace},
+		{name: "version 00", values: []string{valid}, want: trace, flags: 0x01},
+		// Version 00 defines sampled and random, and the gateway passes on no other flag.
+		{name: "version 00 with every flag", values: []string{"00-" + trace + "-00f067aa0ba902b7-ff"}, want: trace, flags: 0x03},
+		{name: "unsampled", values: []string{"00-" + trace + "-00f067aa0ba902b7-00"}, want: trace},
+		// A later version can mean other things by its flags, so only sampled carries over.
+		{name: "later version with more fields", values: []string{"cc-" + trace + "-00f067aa0ba902b7-03-what-the-future-holds"}, want: trace, flags: 0x01},
+		{name: "later version", values: []string{"cc-" + trace + "-00f067aa0ba902b7-01"}, want: trace, flags: 0x01},
 		{name: "version 00 with more fields", values: []string{valid + "-extra"}},
 		{name: "version 00 with a trailing character", values: []string{valid + "."}},
 		{name: "later version without a dash after the flags", values: []string{"cc-" + trace + "-00f067aa0ba902b7-01.extra"}},
@@ -1669,16 +1674,70 @@ func TestRequestTraceFollowsW3CTraceContext(t *testing.T) {
 		{name: "repeated", values: []string{valid, valid}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			header := http.Header{}
+			header := http.Header{"Tracestate": {"dd=s:1"}}
 			for _, value := range tc.values {
 				header.Add("traceparent", value)
 			}
-			wantParent := ""
+			want := TraceContext{}
 			if tc.want != "" {
-				wantParent = "00f067aa0ba902b7"
+				want = TraceContext{TraceID: tc.want, ParentSpanID: "00f067aa0ba902b7", Flags: tc.flags, State: "dd=s:1"}
 			}
-			if got, parent := RequestTrace(header); got != tc.want || parent != wantParent {
-				t.Fatalf("RequestTrace(%q) = %q, %q, want %q, %q", tc.values, got, parent, tc.want, wantParent)
+			// A tracestate without a valid traceparent is invalid.
+			if got := RequestTrace(header); got != want {
+				t.Fatalf("RequestTrace(%q) = %+v, want %+v", tc.values, got, want)
+			}
+		})
+	}
+}
+
+func TestRequestTraceKeepsAValidTraceState(t *testing.T) {
+	member := func(key string, size int) string { return key + "=" + strings.Repeat("v", size-len(key)-1) }
+	var many []string
+	for i := range 32 {
+		many = append(many, "k"+strconv.Itoa(i)+"=1")
+	}
+	for _, tc := range []struct {
+		name   string
+		values []string
+		want   string
+	}{
+		{name: "none"},
+		{name: "one", values: []string{"ot=th:8;rv:ab"}, want: "ot=th:8;rv:ab"},
+		// HTTP combines repeated headers into one list, whose empty members and the space and tabs
+		// around members carry nothing.
+		{name: "repeated headers", values: []string{" dd=s:1 ,, ", "\tot=th:8\t", ""}, want: "dd=s:1,ot=th:8"},
+		{name: "multi-tenant key", values: []string{"tenant@vendor=1,0digit_-*/=x"}, want: "tenant@vendor=1,0digit_-*/=x"},
+		{name: "value with inner and leading spaces", values: []string{"a= b c"}, want: "a= b c"},
+		{name: "32 members", values: []string{strings.Join(many, ",")}, want: strings.Join(many, ",")},
+		{name: "33 members", values: []string{strings.Join(many, ","), "x=1"}},
+		{name: "repeated key", values: []string{"a=1", "a=2"}},
+		{name: "uppercase key", values: []string{"Dd=1"}},
+		{name: "key starting with a symbol", values: []string{"_a=1"}},
+		{name: "key of 257 characters", values: []string{strings.Repeat("k", 257) + "=1"}},
+		{name: "member without a value", values: []string{"a="}},
+		{name: "member without an equals sign", values: []string{"a"}},
+		{name: "value with an equals sign", values: []string{"a=b=c"}},
+		{name: "value with a tab", values: []string{"a=b\tc"}},
+		{name: "value of 257 characters", values: []string{"a=" + strings.Repeat("v", 257)}},
+		{name: "value of 256 characters", values: []string{"a=" + strings.Repeat("v", 256)}, want: "a=" + strings.Repeat("v", 256)},
+		{name: "non-ASCII value", values: []string{"a=é"}},
+		// Past 512 characters, members longer than 128 characters go first, from the end, and then
+		// members from the end.
+		{name: "long members go first", values: []string{strings.Join([]string{member("l1", 129), member("a", 128), member("l2", 129), member("b", 128), member("l3", 129)}, ",")},
+			want: strings.Join([]string{member("l1", 129), member("a", 128), member("b", 128)}, ",")},
+		{name: "then members from the end", values: []string{strings.Join([]string{member("a", 128), member("b", 128), member("c", 128), member("d", 128), member("e", 128)}, ",")},
+			want: strings.Join([]string{member("a", 128), member("b", 128), member("c", 128)}, ",")},
+		{name: "exactly 512 characters", values: []string{strings.Join([]string{member("a", 128), member("b", 128), member("c", 128), member("d", 125)}, ",")},
+			want: strings.Join([]string{member("a", 128), member("b", 128), member("c", 128), member("d", 125)}, ",")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := http.Header{"Traceparent": {"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}, "Tracestate": tc.values}
+			got := RequestTrace(header)
+			if got.TraceID == "" || got.State != tc.want {
+				t.Fatalf("RequestTrace(%q) = %+v, want the trace state %q", tc.values, got, tc.want)
+			}
+			if len(got.State) > 512 {
+				t.Fatalf("trace state has %d characters", len(got.State))
 			}
 		})
 	}

@@ -145,8 +145,8 @@ func TestNewRequestContextDoesNotExposeClientHeadersToBifrost(t *testing.T) {
 	if trace := bifrostCtx.Value(schemas.BifrostContextKeyTraceID); trace != nil {
 		t.Fatalf("client trace reached Bifrost's tracer: %#v", trace)
 	}
-	if state.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" {
-		t.Fatalf("state trace ID = %q", state.TraceID)
+	if state.Trace.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" {
+		t.Fatalf("state trace ID = %q", state.Trace.TraceID)
 	}
 }
 

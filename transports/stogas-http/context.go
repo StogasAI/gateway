@@ -84,7 +84,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 		cancel()
 		return nil, nil, nil, err
 	}
-	state.TraceID, state.ParentSpanID = stogas.RequestTrace(ctx.request.Header)
+	state.Trace = stogas.RequestTrace(ctx.request.Header)
 	state.MetadataHeader = ctx.request.Header.Values(stogas.MetadataHeader)
 	state.App = stogas.RequestApp(ctx.request.Header)
 	state.EncryptionKeyIDs = ctx.encryptionKeyIDs

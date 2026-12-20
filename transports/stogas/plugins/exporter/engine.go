@@ -51,18 +51,33 @@ type Engine struct {
 	mu                                        sync.Mutex
 	closed                                    bool
 	records                                   list.List
-	batches                                   map[[32]byte]*batch
+	batches                                   map[batchKey]*batch
+	gates                                     map[[32]byte]*gate
 	deliveries                                sync.WaitGroup
 	bytes, pending                            atomic.Int64
 	delivered, retried, failed, memoryDropped atomic.Uint64
 }
 
-// batch is the records that one receiver gets in one request.
+// batch is the records that one receiver gets in one request, at the URL that
+// their requests' day and hour make of the destination's.
 type batch struct {
 	destination destination
 	entries     []entry
 	bytes       int64
 	timer       *time.Timer
+}
+
+type batchKey struct {
+	receiver [32]byte
+	target   string
+}
+
+// gate holds the attempts in flight to one receiver, at most
+// destinationAttempts. users counts the deliveries that hold or wait for a
+// slot, under Engine.mu, so an idle receiver's gate goes.
+type gate struct {
+	slots chan struct{}
+	users int
 }
 type reservation struct {
 	engine *Engine
@@ -97,6 +112,14 @@ type destination struct {
 	exportconfig.Destination
 	position float64
 	content  bool
+}
+
+// receiver identifies where the destination's records go, whichever share of
+// them it takes.
+func (d destination) receiver() [32]byte {
+	receiver := d.Destination
+	receiver.SampleBy = ""
+	return receiver.Identity()
 }
 
 // form is the shape of a record that a destination takes: its format, with or
@@ -136,10 +159,14 @@ func (f form) trace() (conventions, bool) {
 }
 
 // Trace is what a trace export needs and the request record does not hold:
-// the model that the request named, and the caller's trace and span from its
-// traceparent header, both empty without one.
+// the catalog model and provider of the deployment that the request's pair
+// selected, which names the provider of a request that no provider received,
+// and the caller's trace context, empty without a traceparent header.
 type Trace struct {
-	Model, TraceID, ParentSpanID string
+	Model, Provider       string
+	TraceID, ParentSpanID string
+	TraceFlags            byte
+	TraceState            string
 }
 
 // Capture owns detached public JSON until Finish transfers it to delivery.
@@ -267,7 +294,7 @@ func (r *record) release() int64 {
 }
 
 func New(ctx context.Context, options Options) *Engine {
-	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[[32]byte]*batch{}}
+	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[batchKey]*batch{}, gates: map[[32]byte]*gate{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
 }
@@ -602,7 +629,7 @@ func (e *Engine) start(r *record, destinations []destination) {
 	for i, d := range destinations {
 		entries[i] = r.entry(d)
 		if d.Batches() {
-			full = append(full, e.batch(entries[i], d)...)
+			full = append(full, e.batch(entries[i], d, batchKey{d.receiver(), d.Target("", r.fields.started())})...)
 		}
 	}
 	e.mu.Unlock()
@@ -620,10 +647,7 @@ func (e *Engine) start(r *record, destinations []destination) {
 // batchBytes or batchDelay after its first record, and returns the batches
 // that are full. A record of batchBytes or more goes alone. The caller holds
 // e.mu.
-func (e *Engine) batch(next entry, d destination) []*batch {
-	receiver := d.Destination
-	receiver.SampleBy = ""
-	key := receiver.Identity()
+func (e *Engine) batch(next entry, d destination, key batchKey) []*batch {
 	var full []*batch
 	b := e.batches[key]
 	if b != nil && b.bytes+next.size > batchBytes {
@@ -654,7 +678,7 @@ func (e *Engine) batch(next entry, d destination) []*batch {
 }
 
 // take removes a batch that is about to go. The caller holds e.mu.
-func (e *Engine) take(key [32]byte, b *batch) *batch {
+func (e *Engine) take(key batchKey, b *batch) *batch {
 	delete(e.batches, key)
 	b.timer.Stop()
 	return b
@@ -674,43 +698,92 @@ func (e *Engine) deliverBatch(b *batch) {
 	e.deliver(ctx, b.destination, b.entries)
 }
 
+// deliver sends entries until an attempt delivers them or ends without a
+// retry, or until ctx ends. A retry waits as OpenTelemetry's exporters do, or
+// as long as the receiver asks if that is longer, and follows at once an
+// attempt that reclaim cut short.
 func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	var result attempt
 	var sent []entry
 	defer func() { e.finishDeliveries(entries, sent, result) }()
-	body, packed := entries, []entry(nil)
-	if d.Compression != "" {
-		whole, held, err := e.pack(entries)
-		if err != nil {
-			result, sent = attempt{memoryDropped: errors.Is(err, webhookclient.ErrMemory)}, held
+	receiver := d.receiver()
+	interval := retryDelay
+	for retry := false; ; retry = true {
+		leave := e.enter(ctx, receiver)
+		if leave == nil {
 			return
 		}
-		defer whole.release()
-		body, packed = []entry{whole.entry(destination{})}, held
-	}
-	for attempts := 1; ; attempts++ {
-		result, sent = e.client.send(ctx, d, body)
-		if sent != nil && packed != nil {
-			sent = packed
-		}
-		if result.delivered || !result.retryable || attempts == maxAttempts {
-			return
-		}
-		delay := retryDelay/2 + rand.N(retryDelay)
-		if result.retryAfter != nil {
-			delay = *result.retryAfter
-		}
-		if deadline, _ := ctx.Deadline(); time.Until(deadline) <= delay {
-			return
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-timer.C:
+		result, sent = e.attempt(ctx, d, entries)
+		leave()
+		if retry {
 			e.retried.Add(uint64(len(sent)))
-		case <-ctx.Done():
-			timer.Stop()
+		}
+		if result.delivered || !result.retryable || sent == nil {
 			return
 		}
+		if !result.released {
+			delay := interval/2 + rand.N(interval)
+			interval = min(interval*3/2, maxRetryDelay)
+			if result.retryAfter != nil {
+				delay = max(delay, *result.retryAfter)
+			}
+			if deadline, _ := ctx.Deadline(); time.Until(deadline) <= delay {
+				return
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			}
+		}
+	}
+}
+
+// attempt sends the entries whose records are not released once, compressed
+// for a destination that asks for it, so that a record that reclaim takes
+// leaves the next attempt.
+func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (attempt, []entry) {
+	if d.Compression == "" {
+		return e.client.send(ctx, d, entries)
+	}
+	whole, held, err := e.pack(entries)
+	if err != nil {
+		return attempt{memoryDropped: errors.Is(err, webhookclient.ErrMemory)}, held
+	}
+	defer whole.release()
+	result, sent := e.client.send(ctx, d, []entry{whole.entry(destination{})})
+	if sent != nil {
+		sent = held
+	}
+	return result, sent
+}
+
+// enter waits for a slot of the receiver's gate and returns the function that
+// gives it back, or nil when ctx ends first.
+func (e *Engine) enter(ctx context.Context, receiver [32]byte) func() {
+	e.mu.Lock()
+	g := e.gates[receiver]
+	if g == nil {
+		g = &gate{slots: make(chan struct{}, destinationAttempts)}
+		e.gates[receiver] = g
+	}
+	g.users++
+	e.mu.Unlock()
+	leave := func() {
+		e.mu.Lock()
+		if g.users--; g.users == 0 {
+			delete(e.gates, receiver)
+		}
+		e.mu.Unlock()
+	}
+	select {
+	case g.slots <- struct{}{}:
+		return func() { <-g.slots; leave() }
+	case <-ctx.Done():
+		leave()
+		return nil
 	}
 }
 

@@ -645,32 +645,100 @@ func clientAgent(header http.Header) Agent {
 	return Agent{}
 }
 
-// RequestTrace reads the trace ID and the caller's span ID from the request's
-// W3C traceparent header, which OpenTelemetry clients send, so a log can be
-// found from the client's trace and a trace export joins it. A missing or
-// invalid header names no trace and, as the W3C Trace Context specification
-// asks, never fails the request. A repeated header names none either: HTTP
-// would combine its values into one, which is not a valid traceparent.
-// Providers never receive the header.
-func RequestTrace(header http.Header) (traceID, parentSpanID string) {
+// TraceContext is the caller's W3C trace context, from the traceparent and tracestate headers
+// that OpenTelemetry clients send, so a log can be found from the client's trace and a trace
+// export joins it. Providers never receive either header.
+type TraceContext struct {
+	TraceID, ParentSpanID string
+	// Flags are the trace flags that the traceparent's version defines: sampled and random for
+	// version 00, and sampled alone for a later version, whose other flags can mean other things.
+	Flags byte
+	// State is the caller's tracestate: its list members joined by commas, or empty.
+	State string
+}
+
+// RequestTrace reads the caller's trace context. A missing or invalid traceparent names no trace
+// and, as the W3C Trace Context specification asks, never fails the request. A repeated
+// traceparent names none either: HTTP would combine its values into one, which is not a valid
+// traceparent.
+func RequestTrace(header http.Header) TraceContext {
 	values := header.Values("Traceparent")
 	if len(values) != 1 {
-		return "", ""
+		return TraceContext{}
 	}
 	value := values[0]
 	// Version 00 has exactly four fields. A later version starts with the
 	// same four and may add more after a dash; version ff is invalid.
 	if len(value) < 55 || !lowerHex(value[:2]) || value[:2] == "ff" ||
 		(len(value) > 55 && (value[:2] == "00" || value[55] != '-')) {
-		return "", ""
+		return TraceContext{}
 	}
 	trace, parent, flags := value[3:35], value[36:52], value[53:55]
 	if value[2] != '-' || value[35] != '-' || value[52] != '-' ||
 		!lowerHex(trace) || !lowerHex(parent) || !lowerHex(flags) ||
 		strings.Trim(trace, "0") == "" || strings.Trim(parent, "0") == "" {
-		return "", ""
+		return TraceContext{}
 	}
-	return trace, parent
+	known := byte(0x01)
+	if value[:2] == "00" {
+		known |= 0x02
+	}
+	bits, _ := strconv.ParseUint(flags, 16, 8)
+	return TraceContext{TraceID: trace, ParentSpanID: parent, Flags: byte(bits) & known, State: traceState(header.Values("Tracestate"))}
+}
+
+// traceState joins the list members of the caller's tracestate headers, which HTTP combines into
+// one list, with commas and without optional whitespace. A list with an invalid or repeated key,
+// an invalid value or more than 32 members gives none, which the W3C Trace Context specification
+// allows. Past 512 characters the list loses members longer than 128 characters first, and then
+// members from its end, as the specification orders.
+func traceState(values []string) string {
+	var members, keys []string
+	size := -1
+	for _, value := range values {
+		for member := range strings.SplitSeq(value, ",") {
+			// The specification allows empty members, and space or tabs around a member.
+			member = strings.Trim(member, " \t")
+			if member == "" {
+				continue
+			}
+			key, state, _ := strings.Cut(member, "=")
+			if len(members) == 32 || !traceStateKey(key) || !traceStateValue(state) || slices.Contains(keys, key) {
+				return ""
+			}
+			members, keys = append(members, member), append(keys, key)
+			size += 1 + len(member)
+		}
+	}
+	for _, long := range []bool{true, false} {
+		for i := len(members) - 1; i >= 0 && size > 512; i-- {
+			if !long || len(members[i]) > 128 {
+				size -= 1 + len(members[i])
+				members = slices.Delete(members, i, i+1)
+			}
+		}
+	}
+	return strings.Join(members, ",")
+}
+
+// traceStateKey reports whether a tracestate key is valid: a lowercase letter or a digit, and up
+// to 255 more of them or of the characters _, -, *, / and @.
+func traceStateKey(key string) bool {
+	if key == "" || len(key) > 256 || !(key[0] >= 'a' && key[0] <= 'z' || key[0] >= '0' && key[0] <= '9') {
+		return false
+	}
+	return !strings.ContainsFunc(key, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && !strings.ContainsRune("_-*/@", r)
+	})
+}
+
+// traceStateValue reports whether a tracestate value is valid: up to 256 printable ASCII
+// characters other than commas and equals signs, of which the last is not a space.
+func traceStateValue(value string) bool {
+	if value == "" || len(value) > 256 || value[len(value)-1] == ' ' {
+		return false
+	}
+	return !strings.ContainsFunc(value, func(r rune) bool { return r < ' ' || r > '~' || r == ',' || r == '=' })
 }
 
 func lowerHex(text string) bool {

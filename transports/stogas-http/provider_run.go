@@ -153,7 +153,10 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 				return err
 			}
 		}
-		state.Export = r.server.exports.Start(pair.exports, state.RequestID, state.SessionID, exporter.Trace{Model: resolution.Deployment.ModelID, TraceID: state.TraceID, ParentSpanID: state.ParentSpanID}).Timed(resolution.PluginClock())
+		state.Export = r.server.exports.Start(pair.exports, state.RequestID, state.SessionID, exporter.Trace{
+			Model: resolution.Deployment.ModelID, Provider: string(catalog.CatalogProvider(resolution.Provider)),
+			TraceID: state.Trace.TraceID, ParentSpanID: state.Trace.ParentSpanID, TraceFlags: state.Trace.Flags, TraceState: state.Trace.State,
+		}).Timed(resolution.PluginClock())
 	}
 	resolution.ExportConfig = nil
 	request, err := r.prepareBody(pair, resolution)

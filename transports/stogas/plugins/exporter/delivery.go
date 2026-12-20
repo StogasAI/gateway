@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -24,24 +25,24 @@ const (
 	// APISIX's buffer duration all bound in-memory delivery to one minute.
 	deliveryWindow = time.Minute
 	// OpenTelemetry's default export timeout and Kong HTTP Log's default timeout.
-	// It bounds connecting, TLS and waiting for response headers; large uploads
-	// are bounded by the delivery window instead.
+	// It bounds connecting, TLS, waiting for response headers and reading the
+	// answer; large uploads are bounded by the delivery window instead.
 	AttemptTimeout = 10 * time.Second
-	// Fluent Bit's default retry limit. OTLP's retryable statuses decide whether
-	// the second attempt is used.
-	maxAttempts = 2
-	// OpenTelemetry's initial retry interval and Fluent Bit's backoff base,
-	// randomized by half in either direction as OpenTelemetry does.
+	// OpenTelemetry's exporters retry until their one minute ends, after 5
+	// seconds and then 1.5 times longer each time, up to 30 seconds, each wait
+	// randomized by half in either direction.
 	retryDelay    = 5 * time.Second
+	maxRetryDelay = 30 * time.Second
 	shutdownDrain = 5 * time.Second
 	// An organization's requests start at its platform rate, 120 a second by
 	// default and at most 240, and its rejections add at most 416 records a
-	// minute on each gateway. HTTP/1.1 carries one delivery per connection, so
-	// 128 connections keep up at 240 a second while a receiver answers within
-	// about 530 ms, as one on another continent does. HTTP/2 multiplexes
-	// deliveries within each connection. A delivery that waits for a connection
-	// delays nothing but itself.
-	maxConnsPerHost = 128
+	// minute on each gateway. HTTP/1.1 carries one attempt per connection, so
+	// 128 attempts at once keep up at 240 a second while a receiver answers
+	// within about 530 ms, as one on another continent does. HTTP/2 multiplexes
+	// them within each connection. Receivers of several organizations can share
+	// a host, so each destination has its own bound, and an attempt that waits
+	// delays only its destination's records.
+	destinationAttempts = 128
 	// A receiver of batches gets the records that finish within the
 	// OpenTelemetry Collector batch processor's default timeout of the first in
 	// one request, because receivers such as Langfuse Cloud count requests, from
@@ -65,7 +66,7 @@ type deliveryClient struct {
 }
 
 func newDeliveryClient(options Options) deliveryClient {
-	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: AttemptTimeout, MaxConnsPerHost: maxConnsPerHost}), options}
+	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: AttemptTimeout}), options}
 }
 
 // entry is a record in the form that a delivery sends it, between what the
@@ -147,9 +148,11 @@ func (b *deliveryBody) Read(dst []byte) (int, error) {
 }
 func (b *deliveryBody) Close() error { return nil }
 
+// attempt is the result of one attempt. released marks one that failed
+// because reclaim took one of its records, which the next attempt leaves out.
 type attempt struct {
-	delivered, retryable, memoryDropped bool
-	retryAfter                          *time.Duration
+	delivered, retryable, released, memoryDropped bool
+	retryAfter                                    *time.Duration
 }
 
 // request builds one attempt's request of the records that are not released,
@@ -245,25 +248,37 @@ func (c deliveryClient) signAWS(ctx context.Context, req *http.Request, s *expor
 }
 
 // send makes one attempt for the entries that are not released and returns
-// them with its result.
+// them with its result. OTLP's retryable statuses earn a retry, and so does
+// a failure without an answer.
 func (c deliveryClient) send(ctx context.Context, d destination, entries []entry) (attempt, []entry) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	req, sent, err := c.request(ctx, d, entries)
 	if sent == nil {
 		return attempt{}, nil
 	}
 	if err != nil {
 		// AWS refuses the role until its owner changes it. Any other failure passes.
-		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, accesstoken.ErrCredential)}, sent
+		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, accesstoken.ErrCredential), released: errors.Is(err, errRecordReleased)}, sent
 	}
 	response, err := c.Do(req)
 	switch {
 	case errors.Is(err, webhookclient.ErrMemory):
 		return attempt{memoryDropped: true}, sent
 	case err != nil:
-		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, webhookclient.ErrAddress)}, sent
+		// A refused address stays refused, and a receiver whose certificate fails verification
+		// or that does not speak TLS keeps doing so.
+		var certificate *tls.CertificateVerificationError
+		var header tls.RecordHeaderError
+		lasting := errors.Is(err, webhookclient.ErrAddress) || errors.As(err, &certificate) || errors.As(err, &header)
+		return attempt{retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased)}, sent
 	}
-	defer response.Body.Close()
+	// Reading the answer lets the connection carry another attempt, for as long
+	// as a receiver gets to answer.
+	stop := time.AfterFunc(AttemptTimeout, cancel)
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookclient.AnswerLimit))
+	stop.Stop()
+	response.Body.Close()
 	switch response.StatusCode {
 	case http.StatusInternalServerError:
 		// Object stores ask for another PUT after an error of their own. Another
@@ -272,7 +287,7 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 			break
 		}
 		fallthrough
-	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return attempt{retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
 	}
 	return attempt{delivered: response.StatusCode >= 200 && response.StatusCode < 300}, sent

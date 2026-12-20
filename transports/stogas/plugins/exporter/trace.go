@@ -24,6 +24,13 @@ const (
 	spanKindInternal = 1
 	spanKindClient   = 3
 	statusCodeError  = 2
+
+	// The bits of a span's flags: the W3C trace flags sampled and random, and
+	// whether the span's parent is known to be remote, and is.
+	traceSampled     = 0x01
+	traceRandom      = 0x02
+	spanParentKnown  = 0x100
+	spanParentRemote = 0x200
 )
 
 // conventions is the version of the OpenTelemetry GenAI semantic conventions
@@ -98,7 +105,9 @@ func resourceBytes(attributes map[string]string, version string) int {
 // for each request, with its tokens, and shows the attempts and the time of
 // each tool call inside it. The IDs come from the request ID, so a retried
 // delivery repeats them, and the trace is the caller's when the request named
-// one.
+// one. Every span is sampled, as the gateway records it whatever the caller's
+// sampled flag says, and the spans of the caller's trace keep its random flag
+// and its trace state.
 func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conventions) ([]byte, error) {
 	record, err := decodeObject(event)
 	if err != nil {
@@ -125,6 +134,10 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 			parentID, _ = hex.DecodeString(trace.ParentSpanID)
 		}
 	}
+	flags, state := uint32(traceSampled), ""
+	if len(parentID) == 8 {
+		flags, state = flags|uint32(trace.TraceFlags&traceRandom), trace.TraceState
+	}
 	attempts, _ := record["provider_attempts"].([]any)
 	var served map[string]any
 	if len(attempts) > 0 {
@@ -144,15 +157,18 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 	root := p.open(2)
 	p.bytes(1, traceID)
 	p.bytes(2, rootID)
+	p.traceState(state)
+	rootFlags := flags | spanParentKnown
 	if len(parentID) == 8 {
 		p.bytes(4, parentID)
+		rootFlags |= spanParentRemote
 	}
 	p.string(5, spanName(traceOperation(record), trace.Model))
 	p.varint(6, spanKindClient)
 	p.fixed64(7, uint64(start.UnixNano()))
 	p.fixed64(8, uint64(end.UnixNano()))
 	failure, finish := requestFailure(record, served), requestFinish(record, served)
-	p.genAIAttributes(record, served, trace.Model, failure, finish)
+	p.genAIAttributes(record, served, trace, failure, finish)
 	if bodies != nil {
 		p.contentAttributes(text(record["interface"]), finish, bodies)
 	}
@@ -170,6 +186,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 		}
 	}
 	p.status(failure)
+	p.fixed32(16, rootFlags)
 	p.close(root)
 
 	for i, value := range attempts {
@@ -179,6 +196,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 		span := p.open(2)
 		p.bytes(1, traceID)
 		p.bytes(2, id[:8])
+		p.traceState(state)
 		p.bytes(4, rootID)
 		p.string(5, spanName("provider_attempt", text(attempt["provider"])))
 		p.varint(6, spanKindClient)
@@ -193,6 +211,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 		}
 		p.flatten(9, "stogas.attempt", attempt)
 		p.status(failure)
+		p.fixed32(16, flags|spanParentKnown)
 		p.close(span)
 	}
 	// A stream times its tool calls: each runs from when the stream added the
@@ -215,6 +234,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 		span := p.open(2)
 		p.bytes(1, traceID)
 		p.bytes(2, id[:8])
+		p.traceState(state)
 		p.bytes(4, rootID)
 		p.string(5, spanName("tool_call", text(call["type"])))
 		p.varint(6, spanKindInternal)
@@ -227,6 +247,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 			p.attribute(9, "gen_ai.tool.call.id", id)
 		}
 		p.flatten(9, "stogas.tool_call", call)
+		p.fixed32(16, flags|spanParentKnown)
 		p.close(span)
 	}
 	p.string(3, spanSchema)
@@ -300,15 +321,19 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	return trace, nil
 }
 
-func (p *protobuf) genAIAttributes(record, served map[string]any, model, failure, finish string) {
+func (p *protobuf) genAIAttributes(record, served map[string]any, trace Trace, failure, finish string) {
 	p.attribute(9, "gen_ai.operation.name", traceOperation(record))
-	// A request that no provider received has no provider to name.
-	p.attribute(9, "gen_ai.provider.name", traceProvider(text(served["provider"])))
+	// A request that no provider received names the provider that it was for.
+	provider := text(served["provider"])
+	if provider == "" {
+		provider = trace.Provider
+	}
+	p.attribute(9, "gen_ai.provider.name", traceProvider(provider))
 	if failure != "" {
 		p.attribute(9, "error.type", failure)
 	}
 	p.attribute(9, "gen_ai.conversation.id", record["session_id"])
-	p.attribute(9, "gen_ai.request.model", model)
+	p.attribute(9, "gen_ai.request.model", trace.Model)
 	settings, _ := record["request_settings"].(map[string]any)
 	switch text(settings["response_format"]) {
 	case "json_object", "json_schema":
@@ -316,12 +341,23 @@ func (p *protobuf) genAIAttributes(record, served map[string]any, model, failure
 	case "text":
 		p.attribute(9, "gen_ai.output.type", "text")
 	}
-	for _, setting := range [...][2]string{
-		{"seed", "seed"}, {"top_k", "top_k"}, {"frequency_penalty", "frequency_penalty"},
-		{"max_tokens", "max_output_tokens"}, {"presence_penalty", "presence_penalty"},
-		{"temperature", "temperature"}, {"top_p", "top_p"},
+	// The record writes a whole number without a fraction, so each of the
+	// conventions' doubles is written as one here. Only 0.1 has top_k as an
+	// integer.
+	for _, setting := range [...]struct {
+		attribute, field string
+		double           bool
+	}{
+		{"seed", "seed", false}, {"top_k", "top_k", p.conventions == conventions141},
+		{"frequency_penalty", "frequency_penalty", true}, {"max_tokens", "max_output_tokens", false},
+		{"presence_penalty", "presence_penalty", true}, {"temperature", "temperature", true},
+		{"top_p", "top_p", true},
 	} {
-		p.attribute(9, "gen_ai.request."+setting[0], settings[setting[1]])
+		value := settings[setting.field]
+		if number, ok := value.(json.Number); ok && setting.double {
+			value, _ = number.Float64()
+		}
+		p.attribute(9, "gen_ai.request."+setting.attribute, value)
 	}
 	// The settings hold the effort as the gateway sent it to the provider.
 	if p.conventions == conventions01 {
@@ -381,14 +417,18 @@ func traceOperation(record map[string]any) string {
 }
 
 // traceProvider gives the conventions' name of a catalog provider that has
-// one. Azure serves models of several authors, so it takes the name that
-// covers them all.
+// one. Azure serves models of every author through the Azure OpenAI API, which
+// the gateway calls for all but Claude, while azure.ai.inference names the
+// Model Inference API that Microsoft retired. No name describes Azure's Claude
+// endpoint, so Azure keeps one name for all its requests.
 func traceProvider(provider string) string {
 	switch provider {
 	case "aws":
 		return "aws.bedrock"
 	case "azure":
-		return "azure.ai.inference"
+		return "azure.ai.openai"
+	case "google-ai-studio":
+		return "gcp.gemini"
 	case "google-cloud":
 		return "gcp.vertex_ai"
 	}
@@ -542,6 +582,18 @@ func (p *protobuf) varint(field int, value uint64) {
 func (p *protobuf) fixed64(field int, value uint64) {
 	p.tag(field, 1)
 	p.data = binary.LittleEndian.AppendUint64(p.data, value)
+}
+
+func (p *protobuf) fixed32(field int, value uint32) {
+	p.tag(field, 5)
+	p.data = binary.LittleEndian.AppendUint32(p.data, value)
+}
+
+// traceState writes a span's W3C trace state, and nothing for none.
+func (p *protobuf) traceState(state string) {
+	if state != "" {
+		p.string(3, state)
+	}
 }
 
 func (p *protobuf) bytes(field int, value []byte) {

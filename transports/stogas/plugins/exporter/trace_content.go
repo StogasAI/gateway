@@ -776,8 +776,9 @@ func (p *protobuf) without(item fields, keys ...string) []byte {
 // responsesStreamItems reads the output of a Responses stream from the event
 // that ends it, which holds the whole response. A stream that stopped before
 // that event gives the items that had finished, and each item that had only
-// started with the text that its deltas had brought. Text deltas are JSON
-// strings, whose escaped text joins into one string as it is.
+// started with the parts that its deltas had brought, each part by its index.
+// Text deltas are JSON strings, whose escaped text joins into one string as it
+// is.
 func responsesStreamItems(events [][]byte) []json.RawMessage {
 	for i := len(events) - 1; i >= 0; i-- {
 		event := members(events[i])
@@ -788,9 +789,26 @@ func responsesStreamItems(events [][]byte) []json.RawMessage {
 			}
 		}
 	}
+	// part is a part's JSON up to its text, and the text so far.
+	type part struct {
+		start string
+		text  []byte
+	}
 	type started struct {
-		item, done                                   json.RawMessage
-		text, refusal, summary, reasoning, arguments []byte
+		item, done       json.RawMessage
+		content, summary map[string]*part
+		arguments        []byte
+	}
+	add := func(parts *map[string]*part, index json.RawMessage, start string, delta []byte) {
+		if *parts == nil {
+			*parts = map[string]*part{}
+		}
+		current := (*parts)[string(index)]
+		if current == nil {
+			current = &part{start: start}
+			(*parts)[string(index)] = current
+		}
+		current.text = append(current.text, delta...)
 	}
 	items := map[string]*started{}
 	for _, raw := range events {
@@ -811,23 +829,23 @@ func responsesStreamItems(events [][]byte) []json.RawMessage {
 		case "response.output_item.done":
 			current.done = event["item"]
 		case "response.output_text.delta":
-			current.text = append(current.text, delta...)
+			add(&current.content, event["content_index"], `{"type":"output_text","text":"`, delta)
 		case "response.refusal.delta":
-			current.refusal = append(current.refusal, delta...)
+			add(&current.content, event["content_index"], `{"type":"refusal","refusal":"`, delta)
 		case "response.reasoning_summary_text.delta":
-			current.summary = append(current.summary, delta...)
+			add(&current.summary, event["summary_index"], `{"type":"summary_text","text":"`, delta)
 		case "response.reasoning_text.delta":
-			current.reasoning = append(current.reasoning, delta...)
+			add(&current.content, event["content_index"], `{"type":"reasoning_text","text":"`, delta)
 		case "response.function_call_arguments.delta", "response.mcp_call_arguments.delta", "response.custom_tool_call_input.delta":
 			current.arguments = append(current.arguments, delta...)
 		}
 	}
-	text := func(prefix string, text []byte) []byte {
-		return slices.Concat([]byte(prefix), text, []byte(`"}`))
-	}
-	list := func(parts ...[]byte) json.RawMessage {
-		parts = slices.DeleteFunc(parts, func(part []byte) bool { return part == nil })
-		return slices.Concat([]byte{'['}, bytes.Join(parts, []byte{','}), []byte{']'})
+	list := func(parts map[string]*part) json.RawMessage {
+		written := make([][]byte, 0, len(parts))
+		for _, index := range sortedIndexes(parts) {
+			written = append(written, slices.Concat([]byte(parts[index].start), parts[index].text, []byte(`"}`)))
+		}
+		return slices.Concat([]byte{'['}, bytes.Join(written, []byte{','}), []byte{']'})
 	}
 	output := make([]json.RawMessage, 0, len(items))
 	for _, index := range sortedIndexes(items) {
@@ -841,21 +859,14 @@ func responsesStreamItems(events [][]byte) []json.RawMessage {
 			continue
 		}
 		switch kind := word(item["type"]); {
-		case kind == "message" && len(current.text)+len(current.refusal) > 0:
-			var content, refusal []byte
-			if len(current.text) > 0 {
-				content = text(`{"type":"output_text","text":"`, current.text)
-			}
-			if len(current.refusal) > 0 {
-				refusal = text(`{"type":"refusal","refusal":"`, current.refusal)
-			}
-			item["content"] = list(content, refusal)
+		case kind == "message" && len(current.content) > 0:
+			item["content"] = list(current.content)
 		case kind == "reasoning":
 			if len(current.summary) > 0 {
-				item["summary"] = list(text(`{"type":"summary_text","text":"`, current.summary))
+				item["summary"] = list(current.summary)
 			}
-			if len(current.reasoning) > 0 {
-				item["content"] = list(text(`{"type":"reasoning_text","text":"`, current.reasoning))
+			if len(current.content) > 0 {
+				item["content"] = list(current.content)
 			}
 		case kind == "custom_tool_call" && len(current.arguments) > 0:
 			item["input"] = slices.Concat([]byte{'"'}, current.arguments, []byte{'"'})

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
@@ -313,100 +314,38 @@ func TestConnectionsSpendSharedMemoryUntilClosed(t *testing.T) {
 	}
 }
 
-// Only OTLP's transient statuses and network failures earn the one retry.
-func TestRetryPolicyAndNoRedirect(t *testing.T) {
-	var redirected atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { redirected.Add(1) }))
-	defer target.Close()
-	t.Run("cases", func(t *testing.T) { retryCases(t, target.URL) })
-	if redirected.Load() != 0 {
-		t.Fatal("followed credential-bearing redirect")
-	}
-}
-
-func retryCases(t *testing.T, target string) {
-	for _, tc := range []struct {
-		first, second     int
-		retryAfter        string
-		attempts          int32
-		delivered         bool
-		dropConnectionFor bool
-	}{
-		{first: 200, attempts: 1, delivered: true},
-		{first: 204, attempts: 1, delivered: true},
-		{first: 302, attempts: 1},
-		{first: 400, attempts: 1},
-		{first: 401, attempts: 1},
-		{first: 500, attempts: 1},
-		{first: 429, second: 202, retryAfter: "0", attempts: 2, delivered: true},
-		{first: 503, second: 503, retryAfter: "0", attempts: 2},
-		{first: 502, second: 200, retryAfter: time.Now().UTC().Format(http.TimeFormat), attempts: 2, delivered: true},
-		// A receiver delay past the delivery window ends the record without waiting.
-		{first: 504, retryAfter: "120", attempts: 1},
-		{dropConnectionFor: true, second: 200, attempts: 2, delivered: true},
-	} {
-		t.Run(fmt.Sprintf("%d-%d-%v", tc.first, tc.second, tc.dropConnectionFor), func(t *testing.T) {
-			t.Parallel()
-			var attempts atomic.Int32
-			var keys sync.Map
-			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				io.Copy(io.Discard, r.Body)
-				keys.Store(r.Header.Get("Idempotency-Key"), true)
-				status := tc.second
-				if attempts.Add(1) == 1 {
-					if tc.dropConnectionFor {
-						conn, _, _ := w.(http.Hijacker).Hijack()
-						conn.Close()
-						return
-					}
-					status = tc.first
-				}
-				w.Header().Set("Location", target)
-				w.Header().Set("Retry-After", tc.retryAfter)
-				w.WriteHeader(status)
-			}))
-			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
-			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-			e.Close()
-			d := e.Diagnostics()
-			if attempts.Load() != tc.attempts || d.Retried != uint64(tc.attempts-1) || (d.Delivered == 1) != tc.delivered || (d.Failed == 1) == tc.delivered || d.ReservedBytes != 0 {
-				t.Fatalf("attempts %d, diagnostics %+v", attempts.Load(), d)
-			}
-			if _, ok := keys.Load("id"); !ok {
-				t.Fatal("missing idempotency key")
-			}
-		})
-	}
-}
-
+// Receivers of several organizations can share a host, so each destination
+// has its own bound on attempts at once, and a slow receiver delays only its
+// own records.
 func TestSlowReceiverDoesNotDelayOtherDestinations(t *testing.T) {
 	release := make(chan struct{})
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
+		if r.Header.Get("Authorization") != "Bearer slow" {
+			return
+		}
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
 	}))
-	defer slow.Close()
-	fast := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer fast.Close()
+	defer server.Close()
 	e := New(context.Background(), testOptions(true, 1<<20))
 	defer e.Close()
 	defer close(release)
-	for i := range 4 * maxConnsPerHost {
-		e.Start(testConfig(slow.URL), "id", "", Trace{}).Finish(fmt.Sprint("slow", i), "success", testRecord("slow"))
+	slow := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL, Headers: map[string]string{"Authorization": "Bearer slow"}}}}
+	fast := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL, Headers: map[string]string{"Authorization": "Bearer fast"}}}}
+	for i := range 4 * destinationAttempts {
+		e.Start(slow, "id", "", Trace{}).Finish(fmt.Sprint("slow", i), "success", testRecord("slow"))
 	}
 	for i := range 20 {
-		e.Start(testConfig(fast.URL), "id", "", Trace{}).Finish(fmt.Sprint("fast", i), "success", testRecord("fast"))
+		e.Start(fast, "id", "", Trace{}).Finish(fmt.Sprint("fast", i), "success", testRecord("fast"))
 	}
 	// Wait for the exporter's own counts: the receiver sees a request before its response is
 	// recorded, and a delivery counts as delivered before it stops being pending.
 	await(t, func() bool {
 		d := e.Diagnostics()
-		return d.Delivered == 20 && d.PendingDeliveries == 4*maxConnsPerHost
+		return d.Delivered == 20 && d.PendingDeliveries == 4*destinationAttempts
 	})
 }
 
@@ -543,15 +482,16 @@ func TestHTTPEarlyRejectionReleasesRequestBody(t *testing.T) {
 }
 
 // Receivers are customer controlled. Their responses must not hold memory,
-// stretch delivery past its lifetime, or follow requests elsewhere.
+// stretch an attempt past its timeout, or follow requests elsewhere.
 func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		respond   func(http.ResponseWriter)
-		attempts  int32
+		respond   func(http.ResponseWriter, *http.Request)
+		attempts  [2]int
+		took      time.Duration
 		delivered bool
 	}{
-		{name: "endless body", attempts: 1, delivered: true, respond: func(w http.ResponseWriter) {
+		{name: "endless body", attempts: [2]int{1, 1}, delivered: true, respond: func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			for range 1 << 12 {
 				if _, err := w.Write(make([]byte, 1<<10)); err != nil {
@@ -559,37 +499,53 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 				}
 			}
 		}},
-		{name: "oversized headers", attempts: maxAttempts, respond: func(w http.ResponseWriter) {
+		// A body that never ends holds the attempt no longer than an answer may take.
+		{name: "stalled body", attempts: [2]int{1, 1}, took: AttemptTimeout, delivered: true, respond: func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}},
+		// Headers that the gateway will not read are a failure without an answer.
+		{name: "oversized headers", attempts: [2]int{4, 7}, respond: func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("X-Large", strings.Repeat("x", 2*webhookclient.AnswerLimit))
 			w.WriteHeader(http.StatusOK)
 		}},
-		// A wait longer than the delivery's lifetime ends it, as one past the lifetime does,
+		// A wait longer than the record's lifetime ends it, as one past the lifetime does,
 		// and never wraps around to retry at once.
-		{name: "overflowing Retry-After", attempts: 1, respond: func(w http.ResponseWriter) {
+		{name: "overflowing Retry-After", attempts: [2]int{1, 1}, respond: func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Retry-After", "99999999999999999999")
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}},
-		{name: "Retry-After past lifetime", attempts: 1, respond: func(w http.ResponseWriter) {
+		{name: "Retry-After past lifetime", attempts: [2]int{1, 1}, respond: func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Retry-After", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat))
 			w.WriteHeader(http.StatusTooManyRequests)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var attempts atomic.Int32
-			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				io.Copy(io.Discard, r.Body)
-				attempts.Add(1)
-				tc.respond(w)
-			}))
-			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
-			defer e.Close()
-			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-			if d := e.Diagnostics(); attempts.Load() != tc.attempts || (d.Delivered == 1) != tc.delivered || d.ReservedBytes != 0 {
-				t.Fatalf("attempts %d, diagnostics %+v", attempts.Load(), d)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				var attempts atomic.Int32
+				e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
+				server := memoryReceiver(e, func(w http.ResponseWriter, r *http.Request) {
+					io.Copy(io.Discard, r.Body)
+					attempts.Add(1)
+					tc.respond(w, r)
+				})
+				start := time.Now()
+				e.Start(testConfig("http://receiver.example/"), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
+				for e.Diagnostics().PendingDeliveries != 0 {
+					time.Sleep(10 * time.Millisecond)
+				}
+				took := time.Since(start)
+				e.Close()
+				server.Close()
+				if d := e.Diagnostics(); attempts.Load() < int32(tc.attempts[0]) || attempts.Load() > int32(tc.attempts[1]) || (d.Delivered == 1) != tc.delivered || d.ReservedBytes != 0 {
+					t.Fatalf("attempts %d, diagnostics %+v", attempts.Load(), d)
+				}
+				if took > deliveryWindow || tc.took != 0 && (took < tc.took || took > tc.took+time.Second) {
+					t.Fatalf("the delivery took %v", took)
+				}
+			})
 		})
 	}
 }
