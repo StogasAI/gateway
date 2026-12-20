@@ -753,8 +753,8 @@ func mustRouting(t *testing.T, filter string, order []policy.Sort) *policy.Query
 	return query
 }
 
-// A policy that uses up its expression allowance names the deployments that the request reaches,
-// because its filters run once for each, and a group's caller learns that one model reaches fewer.
+// A policy's filters run once for each deployment that the request reaches, so a refusal for a
+// group tells the caller that one model reaches fewer.
 func TestWorkLimitRefusalAsksForOneOfSeveralModels(t *testing.T) {
 	snap := testSnapshot(t)
 	previous := active.Swap(snap)
