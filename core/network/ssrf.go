@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,35 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 // consumer NAT-traversal mechanism, deprecated and off by default on modern
 // systems, so nothing is lost by refusing the range outright.
 var teredo = netip.MustParsePrefix("2001:0000::/32")
+
+// nonGlobalPrefixes are the special-purpose ranges that IANA's registries mark
+// as not globally reachable and the netip predicates miss, beside CGNAT,
+// Teredo and site-local above. Networks put internal services in them too:
+// Kubernetes pod ranges in reserved space, for one. The documentation ranges
+// stay dialable, because no network routes them and tests use them as public
+// addresses. globalExceptions are the assignments inside the ranges that the
+// registries mark as globally reachable.
+var nonGlobalPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),     // RFC 791: this network
+	netip.MustParsePrefix("192.0.0.0/24"),  // RFC 6890: IETF protocol assignments
+	netip.MustParsePrefix("198.18.0.0/15"), // RFC 2544: benchmarking
+	netip.MustParsePrefix("240.0.0.0/4"),   // RFC 1112: reserved
+	netip.MustParsePrefix("100::/64"),      // RFC 6666: discard-only
+	netip.MustParsePrefix("2001::/23"),     // RFC 2928: IETF protocol assignments
+	netip.MustParsePrefix("5f00::/16"),     // RFC 9602: segment routing SIDs
+}
+
+var globalExceptions = []netip.Prefix{
+	netip.MustParsePrefix("192.0.0.9/32"),    // RFC 7723: PCP anycast
+	netip.MustParsePrefix("192.0.0.10/32"),   // RFC 8155: TURN anycast
+	netip.MustParsePrefix("2001:1::1/128"),   // RFC 7723: PCP anycast
+	netip.MustParsePrefix("2001:1::2/128"),   // RFC 8155: TURN anycast
+	netip.MustParsePrefix("2001:1::3/128"),   // RFC 9665: DNS-SD SRP anycast
+	netip.MustParsePrefix("2001:3::/32"),     // RFC 7450: AMT
+	netip.MustParsePrefix("2001:4:112::/48"), // RFC 7535: AS112-v6
+	netip.MustParsePrefix("2001:20::/28"),    // RFC 7343: ORCHIDv2
+	netip.MustParsePrefix("2001:30::/28"),    // RFC 9374: DRIP entity tags
+}
 
 // metadataEndpoints are cloud instance-metadata service addresses that sit
 // outside the link-local range, so the link-local block alone does not cover
@@ -91,6 +121,11 @@ func IsPublicIP(ip net.IP) bool {
 		addr.IsMulticast() || addr.IsUnspecified() || addr.IsInterfaceLocalMulticast() ||
 		addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
 		return false
+	}
+	for _, prefix := range nonGlobalPrefixes {
+		if prefix.Contains(addr) && !slices.ContainsFunc(globalExceptions, func(p netip.Prefix) bool { return p.Contains(addr) }) {
+			return false
+		}
 	}
 
 	// Deprecated IPv6 site-local fec0::/10 (RFC 3879) isn't matched by any
@@ -152,7 +187,7 @@ type ipLookuper = IPLookuper
 // SSRFSafeDialContext returns a DialContext for outbound requests to
 // user-controlled URLs. On every dial it resolves the host, rejects the
 // connection if any resolved address fails IsPublicIP, and then dials the
-// first validated IP directly — so a second DNS resolution cannot swap in a
+// validated IPs directly, in turn — so a second DNS resolution cannot swap in a
 // private address after validation (DNS rebinding TOCTOU). Because the check
 // runs per dial, it also holds across redirects and connection-pool re-dials.
 func SSRFSafeDialContext(dialTimeout time.Duration) func(ctx context.Context, netw, addr string) (net.Conn, error) {
@@ -202,7 +237,18 @@ func ssrfSafeDialContext(resolver ipLookuper, dial func(ctx context.Context, net
 				return nil, &PrivateTargetNotAllowedError{Host: host, IP: ip}
 			}
 		}
-		return dial(ctx, netw, net.JoinHostPort(ips[0].String(), port))
+		// As in PrivateNetworkDialContext, trying every validated address dials
+		// nothing outside the validated set, and reaches a host whose first
+		// address does not answer, or whose IPv6 address this host cannot route.
+		var lastErr error
+		for _, ip := range ips {
+			conn, err := dial(ctx, netw, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+		}
+		return nil, lastErr
 	}
 }
 

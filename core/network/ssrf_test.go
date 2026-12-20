@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -73,6 +74,22 @@ func TestIsPublicIP(t *testing.T) {
 		// starts with 2001: must stay reachable.
 		{"global unicast 2001:4860 (Google) stays public", "2001:4860:4860::8888", true},
 		{"global unicast 2001:1:: stays public", "2001:1::1", true},
+
+		// Special-purpose ranges that IANA marks as not globally reachable.
+		{"this network", "0.1.2.3", false},
+		{"ietf protocol assignments v4", "192.0.0.8", false},
+		{"pcp anycast v4 stays public", "192.0.0.9", true},
+		{"turn anycast v4 stays public", "192.0.0.10", true},
+		{"benchmarking", "198.19.255.254", false},
+		{"reserved class e", "240.0.0.1", false},
+		{"reserved class e wrapped in 6to4", "2002:f000:0001::", false},
+		{"discard-only v6", "100::1", false},
+		{"benchmarking v6", "2001:2::1", false},
+		{"deprecated orchid", "2001:10::1", false},
+		{"amt stays public", "2001:3::1", true},
+		{"orchidv2 stays public", "2001:20::1", true},
+		{"segment routing sid", "5f00::1", false},
+		{"global unicast past the protocol block stays public", "2001:200::1", true},
 	}
 
 	for _, tt := range tests {
@@ -118,13 +135,14 @@ func TestSSRFSafeDialContextBlocksNonPublicResolution(t *testing.T) {
 }
 
 func TestSSRFSafeDialContextDialsValidatedIPDirectly(t *testing.T) {
-	// The connection must go to the IP that passed validation, not through a
-	// second hostname resolution — that closes the DNS-rebinding TOCTOU.
+	// The connection must go to the IPs that passed validation, not through a
+	// second hostname resolution — that closes the DNS-rebinding TOCTOU. Each
+	// validated IP is tried in turn, as a dial of the hostname would.
 	resolver := &fakeResolver{ips: []net.IP{net.ParseIP("93.184.216.34"), net.ParseIP("93.184.216.35")}}
-	var dialed string
+	var dialed []string
 	dialErr := errors.New("stop before real network")
 	dial := ssrfSafeDialContext(resolver, func(_ context.Context, _, addr string) (net.Conn, error) {
-		dialed = addr
+		dialed = append(dialed, addr)
 		return nil, dialErr
 	}, nil)
 
@@ -132,8 +150,33 @@ func TestSSRFSafeDialContextDialsValidatedIPDirectly(t *testing.T) {
 	if !errors.Is(err, dialErr) {
 		t.Fatalf("expected sentinel dial error, got %v", err)
 	}
-	if dialed != "93.184.216.34:443" {
-		t.Fatalf("dialed %q, want first validated IP %q", dialed, "93.184.216.34:443")
+	if want := []string{"93.184.216.34:443", "93.184.216.35:443"}; !slices.Equal(dialed, want) {
+		t.Fatalf("dialed %q, want the validated IPs in order %q", dialed, want)
+	}
+}
+
+func TestSSRFSafeDialContextFallsBackAcrossValidatedAddresses(t *testing.T) {
+	// A host whose first address does not answer, such as an IPv6 address on a
+	// host without an IPv6 route, is reached at the next validated address.
+	resolver := &fakeResolver{ips: []net.IP{net.ParseIP("2606:4700:4700::1111"), net.ParseIP("1.1.1.1")}}
+	client, server := net.Pipe()
+	defer server.Close()
+	var dialed []string
+	dial := ssrfSafeDialContext(resolver, func(_ context.Context, _, addr string) (net.Conn, error) {
+		dialed = append(dialed, addr)
+		if len(dialed) == 1 {
+			return nil, errors.New("network is unreachable")
+		}
+		return client, nil
+	}, nil)
+
+	conn, err := dial(context.Background(), "tcp", "example.com:443")
+	if err != nil || conn != client {
+		t.Fatalf("expected the second address's connection, got %v, %v", conn, err)
+	}
+	conn.Close()
+	if want := []string{"[2606:4700:4700::1111]:443", "1.1.1.1:443"}; !slices.Equal(dialed, want) {
+		t.Fatalf("dialed %q, want %q", dialed, want)
 	}
 }
 
