@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,48 +20,105 @@ import (
 //
 // The repair is syntax only. It never reads the request's schema, makes no provider call and
 // changes no usage, so it cannot change what a request costs or which deployment serves it.
-// HealReply repairs the JSON texts of a whole reply in place when the request asks for it, and
-// records how many it repaired and how long the check took, also when it repaired none.
+// HealReply returns the reply with its JSON texts repaired when the request asks for it, and
+// records how many it repaired and how long the check took, also when it repaired none. A repair
+// changes a copy, because the record's output checks read the provider's reply as it came.
 // reserve admits the bytes that the reply grows by; a text whose growth it refuses stays as it is.
-func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) error) {
+func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) error) *schemas.BifrostResponse {
 	if state == nil || reply == nil || state.Resolution == nil || !state.Resolution.ResponseHealing ||
 		!readStructuredOutput(state.Resolution).json {
-		return
+		return reply
 	}
 	startedAt := time.Now()
 	repaired, growth := uint32(0), 0
-	heal := func(text *string) {
+	repair := func(text *string) (string, bool) {
 		if text == nil {
-			return
+			return "", false
 		}
 		document, ok := repairJSON(*text)
 		if !ok {
-			return
+			return "", false
 		}
 		if grown := growth + max(0, len(document)-len(*text)); grown > growth {
 			if reserve != nil && reserve(grown) != nil {
-				return
+				return "", false
 			}
 			growth = grown
 		}
-		*text = document
 		repaired++
+		return document, true
 	}
+	healed := reply
 	switch {
 	case reply.ChatResponse != nil:
 		for index := range reply.ChatResponse.Choices {
-			heal(chatHealedText(&reply.ChatResponse.Choices[index]))
+			document, ok := repair(chatHealedText(&reply.ChatResponse.Choices[index]))
+			if !ok {
+				continue
+			}
+			if healed == reply {
+				chat := *reply.ChatResponse
+				chat.Choices = slices.Clone(chat.Choices)
+				copied := *reply
+				copied.ChatResponse = &chat
+				healed = &copied
+			}
+			choice := &healed.ChatResponse.Choices[index]
+			ownChatContent(choice)
+			*chatHealedText(choice) = document
 		}
 	case reply.ResponsesResponse != nil:
-		heal(responsesHealedText(reply.ResponsesResponse))
+		if document, ok := repair(responsesHealedText(reply.ResponsesResponse)); ok {
+			response := *reply.ResponsesResponse
+			ownResponsesContent(&response)
+			*responsesHealedText(&response) = document
+			copied := *reply
+			copied.ResponsesResponse = &response
+			healed = &copied
+		}
 	}
 	took := time.Since(startedAt)
 	state.Resolution.PluginClock().Add(plugins.ResponseHealing, took)
-	metrics := &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(took)}
-	state.PluginMetrics.ResponseHealing = metrics
-	if event := state.FinalEvent; event != nil {
-		event.Plugins.ResponseHealing = metrics
+	state.PluginMetrics.ResponseHealing = &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(took)}
+	return healed
+}
+
+// ownChatContent gives a choice its own copy of its message's content, down to each text.
+func ownChatContent(choice *schemas.BifrostResponseChoice) {
+	nonStream := *choice.ChatNonStreamResponseChoice
+	message := *nonStream.Message
+	content := *message.Content
+	content.ContentStr = ownText(content.ContentStr)
+	content.ContentBlocks = slices.Clone(content.ContentBlocks)
+	for index := range content.ContentBlocks {
+		content.ContentBlocks[index].Text = ownText(content.ContentBlocks[index].Text)
 	}
+	message.Content, nonStream.Message, choice.ChatNonStreamResponseChoice = &content, &message, &nonStream
+}
+
+// ownResponsesContent gives a response its own copy of its output's contents, down to each text.
+func ownResponsesContent(response *schemas.BifrostResponsesResponse) {
+	response.Output = slices.Clone(response.Output)
+	for index := range response.Output {
+		item := &response.Output[index]
+		if item.Content == nil {
+			continue
+		}
+		content := *item.Content
+		content.ContentBlocks = slices.Clone(content.ContentBlocks)
+		for block := range content.ContentBlocks {
+			content.ContentBlocks[block].Text = ownText(content.ContentBlocks[block].Text)
+		}
+		item.Content = &content
+	}
+}
+
+func ownText(text *string) *string {
+	if text == nil {
+		return nil
+	}
+	owned := *text
+	return &owned
 }
 
 // chatHealedText is the one text of a choice that ended normally, or nil.

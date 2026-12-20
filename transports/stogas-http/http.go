@@ -490,7 +490,6 @@ func ingestProviderResult(memory *requestMemoryLease, request *schemas.BifrostCo
 		state.BifrostError = failure
 	}
 	failure = providerResponseMemoryError(memory, state, failure)
-	stogas.PrepareFinalState(state)
 	if failure != nil {
 		return reply, failure, failure
 	}

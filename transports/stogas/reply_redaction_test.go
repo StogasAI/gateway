@@ -831,7 +831,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 						if size < 64 && held == (early > 0) {
 							t.Errorf("%s: the client had %d chunks when the stream ended", label, early)
 						}
-						streamed, unstreamed := *reply.state.PluginMetrics.Redaction, *whole.state.PluginMetrics.Redaction
+						streamed, unstreamed := *reply.state.pluginMetrics().Redaction, *whole.state.pluginMetrics().Redaction
 						if streamed.ResponseDurationUS == 0 || unstreamed.ResponseDurationUS == 0 {
 							t.Errorf("%s: metrics = %+v and %+v, want the time of each", label, streamed, unstreamed)
 						}

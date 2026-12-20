@@ -95,6 +95,13 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 	if state != nil {
 		state.Export.Response(data)
 	}
+	// The record ends the gateway's time here, after the reply's healing, redaction and encoding,
+	// and a final price that fails is the caller's failure.
+	stogas.PrepareFinalState(state)
+	if failure := state.ResponseError(); failure != nil {
+		s.writeProviderError(ctx, state, bifrostCtx, failure)
+		return
+	}
 	if wantsCommitments(bifrostCtx) {
 		if s.proofs == nil {
 			retainResponseFailure(state, responseProofFailure())

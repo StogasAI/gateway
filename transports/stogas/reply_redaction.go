@@ -644,16 +644,10 @@ func (r *ReplyRedaction) record() {
 		metrics.ResponseItemsRecorded = max(metrics.ResponseItemsRecorded, found.ItemsRecorded)
 		took += time.Duration(found.DurationUS) * time.Microsecond
 	}
-	// The record states what redaction took on the request, for every pair.
-	clock := r.state.Resolution.PluginClock()
-	clock.Add(plugins.ResponseRedaction, took-r.counted)
+	// The record takes both durations from the plugin clock (State.pluginMetrics).
+	r.state.Resolution.PluginClock().Add(plugins.ResponseRedaction, took-r.counted)
 	r.counted = took
-	metrics.DurationUS = plugins.Microseconds(clock.Took(plugins.Redaction))
-	metrics.ResponseDurationUS = plugins.Microseconds(clock.Took(plugins.ResponseRedaction))
 	r.state.PluginMetrics.Redaction = &metrics
-	if event := r.state.FinalEvent; event != nil {
-		event.Plugins.Redaction = &metrics
-	}
 }
 
 // ReplyRedactionError is the failure of a request whose reply its redaction could not change

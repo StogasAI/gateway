@@ -145,9 +145,11 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := resolvedChatValidationState(t, tc.request)
 			response := reply(tc.finish, tc.content)
-			HealReply(state, response, nil)
-			if got := text(response); got != tc.want {
+			if got := text(HealReply(state, response, nil)); got != tc.want {
 				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+			if got := text(response); got != tc.content {
+				t.Fatalf("the provider's reply changed to %q", got)
 			}
 			metrics := state.PluginMetrics.ResponseHealing
 			if (metrics != nil) != tc.checked || metrics != nil && (metrics.Repaired == 1) != (tc.want != tc.content) {
@@ -160,8 +162,8 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		state := resolvedChatValidationState(t, chat(format, plugin))
 		refused := reply("stop", fenced)
 		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("No.")}
-		HealReply(state, refused, nil)
-		if metrics := state.PluginMetrics.ResponseHealing; text(refused) != fenced || metrics == nil || metrics.Repaired != 0 {
+		healed := HealReply(state, refused, nil)
+		if metrics := state.PluginMetrics.ResponseHealing; text(healed) != fenced || metrics == nil || metrics.Repaired != 0 {
 			t.Fatalf("a refusal was repaired: %+v", metrics)
 		}
 	})
@@ -169,8 +171,8 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 	t.Run("growth that the request's memory refuses stays", func(t *testing.T) {
 		state := resolvedChatValidationState(t, chat(format, plugin))
 		response := reply("stop", `{a: 1`)
-		HealReply(state, response, func(int) error { return errors.New("full") })
-		if metrics := state.PluginMetrics.ResponseHealing; text(response) != `{a: 1` || metrics == nil || metrics.Repaired != 0 {
+		healed := HealReply(state, response, func(int) error { return errors.New("full") })
+		if metrics := state.PluginMetrics.ResponseHealing; text(healed) != `{a: 1` || metrics == nil || metrics.Repaired != 0 {
 			t.Fatalf("a repair grew a reply past the request's memory: %+v", metrics)
 		}
 	})
@@ -181,20 +183,41 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		response := validUnaryResponsesProviderResponse("resp_1")
 		response.Status = schemas.Ptr(schemas.ResponsesResponseStatusCompleted)
 		response.Output = []schemas.ResponsesMessage{responsesMessageItem("msg_1", responsesText(fenced))}
-		HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
-		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != `{"city":"Paris"}` {
+		healed := HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
+		if got := *healed.ResponsesResponse.Output[0].Content.ContentBlocks[0].Text; got != `{"city":"Paris"}` {
 			t.Fatalf("text = %q", got)
+		}
+		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != fenced {
+			t.Fatalf("the provider's reply changed to %q", got)
 		}
 		if metrics := state.PluginMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
 			t.Fatalf("metrics = %#v", metrics)
 		}
 		// A reply with a tool call has no final text to repair.
 		response.Output = []schemas.ResponsesMessage{responsesMessageItem("msg_2", responsesText(fenced)), responsesFunctionItem("fc_1", "lookup", `{}`)}
-		HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
-		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != fenced {
+		healed = HealReply(state, &schemas.BifrostResponse{ResponsesResponse: response}, nil)
+		if got := *healed.ResponsesResponse.Output[0].Content.ContentBlocks[0].Text; got != fenced {
 			t.Fatalf("text beside a tool call = %q", got)
 		}
 	})
+}
+
+// The record's output check reads the provider's reply, which a repair leaves as it came, so the
+// record shows that the model wrote invalid JSON while the client gets the repaired text.
+func TestARepairedReplyStaysInvalidInTheRecord(t *testing.T) {
+	response := validUnaryChatProviderResponse()
+	response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{
+		ContentBlocks: []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("```json\n{\"city\": \"Paris\",}\n```")}},
+	}
+	state := ingestUnaryChat(t, `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],`+
+		`"response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}]}`, response)
+	healed := HealReply(state, state.Response, nil)
+	if got := *healed.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.Content.ContentBlocks[0].Text; got != `{"city":"Paris"}` {
+		t.Fatalf("the client gets %q", got)
+	}
+	if got := checkMeters(state); got != "- - 1 1" {
+		t.Fatalf("check meters = %s, want the provider's invalid JSON counted", got)
+	}
 }
 
 func TestRequestPluginsAcceptOnlyResponseHealing(t *testing.T) {

@@ -38,7 +38,7 @@ func replyRedactionFailure(err error) *schemas.BifrostError {
 // failure is the request's, and its state keeps it.
 func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *schemas.BifrostResponse) (any, *schemas.BifrostError) {
 	// A repaired text is JSON, which the redaction of a JSON reply expects.
-	stogas.HealReply(state, reply, replyGrowth(memory))
+	reply = stogas.HealReply(state, reply, replyGrowth(memory))
 	var payload any
 	if usesMessages(state) {
 		claude, err := messagesReply(reply.ResponsesResponse, servedModel(state))
