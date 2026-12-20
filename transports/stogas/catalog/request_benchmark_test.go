@@ -188,9 +188,9 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 					AvailableCredentials: map[string][]int{"openai": {0}}, RedactionPolicy: plan,
 				})
 				maximum = max(maximum, time.Since(start))
-				// Dense matches meet the match limit, and fuzzy seeds and whitespace up to the
-				// wire limit meet the scan meter.
-				if structureRejected || shape == "fuzzy_seeds" || shape == "dense_matches" || shape == "whitespace_max" {
+				// Fuzzy seeds meet the scan meter. Dense matches and whitespace up to the wire
+				// limit stay within it.
+				if structureRejected || shape == "fuzzy_seeds" {
 					if PublicError(err).StatusCode != 413 || resolved != nil {
 						b.Fatalf("expected bounded redaction rejection: %v", err)
 					}
