@@ -23,7 +23,7 @@
 			"narSha256": "07gdd29zzn5haqwpa4l6vi40snx83gpgs1v9v7f2mvdsfhr101ng"
 		},
 		"linux": {
-			"version": "6.18.67"
+			"version": "6.18.68"
 		},
 		"ntpdRs": {
 			"version": "1.9.0",
