@@ -18,7 +18,7 @@ const normalized = (text) =>
 		.join('\n')
 		.trim();
 
-// The text of each line's words, at most 100 characters wide.
+// Breaks the words into lines of at most 100 characters.
 function wrap(words) {
 	const lines = [];
 	for (const word of words.split(' ')) {

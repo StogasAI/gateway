@@ -8,12 +8,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// The company's full name: the author of this file and the producer of the gateway.
+// The company's full name, which the file names as its author and as the gateway's producer.
 export const STOGAS = 'Stogas LLC';
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 
-// The programs in the image, by their path in the initramfs: a Go program, or the Rust build whose
-// root crate is the program. The gateway also links the verifier's Rust library.
+// The programs in the image, by their path in the initramfs. Each is a Go program, or the Rust
+// build whose root crate is the program. The gateway also links the verifier's Rust library.
 const PROGRAMS = {
 	init: { go: true },
 	'stogas/gateway.init': { go: true, links: 'stogas-verifier' },
@@ -168,9 +168,9 @@ function hosted(address) {
 	return url?.hostname ? url : undefined;
 }
 
-// The producer of a component whose package names none, as the 2026 minimum elements ask for the
-// project or organization that maintains it: the account that holds the source at ADDRESS on a
-// code host, or else the domain that serves it.
+// The producer of a component whose package names none, which the 2026 minimum elements ask for
+// as the project or organization that maintains it. It is the account that holds the source at
+// ADDRESS on a code host, or else the domain that serves it.
 function holder(address) {
 	const { hostname, pathname } = hosted(address) ?? {};
 	if (!hostname) return undefined;
@@ -369,8 +369,8 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 					}
 				});
 			}
-			// Only a staging build replaces a module, the verifier's, with a directory: a captured
-			// working tree.
+			// Only a staging build replaces a module, the verifier's, with a directory, which holds a
+			// captured working tree.
 			if (!directory.startsWith('..'))
 				throw new Error(`the gateway links ${directory}, which sbom.mjs does not describe`);
 		} else if (replacement) {
