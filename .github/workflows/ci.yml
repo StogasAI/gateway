@@ -51,7 +51,15 @@ jobs:
         uses: $/.github/actions/setup-verifier
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: stogas/pdftext
+          workspaces: |
+            stogas/igvm
+            stogas/pdftext
+      # Its tests include a launch measurement that igvmmeasure computed.
+      - name: Test the image builder
+        working-directory: stogas/igvm
+        run: |
+          cmp Cargo.lock ../release/locks/igvm.Cargo.lock
+          cargo test --quiet --locked --release
       # The gateway starts this program for each PDF that it reads, and the tests start it too.
       # Its own tests use no crate, so rustc compiles them alone, as the release build does:
       # `cargo test` compiles every crate of the program a second time.

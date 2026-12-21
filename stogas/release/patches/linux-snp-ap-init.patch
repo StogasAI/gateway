@@ -1,0 +1,29 @@
+diff --git a/arch/x86/coco/sev/core.c b/arch/x86/coco/sev/core.c
+--- a/arch/x86/coco/sev/core.c
++++ b/arch/x86/coco/sev/core.c
+@@ -864,11 +864,23 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	/* Issue VMGEXIT AP Creation NAE event */
+-	ret = vmgexit_ap_control(SVM_VMGEXIT_AP_CREATE, vmsa, apic_id);
++	/*
++	 * Issue VMGEXIT AP Creation NAE event. KVM starts a vCPU that has never
++	 * run only on INIT and SIPI, and with no firmware no vCPU but the BSP
++	 * has run before its first start here: create it for INIT, then send
++	 * INIT and SIPI.
++	 */
++	if (cur_vmsa)
++		ret = vmgexit_ap_control(SVM_VMGEXIT_AP_CREATE, vmsa, apic_id);
++	else
++		ret = vmgexit_ap_control(SVM_VMGEXIT_AP_CREATE_ON_INIT, vmsa, apic_id);
+ 	if (ret) {
+ 		snp_cleanup_vmsa(vmsa, apic_id);
+ 		vmsa = NULL;
++	} else if (!cur_vmsa) {
++		apic_icr_write(APIC_INT_LEVELTRIG | APIC_INT_ASSERT | APIC_DM_INIT, apic_id);
++		apic_wait_icr_idle();
++		apic_icr_write(APIC_DM_STARTUP | sipi_vector, apic_id);
+ 	}
+ 
+ 	/* Free up any previous VMSA page */

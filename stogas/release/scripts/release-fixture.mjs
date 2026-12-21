@@ -98,26 +98,6 @@ const built = {
 			]
 		)
 	},
-	edk2: {
-		'compiled-sources': [
-			'Build/AmdSev/RELEASE_GCC/X64/OvmfPkg/AutoGen.c',
-			'CryptoPkg/Library/OpensslLib/openssl/crypto/sha/sha256.c',
-			'MdeModulePkg/Library/LzmaCustomDecompressLib/Sdk/C/LzmaDec.c',
-			'MdePkg/Library/BaseLib/String.c',
-			''
-		].join('\n'),
-		gitmodules: [
-			'[submodule "CryptoPkg/Library/OpensslLib/openssl"]',
-			'\tpath = CryptoPkg/Library/OpensslLib/openssl',
-			'\turl = https://github.com/openssl/openssl',
-			'[submodule "MdeModulePkg/Library/BrotliCustomDecompressLib/brotli"]',
-			'\tpath = MdeModulePkg/Library/BrotliCustomDecompressLib/brotli',
-			'\turl = https://github.com/google/brotli',
-			''
-		].join('\n'),
-		openssl: 'MAJOR=3\nMINOR=5\nPATCH=7\nPRE_RELEASE_TAG=\nBUILD_METADATA=\n',
-		'lzma-sdk': '#define MY_VERSION_NUMBERS  "19.00"\n'
-	},
 	'gateway-link': { gcc: '16.2.0', glibc: '2.41' },
 	crates: {
 		'digest@0.10.7': {
@@ -135,21 +115,13 @@ const built = {
 		'wasi@0.14.7+wasi-0.2.4': {}
 	},
 	licenses: {
-		edk2: { 'License.txt': 'BSD-2-Clause-Patent' },
 		gcc: { COPYING3: 'GPL-3.0', 'COPYING.RUNTIME': 'GCC Runtime Library Exception' },
 		glibc: { 'COPYING.LIB': 'LGPL-2.1', LICENSES: 'glibc notices' },
 		'linux-libre': { COPYING: 'Linux COPYING', 'LICENSES/preferred/GPL-2.0': 'GPL-2.0' },
-		'lzma-sdk': { 'LZMA-SDK-README.txt': 'public domain' },
-		openssl: { 'LICENSE.txt': 'Apache License 2.0' },
 		rust: { 'Apache-2.0.txt': 'Apache License 2.0', 'Unicode-3.0.txt': 'UNICODE LICENSE V3' },
-		stdlib: { LICENSE: 'Go BSD' },
-		systemd: { 'LICENSE.LGPL2.1': 'LGPL-2.1' }
+		stdlib: { LICENSE: 'Go BSD' }
 	},
-	'gpl-source': [
-		'glibc-2.41.tar.xz',
-		'linux-libre-6.18.67.tar.xz',
-		`systemd-${pins.systemd.version}.tar.xz`
-	],
+	'gpl-source': ['glibc-2.41.tar.xz', 'linux-libre-6.18.67.tar.xz'],
 	programs: {
 		init: {
 			sha256: hex('1'),
@@ -228,12 +200,7 @@ export function fixture(t, change = (value) => value) {
 		'result/release-manifest.json',
 		JSON.stringify({
 			artifacts: { 'gateway.igvm': { sha256: hex('a') } },
-			build: {
-				kernel_version: '6.18.67',
-				linux_bz_image_sha256: hex('b'),
-				ovmf_sha256: hex('c'),
-				systemd_stub_sha256: hex('d')
-			}
+			build: { kernel_version: '6.18.67', linux_bz_image_sha256: hex('b') }
 		})
 	);
 	write('result/bom.json', JSON.stringify(change(structuredClone(built))));

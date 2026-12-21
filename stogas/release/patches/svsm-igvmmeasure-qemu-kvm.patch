@@ -103,7 +103,7 @@ index f9b5c8bc..a6029534 100644
                  }
                  IgvmDirectiveHeader::SnpIdBlock {
                      compatibility_mask,
-@@ -378,10 +381,10 @@ impl IgvmMeasure {
+@@ -378,13 +381,13 @@ impl IgvmMeasure {
          }
      }
  
@@ -115,8 +115,13 @@ index f9b5c8bc..a6029534 100644
 +            if u32::from(vp_index) != self.vmsa_count {
 +                return Err(KvmCheckError::InvalidVmsaVpIndex(self.vmsa_count, vp_index));
              }
-             // Allow protected and real mode, both with NE enabled
-             if vmsa.cr0 != 0x31 && vmsa.cr0 != 0x30 {
+-            // Allow protected and real mode, both with NE enabled
+-            if vmsa.cr0 != 0x31 && vmsa.cr0 != 0x30 {
++            // Allow real, protected and long mode, each with NE enabled
++            if ![0x30, 0x31, 0x8000_0031].contains(&vmsa.cr0) {
+                 return Err(KvmCheckError::InvalidVmsaCr0(vmsa.cr0));
+             }
+         }
 @@ -396,11 +399,25 @@ impl IgvmMeasure {
          ctx: &mut IgvmMeasureContext,
          gpa: u64,

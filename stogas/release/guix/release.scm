@@ -116,19 +116,15 @@
             (define source (string-append work "/source"))
             (define rootfs (string-append work "/rootfs"))
             (define initramfs (string-append work "/initramfs.cpio.zst"))
-            (define uki (string-append work "/gateway.efi"))
+            (define dsdt (string-append work "/dsdt.aml"))
             (define igvm (string-append #$output "/gateway.igvm"))
             (define kernel #$(file-append stogas-linux "/bzImage"))
             (define kernel-config #$(file-append stogas-linux "/.config"))
-            (define ovmf #$(file-append stogas-ovmf "/share/firmware/OVMF.fd"))
-            (define stub
-              #$(file-append stogas-systemd-uki-tools
-                             "/lib/systemd/boot/efi/linuxx64.efi.stub"))
             (define igvmmeasure
               #$(file-append stogas-igvmmeasure "/bin/igvmmeasure"))
             (define cmdline #$(release-file "guix/cmdline.txt"))
+            (define dsdt-source #$(release-file "guix/dsdt.asl"))
             (define ntp-config #$(release-file "guix/ntp.toml"))
-            (define os-release #$(release-file "guix/os-release"))
             (define launch-policies #$(release-file "snp-launch-policies.json"))
             ;; Verifiers bind the embedded launch policies to the hash of
             ;; this file, so the file must be canonical JSON.
@@ -151,7 +147,8 @@
             (setenv "PATH"
                     (string-join
                      (map (lambda (directory) (string-append directory "/bin"))
-                          '#$(list (specification->package "bash-minimal")
+                          '#$(list (specification->package "acpica")
+                                   (specification->package "bash-minimal")
                                    (specification->package "coreutils")
                                    (specification->package "cpio")
                                    (specification->package "findutils")
@@ -231,35 +228,32 @@
                        " --owner=0:0 | zstd -19 -T1 --no-progress -o "
                        initramfs)))
 
-            (invoke #$(file-append stogas-systemd-uki-tools "/bin/ukify")
-                    "build" "--stub" stub "--linux" kernel "--initrd" initramfs
-                    "--os-release" (string-append "@" os-release)
-                    "--cmdline" (string-append "@" cmdline)
-                    "--output" uki)
-            (invoke #$(file-append stogas-virt-firmware-rs "/bin/igvm-wrap")
-                    "--input" ovmf "--snp" "--no-native" "--cpus" "4"
-                    "--output" (string-append work "/base.igvm"))
-            ;; Without Secure Boot options, igvm-update adds the UKI as
-            ;; measured pages, so the launch measurement covers it.
-            (invoke #$(file-append stogas-virt-firmware-rs "/bin/igvm-update")
-                    "--input" (string-append work "/base.igvm")
-                    "--kernel" uki "--output" igvm)
-            ;; The host can change unmeasured or shared pages without
-            ;; changing the launch measurement.
-            (let* ((pages (filter (lambda (line)
-                                    (string-prefix? "PageData: gpa" line))
+            ;; A warning in the DSDT stops the build too.
+            (invoke "iasl" "-we" "-vs" "-p" (string-append work "/dsdt") dsdt-source)
+            ;; stogas-igvm prints the launch measurement of the file that it
+            ;; wrote, once it has checked that the host must load every page
+            ;; as measured. igvmmeasure reads the file with code of its own:
+            ;; it must find the same measurement and list only pages that the
+            ;; host cannot change without changing the measurement.
+            (define measurement
+              (output-of #$(file-append stogas-igvm "/bin/stogas-igvm")
+                         kernel initramfs cmdline dsdt igvm))
+            (unless (string=? measurement
+                              (string-downcase
+                               (output-of igvmmeasure "--check-kvm" igvm
+                                          "measure" "--bare")))
+              (error "igvmmeasure measures the image differently" measurement))
+            (let* ((pages (filter (cut string-prefix? "gpa " <>)
                                   (string-split
-                                   (output-of
-                                    #$(file-append stogas-virt-firmware-rs
-                                                   "/bin/igvm-inspect")
-                                    igvm)
+                                   (output-of igvmmeasure "--check-kvm" "--verbose"
+                                              igvm "measure")
                                    #\newline)))
-                   (exposed (filter (lambda (line)
-                                      (or (string-contains line ", unmeasured")
-                                          (string-contains line ", shared")))
+                   (exposed (remove (cut string-match
+                                         "^gpa 0x[0-9a-f]+ len 0x[0-9a-f]+ \\((Normal|Secrets|Cpuid|VMSA) page\\)$"
+                                         <>)
                                     pages)))
               (unless (and (pair? pages) (null? exposed))
-                (error "IGVM has unmeasured or shared pages" exposed)))
+                (error "IGVM has pages that the measurement does not cover" exposed)))
 
             (for-each (match-lambda
                         ((file target)
@@ -300,30 +294,25 @@
                                ("transports/go.sum"
                                 . ,(string-append source "/transports/go.sum"))
                                ("stogas/release/guix/cmdline.txt" . ,cmdline)
+                               ("stogas/release/guix/dsdt.asl" . ,dsdt-source)
                                ("stogas/release/guix/ntp.toml" . ,ntp-config)
-                               ("stogas/release/guix/os-release" . ,os-release)
                                ("stogas/release/pins.lock.json"
                                 . #$(release-file "pins.lock.json"))
                                ("stogas/release/snp-launch-policies.json"
                                 . ,launch-policies)))
                       ("verifier/source"
                        . #$(environment "STOGAS_RELEASE_VERIFIER_SHA256")))
+                     ("initramfs_sha256" . ,(sha256 initramfs))
                      ("kernel_config_sha256" . ,(sha256 kernel-config))
                      ("kernel_version" . #$(package-version stogas-linux))
-                     ("linux_bz_image_sha256" . ,(sha256 kernel))
-                     ("ovmf_sha256" . ,(sha256 ovmf))
-                     ("systemd_stub_sha256" . ,(sha256 stub))
-                     ("uki_sha256" . ,(sha256 uki)))
+                     ("linux_bz_image_sha256" . ,(sha256 kernel)))
                     ("minimum_catalog_sequence" . ,minimum-catalog-sequence)
                     ("schema" . "stogas.gateway.release.v1")
                     ("sequence" . #$(string->number
                                      (environment "STOGAS_RELEASE_SEQUENCE")))
                     ("sev_snp"
                      ("check_kvm" . #t)
-                     ("launch_measurement"
-                      . ,(string-downcase
-                          (output-of igvmmeasure "--check-kvm" igvm
-                                     "measure" "--bare")))
+                     ("launch_measurement" . ,measurement)
                      ("launch_policies" . ,launch-policies-value)
                      ("measurement_command"
                       . "igvmmeasure --check-kvm gateway.igvm measure")
@@ -331,6 +320,7 @@
                      ("measurement_tool_sha256" . ,(sha256 igvmmeasure))
                      ("measurement_tool_version"
                       . #$(package-version stogas-igvmmeasure))
+                     ("memory_mib" . 16384)
                      ("platform" . "SEV_SNP")
                      ("vcpu_count" . 4)
                      ("vmm" . "qemu-kvm"))
@@ -426,40 +416,13 @@
                              "LICENSES/exceptions/Linux-syscall-note"))
                     (unpacked (string-append work "/linux")))
                 (mkdir-p unpacked)
-                (apply invoke "tar" "-xJf" #$(package-source stogas-linux) "-C" unpacked
+                (apply invoke "tar" "-xf" #$(package-source stogas-linux) "-C" unpacked
                        "--strip-components=1" "--wildcards" "--no-wildcards-match-slash"
                        (map (cut string-append "*/" <>) files))
                 (texts unpacked files)))
-            ;; The EFI stub compiles files of src/boot and src/fundamental. Each
-            ;; names its license, and LICENSES holds the text of each license
-            ;; but systemd's own.
-            (define systemd-licenses
-              (let ((root #$(package-source stogas-systemd-uki-tools)))
-                (texts root
-                       (map (lambda (license)
-                              (match license
-                                ("LGPL-2.1-or-later" "LICENSE.LGPL2.1")
-                                (_ (string-append
-                                    "LICENSES/"
-                                    (if (string-prefix? "LicenseRef-" license)
-                                        (string-drop license (string-length "LicenseRef-"))
-                                        license)
-                                    ".txt"))))
-                            (sort (delete-duplicates
-                                   (append-map
-                                    (lambda (file)
-                                      (map (cut match:substring <> 1)
-                                           (list-matches
-                                            "SPDX-License-Identifier: ([^ *\n]+)"
-                                            (file-text file))))
-                                    (append-map (cut find-files <> "\\.[ch]$")
-                                                (list (string-append root "/src/boot")
-                                                      (string-append root "/src/fundamental")))))
-                                  string<?)))))
-
-            ;; The GNU GPL and LGPL require the source of the kernel, the C
-            ;; library and the EFI stub beside the image: the archives that Guix
-            ;; built them from, as one file.
+            ;; The GNU GPL and LGPL require the source of the kernel and the C
+            ;; library beside the image: the archives that Guix built them from,
+            ;; as one file. The kernel's archive holds our patch, applied.
             (define gpl-source
               (let ((sources (string-append work "/gpl-source"))
                     (tar (lambda arguments
@@ -478,16 +441,6 @@
                     #$(package-source stogas-linux))
                    (#$(string-append "glibc-" (package-version %gcc-libc))
                     #$(package-source %gcc-libc))))
-                ;; The stub's source is a Git checkout.
-                (let ((checkout #$(package-source stogas-systemd-uki-tools))
-                      (archive (string-append sources "/systemd-"
-                                              #$(package-version stogas-systemd-uki-tools)
-                                              ".tar")))
-                  (tar "--file" archive "--directory" (dirname checkout)
-                       (string-append "--transform=s|^" (basename checkout) "|"
-                                      (basename archive ".tar") "|")
-                       (basename checkout))
-                  (invoke "xz" "-T1" archive))
                 (let ((archives (scandir sources
                                          (lambda (name) (not (member name '("." ".."))))
                                          string<?)))
@@ -517,48 +470,21 @@
                                     %rust-builds)))
                     ("crates" ,@crate-licenses)
                     ("gpl-source" . ,(list->vector gpl-source))
-                    ;; edk2 bundles libraries as Git submodules and copies the
-                    ;; LZMA SDK into its own tree.
-                    ("edk2"
-                     ,@(map (match-lambda
-                              ((name file)
-                               (cons name (file-text file))))
-                            '(("compiled-sources"
-                               #$(file-append stogas-ovmf "/compiled-sources"))
-                              ("gitmodules"
-                               #$(file-append (package-source stogas-ovmf)
-                                              "/.gitmodules"))
-                              ("openssl"
-                               #$(file-append (package-source stogas-ovmf)
-                                              "/CryptoPkg/Library/OpensslLib"
-                                              "/openssl/VERSION.dat"))
-                              ("lzma-sdk"
-                               #$(file-append (package-source stogas-ovmf)
-                                              "/MdeModulePkg/Library"
-                                              "/LzmaCustomDecompressLib/Sdk/C"
-                                              "/7zVersion.h")))))
                     ("gateway-link"
                      ("gcc" . #$(package-version %gcc))
                      ("glibc" . #$(package-version %gcc-libc)))
                     ;; By the name of each component in the bill of materials.
                     ("licenses"
-                     ("edk2" ,@(texts #$(package-source stogas-ovmf)
-                                      '("License.txt" "OvmfPkg/License.txt")))
                      ("gcc" ,@(texts #$(documentation %gcc "gcc")
                                      '("COPYING3" "COPYING.RUNTIME")))
                      ("glibc" ,@(texts #$(documentation %gcc-libc "glibc")
                                        '("COPYING.LIB" "LICENSES")))
                      ("linux-libre" ,@kernel-licenses)
-                     ("lzma-sdk" ,@(texts #$(package-source stogas-ovmf)
-                                          '("MdeModulePkg/Library/LzmaCustomDecompressLib/LZMA-SDK-README.txt")))
-                     ("openssl" ,@(texts #$(package-source stogas-ovmf)
-                                         '("CryptoPkg/Library/OpensslLib/openssl/LICENSE.txt")))
                      ;; The standard library offers the Apache License beside
                      ;; the MIT License, except for its Unicode tables.
                      ("rust" ,@(texts #$(documentation stogas-rust "rust")
                                       '("Apache-2.0.txt" "Unicode-3.0.txt")))
-                     ("stdlib" ,@(texts #$(documentation stogas-go "go") '("LICENSE")))
-                     ("systemd" ,@systemd-licenses))
+                     ("stdlib" ,@(texts #$(documentation stogas-go "go") '("LICENSE"))))
                     ("programs"
                      ,@(map (lambda (file)
                               (let ((path (string-append rootfs "/" file)))

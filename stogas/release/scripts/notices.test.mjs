@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { notices } from './notices.mjs';
-import { fixture, pins, release } from './release-fixture.mjs';
+import { fixture, release } from './release-fixture.mjs';
 
 // Each license text with the components that ship it, as the file prints them.
 function holders(text) {
@@ -16,12 +16,11 @@ function holders(text) {
 
 test('the notices hold the license texts of each component that the image holds', (t) => {
 	const text = notices(...fixture(t), release);
-	const systemd = `systemd ${pins.systemd.version}`;
 	assert.ok(
 		text
 			.replaceAll('\n', ' ')
 			.includes(
-				`gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41, linux-libre 6.18.67 and ${systemd}.`
+				`gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41 and linux-libre 6.18.67.`
 			)
 	);
 	assert.match(text, /^digest 0\.10\.7 {2,}MIT OR Apache-2\.0$/m);
@@ -32,15 +31,13 @@ test('the notices hold the license texts of each component that the image holds'
 	assert.deepEqual(holders(text), {
 		// Copies of one text that differ in line breaks, and the Apache License for a crate without
 		// a license file of its own, which offers it.
-		'Apache License\n  2.0':
-			'digest 0.10.7, libc 0.2.191, openssl 3.5.7, rust 1.98.1, wasi 0.14.7+wasi-0.2.4',
+		'Apache License\n  2.0': 'digest 0.10.7, libc 0.2.191, rust 1.98.1, wasi 0.14.7+wasi-0.2.4',
 		'BSD\nGoogle': 'github.com/google/uuid v1.6.0',
-		'BSD-2-Clause-Patent': `edk2 ${pins.edk2.version}`,
 		'GCC Runtime Library Exception': 'gcc 14.3.0, gcc 16.2.0',
 		'GPL-2.0': 'linux-libre 6.18.67',
 		'GPL-3.0': 'gcc 14.3.0, gcc 16.2.0',
 		'Go BSD': 'golang.org/x/sys v0.50.0, stdlib 1.27.5',
-		'LGPL-2.1': `glibc 2.41, ${systemd}`,
+		'LGPL-2.1': 'glibc 2.41',
 		'Linux COPYING': 'linux-libre 6.18.67',
 		'MIT\nBartłomiej Kamiński': 'generic-array 0.14.7',
 		'MIT\nRustCrypto': 'digest 0.10.7',
@@ -51,8 +48,7 @@ test('the notices hold the license texts of each component that the image holds'
 		'MIT\nold': 'example.com/old v2.0.0+incompatible',
 		'UNICODE LICENSE V3': 'rust 1.98.1',
 		'glibc notices': 'glibc 2.41',
-		'ntpd-rs': 'ntp-proto 1.9.0, ntpd 1.9.0',
-		'public domain': 'lzma-sdk 19.00'
+		'ntpd-rs': 'ntp-proto 1.9.0, ntpd 1.9.0'
 	});
 });
 

@@ -57,5 +57,6 @@ go.work.sum
 *.db-wal
 **/bin/
 
-# Rust build output of the PDF reader
+# Rust build output of the image builder and the PDF reader
+stogas/igvm/target/
 stogas/pdftext/target/

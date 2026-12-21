@@ -107,42 +107,6 @@ const toolchain = {
 		})
 };
 
-// edk2 keeps the libraries that it uses in its own tree: OpenSSL as a Git submodule and the LZMA SDK
-// as a copy. The firmware compiles only some of them.
-function edk2Libraries({ 'compiled-sources': compiled, gitmodules, openssl, 'lzma-sdk': lzma }) {
-	const sources = compiled.trim().split('\n');
-	const compiles = (directory) => sources.some((path) => path.startsWith(`${directory}/`));
-	const libraries = {
-		'CryptoPkg/Library/OpensslLib/openssl': () => {
-			const field = (key) => openssl.match(new RegExp(`^${key}=(.*)$`, 'm'))[1];
-			const tag = field('PRE_RELEASE_TAG');
-			const version = `${field('MAJOR')}.${field('MINOR')}.${field('PATCH')}${tag ? `-${tag}` : ''}`;
-			return component('library', 'openssl', version, `pkg:generic/openssl@${version}`, {
-				manufacturer: 'OpenSSL Project',
-				license: 'Apache-2.0',
-				cpe: cpe('a:openssl:openssl', version)
-			});
-		},
-		'MdeModulePkg/Library/LzmaCustomDecompressLib/Sdk': () => {
-			const version = lzma.match(/MY_VERSION_NUMBERS\s+"([^"]+)"/)[1];
-			return component('library', 'lzma-sdk', version, `pkg:generic/lzma-sdk@${version}`, {
-				authors: [{ name: 'Igor Pavlov' }],
-				// The LZMA SDK is in the public domain, which this identifier states.
-				license: 'LZMA-SDK-9.22'
-			});
-		}
-	};
-	for (const [, directory] of gitmodules.matchAll(/^\s*path = (.+)$/gm)) {
-		if (compiles(directory) && !(directory in libraries))
-			throw new Error(
-				`OVMF compiles the edk2 submodule ${directory}, which sbom.mjs does not list`
-			);
-	}
-	return Object.entries(libraries)
-		.filter(([directory]) => compiles(directory))
-		.map(([, library]) => library());
-}
-
 // Cargo.toml names each author as "Name <email>".
 const cargoAuthors = (authors) =>
 	authors
@@ -191,9 +155,9 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 
 	const components = new Map();
 	// The dependencies of each component whose dependencies the build records: the image, the
-	// firmware, the programs and their crates. Go records which modules a program links, but not
-	// which module uses which, and nothing names what the kernel, the EFI stub, the firmware's
-	// libraries and the toolchains' libraries took from other projects.
+	// programs and their crates. Go records which modules a program links, but not which module
+	// uses which, and nothing names what the kernel and the toolchains' libraries took from other
+	// projects.
 	const graph = new Map();
 	const add = (item, { recorded = false } = {}) => {
 		const ref = item['bom-ref'];
@@ -214,22 +178,6 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 		license: 'Apache-2.0'
 	});
 
-	const edk2 = add(
-		component(
-			'firmware',
-			'edk2',
-			pins.edk2.version,
-			`pkg:github/tianocore/edk2@${pins.edk2.commit}`,
-			{
-				manufacturer: 'TianoCore',
-				hash: manifest.build.ovmf_sha256,
-				license: 'BSD-2-Clause-Patent',
-				cpe: cpe('a:tianocore:edk2', pins.edk2.version.replace('edk2-stable', ''))
-			}
-		),
-		{ recorded: true }
-	);
-	depend(edk2, ...edk2Libraries(built.edk2).map((library) => add(library)));
 	const kernel = manifest.build.kernel_version;
 	// Guix builds GNU Linux-libre, which is Linux without its non-free firmware. Grype and Trivy
 	// read an operating-system component as the Linux distribution and look up no vulnerabilities
@@ -242,22 +190,7 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 			cpe: cpe('o:linux:linux_kernel', kernel)
 		})
 	);
-	// The UKI's EFI stub.
-	const systemd = add(
-		component(
-			'application',
-			'systemd',
-			pins.systemd.version,
-			`pkg:github/systemd/systemd@${pins.systemd.commit}`,
-			{
-				manufacturer: 'systemd project',
-				hash: manifest.build.systemd_stub_sha256,
-				license: 'LGPL-2.1-or-later',
-				cpe: cpe('a:systemd_project:systemd', pins.systemd.version)
-			}
-		)
-	);
-	depend(gateway, edk2, linux, systemd);
+	depend(gateway, linux);
 
 	// Each crate that a Rust build links, from Cargo's tree of the build, with the edges of the tree.
 	// The root crate of a program is the program, and PROGRAM is the program's hash.

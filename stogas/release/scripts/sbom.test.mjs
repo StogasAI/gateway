@@ -11,8 +11,6 @@ const ntpd = `pkg:cargo/ntpd@1.9.0${vcs('pendulum-project/ntpd-rs', pins.ntpdRs.
 const ntpProto = `pkg:cargo/ntp-proto@1.9.0${vcs('pendulum-project/ntpd-rs', pins.ntpdRs.commit)}`;
 const pdftext = `pkg:cargo/stogas-pdftext@0.0.0${vcs('StogasAI/gateway', release.commit)}`;
 const verifier = vcs('StogasAI/stogas', pins.stogasVerifier.commit);
-const edk2 = `pkg:github/tianocore/edk2@${pins.edk2.commit}`;
-const systemd = `pkg:github/systemd/systemd@${pins.systemd.commit}`;
 
 test('the bill of materials lists what each program in the image links', (t) => {
 	const result = bom(...fixture(t), release);
@@ -26,9 +24,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 				pdftext,
 				'pkg:generic/linux-libre@6.18.67',
 				`${gateway}#transports/cmd/stogas-gateway`,
-				`${gateway}#transports/cmd/stogas-gateway-init`,
-				systemd,
-				edk2
+				`${gateway}#transports/cmd/stogas-gateway-init`
 			],
 			[`${gateway}#transports/cmd/stogas-gateway`]: [
 				`pkg:cargo/stogas-ffi@0.1.0-alpha.18${verifier}`,
@@ -68,12 +64,11 @@ test('the bill of materials lists what each program in the image links', (t) => 
 				'pkg:generic/gcc@14.3.0',
 				'pkg:generic/glibc@2.41',
 				'pkg:generic/rust@1.98.1'
-			],
-			[edk2]: ['pkg:generic/lzma-sdk@19.00', 'pkg:generic/openssl@3.5.7']
+			]
 		}
 	);
-	// Go records no edges between modules, and nothing names what the kernel, the EFI stub, the
-	// firmware's libraries and the toolchains' libraries took from other projects.
+	// Go records no edges between modules, and nothing names what the kernel and the toolchains'
+	// libraries took from other projects.
 	assert.deepEqual(result.compositions, [
 		{ aggregate: 'complete', dependencies: result.dependencies.map(({ ref }) => ref) },
 		{
@@ -83,11 +78,8 @@ test('the bill of materials lists what each program in the image links', (t) => 
 				'pkg:generic/gcc@16.2.0',
 				'pkg:generic/glibc@2.41',
 				'pkg:generic/linux-libre@6.18.67',
-				'pkg:generic/lzma-sdk@19.00',
-				'pkg:generic/openssl@3.5.7',
 				'pkg:generic/rust@1.98.1',
 				`${gateway}#core`,
-				systemd,
 				'pkg:golang/example.com/old@v2.0.0%2Bincompatible',
 				'pkg:golang/github.com/google/uuid@v1.6.0',
 				'pkg:golang/github.com/maximhq/mcp-go@v0.0.0-20261201222051-03f9d89f8289',
@@ -108,7 +100,9 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		{ alg: 'SHA-256', content: hex('6') }
 	]);
 	assert.equal(components[ntpProto].hashes, undefined);
-	assert.deepEqual(components[edk2].hashes, [{ alg: 'SHA-256', content: hex('c') }]);
+	assert.deepEqual(components['pkg:generic/linux-libre@6.18.67'].hashes, [
+		{ alg: 'SHA-256', content: hex('b') }
+	]);
 	assert.deepEqual(components['pkg:golang/github.com/google/uuid@v1.6.0'].hashes, [
 		{ alg: 'SHA-256', content: '348bda24330eb231c0f27d630212d2833ac0cf2d4782bfa136b6f9edefbde05d' }
 	]);
@@ -223,15 +217,6 @@ test('a staging build of a captured verifier tree names no verifier commit', (t)
 	const result = bom(...fixture(t), { ...release, verifierSnapshot: true });
 	assert.ok(result.components.some(({ purl }) => purl === 'pkg:cargo/stogas-ffi@0.1.0-alpha.18'));
 	assert.ok(result.components.some(({ purl }) => purl === ntpd));
-});
-
-test('an edk2 library that the list does not name stops the build', (t) => {
-	const paths = fixture(t, (value) => {
-		value.edk2['compiled-sources'] +=
-			'MdeModulePkg/Library/BrotliCustomDecompressLib/brotli/c/dec/decode.c\n';
-		return value;
-	});
-	assert.throws(() => bom(...paths, release), /BrotliCustomDecompressLib\/brotli/);
 });
 
 test('a Go module without a reviewed license stops the build', (t) => {

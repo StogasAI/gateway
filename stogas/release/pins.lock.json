@@ -8,15 +8,6 @@
 		}
 	},
 	"releaseSources": {
-		"edk2": {
-			"version": "edk2-stable202611",
-			"commit": "556dcfb466e9f05affeaff881d738807f8156d3c",
-			"narSha256": "0qrcb801lf08kdr752ad41n1sw69ysi2ba00ddpfzmxzyhwrn3xq"
-		},
-		"efiloader": {
-			"commit": "699b3142085c6432332e6f7cc7fec49a2f4faa5a",
-			"narSha256": "0ks088b671b97qk9snyh3apbswriz0i6hx25bdjvk1hhwnjpi7vq"
-		},
 		"go": {
 			"version": "1.27.5",
 			"commit": "f5502b774a978526436e7e00b1ddcdd37467d183",
@@ -32,23 +23,13 @@
 			"narSha256": "0lkd9mvii7k5qrgicaypzarrchmg71kcvil9lph2bz5s0gdwcs1c"
 		},
 		"stogasVerifier": {
-			"commit": "0c857b5f361c6ad26be2cc8a81752a059bed05c8",
-			"narSha256": "02czikx47qadcgj1r66fijp0zb6kvpix9i39na0wn4qyc2lakawc"
+			"commit": "559d52c923f5e2c01165ea7eda473a35b13f70ad",
+			"narSha256": "12ss4lw27pf7ivsxg619pjs8v904i1c924wlvqrvjs84f2r9k5kd"
 		},
 		"svsm": {
 			"version": "2026.09-devel",
 			"commit": "3f32801ef1bb0dd183260864175ae4c3e08764b2",
 			"narSha256": "0f10b6cyg3mrj0wn9jwafpg5aj9h2al1874sx9x59d3g9ylwmqgh"
-		},
-		"systemd": {
-			"version": "262.2",
-			"commit": "63511d7283d7d0e2a2fc28075481afaf1a7be8f5",
-			"narSha256": "1a5n1h3pkha5id2mdpl8b07dggrga4zvm6w4yw30xdv63mmgplh4"
-		},
-		"virtFirmwareRs": {
-			"version": "26.9.1",
-			"commit": "269cb4507ad66cb07a6efe4bfc27cb4784f14636",
-			"narSha256": "178g72wfk9xv3gmlnc6nhlnc0qv316f60kxfcywqwvqbi9i0zf16"
 		}
 	}
 }

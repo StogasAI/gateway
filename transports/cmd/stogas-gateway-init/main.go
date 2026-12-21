@@ -25,6 +25,8 @@ import (
 const (
 	clockConfigPath = "/etc/ntpd-rs/ntp.toml"
 	clockDaemonPath = "/stogas/ntp-daemon"
+	onlineCPUsPath  = "/sys/devices/system/cpu/online"
+	madtPath        = "/sys/firmware/acpi/tables/APIC"
 	envFallbackPath = "/stogas/env"
 	envFWCfgPath    = "/sys/firmware/qemu_fw_cfg/by_name/opt/stogas/env/raw"
 	gatewayPath     = "/stogas/gateway.init"
@@ -40,6 +42,7 @@ const (
 	initClockSetFailed           initReasonCode = "clock_set_failed"
 	initConfigurationOpenFailed  initReasonCode = "configuration_open_failed"
 	initConfigurationReadFailed  initReasonCode = "configuration_read_failed"
+	initCPUsOffline              initReasonCode = "cpus_offline"
 	initExecFailed               initReasonCode = "gateway_exec_failed"
 	initInvalidConfiguration     initReasonCode = "invalid_configuration_line"
 	initMountDevFailed           initReasonCode = "mount_dev_failed"
@@ -98,7 +101,9 @@ func main() {
 	// distrust dates, and ignores the bundle file.
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	command.Env = append(os.Environ(), "GOTRACEBACK=none", "GODEBUG=x509usefallbackroots=1")
-	if err := writeTrustedRoots(trustedRootsPath); err != nil {
+	if !allCPUsOnline(madtPath, onlineCPUsPath) {
+		writeInitEvent(os.Stderr, "guest_init_failed", "error", initCPUsOffline)
+	} else if err := writeTrustedRoots(trustedRootsPath); err != nil {
 		writeInitEvent(os.Stderr, "guest_init_failed", "error", initTrustedRootsFailed)
 	} else if err := raiseClock(os.Stderr, time.Now(), releaseTime, setClock); err != nil {
 		writeInitEvent(os.Stderr, "guest_init_failed", "error", initClockSetFailed)
@@ -112,6 +117,59 @@ func main() {
 	_ = syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF)
 	_ = syscall.Reboot(syscall.LINUX_REBOOT_CMD_RESTART)
 	os.Exit(127)
+}
+
+// allCPUsOnline reports whether every vCPU that the guest's ACPI tables list
+// is online. The launch measurement covers the tables, but the host supplies
+// the processor features that the kernel starts vCPUs by: the kernel boots on
+// without a vCPU that fails to start, and with one vCPU when the host hides
+// the interrupt controller. Either would leave the gateway with less capacity
+// than its host reserved. The kernel's own list of present vCPUs shrinks with
+// those features, so the count comes from the table.
+func allCPUsOnline(madtPath, onlinePath string) bool {
+	madt, err := os.ReadFile(madtPath)
+	if err != nil {
+		return false
+	}
+	online, err := os.ReadFile(onlinePath)
+	if err != nil {
+		return false
+	}
+	listed := listedCPUs(madt)
+	expected := "0"
+	if listed > 1 {
+		expected = fmt.Sprintf("0-%d", listed-1)
+	}
+	return listed > 0 && strings.TrimSpace(string(online)) == expected
+}
+
+// listedCPUs counts the enabled processors in an ACPI MADT: the Processor Local
+// APIC and Processor Local x2APIC structures whose Enabled flag is set. A table
+// that does not parse lists none.
+func listedCPUs(madt []byte) int {
+	const (
+		firstStructure = 44
+		localAPIC      = 0
+		localX2APIC    = 9
+	)
+	count := 0
+	for at := firstStructure; at < len(madt); {
+		if at+2 > len(madt) {
+			return 0
+		}
+		kind, length := madt[at], int(madt[at+1])
+		if length < 2 || at+length > len(madt) {
+			return 0
+		}
+		switch {
+		case kind == localAPIC && length == 8:
+			count += int(madt[at+4] & 1)
+		case kind == localX2APIC && length == 16:
+			count += int(madt[at+8] & 1)
+		}
+		at += length
+	}
+	return count
 }
 
 // writeTrustedRoots gives the clock daemon the gateway's roots: the Go team's

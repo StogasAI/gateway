@@ -1,13 +1,11 @@
 (define-module (stogas release packages)
   #:use-module (gnu packages)
-  #:use-module ((gnu packages firmware) #:select (ovmf-x86-64))
   #:use-module ((gnu packages rust) #:select (rust-1.98))
   #:use-module (guix base16)
   #:use-module (guix base32)
   #:use-module ((guix build-system cargo) #:select (crate-name->package-name
                                                    crate-uri))
   #:use-module (guix build-system gnu)
-  #:use-module (guix build-system meson)
   #:use-module (guix download)
   #:use-module (guix gexp)
   #:use-module (guix git-download)
@@ -20,15 +18,13 @@
   #:use-module (json)
   #:use-module (srfi srfi-1)
   #:export (stogas-go
+            stogas-igvm
             stogas-igvmmeasure
             stogas-linux
             stogas-ntpd-rs
-            stogas-ovmf
             stogas-pdftext
             stogas-rust
-            stogas-systemd-uki-tools
-            stogas-verifier
-            stogas-virt-firmware-rs))
+            stogas-verifier))
 
 ;; Guix commands load this module without compiling it, so current-filename
 ;; is unknown; find the module on the load path instead.
@@ -84,12 +80,11 @@
          ((#:tests? _ #f) #f))))))
 
 ;; Kbuild records the source and headers of each file it builds in a .cmd
-;; file, and GCC, as edk2 runs it, in a .deps file. Advisories name the files
-;; that a fix changes or the library that a project bundles, so a list of
-;; these files shows which advisories reach a build.
-(define (install-compiled-sources dependency-files)
-  "Return a phase that writes compiled-sources to the output: each file in the
-source tree that a file matching the DEPENDENCY-FILES regexp names."
+;; file. Kernel CVE records name the files that each fix changes, so a list of
+;; these files shows which advisories reach the kernel.
+(define install-compiled-sources
+  ;; A phase that writes compiled-sources to the output: each file in the
+  ;; source tree that a .cmd file names.
   #~(lambda _
       (let* ((root (string-append (canonicalize-path ".") "/"))
              (prefix (string-length root))
@@ -102,14 +97,14 @@ source tree that a file matching the DEPENDENCY-FILES regexp names."
             (lambda (token)
               ;; Paths such as arch/x86/boot/../include name a file by
               ;; another route, and toolchain headers lie outside the tree.
-              (when (and (string-match "\\.(c|h|S|rs|nasm|asm|inc)$" token)
+              (when (and (string-match "\\.(c|h|S|rs)$" token)
                          (file-exists? token))
                 (let ((path (canonicalize-path token)))
                   (when (string-prefix? root path)
                     (hash-set! sources (string-drop path prefix) #t)))))
             (string-tokenize (call-with-input-file file get-string-all)
                              (char-set-complement separators))))
-         (find-files "." #$dependency-files))
+         (find-files "." "\\.cmd$"))
         (call-with-output-file (string-append #$output "/compiled-sources")
           (lambda (port)
             (for-each (lambda (path)
@@ -125,12 +120,12 @@ source tree that a file matching the DEPENDENCY-FILES regexp names."
     (package
       (inherit base)
       (name "stogas-linux")
-      ;; This drops Guix's kernel patches, which add a boot logo and an ARM
-      ;; export that this x86 kernel does not build.
+      ;; Guix's kernel patches add a boot logo and an ARM export that this x86
+      ;; kernel does not build, so only ours apply.
       (source
        (origin
          (inherit (package-source base))
-         (patches '())))
+         (patches (list (patch-file "linux-snp-ap-init.patch")))))
       (arguments
        (substitute-keyword-arguments (package-arguments base)
          ((#:imported-modules modules %default-gnu-imported-modules)
@@ -148,95 +143,12 @@ source tree that a file matching the DEPENDENCY-FILES regexp names."
                   (invoke "make" "allnoconfig"
                           (string-append "KCONFIG_ALLCONFIG=" #$config))
                   (verify-config ".config" #$config)))
-              ;; Kernel CVE records name the files that each fix changes.
               (add-after 'install 'install-compiled-sources
-                #$(install-compiled-sources "\\.cmd$"))))))
+                #$install-compiled-sources)))))
       (synopsis "Linux kernel for the Stogas SEV-SNP gateway guest")
       (description
        "Linux-libre configured from @code{allnoconfig} with only the options
 that the diskless SEV-SNP gateway guest uses."))))
-
-(define stogas-systemd-uki-tools
-  (package
-    (name "stogas-systemd-uki-tools")
-    (version (pin "systemd" "version"))
-    (source (pinned-git-origin "systemd" "https://github.com/systemd/systemd"))
-    (build-system meson-build-system)
-    (arguments
-     (list
-      #:configure-flags
-      #~(list "-Dmode=release"
-              "-Dauto_features=disabled"
-              "-Dbootloader=enabled"
-              "-Dukify=enabled"
-              "-Dtpm=false"
-              "-Dtests=false"
-              ;; Without Secure Boot or shim, the stub needs no distribution
-              ;; SBAT entry.
-              "-Dsbat-distro=")
-      #:tests? #f
-      #:phases
-      #~(modify-phases %standard-phases
-          (replace 'build
-            (lambda _
-              (invoke "ninja" "src/boot/linuxx64.efi.stub" "ukify")))
-          (replace 'install
-            (lambda _
-              (let ((ukify (string-append #$output "/bin/ukify")))
-                (install-file "src/boot/linuxx64.efi.stub"
-                              (string-append #$output "/lib/systemd/boot/efi"))
-                (install-file "ukify" (dirname ukify))
-                (chmod ukify #o555)
-                (wrap-program ukify
-                  `("GUIX_PYTHONPATH" ":" prefix
-                    (,(getenv "GUIX_PYTHONPATH"))))))))))
-    (native-inputs
-     (map specification->package
-          '("gperf"
-            "pkg-config"
-            "python"
-            "python-jinja2"
-            "python-pefile"
-            "python-pyelftools")))
-    (home-page "https://systemd.io")
-    (synopsis "systemd ukify and EFI stub")
-    (description "The systemd @command{ukify} tool and the EFI stub it uses to
-build unified kernel images.")
-    (license license:lgpl2.1+)))
-
-(define stogas-ovmf
-  (package
-    (inherit ovmf-x86-64)
-    (name "stogas-ovmf")
-    (version (pin "edk2" "version"))
-    (source
-     (pinned-git-origin "edk2" "https://github.com/tianocore/edk2"
-                        #:recursive? #t
-                        #:patches
-                        (list (patch-file "edk2-amdsev-kernel-only.patch"))))
-    (arguments
-     (substitute-keyword-arguments (package-arguments ovmf-x86-64)
-       ((#:modules modules)
-        `((ice-9 regex) (ice-9 textual-ports) ,@modules))
-       ((#:phases phases)
-        #~(modify-phases #$phases
-            (replace 'build
-              (lambda _
-                (invoke "build" "-a" "X64" "-t" "GCC"
-                        "-p" "OvmfPkg/AmdSev/AmdSevX64.dsc")))
-            (delete 'install-efi-shell)
-            (replace 'install
-              (lambda _
-                (install-file "Build/AmdSev/RELEASE_GCC/FV/OVMF.fd"
-                              (string-append #$output "/share/firmware"))))
-            ;; edk2 bundles libraries such as OpenSSL as submodules, and
-            ;; this platform compiles only some of them.
-            (add-after 'install 'install-compiled-sources
-              #$(install-compiled-sources "\\.deps$"))
-            (delete 'install-qemu-firmware-metadata)))))
-    (synopsis "AmdSev OVMF firmware that boots only the measured kernel")
-    (description "OVMF built from @file{OvmfPkg/AmdSev/AmdSevX64.dsc}.  It
-boots the unified kernel image from the IGVM file and halts if that fails.")))
 
 ;;; Rust tools build offline from the crates their reviewed Cargo.lock names.
 
@@ -443,22 +355,6 @@ leaves in TARGET. SETUP runs before the build."
       ;; links from these sources. Properties change no derivation.
       (properties `((cargo-crates . ,crates))))))
 
-(define stogas-virt-firmware-rs
-  (cargo-package
-   "stogas-virt-firmware-rs" (pin "virtFirmwareRs" "version")
-   (pinned-git-origin "virtFirmwareRs" "https://gitlab.com/kraxel/virt-firmware-rs"
-                      #:name "virt-firmware-rs"
-                      #:patches (list (patch-file "virt-firmware-rs-qemu-kvm.patch")))
-   (release-path "locks/virt-firmware-rs.Cargo.lock")
-   '("-p" "virtfw-igvm-tools")
-   #~(invoke "cargo" "test" "--release" "--locked" "--offline" "--tests"
-             "-p" "virtfw-igvm-tools")
-   '("igvm-inspect" "igvm-update" "igvm-wrap")
-   "https://gitlab.com/kraxel/virt-firmware-rs"
-   "virt-firmware-rs IGVM tools with four-CPU SEV-SNP support"
-   license:expat
-   #:binaries '("--bins")))
-
 (define stogas-igvmmeasure
   (cargo-package
    "stogas-igvmmeasure" (pin "svsm" "version")
@@ -542,6 +438,23 @@ leaves in TARGET. SETUP runs before the build."
        (setenv "CARGO_BUILD_TARGET" "x86_64-unknown-linux-gnu")
        (setenv "CARGO_PROFILE_RELEASE_DEBUG" "false")
        (setenv "RUSTFLAGS" "-C target-feature=+crt-static -C relocation-model=static"))))
+
+;; The program that builds the IGVM image: Linux, its initramfs and the tables
+;; that firmware would write, in measured pages, with no firmware.  It runs on
+;; the build machine only.  Its tests include a launch measurement that
+;; igvmmeasure computed.
+(define stogas-igvm
+  (cargo-package
+   "stogas-igvm" "0"
+   (local-file (string-append (dirname %release-root) "/igvm")
+               "stogas-igvm-source" #:recursive? #t)
+   (release-path "locks/igvm.Cargo.lock")
+   '()
+   #~(invoke "cargo" "test" "--release" "--locked" "--offline")
+   '("stogas-igvm")
+   "https://github.com/StogasAI/gateway"
+   "Builds the gateway's SEV-SNP IGVM image, which starts Linux without firmware"
+   license:asl2.0))
 
 ;; A staging build sets STOGAS_VERIFIER_SOURCE to a captured working tree.
 (define %verifier-snapshot

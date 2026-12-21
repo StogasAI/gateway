@@ -43,6 +43,72 @@ func TestTrustedRootsLeaveOutRootsWithDistrustDates(t *testing.T) {
 	}
 }
 
+// madt builds an ACPI MADT from its interrupt controller structures.
+func madt(structures ...[]byte) []byte {
+	table := make([]byte, 44)
+	copy(table, "APIC")
+	for _, structure := range structures {
+		table = append(table, structure...)
+	}
+	return table
+}
+
+func localAPIC(id byte, enabled bool) []byte {
+	structure := []byte{0, 8, id, id, 0, 0, 0, 0}
+	if enabled {
+		structure[4] = 1
+	}
+	return structure
+}
+
+func TestInitNeedsEveryListedCPUOnline(t *testing.T) {
+	four := madt(localAPIC(0, true), localAPIC(1, true), localAPIC(2, true), localAPIC(3, true),
+		// An I/O APIC and an interrupt source override, as the guest's table has after its vCPUs.
+		[]byte{1, 12, 0, 0, 0, 0, 0xc0, 0xfe, 0, 0, 0, 0}, []byte{2, 10, 0, 9, 9, 0, 0, 0, 0x0d, 0})
+	x2apic := []byte{9, 16, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}
+	for _, tc := range []struct {
+		name   string
+		madt   []byte
+		online string
+		ok     bool
+	}{
+		{"all started", four, "0-3\n", true},
+		{"one failed", four, "0-2\n", false},
+		// What the kernel reports when the host hides the interrupt controller: one vCPU
+		// present and online.
+		{"only the first", four, "0\n", false},
+		{"a gap", four, "0-1,3\n", false},
+		{"more than the table lists", four, "0-4\n", false},
+		{"no online list", four, "", false},
+		{"one vCPU", madt(localAPIC(0, true)), "0\n", true},
+		{"a disabled entry does not count", madt(localAPIC(0, true), localAPIC(1, true), localAPIC(2, false)), "0-1\n", true},
+		{"x2APIC entries count", madt(localAPIC(0, true), x2apic), "0-1\n", true},
+		{"no table", nil, "0-3\n", false},
+		{"a table with no vCPU", madt(), "0\n", false},
+		{"a structure past the end", append(madt(localAPIC(0, true)), 0, 8, 1), "0\n", false},
+		{"a structure with no length", append(madt(localAPIC(0, true)), 0, 0), "0\n", false},
+		{"half a structure header", append(madt(localAPIC(0, true)), 0), "0\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			madtPath, onlinePath := filepath.Join(dir, "APIC"), filepath.Join(dir, "online")
+			if tc.madt != nil {
+				if err := os.WriteFile(madtPath, tc.madt, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.online != "" {
+				if err := os.WriteFile(onlinePath, []byte(tc.online), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if allCPUsOnline(madtPath, onlinePath) != tc.ok {
+				t.Fatalf("allCPUsOnline=%v; expected %v", !tc.ok, tc.ok)
+			}
+		})
+	}
+}
+
 func TestForwardConfigEnvIsWhitelisted(t *testing.T) {
 	t.Setenv("STOGAS_ENVIRONMENT", "")
 	t.Setenv("STOGAS_CLOUDFLARE_ACCESS_CLIENT_ID", "")
