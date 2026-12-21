@@ -11,12 +11,18 @@ export const pins = JSON.parse(
 export const upstream = 'e'.repeat(40);
 export const hex = (digit) => digit.repeat(64);
 
-const crate = (name, version, license, authors = [], path = false) => ({
+const crate = (name, version, license, { authors = [], path = false, repository } = {}) => ({
 	name,
 	version,
 	source: path ? null : 'registry+https://github.com/rust-lang/crates.io-index',
 	license,
-	authors
+	authors,
+	repository
+});
+
+const libc = crate('libc', '0.2.191', 'MIT OR Apache-2.0', {
+	authors: ['The Rust Project Developers'],
+	repository: 'https://github.com/rust-lang/libc'
 });
 
 // The build's report of one Rust build: its tree of linked crates, lock, crate metadata and
@@ -57,21 +63,24 @@ const built = {
 				'1libc v0.2.191'
 			],
 			[
-				crate('ntpd', '1.9.0', 'Apache-2.0 OR MIT', [], true),
-				crate('ntp-proto', '1.9.0', 'Apache-2.0 OR MIT', [], true),
-				crate('digest', '0.10.7', 'MIT/Apache-2.0', ['RustCrypto Developers']),
-				crate('generic-array', '0.14.7', 'MIT', ['Bartłomiej Kamiński <fizyk20@gmail.com>']),
-				crate('libc', '0.2.191', 'MIT OR Apache-2.0', ['The Rust Project Developers']),
+				crate('ntpd', '1.9.0', 'Apache-2.0 OR MIT', { path: true }),
+				crate('ntp-proto', '1.9.0', 'Apache-2.0 OR MIT', { path: true }),
+				crate('digest', '0.10.7', 'MIT/Apache-2.0', {
+					authors: ['RustCrypto Developers'],
+					repository: 'https://github.com/RustCrypto/traits'
+				}),
+				crate('generic-array', '0.14.7', 'MIT', {
+					authors: ['Bartłomiej Kamiński <fizyk20@gmail.com>'],
+					repository: 'https://github.com/fizyk20/generic-array.git'
+				}),
+				libc,
 				// The lock and the metadata also name crates that the program does not link.
 				crate('tokio', '1.50.0', 'MIT')
 			]
 		),
 		pdftext: cargo(
 			['0stogas-pdftext v0.0.0 (/tmp/guix-build/source)', '1libc v0.2.191'],
-			[
-				crate('stogas-pdftext', '0.0.0', 'Apache-2.0', [], true),
-				crate('libc', '0.2.191', 'MIT OR Apache-2.0', ['The Rust Project Developers'])
-			]
+			[crate('stogas-pdftext', '0.0.0', 'Apache-2.0', { path: true }), libc]
 		),
 		'stogas-verifier': cargo(
 			[
@@ -80,9 +89,12 @@ const built = {
 				'2wasi v0.14.7+wasi-0.2.4'
 			],
 			[
-				crate('stogas-ffi', '0.1.0-alpha.18', 'Apache-2.0', [], true),
-				crate('stogas-core', '0.1.0-alpha.18', 'Apache-2.0', [], true),
-				crate('wasi', '0.14.7+wasi-0.2.4', 'Apache-2.0 WITH LLVM-exception')
+				crate('stogas-ffi', '0.1.0-alpha.18', 'Apache-2.0', { path: true }),
+				crate('stogas-core', '0.1.0-alpha.18', 'Apache-2.0', { path: true }),
+				// A crate whose Cargo.toml names no author.
+				crate('wasi', '0.14.7+wasi-0.2.4', 'Apache-2.0 WITH LLVM-exception', {
+					repository: 'https://github.com/bytecodealliance/wasi-rs'
+				})
 			]
 		)
 	},

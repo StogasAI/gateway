@@ -58,11 +58,14 @@ function sameKeys(table, names, label) {
 }
 
 function component(type, name, version, purl, fields = {}) {
-	const { manufacturer, authors, hash, license, cpe: id, pedigree } = fields;
+	const { manufacturer, authors, hash, license, cpe: id, pedigree, repository } = fields;
 	return {
 		type,
 		'bom-ref': purl,
-		...(manufacturer && { manufacturer: { name: manufacturer } }),
+		// A producer is a name, or the entity that holder() gives.
+		...(manufacturer && {
+			manufacturer: typeof manufacturer === 'string' ? { name: manufacturer } : manufacturer
+		}),
 		...(authors?.length && { authors }),
 		name,
 		version,
@@ -70,7 +73,8 @@ function component(type, name, version, purl, fields = {}) {
 		...(license && { licenses: [{ expression: license, acknowledgement: 'declared' }] }),
 		...(id && { cpe: id }),
 		purl,
-		...(pedigree && { pedigree })
+		...(pedigree && { pedigree }),
+		...(hosted(repository) && { externalReferences: [{ type: 'vcs', url: repository }] })
 	};
 }
 
@@ -141,10 +145,39 @@ function edk2Libraries({ 'compiled-sources': compiled, gitmodules, openssl, 'lzm
 
 // Cargo.toml names each author as "Name <email>".
 const cargoAuthors = (authors) =>
-	authors.map((author) => {
-		const [, name, email] = author.match(/^(.*?)\s*(?:<([^>]*)>)?$/);
-		return { ...(name && { name }), ...(email && { email }) };
-	});
+	authors
+		.map((author) => {
+			const [, name, email] = author.trim().match(/^(.*?)\s*(?:<([^>]*)>)?$/);
+			return { ...(name && { name }), ...(email && { email }) };
+		})
+		.filter(({ name, email }) => name || email);
+
+// Code hosts that give each account a path of its own, under which it keeps its repositories.
+const CODE_HOSTS = new Set([
+	'bitbucket.org',
+	'codeberg.org',
+	'git.sr.ht',
+	'github.com',
+	'gitlab.com',
+	'hg.sr.ht'
+]);
+
+// The URL of an address that names a host, such as a repository's, or nothing.
+function hosted(address) {
+	const url = URL.canParse(address) && new URL(address);
+	return url?.hostname ? url : undefined;
+}
+
+// The producer of a component whose package names none, as the 2026 minimum elements ask for the
+// project or organization that maintains it: the account that holds the source at ADDRESS on a
+// code host, or else the domain that serves it.
+function holder(address) {
+	const { hostname, pathname } = hosted(address) ?? {};
+	if (!hostname) return undefined;
+	if (!CODE_HOSTS.has(hostname)) return { name: hostname, url: [`https://${hostname}`] };
+	const [, account] = pathname.split('/');
+	return account ? { name: account, url: [`https://${hostname}/${account}`] } : undefined;
+}
 
 export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapshot = false }) {
 	const source = (path) => readFileSync(join(sourceRoot, path), 'utf8');
@@ -268,7 +301,8 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 			);
 			if (path && !path.startsWith('/'))
 				throw new Error(`${name} links ${crate} from ${path}, which sbom.mjs does not describe`);
-			const { license, authors } = metadata.get(`${crate}@${version}@${path ? null : CRATES_IO}`);
+			const about = metadata.get(`${crate}@${version}@${path ? null : CRATES_IO}`);
+			const authors = cargoAuthors(about.authors);
 			const top = depth === '0';
 			const ref = add(
 				component(
@@ -277,14 +311,19 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 					version,
 					`pkg:cargo/${crate}@${purlVersion(version)}${path ? vcs : ''}`,
 					{
-						...(path ? { manufacturer: producer } : { authors: cargoAuthors(authors) }),
+						...(path
+							? { manufacturer: producer }
+							: authors.length
+								? { authors }
+								: { manufacturer: holder(about.repository) }),
+						repository: path ? repository : about.repository,
 						hash: top
 							? program
 							: path
 								? undefined
 								: checksums.get(`${crate}@${version}@${CRATES_IO}`),
 						// Old crates separate alternatives with a slash.
-						license: license?.replace(/\s*\/\s*/g, ' OR ')
+						license: about.license?.replace(/\s*\/\s*/g, ' OR ')
 					}
 				),
 				{ recorded: true }
@@ -342,7 +381,8 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 		const hash = local ? undefined : sums.get(`${path} ${version}`);
 		if (!local && !hash) throw new Error(`transports/go.sum has no hash for ${path} ${version}`);
 		return component('library', path, version, `pkg:golang/${path}@${purlVersion(version)}`, {
-			...(path.startsWith('github.com/StogasAI/') && { manufacturer: STOGAS }),
+			// A module's path starts with the domain, and on a code host the account, that holds it.
+			manufacturer: path.startsWith('github.com/StogasAI/') ? STOGAS : holder(`https://${path}`),
 			hash,
 			license: goLicenses[path]
 		});

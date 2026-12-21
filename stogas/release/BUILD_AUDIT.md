@@ -86,7 +86,7 @@ The manifest records the image hash and size, the launch measurement and launch 
 - The C library and the compiler runtime that each program links, and the Rust standard library, at the versions that Guix built with.
 - The gateway's copy of Bifrost core, with the upstream commit that it last merged as its ancestor.
 
-A crate has the checksum of its archive, and a Go module its `go.sum` hash. A crate's license and authors come from its `Cargo.toml`. Go modules declare no license, so `go-licenses.json` names each module's, and a test keeps it equal to the modules that `transports/go.mod` requires. The file lists the dependencies of the firmware, the programs, and the crates completely. Go records no dependencies between modules, and nothing records the code that the kernel, the EFI stub, the firmware's libraries, and the toolchain libraries took from other projects, so their dependencies are `unknown`.
+A crate has the checksum of its archive, and a Go module its `go.sum` hash. A crate's license, authors and repository come from its `Cargo.toml`. The producer of a crate without authors, and of each Go module, is the account that holds its source on a code host such as GitHub, or else the domain of its repository or module path. Go modules declare no license, so `go-licenses.json` names each module's, and a test keeps it equal to the modules that `transports/go.mod` requires. The file lists the dependencies of the firmware, the programs, and the crates completely. Go records no dependencies between modules, and nothing records the code that the kernel, the EFI stub, the firmware's libraries, and the toolchain libraries took from other projects, so their dependencies are `unknown`.
 
 GitHub attests the file for the image. To check it:
 

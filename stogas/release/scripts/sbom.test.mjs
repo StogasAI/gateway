@@ -125,13 +125,34 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		result.components.every(({ licenses }) => licenses?.[0].acknowledgement === 'declared')
 	);
 
-	// The producer: Cargo.toml's authors, the producer of a build's own crates, or nobody known.
+	// The producer: Cargo.toml's authors, the producer of a build's own crates, or else whoever holds
+	// the source that a crate's repository or a Go module's path names.
 	assert.deepEqual(components['pkg:cargo/generic-array@0.14.7'].authors, [
 		{ name: 'Bartłomiej Kamiński', email: 'fizyk20@gmail.com' }
 	]);
 	assert.deepEqual(components[ntpProto].manufacturer, { name: 'Tweede golf' });
 	assert.deepEqual(components[pdftext].manufacturer, { name: 'Stogas LLC' });
-	assert.equal(components['pkg:golang/github.com/google/uuid@v1.6.0'].manufacturer, undefined);
+	assert.deepEqual(components['pkg:cargo/wasi@0.14.7%2Bwasi-0.2.4'].manufacturer, {
+		name: 'bytecodealliance',
+		url: ['https://github.com/bytecodealliance']
+	});
+	assert.deepEqual(components['pkg:golang/github.com/google/uuid@v1.6.0'].manufacturer, {
+		name: 'google',
+		url: ['https://github.com/google']
+	});
+	assert.deepEqual(components['pkg:golang/example.com/old@v2.0.0%2Bincompatible'].manufacturer, {
+		name: 'example.com',
+		url: ['https://example.com']
+	});
+	assert.deepEqual(components[`${gateway}#core`].manufacturer, { name: 'Stogas LLC' });
+
+	// Each crate links to the repository that its Cargo.toml or the build names.
+	assert.deepEqual(components['pkg:cargo/generic-array@0.14.7'].externalReferences, [
+		{ type: 'vcs', url: 'https://github.com/fizyk20/generic-array.git' }
+	]);
+	assert.deepEqual(components[ntpProto].externalReferences, [
+		{ type: 'vcs', url: 'https://github.com/pendulum-project/ntpd-rs' }
+	]);
 
 	// The gateway's copy of Bifrost core names the upstream commit that it last merged.
 	assert.deepEqual(components[`${gateway}#core`].pedigree.ancestors, [
@@ -166,6 +187,36 @@ test('the bill of materials lists what each program in the image links', (t) => 
 	});
 	// Python's uuid.uuid5(uuid.NAMESPACE_URL, 'pkg:github/stogasai/gateway@v1.2.3').
 	assert.equal(result.serialNumber, 'urn:uuid:da481772-8e3f-5ee6-8748-93673cbf5984');
+});
+
+test('a crate has no producer when neither its authors nor its repository name one', (t) => {
+	const wasi = (repository) => {
+		const paths = fixture(t, (value) => {
+			const files = value.cargo['stogas-verifier'];
+			const metadata = JSON.parse(files['metadata.json']);
+			Object.assign(
+				metadata.packages.find(({ name }) => name === 'wasi'),
+				{
+					authors: [' '],
+					repository
+				}
+			);
+			files['metadata.json'] = JSON.stringify(metadata);
+			return value;
+		});
+		return bom(...paths, release).components.find(({ name }) => name === 'wasi');
+	};
+	// No repository, one that is not a URL, and a code host without an account.
+	for (const repository of [
+		undefined,
+		'github.com/bytecodealliance/wasi-rs',
+		'https://github.com/'
+	]) {
+		const { authors, manufacturer } = wasi(repository);
+		assert.equal(authors, undefined);
+		assert.equal(manufacturer, undefined);
+	}
+	assert.equal(wasi('github.com/bytecodealliance/wasi-rs').externalReferences, undefined);
 });
 
 test('a staging build of a captured verifier tree names no verifier commit', (t) => {
