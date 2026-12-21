@@ -1,7 +1,7 @@
-# GitLab's hosted runners rebuild each release and sign a build proof for its manifest and image: a
-# second proof beside GitHub's, from a builder that neither GitHub nor Stogas runs. Stogas pushes
-# the release tag to gitlab.com/stogasai/gateway and starts this pipeline once GitHub has built the
-# tag. The release is published only when both proofs name the same bytes.
+# GitLab's hosted runners rebuild each release and sign a build proof for every release file. This
+# second proof comes from a builder that neither GitHub nor Stogas runs. Stogas pushes the release
+# tag to gitlab.com/stogasai/gateway and starts this pipeline once GitHub has built the tag. The
+# release is published only when both proofs name the same bytes.
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "api" && $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/

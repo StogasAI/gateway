@@ -68,13 +68,12 @@ Guix applies each patch with zero fuzz.
 
 ## Outputs
 
-| File                                                           | Use                                                                                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `gateway.igvm`, `release-manifest.json`, `LICENSE`, `NOTICE`   | Published in the GitHub release with a build attestation.                                                                 |
-| `sbom.cdx.json`                                                | Published with them as the bill of materials, named in the same attestation and attested again for the image.             |
-| `THIRD-PARTY-NOTICES`, `gpl-source.tar`                        | Published with them in a build attestation of their own, because verifiers refuse one that names a file they do not know. |
-| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst` | Local tests.                                                                                                              |
-| `kernel-config.txt`                                            | Review of the full kernel configuration.                                                                                  |
+| File                                                                                                  | Use                                                                                                           |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `gateway.igvm`, `release-manifest.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`, `gpl-source.tar` | Published in the GitHub release with a build attestation.                                                     |
+| `sbom.cdx.json`                                                                                       | Published with them as the bill of materials, named in the same attestation and attested again for the image. |
+| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                        | Local tests.                                                                                                  |
+| `kernel-config.txt`                                                                                   | Review of the full kernel configuration.                                                                      |
 
 The manifest records the image hash and size, the launch measurement and launch policies, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, firmware, EFI stub, UKI, and measurement tool, and the hashes of the inputs above.
 
@@ -107,7 +106,7 @@ A crate whose package leaves out its license file takes it from the crate's repo
 
 ## Reproducibility
 
-GitHub and GitLab.com's hosted runners each build every tag and attest the five files that verifiers check, GitLab in `gitlab-attestation.jsonl`. Stogas approves a release only if both proofs name the same files.
+GitHub and GitLab.com's hosted runners each build every tag and attest every release file, GitLab in `gitlab-attestation.jsonl`. Stogas approves a release only if both proofs name the same files.
 
 To check a release:
 

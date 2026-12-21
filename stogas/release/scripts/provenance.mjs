@@ -15,12 +15,18 @@ const sha256 = (name) =>
 
 const statement = {
 	_type: 'https://in-toto.io/Statement/v1',
-	subject: ['release-manifest.json', 'gateway.igvm', 'LICENSE', 'NOTICE', 'sbom.cdx.json'].map(
-		(name) => ({
-			name,
-			digest: { sha256: sha256(name) }
-		})
-	),
+	subject: [
+		'release-manifest.json',
+		'gateway.igvm',
+		'LICENSE',
+		'NOTICE',
+		'THIRD-PARTY-NOTICES',
+		'gpl-source.tar',
+		'sbom.cdx.json'
+	].map((name) => ({
+		name,
+		digest: { sha256: sha256(name) }
+	})),
 	predicateType: 'https://slsa.dev/provenance/v1',
 	predicate: {
 		buildDefinition: {

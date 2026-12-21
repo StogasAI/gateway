@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# GitLab's rebuild of a release tag, which .gitlab-ci.yml runs with only the variables it names:
-# build the release as GitHub's build does, with Guix packages from the other Guix build farm first,
-# and sign a build proof for the manifest and the image.
+# .gitlab-ci.yml runs this script with only the variables that it names, to rebuild a release tag
+# as GitHub's build does, with Guix packages from the other Guix build farm first, and to sign a
+# build proof for every release file.
 set -euo pipefail
 test "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
 test -z "$(git status --porcelain)"
