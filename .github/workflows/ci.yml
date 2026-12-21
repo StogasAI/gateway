@@ -21,8 +21,8 @@ jobs:
   test:
     name: Go Tests
     runs-on: ubuntu-24.04
-    # A run without caches, which every release has, takes about 15 minutes.
-    timeout-minutes: 30
+    # A run with caches takes about 25 minutes, and a slow runner has taken 10 minutes longer.
+    timeout-minutes: 45
     # Tests that time their own work run alone after the others and without the race detector,
     # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must
     # finish within the gateway's own deadline, settlement calls start a settlement interval apart
@@ -75,11 +75,13 @@ jobs:
           done
           echo "STOGAS_PDFTEXT=$reader" >> "$GITHUB_ENV"
       # go test runs only a few of go vet's checks by default. -vet=all runs them all, on tests too.
+      # The largest package takes 6 to 10 minutes with the race detector, depending on the runner,
+      # and go test stops a package after 10 minutes unless -timeout says otherwise.
       - name: Test Stogas packages with race detection
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -skip "$TIMING_TESTS|$SCAN_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
+        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -timeout 25m -skip "$TIMING_TESTS|$SCAN_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
       - name: Run redaction scan tests without race detection
         working-directory: transports
         env:
