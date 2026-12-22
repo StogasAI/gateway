@@ -301,7 +301,7 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		"nvidia.nemotron-super-3-120b":          {"aws-nemotron-3-super-us"},
 		"mistral.mistral-large-3-675b-instruct": {"aws-mistral-large-2512-us"},
 		"deepseek-v4-flash":                     {"azure-deepseek-v4-flash-0423", "azure-deepseek-v4-flash-0423-eu", "azure-deepseek-v4-flash-0423-us"},
-		"deepseek-v4-pro":                       {"azure-deepseek-v4-pro", "azure-deepseek-v4-pro-us"},
+		"deepseek-v4-pro":                       {"azure-deepseek-v4-pro-0423", "azure-deepseek-v4-pro-0423-us"},
 		"gpt-oss-120b":                          {"azure-gpt-oss-120b-v1", "azure-gpt-oss-120b-v1-us"},
 		"grok-4.6":                              {"azure-grok-4.6-v1"},
 		"grok-4.7":                              {"azure-grok-4.7-v1", "azure-grok-4.7-v1-us"},
