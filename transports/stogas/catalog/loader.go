@@ -1487,8 +1487,8 @@ func GoogleRegion(location string) bool {
 // validateCloudSelector checks a deployment on AWS or Google Cloud. inferenceGeo is the geography
 // of Bedrock's inference profile, Google's endpoint location, which Google's own deployments name
 // as global, a multi-region or a single region, or Anthropic's inference geography, which is
-// global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock model that
-// runs only in the Region of each request names no profile and lists those Regions, each a source
+// global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock deployment
+// that keeps each request in its Region names no profile and lists those Regions, each a source
 // Region of its geography, or the one Region that it names in place of a geography.
 func validateCloudSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
