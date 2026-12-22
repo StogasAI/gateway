@@ -11,8 +11,8 @@ stogas/release/scripts/build-release.sh "$CI_COMMIT_TAG" /builds/release
 node stogas/release/scripts/provenance.mjs /builds/release > /builds/statement.json
 
 curl --fail --location --silent --show-error --retry 5 --retry-all-errors --output /usr/local/bin/cosign \
-  https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
-echo '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  /usr/local/bin/cosign' |
+  https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
+echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  /usr/local/bin/cosign' |
   sha256sum --check --strict -
 chmod 755 /usr/local/bin/cosign
 # Cosign signs with a Fulcio certificate for the job's ID token and logs the proof in the Rekor v2

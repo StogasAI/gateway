@@ -25,7 +25,7 @@ jobs:
 
   build:
     name: Build IGVM Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # A hosted runner builds Go and the kernel from source. For v1.9.81 the build passed two hours,
     # so the job takes the six hours that GitHub allows a hosted job.
     timeout-minutes: 360
@@ -73,7 +73,7 @@ jobs:
 
   publish:
     name: Publish Draft Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [ci, build]
     timeout-minutes: 20
     # An attestation cannot be withdrawn, so this job makes it, after CI and the build, and the
