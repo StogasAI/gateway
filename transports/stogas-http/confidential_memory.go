@@ -33,16 +33,17 @@ const (
 	// A request whose response waits on the client measured 18 KiB, and 34 KiB
 	// with 16 KiB of headers, for its handler, headers and HTTP/2 stream.
 	requestRetainedBytes = 64 * 1024
-	// The C allocator test bounds 256 retained header groups and transactional
-	// replacement below 512 KiB; the other half covers setup evidence and Go state.
+	// The SDK tests that the most unused keys of a session, with what one start
+	// adds, stay below 512 KiB; the other half covers setup evidence and Go state.
 	encryptedSessionRetainedBytes = 1024 * 1024
 )
 
-// Finished exports are best effort and yield first. Unpaid responses whose
-// clients stopped reading go next, then sockets that are not running a request,
-// oldest first; those clients only retry or reconnect. An idle session costs its
-// client a new handshake and attestation. The slowest upload goes last, because
-// its client must send the request again.
+// Finished exports are best effort and yield first, then the encrypted sessions
+// that nobody has paid to use, because anyone can open them at will. Unpaid
+// responses whose clients stopped reading go next, then sockets that are not
+// running a request, oldest first; those clients only retry or reconnect. An
+// idle session costs its client a new handshake and attestation. The slowest
+// upload goes last, because its client must send the request again.
 func (s *Server) reclaimIdleMemory(needed int64) bool {
 	remaining := needed - s.exports.Reclaim(needed)
 	reclaimEach := func(reclaim func() int64) {
@@ -54,12 +55,16 @@ func (s *Server) reclaimIdleMemory(needed int64) bool {
 			remaining -= freed
 		}
 	}
+	reclaimSessions := func(reclaim func(maximum int) int) {
+		if remaining > 0 && s.sessions != nil {
+			count := (remaining + encryptedSessionRetainedBytes - 1) / encryptedSessionRetainedBytes
+			remaining -= int64(reclaim(int(count))) * encryptedSessionRetainedBytes
+		}
+	}
+	reclaimSessions(s.sessions.ReclaimUnpaid)
 	reclaimEach(s.waitingClients.reclaimWrite)
 	reclaimEach(s.idleConnections.reclaim)
-	if remaining > 0 && s.sessions != nil {
-		count := (remaining + encryptedSessionRetainedBytes - 1) / encryptedSessionRetainedBytes
-		remaining -= int64(s.sessions.ReclaimIdle(int(count))) * encryptedSessionRetainedBytes
-	}
+	reclaimSessions(s.sessions.ReclaimIdle)
 	reclaimEach(s.waitingClients.reclaimUpload)
 	return remaining < needed
 }
@@ -71,6 +76,7 @@ func (a *requestMemoryAdmission) confidentialReservation(bytes int) func() (func
 		}
 		lease := a.newLease(confidentialStateMemory)
 		if !lease.growWithin(bytes, a.startBudgetBytes()-a.confidentialHeadroom) {
+			a.refusedCapacity()
 			return nil, false
 		}
 		return lease.release, true

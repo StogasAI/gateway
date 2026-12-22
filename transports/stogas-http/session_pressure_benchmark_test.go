@@ -3,7 +3,6 @@ package stogashttp
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"slices"
 	"sync"
@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 // Uses actual session/quote/request byte reservations and idle reclamation.
@@ -61,7 +62,8 @@ func TestSessionPressureProbe(t *testing.T) {
 		t.Cleanup(transport.CloseIdleConnections)
 		return &http.Client{Transport: transport, Timeout: serverReadTimeout}
 	}
-	do := func(client *http.Client, wire []byte, owner, pressure bool) (int, error) {
+	hello := sessionTestHello(t)
+	do := func(client *http.Client, wire []byte, reply *channeltest.Records, pressure bool) (int, error) {
 		var input io.Reader = bytes.NewReader(wire)
 		ctx := context.Background()
 		if pressure && config.ChunkBytes > 0 {
@@ -77,7 +79,7 @@ func TestSessionPressureProbe(t *testing.T) {
 			return 0, err
 		}
 		request.Header.Set("Content-Type", sessionContentType)
-		if owner {
+		if !bytes.Equal(wire, hello) {
 			request.Header.Set(sessionNodeHeader, fixture.server.sessionNodeID)
 		}
 		response, err := client.Do(request)
@@ -85,9 +87,8 @@ func TestSessionPressureProbe(t *testing.T) {
 			return 0, err
 		}
 		defer response.Body.Close()
-		if pressure && config.Corrupt && response.StatusCode == 200 {
-			number := binary.BigEndian.Uint64(wire[channel.RequestPrefixBytes-8 : channel.RequestPrefixBytes])
-			metadata, _ := readSessionResponse(t, response, &sessionTestCipher{fixture: fixture, requestNumber: number})
+		if reply != nil && response.StatusCode == 200 {
+			metadata, _ := readSessionResponse(t, response, reply)
 			return metadata.Status, nil
 		}
 		_, err = io.Copy(io.Discard, response.Body)
@@ -98,41 +99,35 @@ func TestSessionPressureProbe(t *testing.T) {
 	}
 	const victimRate = 60
 	metadata := []byte(`{"method":"POST","path":"/v1/chat/completions","headers":{"content-type":"application/json","authorization":"Bearer fixture"}}`)
-	warmup, decoder := fixture.request(t, metadata, []byte(`{}`))
+	warmup, decoder := fixture.request(metadata, []byte(`{}`))
 	status, body := readSessionResponse(t, fixture.post(t, warmup, true), decoder)
 	if status.Status != 200 || len(body) != 4096 {
 		t.Fatal("encrypted warmup failed")
 	}
 	victim := clientFor(0)
-	_, hello := sessionTestHello(t)
 	attackers := make([]*http.Client, config.Workers)
-	inputs := make([][]byte, config.Workers)
+	inputs, replies := make([][]byte, config.Workers), make([]*channeltest.Records, config.Workers)
 	for i := range attackers {
 		attackers[i] = clientFor(i + 1)
 		inputs[i] = hello
 		if config.Mode == "records" {
 			// Complete, independently encoded uploads reach the real receiver.
 			// Only the final record may be short. Encoding is outside timing.
-			inputs[i], _ = fixture.request(t, metadata, make([]byte, config.BodyBytes))
+			inputs[i], replies[i] = fixture.request(metadata, make([]byte, config.BodyBytes))
 			if config.Corrupt {
 				inputs[i][len(inputs[i])-1] ^= 1
 			}
 		}
 		if config.Mode == "mixed" && i%2 != 0 {
-			id, _, err := fixture.server.sessions.Open(context.Background(), hello)
+			id, _, err := fixture.server.sessions.Open(t.Context(), netip.Addr{}, hello)
 			if err != nil {
 				t.Fatal(err)
 			}
 			inputs[i] = forgedSessionStart(id)
 		}
 	}
-	var wires [][]byte
-	for range config.Seconds*victimRate + 2 {
-		wire, _ := fixture.request(t, metadata, []byte(`{}`))
-		wires = append(wires, wire)
-	}
 	if len(attackers) > 0 && config.Mode != "records" {
-		if status, err := do(attackers[0], hello, false, false); err != nil || status != 200 {
+		if status, err := do(attackers[0], hello, nil, false); err != nil || status != 200 {
 			t.Fatal("setup attacker warmup", status, err)
 		}
 	}
@@ -161,7 +156,7 @@ func TestSessionPressureProbe(t *testing.T) {
 					return
 				}
 				began := time.Now()
-				status, err := do(attackers[i], inputs[i], config.Mode == "records" || config.Mode == "mixed" && i%2 != 0, true)
+				status, err := do(attackers[i], inputs[i], replies[i], true)
 				attackSeconds[i] += time.Since(began).Seconds()
 				attempted.Add(1)
 				if err != nil {
@@ -231,8 +226,10 @@ func TestSessionPressureProbe(t *testing.T) {
 		if delay := time.Until(start.Add(time.Duration(i) * time.Second / victimRate)); delay > 0 {
 			time.Sleep(delay)
 		}
+		// Encoded when it is sent, after the reply to the one before, so each opens a turn.
+		wire, reply := fixture.request(metadata, []byte(`{}`))
 		began := time.Now()
-		status, err := do(victim, wires[i], true, false)
+		status, err := do(victim, wire, reply, false)
 		if err != nil {
 			t.Fatal("victim network failure", err)
 		}

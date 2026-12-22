@@ -2,18 +2,36 @@ package channel
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"errors"
 	"slices"
 	"sync"
 	"testing"
+
+	verifier "github.com/StogasAI/stogas/go"
+	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
+// testServerSession establishes a session through the production setup entry point. The
+// independent client derives the root that the Rust core keeps.
+func testServerSession(t testing.TB, exchange ref.Exchange) (*ServerSession, *channeltest.Client) {
+	t.Helper()
+	setup, boot := channeltest.NewSetup(t, exchange), []byte("gateway channel test")
+	prepared, err := verifier.PrepareChannelSetup(1, 600, sha512.Sum512(boot), setup.Hello)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := channeltest.NewClient(channeltest.Complete(t, setup, prepared.ResponsePrefix, boot))
+	return &ServerSession{core: prepared.Session, id: prepared.ID, keyExchange: byte(exchange)}, client
+}
+
 func TestSessionOnlyAuthenticatedFirstClaimantOwnsResponse(t *testing.T) {
-	session, client := testServerSession(t)
+	session, client := testServerSession(t, ref.MLKEM1024P384)
 	defer session.Close()
-	encoder := newRecords(requestMessage(client, 42), client.ID, 42, requestDirection)
-	response := responseRecords(client, 42)
-	first := sealRecord(t, encoder, Metadata, []byte("credentials"))
+	encoder := client.Request(42)
+	response := client.Reply(42)
+	first := encoder.Seal(byte(Metadata), []byte("credentials"))
 	forged := slices.Clone(first)
 	forged[len(forged)-1] ^= 1
 	if request, _, err := session.AcceptStart(42, forged); request != nil || !errors.Is(err, ErrAuthentication) {
@@ -63,7 +81,7 @@ func TestSessionOnlyAuthenticatedFirstClaimantOwnsResponse(t *testing.T) {
 		kind Kind
 		data []byte
 	}{{Data, []byte("prompt")}, {Finished, nil}} {
-		if _, _, err := request.Open(sealRecord(t, encoder, record.kind, record.data)); err != nil {
+		if _, _, err := request.Open(encoder.Seal(byte(record.kind), record.data)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -74,26 +92,23 @@ func TestSessionOnlyAuthenticatedFirstClaimantOwnsResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, metadata, err := response.open(encoded); err != nil || string(metadata) != "status=200" {
+	if _, metadata, err := response.Open(encoded); err != nil || string(metadata) != "status=200" {
 		t.Fatalf("admitted response did not survive session close: %v", err)
 	}
 }
 
 func TestSessionOutOfOrderAndRetiredStarts(t *testing.T) {
-	session, client := testServerSession(t)
+	session, client := testServerSession(t, ref.MLKEM1024P384)
 	defer session.Close()
-	for _, number := range []uint64{100, 98, 99, 100 + ReplayWindow} {
-		encoder := newRecords(requestMessage(client, number), client.ID, number, requestDirection)
-		first := sealRecord(t, encoder, Metadata, []byte("credentials"))
-		request, _, err := session.AcceptStart(number, first)
+	for _, number := range []uint64{100, 98, 99, 1_000} {
+		request, _, err := session.AcceptStart(number, client.Start(number))
 		if err != nil {
 			t.Fatalf("out of order fresh start %d: %v", number, err)
 		}
 		request.Close()
 	}
-	for _, number := range []uint64{98, 99, 100, 100 + ReplayWindow} {
-		encoder := newRecords(requestMessage(client, number), client.ID, number, requestDirection)
-		request, metadata, err := session.AcceptStart(number, sealRecord(t, encoder, Metadata, []byte("credentials")))
+	for _, number := range []uint64{98, 99, 100, 1_000} {
+		request, metadata, err := session.AcceptStart(number, client.Start(number))
 		if !errors.Is(err, ErrReplay) || request != nil || metadata != nil {
 			t.Fatalf("retired/duplicate start %d received cipher: %v", number, err)
 		}

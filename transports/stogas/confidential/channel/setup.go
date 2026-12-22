@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -13,49 +14,28 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 )
 
-// A setup message starts with "STGS", its key exchange and its kind. The key exchange selects
-// the complete cryptographic profile, which the linked SDK core owns: 1 is MLKEM1024-P384, and
-// 2 adds a second exchange, FrodoKEM-1344 with X448, whose public keys end the hello and whose
-// ciphertext and server key end the response prefix. This package admits their sizes.
+// A setup message starts with "STGS", its key exchange and its kind. The key exchange selects the
+// complete cryptographic profile, which the linked SDK core owns.
 const (
-	setupHeader        = "STGS\x01\x01"
+	setupMagic         = "STGS"
 	clientSetupMessage = 1
-	// An MLKEM1024-P384 public key or encapsulation: 1,568 bytes of ML-KEM-1024, then an
-	// uncompressed P-384 point.
-	hybridKEMBytes   = 1568 + 97
-	clientSetupBytes = len(setupHeader) + 1 + 32 + hybridKEMBytes
-	// The second exchange: a FrodoKEM-1344 public key and an X448 key from the client, and a
-	// FrodoKEM-1344 ciphertext and an X448 key in reply.
-	x448Bytes        = 56
-	secondHelloBytes = 21520 + x448Bytes
-	secondReplyBytes = 21696 + x448Bytes
-	// The response prefix of key exchange 1: the header, the session ID, the idle time, the
-	// hybrid encapsulation and the ratchet key, a P-384 and an ML-KEM-1024 key.
-	// Key exchange 2's ratchet key adds an X448 key, and its prefix ends with the second
-	// exchange's reply.
-	serverSetupPrefixBytes = len(setupHeader) + 32 + 4 + hybridKEMBytes + verifier.ChannelPublicKeyBytes
-	MaxServerSetupBytes    = serverSetupPrefixBytes + x448Bytes + secondReplyBytes + 32 + 4 + attest.MaxSessionEvidenceBytes
 )
 
-// The key exchanges of a session's setup, by their number in its header.
+// The key exchanges of a session, by their number in the header of its setup.
 const (
-	KeyExchangeMLKEM1024P384                 = 1
-	KeyExchangeMLKEM1024P384FrodoKEM1344X448 = 2
+	KeyExchangeMLKEM1024 = 1 + iota
+	KeyExchangeMLKEM1024P384
+	// KeyExchangeFull adds X448, FrodoKEM-1344 and sntrup1277.
+	KeyExchangeFull
 )
 
 // ClientSetupBytes reports whether a request's first six bytes open a session setup, and the
 // size of its hello: zero for a key exchange that this release does not have.
 func ClientSetupBytes(prefix [6]byte) (int, bool) {
-	if string(prefix[:4]) != setupHeader[:4] || prefix[5] != clientSetupMessage {
+	if string(prefix[:4]) != setupMagic || prefix[5] != clientSetupMessage {
 		return 0, false
 	}
-	switch prefix[4] {
-	case KeyExchangeMLKEM1024P384:
-		return clientSetupBytes, true
-	case KeyExchangeMLKEM1024P384FrodoKEM1344X448:
-		return clientSetupBytes + secondHelloBytes, true
-	}
-	return 0, true
+	return verifier.ChannelClientSetupBytes(prefix[4]), true
 }
 
 // ServerSetup retains verified immutable boot evidence, not session secrets.
@@ -66,6 +46,7 @@ type ServerSetup struct {
 	bootHash    [64]byte
 	idleSeconds uint32
 	batcher     *attest.Batcher
+	exchanges   *exchanges
 }
 
 // NewServerSetup takes the idle time after which a session ends, in whole seconds.
@@ -78,18 +59,24 @@ func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, id
 		return nil, err
 	}
 	boot = attest.BootEvidence{Document: slices.Clone(boot.Document), Inclusion: slices.Clone(boot.Inclusion)}
-	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher}, nil
+	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher, exchanges: newExchanges()}, nil
 }
 
 // Accept creates the exchange locally, then quotes that exact exchange through
 // the typed batcher. A caller must publish the returned session before sending
 // its response and remove/close it if response publication fails. The client
 // verifies evidence and possession confirmation before sending credentials.
-func (s *ServerSetup) Accept(ctx context.Context, hello []byte) (*ServerSession, []byte, error) {
+func (s *ServerSetup) Accept(ctx context.Context, client netip.Addr, hello []byte) (*ServerSession, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	prepared, err := verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+	var prepared *verifier.ChannelSetup
+	var err error
+	if waited := s.exchanges.run(ctx, client, func() {
+		prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+	}); waited != nil {
+		return nil, nil, waited
+	}
 	if err != nil {
 		return nil, nil, err
 	}

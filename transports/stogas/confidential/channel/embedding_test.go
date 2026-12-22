@@ -19,7 +19,7 @@ import (
 // Go HPKE client. Sessions never start from caller-supplied keys.
 func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession, *ref.Session) {
 	t.Helper()
-	client, err := ref.NewSetup(environment, bytes.Repeat([]byte{7}, 32))
+	client, err := ref.NewSetup(ref.MLKEM1024P384, environment, bytes.Repeat([]byte{7}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestEmbeddedSetupUsesCompiledStagingEnvironment(t *testing.T) {
 func testPreparedSetup(t *testing.T, environment byte) {
 	t.Helper()
 	session, setup := establishChannel(t, environment)
-	message := setup.Client().Send(0, bytes.Repeat([]byte{17}, 32), bytes.Repeat([]byte{19}, 32))
+	message := setup.Client().Request()
 	encoded := ref.SealRecord(message.Secret, setup.ID[:], 0, 1, 0, message.Header, 1, []byte("credentials"))
 	reader, writer, metadata, err := session.AcceptStart(0, encoded)
 	if err != nil || string(metadata) != "credentials" {
@@ -73,39 +73,15 @@ type channelRecord struct {
 func sealRequest(message ref.Message, id [32]byte, records []channelRecord) [][]byte {
 	encoded := make([][]byte, len(records))
 	for i, record := range records {
-		encoded[i] = ref.SealRecord(message.Secret, id[:], message.Request, 1, uint64(i), message.Header, record.kind, record.content)
+		encoded[i] = ref.SealRecord(message.Secret, id[:], message.Number, 1, uint64(i), message.Header, record.kind, record.content)
 	}
 	return encoded
-}
-
-func TestChannelForgedGapDoesNotConsumeSessionState(t *testing.T) {
-	session, setup := establishChannel(t, 1)
-	client := setup.Client()
-	first := client.Send(0, bytes.Repeat([]byte{17}, 32), bytes.Repeat([]byte{19}, 32))
-	message := first
-	for request := range uint64(255) {
-		message = client.Send(request+1, nil, nil)
-	}
-	forged := ref.SealRecord(message.Secret, setup.ID[:], 255, 1, 0, message.Header, 1, []byte("credentials"))
-	forged[len(forged)-1] ^= 1
-	if _, _, _, err := session.AcceptStart(255, forged); !errors.Is(err, verifier.ErrChannelAuthentication) {
-		t.Fatalf("forged body accepted: %v", err)
-	}
-	reader, writer, metadata, err := session.AcceptStart(0, sealRequest(first, setup.ID, []channelRecord{{1, []byte("credentials")}})[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reader.Close)
-	t.Cleanup(writer.Close)
-	if string(metadata) != "credentials" {
-		t.Fatal("rejected starts changed the authenticated metadata")
-	}
 }
 
 func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
 	session, setup := establishChannel(t, 1)
 	client := setup.Client()
-	message := client.Send(0, bytes.Repeat([]byte{17}, 32), bytes.Repeat([]byte{19}, 32))
+	message := client.Request()
 	request := []channelRecord{{1, []byte("credentials")}, {2, []byte("request body")}, {3, nil}}
 	response := []channelRecord{{4, nil}, {1, []byte("status=200")}, {2, []byte("response body")}, {3, nil}}
 	encoded := sealRequest(message, setup.ID, request)
@@ -155,7 +131,12 @@ func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
 			prefix := 4
 			if i == 0 {
 				prefix = 6 + int(binary.BigEndian.Uint16(actual[4:6]))
-				keys = ref.NewRecordKeys(client.Receive(ref.Message{Header: actual[6:prefix], Request: 0}), setup.ID[:], 0, 2)
+				secret, err := client.Reply(0, actual[6:prefix])
+				if err != nil {
+					t.Error("independent reply key", err)
+					return
+				}
+				keys = ref.NewRecordKeys(secret, setup.ID[:], 0, 2)
 			}
 			aead, recordNonce := keys.Next()
 			plain, err := aead.Open(nil, recordNonce[:], actual[prefix:], actual[:prefix])
@@ -186,7 +167,7 @@ func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
 
 func TestChannelMalformedInputsDoNotExposePlaintextOrReuseFailedWriters(t *testing.T) {
 	session, setup := establishChannel(t, 1)
-	message := setup.Client().Send(0, bytes.Repeat([]byte{17}, 32), bytes.Repeat([]byte{19}, 32))
+	message := setup.Client().Request()
 	for _, input := range [][]byte{nil, {}, {0, 0, 0, 0}, make([]byte, 65537)} {
 		if reader, writer, plain, err := session.AcceptStart(0, input); err == nil || reader != nil || writer != nil || plain != nil {
 			t.Fatal("invalid start", err)

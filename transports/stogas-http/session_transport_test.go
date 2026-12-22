@@ -4,28 +4,29 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	verifier "github.com/StogasAI/stogas/go"
-	ref "github.com/StogasAI/stogas/go/reference"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	verifier "github.com/StogasAI/stogas/go"
+	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 )
@@ -61,15 +62,14 @@ func (a *sessionTestAttester) Quote(_ context.Context, data [64]byte) ([]byte, e
 	return attest.EncodeEnvelope(attest.Envelope{Provider: attest.ProviderSEVGuest, Report: base64.RawURLEncoding.EncodeToString(report)})
 }
 
+const sessionFixtureBoot = `{"fixture":"HTTP adapter only"}`
+
 type sessionHTTPFixture struct {
-	server        *Server
-	endpoint      *httptest.Server
-	reporter      *sessionTestAttester
-	root          []byte
-	initialPublic []byte
-	id            []byte
-	sequence      uint64
-	encoder       *ref.Peer
+	server   *Server
+	endpoint *httptest.Server
+	reporter *sessionTestAttester
+	client   *channeltest.Client
+	sequence uint64
 }
 
 func newSessionHTTPFixture(t *testing.T, next requestHandler, http2 bool) *sessionHTTPFixture {
@@ -88,7 +88,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
-	boot := attest.BootEvidence{Document: []byte(`{"fixture":"HTTP adapter only"}`), Inclusion: []byte(`{}`)}
+	boot := attest.BootEvidence{Document: []byte(sessionFixtureBoot), Inclusion: []byte(`{}`)}
 	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher)
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +106,8 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	f.endpoint.EnableHTTP2 = http2
 	f.endpoint.StartTLS()
 	t.Cleanup(f.endpoint.Close)
-	seed, hello := sessionTestHello(t)
-	response := f.post(t, hello, false)
+	client := channeltest.NewSetup(t, ref.MLKEM1024P384)
+	response := f.post(t, client.Hello, false)
 	if response.StatusCode != 200 {
 		t.Fatalf("setup status %d", response.StatusCode)
 	}
@@ -119,29 +119,8 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.root, f.initialPublic = sessionTestSetupKeys(t, seed, hello, wire, boot.Document)
-	f.id = bytes.Clone(wire[6:38])
-	f.encoder = f.referenceClient()
-	t.Cleanup(func() { clear(f.root) })
+	f.client = channeltest.NewClient(channeltest.Complete(t, client, wire, boot.Document))
 	return f
-}
-
-// sessionTestSetupKeys completes a setup reply with the verifier's independent Go client and
-// returns the session root and the gateway's first ratchet key.
-func sessionTestSetupKeys(t testing.TB, seed, hello, wire, boot []byte) ([]byte, []byte) {
-	t.Helper()
-	client, err := ref.NewSetup(1, seed)
-	if err != nil || !bytes.Equal(client.Hello, hello) {
-		t.Fatal("the reference hello differs from the vector", err)
-	}
-	if len(wire) < ref.SetupPrefixBytes+32 {
-		t.Fatal("short setup response")
-	}
-	session, err := client.Complete(wire[:ref.SetupPrefixBytes+32], sha512.Sum512(boot))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return bytes.Clone(session.Root[:]), session.Initial
 }
 
 func (f *sessionHTTPFixture) post(t *testing.T, wire []byte, owner bool) *http.Response {
@@ -161,72 +140,18 @@ func (f *sessionHTTPFixture) post(t *testing.T, wire []byte, owner bool) *http.R
 	return response
 }
 
-type sessionTestCipher struct {
-	keys          *ref.RecordKeys
-	counter       uint64
-	header        []byte
-	fixture       *sessionHTTPFixture
-	requestNumber uint64
+// request encodes the session's next request, and returns the reader of its response.
+func (f *sessionHTTPFixture) request(metadata, body []byte) ([]byte, *channeltest.Records) {
+	return f.requestWithRecordSize(metadata, body, channel.MaxRecordPlaintext)
 }
 
-func (f *sessionHTTPFixture) referenceClient() *ref.Peer {
-	return ref.New(f.root, &ref.Keys{Public: f.initialPublic}, true)
-}
-func (f *sessionHTTPFixture) cipher(t *testing.T, number uint64, direction byte) *sessionTestCipher {
-	t.Helper()
-	if direction != 1 {
-		t.Fatal("client sends requests only")
-	}
-	if f.encoder.Sent != number {
-		t.Fatal("unordered fixture request")
-	}
-	message := f.encoder.Send(number, bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32))
-	return f.recordCipher(t, number, direction, message.Secret, message.Header)
-}
-func (f *sessionHTTPFixture) responseCipher(t *testing.T, number uint64, header []byte) *sessionTestCipher {
-	t.Helper()
-	peer := f.referenceClient()
-	peer.Send(0, bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32))
-	return f.recordCipher(t, number, 2, peer.Receive(ref.Message{Header: header, Request: number}), nil)
-}
-func (f *sessionHTTPFixture) recordCipher(t *testing.T, number uint64, direction byte, secret, header []byte) *sessionTestCipher {
-	t.Helper()
-	return &sessionTestCipher{keys: ref.NewRecordKeys(secret, f.id, number, direction), header: header}
-}
-func (c *sessionTestCipher) seal(kind byte, body []byte) []byte {
-	aead, nonce := c.keys.Next()
-	c.counter++
-	prefix := make([]byte, 4)
-	if c.counter == 1 {
-		prefix = binary.BigEndian.AppendUint16(prefix, uint16(len(c.header)))
-		prefix = append(prefix, c.header...)
-	}
-	binary.BigEndian.PutUint32(prefix, uint32(len(prefix)+1+len(body)+16))
-	return aead.Seal(prefix, nonce[:], append([]byte{kind}, body...), prefix)
-}
-func (f *sessionHTTPFixture) request(t *testing.T, metadata, body []byte) ([]byte, *sessionTestCipher) {
-	return f.requestWithRecordSize(t, metadata, body, channel.MaxRecordPlaintext)
-}
-
-func (f *sessionHTTPFixture) requestWithRecordSize(t *testing.T, metadata, body []byte, recordSize int) ([]byte, *sessionTestCipher) {
+func (f *sessionHTTPFixture) requestWithRecordSize(metadata, body []byte, recordSize int) ([]byte, *channeltest.Records) {
 	number := f.sequence
 	f.sequence++
-	encoder := f.cipher(t, number, 1)
-	records := (len(body) + recordSize - 1) / recordSize
-	wire := make([]byte, 0, channel.RequestPrefixBytes+len(metadata)+len(body)+(records+2)*channel.RecordOverhead+2+len(encoder.header))
-	wire = append(wire, []byte("STGS\x01\x03")...)
-	wire = append(wire, f.id...)
-	wire = binary.BigEndian.AppendUint64(wire, number)
-	wire = append(wire, encoder.seal(byte(channel.Metadata), metadata)...)
-	for len(body) != 0 {
-		n := min(len(body), recordSize)
-		wire = append(wire, encoder.seal(byte(channel.Data), body[:n])...)
-		body = body[n:]
-	}
-	wire = append(wire, encoder.seal(byte(channel.Finished), nil)...)
-	return wire, &sessionTestCipher{fixture: f, requestNumber: number}
+	return f.client.Wire(number, metadata, body, recordSize), f.client.Reply(number)
 }
-func readSessionResponse(t *testing.T, response *http.Response, decoder *sessionTestCipher) (sessionResponseMetadata, []byte) {
+
+func readSessionResponse(t *testing.T, response *http.Response, records *channeltest.Records) (sessionResponseMetadata, []byte) {
 	t.Helper()
 	defer response.Body.Close()
 	if response.StatusCode != 200 || response.Header.Get("Content-Type") != sessionContentType {
@@ -234,16 +159,16 @@ func readSessionResponse(t *testing.T, response *http.Response, decoder *session
 	}
 	var metadata sessionResponseMetadata
 	var body []byte
-	finished := false
 	for {
-		kind, plaintext, err := readSessionRecord(t, response.Body, decoder)
+		finished := records.Finished
+		kind, plaintext, err := records.Read(response.Body)
 		if err == io.EOF {
 			break
 		}
 		if err != nil || finished {
 			t.Fatal("invalid response framing", err)
 		}
-		switch kind {
+		switch channel.Kind(kind) {
 		case channel.Metadata:
 			if metadata.Status != 0 {
 				t.Fatal("repeated metadata")
@@ -261,53 +186,14 @@ func readSessionResponse(t *testing.T, response *http.Response, decoder *session
 				t.Fatal("nonempty keepalive")
 			}
 		case channel.Finished:
-			finished = true
 		default:
 			t.Fatal("unexpected record")
 		}
 	}
-	if !finished || metadata.Status == 0 {
+	if !records.Finished || metadata.Status == 0 {
 		t.Fatal("unauthenticated completion")
 	}
 	return metadata, body
-}
-
-func readSessionRecord(t *testing.T, input io.Reader, decoder *sessionTestCipher) (channel.Kind, []byte, error) {
-	t.Helper()
-	var prefix [4]byte
-	if _, err := io.ReadFull(input, prefix[:]); err != nil {
-		return 0, nil, err
-	}
-	size, err := channel.RecordSize(prefix[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	encoded := make([]byte, size-4)
-	if _, err := io.ReadFull(input, encoded); err != nil {
-		return 0, nil, err
-	}
-	aad := prefix[:]
-	if decoder.counter == 0 {
-		if len(encoded) < 2+ref.P384MLKEM1024.HeaderBytes()+17 {
-			t.Fatal("short first response frame")
-		}
-		headerEnd := 2 + int(binary.BigEndian.Uint16(encoded[:2]))
-		if headerEnd+17 > len(encoded) {
-			t.Fatal("invalid ratchet header")
-		}
-		// Response allocation order is independent of HTTP numbering.
-		derived := decoder.fixture.responseCipher(t, decoder.requestNumber, encoded[2:headerEnd])
-		decoder.keys = derived.keys
-		aad = append(aad, encoded[:headerEnd]...)
-		encoded = encoded[headerEnd:]
-	}
-	aead, nonce := decoder.keys.Next()
-	decoder.counter++
-	plaintext, err := aead.Open(nil, nonce[:], encoded, aad)
-	if err != nil || len(plaintext) == 0 {
-		t.Fatal("invalid encrypted record", err)
-	}
-	return channel.Kind(plaintext[0]), plaintext[1:], nil
 }
 
 func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T) {
@@ -340,7 +226,7 @@ func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T
 				_, _ = request.writer.Write([]byte("later rejection"))
 			}, http2)
 			metadata := []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`)
-			wire, decoder := f.request(t, metadata, body)
+			wire, decoder := f.request(metadata, body)
 			firstEnd := channel.RequestPrefixBytes + int(binary.BigEndian.Uint32(wire[channel.RequestPrefixBytes:]))
 			input, output := io.Pipe()
 			defer input.Close()
@@ -371,8 +257,8 @@ func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T
 				t.Fatal("receipt waited for upload", err)
 			}
 			defer response.Body.Close()
-			kind, payload, err := readSessionRecord(t, response.Body, decoder)
-			if err != nil || kind != channel.Keepalive || len(payload) != 0 {
+			kind, payload, err := decoder.Read(response.Body)
+			if err != nil || channel.Kind(kind) != channel.Keepalive || len(payload) != 0 {
 				t.Fatalf("first response was not an authenticated receipt: %v %v", kind, err)
 			}
 			if response.Close {
@@ -392,7 +278,7 @@ func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T
 			if result.Status != http.StatusTooManyRequests || result.Headers["Retry-After"] != "7" || string(actual) != "later rejection" {
 				t.Fatalf("receipt changed subsequent response: %#v %q", result, actual)
 			}
-			wire, decoder = f.request(t, metadata, body)
+			wire, decoder = f.request(metadata, body)
 			readSessionResponse(t, f.post(t, wire, true), decoder)
 			if <-addresses != <-addresses {
 				t.Fatal("completed request did not reuse its HTTPS connection")
@@ -405,7 +291,7 @@ func TestSessionHTTPEarlyErrorClosesAbandonedHTTP1Upload(t *testing.T) {
 	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
 		ctx.writer.WriteHeader(http.StatusTooManyRequests)
 	}, false)
-	wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
+	wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
 	firstEnd := channel.RequestPrefixBytes + int(binary.BigEndian.Uint32(wire[channel.RequestPrefixBytes:]))
 	connection, err := tls.Dial("tcp", f.endpoint.Listener.Addr().String(), f.endpoint.Client().Transport.(*http.Transport).TLSClientConfig)
 	if err != nil {
@@ -466,7 +352,7 @@ func testSessionHTTPStreamingReplayAndClose(t *testing.T, http2 bool) {
 		_, _ = ctx.writer.Write(body[len(body)/2:])
 	}, http2)
 	body := bytes.Repeat([]byte("secret body"), 15000)
-	wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/chat/completions","headers":{"Authorization":"Bearer secret","Content-Type":"application/json"}}`), body)
+	wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/chat/completions","headers":{"Authorization":"Bearer secret","Content-Type":"application/json"}}`), body)
 	response := f.post(t, wire, true)
 	if response.Header.Get("X-Secret-Diagnostic") != "" {
 		t.Fatal("leaked inner header")
@@ -481,7 +367,7 @@ func testSessionHTTPStreamingReplayAndClose(t *testing.T, http2 bool) {
 	if response.StatusCode != 400 || dispatched.Load() != 1 {
 		t.Fatal("duplicate dispatched or created response state")
 	}
-	wire, decoder = f.request(t, []byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
+	wire, decoder = f.request([]byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
 	metadata, _ = readSessionResponse(t, f.post(t, wire, true), decoder)
 	if metadata.Status != 204 || f.server.sessions.Diagnostics().Open != 0 {
 		t.Fatal("close did not retire session")
@@ -508,7 +394,7 @@ func TestSessionHTTPEarlyErrorDoesNotWaitForUpload(t *testing.T) {
 				func() {
 					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 					defer cancel()
-					wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
+					wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
 					firstEnd := channel.RequestPrefixBytes + int(binary.BigEndian.Uint32(wire[channel.RequestPrefixBytes:]))
 					input, output := io.Pipe()
 					defer input.Close()
@@ -565,7 +451,7 @@ func TestSessionHTTPCompletedUploadRejectedBeforeReadDoesNotCancelNextRequest(t 
 				if err != nil {
 					t.Fatal(err)
 				}
-				wire, decoder := f.request(t, metadata, []byte(`{}`))
+				wire, decoder := f.request(metadata, []byte(`{}`))
 				response := f.post(t, wire, true)
 				inner, _ := readSessionResponse(t, response, decoder)
 				want := http.StatusNoContent
@@ -607,7 +493,7 @@ func TestSessionHTTPRejectsBodyBeforeDispatch(t *testing.T) {
 		// Only the final upload record may be short.
 		{1, func(wire []byte) []byte { return wire }},
 	} {
-		wire, decoder := f.requestWithRecordSize(t, metadata, []byte("body"), invalid.recordSize)
+		wire, decoder := f.requestWithRecordSize(metadata, []byte("body"), invalid.recordSize)
 		result, _ := readSessionResponse(t, f.post(t, invalid.mutate(wire), true), decoder)
 		if result.Status != 400 {
 			t.Fatal("accepted invalid body")
@@ -633,7 +519,7 @@ func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
 		}
 		// The drain closes idle HTTP/1.1 connections, and a POST that meets that close fails without a retry.
 		f.endpoint.Client().CloseIdleConnections()
-		_, hello := sessionTestHello(t)
+		hello := sessionTestHello(t)
 		setup := f.post(t, hello, false)
 		_, _ = io.Copy(io.Discard, setup.Body)
 		setup.Body.Close()
@@ -641,7 +527,7 @@ func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
 			t.Fatalf("draining gateway answered setup with %d", setup.StatusCode)
 		}
 		time.Sleep(1500 * time.Millisecond)
-		wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("undispatched request body"))
+		wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("undispatched request body"))
 		result, body := readSessionResponse(t, f.post(t, wire, true), decoder)
 		if result.Status != http.StatusServiceUnavailable || !result.Refused || !bytes.Contains(body, []byte("gateway_draining")) {
 			t.Fatal("draining gateway did not refuse inside the session")
@@ -651,7 +537,7 @@ func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
 			t.Fatal("drain closed the listener while a session remained")
 		default:
 		}
-		wire, decoder = f.request(t, []byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
+		wire, decoder = f.request([]byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
 		if result, _ := readSessionResponse(t, f.post(t, wire, true), decoder); result.Status != http.StatusNoContent {
 			t.Fatal("draining prevented authenticated cleanup")
 		}
@@ -696,12 +582,12 @@ func TestSessionNodeIDReachesOnlyTheSessionOwner(t *testing.T) {
 				return response.StatusCode
 			}
 			for _, values := range [][]string{{owner}, {""}, {"another-owner"}, {owner, owner}} {
-				_, hello := sessionTestHello(t)
+				hello := sessionTestHello(t)
 				if got := status(send(hello, values)); got != http.StatusServiceUnavailable || f.server.sessions.Diagnostics().Open != 1 {
 					t.Fatalf("setup naming %q: status %d, %d sessions", values, got, f.server.sessions.Diagnostics().Open)
 				}
 			}
-			wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
+			wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
 			for _, values := range [][]string{
 				nil,
 				{""},
@@ -750,13 +636,13 @@ func TestSessionHTTPMetadataAndOuterRoutingCannotGrantAuthority(t *testing.T) {
 		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 126) + `/x","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 64) + `","headers":{}}`,
 	} {
-		wire, decoder := f.request(t, []byte(metadata), nil)
+		wire, decoder := f.request([]byte(metadata), nil)
 		result, _ := readSessionResponse(t, f.post(t, wire, true), decoder)
 		if result.Status != 400 {
 			t.Fatalf("accepted metadata %s", metadata)
 		}
 	}
-	wire, decoder := f.request(t, []byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
+	wire, decoder := f.request([]byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
 	response := f.post(t, wire, false)
 	io.Copy(io.Discard, response.Body)
 	response.Body.Close()
@@ -779,11 +665,11 @@ func TestSessionHTTPCarriesCatalogReadsWithoutContent(t *testing.T) {
 	part := "/v1/catalog/parts/" + strings.Repeat("0a", 64)
 	for _, path := range []string{"/v1/catalog", part, "/v1/models"} {
 		metadata := []byte(`{"method":"GET","path":"` + path + `","headers":{}}`)
-		wire, decoder := f.request(t, metadata, nil)
+		wire, decoder := f.request(metadata, nil)
 		if result, _ := readSessionResponse(t, f.post(t, wire, true), decoder); result.Status != 204 {
 			t.Fatalf("GET %s answered %d", path, result.Status)
 		}
-		wire, decoder = f.request(t, metadata, []byte("content"))
+		wire, decoder = f.request(metadata, []byte("content"))
 		if result, _ := readSessionResponse(t, f.post(t, wire, true), decoder); result.Status != 400 {
 			t.Fatalf("GET %s with content answered %d", path, result.Status)
 		}
@@ -810,30 +696,14 @@ func TestSessionHTTPTransportMemoryOutlivesApplicationFinalization(t *testing.T)
 		ctx.writer.WriteHeader(204)
 	}, true)
 	server = f.server
-	wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
+	wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
 	metadata, _ := readSessionResponse(t, f.post(t, wire, true), decoder)
 	if metadata.Status != 204 || f.server.memory.reserved.Load() != encryptedSessionRetainedBytes {
 		t.Fatal("transport did not release after its final write")
 	}
 }
 
-func sessionTestHello(t *testing.T) ([]byte, []byte) {
-	t.Helper()
-	encoded, err := os.ReadFile("../stogas/confidential/channel/testdata/setup.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var vector struct {
-		Seed  string `json:"seed_hex"`
-		Hello string `json:"hello_hex"`
-	}
-	if err := json.Unmarshal(encoded, &vector); err != nil {
-		t.Fatal(err)
-	}
-	hello, _ := hex.DecodeString(vector.Hello)
-	seed, _ := hex.DecodeString(vector.Seed)
-	return seed, hello
-}
+func sessionTestHello(t *testing.T) []byte { return channeltest.NewSetup(t, ref.MLKEM1024P384).Hello }
 
 type delayedSessionInput struct {
 	io.Reader
@@ -852,6 +722,59 @@ type sessionDeadlineRecorder struct{ *httptest.ResponseRecorder }
 
 func (*sessionDeadlineRecorder) SetReadDeadline(time.Time) error  { return nil }
 func (*sessionDeadlineRecorder) SetWriteDeadline(time.Time) error { return nil }
+
+// One address can open a hundred sessions a second, and each is charged for minutes. The flood may
+// only displace itself: not the session of a customer, not an idle connection, and no new client.
+func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
+	const metadata = `{"method":"POST","path":"/v1/chat/completions","headers":{}}`
+	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
+		ctx.markPaid()
+		ctx.writer.WriteHeader(http.StatusNoContent)
+	}, true)
+	send := func() {
+		t.Helper()
+		wire, reply := f.request([]byte(metadata), nil)
+		if status, _ := readSessionResponse(t, f.post(t, wire, true), reply); status.Status != http.StatusNoContent {
+			t.Fatalf("inner status %d", status.Status)
+		}
+	}
+	send()
+	const room = 300
+	f.server.memory.budget = budgetToStart(f.server.memory.confidentialHeadroom + (room+1)*encryptedSessionRetainedBytes)
+	peer, socket := net.Pipe()
+	defer peer.Close()
+	connection := &ingressTLSConn{Conn: tls.Server(socket, &tls.Config{})}
+	f.server.idleConnections.track(connection)
+
+	// Sessions that open side by side compete for the memory that each of them frees.
+	hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+	var flood sync.WaitGroup
+	for range 8 {
+		flood.Go(func() {
+			for range room / 2 {
+				if _, _, err := f.server.sessions.Open(t.Context(), netip.Addr{}, hello); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	flood.Wait()
+	send()
+	// A new client opens its session beside the flood and sends its first request.
+	setup := channeltest.NewSetup(t, ref.MLKEM1024P384)
+	response := f.post(t, setup.Hello, false)
+	wire, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("the flood kept a new client out: %d %v", response.StatusCode, err)
+	}
+	f.client, f.sequence = channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), 0
+	send()
+	sessions, memory := f.server.sessions.Diagnostics(), f.server.memory.diagnostics()
+	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.idleConnections.evicted != 0 {
+		t.Fatalf("%+v, %d connections closed", sessions, f.server.idleConnections.evicted)
+	}
+}
 
 func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -872,7 +795,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 		}
 		defer store.Close()
 		server := &Server{memory: memory, sessions: store, ipAdmission: newIPAdmission()}
-		_, hello := sessionTestHello(t)
+		hello := sessionTestHello(t)
 		open := func() *httptest.ResponseRecorder {
 			request := httptest.NewRequest(http.MethodPost, sessionPath, bytes.NewReader(hello))
 			request.Header.Set("Content-Type", sessionContentType)
@@ -909,40 +832,41 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 }
 
 // The setup header names the key exchange, which decides how many bytes the gateway reads.
-// 21,576 more bytes are the FrodoKEM-1344 public key and an X448 key, here the curve's base
-// point, and its reply carries a 21,696-byte ciphertext and an X448 key.
 func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
 	f := newSessionHTTPFixture(t, func(*requestContext) { t.Fatal("setup reached inference") }, true)
-	_, hello := sessionTestHello(t)
-	frodo := append(slices.Clone(hello), make([]byte, 21520+56)...)
-	frodo[4], frodo[len(frodo)-56] = 2, 5
-	short := slices.Clone(hello)
-	short[4] = 2
-	unknown := slices.Clone(hello)
-	unknown[4] = 3
-	for _, test := range []struct {
-		name   string
-		hello  []byte
-		status int
-	}{
-		{"MLKEM1024-P384 with FrodoKEM-1344 and X448", frodo, 200},
-		{"one byte short", frodo[:len(frodo)-1], 400},
-		{"one byte long", append(slices.Clone(frodo), 0), 400},
-		{"an MLKEM1024-P384 hello under the second header", short, 400},
-		{"a hello of the second exchange under the MLKEM1024-P384 header", append(slices.Clone(hello), frodo[len(hello):]...), 400},
-		{"a key exchange that this release does not have", unknown, 400},
-	} {
-		response := f.post(t, test.hello, false)
+	send := func(hello []byte) (int, []byte) {
+		response := f.post(t, hello, false)
+		defer response.Body.Close()
 		wire, err := io.ReadAll(response.Body)
-		response.Body.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if response.StatusCode != test.status {
-			t.Fatalf("%s: status %d", test.name, response.StatusCode)
+		return response.StatusCode, wire
+	}
+	for exchange, hello := range map[ref.Exchange][]byte{
+		ref.MLKEM1024:     channeltest.NewSetup(t, ref.MLKEM1024).Hello,
+		ref.MLKEM1024P384: channeltest.NewSetup(t, ref.MLKEM1024P384).Hello,
+		ref.Full:          channeltest.FullHello(t),
+	} {
+		status, wire := send(hello)
+		if status != http.StatusOK || !bytes.HasPrefix(wire, []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || len(wire) < exchange.SetupPrefixBytes() {
+			t.Fatalf("%s: status %d and %d bytes", exchange.Name(), status, len(wire))
 		}
-		if test.status == 200 && (string(wire[:6]) != "STGS\x02\x02" || len(wire) <= 21696) {
-			t.Fatalf("%s: a reply of %d bytes", test.name, len(wire))
+		for name, changed := range map[string][]byte{"short": hello[:len(hello)-1], "long": append(slices.Clone(hello), 0)} {
+			if status, _ := send(changed); status != http.StatusBadRequest {
+				t.Fatalf("%s: a hello that is one byte too %s: status %d", exchange.Name(), name, status)
+			}
+		}
+		// Another key exchange has another size, and 0 and 4 name none.
+		for number := range byte(5) {
+			if number == byte(exchange) {
+				continue
+			}
+			renamed := slices.Clone(hello)
+			renamed[4] = number
+			if status, _ := send(renamed); status != http.StatusBadRequest {
+				t.Fatalf("a hello of %s as key exchange %d: status %d", exchange.Name(), number, status)
+			}
 		}
 	}
 }
@@ -967,7 +891,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 		}
 		defer store.Close()
 		server := &Server{memory: newRequestMemoryAdmission(), sessions: store}
-		_, hello := sessionTestHello(t)
+		hello := sessionTestHello(t)
 		request := httptest.NewRequest(http.MethodPost, sessionPath, &delayedSessionInput{Reader: bytes.NewReader(hello)})
 		request.Header.Set("Content-Type", sessionContentType)
 		writer := &sessionDeadlineRecorder{httptest.NewRecorder()}
@@ -991,7 +915,7 @@ func TestSessionHTTPBufferedMetadataReceiptsAndOuterQueryRejection(t *testing.T)
 	var requestID atomic.Pointer[string]
 	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
 		calls.Add(1)
-		if !ctx.encrypted || ctx.request.Header.Get("Authorization") != "Bearer secret" {
+		if ctx.encrypted == nil || ctx.request.Header.Get("Authorization") != "Bearer secret" {
 			t.Error("encrypted credential context lost")
 		}
 		ctx.body, _ = io.ReadAll(ctx.request.Body)
@@ -1014,7 +938,7 @@ func TestSessionHTTPBufferedMetadataReceiptsAndOuterQueryRejection(t *testing.T)
 	}, true)
 	body := []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	metadata, _ := json.Marshal(sessionRequestMetadata{Method: "POST", Path: "/v1/chat/completions", Headers: map[string]string{"Authorization": "Bearer secret", "Content-Type": "application/json", "Stogas-Metadata": "v1", "X-Request-ID": "client-chosen"}})
-	wire, decoder := f.request(t, metadata, body)
+	wire, decoder := f.request(metadata, body)
 	request, err := http.NewRequest(http.MethodPost, f.endpoint.URL+sessionPath+"?unbound=true", bytes.NewReader(wire))
 	if err != nil {
 		t.Fatal(err)

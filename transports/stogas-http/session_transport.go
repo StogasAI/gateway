@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -98,6 +99,12 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			return
 		}
 		input := io.MultiReader(bytes.NewReader(prefix[:]), outerBody)
+		address, err := clientAddress(ctx.request.RemoteAddr)
+		if err != nil {
+			ctx.writer.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		client := clientNetwork(address)
 		if helloBytes, setup := channel.ClientSetupBytes(prefix); setup {
 			// The SDK never falls back to another key exchange, so this refusal is final.
 			if helloBytes == 0 {
@@ -108,7 +115,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			if !s.admitIP(ctx, true) {
 				return
 			}
-			s.openSession(ctx, input, helloBytes, setupDeadline)
+			s.openSession(ctx, client, input, helloBytes, setupDeadline)
 			return
 		}
 		if err := control.SetReadDeadline(readDeadline); err != nil {
@@ -123,7 +130,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		// Bound read-ahead while amortizing HTTP/2 body bookkeeping across small
 		// records. Only ciphertext is buffered; authentication still precedes use.
-		incoming, encoded, err := channel.Accept(s.sessions, bufio.NewReaderSize(input, serverReadBufferSize))
+		incoming, encoded, err := channel.Accept(ctx.request.Context(), s.sessions, client, bufio.NewReaderSize(input, serverReadBufferSize))
 		if err != nil {
 			closeUnreadRequest(ctx)
 			writeSessionReadError(ctx, err)
@@ -153,8 +160,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 				inner.Header.Set(name, value)
 			}
 			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(incoming), -1, nil
-			ctx.encrypted = true
-			ctx.sessionKeyExchange = incoming.State.KeyExchange
+			ctx.encrypted = incoming.State
 			ctx.request = inner
 			next(ctx)
 		}
@@ -164,7 +170,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 	}
 }
 
-func (s *Server) openSession(ctx *requestContext, input io.Reader, helloBytes int, deadline time.Time) {
+func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Reader, helloBytes int, deadline time.Time) {
 	if len(ctx.request.Header.Values(sessionNodeHeader)) != 0 {
 		closeUnreadRequest(ctx)
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
@@ -189,7 +195,7 @@ func (s *Server) openSession(ctx *requestContext, input io.Reader, helloBytes in
 		writeSessionReadError(ctx, err)
 		return
 	}
-	id, response, err := s.sessions.Open(setupContext, hello[:n])
+	id, response, err := s.sessions.Open(setupContext, client, hello[:n])
 	if err != nil {
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -202,8 +208,9 @@ func (s *Server) openSession(ctx *requestContext, input io.Reader, helloBytes in
 	}
 }
 
-// Memory pressure can end an upload, and a full session store can refuse one;
-// the client may retry both. Other read failures are the client's.
+// Memory pressure can end an upload, and a full session store or too many key
+// exchanges can refuse one; the client may retry each. Other read failures are
+// the client's.
 func writeSessionReadError(ctx *requestContext, err error) {
 	if errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, channel.ErrSessionCapacity) {
 		ctx.writer.Header().Set("Retry-After", spreadRetryAfter(0))

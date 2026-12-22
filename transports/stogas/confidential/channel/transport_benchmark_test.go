@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"strconv"
@@ -148,12 +149,12 @@ func TestTransportBenchmarkServer(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail := func(err error) { failures.Add(1); http.Error(w, err.Error(), 500) }
 		if r.URL.Path == "/setup" {
-			hello, err := io.ReadAll(io.LimitReader(r.Body, int64(clientSetupBytes+1)))
+			hello, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 			if err != nil {
 				fail(err)
 				return
 			}
-			id, response, err := store.Open(r.Context(), hello)
+			id, response, err := store.Open(r.Context(), netip.Addr{}, hello)
 			if err != nil {
 				fail(err)
 				return
@@ -168,7 +169,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 		output := io.Writer(w)
 		var outgoing *Outgoing
 		if r.URL.Path == "/e2ee" {
-			incoming, _, err := Accept(store, r.Body)
+			incoming, _, err := Accept(t.Context(), store, netip.Addr{}, r.Body)
 			if err != nil {
 				fail(err)
 				return

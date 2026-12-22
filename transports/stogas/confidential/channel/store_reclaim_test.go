@@ -2,6 +2,7 @@ package channel
 
 import (
 	"errors"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,16 +20,16 @@ func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T
 		t.Fatal(err)
 	}
 	defer store.Close()
-	id, root, public := openStoredSession(t, store)
-	request, _, err := store.AcceptStart(id, 0, storedStart(t, root, id, public, 0))
+	client := openStoredSession(t, store)
+	request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer request.Close()
 	// The Rust owner reports Closed after exhausting its cryptographic budget.
 	// Exercise that real boundary without a test-only limit or millions of calls.
-	store.sessions[id].session.core.Close()
-	if _, _, err := store.AcceptStart(id, 1, storedStart(t, root, id, public, 1)); !errors.Is(err, ErrClosed) {
+	store.sessions[client.ID].session.core.Close()
+	if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 1, client.Start(1)); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 	if stats := store.Diagnostics(); stats.Open != 0 || stats.Retained != 1 || stats.Active != 1 || retained.Load() != 1 {
@@ -55,41 +56,41 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 		}
 		defer store.Close()
 		grace := time.Duration(store.setup.idleSeconds) * time.Second
-		expired, _, _ := openStoredSession(t, store)
+		expired := openStoredSession(t, store).ID
 		time.Sleep(grace + deliveryAllowance)
-		old, oldRoot, oldPublic := openStoredSession(t, store)
-		active, root, initialPublic := openStoredSession(t, store)
-		request, _, err := store.AcceptStart(active, 0, storedStart(t, root, active, initialPublic, 0))
+		old := openStoredSession(t, store)
+		active := openStoredSession(t, store)
+		request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, active.ID, 0, active.Start(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		request2, _, err := store.AcceptStart(active, 1, storedStart(t, root, active, initialPublic, 1))
+		request2, _, err := store.AcceptStart(t.Context(), netip.Addr{}, active.ID, 1, active.Start(1))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer request.Close()
 		defer request2.Close()
-		pinned, _, _ := openStoredSession(t, store)
+		pinned := openStoredSession(t, store).ID
 		// Model the interval between pinning and first-record authentication.
 		store.sessions[pinned].pins++
 		time.Sleep(grace)
-		fresh, _, _ := openStoredSession(t, store)
-		invalid := storedStart(t, oldRoot, old, oldPublic, 0)
+		fresh := openStoredSession(t, store).ID
+		invalid := old.Start(0)
 		invalid[len(invalid)-1] ^= 1
-		if _, _, err := store.AcceptStart(old, 0, invalid); !errors.Is(err, ErrAuthentication) {
+		if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, old.ID, 0, invalid); !errors.Is(err, ErrAuthentication) {
 			t.Fatal(err)
 		}
-		if store.ReclaimIdle(0) != 0 || store.ReclaimIdle(1) != 1 || store.sessions[expired] != nil || store.sessions[old] == nil {
+		if store.ReclaimIdle(0) != 0 || store.ReclaimIdle(1) != 1 || store.sessions[expired] != nil || store.sessions[old.ID] == nil {
 			t.Fatal("expired sessions must be reclaimed before unused live sessions")
 		}
-		if store.ReclaimIdle(10) != 1 || store.sessions[old] != nil || store.sessions[active] == nil || store.sessions[pinned] == nil || store.sessions[fresh] == nil {
+		if store.ReclaimIdle(10) != 1 || store.sessions[old.ID] != nil || store.sessions[active.ID] == nil || store.sessions[pinned] == nil || store.sessions[fresh] == nil {
 			t.Fatal("pressure must preserve active, authenticating and recently used sessions")
 		}
 		if _, err := request.Seal(Metadata, []byte("response")); err != nil {
 			t.Fatal(err)
 		}
 		request.Close()
-		if store.sessions[active].idle != nil {
+		if store.sessions[active.ID].idle != nil {
 			t.Fatal("one remaining request still owns the session")
 		}
 		request2.Close()
@@ -110,27 +111,64 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 	})
 }
 
-func TestStoreReclaimDoesNotWaitForAnotherLifecycleOperation(t *testing.T) {
-	store, _ := storeFixture(t, &setupReporter{})
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if store.ReclaimIdle(1) != 0 {
-		t.Fatal("reclamation must not wait or reenter the store")
+func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
+	store, err := NewStore(newSetup(t, &setupReporter{}), func() (func(), bool) { return func() {}, true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	customer := openStoredSession(t, store)
+	request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, customer.ID, 0, customer.Start(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unpaid := store.Diagnostics().Unpaid; unpaid != 1 {
+		t.Fatalf("%d unpaid sessions before the hold", unpaid)
+	}
+	request.Paid()
+	request.Paid()
+	request.Close()
+	if store.Diagnostics().Unpaid != 0 {
+		t.Fatal("a hold did not mark its session")
+	}
+	authenticating := openStoredSession(t, store).ID
+	store.sessions[authenticating].pins++
+	oldest, next := openStoredSession(t, store).ID, openStoredSession(t, store).ID
+	third := openStoredSession(t, store).ID
+	for range protectedUnpaidSessions - 1 {
+		openStoredSession(t, store)
+	}
+	if store.ReclaimUnpaid(0) != 0 || store.ReclaimUnpaid(1) != 1 || store.sessions[oldest] != nil || store.sessions[next] == nil {
+		t.Fatal("the oldest unpaid session did not go first")
+	}
+	if store.ReclaimUnpaid(1_000) != 2 || store.sessions[next] != nil || store.sessions[third] != nil {
+		t.Fatal("the newest unpaid sessions did not stay")
+	}
+	if store.sessions[authenticating] == nil || store.sessions[customer.ID] == nil {
+		t.Fatal("an authenticating session or a customer's was ended")
+	}
+	store.sessions[authenticating].pins--
+	if got := store.Diagnostics(); got.Open != protectedUnpaidSessions+1 || got.Unpaid != protectedUnpaidSessions || got.Evicted != 3 {
+		t.Fatalf("%+v", got)
+	}
+	store.Close()
+	if got := store.Diagnostics(); got.Open != 0 || got.Unpaid != 0 || got.Retained != 0 || store.idle.Len() != 0 || store.unpaid.Len() != 0 {
+		t.Fatalf("closing left %+v", got)
 	}
 }
 
 func TestStoreReclamationRacingWithStartsNeverDestroysAnAdmittedRequest(t *testing.T) {
 	for range 10 {
 		store, retained := storeFixture(t, &setupReporter{})
-		id, root, initialPublic := openStoredSession(t, store)
-		store.sessions[id].lastUsed = time.Now().Add(-time.Duration(store.setup.idleSeconds) * time.Second)
+		client := openStoredSession(t, store)
+		store.sessions[client.ID].lastUsed = time.Now().Add(-time.Duration(store.setup.idleSeconds) * time.Second)
 		start := make(chan struct{})
 		var workers sync.WaitGroup
 		for number := range uint64(16) {
-			wire := storedStart(t, root, id, initialPublic, number)
+			wire := client.Start(number)
 			workers.Go(func() {
 				<-start
-				request, _, err := store.AcceptStart(id, number, wire)
+				request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, number, wire)
 				if errors.Is(err, ErrClosed) {
 					return
 				}

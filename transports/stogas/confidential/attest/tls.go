@@ -93,7 +93,12 @@ func ConfigureTLS(base *tls.Config, admitted func() bool, issue NativeCertificat
 		}
 		strict := base.Clone()
 		strict.MinVersion, strict.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
-		strict.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}
+		// ML-KEM-1024 alone is for a client that chose it, as the NSA's CNSA 2.0 prescribes.
+		group := tls.SecP384r1MLKEM1024
+		if !slices.Contains(hello.SupportedCurves, group) {
+			group = tls.MLKEM1024
+		}
+		strict.CurvePreferences = []tls.CurveID{group}
 		strict.NextProtos = []string{"h2", "http/1.1"}
 		strict.Certificates = nil
 		strict.NameToCertificate = nil

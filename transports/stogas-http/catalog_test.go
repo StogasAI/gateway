@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 )
 
 func catalogRequest(t *testing.T, path string, headers map[string]string) *requestContext {
@@ -122,7 +123,7 @@ func TestPublicDocumentsAreCompressedAndRevalidated(t *testing.T) {
 			}
 		}
 		encrypted := catalogRequest(t, path, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tag})
-		encrypted.encrypted = true
+		encrypted.encrypted = new(channel.ServerRequest)
 		handler(encrypted)
 		if response := testResponse(encrypted); response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), text) {
 			t.Fatalf("%s in an encrypted session = %d without its text", path, response.Code)

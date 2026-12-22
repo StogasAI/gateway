@@ -191,7 +191,7 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	}
 	// The dashboard sends its session's token only in encrypted requests. A workload's token
 	// replaces an API key wherever one goes.
-	if billing.IsWorkloadCredential(token) || ctx.encrypted && billing.IsDashboardCredential(token) {
+	if billing.IsWorkloadCredential(token) || ctx.encrypted != nil && billing.IsDashboardCredential(token) {
 		credential, credentialErr := s.runtime.ParseTokenCredential(token)
 		if credential != nil {
 			ctx.tokenCredential = credential

@@ -1,8 +1,10 @@
 package channel
 
 import (
+	"context"
 	"errors"
 	"io"
+	"net/netip"
 )
 
 // Incoming owns one request's record states and one bounded receive buffer.
@@ -21,7 +23,7 @@ type Incoming struct {
 // Accept reads and authenticates only the dispatch prefix and first credential
 // record. Metadata borrows the receive buffer until the first Read or Close.
 // A rejected start never creates a response cipher, including duplicate starts.
-func Accept(store *Store, input io.Reader) (*Incoming, []byte, error) {
+func Accept(ctx context.Context, store *Store, client netip.Addr, input io.Reader) (*Incoming, []byte, error) {
 	var prefix [RequestPrefixBytes]byte
 	if _, err := io.ReadFull(input, prefix[:]); err != nil {
 		return nil, nil, err
@@ -35,7 +37,7 @@ func Accept(store *Store, input io.Reader) (*Incoming, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	state, metadata, err := store.AcceptStart(id, number, encoded)
+	state, metadata, err := store.AcceptStart(ctx, client, id, number, encoded)
 	if err != nil {
 		clear(r.buffer[:])
 		return nil, nil, err

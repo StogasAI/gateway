@@ -489,4 +489,7 @@ leaves in TARGET. SETUP runs before the build."
    "https://github.com/StogasAI/stogas"
    "Offline Stogas evidence verifier library for the gateway"
    license:asl2.0
-   #:install-directory "lib"))
+   #:install-directory "lib"
+   ;; Guests run on EPYC processors with SEV-SNP, and the first of them already
+   ;; has these instructions.  They halve the time of a session's ratchet step.
+   #:setup #~(setenv "RUSTFLAGS" "-C target-cpu=x86-64-v3")))

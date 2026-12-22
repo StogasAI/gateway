@@ -90,10 +90,13 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 }
 
 // markPaid keeps memory pressure from ending the response once a billing hold
-// pays for its output.
+// pays for its output, and from ending its encrypted session before others.
 func (ctx *requestContext) markPaid() {
 	if ctx.response != nil {
 		ctx.response.paid.Store(true)
+	}
+	if ctx.encrypted != nil {
+		ctx.encrypted.Paid()
 	}
 }
 

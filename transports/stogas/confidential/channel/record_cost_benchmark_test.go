@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	ref "github.com/StogasAI/stogas/go/reference"
 )
 
 // Measures authenticated record consumption through the actual Go/Rust stream
@@ -32,17 +34,16 @@ func TestRecordConsumptionProbe(t *testing.T) {
 	var wireBytes int
 	for range config.Rounds {
 		// Each session has fresh setup keys; encode its upload before timing.
-		session, client := testServerSession(t)
-		encoder := newRecords(requestMessage(client, 0), client.ID, 0, requestDirection)
-		metadata := sealRecord(t, encoder, Metadata, []byte(`{"method":"POST","path":"/v1/chat/completions"}`))
+		session, client := testServerSession(t, ref.MLKEM1024P384)
+		encoder := client.Request(0)
+		metadata := encoder.Seal(byte(Metadata), []byte(`{"method":"POST","path":"/v1/chat/completions"}`))
 		wire := make([]byte, 0, config.BodyBytes+(records+1)*RecordOverhead)
 		for remaining := config.BodyBytes; remaining > 0; {
 			size := min(remaining, len(body))
-			wire = append(wire, sealRecord(t, encoder, Data, body[:size])...)
+			wire = append(wire, encoder.Seal(byte(Data), body[:size])...)
 			remaining -= size
 		}
-		wire = append(wire, sealRecord(t, encoder, Finished, nil)...)
-		encoder.fail(ErrClosed)
+		wire = append(wire, encoder.Seal(byte(Finished), nil)...)
 		wireBytes = len(metadata) + len(wire)
 		state, _, err := session.AcceptStart(0, metadata)
 		if err != nil {

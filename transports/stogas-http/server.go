@@ -23,6 +23,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
+	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	proxyproto "github.com/pires/go-proxyproto"
@@ -559,11 +560,18 @@ func (s *Server) confidentialTLSConfig() *tls.Config {
 // BoringSSL clients send X25519MLKEM768's, so a client that supports both would otherwise get
 // the weaker one, and an organization that allows only the stronger would refuse a client
 // that has it. Such a client pays one more round trip for each new connection.
+//
+// ML-KEM-1024 alone is for a client that offers no hybrid, as one that follows the NSA's CNSA
+// 2.0 does. It rests on one algorithm, so nobody who has a hybrid gets it.
 func strongestKeyExchange(config *tls.Config) *tls.Config {
-	strongest := config.Clone()
-	strongest.GetConfigForClient = nil
-	strongest.MinVersion = tls.VersionTLS13
-	strongest.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}
+	only := func(group tls.CurveID) *tls.Config {
+		narrowed := config.Clone()
+		narrowed.GetConfigForClient = nil
+		narrowed.MinVersion = tls.VersionTLS13
+		narrowed.CurvePreferences = []tls.CurveID{group}
+		return narrowed
+	}
+	strongest, alone := only(tls.SecP384r1MLKEM1024), only(tls.MLKEM1024)
 	selected := config.Clone()
 	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 		if config.GetConfigForClient != nil {
@@ -571,8 +579,14 @@ func strongestKeyExchange(config *tls.Config) *tls.Config {
 				return specific, err
 			}
 		}
-		if slices.Contains(hello.SupportedCurves, tls.SecP384r1MLKEM1024) && slices.Contains(hello.SupportedVersions, tls.VersionTLS13) {
+		offers := func(group tls.CurveID) bool { return slices.Contains(hello.SupportedCurves, group) }
+		switch {
+		case !slices.Contains(hello.SupportedVersions, tls.VersionTLS13):
+			return nil, nil
+		case offers(tls.SecP384r1MLKEM1024):
 			return strongest, nil
+		case offers(tls.MLKEM1024) && !slices.ContainsFunc(keyexchange.PostQuantum, offers):
+			return alone, nil
 		}
 		return nil, nil
 	}

@@ -6,10 +6,8 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"os"
+	"net/netip"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -19,6 +17,7 @@ import (
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 type setupReporter struct {
@@ -36,30 +35,6 @@ func (s *setupReporter) Quote(_ context.Context, data [64]byte) ([]byte, error) 
 	binary.LittleEndian.PutUint32(report[0x34:], 1)
 	copy(report[0x50:0x90], data[:])
 	return attest.EncodeEnvelope(attest.Envelope{Provider: attest.ProviderSEVGuest, Report: base64.RawURLEncoding.EncodeToString(report)})
-}
-
-type setupFixture struct {
-	Seed     string `json:"seed_hex"`
-	Hello    string `json:"hello_hex"`
-	Response string `json:"response_hex"`
-	Root     string `json:"root_hex"`
-}
-
-func setupVector(t *testing.T) (setupFixture, []byte) {
-	t.Helper()
-	var vector setupFixture
-	encoded, err := os.ReadFile("testdata/setup.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(encoded, &vector); err != nil {
-		t.Fatal(err)
-	}
-	hello, err := hex.DecodeString(vector.Hello)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return vector, hello
 }
 
 func testBatchSigner(t testing.TB) *verifier.NodeKeys {
@@ -90,61 +65,48 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 	return setup
 }
 
-// setupClient completes a reply with the verifier's independent Go client, which pins the public
-// setup contract.
-func setupClient(t *testing.T, seed, hello, response, boot []byte) *ref.Session {
-	t.Helper()
-	client, err := ref.NewSetup(1, seed)
-	if err != nil || !bytes.Equal(client.Hello, hello) {
-		t.Fatal("the reference hello differs from the vector", err)
-	}
-	session, err := client.Complete(response[:serverSetupPrefixBytes+32], sha512.Sum512(boot))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return session
-}
-
 func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
-	vector, hello := setupVector(t)
-	seed, _ := hex.DecodeString(vector.Seed)
-	reporter := &setupReporter{}
-	setup := newSetup(t, reporter)
-	var lastID [32]byte
-	for range 2 {
-		session, response, err := setup.Accept(context.Background(), hello)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer session.Close()
-		if session.ID() == lastID || len(response) > MaxServerSetupBytes {
-			t.Fatal("reused identity or oversized setup")
-		}
-		lastID = session.ID()
-		if !bytes.Equal(response[:6], []byte("STGS\x01\x02")) || binary.BigEndian.Uint32(response[38:42]) != 60 {
-			t.Fatal("wrong setup metadata")
-		}
-		client := setupClient(t, seed, hello, response, setup.boot.Document)
-		// The quoted evidence must commit this exact transcript and boot.
-		evidence, err := ref.ParseSessionEvidence(response[serverSetupPrefixBytes+32+4:])
-		if err != nil || !bytes.Equal(evidence.Document, setup.boot.Document) {
-			t.Fatal("setup evidence differs", err)
-		}
-		leaf := ref.E2EELeaf(byte(attest.Production), sha512.Sum512(setup.boot.Document), client.Transcript)
-		if err := ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90])); err != nil {
-			t.Fatal(err)
-		}
-		for _, number := range []uint64{0, 2, 1} {
-			encoder := newRecords(requestMessage(client, number), session.ID(), number, requestDirection)
-			request, metadata, err := session.AcceptStart(number, sealRecord(t, encoder, Metadata, []byte("credentials")))
-			if err != nil || string(metadata) != "credentials" {
-				t.Fatalf("request establishment: %v", err)
+	for _, exchange := range []ref.Exchange{ref.MLKEM1024, ref.MLKEM1024P384} {
+		t.Run(exchange.Name(), func(t *testing.T) {
+			setup, reporter := channeltest.NewSetup(t, exchange), &setupReporter{}
+			server := newSetup(t, reporter)
+			var lastID [32]byte
+			for range 2 {
+				session, response, err := server.Accept(context.Background(), netip.Addr{}, setup.Hello)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer session.Close()
+				if session.ID() == lastID {
+					t.Fatal("reused identity")
+				}
+				lastID = session.ID()
+				if !bytes.Equal(response[:6], []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || binary.BigEndian.Uint32(response[38:42]) != 60 {
+					t.Fatal("wrong setup metadata")
+				}
+				completed := channeltest.Complete(t, setup, response, server.boot.Document)
+				// The quoted evidence must commit this exact transcript and boot.
+				evidence, err := ref.ParseSessionEvidence(response[exchange.SetupPrefixBytes()+32+4:])
+				if err != nil || !bytes.Equal(evidence.Document, server.boot.Document) {
+					t.Fatal("setup evidence differs", err)
+				}
+				leaf := ref.E2EELeaf(byte(attest.Production), sha512.Sum512(server.boot.Document), completed.Transcript)
+				if err := ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90])); err != nil {
+					t.Fatal(err)
+				}
+				client := channeltest.NewClient(completed)
+				for _, number := range []uint64{0, 2, 1} {
+					request, metadata, err := session.AcceptStart(number, client.Start(number))
+					if err != nil || string(metadata) != "credentials" || request.KeyExchange != byte(exchange) {
+						t.Fatalf("request establishment: %v", err)
+					}
+					request.Close()
+				}
 			}
-			request.Close()
-		}
-	}
-	if reporter.calls.Load() != 2 {
-		t.Fatalf("quotes generated for requests: %d", reporter.calls.Load())
+			if reporter.calls.Load() != 2 {
+				t.Fatalf("quotes generated for requests: %d", reporter.calls.Load())
+			}
+		})
 	}
 }
 
@@ -171,28 +133,34 @@ func TestRequestPrefixBindsFullIdentityAndNumber(t *testing.T) {
 }
 
 func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
-	_, hello := setupVector(t)
+	hello := channeltest.NewSetup(t, ref.MLKEM1024P384).Hello
 	reporter := &setupReporter{}
 	setup := newSetup(t, reporter)
-	for _, index := range []int{0, 4, 5, 6, clientSetupBytes - 32} {
+	change := func(index int, value byte) []byte {
 		changed := slices.Clone(hello)
-		if index == clientSetupBytes-32 {
-			clear(changed[index:])
-		} else {
-			changed[index] ^= 1
-		}
-		if session, _, err := setup.Accept(context.Background(), changed); err == nil || session != nil {
-			t.Fatalf("accepted invalid hello %d", index)
-		}
+		changed[index] = value
+		return changed
 	}
-	for _, malformed := range [][]byte{nil, hello[:len(hello)-1], append(slices.Clone(hello), 0)} {
-		if session, _, err := setup.Accept(context.Background(), malformed); err == nil || session != nil {
-			t.Fatal("accepted wrong hello size")
+	noncanonical := change(39, 0xff)
+	noncanonical[40] = 0xff
+	for name, invalid := range map[string][]byte{
+		"magic":        change(0, 'T'),
+		"key exchange": change(4, byte(ref.MLKEM1024)),
+		"kind":         change(5, 2),
+		"environment":  change(6, byte(attest.Staging)),
+		"ML-KEM key":   noncanonical,
+		"P-384 key":    change(len(hello)-1, hello[len(hello)-1]^1),
+		"nothing":      nil,
+		"too short":    hello[:len(hello)-1],
+		"too long":     append(slices.Clone(hello), 0),
+	} {
+		if session, _, err := setup.Accept(context.Background(), netip.Addr{}, invalid); err == nil || session != nil {
+			t.Fatalf("accepted a hello with an invalid %s", name)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if session, _, err := setup.Accept(ctx, hello); !errors.Is(err, context.Canceled) || session != nil {
+	if session, _, err := setup.Accept(ctx, netip.Addr{}, hello); !errors.Is(err, context.Canceled) || session != nil {
 		t.Fatal("accepted canceled setup")
 	}
 	if reporter.calls.Load() != 0 {
@@ -200,62 +168,59 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 	}
 }
 
-// The linked SDK core owns the second key exchange, whose client the SDK's own tests run. Here
-// the gateway admits its sizes and returns the larger reply, whose ratchet key adds an X448 key
-// before the second exchange's reply; every 21,520 bytes are a FrodoKEM public key, and the X448
-// key is the curve's base point, because the core refuses a point of low order such as zero.
 func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
-	_, hello := setupVector(t)
 	setup := newSetup(t, &setupReporter{})
-	frodo := append(slices.Clone(hello), make([]byte, secondHelloBytes)...)
-	frodo[4], frodo[len(frodo)-x448Bytes] = 2, 5
-	for _, test := range []struct {
-		hello  []byte
-		header string
-		extra  int
-	}{{hello, "STGS\x01\x02", 0}, {frodo, "STGS\x02\x02", x448Bytes + secondReplyBytes}} {
-		size, ok := ClientSetupBytes([6]byte(test.hello))
-		if !ok || size != len(test.hello) {
-			t.Fatalf("setup header %x names %d bytes", test.hello[:6], size)
+	hellos := map[ref.Exchange][]byte{
+		ref.MLKEM1024:     channeltest.NewSetup(t, ref.MLKEM1024).Hello,
+		ref.MLKEM1024P384: channeltest.NewSetup(t, ref.MLKEM1024P384).Hello,
+		ref.Full:          channeltest.FullHello(t),
+	}
+	for exchange, hello := range hellos {
+		size, ok := ClientSetupBytes([6]byte(hello))
+		if !ok || size != len(hello) {
+			t.Fatalf("setup header %x names %d bytes", hello[:6], size)
 		}
-		session, response, err := setup.Accept(context.Background(), test.hello)
+		session, response, err := setup.Accept(context.Background(), netip.Addr{}, hello)
 		if err != nil {
 			t.Fatal(err)
 		}
 		session.Close()
-		evidence := int(binary.BigEndian.Uint32(response[serverSetupPrefixBytes+test.extra+32:]))
-		if string(response[:6]) != test.header || len(response) != serverSetupPrefixBytes+test.extra+32+4+evidence {
-			t.Fatalf("setup header %x got a reply of %d bytes", test.hello[:6], len(response))
+		prefix := exchange.SetupPrefixBytes()
+		evidence := int(binary.BigEndian.Uint32(response[prefix+32:]))
+		if session.keyExchange != byte(exchange) || !bytes.Equal(response[:6], []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || len(response) != prefix+32+4+evidence {
+			t.Fatalf("setup header %x got a reply of %d bytes", hello[:6], len(response))
+		}
+		// A hello of one key exchange under another's header fails before any quote.
+		for other := range hellos {
+			mixed := slices.Clone(hello)
+			mixed[4] = byte(other)
+			if session, _, err := setup.Accept(context.Background(), netip.Addr{}, mixed); other != exchange && (err == nil || session != nil) {
+				t.Fatalf("accepted a hello of %s as %s", exchange.Name(), other.Name())
+			}
 		}
 	}
-	for _, prefix := range []string{"STGS\x01\x03", "STGS\x02\x02", "STGT\x01\x01"} {
+	for _, prefix := range []string{"STGS\x02\x03", "STGS\x02\x02", "STGT\x02\x01"} {
 		if _, ok := ClientSetupBytes([6]byte([]byte(prefix))); ok {
 			t.Fatalf("%q opened a session setup", prefix)
 		}
 	}
-	for _, prefix := range []string{"STGS\x03\x01", "STGS\x00\x01"} {
+	for _, prefix := range []string{"STGS\x04\x01", "STGS\x00\x01"} {
 		if size, ok := ClientSetupBytes([6]byte([]byte(prefix))); !ok || size != 0 {
 			t.Fatalf("%q names a key exchange", prefix)
-		}
-	}
-	// A hello of one key exchange under the other's header fails before any quote.
-	for _, mixed := range [][]byte{append([]byte("STGS\x02\x01"), hello[6:]...), append([]byte("STGS\x01\x01"), frodo[6:]...)} {
-		if session, _, err := setup.Accept(context.Background(), mixed); err == nil || session != nil {
-			t.Fatal("accepted a hello under another key exchange's header")
 		}
 	}
 }
 
 func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		_, hello := setupVector(t)
+		hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
 		block := make(chan struct{})
 		reporter := &setupReporter{block: block}
 		setup := newSetup(t, reporter)
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan error, 1)
 		go func() {
-			session, response, err := setup.Accept(ctx, hello)
+			session, response, err := setup.Accept(ctx, netip.Addr{}, hello)
 			if session != nil || response != nil {
 				result <- errors.New("canceled setup published state")
 			} else {

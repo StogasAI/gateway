@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-const (
-	ReplayWindow       = 256
-	SkippedKeyLifetime = time.Minute
-)
-
 // Replay and malformed first-record failures share the core's closed error code.
 var ErrReplay = ErrRecord
 
@@ -40,8 +35,13 @@ type ServerRequest struct {
 	incoming    *verifier.ChannelReader
 	outgoing    *verifier.ChannelWriter
 	once        sync.Once
+	pay         func()
 	release     func()
 }
+
+// Paid tells the store that a hold paid for the request, so that memory pressure
+// spares its session.
+func (r *ServerRequest) Paid() { r.pay() }
 
 func (r *ServerRequest) Open(encoded []byte) (Kind, []byte, error) {
 	kind, content, err := r.incoming.Open(encoded)

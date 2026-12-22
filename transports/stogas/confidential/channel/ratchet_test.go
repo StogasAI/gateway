@@ -3,7 +3,6 @@ package channel
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -13,86 +12,71 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 )
 
-func firstRecord(t *testing.T, client *ref.Session, number uint64) []byte {
-	t.Helper()
-	encoder := newRecords(requestMessage(client, number), client.ID, number, requestDirection)
-	return sealRecord(t, encoder, Metadata, []byte("credentials"))
-}
+// The core accepts a request this long after a later one arrived.
+const lateRequests = time.Minute
 
-func TestRatchetAuthenticationIsTransactionalAndBounded(t *testing.T) {
-	session, client := testServerSession(t)
+func TestAForgedStartUsesNoKeyHoweverFarAheadItIs(t *testing.T) {
+	session, client := testServerSession(t, ref.MLKEM1024P384)
 	defer session.Close()
-	for _, number := range []uint64{ReplayWindow, 1 << 50, ^uint64(0)} {
-		if request, _, err := session.AcceptStart(number, make([]byte, RecordOverhead)); request != nil || !errors.Is(err, ErrRecordLimit) {
-			t.Fatalf("unbounded jump admitted: %d %v", number, err)
+	for _, number := range []uint64{1 << 30, 1 << 50, ^uint64(0)} {
+		if request, _, err := session.AcceptStart(number, client.Start(0)); request != nil || !errors.Is(err, ErrRecordLimit) {
+			t.Fatalf("admitted a number after a session's last one: %d %v", number, err)
 		}
 	}
-	first := firstRecord(t, client, ReplayWindow-1)
-	corrupt := slices.Clone(first)
-	corrupt[len(corrupt)-1] ^= 1
-	if _, _, err := session.AcceptStart(ReplayWindow-1, corrupt); !errors.Is(err, ErrAuthentication) {
-		t.Fatal(err)
+	for _, number := range []uint64{3_000, 0, 2_999} {
+		forged := client.Start(number)
+		forged[len(forged)-1] ^= 1
+		if request, _, err := session.AcceptStart(number, forged); request != nil || !errors.Is(err, ErrAuthentication) {
+			t.Fatal(number, err)
+		}
+		request, _, err := session.AcceptStart(number, client.Start(number))
+		if err != nil {
+			t.Fatal(number, err)
+		}
+		request.Close()
 	}
-	request, _, err := session.AcceptStart(ReplayWindow-1, first)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request.Close()
-	zero := firstRecord(t, client, 0)
-	corrupt = slices.Clone(zero)
-	corrupt[len(corrupt)-1] ^= 1
-	if _, _, err := session.AcceptStart(0, corrupt); !errors.Is(err, ErrAuthentication) {
-		t.Fatal(err)
-	}
-	request, _, err = session.AcceptStart(0, zero)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request.Close()
-
 }
 
-func TestRatchetSkippedExpiryDoesNotExpireAdmittedWork(t *testing.T) {
+func TestLateRequestsExpireAndAdmittedWorkDoesNot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		session, client := testServerSession(t)
+		session, client := testServerSession(t, ref.MLKEM1024)
 		defer session.Close()
-		request, _, err := session.AcceptStart(3, firstRecord(t, client, 3))
+		upload := client.Request(3)
+		request, _, err := session.AcceptStart(3, upload.Seal(byte(Metadata), []byte("credentials")))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer request.Close()
-		time.Sleep(SkippedKeyLifetime - time.Nanosecond)
-		delayed, _, err := session.AcceptStart(1, firstRecord(t, client, 1))
+		time.Sleep(lateRequests - time.Nanosecond)
+		delayed, _, err := session.AcceptStart(1, client.Start(1))
 		if err != nil {
 			t.Fatal("expired early", err)
 		}
 		delayed.Close()
-		later, _, err := session.AcceptStart(5, firstRecord(t, client, 5))
+		later, _, err := session.AcceptStart(5, client.Start(5))
 		if err != nil {
 			t.Fatal(err)
 		}
 		later.Close()
 		time.Sleep(time.Nanosecond)
-		if _, _, err = session.AcceptStart(0, firstRecord(t, client, 0)); !errors.Is(err, ErrReplay) {
+		if _, _, err = session.AcceptStart(0, client.Start(0)); !errors.Is(err, ErrReplay) {
 			t.Fatal("accepted expired number", err)
 		}
-		live := firstRecord(t, client, 4)
+		live := client.Start(4)
 		live[len(live)-1] ^= 1
 		if _, _, err = session.AcceptStart(4, live); !errors.Is(err, ErrAuthentication) {
-			t.Fatal("new delayed key expired early", err)
+			t.Fatal("a request that became late now expired early", err)
 		}
 		time.Sleep(time.Hour)
 		session.expire(time.Now())
-		if _, _, err = session.AcceptStart(4, firstRecord(t, client, 4)); !errors.Is(err, ErrReplay) {
+		if _, _, err = session.AcceptStart(4, client.Start(4)); !errors.Is(err, ErrReplay) {
 			t.Fatal("maintenance retained expired key", err)
 		}
-		// Neither a delayed upload nor a long response inherits the missing-start TTL.
-		encoder := newRecords(requestMessage(client, 3), client.ID, 3, requestDirection)
-		_ = sealRecord(t, encoder, Metadata, []byte("credentials"))
-		if _, _, err = request.Open(sealRecord(t, encoder, Data, []byte("late upload"))); err != nil {
+		// Neither a slow upload nor a long response has the late request's deadline.
+		if _, _, err = request.Open(upload.Seal(byte(Data), []byte("late upload"))); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err = request.Open(sealRecord(t, encoder, Finished, nil)); err != nil {
+		if _, _, err = request.Open(upload.Seal(byte(Finished), nil)); err != nil {
 			t.Fatal(err)
 		}
 		if err = request.Complete(); err != nil {
@@ -102,43 +86,36 @@ func TestRatchetSkippedExpiryDoesNotExpireAdmittedWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		decoder := responseRecords(client, 3)
-		if _, data, err := decoder.open(response); err != nil || !bytes.Equal(data, []byte("status=200")) {
+		if _, data, err := client.Reply(3).Open(response); err != nil || !bytes.Equal(data, []byte("status=200")) {
 			t.Fatal("active response expired", err)
 		}
 	})
 }
 
-func TestRatchetReorderedStartsMatchReference(t *testing.T) {
+// Each request arrives once, in any order and at any distance, until a minute after a later one.
+func TestReorderedStartsMatchTheModel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		session, client := testServerSession(t)
+		session, client := testServerSession(t, ref.MLKEM1024)
 		defer session.Close()
 		random := rand.New(rand.NewPCG(16, 42))
-		const count = ReplayWindow * 3
-		// Generate once; retaining roots and all test keys is never production behavior.
-		encoded := make([][]byte, count)
-		chain := referenceChain(client)
+		// The newest number rises by about 150 within the minute, so the lowest of the 256 numbers
+		// that a step picks from are too late.
+		const steps, each, spread = 1600, 2, 256
+		encoded := make([][]byte, steps/each+spread)
 		for number := range encoded {
-			key, next := referenceStep(&chain, uint64(number)+1)
-			chain = next
-			encoder := newRecords(key, client.ID, uint64(number), requestDirection)
-			encoded[number] = sealRecord(t, encoder, Metadata, []byte("m"))
+			encoded[number] = client.Start(uint64(number))
 		}
 		seen := make(map[uint64]bool)
 		expiry := make(map[uint64]time.Time)
+		late := 0
 		var next uint64
-		for index := 0; index < 6000; index++ {
+		for index := range steps {
 			if index%97 == 0 {
 				time.Sleep(19 * time.Second)
 			}
-			number := random.Uint64N(count)
+			number := uint64(index/each) + random.Uint64N(spread)
 			now := time.Now()
-			allowed := !seen[number]
-			if number >= next {
-				allowed = allowed && number-next < ReplayWindow
-			} else {
-				allowed = allowed && next-number <= ReplayWindow && now.Before(expiry[number])
-			}
+			allowed := !seen[number] && (number >= next || now.Before(expiry[number]))
 			forged := index%5 == 0
 			first := slices.Clone(encoded[number])
 			if forged {
@@ -148,81 +125,53 @@ func TestRatchetReorderedStartsMatchReference(t *testing.T) {
 			if (err == nil) != (allowed && !forged) {
 				t.Fatalf("step %d number %d next %d allowed %t forged %t: %v", index, number, next, allowed, forged, err)
 			}
-			if err == nil {
-				request.Close()
-				seen[number] = true
-				if number >= next {
-					for n := next; n < number; n++ {
-						expiry[n] = now.Add(SkippedKeyLifetime)
-					}
-					next = number + 1
+			if err != nil {
+				if !seen[number] && !forged {
+					late++
 				}
+				continue
 			}
-
+			request.Close()
+			seen[number] = true
+			for ; next <= number; next++ {
+				expiry[next] = now.Add(lateRequests)
+			}
+		}
+		if len(seen) < len(encoded)/2 || late < 50 {
+			t.Fatalf("%d of %d requests arrived, and %d came too late", len(seen), len(encoded), late)
 		}
 	})
 }
 
-func BenchmarkRatchetWarmStart(b *testing.B) {
-	session, client := testServerSession(b)
-	defer session.Close()
-	chain := referenceChain(client)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for number := 0; number < b.N; number++ {
-		key, next := referenceStep(&chain, uint64(number)+1)
-		chain = next
-		encoder := newRecords(key, client.ID, uint64(number), requestDirection)
-		encoded, _ := encoder.seal(Metadata, []byte("m"))
-		request, _, err := session.AcceptStart(uint64(number), encoded)
-		if err != nil {
-			b.Fatal(err)
+// Every response opens another turn of the ratchet, and late requests of older ones still arrive.
+func TestTurnsOfOneSession(t *testing.T) {
+	for _, exchange := range []ref.Exchange{ref.MLKEM1024, ref.MLKEM1024P384} {
+		session, client := testServerSession(t, exchange)
+		defer session.Close()
+		answer := func(number uint64) {
+			t.Helper()
+			request, metadata, err := session.AcceptStart(number, client.Start(number))
+			if err != nil || string(metadata) != "credentials" || request.KeyExchange != byte(exchange) {
+				t.Fatalf("%s: request %d: %v", exchange.Name(), number, err)
+			}
+			defer request.Close()
+			response, err := request.Seal(Metadata, []byte("status=200"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, data, err := client.Reply(number).Open(response); err != nil || string(data) != "status=200" {
+				t.Fatalf("%s: response %d: %v", exchange.Name(), number, err)
+			}
 		}
-		request.Close()
-	}
-}
-func BenchmarkRatchetMaximumUnauthenticatedGap(b *testing.B) {
-	for _, gap := range []uint64{0, 32, ReplayWindow - 1} {
-		for _, size := range []int{1, MaxRecordPlaintext - 2 - maxRatchetHeaderBytes} {
-			b.Run(fmt.Sprintf("gap=%d/plaintext=%d", gap, size), func(b *testing.B) {
-				benchmarkUnauthenticatedStart(b, gap, size)
-			})
+		for turn := range uint64(5) {
+			first := 3 * turn
+			// All three belong to one turn, because no response arrived in between.
+			client.Message(first + 2)
+			answer(first + 1)
+			if turn > 0 {
+				answer(first - 3)
+			}
+			answer(first + 2)
 		}
-	}
-}
-
-func benchmarkUnauthenticatedStart(b *testing.B, gap uint64, size int) {
-	session, client := testServerSession(b)
-	defer session.Close()
-	encoder := newRecords(requestMessage(client, gap), client.ID, gap, requestDirection)
-	forged, err := encoder.seal(Metadata, make([]byte, size))
-	if err != nil {
-		b.Fatal(err)
-	}
-	forged[len(forged)-1] ^= 1
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		if _, _, err := session.AcceptStart(gap, forged); err != ErrAuthentication {
-			b.Fatal(err)
-		}
-	}
-}
-
-// Same record/cipher work as warm admission, without the two endpoint chain
-// steps or session lock, to make the incremental ratchet cost measurable.
-func BenchmarkRecordAdmissionBaseline(b *testing.B) {
-	key, id := [32]byte{1}, [32]byte{2}
-	b.ReportAllocs()
-	for number := 0; number < b.N; number++ {
-		client := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
-		encoded, _ := client.seal(Metadata, []byte("m"))
-		incoming := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), requestDirection)
-		if _, _, err := incoming.open(encoded); err != nil {
-			b.Fatal(err)
-		}
-		outgoing := newRecords(referenceMessage{secret: key, header: make([]byte, maxRatchetHeaderBytes)}, id, uint64(number), responseDirection)
-		incoming.fail(ErrClosed)
-		outgoing.fail(ErrClosed)
 	}
 }

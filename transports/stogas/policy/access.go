@@ -23,23 +23,25 @@ var transports = []string{TransportHTTPS, TransportAttestedTLS, TransportE2EE}
 
 // The key exchanges that protect a request on its way to the gateway. Ordinary
 // HTTPS and attested TLS take the name of their TLS group, and an end-to-end
-// encrypted session takes the name that the SDK gives its setup. Request logs
-// name the same key exchanges.
+// encrypted session takes the name that the SDK gives it. ML-KEM-1024 alone has
+// one name for both. Request logs name the same key exchanges.
 const (
-	KeyExchangeSecP384r1MLKEM1024            = "secp384r1mlkem1024"
-	KeyExchangeX25519MLKEM768                = "x25519mlkem768"
-	KeyExchangeSecP256r1MLKEM768             = "secp256r1mlkem768"
-	KeyExchangeSecP384r1                     = "secp384r1"
-	KeyExchangeMLKEM1024P384                 = "mlkem1024-p384"
-	KeyExchangeMLKEM1024P384FrodoKEM1344X448 = "mlkem1024-p384-frodokem-1344-x448"
+	KeyExchangeSecP384r1MLKEM1024 = "secp384r1mlkem1024"
+	KeyExchangeX25519MLKEM768     = "x25519mlkem768"
+	KeyExchangeSecP256r1MLKEM768  = "secp256r1mlkem768"
+	KeyExchangeSecP384r1          = "secp384r1"
+	KeyExchangeMLKEM1024          = "mlkem1024"
+	KeyExchangeMLKEM1024P384      = "mlkem1024-p384"
+	KeyExchangeFull               = "mlkem1024-p384-x448-frodokem1344-sntrup1277"
 )
 
 // keyExchanges lists them as errors do: the hybrid TLS groups, the classical
-// one, then the session setups.
+// one, ML-KEM-1024 alone, then the other ones of sessions.
 var keyExchanges = []string{
 	KeyExchangeSecP384r1MLKEM1024, KeyExchangeX25519MLKEM768, KeyExchangeSecP256r1MLKEM768,
 	KeyExchangeSecP384r1,
-	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024P384FrodoKEM1344X448,
+	KeyExchangeMLKEM1024,
+	KeyExchangeMLKEM1024P384, KeyExchangeFull,
 }
 
 // How a request proved that it may use its key: the key's secret, the token of

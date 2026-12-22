@@ -2,25 +2,17 @@ package channel
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"io"
+	"net/netip"
 	"testing"
+
+	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
-func requestWire(t *testing.T, root, id [32]byte, initialPublic []byte, number uint64, body []byte) []byte {
-	t.Helper()
-	encoder := newRecords(requestMessageFor(root, number, initialPublic), id, number, requestDirection)
-	defer encoder.fail(ErrClosed)
-	encoded := append([]byte(requestHeader), id[:]...)
-	encoded = binary.BigEndian.AppendUint64(encoded, number)
-	encoded = append(encoded, sealRecord(t, encoder, Metadata, []byte(`{"method":"POST","path":"/v1/chat/completions"}`))...)
-	for len(body) != 0 {
-		n := min(len(body), MaxRecordPlaintext)
-		encoded = append(encoded, sealRecord(t, encoder, Data, body[:n])...)
-		body = body[n:]
-	}
-	return append(encoded, sealRecord(t, encoder, Finished, nil)...)
+func requestWire(client *channeltest.Client, number uint64, body []byte) []byte {
+	return client.Wire(number, []byte(`{"method":"POST","path":"/v1/chat/completions"}`), body, MaxRecordPlaintext)
 }
 
 type fragmentReader struct {
@@ -39,12 +31,11 @@ func (r *fragmentReader) Read(output []byte) (int, error) {
 
 func TestStreamOwnershipFragmentationAndCompletion(t *testing.T) {
 	store, retained := storeFixture(t, &setupReporter{})
-	id, root, initialPublic := openStoredSession(t, store)
-	defer clear(root[:])
+	client := openStoredSession(t, store)
 	body := bytes.Repeat([]byte("payload"), MaxRecordPlaintext/4)
 	for index, fragment := range []int{1, 3, 4096, MaxRecordBytes * 2} {
-		wire := requestWire(t, root, id, initialPublic, uint64(index), body)
-		incoming, metadata, err := Accept(store, &fragmentReader{data: wire, size: fragment})
+		wire := requestWire(client, uint64(index), body)
+		incoming, metadata, err := Accept(t.Context(), store, netip.Addr{}, &fragmentReader{data: wire, size: fragment})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,25 +63,20 @@ func TestStreamOwnershipFragmentationAndCompletion(t *testing.T) {
 		if err := outgoing.Finish(); err != nil {
 			t.Fatal(err)
 		}
-		decoder := responseRecordsFor(root, id, initialPublic, uint64(index))
+		decoder := client.Reply(uint64(index))
 		var actual []byte
 		for response.Len() > 0 {
-			size, err := RecordSize(response.Bytes()[:4])
+			kind, content, err := decoder.Read(&response)
 			if err != nil {
 				t.Fatal(err)
 			}
-			kind, content, err := decoder.open(response.Next(size))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if kind == Data {
+			if Kind(kind) == Data {
 				actual = append(actual, content...)
 			}
 		}
-		if !bytes.Equal(actual, body) || decoder.complete() != nil {
+		if !bytes.Equal(actual, body) || !decoder.Finished {
 			t.Fatal("response is incomplete")
 		}
-		decoder.fail(ErrClosed)
 		if err := outgoing.Finish(); !errors.Is(err, ErrClosed) {
 			t.Fatal("reused completed writer")
 		}
@@ -104,16 +90,15 @@ func TestStreamOwnershipFragmentationAndCompletion(t *testing.T) {
 
 func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 	store, _ := storeFixture(t, &setupReporter{})
-	id, root, initialPublic := openStoredSession(t, store)
-	defer clear(root[:])
+	client := openStoredSession(t, store)
 	// Test transport framing boundaries; the core exhaustively tests all byte truncations.
-	original := requestWire(t, root, id, initialPublic, 0, []byte("body"))
+	original := requestWire(client, 0, []byte("body"))
 	ends := []int{0, 1, RequestPrefixBytes - 1, RequestPrefixBytes}
 	for start := RequestPrefixBytes; start < len(original); {
 		length, _ := RecordSize(original[start : start+4])
 		ends = append(ends, start+1, start+3, start+4, start+length-17, start+length-1)
 		if start == RequestPrefixBytes {
-			ends = append(ends, start+5, start+6, start+6+referenceHeaderBytes-1)
+			ends = append(ends, start+5, start+6, start+6+ref.MLKEM1024.HeaderBytes()-1)
 		}
 		start += length
 		if start < len(original) {
@@ -121,8 +106,8 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		}
 	}
 	for number, end := range ends {
-		wire := requestWire(t, root, id, initialPublic, uint64(number), []byte("body"))
-		incoming, _, err := Accept(store, bytes.NewReader(wire[:end]))
+		wire := requestWire(client, uint64(number), []byte("body"))
+		incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire[:end]))
 		if err == nil {
 			_, err = io.ReadAll(incoming)
 			incoming.Close()
@@ -135,8 +120,8 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		func(wire []byte) []byte { return append(wire, 0) },
 		func(wire []byte) []byte { wire[len(wire)-1] ^= 1; return wire },
 	} {
-		wire := mutation(requestWire(t, root, id, initialPublic, uint64(len(ends)+index), []byte("body")))
-		incoming, _, err := Accept(store, bytes.NewReader(wire))
+		wire := mutation(requestWire(client, uint64(len(ends)+index), []byte("body")))
+		incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,16 +130,16 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		}
 		incoming.Close()
 	}
-	wire := requestWire(t, root, id, initialPublic, uint64(len(ends)+2), nil)
-	incoming, _, err := Accept(store, bytes.NewReader(wire))
+	wire := requestWire(client, uint64(len(ends)+2), nil)
+	incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer incoming.Close()
-	if duplicate, _, err := Accept(store, bytes.NewReader(wire)); !errors.Is(err, ErrReplay) || duplicate != nil {
+	if duplicate, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire)); !errors.Is(err, ErrReplay) || duplicate != nil {
 		t.Fatalf("duplicate start created another response owner: %v", err)
 	}
-	store.Remove(id)
+	store.Remove(client.ID)
 	if _, err := io.ReadAll(incoming); err != nil {
 		t.Fatal("removal interrupted an admitted request", err)
 	}
@@ -173,9 +158,8 @@ func (w *shortWriter) Write(data []byte) (int, error) { w.calls++; return len(da
 
 func TestOutgoingDoesNotResumeAfterPartialWrite(t *testing.T) {
 	store, _ := storeFixture(t, &setupReporter{})
-	id, root, initialPublic := openStoredSession(t, store)
-	defer clear(root[:])
-	incoming, _, err := Accept(store, bytes.NewReader(requestWire(t, root, id, initialPublic, 0, nil)))
+	client := openStoredSession(t, store)
+	incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(requestWire(client, 0, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

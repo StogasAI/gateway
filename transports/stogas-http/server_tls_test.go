@@ -223,7 +223,7 @@ func TestUnreadyGatewayReleasesConnectionsAndSessions(t *testing.T) {
 	}
 	f := newSessionHTTPFixture(t, func(*requestContext) { t.Error("unready gateway dispatched a session request") }, true)
 	f.server.secure = &confidentialruntime.Runtime{}
-	wire, decoder := f.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("{}"))
+	wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("{}"))
 	result, body := readSessionResponse(t, f.post(t, wire, true), decoder)
 	if result.Status != http.StatusServiceUnavailable || !result.Refused || !bytes.Contains(body, []byte("gateway_unavailable")) {
 		t.Fatal("unready gateway did not refuse inside the session")
@@ -346,9 +346,11 @@ func TestConfidentialTLSConfigAllowsModernTLS12AndPrefersHybridTLS13(t *testing.
 		if config.CurvePreferences[index] != want[index] {
 			t.Fatalf("TLS curve %d = %v, want %v", index, config.CurvePreferences[index], want[index])
 		}
-		// Request logs and access.keyExchanges name every group that a client can negotiate.
-		if tlsKeyExchanges[want[index]] == "" {
-			t.Fatalf("TLS curve %v has no key exchange name", want[index])
+	}
+	// Request logs and access.keyExchanges name every group that a client can negotiate.
+	for _, group := range append(want, tls.MLKEM1024) {
+		if tlsKeyExchanges[group] == "" {
+			t.Fatalf("TLS curve %v has no key exchange name", group)
 		}
 	}
 }
@@ -398,6 +400,33 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 			},
 			wantVersion: tls.VersionTLS13,
 			wantCurve:   tls.SecP384r1MLKEM1024,
+		},
+		{
+			name: "ML-KEM-1024 alone when a client has no hybrid",
+			client: &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.MLKEM1024, tls.CurveP384},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.MLKEM1024,
+		},
+		{
+			name: "the strongest hybrid before ML-KEM-1024 alone",
+			client: &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.MLKEM1024, tls.SecP384r1MLKEM1024},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.SecP384r1MLKEM1024,
+		},
+		{
+			name: "any hybrid before ML-KEM-1024 alone",
+			client: &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.X25519MLKEM768,
 		},
 		{
 			name: "prefer hybrid TLS 1.3",

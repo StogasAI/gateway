@@ -29,11 +29,10 @@ type requestContext struct {
 	// acceptedPolicies are the policy chains and single policies that the caller accepts.
 	acceptedPolicies acceptedPolicies
 	tokenCredential  *billing.TokenCredential
-	encrypted        bool
-	// sessionKeyExchange is the number of an encrypted request's key exchange.
-	sessionKeyExchange byte
-	requestID          string
-	requestType        string
+	// encrypted is the request inside its encrypted session, if it came through one.
+	encrypted   *channel.ServerRequest
+	requestID   string
+	requestType string
 	// encryptionKeyIDs are the roots the request needs, and
 	// missingEncryptionKeyIDs those that it did not send and whose pairs left
 	// its plan for that.
@@ -80,7 +79,7 @@ func (s *Server) arrival(ctx *requestContext, credential apiCredential) policy.A
 
 // transport names how the client reached the gateway.
 func (ctx *requestContext) transport() string {
-	if ctx.encrypted {
+	if ctx.encrypted != nil {
 		return policy.TransportE2EE
 	}
 	if conn, ok := ctx.request.Context().Value(httpConnectionKey{}).(*ingressTLSConn); ok && conn.attested {
@@ -93,11 +92,8 @@ func (ctx *requestContext) transport() string {
 // its encrypted session, or the TLS group of its connection. A request over a
 // connection without TLS, which only a local gateway accepts, has none.
 func (ctx *requestContext) keyExchange() string {
-	if ctx.encrypted {
-		if ctx.sessionKeyExchange == channel.KeyExchangeMLKEM1024P384FrodoKEM1344X448 {
-			return policy.KeyExchangeMLKEM1024P384FrodoKEM1344X448
-		}
-		return policy.KeyExchangeMLKEM1024P384
+	if ctx.encrypted != nil {
+		return sessionKeyExchanges[ctx.encrypted.KeyExchange]
 	}
 	if ctx.request.TLS == nil {
 		return ""
@@ -105,12 +101,19 @@ func (ctx *requestContext) keyExchange() string {
 	return tlsKeyExchanges[ctx.request.TLS.CurveID]
 }
 
-// tlsKeyExchanges names the groups of ordinaryTLSConfig and of attested TLS.
+var sessionKeyExchanges = map[byte]string{
+	channel.KeyExchangeMLKEM1024:     policy.KeyExchangeMLKEM1024,
+	channel.KeyExchangeMLKEM1024P384: policy.KeyExchangeMLKEM1024P384,
+	channel.KeyExchangeFull:          policy.KeyExchangeFull,
+}
+
+// tlsKeyExchanges names the groups of ordinary and of attested TLS.
 var tlsKeyExchanges = map[tls.CurveID]string{
 	tls.SecP384r1MLKEM1024: policy.KeyExchangeSecP384r1MLKEM1024,
 	tls.X25519MLKEM768:     policy.KeyExchangeX25519MLKEM768,
 	tls.SecP256r1MLKEM768:  policy.KeyExchangeSecP256r1MLKEM768,
 	tls.CurveP384:          policy.KeyExchangeSecP384r1,
+	tls.MLKEM1024:          policy.KeyExchangeMLKEM1024,
 }
 
 type requestHandler func(*requestContext)

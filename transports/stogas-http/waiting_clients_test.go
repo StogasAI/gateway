@@ -310,7 +310,7 @@ func TestMemoryPressureEndsEncryptedUploadBeforeItsFirstRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire, _ := f.request(t, metadata, []byte("{}"))
+	wire, _ := f.request(metadata, []byte("{}"))
 	baseline := f.server.memory.reserved.Load()
 	body, upload := io.Pipe()
 	t.Cleanup(func() { _ = upload.Close() })

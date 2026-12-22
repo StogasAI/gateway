@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"testing"
+
+	ref "github.com/StogasAI/stogas/go/reference"
 )
 
 func TestRecordSizeBeforeAllocation(t *testing.T) {
@@ -30,12 +32,11 @@ func FuzzRecordDecoding(f *testing.F) {
 		if len(input) > MaxRecordBytes+1 {
 			return
 		}
-		session, client := testServerSession(t)
+		session, client := testServerSession(t, ref.MLKEM1024)
 		defer session.Close()
 		encoded := input
 		if !raw {
-			encoder := newRecords(requestMessage(client, 0), client.ID, 0, requestDirection)
-			encoded = sealRecord(t, encoder, Metadata, []byte("metadata"))
+			encoded = client.Start(0)
 			for i := range min(len(input), len(encoded)) {
 				encoded[i] ^= input[i]
 			}
@@ -43,7 +44,7 @@ func FuzzRecordDecoding(f *testing.F) {
 		request, metadata, err := session.AcceptStart(0, encoded)
 		if err == nil {
 			defer request.Close()
-			if string(metadata) != "metadata" {
+			if string(metadata) != "credentials" {
 				t.Fatal("altered start authenticated")
 			}
 		}

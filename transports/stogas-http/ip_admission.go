@@ -66,28 +66,42 @@ type ipAdmission struct {
 
 func newIPAdmission() *ipAdmission { return &ipAdmission{seed: maphash.MakeSeed()} }
 
+func clientAddress(remote string) (netip.Addr, error) {
+	peer, err := netip.ParseAddrPort(remote)
+	if err != nil || peer.Addr().Zone() != "" {
+		return netip.Addr{}, errIPAdmission
+	}
+	ip := peer.Addr().Unmap()
+	if ip.IsUnspecified() || ip.IsMulticast() {
+		return netip.Addr{}, errIPAdmission
+	}
+	return ip, nil
+}
+
+// clientNetwork is what counts as one client. A subscriber normally holds at
+// least an IPv6 /64, so its addresses share one allowance instead of rotating
+// through 2^64 of them.
+func clientNetwork(ip netip.Addr) netip.Addr {
+	if ip.Is6() {
+		return netip.PrefixFrom(ip, 64).Masked().Addr()
+	}
+	return ip
+}
+
 // RemoteAddr comes from the accepted connection. Confidential ingress requires
 // PROXYv2 before TLS on its restricted network; HTTP headers never select a key.
 func (l *ipAdmission) allow(remote string, setup bool, now time.Time) (time.Duration, error) {
 	if l == nil {
 		return 0, nil
 	}
-	peer, err := netip.ParseAddrPort(remote)
-	if err != nil || peer.Addr().Zone() != "" {
-		return 0, errIPAdmission
-	}
-	ip := peer.Addr().Unmap()
-	if ip.IsUnspecified() || ip.IsMulticast() {
-		return 0, errIPAdmission
+	ip, err := clientAddress(remote)
+	if err != nil {
+		return 0, err
 	}
 	if ip == l.relay {
 		return 0, nil
 	}
-	// A subscriber normally holds at least an IPv6 /64, so its addresses share
-	// one allowance instead of rotating through 2^64 of them.
-	if ip.Is6() {
-		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
-	}
+	ip = clientNetwork(ip)
 	counters := &l.request
 	if setup {
 		counters = &l.setup

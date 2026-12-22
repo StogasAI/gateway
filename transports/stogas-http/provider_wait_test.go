@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -44,8 +45,8 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 		for _, outcome := range []string{"response", "cancel", "write-failure", "timeout"} {
 			t.Run(fmt.Sprintf("streaming=%v/%s", streaming, outcome), func(t *testing.T) {
 				fixture := newSessionHTTPFixture(t, func(*requestContext) { t.Fatal("unexpected inference") }, true)
-				wire, decoder := fixture.request(t, []byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte(`{}`))
-				input, _, err := channel.Accept(fixture.server.sessions, bytes.NewReader(wire))
+				wire, decoder := fixture.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte(`{}`))
+				input, _, err := channel.Accept(t.Context(), fixture.server.sessions, netip.Addr{}, bytes.NewReader(wire))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -116,8 +117,8 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 					outer.fail = outcome == "write-failure"
 					outer.mu.Unlock()
 					for range 3 {
-						kind, payload, err := readSessionRecord(t, controlRecords, decoder)
-						if err != nil || kind != channel.Keepalive || len(payload) != 0 {
+						kind, payload, err := decoder.Read(controlRecords)
+						if err != nil || channel.Kind(kind) != channel.Keepalive || len(payload) != 0 {
 							t.Fatalf("keepalive = %v, %v", kind, err)
 						}
 					}

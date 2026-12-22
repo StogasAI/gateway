@@ -80,8 +80,8 @@ type requestMemoryAdmission struct {
 	downstreamFailures   atomic.Uint64
 	confidentialFailures atomic.Uint64
 
-	// The requests refused because the budget was full, and the latest of
-	// them in Unix nanoseconds.
+	// The requests, connections and encrypted sessions refused because the
+	// budget was full, and the latest of them in Unix nanoseconds.
 	capacityRefusals    atomic.Uint64
 	lastCapacityRefusal atomic.Int64
 
@@ -233,22 +233,18 @@ func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, byt
 	if bytes == 0 {
 		return true
 	}
+	// A request can hold a lock that reclamation needs, so it tries once and only while no other
+	// caller reclaims. A connection, a quote and an encrypted session hold none when they start.
+	// They wait for their turn, and again while something was freed, because a flood of others
+	// can take it first.
+	patient := class == confidentialStateMemory
 	reclaimed := false
 	for {
 		current := a.reserved.Load()
 		if bytes > budget || current > budget-bytes {
-			if bytes <= budget && !reclaimed && a.reclaim != nil {
+			if bytes <= budget && (patient || !reclaimed) && a.free(bytes, budget, patient) {
 				reclaimed = true
-				if a.reclaimMu.TryLock() {
-					// Recheck after winning reclamation: another caller may have
-					// already released enough idle state for this reservation.
-					needed := a.reserved.Load() - (budget - bytes)
-					freed := needed <= 0 || a.reclaim(needed)
-					a.reclaimMu.Unlock()
-					if freed {
-						continue
-					}
-				}
+				continue
 			}
 			a.failureCounter(class).Add(1)
 			return false
@@ -259,6 +255,21 @@ func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, byt
 			return true
 		}
 	}
+}
+
+// free reports whether it made some room for a reservation, or found it made.
+func (a *requestMemoryAdmission) free(bytes, budget int64, patient bool) bool {
+	if a.reclaim == nil {
+		return false
+	}
+	if patient {
+		a.reclaimMu.Lock()
+	} else if !a.reclaimMu.TryLock() {
+		return false
+	}
+	defer a.reclaimMu.Unlock()
+	needed := a.reserved.Load() - (budget - bytes)
+	return needed <= 0 || a.reclaim(needed)
 }
 
 func (a *requestMemoryAdmission) release(class memoryReservationClass, bytes int64) {
@@ -695,7 +706,7 @@ func (a *requestMemoryAdmission) saturated() bool {
 // of a full gateway would come back together, before any of it is free, and give up.
 func memoryWait() time.Duration { return 5*time.Second + rand.N(15*time.Second) }
 
-// refusedCapacity records a request refused because the budget was full.
+// refusedCapacity records what was refused because the budget was full.
 func (a *requestMemoryAdmission) refusedCapacity() {
 	if a != nil {
 		a.capacityRefusals.Add(1)

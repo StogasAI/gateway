@@ -193,12 +193,12 @@ func (s *Server) writeDocument(ctx *requestContext, document catalog.Document) {
 	tag := `W/"` + document.Tag() + `"`
 	header.Set("ETag", tag)
 	header.Set("Vary", "Accept-Encoding")
-	if !ctx.encrypted && namesTag(ctx.request.Header.Values("If-None-Match"), tag) {
+	if ctx.encrypted == nil && namesTag(ctx.request.Header.Values("If-None-Match"), tag) {
 		ctx.writer.WriteHeader(http.StatusNotModified)
 		return
 	}
 	header.Set("Content-Type", "application/json")
-	if !ctx.encrypted && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
+	if ctx.encrypted == nil && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
 		header.Set("Content-Encoding", "gzip")
 		header.Set("Content-Length", strconv.Itoa(len(document.Gzip())))
 		_, _ = boundedResponse(ctx).Write(document.Gzip())

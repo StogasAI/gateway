@@ -2,13 +2,13 @@ package stogashttp
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"slices"
@@ -20,6 +20,7 @@ import (
 
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 // This opt-in probe exercises the actual HTTP/2 adapter, IP buckets, request
@@ -40,23 +41,17 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 		VictimRate     int    `json:"victim_rate"`
 		ResponseMillis int    `json:"response_millis"`
 		Attack         string `json:"attack"`
-		Gap            int    `json:"gap"`
 	}
 	if err := json.Unmarshal([]byte(input), &config); err != nil || config.Workers < 0 || config.PerSecond < 0 || config.Seconds <= 0 || config.VictimRate < 0 || config.ResponseMillis < 0 || config.ResponseMillis >= 15000 {
 		t.Fatal("invalid probe configuration", err)
 	}
-	if config.Attack != "" && config.Attack != "header" && config.Attack != "body" {
+	// Anyone can send a header that does not open. Only the client of a session can make each forged
+	// start cost the key exchange of its next turn.
+	if config.Attack != "" && config.Attack != "header" && config.Attack != "turn" {
 		t.Fatal("unknown attack")
-	}
-	if config.Gap < 0 || config.Gap >= channel.ReplayWindow {
-		t.Fatal("attack gap exceeds session window")
 	}
 	if config.VictimRate == 0 {
 		config.VictimRate = 60
-	}
-	// Bound fixture storage and post-run response key reconstruction.
-	if config.Seconds*config.VictimRate > 4000 {
-		t.Fatal("probe exceeds independent fixture capacity")
 	}
 	var dispatched, legitimate atomic.Uint64
 	fixture := newSessionHTTPFixture(t, func(ctx *requestContext) {
@@ -124,26 +119,20 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 		return response.StatusCode, err
 	}
 	victimPath := "/benchmark-victim"
-	var victimInputs [][]byte
+	metadata := []byte(`{"method":"POST","path":"/v1/chat/completions","headers":{"content-type":"application/json","authorization":"Bearer fixture"}}`)
 	if config.Encrypted {
 		victimPath = sessionPath
-		metadata := []byte(`{"method":"POST","path":"/v1/chat/completions","headers":{"content-type":"application/json","authorization":"Bearer fixture"}}`)
-		warmup, decoder := fixture.request(t, metadata, []byte(`{}`))
+		warmup, decoder := fixture.request(metadata, []byte(`{}`))
 		response := fixture.post(t, warmup, true)
 		status, body := readSessionResponse(t, response, decoder)
 		if status.Status != 200 || len(body) != 4096 {
 			t.Fatal("encrypted warmup failed")
 		}
-		// Prepare independent reference requests outside measurement.
-		for range config.Seconds * config.VictimRate {
-			wire, _ := fixture.request(t, metadata, []byte(`{}`))
-			victimInputs = append(victimInputs, wire)
-		}
 	}
 	if status, err := do(victim, "/benchmark-victim", nil, nil); err != nil || status != 200 {
 		t.Fatal("victim warmup", status, err)
 	}
-	seed, hello := sessionTestHello(t)
+	setup := channeltest.NewSetup(t, ref.MLKEM1024P384)
 	inputs := make([][]byte, config.Workers)
 	attackers := make([]*http.Client, config.Workers)
 	for index := range inputs {
@@ -154,24 +143,16 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 			defer transport.CloseIdleConnections()
 			attackers[index] = &http.Client{Transport: transport, Timeout: 15 * time.Second}
 		}
-		id, setupWire, err := fixture.server.sessions.Open(context.Background(), hello)
+		id, reply, err := fixture.server.sessions.Open(t.Context(), netip.Addr{}, setup.Hello)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if config.Attack == "body" {
-			root, public := sessionTestSetupKeys(t, seed, hello, setupWire, []byte(`{"fixture":"HTTP adapter only"}`))
-			peer := ref.New(root, &ref.Keys{Public: public}, true)
-			var message ref.Message
-			for request := range uint64(config.Gap) + 1 {
-				message = peer.Send(request, bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 32))
-			}
-			record := ref.SealRecord(message.Secret, id[:], uint64(config.Gap), 1, 0, message.Header, byte(channel.Metadata), []byte{0})
-			record[len(record)-1] ^= 1
-			wire := append([]byte("STGS\x01\x03"), id[:]...)
-			wire = binary.BigEndian.AppendUint64(wire, uint64(config.Gap))
-			inputs[index] = append(wire, record...)
-		} else {
-			inputs[index] = forgedSessionStart(id)
+		inputs[index] = forgedSessionStart(id)
+		if config.Attack == "turn" {
+			client := channeltest.NewClient(channeltest.Complete(t, setup, reply, []byte(`{"fixture":"HTTP adapter only"}`)))
+			forged := client.Start(0)
+			forged[len(forged)-1] ^= 1
+			inputs[index] = append(inputs[index][:channel.RequestPrefixBytes], forged...)
 		}
 		if status, err := do(attackers[index], sessionPath, inputs[index], nil); err != nil || status != 400 {
 			t.Fatal("forged-start warmup", status, err)
@@ -226,6 +207,8 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 	}()
 	type victimResult struct {
 		first     firstRecord
+		reply     *channeltest.Records
+		kind      channel.Kind
 		started   time.Time
 		completed time.Duration
 		status    int
@@ -244,13 +227,17 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 			break
 		}
 		launched++
+		result := &results[sequence]
+		var wire []byte
+		if config.Encrypted {
+			// Encoded when it is sent, so a request after a reply opens a turn.
+			wire, result.reply = fixture.request(metadata, []byte(`{}`))
+		}
 		victims.Go(func() {
-			result := &results[sequence]
 			result.started = time.Now()
-			var wire []byte
 			var first *firstRecord
 			if config.Encrypted {
-				wire, first = victimInputs[sequence], &result.first
+				first = &result.first
 				pending := pendingStarts.Add(1)
 				for peak := peakPendingStarts.Load(); pending > peak; peak = peakPendingStarts.Load() {
 					if peakPendingStarts.CompareAndSwap(peak, pending) {
@@ -262,6 +249,11 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 			result.completed = time.Since(result.started)
 			if first != nil && first.received.IsZero() {
 				pendingStarts.Add(-1)
+			} else if first != nil {
+				kind, _, err := result.reply.Open(first.encoded)
+				if result.kind = channel.Kind(kind); result.err == nil {
+					result.err = err
+				}
 			}
 		})
 	}
@@ -276,7 +268,7 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 	var latency, firstLatency []int64
 	firstKinds := make(map[channel.Kind]int)
 	victimRejected := 0
-	for sequence, result := range results[:launched] {
+	for _, result := range results[:launched] {
 		if result.err != nil || (result.status != 200 && result.status != 503) {
 			t.Fatal("victim failed", result.status, result.err)
 		}
@@ -286,14 +278,10 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 		latency = append(latency, result.completed.Nanoseconds())
 		if !result.first.received.IsZero() {
 			firstLatency = append(firstLatency, result.first.received.Sub(result.started).Nanoseconds())
-			// Verify captured records after timing. Fixture key reconstruction is
-			// deliberately independent and quadratic, unlike the production SDK.
-			number := binary.BigEndian.Uint64(victimInputs[sequence][channel.RequestPrefixBytes-8 : channel.RequestPrefixBytes])
-			kind, _, err := readSessionRecord(t, bytes.NewReader(result.first.encoded), &sessionTestCipher{fixture: fixture, requestNumber: number})
-			if err != nil || (kind != channel.Keepalive && kind != channel.Metadata) {
-				t.Fatal("invalid first response record", kind, err)
+			if result.kind != channel.Keepalive && result.kind != channel.Metadata {
+				t.Fatal("invalid first response record", result.kind)
 			}
-			firstKinds[kind]++
+			firstKinds[result.kind]++
 		}
 	}
 	if legitimate.Load() != uint64(len(latency)-victimRejected) {
@@ -330,12 +318,8 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 // Only a session ID is needed; neither its root nor any account key is used. The header has the
 // size of the session's key exchange, so the gateway tries to authenticate it.
 func forgedSessionStart(id [32]byte) []byte {
-	header := make([]byte, ref.P384MLKEM1024.HeaderBytes())
-	record := binary.BigEndian.AppendUint32(nil, uint32(6+len(header)+18))
-	record = binary.BigEndian.AppendUint16(record, uint16(len(header)))
-	record = append(record, header...)
-	record = append(record, make([]byte, 18)...)
+	header := make([]byte, ref.MLKEM1024P384.HeaderBytes())
 	wire := append([]byte("STGS\x01\x03"), id[:]...)
-	wire = binary.BigEndian.AppendUint64(wire, channel.ReplayWindow-1)
-	return append(wire, record...)
+	wire = binary.BigEndian.AppendUint64(wire, 0)
+	return append(wire, ref.SealRecord(make([]byte, 32), id[:], 0, 1, 0, header, byte(channel.Metadata), []byte{0})...)
 }

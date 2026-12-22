@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/hpke"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -20,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"slices"
 	"sync"
@@ -28,7 +28,9 @@ import (
 	"testing"
 	"time"
 
+	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 func dosCPUSeconds() float64 {
@@ -41,14 +43,8 @@ func dosCPUSeconds() float64 {
 
 // An attacker needs no ratchet root or account credential to construct this
 // valid-shaped header and invalid tag. The same bytes can be submitted again.
-func dosForgedStart(t testing.TB, number uint64) []byte {
-	t.Helper()
-	encoder := newRecords(referenceMessage{secret: [32]byte{99}, header: make([]byte, maxRatchetHeaderBytes)}, [32]byte{2}, number, requestDirection)
-	encoded, err := encoder.seal(Metadata, []byte{0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return encoded
+func dosForgedStart(exchange ref.Exchange, number uint64) []byte {
+	return ref.SealRecord(make([]byte, 32), make([]byte, 32), number, 1, 0, make([]byte, exchange.HeaderBytes()), byte(Metadata), []byte{0})
 }
 
 type dosWire struct {
@@ -77,7 +73,6 @@ type dosSetup struct {
 	client    *tls.Config
 	hello     []byte
 	e2ee      *ServerSetup
-	e2eeHello []byte
 	issued    atomic.Uint64
 }
 
@@ -121,13 +116,6 @@ func newDoSSetup(t testing.TB) *dosSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, err := hpke.MLKEM1024P384().NewPrivateKey(bytes.Repeat([]byte{1}, 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe.e2eeHello = append([]byte(setupHeader), byte(attest.Production))
-	probe.e2eeHello = append(probe.e2eeHello, make([]byte, 32)...)
-	probe.e2eeHello = append(probe.e2eeHello, private.PublicKey().Bytes()...)
 	return probe
 }
 
@@ -197,20 +185,30 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 			b.ReportMetric(float64(len(hello)), "request-B/op")
 		})
 	}
-	for _, gap := range []uint64{0, 32, 100, 256, ReplayWindow - 1, ReplayWindow} {
-		b.Run(fmt.Sprintf("forged_start/gap=%d", gap), func(b *testing.B) {
-			session, _ := testServerSession(b)
+	// The three things that a forged start can cost: a header that does not open, the path to a
+	// number that is still missing, and, for the client of the session alone, the key exchange of
+	// the next turn.
+	for _, kind := range []string{"header", "missing_number", "next_turn"} {
+		b.Run("forged_start/"+kind, func(b *testing.B) {
+			session, client := testServerSession(b, ref.MLKEM1024P384)
 			defer session.Close()
-			forged := dosForgedStart(b, gap)
-			want := ErrAuthentication
-			if gap == ReplayWindow {
-				want = ErrRecordLimit
+			forged := dosForgedStart(ref.MLKEM1024P384, 0)
+			switch kind {
+			case "missing_number":
+				request, _, err := session.AcceptStart(1<<13, client.Start(1<<13))
+				if err != nil {
+					b.Fatal(err)
+				}
+				request.Close()
+			case "next_turn":
+				forged = client.Start(0)
+				forged[len(forged)-1] ^= 1
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			cpu := dosCPUSeconds()
 			for range b.N {
-				if _, _, err := session.AcceptStart(gap, forged); !errors.Is(err, want) {
+				if _, _, err := session.AcceptStart(0, forged); !errors.Is(err, ErrAuthentication) {
 					b.Fatal(err)
 				}
 			}
@@ -234,21 +232,27 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 		b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
 		b.ReportMetric(float64(len(probe.hello)), "request-B/op")
 	})
-	b.Run("e2ee_setup_software_only", func(b *testing.B) {
-		probe := newDoSSetup(b)
-		b.ReportAllocs()
-		b.ResetTimer()
-		cpu := dosCPUSeconds()
-		for range b.N {
-			session, _, err := probe.e2ee.Accept(context.Background(), probe.e2eeHello)
-			if err != nil {
-				b.Fatal(err)
+	for exchange, hello := range map[ref.Exchange][]byte{
+		ref.MLKEM1024:     channeltest.NewSetup(b, ref.MLKEM1024).Hello,
+		ref.MLKEM1024P384: channeltest.NewSetup(b, ref.MLKEM1024P384).Hello,
+		ref.Full:          channeltest.FullHello(b),
+	} {
+		b.Run("e2ee_setup_software_only/"+exchange.Name(), func(b *testing.B) {
+			probe := newDoSSetup(b)
+			b.ReportAllocs()
+			b.ResetTimer()
+			cpu := dosCPUSeconds()
+			for range b.N {
+				session, _, err := probe.e2ee.Accept(context.Background(), netip.Addr{}, hello)
+				if err != nil {
+					b.Fatal(err)
+				}
+				session.Close()
 			}
-			session.Close()
-		}
-		b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
-		b.ReportMetric(float64(len(probe.e2eeHello)), "request-B/op")
-	})
+			b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
+			b.ReportMetric(float64(len(hello)), "request-B/op")
+		})
+	}
 }
 
 // Runs only when explicitly requested, on caller-selected CPUs. A genuine warm
@@ -303,8 +307,13 @@ func TestAdmissionCPUContentionProbe(t *testing.T) {
 	var workers sync.WaitGroup
 	var began time.Time
 	for worker := range config.Workers {
-		session, _ := testServerSession(t)
-		forged := dosForgedStart(t, ReplayWindow-1)
+		session, client := testServerSession(t, ref.MLKEM1024P384)
+		request, _, err := session.AcceptStart(1<<13, client.Start(1<<13))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Close()
+		forged := dosForgedStart(ref.MLKEM1024P384, 0)
 		workers.Go(func() {
 			defer session.Close()
 			<-start
@@ -319,7 +328,7 @@ func TestAdmissionCPUContentionProbe(t *testing.T) {
 				}
 				var err error
 				if config.Kind == "ratchet" {
-					_, _, err = session.AcceptStart(ReplayWindow-1, forged)
+					_, _, err = session.AcceptStart(0, forged)
 					if errors.Is(err, ErrAuthentication) {
 						err = nil
 					}

@@ -200,14 +200,25 @@ func TestNativeTLSIsStrictAndOrdinaryTLSKeepsItsCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"hybrid", "classical", "tls12", "ordinary12", "ordinary13", "paused", "bad-marker"} {
+	for _, name := range []string{"hybrid", "mlkem", "both", "weaker-hybrid", "classical", "tls12", "ordinary12", "ordinary13", "paused", "bad-marker"} {
 		t.Run(name, func(t *testing.T) {
 			before := issued.Load()
 			client := testNativeClient()
 			success, expectIssue, wantCertificate := false, false, native
+			group := tls.SecP384r1MLKEM1024
 			switch name {
 			case "hybrid":
 				success, expectIssue = true, true
+			case "mlkem":
+				group = tls.MLKEM1024
+				client.CurvePreferences = []tls.CurveID{group}
+				success, expectIssue = true, true
+			case "both":
+				// Nobody who has the hybrid gets ML-KEM alone.
+				client.CurvePreferences = []tls.CurveID{tls.MLKEM1024, group}
+				success, expectIssue = true, true
+			case "weaker-hybrid":
+				client.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
 			case "classical":
 				client.CurvePreferences = []tls.CurveID{tls.X25519}
 			case "tls12":
@@ -234,7 +245,7 @@ func TestNativeTLSIsStrictAndOrdinaryTLSKeepsItsCertificate(t *testing.T) {
 				if state.NegotiatedProtocol != "h2" || !bytes.Equal(state.PeerCertificates[0].Raw, wantCertificate.Certificate[0]) {
 					t.Fatal("wrong ALPN or certificate")
 				}
-				if expectIssue && (state.Version != tls.VersionTLS13 || state.CurveID != tls.SecP384r1MLKEM1024 || state.DidResume) {
+				if expectIssue && (state.Version != tls.VersionTLS13 || state.CurveID != group || state.DidResume) {
 					t.Fatal("native security policy not enforced")
 				}
 			} else if clientErr == nil || serverErr == nil {

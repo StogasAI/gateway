@@ -111,6 +111,9 @@ func TestConfidentialReservationsFollowConnectionAndSetupOwners(t *testing.T) {
 		t.Fatal("overcommitted confidential state")
 	}
 	stats := memory.diagnostics()
+	if stats.CapacityRefusals != 1 || stats.LastCapacityRefusedAt == nil {
+		t.Fatalf("a refused reservation is not reported: %+v", stats)
+	}
 	if stats.ConfidentialReservedBytes != connectionRetainedBytes+quoteRetainedBytes || stats.ConfidentialReservationFailures != 1 ||
 		stats.ScratchReservedBytes != 0 || stats.RequestReservedBytes != 0 || stats.ReservedBytes != stats.ConfidentialReservedBytes {
 		t.Fatalf("confidential owners mixed with inference reservations: %+v", stats)
