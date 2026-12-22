@@ -101,6 +101,11 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`provider.headquarteredCountry != "cn"`:                          "headquarteredCountry cannot be 'cn'; use 'CN'",
 		`provider.headquarteredCountry == "unknown"`:                     "cannot be 'unknown'; use an uppercase ISO country code",
 		`deployment.dataHandling.storageWithin.exists(p, p == "Europe")`: "storageWithin cannot be 'Europe'; use 'europe'",
+		// A Region goes by its cloud's own name for it, without the cloud.
+		`deployment.upstream.inferenceGeo == "EU"`:                "inferenceGeo cannot be 'EU'; use 'global', 'us', 'eu'",
+		`deployment.upstream.inferenceGeo in ["eu", "eu-west-9"]`: "inferenceGeo cannot be 'eu-west-9'",
+		`deployment.upstream.inferenceGeo != "eu-west1"`:          "inferenceGeo cannot be 'eu-west1'",
+		`deployment.upstream.inferenceGeo == "aws-eu-west-1"`:     "inferenceGeo cannot be 'aws-eu-west-1'",
 	} {
 		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("%s: error = %v, want %q", source, err, message)
@@ -115,6 +120,8 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`author.headquarteredCountry == "unknown"`,
 		// A headquarters can be a country that the catalog does not list as a place.
 		`provider.headquarteredCountry != "KP"`,
+		`deployment.upstream.inferenceGeo in ["global", "us", "eu", "jp", "au", "in", "ca"]`,
+		`deployment.upstream.inferenceGeo in ["eu-west-1", "ap-northeast-2", "us-east5", "europe-west1"]`,
 	} {
 		if _, err := CompileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
@@ -128,13 +135,19 @@ func TestGatewayChecksOnlyTheFormOfLocations(t *testing.T) {
 	saved := places
 	CheckPlaces(nil)
 	defer CheckPlaces(saved)
-	if _, err := CompileCEL(`deployment.dataHandling.processingLocation in ["middle-east", "EU"]`); err != nil {
-		t.Fatal(err)
+	for _, source := range []string{
+		`deployment.dataHandling.processingLocation in ["middle-east", "EU"]`,
+		`deployment.upstream.inferenceGeo == "eu-west-9"`,
+	} {
+		if _, err := CompileCEL(source); err != nil {
+			t.Errorf("%s: %v", source, err)
+		}
 	}
 	for _, source := range []string{
 		`deployment.dataHandling.processingLocation == "none"`,
 		`deployment.dataHandling.processingLocation == "Europe"`,
 		`deployment.dataHandling.storageLocation == "e_u"`,
+		`deployment.upstream.inferenceGeo == "EU"`,
 	} {
 		if _, err := CompileCEL(source); err == nil {
 			t.Errorf("accepted %s", source)

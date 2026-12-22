@@ -1873,7 +1873,7 @@ func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
 		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, nil, "invalid aws upstream selector"},
 		{"aws-claude-haiku-5-5-eu", "us-gov-west-1", own, []any{"us-gov-west-1"}, "invalid aws upstream selector"},
 		{"aws-claude-fable-5-1-anthropic-hosted", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid aws upstream selector"},
-		{"google-cloud-claude-fable-5-1", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
+		{"google-cloud-claude-fable-5-1", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid google-cloud upstream selector"},
 	} {
 		var whole map[string]any
 		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {

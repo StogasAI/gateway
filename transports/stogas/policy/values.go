@@ -97,6 +97,11 @@ var (
 		"a location that the catalog lists, such as 'eu', 'world', 'unknown' or 'DE'", meantPlace}
 	storageLocation = fieldDomain{func(value string) bool { return validLocation(value, true) },
 		"a location that the catalog lists, such as 'none', 'eu', 'world' or 'DE'", meantPlace}
+	// A geography, or one Region of AWS or Google Cloud, which is a place under its cloud's ID.
+	inferenceGeo = fieldDomain{func(value string) bool {
+		return slices.Contains([]string{"global", "us", "eu", "jp", "au", "in", "ca"}, value) ||
+			validLocation("aws-"+value, false) || validLocation("google-cloud-"+value, false)
+	}, "'global', 'us', 'eu', 'jp', 'au', 'in', 'ca' or one Region of AWS or Google Cloud, such as 'eu-west-1' or 'us-east5'", nil}
 	catalogDate = fieldDomain{func(value string) bool {
 		_, err := time.Parse(time.DateOnly, value)
 		return err == nil
@@ -164,8 +169,7 @@ var fieldDomains = map[string]fieldDomain{
 		"a lowercase UUID"),
 	"deployment.upstream.deploymentType": oneOf("global_standard", "data_zone_standard_us", "data_zone_standard_eu",
 		"data_zone_standard_apac", "regional_standard_au", "instant"),
-	"deployment.upstream.inferenceGeo": oneOf("global", "us", "eu", "jp", "au", "in", "ca", "us-east5", "europe-west1",
-		"asia-southeast1"),
+	"deployment.upstream.inferenceGeo":  inferenceGeo,
 	"deployment.upstream.modelFormat":   oneOf("OpenAI", "OpenAI-OSS", "Anthropic", "DeepSeek", "Fireworks", "Mistral AI", "MoonshotAI", "xAI"),
 	"deployment.upstream.reasoningMode": oneOf("pro"),
 	"deployment.upstream.serviceTier":   oneOf("standard", "flex", "fast", "ultrafast"),
