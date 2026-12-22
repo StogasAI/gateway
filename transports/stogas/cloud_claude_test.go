@@ -270,6 +270,8 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 	// A model that runs only in the Region of each request names its Regions.
 	inRegion := us
 	inRegion.Upstream.Regions = []string{"us-east-1", "us-east-2", "us-west-2"}
+	london := us
+	london.Upstream.InferenceGeo, london.Upstream.Regions = "eu-west-2", []string{"eu-west-2"}
 	eu := cloudDeployment(t, "aws-claude-haiku-5-5-eu")
 	canada := cloudDeployment(t, "aws-claude-haiku-5-5-ca")
 	platform := cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")
@@ -297,6 +299,8 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 		{"Bedrock in the Region of the request, one that it lists", catalog.ProviderAWS, aws("us-west-2", "amazon"), inRegion, true},
 		{"Bedrock in the Region of the request, a US Region that it does not list", catalog.ProviderAWS, aws("us-west-1", "amazon"), inRegion, false},
 		{"Bedrock in the Region of the request, from Europe", catalog.ProviderAWS, aws("eu-west-1", "amazon"), inRegion, false},
+		{"Bedrock in London alone, from London", catalog.ProviderAWS, aws("eu-west-2", "amazon"), london, true},
+		{"Bedrock in London alone, from Ireland", catalog.ProviderAWS, aws("eu-west-1", "amazon"), london, false},
 		{"Claude Platform without the hosting", catalog.ProviderAWS, aws("us-east-1", "amazon"), platform, false},
 		{"Claude Platform", catalog.ProviderAWS, aws("eu-west-1", "anthropic"), platform, true},
 		{"Bedrock without the hosting", catalog.ProviderAWS, aws("us-east-1", "anthropic"), global, false},

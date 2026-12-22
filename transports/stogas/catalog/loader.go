@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/awsname"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -1488,7 +1489,7 @@ func GoogleRegion(location string) bool {
 // as global, a multi-region or a single region, or Anthropic's inference geography, which is
 // global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock model that
 // runs only in the Region of each request names no profile and lists those Regions, each a source
-// Region of its geography.
+// Region of its geography, or the one Region that it names in place of a geography.
 func validateCloudSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting != company && hosting != CompanyAnthropic {
@@ -1496,10 +1497,14 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 	}
 	bedrock := providerID == string(ProviderAWS) && hosting == company
 	claude := schemas.IsAnthropicModel(deployment.ModelID)
+	sources := BedrockSourceRegions[selector.InferenceGeo]
+	if selector.Regions != nil && awsname.Region(selector.InferenceGeo) {
+		sources = map[string]bool{selector.InferenceGeo: true}
+	}
 	geo := selector.InferenceGeo == "global" || selector.InferenceGeo == "us" ||
 		selector.InferenceGeo == "" && hosting == CompanyAnthropic ||
 		(selector.InferenceGeo == "eu" || GoogleRegion(selector.InferenceGeo)) && providerID == string(ProviderGoogleCloud) && hosting == company ||
-		bedrock && BedrockSourceRegions[selector.InferenceGeo] != nil
+		bedrock && sources != nil
 	if !geo || selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" ||
 		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
 		return fmt.Errorf("deployment %s has an invalid %s upstream selector", deploymentID, providerID)
@@ -1512,7 +1517,6 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 	}
 	switch {
 	case selector.Regions != nil:
-		sources := BedrockSourceRegions[selector.InferenceGeo]
 		valid := bedrock && len(selector.Regions) > 0 && !strings.HasPrefix(selector.Model, selector.InferenceGeo+".")
 		for index, region := range selector.Regions {
 			valid = valid && sources[region] && !slices.Contains(selector.Regions[:index], region)

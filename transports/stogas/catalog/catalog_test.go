@@ -1851,6 +1851,51 @@ func TestSnapshotValidationKeepsBedrockGeographiesToTheirProfiles(t *testing.T) 
 	}
 }
 
+// A model that Bedrock runs only in the Region of each request lists Regions of its geography, or
+// names the one Region where it runs.
+func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
+	const own = "anthropic.claude-haiku-5-5"
+	for _, test := range []struct {
+		deployment, geo, model string
+		regions                []any
+		want                   string
+	}{
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-central-1", "eu-west-1"}, ""},
+		{"aws-claude-haiku-5-5-eu", "eu-west-1", own, []any{"eu-west-1"}, ""},
+		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-2"}, ""},
+		{"aws-claude-haiku-5-5-eu", "sa-east-1", own, []any{"sa-east-1"}, ""},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-2"}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-1"}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu", "eu." + own, []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-1", "eu-west-2"}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{}, "invalid list of Bedrock Regions"},
+		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, nil, "invalid aws upstream selector"},
+		{"aws-claude-haiku-5-5-eu", "us-gov-west-1", own, []any{"us-gov-west-1"}, "invalid aws upstream selector"},
+		{"aws-claude-fable-5-1-anthropic-hosted", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid aws upstream selector"},
+		{"google-cloud-claude-fable-5-1", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
+	} {
+		var whole map[string]any
+		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
+			t.Fatal(err)
+		}
+		deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)[test.deployment].(map[string]any)
+		upstream := deployment["upstream"].(map[string]any)
+		upstream["inferenceGeo"], upstream["model"] = test.geo, test.model
+		if test.regions != nil {
+			upstream["regions"] = test.regions
+		}
+		data, err := json.Marshal(whole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = snapshotFromCatalogBytes(data)
+		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("%s in %s with %v: got %v, want %q", test.model, test.geo, test.regions, err, test.want)
+		}
+	}
+}
+
 func TestSnapshotValidationRequiresBoundedInputCeiling(t *testing.T) {
 	for _, limit := range []any{nil, 0, -1, 1050001} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
