@@ -63,8 +63,10 @@ type providerRun struct {
 	share *shareTicket
 
 	// pair is bound for calls, held has the hold, called made the last logged
-	// call, and attempted is the last pair whose preparation started.
+	// call, and attempted is the last pair whose preparation started. asked is
+	// set once the database answered for a pair, by the settings of that moment.
 	pair, held, called, attempted *providerPair
+	asked                         bool
 	pairs                         int           // pairs whose preparation started
 	retries                       int           // calls after the first on the bound pair
 	attempts                      int           // logged calls before the current one
@@ -175,6 +177,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	if r.held != nil {
 		previous = r.held.Authorization
 	}
+	r.asked = true
 	err = stogas.AuthorizeState(r.request, r.client.request.Context(), r.server.runtime.Billing(), state, r.keyConfig, r.credential.EncryptionKeys, previous)
 	if previous == nil && state.Authorization != nil {
 		r.server.recordAdmission(r.client)
@@ -806,6 +809,21 @@ func (r *providerRun) releasePlan() {
 	r.prepared.Clear()
 	r.prepared = nil
 	r.policyMemory.release()
+}
+
+// abandon drops a run that holds nothing and called no provider, as if the
+// request had not been planned.
+func (r *providerRun) abandon() {
+	if r == nil {
+		return
+	}
+	r.client.finishClientWait()
+	r.releasePlan()
+	attempted := r.attempted
+	r.attempted = nil
+	r.retire(attempted)
+	r.cancel()
+	r.client.responseWait, r.client.stopClientObservation = nil, nil
 }
 
 // retire releases a pair that no reference keeps.

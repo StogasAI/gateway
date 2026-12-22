@@ -8,18 +8,21 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// A change that lets a request through waits for this freshness to end, unless a hold of the key
-// finds that its settings changed first. It equals the interval at which gateways read evidence for
-// new catalogs, so every such change and every catalog reaches the fleet within the same two
-// minutes. The cost is a settings read for a key that requests reach less often than that.
 const (
-	keyConfigCacheTTL     = 2 * time.Minute
+	// keyConfigCacheTTL is how long a key's settings plan requests without another read. Each hold
+	// compares them with the current ones, so none of those requests runs on older ones.
+	keyConfigCacheTTL = 2 * time.Minute
+	// recentKeyConfig is how old the settings may be that answer a request without a hold: a refusal
+	// or a dry run. A change that lets a request through then applies within seconds, and refused
+	// traffic costs the database one read for each key in that time.
+	recentKeyConfig       = 5 * time.Second
 	keyConfigCacheBytes   = 96 << 20
 	keyConfigFetchTimeout = 1500 * time.Millisecond
 )
@@ -180,10 +183,16 @@ type KeyConfigSnapshot struct {
 	// that joins the snapshot clears it.
 	memory       int64
 	memoryBuilds uint64
-	// failure is why a policy in Versions does not compile. Like other refusals from cached
-	// settings, it lasts until the entry expires, so a client that retries reaches neither
-	// PostgreSQL nor the compiler.
+	// failure is why a policy in Versions does not compile. The entry keeps it like any other
+	// settings, so a client that retries reaches neither PostgreSQL nor the compiler.
 	failure error
+}
+
+// SameSettings reports whether both hold the same revision of every policy and credential, which is
+// what a hold compares.
+func (s *KeyConfigSnapshot) SameSettings(other *KeyConfigSnapshot) bool {
+	return s != nil && other != nil && s.CredentialsGeneration == other.CredentialsGeneration &&
+		s.Versions != nil && other.Versions != nil && slices.Equal(*s.Versions, *other.Versions)
 }
 
 type keyConfigRow struct {
@@ -197,13 +206,15 @@ type keyConfigRow struct {
 	EncryptionKeys        map[string]string
 }
 
-// ConfigForAPIKey reads a key's settings. A request that does not find them in the cache waits for
-// the database in outside, so that it can give up what working requests share meanwhile.
+// ConfigForAPIKey reads a key's settings, which recent limits to an age of recentKeyConfig. A
+// request that does not find them in the cache waits for the database in outside, so that it can
+// give up what working requests share meanwhile. The settings come with the error that they cause.
 func (s *Service) ConfigForAPIKey(
 	ctx context.Context,
 	rawAPIKey string,
 	claims *APIKeyClaims,
 	encryptionKeys customerkey.Keys,
+	recent bool,
 	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
 	if s == nil || claims == nil {
@@ -211,7 +222,7 @@ func (s *Service) ConfigForAPIKey(
 	}
 	apiKeyHash := hashAPIKey(rawAPIKey, s.apiKeyPepper)
 	cacheKey := "api:" + apiKeyHash
-	return s.cachedOrFetchKeyConfig(ctx, cacheKey, &apiKeyHash, nil, claims.KeyID, encryptionKeys, claims, outside)
+	return s.cachedOrFetchKeyConfig(ctx, cacheKey, &apiKeyHash, nil, claims.KeyID, encryptionKeys, claims, recent, outside)
 }
 
 // ConfigForToken reads the settings of the key that a token names, as ConfigForAPIKey does.
@@ -219,6 +230,7 @@ func (s *Service) ConfigForToken(
 	ctx context.Context,
 	credential *TokenCredential,
 	encryptionKeys customerkey.Keys,
+	recent bool,
 	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
 	if s == nil || credential == nil {
@@ -233,14 +245,19 @@ func (s *Service) ConfigForToken(
 		credential.KeyID,
 		encryptionKeys,
 		nil,
+		recent,
 		outside,
 	)
 	if err != nil {
-		return nil, err
+		return snapshot, err
 	}
 	credential.Claims = snapshot.Claims
 	// The organization is known only once the database resolved the key's authority, so it is
-	// charged only then.
+	// charged only then, and once for each request.
+	if credential.charged {
+		return snapshot, nil
+	}
+	credential.charged = true
 	return snapshot, s.admitOrganization(tokenAdmissionKey(credential), snapshot.Claims.OrganizationID, time.Now())
 }
 
@@ -252,17 +269,18 @@ func (s *Service) cachedOrFetchKeyConfig(
 	expectedKeyID string,
 	encryptionKeys customerkey.Keys,
 	claims *APIKeyClaims,
+	recent bool,
 	outside func(wait func() error) error,
 ) (*KeyConfigSnapshot, error) {
-	if snapshot, err := s.keyConfigs.current(cacheKey, time.Now()); err != nil {
-		return nil, err
+	if snapshot, err := s.keyConfigs.current(cacheKey, recent, time.Now()); err != nil {
+		return snapshot, err
 	} else if snapshot != nil {
 		return snapshot, snapshot.checkEncryptionKeys(encryptionKeys)
 	}
 	var value any
 	err := outside(func() (err error) {
 		value, err, _ = s.keyConfigFlights.Do(cacheKey, func() (any, error) {
-			if snapshot, err := s.keyConfigs.current(cacheKey, time.Now()); snapshot != nil || err != nil {
+			if snapshot, err := s.keyConfigs.current(cacheKey, recent, time.Now()); snapshot != nil {
 				return snapshot, err
 			}
 			return s.fetchKeyConfig(
@@ -376,10 +394,8 @@ func (s *Service) fetchKeyConfig(
 	}
 	defer s.keyConfigs.releaseSources(snapshot.sourceRefs)
 	// A newer entry that the cache keeps instead answers this request too.
-	if snapshot = s.keyConfigs.put(cacheKey, snapshot, checkedAt); snapshot.failure != nil {
-		return nil, snapshot.failure
-	}
-	return snapshot, nil
+	snapshot = s.keyConfigs.put(cacheKey, snapshot, checkedAt)
+	return snapshot, snapshot.failure
 }
 
 // composeKeyConfig compiles a key's policies and checks its credentials. The
@@ -487,7 +503,7 @@ func (s *Service) confirmKeyConfig(apiKeyHash string, token *TokenCredential, sn
 	// Invalidation wins once and retains reusable compilation. Concurrent misses share this fetch, whose
 	// existing timeout bounds its lifetime independently of the inference.
 	s.keyConfigFlights.DoChan(key, func() (any, error) {
-		if existing, err := s.keyConfigs.current(key, time.Now()); existing != nil || err != nil {
+		if existing, err := s.keyConfigs.current(key, false, time.Now()); existing != nil {
 			return existing, err
 		}
 		return s.fetchKeyConfig(context.Background(), key, hash, token, expectedKeyID, nil, snapshot.Claims)

@@ -55,7 +55,7 @@ var (
 	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization to retry this request.", 402}
 	ErrRateLimit           = &RequestError{"rate_limit_exceeded", "Too many requests. Wait before retrying.", 429}
 	ErrPlatformRateLimit   = &RequestError{"platform_rate_limited", "The organization's requests exceed its platform request rate. Wait before retrying.", 429}
-	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "API key configuration changed. The gateway needs to refresh it. This request was not sent to a provider or charged. Retry shortly.", 503}
+	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "The API key's settings changed before this request could go to its next provider. Send it again.", 503}
 	ErrAPIKeyConfigSize    = &RequestError{"key_configuration_too_large", "The API key's policies and credential metadata exceed the configuration size limit. Reduce its assigned credentials or policy content.", 400}
 	ErrRequestKeys         = &RequestError{"key_configuration_too_large", "A request can need at most " + strconv.Itoa(customerkey.MaxRequestKeys) + " encryption keys. Encrypt the credentials and policies that one request can try with fewer keys.", 400}
 	ErrByok                = &RequestError{"byok_unavailable", "BYOK key is unavailable", 503}

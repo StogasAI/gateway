@@ -88,15 +88,15 @@ func (c *keyConfigCache) get(key string, now time.Time) (*KeyConfigSnapshot, boo
 	return nil, false
 }
 
-// current answers from the key's unexpired entry: its settings, or the reason its policies do not
-// combine. It returns neither when the gateway must ask PostgreSQL.
-func (c *keyConfigCache) current(key string, now time.Time) (*KeyConfigSnapshot, error) {
-	snapshot, ok := c.get(key, now)
-	switch {
-	case ok && snapshot.failure != nil:
-		return nil, snapshot.failure
-	case ok && snapshot.Config != nil:
-		return snapshot, nil
+// current answers from the key's unexpired entry, which recent limits to an age of recentKeyConfig:
+// its settings, with the reason its policies do not combine if they do not. It returns no settings
+// when the gateway must ask PostgreSQL.
+func (c *keyConfigCache) current(key string, recent bool, now time.Time) (*KeyConfigSnapshot, error) {
+	if recent {
+		now = now.Add(keyConfigCacheTTL - recentKeyConfig)
+	}
+	if snapshot, ok := c.get(key, now); ok && (snapshot.Config != nil || snapshot.failure != nil) {
+		return snapshot, snapshot.failure
 	}
 	return nil, nil
 }

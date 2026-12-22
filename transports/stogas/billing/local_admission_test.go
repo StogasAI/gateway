@@ -102,8 +102,12 @@ func TestLocalLimitsChargeCredentialsAndTheirOrganization(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty()
-	if _, err := service.ConfigForToken(context.Background(), credential, nil, waitHere); !errors.Is(err, ErrRateLimit) {
+	if _, err := service.ConfigForToken(context.Background(), credential, nil, false, waitHere); !errors.Is(err, ErrRateLimit) {
 		t.Fatalf("dashboard escaped the organization's bucket: %v", err)
+	}
+	// A request that starts over under newer settings was charged already.
+	if _, err := service.ConfigForToken(context.Background(), credential, nil, false, waitHere); err != nil {
+		t.Fatalf("one request was charged twice: %v", err)
 	}
 	if allowance, _ := entry(&service.credentialRequests, tokenAdmissionKey(credential)); allowance.tokens != credentialRequestLimit(defaultPlatformRequestsPerSecond).burst {
 		t.Fatal("the organization's refusal spent the dashboard session's allowance")

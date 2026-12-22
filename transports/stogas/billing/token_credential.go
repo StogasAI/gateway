@@ -61,6 +61,8 @@ type TokenCredential struct {
 	// for an identity.
 	WorkloadIssuer string
 	Claims         *APIKeyClaims
+	// charged is set once the request took its organization's local allowance.
+	charged bool
 }
 
 // Authentication names how a request proved that it may use its key. A request without a

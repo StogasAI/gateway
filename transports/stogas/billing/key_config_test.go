@@ -558,7 +558,7 @@ func TestColdSettingsWaitWithoutAPlaceAndCompileInOne(t *testing.T) {
 	})
 	claims := &APIKeyClaims{KeyID: "key", OrganizationID: "org", ResponsibleID: "user"}
 	request := func() (*KeyConfigSnapshot, error) {
-		return service.ConfigForAPIKey(context.Background(), "secret", claims, nil, func(wait func() error) error {
+		return service.ConfigForAPIKey(context.Background(), "secret", claims, nil, false, func(wait func() error) error {
 			step("leave")
 			defer step("return")
 			return wait()
@@ -597,6 +597,65 @@ func TestColdSettingsWaitWithoutAPlaceAndCompileInOne(t *testing.T) {
 	}
 }
 
+// Requests plan with settings of up to two minutes, since their holds compare them, while a refusal
+// and a dry run ask for recent ones: one read answers every such request of the next seconds, and a
+// save shows as other settings.
+func TestSettingsWithoutAHoldAreRecent(t *testing.T) {
+	revision, reads := "1", 0
+	service := scriptedService(t, 1, func(fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse) {
+		reads++
+		return []fakeRow{{result: "ok", waitMS: -1, columns: map[string]string{
+			"key_id": "key", "credentials_generation": "1",
+			"key_claims":     `{"keyId":"key","organizationId":"org","responsibleId":"user"}`,
+			"policy_sources": `[{"scope":"organization","id":"org","revision":1,"source":null},{"scope":"key","id":"key","revision":` + revision + `,"source":null}]`,
+		}}}, nil
+	})
+	claims := &APIKeyClaims{KeyID: "key", OrganizationID: "org", ResponsibleID: "user"}
+	settings := func(recent bool) *KeyConfigSnapshot {
+		t.Helper()
+		snapshot, err := service.ConfigForAPIKey(context.Background(), "secret", claims, nil, recent, waitHere)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snapshot
+	}
+	age := func(by time.Duration) {
+		service.keyConfigs.mu.Lock()
+		defer service.keyConfigs.mu.Unlock()
+		for _, element := range service.keyConfigs.entries {
+			entry := element.Value.(keyConfigCacheEntry)
+			entry.expiresAt = entry.expiresAt.Add(-by)
+			element.Value = entry
+		}
+	}
+	first := settings(false)
+	if settings(true) != first || reads != 1 {
+		t.Fatalf("settings of this moment were read %d times", reads)
+	}
+	age(recentKeyConfig)
+	if settings(false) != first || reads != 1 {
+		t.Fatalf("a request that asks for a hold read the settings %d times", reads)
+	}
+	if again := settings(true); !again.SameSettings(first) || reads != 2 {
+		t.Fatalf("settings that nobody changed differ after %d reads", reads)
+	}
+	settings(true)
+	revision = "2"
+	age(recentKeyConfig)
+	changed := settings(true)
+	if reads != 3 || changed.SameSettings(first) || settings(false) != changed || reads != 3 {
+		t.Fatalf("a save did not show after %d reads", reads)
+	}
+	age(keyConfigCacheTTL)
+	if settings(false); reads != 4 {
+		t.Fatalf("settings outlived two minutes: %d reads", reads)
+	}
+	var none *KeyConfigSnapshot
+	if first.SameSettings(none) || none.SameSettings(first) || (&KeyConfigSnapshot{CredentialsGeneration: 1}).SameSettings(first) {
+		t.Fatal("settings equal those of a key without any")
+	}
+}
+
 // A key with a policy that does not compile keeps the failure in its cache entry, with the sources that
 // compiled, so its retries reach neither PostgreSQL nor the compiler, and a sibling key reuses the
 // organization's policy.
@@ -616,7 +675,7 @@ func TestFailedChainAnswersFromCacheAndSharesItsCompiledSources(t *testing.T) {
 	s.keyConfigs.put("api:first", failed, time.Now())
 	s.keyConfigs.releaseSources(failed.sourceRefs)
 	// Without a database, a lookup that missed the cache would fail as unavailable.
-	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims, waitHere); snapshot != nil || !errors.Is(err, policy.ErrInvalidConfig) {
+	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims, false, waitHere); !snapshot.SameSettings(failed) || !errors.Is(err, policy.ErrInvalidConfig) {
 		t.Fatalf("retry was not answered from the cache: %v", err)
 	}
 	sibling := *claims

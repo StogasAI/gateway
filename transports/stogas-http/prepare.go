@@ -69,10 +69,25 @@ func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID 
 	}
 }
 
+// refusedRun is a request that ended before any provider call, with what its answer depends on.
+type refusedRun struct {
+	err    error
+	answer func()
+	// keyConfig is what the gateway knew of the key, if it read that far.
+	keyConfig *billing.KeyConfigSnapshot
+	// bound is the run whose pairs all failed to bind, if it was planned.
+	bound *providerRun
+}
+
 // startRun resolves the request's pairs and binds the first one that
 // prepares. It returns nil after it has written the response.
+//
+// The gateway keeps a key's settings for a while, so a save can overtake a
+// request. Its hold finds that out before anything is sent, and a refusal asks
+// whether the settings behind it still apply. The request then starts over
+// from its body, once, so that the settings of now decide it and no request
+// fails because somebody saved.
 func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun {
-	lease := ctx.memory
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
 		return nil
@@ -96,36 +111,76 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 			return nil
 		}
 	}
+	run, refused := s.planRun(ctx, credential, betas, startedAt)
+	if refused != nil && s.settingsChanged(ctx, credential, refused) {
+		refused.bound.abandon()
+		run, refused = s.planRun(ctx, credential, betas, startedAt)
+	}
+	if refused != nil {
+		refused.answer()
+	}
+	return run
+}
+
+// settingsChanged reports whether the key's settings are no longer those that
+// refused the request. A hold compares them, so a request that one answered
+// was judged by the current settings unless the hold says otherwise. A request
+// that got a hold keeps the settings that it got it under, and ends with it.
+func (s *Server) settingsChanged(ctx *requestContext, credential apiCredential, refused *refusedRun) bool {
+	bound := refused.bound
+	switch {
+	case bound != nil && bound.held != nil:
+		return false
+	case errors.Is(refused.err, billing.ErrAPIKeyConfigStale):
+		return true
+	case refused.keyConfig == nil, bound != nil && bound.asked, endsWait(refused.err),
+		errors.Is(refused.err, billing.ErrRateLimit), errors.Is(refused.err, errRequestMemoryCapacity):
+		return false
+	}
+	current, err := s.keyConfigForCredential(credential, true, ctx.share.outside)
+	return !errors.Is(err, billing.ErrGatewayUnavailable) && !refused.keyConfig.SameSettings(current)
+}
+
+// planRun plans the request under the key's settings and binds its first pair.
+// It returns neither a run nor a refusal after it has written the response.
+func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []string, startedAt time.Time) (*providerRun, *refusedRun) {
+	lease := ctx.memory
 	fields, ok := s.decodeBody(ctx, credential)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	// The place ends with the first preparation, when this function returns.
 	defer func() { ctx.share.leave() }()
 	// A refusal before the plan resolves logs the type that the body asks for.
 	ctx.requestType = requestTypeOf(ctx.request.URL.Path, fields)
+	var err error
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
 	if err != nil {
 		s.writeBillingError(ctx, err)
-		return nil
+		return nil, nil
 	}
-	keyConfig, err := s.keyConfigForCredential(credential, ctx.share.outside)
+	// No hold compares the settings of a dry run.
+	keyConfig, err := s.keyConfigForCredential(credential, ctx.dryRun, ctx.share.outside)
 	if keyConfig != nil {
 		ctx.policyVersions = keyConfig.Logged
 		if credential.Token != nil && keyConfig.Claims != nil {
 			ctx.claims = keyConfig.Claims
 		}
 	}
+	refuse := func(err error, answer func()) (*providerRun, *refusedRun) {
+		return nil, &refusedRun{err: err, answer: answer, keyConfig: keyConfig}
+	}
 	if err != nil {
 		credential.EncryptionKeys.Clear()
-		if !cancelledLocally(err) {
-			s.writeBillingError(ctx, err)
-		}
-		return nil
+		return refuse(err, func() {
+			if !cancelledLocally(err) {
+				s.writeBillingError(ctx, err)
+			}
+		})
 	}
 	if !s.admitPreparation(ctx, shareOrganization(credential, keyConfig)) {
 		credential.EncryptionKeys.Clear()
-		return nil
+		return nil, nil
 	}
 	ticket := ctx.share
 	run := &providerRun{
@@ -133,21 +188,19 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 		policyMemory: s.memory.newLease(requestLifetimeMemory),
 		bodyBytes:    len(ctx.body), startedAt: startedAt,
 	}
-	if err := run.accountPolicyMemory(); err != nil {
+	refuseLocally := func(err error) (*providerRun, *refusedRun) {
 		run.releasePlan()
-		s.writeLocalError(ctx, err)
-		return nil
+		return refuse(err, func() { s.writeLocalError(ctx, err) })
+	}
+	if err := run.accountPolicyMemory(); err != nil {
+		return refuseLocally(err)
 	}
 	if keyConfig.Config.DeniedAt(startedAt.UTC()) {
-		run.releasePlan()
-		s.writeCatalogError(ctx, catalog.ErrScheduleDenied)
-		return nil
+		return refuseLocally(catalog.ErrScheduleDenied)
 	}
 	arrival := s.arrival(ctx, credential)
 	if refusal, refused := catalog.AccessRefusal(keyConfig.Config, arrival); refused {
-		run.releasePlan()
-		s.writeCatalogError(ctx, refusal)
-		return nil
+		return refuseLocally(refusal)
 	}
 	// The plan's root check covers every pair the request may try, so its
 	// roots are the ones the request needs. The checks before the plan find
@@ -284,9 +337,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 	if err != nil {
 		run.finishPreprocessing()
 		run.plan = first
-		run.releasePlan()
-		s.writeLocalError(ctx, err)
-		return nil
+		return refuseLocally(err)
 	}
 	ctx.requestType = string(first.RequestType)
 	run.plan, run.planBytes = first, max(cap(ctx.body), first.PlanBytes())
@@ -296,17 +347,17 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 		run.releasePlan()
 		if errors.Is(err, context.DeadlineExceeded) {
 			s.writeBillingError(ctx, err)
-			return nil
+			return nil, nil
 		}
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
 			"error": map[string]any{"message": err.Error(), "type": "invalid_request_error"},
 		})
-		return nil
+		return nil, nil
 	}
 	run.state.ClientCountry = arrival.Client.RecordedCountry()
 	if ctx.dryRun {
 		s.dryRun(ctx, run, first)
-		return nil
+		return nil, nil
 	}
 	// The commitments cover the received request, which the run releases
 	// with its plan.
@@ -320,25 +371,25 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 			} else {
 				s.writeProofError(ctx)
 			}
-			return nil
+			return nil, nil
 		}
 	}
 	if !run.bindFrom(first) {
-		s.failRun(ctx, run, true)
-		return nil
+		return nil, &refusedRun{err: run.local, answer: func() { s.failRun(ctx, run, true) }, keyConfig: keyConfig, bound: run}
 	}
-	return run
+	return run, nil
 }
 
-// keyConfigForCredential runs what waits for the database in outside.
-func (s *Server) keyConfigForCredential(credential apiCredential, outside func(func() error) error) (*billing.KeyConfigSnapshot, error) {
+// keyConfigForCredential reads the settings of the credential's key, which recent limits to the last
+// few seconds. It runs what waits for the database in outside.
+func (s *Server) keyConfigForCredential(credential apiCredential, recent bool, outside func(func() error) error) (*billing.KeyConfigSnapshot, error) {
 	if s == nil || s.runtime == nil || s.runtime.Billing() == nil {
 		return nil, billing.ErrGatewayUnavailable
 	}
 	if credential.Token != nil {
-		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys, outside)
+		return s.runtime.Billing().ConfigForToken(context.Background(), credential.Token, credential.EncryptionKeys, recent, outside)
 	}
-	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys, outside)
+	return s.runtime.Billing().ConfigForAPIKey(context.Background(), credential.Raw, credential.Claims, credential.EncryptionKeys, recent, outside)
 }
 
 // shareOrganization names the organization whose CPU share a request uses.
