@@ -236,6 +236,12 @@ func (s *snapshot) parseModelSelection(field string) (modelSelection, error) {
 					return sel, err
 				}
 				value = rest
+				// A model whose name other authors use too has its author at the end of its ID, which a
+				// term that names the author can leave out.
+				own := normalizedID(rest + "-" + sel.author)
+				if _, served := s.index.names[own]; served || s.index.gone(own) != nil {
+					value = own
+				}
 			}
 		} else if kind == "" || value == "" || strings.ContainsAny(value, ":/") {
 			return sel, invalidModel("Write %q as kind:ID, such as provider:azure, or author/model alone.", term)

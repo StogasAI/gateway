@@ -607,6 +607,10 @@ func TestModelFieldTerms(t *testing.T) {
 		"author:anthropic provider:anthropic":             {"anthropic"},
 		"gpt-5.6 provider:openai":                         {"openai"},
 		"Group:GPT-5.6 Provider:OpenAI":                   {"openai"},
+		// Several authors publish a model of this name, so its ID ends with the author's.
+		"glm-5.3-flash-uncensored-dealignai":           {"chutes"},
+		"dealignai/GLM-5.3-Flash-UNCENSORED":           {"chutes"},
+		"dealignai/glm-5.3-flash-uncensored-dealignai": {"chutes"},
 	} {
 		if got := providers(field); !slices.Equal(got, want) {
 			t.Errorf("%s: providers %v, want %v", field, got, want)
@@ -629,6 +633,8 @@ func TestModelFieldTerms(t *testing.T) {
 		"chutes/glm-5.2":                               "chutes is not an author. To choose a provider, write provider:chutes glm-5.2.",
 		"azure":                                        "azure is a provider. Write provider:azure",
 		"gpt-5.5-latest":                               "The catalog has no model or deployment gpt-5.5-latest.",
+		"glm-5.3-flash-uncensored":                     "The catalog has no model or deployment glm-5.3-flash-uncensored.",
+		"z-ai/glm-5.3-flash-uncensored":                "The catalog has no model or deployment glm-5.3-flash-uncensored.",
 		"vendor:openai":                                `Unknown term "vendor:openai"`,
 		"provider:":                                    `Write "provider:" as kind:ID`,
 		":gpt-5.6-sol":                                 `Write ":gpt-5.6-sol" as kind:ID`,
@@ -650,6 +656,11 @@ func TestModelFieldTerms(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", field, err, want)
 		}
+	}
+	// A term with the author also names a model that has retired without the end of its ID.
+	snap.index.retired["glm-4-9-uncensored-dealignai"] = "2026-01-15"
+	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); err != modelRetired("2026-01-15") {
+		t.Errorf("a retired model by its author and name: %v", err)
 	}
 }
 
