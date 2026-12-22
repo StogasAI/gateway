@@ -67,6 +67,8 @@ func (DefaultAdapter) ValidateRequest(state *State) error {
 	if err := validatePreferences(state.Resolution.Route, state.Resolution.RawBody()); err != nil {
 		return err
 	}
+	// The client's own words about caching count also where the deployment goes without them.
+	state.promptCache = gatewayPromptCache(state.Resolution)
 	state.Resolution.KeepReadableHistory()
 	state.Resolution.KeepCarriedPreferences()
 	return translate(state)

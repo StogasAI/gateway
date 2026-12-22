@@ -37,6 +37,8 @@ type Pair struct {
 	Authorization      *billing.Authorization
 	RequestSettings    billing.RequestSettings
 	PluginMetrics      plugins.Metrics
+	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
+	promptCache string
 	// providerPaddingBytes is what padding added to the body of this pair's newest call.
 	providerPaddingBytes uint32
 }

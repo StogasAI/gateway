@@ -14,7 +14,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // PrepareProviderRequest applies the final provider-owned body policy, runs the
@@ -140,20 +139,12 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			return invalidRequest("Invalid request for selected provider")
 		}
 	}
-	if lifetime := gatewayPromptCache(state); lifetime != "" {
+	if state.promptCache != "" {
 		var err error
-		switch {
-		case usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model):
-			body, err = markAnthropicPromptCache(body, lifetime)
-		case lifetime == policy.PromptCaching12h:
-			body, err = setLongPromptCache(body)
-		default:
-			lifetime = ""
-		}
-		if err != nil {
+		if body, err = setGatewayPromptCache(body, resolution, state.promptCache); err != nil {
 			return invalidRequest("Invalid request for selected provider")
 		}
-		settings.PromptCaching = lifetime
+		settings.PromptCaching = state.promptCache
 	}
 
 	body, err := addGoogleCloudLabels(ctx, resolution, body, state.Labels, customerAccount)

@@ -7,9 +7,9 @@ import "slices"
 // which no client of OpenAI's interfaces does. Any mode but off has the gateway mark such a
 // request, and the mode is the longest lifetime that it asks a provider for: a deployment gets
 // the longest of its own lifetimes that the mode reaches, which is an hour for Claude under 12h,
-// and 12 hours for the OpenAI deployments that write them. Off is the neutral value that
-// replaces a default, and the mode where no policy sets one: the gateway changes no request
-// unless a policy says so.
+// and 12 hours for the OpenAI deployments that write them. Off has the gateway ask for no cache
+// write, which a deployment that caches on its own otherwise makes and can bill above its input
+// price. Where no policy sets a mode, the gateway changes no request.
 const (
 	PromptCachingOff = "off"
 	PromptCaching5m  = "5m"
@@ -19,20 +19,17 @@ const (
 
 var promptCachingModes = []string{PromptCachingOff, PromptCaching5m, PromptCaching1h, PromptCaching12h}
 
-// PromptCaching returns the strongest mode that the policy's plugins set, or off where none sets
+// PromptCaching returns the strongest mode that the policy's plugins set, or "" where none sets
 // one. A longer lifetime only costs more to write, so a policy that requires one gets it.
 func (c *Config) PromptCaching() string {
 	if c == nil {
-		return PromptCachingOff
+		return ""
 	}
 	parts := c.PluginSources
 	if len(parts) == 0 && c.Plugins != nil {
 		parts = []*Plugins{c.Plugins}
 	}
-	if mode := combinePromptCaching(parts); mode != "" {
-		return mode
-	}
-	return PromptCachingOff
+	return combinePromptCaching(parts)
 }
 
 // combinePromptCaching returns the strongest mode that the parts set, or "" where none sets one.

@@ -290,7 +290,7 @@ func validateAnthropicOutputTokenLimit(state *State) error {
 		return nil
 	}
 	// A request without output only fills the cache, so it needs marks of its own or the gateway's.
-	if anthropicRawRequestContainsCacheControl(state.Resolution.Route, state.Resolution.RawBody()) || gatewayPromptCache(state) != "" {
+	if anthropicRawRequestContainsCacheControl(state.Resolution.Route, state.Resolution.RawBody()) || state.promptCache != "" {
 		return nil
 	}
 	return state.Resolution.OutputLimitTooSmall(1)
@@ -784,7 +784,7 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
 		WaitingCalls:          slices.Collect(maps.Values(state.Resolution.WaitingCalls())),
 		MCPListsTaken:         deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing(),
-		PromptCache:           gatewayPromptCache(state),
+		PromptCache:           state.promptCache,
 	}
 }
 

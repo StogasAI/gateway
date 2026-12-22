@@ -2256,6 +2256,10 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 		payloadField = "input"
 	}
 	allowed = append(allowed, payloadField)
+	if messagesRequest(state) {
+		// A Messages request can mark a tool call as a cache breakpoint.
+		allowed = append(allowed, "cache_control")
+	}
 	if err := rejectUnsupportedInputKeys(item, path, allowed...); err != nil {
 		return err
 	}

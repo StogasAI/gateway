@@ -13,7 +13,7 @@ func TestPromptCachingRequirementsAndDefaults(t *testing.T) {
 		want    string
 	}{
 		// The gateway changes no request unless a policy says so.
-		{"omitted", []string{`{}`}, PromptCachingOff},
+		{"omitted", []string{`{}`}, ""},
 		{"default", []string{byDefault("5m")}, PromptCaching5m},
 		{"a requirement replaces the default", []string{byDefault("5m"), required("off")}, PromptCachingOff},
 		{"another plugin's requirement", []string{byDefault("1h"), `{"plugins":{"textExtraction":{"text":"auto"}}}`}, PromptCaching1h},

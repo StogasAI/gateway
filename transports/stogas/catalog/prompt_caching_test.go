@@ -12,8 +12,15 @@ func TestResolvedRequestKeepsPromptCaching(t *testing.T) {
 	}{
 		{"a deployment that caches only marked prompts", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"1h"}}`, "1h"},
 		{"no setting", "anthropic-claude-opus-4-8", "anthropic", `{}`, ""},
-		{"off", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"off"}}`, ""},
 		{"a deployment that caches on its own", "openai-gpt-5.6-sol", "openai", `{"plugins":{"promptCaching":"5m"}}`, ""},
+		{"no setting where the deployment caches on its own", "openai-gpt-5.6-sol", "openai", `{}`, ""},
+		// Off reaches the deployments that write on their own and take a request's word not to.
+		{"off where nothing is written unmarked", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"off"}}`, ""},
+		{"off where a request can turn writes off", "openai-gpt-5.6-sol", "openai", `{"plugins":{"promptCaching":"off"}}`, "off"},
+		{"off for Gemini", "google-cloud-gemini-3.8-flash", "google-cloud", `{"plugins":{"promptCaching":"off"}}`, "off"},
+		{"off where no request can turn writes off", "openai-gpt-5.5-2026-04-23", "openai", `{"plugins":{"promptCaching":"off"}}`, ""},
+		{"off in place of a default", "openai-gpt-5.6-sol", "openai", `{"plugins":{"promptCaching":"off"},"rules":{"default_caching":{"mode":"default","plugins":{"promptCaching":"5m"}}}}`, "off"},
+		{"off beside a required lifetime", "openai-gpt-5.6-luna", "openai", `{"plugins":{"promptCaching":"off"},"rules":{"long":{"plugins":{"promptCaching":"12h"}}}}`, "12h"},
 		// 12 hours reach the longest lifetime that each deployment writes.
 		{"12 hours where Claude's longest is an hour", "anthropic-claude-opus-4-8", "anthropic", `{"plugins":{"promptCaching":"12h"}}`, "1h"},
 		{"12 hours where the deployment writes them", "openai-gpt-5.6-luna", "openai", `{"plugins":{"promptCaching":"12h"}}`, "12h"},
