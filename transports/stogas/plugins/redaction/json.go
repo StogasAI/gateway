@@ -697,7 +697,7 @@ func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, 
 		return err
 	}
 	r.measure(change.read, change.text)
-	if r.asciiOnly || form != jsonEscaped && !change.changed() {
+	if r.asciiOnly || !change.changed() && (form != jsonEscaped || !inflated(encoded)) {
 		return nil
 	}
 	r.restored += change.restored
@@ -723,6 +723,11 @@ func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, 
 	}
 	*replacements = append(*replacements, replacement)
 	return nil
+}
+
+// inflated reports whether a JSON string can spell a character with more escapes than it needs.
+func inflated(encoded []byte) bool {
+	return bytes.Contains(encoded, []byte(`\u`)) || bytes.Contains(encoded, []byte(`\/`))
 }
 
 // textChange is what redaction made of one text.

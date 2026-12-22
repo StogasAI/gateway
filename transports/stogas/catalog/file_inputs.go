@@ -555,8 +555,7 @@ func maskAttachments(tools json.RawMessage) []Attachment {
 }
 
 // attachmentNamed reports whether messages name an attachment's type or member, so that a
-// request with text only reads no message. A name spelled with escapes misses, and its
-// deployment's checks still run.
+// request with text only reads no message.
 func attachmentNamed(messages []byte) bool {
 	for _, name := range []string{`"image_url"`, `"input_image"`, `"computer_screenshot"`, `"input_audio"`, `"file"`, `"input_file"`} {
 		if bytes.Contains(messages, []byte(name)) {

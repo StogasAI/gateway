@@ -152,7 +152,7 @@ func TestMessagesKeepsTheMarksOfHostedCalls(t *testing.T) {
 					t.Errorf("%s, %s marked: Claude gets %s", name, marked, encodeJSON(t, got))
 				}
 			}
-			if !contentCacheControlExists(catalog.RouteResponses, state.Resolution.RawBody()) {
+			if len(contentCacheControls(catalog.RouteResponses, state.Resolution.RawBody())) == 0 {
 				t.Errorf("%s, %s marked: the hold sees no mark", name, marked)
 			}
 		}

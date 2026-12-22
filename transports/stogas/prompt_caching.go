@@ -23,7 +23,7 @@ func gatewayPromptCache(resolution *catalog.ResolvedRequest) string {
 		return ""
 	}
 	raw := resolution.RawBody()
-	if anthropicRawRequestContainsCacheControl(resolution.Route, raw) || anthropicToolCacheControlExists(resolution.RawTools()) {
+	if len(cacheControls(resolution.Route, raw)) > 0 {
 		return ""
 	}
 	if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(resolution.Route, raw)); err != nil || breakpoints.total > 0 {

@@ -3,70 +3,173 @@ package rawjson
 import (
 	"bytes"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
-	"io"
+	"strconv"
+	"strings"
+
+	"github.com/bytedance/sonic"
+	"github.com/bytedance/sonic/decoder"
 )
 
-// Array borrows values from source. Callers must not mutate the returned byte
-// slices or source while either is in use.
-// Keeping the original bytes avoids copying whole prompts at each JSON layer.
+// Array and Object split a container into its values, which borrow the source: callers must not
+// change either while the other is in use. Keeping the original bytes avoids copying whole prompts
+// at each layer of a request.
+//
+// The source is JSON that was valid when the gateway took it in, such as any part of a request's
+// body (catalog.DecodeRequestBody), or that the gateway wrote itself. So a step that walks a
+// request finds only where each value ends, instead of checking its text again at every layer. Of
+// other input they refuse what they cannot split, and a name that an object holds twice, but not
+// what is wrong inside a value.
 func Array(source []byte) ([]json.RawMessage, error) {
-	decoder := jsontext.NewDecoder(bytes.NewBuffer(source))
-	if token, err := decoder.ReadToken(); err != nil || token.Kind() != '[' {
-		return nil, errors.New("expected JSON array")
-	}
 	values := make([]json.RawMessage, 0)
-	for decoder.PeekKind() != ']' {
-		value, err := borrowedValue(decoder, source)
-		if err != nil {
-			return nil, err
-		}
+	err := split(source, '[', ']', func(at int) (int, error) {
+		value, end, err := next(source, at)
 		values = append(values, value)
-	}
-	return values, finishContainer(decoder)
-}
-
-// Object borrows member values under the same ownership rules as Array.
-func Object(source []byte) (map[string]json.RawMessage, error) {
-	decoder := jsontext.NewDecoder(bytes.NewBuffer(source))
-	if token, err := decoder.ReadToken(); err != nil || token.Kind() != '{' {
-		return nil, errors.New("expected JSON object")
-	}
-	values := make(map[string]json.RawMessage)
-	for decoder.PeekKind() != '}' {
-		name, err := decoder.ReadToken()
-		if err != nil {
-			return nil, err
-		}
-		key := name.String()
-		value, err := borrowedValue(decoder, source)
-		if err != nil {
-			return nil, err
-		}
-		values[key] = value
-	}
-	return values, finishContainer(decoder)
-}
-
-func borrowedValue(decoder *jsontext.Decoder, source []byte) (json.RawMessage, error) {
-	value, err := decoder.ReadValue()
+		return end, err
+	})
 	if err != nil {
 		return nil, err
 	}
-	end := int(decoder.InputOffset())
-	return source[end-len(value) : end : end], nil
+	return values, nil
 }
 
-func finishContainer(decoder *jsontext.Decoder) error {
-	if _, err := decoder.ReadToken(); err != nil {
-		return err
+func Object(source []byte) (map[string]json.RawMessage, error) {
+	values := make(map[string]json.RawMessage)
+	err := split(source, '{', '}', func(at int) (int, error) {
+		quoted, end, err := next(source, at)
+		if err != nil {
+			return 0, err
+		}
+		name, ok := String(quoted)
+		if at = skipSpace(source, end); !ok || at == len(source) || source[at] != ':' {
+			return 0, errors.New("expected a member name")
+		}
+		value, end, err := next(source, at+1)
+		if err != nil {
+			return 0, err
+		}
+		if _, held := values[name]; held {
+			return 0, errors.New("duplicate member name")
+		}
+		values[name] = value
+		return end, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
+	return values, nil
+}
+
+// String returns the text of a JSON string under the same rule, and false for any other value.
+func String(source []byte) (string, bool) {
+	source = bytes.TrimSpace(source)
+	if len(source) < 2 || source[0] != '"' {
+		return "", false
+	}
+	if text := string(source[1 : len(source)-1]); strings.IndexByte(text, '\\') < 0 {
+		return text, true
+	}
+	var text string
+	return text, sonic.Unmarshal(source, &text) == nil
+}
+
+// Plain spells the letters, digits and underscores of JSON's strings as themselves. JSON can spell
+// them with \u escapes too, which no ordinary encoder writes, and without such an escape a search of
+// the text finds every name and type that the JSON holds. It returns a source that has none.
+func Plain(source []byte) []byte {
+	var plain []byte
+	copied := 0
+	for at := 0; ; at++ {
+		found := bytes.Index(source[at:], []byte(`\u00`))
+		if found < 0 {
+			break
+		}
+		if at += found; escaped(source, at) {
+			continue
+		}
+		code, err := strconv.ParseUint(string(source[at+4:at+6]), 16, 8)
+		if letter := byte(code); err == nil && (letter == '_' || '0' <= letter && letter <= '9' || 'A' <= letter&^0x20 && letter&^0x20 <= 'Z') {
+			plain = append(append(plain, source[copied:at]...), letter)
+			copied = at + 6
+		}
+	}
+	if copied == 0 {
+		return source
+	}
+	return append(plain, source[copied:]...)
+}
+
+// Members returns the value of each member with a name, at any depth of JSON that spells its names
+// plainly.
+func Members(source []byte, name string) []json.RawMessage {
+	var values []json.RawMessage
+	quoted := []byte(`"` + name + `"`)
+	for at := 0; ; {
+		found := bytes.Index(source[at:], quoted)
+		if found < 0 {
+			return values
+		}
+		start := at + found
+		at = skipSpace(source, start+len(quoted))
+		if at == len(source) || source[at] != ':' || escaped(source, start) {
+			continue
+		}
+		if value, _, err := next(source, at+1); err == nil {
+			values = append(values, value)
+		}
+	}
+}
+
+// escaped reports whether a backslash escapes the character at a place of a JSON string.
+func escaped(source []byte, at int) bool {
+	return (at-len(bytes.TrimRight(source[:at], `\`)))%2 == 1
+}
+
+// split calls read at the start of each value or member between open and close, and read returns
+// where it ends.
+func split(source []byte, open, close byte, read func(at int) (int, error)) error {
+	at := skipSpace(source, 0)
+	if at == len(source) || source[at] != open {
+		return errors.New("expected another JSON value")
+	}
+	if at = skipSpace(source, at+1); at < len(source) && source[at] == close {
+		return finish(source, at+1)
+	}
+	for {
+		end, err := read(at)
 		if err != nil {
 			return err
 		}
+		if at = skipSpace(source, end); at < len(source) && source[at] == ',' {
+			at++
+			continue
+		}
+		if at == len(source) || source[at] != close {
+			return errors.New("expected the end of a JSON container")
+		}
+		return finish(source, at+1)
+	}
+}
+
+func finish(source []byte, at int) error {
+	if skipSpace(source, at) != len(source) {
 		return errors.New("trailing JSON value")
 	}
 	return nil
+}
+
+// next returns the value that follows at, and where it ends.
+func next(source []byte, at int) (json.RawMessage, int, error) {
+	start, end := decoder.Skip(source[at:])
+	if start < 0 {
+		return nil, 0, errors.New("expected a JSON value")
+	}
+	return source[at+start : at+end : at+end], at + end, nil
+}
+
+func skipSpace(source []byte, at int) int {
+	for at < len(source) && (source[at] == ' ' || source[at] == '\n' || source[at] == '\r' || source[at] == '\t') {
+		at++
+	}
+	return at
 }

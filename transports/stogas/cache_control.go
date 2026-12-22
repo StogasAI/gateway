@@ -8,91 +8,90 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// contentCacheControlExists reports whether the request marks some content of its conversation with
-// Claude's cache_control.
-func contentCacheControlExists(route catalog.Route, raw map[string]json.RawMessage) bool {
-	switch route {
-	case catalog.RouteChat:
-		return rawChatCacheControlExists(raw["messages"])
-	case catalog.RouteResponses:
-		return rawResponsesCacheControlExists(raw["input"])
-	}
-	return false
+// cacheControl is a mark in Claude's format, which asks for a cache entry that ends there.
+type cacheControl struct {
+	path  string
+	value json.RawMessage
 }
 
-func rawChatCacheControlExists(raw json.RawMessage) bool {
-	if len(raw) == 0 {
-		return false
+// cacheControls lists the marks of a request in Claude's format: its own, those of its tools and
+// those on its conversation.
+func cacheControls(route catalog.Route, raw map[string]json.RawMessage) []cacheControl {
+	marks := appendCacheControl(nil, "cache_control", raw)
+	for _, tool := range cacheControlHolders(raw["tools"]) {
+		marks = appendCacheControl(marks, "tools[].cache_control", tool)
 	}
-	messages, err := rawjson.Array(raw)
-	if err != nil {
-		return false
+	return append(marks, contentCacheControls(route, raw)...)
+}
+
+// contentCacheControls lists those on a request's conversation, on an item or on a block of its
+// content.
+func contentCacheControls(route catalog.Route, raw map[string]json.RawMessage) []cacheControl {
+	name := "input[]"
+	if route == catalog.RouteChat {
+		name = "messages[]"
 	}
-	for _, messageRaw := range messages {
-		message, err := rawjson.Object(messageRaw)
-		if err != nil {
+	var marks []cacheControl
+	for _, item := range cacheControlHolders(rawPromptContent(route, raw)) {
+		marks = appendCacheControl(marks, name+".cache_control", item)
+		for _, block := range cacheControlHolders(item["content"]) {
+			marks = appendCacheControl(marks, name+".content[].cache_control", block)
+		}
+	}
+	return marks
+}
+
+// cacheControlHolders returns the objects of a list that name a mark, on themselves or deeper, so
+// that a list without one costs only the search of its text.
+func cacheControlHolders(raw json.RawMessage) []map[string]json.RawMessage {
+	named := func(raw json.RawMessage) bool { return bytes.Contains(raw, []byte("cache_control")) }
+	if !named(raw) {
+		return nil
+	}
+	var holders []map[string]json.RawMessage
+	elements, _ := rawjson.Array(raw)
+	for _, element := range elements {
+		if !named(element) {
 			continue
 		}
-		for _, block := range rawChatMessageContentBlocks(message) {
-			if _, ok := block["cache_control"]; ok {
-				return true
-			}
+		if object, err := rawjson.Object(element); err == nil {
+			holders = append(holders, object)
 		}
 	}
-	return false
+	return holders
 }
 
-func rawChatMessageContentBlocks(message map[string]json.RawMessage) []map[string]json.RawMessage {
-	contentRaw := message["content"]
-	trimmed := bytes.TrimSpace(contentRaw)
-	if len(trimmed) == 0 || trimmed[0] != '[' {
-		return nil
+// appendCacheControl adds an object's own mark, where null marks nothing.
+func appendCacheControl(marks []cacheControl, path string, object map[string]json.RawMessage) []cacheControl {
+	if value := object["cache_control"]; rawJSONValueSet(value) {
+		return append(marks, cacheControl{path, value})
 	}
-	items, err := rawjson.Array(contentRaw)
-	if err != nil {
-		return nil
-	}
-	blocks := make([]map[string]json.RawMessage, 0, len(items))
-	for _, item := range items {
-		if block, err := rawjson.Object(item); err == nil {
-			blocks = append(blocks, block)
-		}
-	}
-	return blocks
+	return marks
 }
 
-func rawResponsesCacheControlExists(raw json.RawMessage) bool {
-	return rawResponsesCacheControlMatches(raw, func(json.RawMessage) bool { return true })
-}
-
-func rawResponsesCacheControlMatches(raw json.RawMessage, matches func(json.RawMessage) bool) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || trimmed[0] == '"' {
-		return false
-	}
-	switch trimmed[0] {
-	case '{':
-		object, ok := rawObject(raw)
+// validateCacheControls keeps the lifetimes of a request's marks to the ones that the catalog
+// prices. Input validation owns which blocks may carry one.
+func validateCacheControls(route catalog.Route, raw map[string]json.RawMessage) error {
+	for _, mark := range cacheControls(route, raw) {
+		fields, ok := rawObject(mark.value)
 		if !ok {
-			return false
+			return invalidRequest(mark.path + " must be an object")
 		}
-		if cacheControl, ok := object["cache_control"]; ok && matches(cacheControl) {
-			return true
+		if !onlyRawKeysOptional(fields, "type", "ttl") {
+			return invalidRequest(mark.path + " supports only type and ttl")
 		}
-		return rawResponsesCacheControlMatches(object["content"], matches)
-	case '[':
-		array, err := rawjson.Array(raw)
-		if err != nil {
-			return false
+		if rawString(fields["type"]) != "ephemeral" {
+			return invalidRequest(mark.path + ".type must be ephemeral")
 		}
-		for _, child := range array {
-			if rawResponsesCacheControlMatches(child, matches) {
-				return true
-			}
+		if ttl, ok := fields["ttl"]; ok && !stringInSet(rawString(ttl), "5m", "1h") {
+			return invalidRequest(mark.path + ".ttl must be 5m or 1h")
 		}
 	}
-	return false
+	return nil
+}
+
+// lastsAnHour reports whether the mark asks for an entry of an hour instead of five minutes.
+func (c cacheControl) lastsAnHour() bool {
+	fields, _ := rawObject(c.value)
+	return rawString(fields["ttl"]) == "1h"
 }

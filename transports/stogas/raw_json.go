@@ -30,12 +30,12 @@ func rawBool(raw json.RawMessage) bool {
 	return sonic.Unmarshal(raw, &value) == nil && value
 }
 
+// rawStringValue reads a string, and a null as an empty one.
 func rawStringValue(raw json.RawMessage) (string, bool) {
-	var value string
-	if len(raw) == 0 || sonic.Unmarshal(raw, &value) != nil {
-		return "", false
+	if rawJSONIsNull(raw) {
+		return "", true
 	}
-	return value, true
+	return rawjson.String(raw)
 }
 
 func rawString(raw json.RawMessage) string {

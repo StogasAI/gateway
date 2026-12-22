@@ -46,9 +46,6 @@ func TestRequestFactsListToolsServersAndSystemMessages(t *testing.T) {
 			body: `{"tools":[{"type":"function","name":"lookup"}],"input":[{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":[` +
 				`{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"function","name":"find"},{"type":"custom","name":"note"}]},{"type":"function","name":"run_shell"}]}]}`,
 			client: []string{"find", "lookup", "note", "run_shell"}},
-		{name: "a loaded tool whose item type JSON escapes", route: RouteResponses,
-			body:   `{"input":[{"type":"tool_search\u005foutput","tools":[{"type":"function","name":"run_shell"}]}]}`,
-			client: []string{"run_shell"}},
 		{name: "functions named as hosted tools stay client tools", route: RouteResponses,
 			body:   `{"tools":[{"type":"function","name":"web_search","parameters":{}},{"type":"custom","name":"web_fetch"}]}`,
 			client: []string{"web_fetch", "web_search"}},

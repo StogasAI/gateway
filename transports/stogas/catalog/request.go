@@ -2098,14 +2098,7 @@ func requestRoutingFields(raw map[string]json.RawMessage) (routingFields, error)
 }
 
 func rawStringValue(raw json.RawMessage) string {
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 || raw[0] != '"' {
-		return ""
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return ""
-	}
+	value, _ := rawjson.String(raw)
 	return value
 }
 
@@ -2118,51 +2111,24 @@ func requestPricingContextForRaw(route Route, rawData map[string]json.RawMessage
 			pricing.SearchContextSize = rawjson.NormalizedStringField(options, "search_context_size")
 		}
 	}
-	if route == RouteResponses {
-		pricing.LoadedTools = ResponsesLoadedTools(rawData["input"])
-		for _, entry := range ResponsesToolList(pricing.LoadedTools) {
-			if kind := rawStringValue(entry.Tool["type"]); kind != "" {
+	if rawTools, ok := rawData["tools"]; ok && sonic.Unmarshal(rawTools, &pricing.RawTools) != nil {
+		pricing.RawTools, pricing.ToolsParseFailed = nil, true
+	}
+	if route != RouteResponses {
+		for _, tool := range pricing.RawTools {
+			if kind := rawjson.NormalizedStringField(tool, "type"); kind != "" {
 				pricing.ToolTypes = append(pricing.ToolTypes, kind)
 			}
 		}
-	}
-	rawTools, ok := rawData["tools"]
-	if !ok {
 		return pricing
 	}
-	var tools []map[string]json.RawMessage
-	if err := sonic.Unmarshal(rawTools, &tools); err != nil {
-		pricing.ToolsParseFailed = true
-		return pricing
-	}
-	toolTypes := make([]string, 0, len(tools))
-	if route == RouteResponses {
-		var normalizedTools []schemas.ResponsesTool
-		if err := sonic.Unmarshal(rawTools, &normalizedTools); err == nil {
-			for _, tool := range normalizedTools {
-				// The model calls a namespace's tools, not the namespace.
-				if tool.Type == schemas.ResponsesToolTypeNamespace && tool.ResponsesToolNamespace != nil {
-					for _, member := range tool.ResponsesToolNamespace.Tools {
-						if member.Type != "" {
-							toolTypes = append(toolTypes, string(member.Type))
-						}
-					}
-					continue
-				}
-				if tool.Type != "" {
-					toolTypes = append(toolTypes, string(tool.Type))
-				}
-			}
-		}
-	} else {
-		for _, tool := range tools {
-			toolType := rawjson.NormalizedStringField(tool, "type")
-			if toolType != "" {
-				toolTypes = append(toolTypes, toolType)
-			}
+	pricing.LoadedTools = ResponsesLoadedTools(rawData["input"])
+	// The model calls a namespace's tools, not the namespace.
+	for _, entry := range ResponsesToolList(slices.Concat(pricing.RawTools, pricing.LoadedTools)) {
+		if kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"])); kind != "" {
+			pricing.ToolTypes = append(pricing.ToolTypes, string(kind))
 		}
 	}
-	pricing.RawTools, pricing.ToolTypes = tools, append(toolTypes, pricing.ToolTypes...)
 	return pricing
 }
 
@@ -2483,11 +2449,10 @@ func keepImageCallIDs(rawData map[string]json.RawMessage) {
 }
 
 // editInputItems applies edit to each input item of a type, and encodes the input again when an
-// edit changed an item. JSON spells a type plainly or with \u escapes, so input without either
-// holds no such item.
+// edit changed an item.
 func editInputItems(rawData map[string]json.RawMessage, itemType string, edit func(item map[string]json.RawMessage) bool) {
 	input := rawData["input"]
-	if !bytes.Contains(input, []byte(itemType)) && !bytes.Contains(input, []byte(`\u`)) {
+	if !bytes.Contains(input, []byte(itemType)) {
 		return
 	}
 	items, err := rawjson.Array(input)

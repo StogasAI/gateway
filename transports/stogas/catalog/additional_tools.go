@@ -20,9 +20,7 @@ import (
 // members all replaced earlier tools is left out, since it declares nothing of its own.
 func hoistAdditionalTools(rawData map[string]json.RawMessage) error {
 	raw := rawData["input"]
-	// JSON can spell the type only plainly or with \u escapes, so input without either holds no
-	// such item.
-	if !bytes.Contains(raw, []byte("additional_tools")) && !bytes.Contains(raw, []byte(`\u`)) {
+	if !bytes.Contains(raw, []byte("additional_tools")) {
 		return nil
 	}
 	items, err := rawjson.Array(raw)

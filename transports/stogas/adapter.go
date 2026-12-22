@@ -99,9 +99,8 @@ func validatePreferences(route catalog.Route, raw map[string]json.RawMessage) er
 		if err := validateChatPrediction(raw["prediction"]); err != nil {
 			return err
 		}
-		return validateChatCacheControls(raw)
 	}
-	return validateResponsesCacheControls(raw)
+	return validateCacheControls(route, raw)
 }
 
 // translate gives a bridged request the body of the interface that its provider takes. The

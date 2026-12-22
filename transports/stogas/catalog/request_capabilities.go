@@ -25,10 +25,9 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	}
 	// A custom tool, on its own or in a namespace, needs a deployment that takes custom tools: one
 	// without them can only describe the tool's grammar to its model. The checks of each deployment
-	// refuse a custom call that a conversation sends back to one without them. JSON spells the type
-	// only plainly or with \u escapes, so tools without either declare no custom tool.
+	// refuse a custom call that a conversation sends back to one without them.
 	value, ok := raw["tools"]
-	customs := !shared.CustomTools && (bytes.Contains(value, []byte("custom")) || bytes.Contains(value, []byte(`\u`)))
+	customs := !shared.CustomTools && bytes.Contains(value, []byte("custom"))
 	if ok && (!shared.FunctionCalling || customs) {
 		var tools []struct {
 			Type  string

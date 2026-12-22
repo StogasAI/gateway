@@ -210,10 +210,9 @@ func networkAllowed(tool map[string]json.RawMessage, path string) string {
 }
 
 // replayedContainer is the path of the container that the input's first call of code interpreter
-// or of a hosted shell names, or "". JSON spells a member's name plainly or with \u escapes, so
-// input without either names no container.
+// or of a hosted shell names, or "".
 func replayedContainer(input json.RawMessage) string {
-	if !bytes.Contains(input, []byte("container_id")) && !bytes.Contains(input, []byte(`\u`)) {
+	if !bytes.Contains(input, []byte("container_id")) {
 		return ""
 	}
 	items, _ := rawjson.Array(input)
@@ -236,7 +235,7 @@ func replayedContainer(input json.RawMessage) string {
 // replayedImageCall is the path of the input's first image generation call that names an image by
 // its ID, or "". Planning has reduced each such call to its type and ID (keepImageCallIDs).
 func replayedImageCall(input json.RawMessage) string {
-	if !bytes.Contains(input, []byte("image_generation_call")) && !bytes.Contains(input, []byte(`\u`)) {
+	if !bytes.Contains(input, []byte("image_generation_call")) {
 		return ""
 	}
 	items, _ := rawjson.Array(input)

@@ -392,8 +392,7 @@ func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMe
 // only up to a part with a signature, which a stream sends last.
 func joinStreamedReasoningDetails(rawData map[string]json.RawMessage) error {
 	raw := rawData["messages"]
-	// JSON can spell the key only plainly or with \u escapes.
-	if !bytes.Contains(raw, []byte("reasoning_details")) && !bytes.Contains(raw, []byte(`\u`)) {
+	if !bytes.Contains(raw, []byte("reasoning_details")) {
 		return nil
 	}
 	messages, err := rawjson.Array(raw)

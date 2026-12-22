@@ -290,7 +290,7 @@ func validateAnthropicOutputTokenLimit(state *State) error {
 		return nil
 	}
 	// A request without output only fills the cache, so it needs marks of its own or the gateway's.
-	if anthropicRawRequestContainsCacheControl(state.Resolution.Route, state.Resolution.RawBody()) || state.promptCache != "" {
+	if len(cacheControls(state.Resolution.Route, state.Resolution.RawBody())) > 0 || state.promptCache != "" {
 		return nil
 	}
 	return state.Resolution.OutputLimitTooSmall(1)
@@ -364,135 +364,6 @@ func rejectAnthropicUnsupportedParameters(raw map[string]json.RawMessage, names 
 	for _, name := range names {
 		if rawJSONValueSet(raw[name]) {
 			return invalidRequest(name + " is not supported for Anthropic-format deployments")
-		}
-	}
-	return nil
-}
-
-func validateChatCacheControls(raw map[string]json.RawMessage) error {
-	if cacheControl, ok := raw["cache_control"]; ok {
-		if err := validateAnthropicCacheControl(cacheControl, "cache_control"); err != nil {
-			return err
-		}
-	}
-	if err := validateAnthropicChatMessageCacheControls(raw["messages"]); err != nil {
-		return err
-	}
-	return validateAnthropicToolCacheControls(raw["tools"])
-}
-
-func validateAnthropicChatMessageCacheControls(raw json.RawMessage) error {
-	if len(raw) == 0 {
-		return nil
-	}
-	var messages []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &messages); err != nil {
-		return nil
-	}
-	for _, message := range messages {
-		if _, ok := message["cache_control"]; ok {
-			return invalidRequest("messages[].cache_control is not supported")
-		}
-		for _, block := range rawChatMessageContentBlocks(message) {
-			if cacheControl, ok := block["cache_control"]; ok {
-				if err := validateAnthropicCacheControl(cacheControl, "messages[].content[].cache_control"); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func validateResponsesCacheControls(raw map[string]json.RawMessage) error {
-	if cacheControl, ok := raw["cache_control"]; ok {
-		if err := validateAnthropicCacheControl(cacheControl, "cache_control"); err != nil {
-			return err
-		}
-	}
-	if err := validateAnthropicResponsesInputCacheControls(raw["input"]); err != nil {
-		return err
-	}
-	return validateAnthropicToolCacheControls(raw["tools"])
-}
-
-func validateAnthropicResponsesInputCacheControls(raw json.RawMessage) error {
-	if len(raw) == 0 {
-		return nil
-	}
-	return walkAnthropicResponsesInputCacheControls(raw, "input")
-}
-
-func walkAnthropicResponsesInputCacheControls(raw json.RawMessage, path string) error {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" || trimmed[0] == '"' {
-		return nil
-	}
-	switch trimmed[0] {
-	case '{':
-		object, ok := rawObject(raw)
-		if !ok {
-			return nil
-		}
-		// Input validation owns which blocks may carry cache_control.
-		if cacheControl, ok := object["cache_control"]; ok {
-			if err := validateAnthropicCacheControl(cacheControl, path+".cache_control"); err != nil {
-				return err
-			}
-		}
-		if content, ok := object["content"]; ok {
-			if err := walkAnthropicResponsesInputCacheControls(content, path+".content"); err != nil {
-				return err
-			}
-		}
-	case '[':
-		var array []json.RawMessage
-		if err := sonic.Unmarshal(raw, &array); err != nil {
-			return nil
-		}
-		for _, child := range array {
-			if err := walkAnthropicResponsesInputCacheControls(child, path+"[]"); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func validateAnthropicToolCacheControls(raw json.RawMessage) error {
-	if len(raw) == 0 {
-		return nil
-	}
-	var tools []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &tools); err != nil {
-		return nil
-	}
-	for _, tool := range tools {
-		if cacheControl, ok := tool["cache_control"]; ok {
-			if err := validateAnthropicCacheControl(cacheControl, "tools[].cache_control"); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func validateAnthropicCacheControl(raw json.RawMessage, name string) error {
-	cacheControl, ok := rawObject(raw)
-	if !ok {
-		return invalidRequest(name + " must be an object")
-	}
-	if !onlyRawKeysOptional(cacheControl, "type", "ttl") {
-		return invalidRequest(name + " supports only type and ttl")
-	}
-	if rawString(cacheControl["type"]) != "ephemeral" {
-		return invalidRequest(name + ".type must be ephemeral")
-	}
-	if ttlRaw, ok := cacheControl["ttl"]; ok {
-		switch rawString(ttlRaw) {
-		case "5m", "1h":
-		default:
-			return invalidRequest(name + ".ttl must be 5m or 1h")
 		}
 	}
 	return nil
@@ -1004,7 +875,8 @@ func anthropicCacheWriteHoldMeter(req anthropicAdapterContext) string {
 		return promptCacheWriteMeter(req.PromptCache)
 	}
 	route := catalog.Route(req.Route)
-	if !anthropicRawRequestContainsCacheControl(route, req.RawBody) && !anthropicToolCacheControlExists(req.RawTools) {
+	marks := cacheControls(route, req.RawBody)
+	if len(marks) == 0 {
 		// Claude gets OpenAI's breakpoints as marks of its default lifetime in a request without its own
 		// (catalog.ResolvedRequest.KeepCarriedPreferences).
 		if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(route, req.RawBody)); err != nil || breakpoints.total > 0 {
@@ -1012,107 +884,10 @@ func anthropicCacheWriteHoldMeter(req anthropicAdapterContext) string {
 		}
 		return ""
 	}
-	if anthropicTopLevelCacheControlIs1h(req.RawBody) || anthropicToolCacheControlIs1h(req.RawTools) {
+	if slices.ContainsFunc(marks, cacheControl.lastsAnHour) {
 		return billing.MeterCacheWrite1hInputTokens
 	}
-	switch route {
-	case catalog.RouteChat:
-		if anthropicChatMessageCacheControlIs1h(req.RawBody["messages"]) {
-			return billing.MeterCacheWrite1hInputTokens
-		}
-	case catalog.RouteResponses:
-		if anthropicResponsesInputCacheControlIs1h(req.RawBody["input"]) {
-			return billing.MeterCacheWrite1hInputTokens
-		}
-	}
 	return billing.MeterCacheWrite5mInputTokens
-}
-
-func anthropicRawRequestContainsCacheControl(route catalog.Route, rawData map[string]json.RawMessage) bool {
-	if rawData == nil {
-		return false
-	}
-	if _, ok := rawData["cache_control"]; ok {
-		return true
-	}
-	if anthropicRawArrayObjectsContainDirectKey(rawData["tools"], "cache_control") {
-		return true
-	}
-	return contentCacheControlExists(route, rawData)
-}
-
-func anthropicRawArrayObjectsContainDirectKey(raw json.RawMessage, key string) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	var values []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &values); err != nil {
-		return false
-	}
-	for _, value := range values {
-		if _, ok := value[key]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func anthropicTopLevelCacheControlIs1h(raw map[string]json.RawMessage) bool {
-	if raw == nil {
-		return false
-	}
-	return anthropicCacheControlTTLIs1h(raw["cache_control"])
-}
-
-func anthropicToolCacheControlIs1h(tools []map[string]json.RawMessage) bool {
-	for _, tool := range tools {
-		if anthropicCacheControlTTLIs1h(tool["cache_control"]) {
-			return true
-		}
-	}
-	return false
-}
-
-func anthropicToolCacheControlExists(tools []map[string]json.RawMessage) bool {
-	for _, tool := range tools {
-		if rawJSONValueSet(tool["cache_control"]) {
-			return true
-		}
-	}
-	return false
-}
-
-func anthropicChatMessageCacheControlIs1h(raw json.RawMessage) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	var messages []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &messages); err != nil {
-		return false
-	}
-	for _, message := range messages {
-		for _, block := range rawChatMessageContentBlocks(message) {
-			if anthropicCacheControlTTLIs1h(block["cache_control"]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func anthropicResponsesInputCacheControlIs1h(raw json.RawMessage) bool {
-	return rawResponsesCacheControlMatches(raw, anthropicCacheControlTTLIs1h)
-}
-
-func anthropicCacheControlTTLIs1h(raw json.RawMessage) bool {
-	if len(raw) == 0 {
-		return false
-	}
-	cacheControl, ok := rawObject(raw)
-	if !ok {
-		return false
-	}
-	return rawString(cacheControl["ttl"]) == "1h"
 }
 
 func anthropicFinalMeters(req anthropicAdapterContext) []billing.MeterEstimate {

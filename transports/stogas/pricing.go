@@ -2,11 +2,12 @@ package stogas
 
 import (
 	"fmt"
-	"github.com/maximhq/bifrost/transports/stogas/money"
 	"math/big"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/money"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -309,7 +310,7 @@ func openAICacheWriteHoldMeters(state *State) []string {
 		}
 		ttl = rawString(options["ttl"])
 	}
-	if mode == "explicit" && breakpoints.total == 0 && !contentCacheControlExists(state.Resolution.Route, raw) {
+	if mode == "explicit" && breakpoints.total == 0 && len(contentCacheControls(state.Resolution.Route, raw)) == 0 {
 		return nil
 	}
 	if state.Resolution.WritesLongPromptCache() &&

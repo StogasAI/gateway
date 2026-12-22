@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -147,6 +149,26 @@ func TestRawRequestBodyAcceptsBoundaryDepthAndOpaqueHostilePromptText(t *testing
 	}
 	if !bytes.Contains(raw["messages"], []byte("service_tier")) || !strings.Contains(string(raw["supplementary"]), `\ud83d\udca9`) {
 		t.Fatalf("opaque prompt text changed at the JSON boundary: %#v", raw)
+	}
+}
+
+// The gateway finds what a request asks for by the names and types in its text, so a client that
+// spells them with escapes sends the same request.
+func TestEscapedNamesReadAsPlainOnes(t *testing.T) {
+	plain := `{"tools":[{"type":"image_generation","input_image_mask":{"image_url":"data:"}}],"input":[{"type":"compaction_trigger"},{"role":"user","content":"1 \u003c 2"}]}`
+	escaped := regexp.MustCompile(`"(type|input_image_mask|compaction_trigger|role|1)`).ReplaceAllStringFunc(plain, func(name string) string {
+		spelled := `"`
+		for _, letter := range name[1:] {
+			spelled += fmt.Sprintf(`\u%04X`, letter)
+		}
+		return spelled
+	})
+	want, err := DecodeRequestBody([]byte(plain), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DecodeRequestBody([]byte(escaped), nil); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s reads %s (%v)", escaped, got, err)
 	}
 }
 

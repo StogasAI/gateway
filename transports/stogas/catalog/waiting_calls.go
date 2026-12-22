@@ -31,8 +31,7 @@ type waitingCalls struct {
 // readWaitingCalls reads a Responses input once, in order.
 func readWaitingCalls(input json.RawMessage) waitingCalls {
 	calls := waitingCalls{runs: map[string]HostedTool{}, lost: map[string]bool{}}
-	// JSON spells a type plainly or with \u escapes, so input without either holds no such call.
-	if !slices.ContainsFunc([]string{"mcp_", "web_", "code_interpreter_call", `\u`}, func(text string) bool { return bytes.Contains(input, []byte(text)) }) {
+	if !slices.ContainsFunc([]string{"mcp_", "web_", "code_interpreter_call"}, func(text string) bool { return bytes.Contains(input, []byte(text)) }) {
 		return calls
 	}
 	lose := func() {

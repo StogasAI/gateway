@@ -1118,11 +1118,7 @@ func validateChatMessageContent(state *State, raw json.RawMessage, path string, 
 		return false, nil
 	}
 	if trimmed[0] == '"' {
-		var content string
-		if err := json.Unmarshal(raw, &content); err != nil {
-			return false, invalidRequest(path + " must be text or an array of content parts")
-		}
-		meaningful := hasNonWhitespace(content)
+		meaningful := hasNonWhitespace(rawString(raw))
 		if requireNonEmpty && !meaningful {
 			return false, invalidRequest(path + " must contain non-empty text")
 		}

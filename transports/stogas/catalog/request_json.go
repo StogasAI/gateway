@@ -34,6 +34,7 @@ var (
 // receives the number of JSON values, including containers; member names and
 // string contents are not values.
 // Values borrow body storage; callers may replace fields but must not mutate it.
+// They spell names and types plainly (rawjson.Plain), so a search of their text finds each one.
 func DecodeRequestBody(body []byte, admit func(int) error) (map[string]json.RawMessage, error) {
 	if admit != nil {
 		values, _, err := scanRequestJSON(body, countRequestJSON)
@@ -50,7 +51,7 @@ func DecodeRequestBody(body []byte, admit func(int) error) (map[string]json.RawM
 	}
 	rawData := make(map[string]json.RawMessage, len(fields))
 	for _, field := range fields {
-		rawData[field.name] = field.value
+		rawData[field.name] = rawjson.Plain(field.value)
 	}
 	return rawData, nil
 }

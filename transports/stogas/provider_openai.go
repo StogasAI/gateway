@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -199,38 +197,36 @@ type promptCacheBreakpoints struct {
 // lifetime could change the cache-write price.
 func validatePromptCacheBreakpoints(raw json.RawMessage) (promptCacheBreakpoints, error) {
 	var count promptCacheBreakpoints
-	err := openAIWalkRawJSON(raw, "prompt_cache_breakpoint", func(object map[string]json.RawMessage) error {
-		breakpointRaw, exists := object["prompt_cache_breakpoint"]
-		if !exists {
-			return nil
+	for _, mark := range rawjson.Members(raw, "prompt_cache_breakpoint") {
+		if !rawJSONValueSet(mark) {
+			continue
 		}
-		breakpoint, ok := rawObject(breakpointRaw)
+		breakpoint, ok := rawObject(mark)
 		if !ok || !onlyRawKeysOptional(breakpoint, "mode", "ttl") {
-			return invalidRequest("prompt_cache_breakpoint supports only mode and ttl")
+			return count, invalidRequest("prompt_cache_breakpoint supports only mode and ttl")
 		}
 		mode, ok := rawStringValue(breakpoint["mode"])
 		if !ok {
-			return invalidRequest("prompt_cache_breakpoint.mode must be a string")
+			return count, invalidRequest("prompt_cache_breakpoint.mode must be a string")
 		}
 		if mode != "explicit" {
-			return invalidRequest("prompt_cache_breakpoint.mode must be explicit")
-		}
-		ttlRaw, exists := breakpoint["ttl"]
-		if exists {
-			ttl, ok := rawStringValue(ttlRaw)
-			if !ok || !validPromptCacheTTL(ttl) {
-				return invalidRequest("prompt_cache_breakpoint.ttl must be 30m or 12h")
-			}
-			if ttl == promptCacheTTL12h {
-				count.twelveHours++
-			}
-		} else {
-			count.inherited++
+			return count, invalidRequest("prompt_cache_breakpoint.mode must be explicit")
 		}
 		count.total++
-		return nil
-	})
-	return count, err
+		ttlRaw, exists := breakpoint["ttl"]
+		if !exists {
+			count.inherited++
+			continue
+		}
+		ttl, ok := rawStringValue(ttlRaw)
+		if !ok || !validPromptCacheTTL(ttl) {
+			return count, invalidRequest("prompt_cache_breakpoint.ttl must be 30m or 12h")
+		}
+		if ttl == promptCacheTTL12h {
+			count.twelveHours++
+		}
+	}
+	return count, nil
 }
 
 func stringInSet(value string, allowed ...string) bool {
@@ -894,9 +890,9 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 }
 
 // imageCallsSentBack counts the input's image generation calls, each of which names an image by its
-// ID. JSON spells a type plainly or with \u escapes, so input without either holds none.
+// ID.
 func imageCallsSentBack(input json.RawMessage) int {
-	if !bytes.Contains(input, []byte("image_generation_call")) && !bytes.Contains(input, []byte(`\u`)) {
+	if !bytes.Contains(input, []byte("image_generation_call")) {
 		return 0
 	}
 	items, _ := rawjson.Array(input)
@@ -949,64 +945,6 @@ func openAIChatSearchModelFinalMeters(req openAIAdapterContext) []billing.MeterE
 		return billing.AppendCallMeterCostWithRate(nil, req.Deployment.Pricing, meterKey, rateKey, searchCallQuantity, false)
 	}
 	return nil
-}
-
-// Only materialize objects containing the inspected member. Most conversation
-// messages contain neither media types nor cache breakpoints; walking them must
-// not create another complete tree of maps and copied message bodies.
-func openAIWalkRawJSON(raw json.RawMessage, member string, visit func(map[string]json.RawMessage) error) error {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	type inspectedObject struct {
-		start   int
-		matched bool
-	}
-	var objects []inspectedObject
-	decoder := jsontext.NewDecoder(bytes.NewBuffer(raw))
-	for {
-		container, index := decoder.StackIndex(decoder.StackDepth())
-		kind := decoder.PeekKind()
-		isName := container == '{' && index%2 == 0
-		if !isName && kind != '{' && kind != '[' && kind != '}' && kind != ']' {
-			// Only member names affect this inspection. Validate scalar values
-			// without allocating decoded prompt strings.
-			if err := decoder.SkipValue(); err != nil {
-				return errOpenAIUnsupportedInput
-			}
-		} else {
-			token, err := decoder.ReadToken()
-			if err != nil {
-				return errOpenAIUnsupportedInput
-			}
-			switch token.Kind() {
-			case '{':
-				objects = append(objects, inspectedObject{start: int(decoder.InputOffset()) - 1})
-			case '"':
-				if isName && token.String() == member {
-					objects[len(objects)-1].matched = true
-				}
-			case '}':
-				current := objects[len(objects)-1]
-				objects = objects[:len(objects)-1]
-				if current.matched {
-					object, err := rawjson.Object(raw[current.start:decoder.InputOffset()])
-					if err != nil {
-						return errOpenAIUnsupportedInput
-					}
-					if err := visit(object); err != nil {
-						return err
-					}
-				}
-			}
-		}
-		if decoder.StackDepth() == 0 {
-			if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
-				return errOpenAIUnsupportedInput
-			}
-			return nil
-		}
-	}
 }
 
 func validateTool(route openAIAdapterRoute, tool map[string]json.RawMessage) error {

@@ -284,9 +284,7 @@ func ResponsesToolList(tools []map[string]json.RawMessage) []NamespacedTool {
 // load. The model calls them as it calls the request's own tools, and a search that the client
 // runs can load tools that the request does not declare.
 func ResponsesLoadedTools(input json.RawMessage) []map[string]json.RawMessage {
-	// JSON can spell the type only plainly or with \u escapes, so input without either holds no
-	// such item.
-	if !bytes.Contains(input, []byte("tool_search_output")) && !bytes.Contains(input, []byte(`\u`)) {
+	if !bytes.Contains(input, []byte("tool_search_output")) {
 		return nil
 	}
 	items, err := rawjson.Array(input)

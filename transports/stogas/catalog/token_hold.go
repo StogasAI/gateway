@@ -253,9 +253,6 @@ func collectResponsesInput(raw json.RawMessage, stats *inputHoldStats) {
 	}
 	for _, item := range items {
 		stats.Messages++
-		if inputItemLooksLikeContentBlock(item) {
-			stats.ContentBlocks++
-		}
 		collectMessageObject(item, stats)
 	}
 }
@@ -276,6 +273,8 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 	}
 	itemType := rawStringValue(object["type"])
 	switch itemType {
+	case "input_text", "output_text":
+		stats.ContentBlocks++
 	case "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "tool_call", "tool_result",
 		"shell_call", "shell_call_output", "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output",
 		"web_search_call", "web_fetch_call", "file_search_call", "tool_search_call", "tool_search_output",
@@ -419,8 +418,7 @@ func collectTextLike(raw json.RawMessage, stats *inputHoldStats) {
 	if appendStringValue(raw, stats) {
 		return
 	}
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &object); err == nil {
+	if object, err := rawjson.Object(raw); err == nil {
 		collectTextObject(object, stats)
 		return
 	}
@@ -548,19 +546,6 @@ func appendStringValue(raw json.RawMessage, stats *inputHoldStats) bool {
 
 func appendText(text string, stats *inputHoldStats) {
 	stats.TextFields = append(stats.TextFields, text)
-}
-
-func inputItemLooksLikeContentBlock(raw json.RawMessage) bool {
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &object); err != nil {
-		return false
-	}
-	switch rawStringValue(object["type"]) {
-	case "input_text", "output_text":
-		return true
-	default:
-		return false
-	}
 }
 
 func rawArrayLen(raw json.RawMessage) int {

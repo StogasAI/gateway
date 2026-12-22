@@ -362,7 +362,6 @@ func TestAnthropicCacheWriteHoldMetersFollowRequestedTTL(t *testing.T) {
 		name      string
 		route     anthropicAdapterRoute
 		body      string
-		tools     []string
 		wantMeter string
 	}{
 		{
@@ -392,24 +391,18 @@ func TestAnthropicCacheWriteHoldMetersFollowRequestedTTL(t *testing.T) {
 		{
 			name:      "tool one hour",
 			route:     anthropicAdapterRouteResponses,
-			body:      `{}`,
-			tools:     []string{`{"type":"function","name":"lookup","cache_control":{"type":"ephemeral","ttl":"1h"}}`},
+			body:      `{"tools":[{"type":"function","name":"lookup"},{"type":"function","name":"find","cache_control":{"type":"ephemeral","ttl":"1h"}}]}`,
 			wantMeter: billing.MeterCacheWrite1hInputTokens,
 		},
 	}
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			rawTools := make([]map[string]json.RawMessage, 0, len(tt.tools))
-			for _, tool := range tt.tools {
-				rawTools = append(rawTools, mustObject(t, tool))
-			}
 			req := anthropicAdapterContext{
 				Route:           tt.route,
 				Deployment:      anthropicAdapterDeployment{Model: "claude-sonnet-4-6", Pricing: testPricing()},
 				InputTokenLimit: 1000,
 				RawBody:         mustObject(t, tt.body),
-				RawTools:        rawTools,
 			}
 			meters := anthropicHoldMeters(req, 1000)
 			if findMeter(meters, tt.wantMeter, "1000") == nil {
