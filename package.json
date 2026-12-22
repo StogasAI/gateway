@@ -26,7 +26,6 @@
 		"release:build": "stogas/release/scripts/build-release.sh",
 		"release:verify-pins": "node stogas/release/scripts/verify-pins.mjs"
 	},
-	"version": "0.0.1",
 	"dependencies": {
 		"@bjorn3/browser_wasi_shim": "0.4.2"
 	},
