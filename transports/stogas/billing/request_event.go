@@ -238,8 +238,8 @@ type RequestSettings struct {
 	// the log names only the first.
 	Tools     []Tool  `json:"tools,omitempty"`
 	ToolCount *uint32 `json:"tool_count,omitempty"`
-	// PromptCaching is what the gateway asked the provider for because the request set nothing
-	// about caching: the lifetime of its cache entries, or off for no cache write.
+	// PromptCaching is the lifetime of the cache entries that the gateway asked the provider for,
+	// because the request set nothing about caching.
 	PromptCaching string `json:"prompt_caching,omitempty"`
 	// ProviderState names the fields that kept or read state in the customer's provider account:
 	// store when the provider got store: true, previous_response_id, conversation,

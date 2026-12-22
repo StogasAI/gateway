@@ -3,7 +3,9 @@ package stogas
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,73 +103,49 @@ func TestPolicyLongPromptCacheReachesOpenAIResponses(t *testing.T) {
 	}
 }
 
-// A policy that turns prompt caching off has each provider that writes on its own write nothing for
-// a request that sets nothing about caching, in the provider's own words. The hold then prices no
-// write, and the request log says so. A request's own settings decide alone, in either format, but
-// a cache key asks for no write, and Codex sends one with every request. Where no request can turn
-// the writes off, and where the provider writes nothing unmarked, nothing changes.
-func TestPolicyTurnsCacheWritesOff(t *testing.T) {
+// A policy's off adds nothing to a request, so each provider caches what it caches by itself, and the
+// hold prices those writes. A request turns them off, in OpenAI's words on every provider that has a
+// switch.
+func TestOnlyARequestTurnsCacheWritesOff(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
 		chat, responses = "/v1/chat/completions", "/v1/responses"
 		messages        = `"messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16`
 		input           = `"input":"hi","max_output_tokens":16`
 		explicit        = `{"mode":"explicit"}`
-		off             = `{"mode":"OFF"}`
 	)
-	for _, tc := range []struct {
-		name, provider, model, path, body string
-		field, value                      string
-		recorded                          string
-		writes                            bool
-	}{
-		{name: "OpenAI's Responses", provider: "openai", model: "openai-gpt-5.6-luna", path: responses, body: input,
-			field: "prompt_cache_options", value: explicit, recorded: "off"},
-		{name: "OpenAI's Chat Completions", provider: "openai", model: "openai-gpt-5.6-luna", path: chat, body: messages,
-			field: "prompt_cache_options", value: explicit, recorded: "off"},
-		{name: "Azure", provider: "azure", model: "azure-gpt-5.6-luna", path: responses, body: input,
-			field: "prompt_cache_options", value: explicit, recorded: "off"},
-		{name: "Kimi on AWS", provider: "aws", model: "aws-kimi-k3", path: chat, body: messages,
-			field: "prompt_cache_options", value: explicit, recorded: "off"},
-		{name: "Gemini", provider: "google-cloud", model: "google-cloud-gemini-3.8-flash", path: chat, body: messages,
-			field: "cacheControl", value: off, recorded: "off"},
-		{name: "Gemini through Responses", provider: "google-cloud", model: "google-cloud-gemini-3.8-flash", path: responses, body: input,
-			field: "cacheControl", value: off, recorded: "off"},
-		{name: "a prewarm turned off, which asks for nothing", provider: "openai", model: "openai-gpt-5.6-luna", path: responses, body: input + `,"prompt_cache_options":{"prewarm":false}`,
-			field: "prompt_cache_options", value: explicit, recorded: "off"},
-		{name: "a cache key", provider: "google-cloud", model: "google-cloud-gemini-3.8-flash", path: chat, body: messages + `,"prompt_cache_key":"docs"`,
-			field: "cacheControl", value: off, recorded: "off"},
-		{name: "the request's own options", provider: "openai", model: "openai-gpt-5.6-luna", path: responses, body: input + `,"prompt_cache_options":{"mode":"implicit"}`,
-			field: "prompt_cache_options", value: `{"mode":"implicit"}`, writes: true},
-		{name: "the request's own breakpoint", provider: "google-cloud", model: "google-cloud-gemini-3.8-flash", path: chat,
-			body:  `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}]`,
-			field: "cacheControl", writes: true},
-		{name: "a mark for Claude", provider: "google-cloud", model: "google-cloud-gemini-3.8-flash", path: chat, body: messages + `,"cache_control":{"type":"ephemeral"}`,
-			field: "cacheControl", writes: true},
-		{name: "a model that takes no such request", provider: "openai", model: "openai-gpt-5.5-2026-04-23", path: responses, body: input,
-			field: "prompt_cache_options", writes: true},
-		{name: "Claude, which writes nothing unmarked", provider: "anthropic", model: "anthropic-claude-sonnet-4-6", path: chat, body: messages,
-			field: "cache_control"},
+	for _, tc := range []struct{ name, provider, model, path, body, field, off string }{
+		{"OpenAI", "openai", "openai-gpt-5.6-luna", responses, input, "prompt_cache_options", explicit},
+		{"Azure", "azure", "azure-gpt-5.6-luna", chat, messages, "prompt_cache_options", explicit},
+		{"Kimi on AWS", "aws", "aws-kimi-k3", chat, messages, "prompt_cache_options", explicit},
+		{"Gemini", "google-cloud", "google-cloud-gemini-3.8-flash", chat, messages, "cacheControl", `{"mode":"OFF"}`},
+		{"Gemini through Responses", "google-cloud", "google-cloud-gemini-3.8-flash", responses, input, "cacheControl", `{"mode":"OFF"}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state, sent := underPromptCaching(t, "off", tc.provider, tc.path, `{"model":"`+tc.model+`",`+tc.body+`}`)
-			if state.Resolution.Deployment.ID != tc.model {
-				t.Fatalf("resolved %s", state.Resolution.Deployment.ID)
-			}
-			if got := string(sent[tc.field]); got != tc.value {
-				t.Errorf("provider got %s %s, want %s", tc.field, got, tc.value)
-			}
-			if got := state.RequestSettings.PromptCaching; got != tc.recorded {
-				t.Errorf("request settings name %q, want %q", got, tc.recorded)
-			}
-			writes := false
-			for _, meter := range state.Hold.Meters {
-				writes = writes || strings.HasPrefix(meter.MeterKey, "cache_write_")
-			}
-			if writes != tc.writes {
-				t.Errorf("hold prices cache writes = %t, want %t: %#v", writes, tc.writes, state.Hold.Meters)
-			}
-		})
+		for _, asks := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, asked: %t", tc.name, asks), func(t *testing.T) {
+				body, want := tc.body, ""
+				if asks {
+					body, want = body+`,"prompt_cache_options":`+explicit, tc.off
+				}
+				state, sent := underPromptCaching(t, "off", tc.provider, tc.path, `{"model":"`+tc.model+`",`+body+`}`)
+				if state.Resolution.Deployment.ID != tc.model {
+					t.Fatalf("resolved %s", state.Resolution.Deployment.ID)
+				}
+				if got := string(sent[tc.field]); got != want {
+					t.Errorf("provider got %s %s, want %s", tc.field, got, want)
+				}
+				if got := state.RequestSettings.PromptCaching; got != "" {
+					t.Errorf("request settings name %q", got)
+				}
+				// Gemini's hold prices the input at its highest rate, whether a request writes or not.
+				writes := slices.ContainsFunc(state.Hold.Meters, func(meter billing.MeterEstimate) bool {
+					return strings.HasPrefix(meter.MeterKey, "cache_write_")
+				})
+				if tc.provider != "google-cloud" && writes == asks {
+					t.Errorf("hold prices cache writes = %t: %#v", writes, state.Hold.Meters)
+				}
+			})
+		}
 	}
 }
 
@@ -179,7 +157,7 @@ func TestARequestsOwnCachingDecidesOnEveryDeployment(t *testing.T) {
 	const (
 		claude, gpt = "anthropic-claude-sonnet-4-6", "openai-gpt-5.6-luna"
 		messages    = `"messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16`
-		marked      = `"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"max_completion_tokens":16`
+		marked      = `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":16`
 	)
 	for _, tc := range []struct{ name, mode, provider, model, path, body, want string }{
 		{"no write, for Claude", "5m", "anthropic", claude, "/v1/chat/completions", messages + `,"prompt_cache_options":{"mode":"explicit"}`, ""},
@@ -187,7 +165,7 @@ func TestARequestsOwnCachingDecidesOnEveryDeployment(t *testing.T) {
 		{"a lifetime of OpenAI's automatic cache, for Claude", "5m", "anthropic", claude, "/v1/chat/completions", messages + `,"prompt_cache_options":{"ttl":"12h"}`, "5m"},
 		{"the automatic cache by name, for Claude", "5m", "anthropic", claude, "/v1/chat/completions", messages + `,"prompt_cache_options":{"mode":"implicit"}`, "5m"},
 		{"Claude's automatic cache, for GPT", "12h", "openai", gpt, "/v1/responses", `"input":"hi","max_output_tokens":16,"cache_control":{"type":"ephemeral"}`, ""},
-		{"Claude's mark on a block, for GPT", "off", "openai", gpt, "/v1/chat/completions", marked, ""},
+		{"Claude's mark on a block, for GPT", "12h", "openai", gpt, "/v1/responses", marked, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state, sent := underPromptCaching(t, tc.mode, tc.provider, tc.path, `{"model":"`+tc.model+`",`+tc.body+`}`)

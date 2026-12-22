@@ -1632,36 +1632,19 @@ func TestRequestTraceKeepsAValidTraceState(t *testing.T) {
 	}
 }
 
+// The session ID groups the requests of a conversation in the organization's log, so no provider gets
+// it. Google has a session_id of its own, which a prompt cache key does not become.
 func TestSessionIDNeverReachesProviders(t *testing.T) {
+	const session = `"session_id":"conv-1","prompt_cache_key":"docs"`
 	for _, tc := range []struct{ path, body string }{
-		{"/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"session_id":"conv-1"}`},
-		{"/v1/chat/completions", `{"model":"provider:chutes qwen3.6-27b","messages":[{"role":"user","content":"hi"}],"session_id":"conv-1"}`},
-		{"/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","session_id":"conv-1"}`},
+		{"/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],` + session + `}`},
+		{"/v1/chat/completions", `{"model":"provider:chutes qwen3.6-27b","messages":[{"role":"user","content":"hi"}],` + session + `}`},
+		{"/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi",` + session + `}`},
+		{"/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],` + session + `}`},
+		{"/v1/responses", `{"model":"google-cloud-gemini-3.8-flash","input":"hi",` + session + `}`},
 	} {
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: tc.path, Body: []byte(tc.body)})
-		if err != nil {
-			t.Fatalf("ResolveRequest(%s) returned error: %v", tc.body, err)
-		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
-			t.Fatalf("ValidateRequest(%s) returned error: %v", tc.body, err)
-		}
-		if err := state.Adapter.SanitizeRequest(state); err != nil {
-			t.Fatalf("SanitizeRequest(%s) returned error: %v", tc.body, err)
-		}
-		request, err := resolution.ToBifrost(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline))
-		if err != nil {
-			t.Fatalf("ToBifrost(%s) returned error: %v", tc.body, err)
-		}
-		var extra map[string]any
-		if request.ChatRequest != nil && request.ChatRequest.Params != nil {
-			extra = request.ChatRequest.Params.ExtraParams
-		}
-		if request.ResponsesRequest != nil && request.ResponsesRequest.Params != nil {
-			extra = request.ResponsesRequest.Params.ExtraParams
-		}
-		if _, ok := extra["session_id"]; ok {
-			t.Fatalf("provider request for %s carries session_id: %#v", tc.body, extra)
+		if sent, _, _ := providerBody(t, tc.path, tc.body); sent["session_id"] != nil {
+			t.Errorf("the provider got session_id for %s: %v", tc.body, sent)
 		}
 	}
 }

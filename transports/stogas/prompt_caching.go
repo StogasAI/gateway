@@ -10,16 +10,15 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// gatewayPromptCache returns what the gateway asks the pair's provider to cache for the client's
-// request (Pair.promptCache): the lifetime of the cache entries, off for no write, or "" where the
-// request leaves nothing to the gateway or the pair's policy and deployment ask for nothing. Claude's
-// marks and OpenAI's breakpoints decide on every deployment, also on one that does not take them,
-// and so does OpenAI's explicit mode, which asks for no write beside its breakpoints. OpenAI's other
-// options tune an automatic cache, so on a deployment that has none, as Claude, the policy's marks
-// stand in for it.
+// gatewayPromptCache returns the lifetime of the cache entries that the gateway asks the pair's
+// provider for (Pair.promptCache), or "" where the request leaves nothing to the gateway or the
+// pair's policy and deployment ask for nothing. Claude's marks and OpenAI's breakpoints decide on
+// every deployment, also on one that does not take them, and so does OpenAI's explicit mode, which
+// asks for no write beside its breakpoints. OpenAI's other options tune an automatic cache, so on a
+// deployment that has none, as Claude, the policy's marks stand in for it.
 func gatewayPromptCache(resolution *catalog.ResolvedRequest) string {
-	mode := resolution.PromptCaching()
-	if mode == "" {
+	lifetime := resolution.PromptCaching()
+	if lifetime == "" {
 		return ""
 	}
 	raw := resolution.RawBody()
@@ -37,7 +36,7 @@ func gatewayPromptCache(resolution *catalog.ResolvedRequest) string {
 	if asks && resolution.Deployment.Capabilities.ImplicitPromptCaching {
 		return ""
 	}
-	return mode
+	return lifetime
 }
 
 // promptCacheWriteMeter is the meter of a cache write that lasts the lifetime.
@@ -51,19 +50,13 @@ func promptCacheWriteMeter(lifetime string) string {
 	return billing.MeterCacheWrite5mInputTokens
 }
 
-// setGatewayPromptCache has a body that sets nothing about caching ask its provider for the mode.
-func setGatewayPromptCache(body []byte, resolution *catalog.ResolvedRequest, mode string) ([]byte, error) {
-	switch {
-	case mode == policy.PromptCachingOff && resolution.RunsGeminiModel():
-		return providerutils.SetJSONField(body, "cacheControl", geminiNoCacheWrite)
-	case mode == policy.PromptCachingOff:
-		// OpenAI's explicit mode without a breakpoint writes nothing (capture
-		// openai/prompt-cache-prewarm), as on Kimi (capture aws/chat-completions-prompt-caching).
-		return providerutils.SetJSONField(body, "prompt_cache_options", map[string]string{"mode": "explicit"})
-	case mode == policy.PromptCaching12h:
+// setGatewayPromptCache has a body that sets nothing about caching ask its provider for entries
+// that last the lifetime. Only a deployment that caches without marks gets 12 hours.
+func setGatewayPromptCache(body []byte, lifetime string) ([]byte, error) {
+	if lifetime == policy.PromptCaching12h {
 		return setLongPromptCache(body)
 	}
-	return markAnthropicPromptCache(body, mode)
+	return markAnthropicPromptCache(body, lifetime)
 }
 
 // setLongPromptCache has an OpenAI Responses body that sets nothing about caching write its cache

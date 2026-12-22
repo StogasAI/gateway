@@ -129,7 +129,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	}
 	if state.promptCache != "" {
 		var err error
-		if body, err = setGatewayPromptCache(body, resolution, state.promptCache); err != nil {
+		if body, err = setGatewayPromptCache(body, state.promptCache); err != nil {
 			return invalidRequest("Invalid request for selected provider")
 		}
 		settings.PromptCaching = state.promptCache

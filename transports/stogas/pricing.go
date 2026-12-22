@@ -287,8 +287,8 @@ func highestInputHoldMeter(pricing catalog.Pricing, alternatives ...string) stri
 // openAICacheWriteHoldMeters are the meters of the cache writes that a request in OpenAI's format
 // can make, which the hold prices where the deployment does: a mark on content writes, Claude's as
 // OpenAI's (catalog.ResolvedRequest.KeepCarriedPreferences), and the implicit mode writes without
-// one, unless the policy's prompt caching is off. A write lasts 12 hours where a breakpoint, the
-// request or the policy asks for it and the deployment writes that lifetime.
+// one. A write lasts 12 hours where a breakpoint, the request or the policy asks for it and the
+// deployment writes that lifetime.
 func openAICacheWriteHoldMeters(state *State) []string {
 	if state == nil ||
 		state.Resolution == nil ||
@@ -299,9 +299,6 @@ func openAICacheWriteHoldMeters(state *State) []string {
 	breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
 	if err != nil || state.promptCache == policy.PromptCaching12h {
 		return []string{billing.MeterCacheWriteInputTokens, billing.MeterCacheWrite12hInputTokens}
-	}
-	if state.promptCache == policy.PromptCachingOff {
-		return nil
 	}
 	mode, ttl := "implicit", ""
 	if options, ok := rawObject(raw["prompt_cache_options"]); ok {

@@ -340,10 +340,6 @@ func (indexes *geminiDetailIndexes) number(details []schemas.ChatReasoningDetail
 	return numbered
 }
 
-// geminiNoCacheWrite is the cacheControl of a request that writes nothing to Gemini's cache. The
-// request still reads what earlier ones wrote.
-var geminiNoCacheWrite = map[string]string{"mode": "OFF"}
-
 // geminiSegmentEnd is core's reason for a reply that reached Gemini's output segment, which holds
 // fewer tokens without streaming than with it. Only Google's v1beta1 API continues such a reply, and
 // the gateway calls v1, so the reply ended at an output limit.
@@ -492,10 +488,7 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	// The options reach Gemini only where they ask for no cache write
 	// (catalog.ResolvedRequest.KeepCarriedPreferences). The request still reads the cache.
 	if params.PromptCacheOptions != nil {
-		set("cacheControl", geminiNoCacheWrite)
-	}
-	if params.PromptCacheKey != nil {
-		set("session_id", *params.PromptCacheKey)
+		set("cacheControl", map[string]string{"mode": "OFF"})
 	}
 	// The request's hosted tools, which Chat Completions cannot carry, as Gemini's own tools.
 	if state, ok := StateFrom(ctx); ok {

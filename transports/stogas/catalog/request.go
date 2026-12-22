@@ -720,12 +720,10 @@ func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
 // takesPromptCacheKey reports whether the deployment takes a prompt cache key, which selects the
 // cache that the provider looks a request's prefix up in: a deployment that caches implicitly on
 // OpenAI, on Azure in a model format that was measured to keep one cache for each key, one of
-// OpenAI's models on Google Cloud, one of Meta's Muse models, whose requests with one key Meta
-// sends to the servers that hold their prefix (capture google-cloud/responses-caching), or Gemini,
-// whose session_id does the same in a project that Google turned it on for and nothing in another
-// (capture google-cloud/generate-content-session-id). Claude caches only what a request marks, and
-// no other provider documents the key. ToBifrost leaves the key out of a copy of the parameters,
-// which can belong to the typed request that other pairs share.
+// OpenAI's models on Google Cloud, or one of Meta's Muse models, whose requests with one key Meta
+// sends to the servers that hold their prefix (capture google-cloud/responses-caching). Claude
+// caches only what a request marks, and no other provider documents a key. ToBifrost leaves the key
+// out of a copy of the parameters, which can belong to the typed request that other pairs share.
 func (r *ResolvedRequest) takesPromptCacheKey() bool {
 	if !r.Deployment.Capabilities.ImplicitPromptCaching {
 		return false
@@ -734,7 +732,7 @@ func (r *ResolvedRequest) takesPromptCacheKey() bool {
 		format := r.Deployment.Upstream.ModelFormat
 		return format == "OpenAI" || format == "DeepSeek"
 	}
-	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnGoogleCloud() || r.RunsGeminiModel()
+	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnGoogleCloud()
 }
 
 // RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, on

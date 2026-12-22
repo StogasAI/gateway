@@ -7,9 +7,9 @@ import "slices"
 // which no client of OpenAI's interfaces does. Any mode but off has the gateway mark such a
 // request, and the mode is the longest lifetime that it asks a provider for: a deployment gets
 // the longest of its own lifetimes that the mode reaches, which is an hour for Claude under 12h,
-// and 12 hours for the OpenAI deployments that write them. Off has the gateway ask for no cache
-// write, which a deployment that caches on its own otherwise makes and can bill above its input
-// price. Where no policy sets a mode, the gateway changes no request.
+// and 12 hours for the OpenAI deployments that write them. Off is the neutral value that replaces
+// a default: the gateway changes no request, as where no policy sets a mode. What a provider caches
+// by itself is the request's to turn off.
 const (
 	PromptCachingOff = "off"
 	PromptCaching5m  = "5m"

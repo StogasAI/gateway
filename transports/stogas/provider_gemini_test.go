@@ -176,7 +176,7 @@ func geminiRecordedText(t *testing.T, recorded providerExchange) string {
 // field for an end user, store or metadata, so none of them reaches it. A final assistant message
 // stays, which Gemini 3.5 Flash continued. Google fetched each image and file URL, whatever it
 // held, such as an MP3 that the request calls an image. The explicit cache mode without a
-// breakpoint turns cache writes off, and a prompt cache key is Google's session ID.
+// breakpoint turns cache writes off.
 func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "google-cloud/generate-content-request-fields")
@@ -185,7 +185,6 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	stream := providerCapture(t, "google-cloud/generate-content-stream")
 	caching := providerCapture(t, "google-cloud/generate-content-implicit-caching")
 	cacheControl := providerCapture(t, "google-cloud/generate-content-cache-control")
-	session := providerCapture(t, "google-cloud/generate-content-session-id")
 	trailing := providerCapture(t, "google-cloud/generate-content-trailing-model-turn")
 	invent := geminiRecordedText(t, exchange(t, fields, "gemini-3.1-flash-lite: seed 7, run 1"))
 	file := func(name, question string) string {
@@ -263,10 +262,6 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 			`{"model":"google-cloud-gemini-3.8-flash",` + ok + `,"prompt_cache_options":{"mode":"explicit"}}`},
 		{exchange(t, cacheControl, "gemini-3.8-flash: cache writes off"), geminiResponsesPath,
 			`{"model":"google-cloud-gemini-3.8-flash","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`},
-		{exchange(t, session, "gemini-3.1-flash-lite: session_id"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.1-flash-lite",` + ok + `,"prompt_cache_key":"contract-review-v3"}`},
-		{exchange(t, session, "gemini-3.1-flash-lite: session_id in a stream"), geminiResponsesPath,
-			`{"model":"google-cloud-gemini-3.1-flash-lite","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"stream":true,"prompt_cache_key":"contract-review-v3"}`},
 	} {
 		t.Run(test.took.Name, func(t *testing.T) {
 			if test.took.Response.Status != http.StatusOK {
