@@ -310,23 +310,23 @@
                      ("kernel_version" . #$(package-version stogas-linux))
                      ("linux_bz_image_sha512" . ,(sha512 kernel)))
                     ("minimum_catalog_sequence" . ,minimum-catalog-sequence)
+                    ("platforms"
+                     ("sev_snp"
+                      ("check_kvm" . #t)
+                      ("launch_measurement" . ,measurement)
+                      ("launch_policies" . ,launch-policies-value)
+                      ("measurement_command"
+                       . "igvmmeasure --check-kvm gateway.igvm measure")
+                      ("measurement_tool" . "igvmmeasure")
+                      ("measurement_tool_sha512" . ,(sha512 igvmmeasure))
+                      ("measurement_tool_version"
+                       . #$(package-version stogas-igvmmeasure))
+                      ("memory_mib" . 16384)
+                      ("vcpu_count" . 4)
+                      ("vmm" . "qemu-kvm")))
                     ("schema" . "stogas.gateway.release.v1")
                     ("sequence" . #$(string->number
                                      (environment "STOGAS_RELEASE_SEQUENCE")))
-                    ("sev_snp"
-                     ("check_kvm" . #t)
-                     ("launch_measurement" . ,measurement)
-                     ("launch_policies" . ,launch-policies-value)
-                     ("measurement_command"
-                      . "igvmmeasure --check-kvm gateway.igvm measure")
-                     ("measurement_tool" . "igvmmeasure")
-                     ("measurement_tool_sha512" . ,(sha512 igvmmeasure))
-                     ("measurement_tool_version"
-                      . #$(package-version stogas-igvmmeasure))
-                     ("memory_mib" . 16384)
-                     ("platform" . "SEV_SNP")
-                     ("vcpu_count" . 4)
-                     ("vmm" . "qemu-kvm"))
                     ("source"
                      ("commit" . #$(environment "STOGAS_RELEASE_COMMIT"))
                      ("repository" . "https://github.com/StogasAI/gateway")

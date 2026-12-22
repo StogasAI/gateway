@@ -176,7 +176,7 @@ jobs:
               done
             gh release upload "$tag" "${files[@]}" --clobber
           else
-            measurement=$(jq -er '.sev_snp.launch_measurement' "dist/gateway/$tag/release-manifest.json")
+            measurement=$(jq -er '.platforms.sev_snp.launch_measurement' "dist/gateway/$tag/release-manifest.json")
             # shellcheck disable=SC2016 # Markdown code spans need literal backticks.
             notes=$(printf 'To verify or rebuild this release, see [Reproducible builds](https://stogas.ai/docs/reproducible-builds).\n\nSEV-SNP launch measurement: `%s`' "$measurement")
             # GitHub adds a link to the commits since the newest public release. By itself it

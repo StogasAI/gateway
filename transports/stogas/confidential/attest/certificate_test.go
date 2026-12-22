@@ -28,7 +28,8 @@ func maximumBoot(t *testing.T) BootEvidence {
 	if err != nil {
 		t.Fatal(err)
 	}
-	document := MaxSessionEvidenceBytes - snpReportSize - verifier.MaxSignatureBytes - 2 - len(proofs[0]) - 4 - 4 - 1
+	platform := 1 + len("sev_snp")
+	document := MaxSessionEvidenceBytes - platform - 4 - snpReportSize - verifier.MaxSignatureBytes - 2 - len(proofs[0]) - 4 - 4 - 1
 	return BootEvidence{Document: make([]byte, document), Inclusion: []byte{1}}
 }
 

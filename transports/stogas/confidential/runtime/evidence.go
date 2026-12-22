@@ -26,7 +26,11 @@ const (
 type approvedGateway struct {
 	ID      string `json:"release_id"`
 	Release struct {
-		Measurement            string `json:"measurement"`
+		Platforms struct {
+			SevSnp struct {
+				LaunchMeasurement string `json:"launch_measurement"`
+			} `json:"sev_snp"`
+		} `json:"platforms"`
 		Sequence               uint64 `json:"sequence"`
 		MinimumCatalogSequence uint64 `json:"minimum_catalog_sequence"`
 	} `json:"release"`
@@ -209,7 +213,7 @@ func (e *currentEvidence) fetch(parent context.Context, origin *evidenceOrigin) 
 func (summary evidenceSummary) gateway(measurement string) (approvedGateway, bool) {
 	var selected approvedGateway
 	for _, gateway := range summary.Gateways {
-		if gateway.Release.Measurement == measurement && (selected.ID == "" || gateway.Release.Sequence > selected.Release.Sequence) {
+		if gateway.Release.Platforms.SevSnp.LaunchMeasurement == measurement && (selected.ID == "" || gateway.Release.Sequence > selected.Release.Sequence) {
 			selected = gateway
 		}
 	}
