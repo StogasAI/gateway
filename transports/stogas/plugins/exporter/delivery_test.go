@@ -352,9 +352,10 @@ func TestReclaimDuringAnUploadRetriesAtOnce(t *testing.T) {
 			mu.Unlock()
 		})
 		config := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: "http://receiver.example/", Format: exportconfig.FormatNDJSON}}}
+		// Both records fit one request, and neither fits the buffers of a connection.
 		for _, id := range []string{"first", "second"} {
 			c := e.Start(config, id, "", Trace{})
-			c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("x", 1<<20) + `"`)}, true)
+			c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("x", batchBytes/3) + `"`)}, true)
 			c.Finish(id, "success", testRecord(id))
 		}
 		<-uploading
