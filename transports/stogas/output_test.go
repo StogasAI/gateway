@@ -159,6 +159,14 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"aws/eager-input-streaming: stream (Chat Completions)":                            {1, 1, 1},
 		"aws/eager-input-streaming: stream of a strict tool (Chat Completions)":           {1, 1, 1},
 		"aws/eager-input-streaming: stream cut inside the call (Chat Completions)":        {1, 1, 1},
+		"azure/bash-and-text-editor: a forced bash call, streamed":                        {1, 1, 1},
+		"azure/bash-and-text-editor: a forced text editor call, streamed":                 {1, 1, 1},
+		"azure/eager-input-streaming: stream":                                             {1, 1, 1},
+		"azure/eager-input-streaming: stream of a strict tool":                            {1, 1, 1},
+		"azure/eager-input-streaming: stream cut inside the call":                         {1, 1, 1},
+		"azure/eager-input-streaming: stream (Chat Completions)":                          {1, 1, 1},
+		"azure/eager-input-streaming: stream of a strict tool (Chat Completions)":         {1, 1, 1},
+		"azure/eager-input-streaming: stream cut inside the call (Chat Completions)":      {1, 1, 1},
 		// The tools that an MCP server lists are no output of the model.
 		"anthropic/mcp-tool-listing: listing streamed": {1, 3, 3},
 		// A call that waited in Claude's last reply opens this one with its result, which the client

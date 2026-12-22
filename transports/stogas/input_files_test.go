@@ -478,8 +478,8 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := taken.Messages[0].Content[0].Source
-	// Anthropic's own API takes and refuses the same sources as Bedrock.
-	for _, capture := range []string{"aws/claude-document-sources", "anthropic/claude-document-sources"} {
+	// Anthropic's own API and Azure take and refuse the same sources as Bedrock.
+	for _, capture := range []string{"aws/claude-document-sources", "azure/claude-document-sources", "anthropic/claude-document-sources"} {
 		for name, status := range map[string]int{
 			"text/plain in base64": 400, "text/csv as text": 400, "Word file in base64": 400,
 			"CSV as text/plain": 200, "PDF in base64": 200,

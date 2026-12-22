@@ -217,7 +217,7 @@ func TestRefusedConfigurationUpdatesApplyToTheRequest(t *testing.T) {
 
 // Claude's newer models take an update of the effort as a system message without content, wherever it
 // stands in the conversation, and keep the effort when a compaction replaces the messages around it
-// (capture anthropic/message-effort).
+// (the captures message-effort).
 func TestConfigurationUpdatesReachClaudeAsMessages(t *testing.T) {
 	const (
 		user, call, result = `{"role":"user","content":"Say OK."}`, `{"type":"function_call","call_id":"a","name":"look","arguments":"{}"}`, `{"type":"function_call_output","call_id":"a","output":"OK"}`
@@ -239,25 +239,27 @@ func TestConfigurationUpdatesReachClaudeAsMessages(t *testing.T) {
 		{"before a compaction", compacts, []string{user, maximum, compaction, user}},
 		{"after a compaction", compacts, []string{user, compaction, maximum, user}},
 	} {
-		recorded := exchange(t, providerCapture(t, "anthropic/message-effort"), test.name)
-		var took map[string]json.RawMessage
-		if err := json.Unmarshal(recorded.Request.Body, &took); err != nil || recorded.Response.Status != 200 {
-			t.Fatalf("%s: Claude answered %d: %v", test.name, recorded.Response.Status, err)
-		}
-		sent, ctx, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5",`+test.fields+`,"input":[`+strings.Join(test.input, ",")+`]}`)
-		got, want := settingsOutline(t, sent), settingsOutline(t, took)
-		// The results of two calls go out as two messages of one turn there.
-		if test.name == "between two calls" {
-			want += " user"
-		}
-		if got != want {
-			t.Errorf("%s: the gateway sends %s, and Claude took %s", test.name, got, want)
-		}
-		headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-		betas := strings.Join(headers["anthropic-beta"], ",")
-		for beta := range strings.SplitSeq(recorded.Request.Headers["anthropic-beta"], ",") {
-			if !strings.Contains(betas, beta) {
-				t.Errorf("%s: the gateway sends the betas %q without %s", test.name, betas, beta)
+		for capture, deployment := range recordedClaudeHaiku("message-effort") {
+			recorded := exchange(t, providerCapture(t, capture), test.name)
+			var took map[string]json.RawMessage
+			if err := json.Unmarshal(recorded.Request.Body, &took); err != nil || recorded.Response.Status != 200 {
+				t.Fatalf("%s, %s: Claude answered %d: %v", capture, test.name, recorded.Response.Status, err)
+			}
+			sent, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deployment+`",`+test.fields+`,"input":[`+strings.Join(test.input, ",")+`]}`)
+			got, want := settingsOutline(t, sent), settingsOutline(t, took)
+			// The results of two calls go out as two messages of one turn there.
+			if test.name == "between two calls" {
+				want += " user"
+			}
+			if got != want {
+				t.Errorf("%s, %s: the gateway sends %s, and Claude took %s", capture, test.name, got, want)
+			}
+			headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
+			betas := strings.Join(headers["anthropic-beta"], ",")
+			for beta := range strings.SplitSeq(recorded.Request.Headers["anthropic-beta"], ",") {
+				if !strings.Contains(betas, beta) {
+					t.Errorf("%s, %s: the gateway sends the betas %q without %s", capture, test.name, betas, beta)
+				}
 			}
 		}
 	}

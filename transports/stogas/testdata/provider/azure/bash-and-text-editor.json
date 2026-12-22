@@ -1,0 +1,623 @@
+{
+	"shows": "Claude on Azure, hosted by Microsoft, takes bash_20250124 and text_editor_20250728 and refuses the older text editor versions, as on the Claude API. Token counting shows the same 325 tokens for bash and 974 for the text editor, and a forced call returns an ordinary tool_use block, whole and streamed.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "claude-haiku-5-5 without tools",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 11
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with bash",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 622
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with the text editor",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1271
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with both",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						},
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1596
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with text_editor_20250124",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250124",
+							"name": "str_replace_editor"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-5-5' does not support tool types: text_editor_20250124. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiHLSJtHKpuV8v753rXsU"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with text_editor_20250429",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250429",
+							"name": "str_replace_based_edit_tool"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-5-5' does not support tool types: text_editor_20250429. Did you mean one of bash_20250124, bash_code_execution_20250825, browser_toolset_20260801, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_toolset_20260801, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiHLWmKNKHf31vJhXk51v"
+				}
+			}
+		},
+		{
+			"name": "a forced bash call",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "bash"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHLbEPfGoBpEtBmGF4o9",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Xz2UVsrMJquPCerGxoDTqj",
+							"name": "bash",
+							"input": {
+								"command": "ls"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 755,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 33,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a forced bash call, streamed",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "List the files in the current directory with ls."
+						}
+					],
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "bash"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiHLfhdsDGL79cbVnYg3H",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 755,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_016BvNaGarz1mBN2CUn93mSd",
+							"name": "bash",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"l"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 755,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 33,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a forced text editor call",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /repo/main.go."
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "str_replace_based_edit_tool"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHLkAzX8PnZvM1mc1eCc",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01CYRBFVDEZLeueUokLCsgaB",
+							"name": "str_replace_based_edit_tool",
+							"input": {
+								"command": "view",
+								"path": "/repo/main.go"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1413,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 59,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a forced text editor call, streamed",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /repo/main.go."
+						}
+					],
+					"tools": [
+						{
+							"type": "text_editor_20250728",
+							"name": "str_replace_based_edit_tool"
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "str_replace_based_edit_tool"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiHLpfDmF86fAHdWXeYCS",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1413,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_014JDv48F3ZvCzm2Rmira4sL",
+							"name": "str_replace_based_edit_tool",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"v"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "iew\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ", \"path"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"/re"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "po/main"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ".go\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1413,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 59,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		}
+	]
+}

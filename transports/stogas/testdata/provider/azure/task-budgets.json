@@ -1,0 +1,152 @@
+{
+	"shows": "Claude on Azure, hosted by Microsoft, takes a task budget of 20,000 tokens or more under the beta value task-budgets-2026-03-13, and refuses a smaller one and any budget without the beta value, as on the Claude API.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "20,000 tokens",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"output_config": {
+						"task_budget": {
+							"type": "tokens",
+							"total": 20000
+						}
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "task-budgets-2026-03-13"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHLuZGUN9w14pA2bQQ2b",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 35,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 35,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "19,999 tokens",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"output_config": {
+						"task_budget": {
+							"type": "tokens",
+							"total": 19999
+						}
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "task-budgets-2026-03-13"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`task_budget.total` must be at least 20,000 tokens for this model."
+					},
+					"request_id": "req_011CiHLz28rkKwAEubVM7A4v"
+				}
+			}
+		},
+		{
+			"name": "without the beta value",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"output_config": {
+						"task_budget": {
+							"type": "tokens",
+							"total": 20000
+						}
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.task_budget: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiHM4UZTDbJs9FYAvmZLD"
+				}
+			}
+		}
+	]
+}

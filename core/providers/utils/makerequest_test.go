@@ -639,6 +639,8 @@ func TestContextTransport_TruncatedChunkedStreamReadsAsEOFAndDiscardsConn(t *tes
 	if resp.StatusCode() != 200 {
 		t.Fatalf("second request status = %d, want 200", resp.StatusCode())
 	}
+	// Read to the end, because the server fails the test when it writes to a closed connection.
+	_, _ = io.ReadAll(resp.BodyStream())
 	_ = resp.CloseBodyStream()
 	fasthttp.ReleaseRequest(req)
 	fasthttp.ReleaseResponse(resp)

@@ -237,37 +237,43 @@ func TestRequestEstimatorUsesEachDeploymentsIndependentInputCeiling(t *testing.T
 	}
 }
 
-// TestClaudeToolHoldCoversRecordedCounts holds at least what Anthropic counted for each Claude
-// model with no tool, bash, the text editor and both (capture anthropic/bash-and-text-editor).
+type countedExchange struct {
+	Name    string `json:"name"`
+	Request struct {
+		Path string `json:"path"`
+		Body struct {
+			Tools []json.RawMessage `json:"tools"`
+		} `json:"body"`
+	} `json:"request"`
+	Response struct {
+		Status int `json:"status"`
+		Body   struct {
+			InputTokens int `json:"input_tokens"`
+		} `json:"body"`
+	} `json:"response"`
+}
+
+// TestClaudeToolHoldCoversRecordedCounts holds at least what Anthropic and Azure counted for each
+// Claude model with no tool, bash, the text editor and both (the captures bash-and-text-editor).
 // The tools add 325 and 974 tokens from Claude Opus 4.7 on, and the instructions that any tool
 // adds once differ by model, from 286 tokens to 675 on Claude Opus 4.7.
 func TestClaudeToolHoldCoversRecordedCounts(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "testdata", "provider", "anthropic", "bash-and-text-editor.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var capture struct {
-		Exchanges []struct {
-			Name    string `json:"name"`
-			Request struct {
-				Path string `json:"path"`
-				Body struct {
-					Tools []json.RawMessage `json:"tools"`
-				} `json:"body"`
-			} `json:"request"`
-			Response struct {
-				Status int `json:"status"`
-				Body   struct {
-					InputTokens int `json:"input_tokens"`
-				} `json:"body"`
-			} `json:"response"`
-		} `json:"exchanges"`
-	}
-	if err := json.Unmarshal(data, &capture); err != nil {
-		t.Fatal(err)
+	var recorded []countedExchange
+	for _, provider := range []string{"anthropic", "azure"} {
+		data, err := os.ReadFile(filepath.Join("..", "testdata", "provider", provider, "bash-and-text-editor.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var capture struct {
+			Exchanges []countedExchange `json:"exchanges"`
+		}
+		if err := json.Unmarshal(data, &capture); err != nil {
+			t.Fatal(err)
+		}
+		recorded = append(recorded, capture.Exchanges...)
 	}
 	checked := 0
-	for _, exchange := range capture.Exchanges {
+	for _, exchange := range recorded {
 		counted := false
 		for _, suffix := range []string{" without tools", " with bash", " with the text editor", " with both"} {
 			counted = counted || strings.HasSuffix(exchange.Name, suffix)
@@ -288,13 +294,13 @@ func TestClaudeToolHoldCoversRecordedCounts(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := inputTokenHoldEstimate(t, raw, RouteResponses, 1_000_000); got < exchange.Response.Body.InputTokens {
-			t.Errorf("%s: the hold of %d is below Anthropic's count of %d", exchange.Name, got, exchange.Response.Body.InputTokens)
+			t.Errorf("%s: the hold of %d is below the recorded count of %d", exchange.Name, got, exchange.Response.Body.InputTokens)
 		}
 		checked++
 	}
-	// Fourteen models, each counted four times.
-	if checked != 56 {
-		t.Fatalf("checked %d counts, want 56", checked)
+	// Fourteen models on the Claude API and one on Azure, each counted four times.
+	if checked != 60 {
+		t.Fatalf("checked %d counts, want 60", checked)
 	}
 }
 

@@ -19,47 +19,54 @@ const (
 // Claude reads the summary of a compaction in place of every message before it, so each block that a
 // client sends back reaches Claude as Claude wrote it, with its cache mark, on both APIs that return
 // one. A block without a summary holds nothing for Claude, which ignores it, and what Claude refuses
-// is refused in its own words.
+// is refused in its own words. Claude on Azure does the same.
 func TestCompactionBlocksReachClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
-	for name, recorded := range providerCapture(t, "anthropic/compaction-block") {
-		t.Run(name, func(t *testing.T) {
-			if recorded.Response.Status != 200 {
-				var refusal struct {
-					Error struct {
-						Message string `json:"message"`
-					} `json:"error"`
+	for capture, deployment := range recordedClaudeHaiku("compaction-block") {
+		for name, recorded := range providerCapture(t, capture) {
+			t.Run(deployment+"/"+name, func(t *testing.T) {
+				if recorded.Response.Status != 200 {
+					var refusal struct {
+						Error struct {
+							Message string `json:"message"`
+						} `json:"error"`
+					}
+					if err := json.Unmarshal(recorded.Response.Body, &refusal); err != nil {
+						t.Fatal(err)
+					}
+					// Without its beta value Claude does not know the block at all.
+					want := strings.Split(refusal.Error.Message, "Input tag 'compaction'")[0]
+					request := changedRequest(t, string(recorded.Request.Body), func(body map[string]any) { body["model"] = deployment })
+					if err := requestCheckError(t, "/v1/messages", request); err == nil || !strings.HasPrefix(err.Error(), want) {
+						t.Fatalf("the gateway answers %v, and Claude %s", err, refusal.Error.Message)
+					}
+					return
 				}
-				if err := json.Unmarshal(recorded.Response.Body, &refusal); err != nil {
-					t.Fatal(err)
+				hosting, notes, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, deployment)
+				want := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
+				for _, message := range want["messages"].([]any) {
+					message := message.(map[string]any)
+					message["content"] = slices.DeleteFunc(message["content"].([]any), func(block any) bool {
+						content, ok := block.(map[string]any)["content"]
+						return ok && content == nil
+					})
 				}
-				// Without its beta value Claude does not know the block at all.
-				want := strings.Split(refusal.Error.Message, "Input tag 'compaction'")[0]
-				request := changedRequest(t, string(recorded.Request.Body), func(body map[string]any) { body["model"] = "anthropic-claude-haiku-5-5" })
-				if err := requestCheckError(t, "/v1/messages", request); err == nil || !strings.HasPrefix(err.Error(), want) {
-					t.Fatalf("the gateway answers %v, and Claude %s", err, refusal.Error.Message)
+				var differences []string
+				jsonDifferences("messages", want["messages"], hosting["messages"], &differences)
+				if len(differences) > 0 {
+					t.Errorf("Claude gets another conversation:\n%s", strings.Join(differences, "\n"))
 				}
-				return
-			}
-			hosting, notes, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, "anthropic-claude-haiku-5-5")
-			want := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
-			for _, message := range want["messages"].([]any) {
-				message := message.(map[string]any)
-				message["content"] = slices.DeleteFunc(message["content"].([]any), func(block any) bool {
-					content, ok := block.(map[string]any)["content"]
-					return ok && content == nil
-				})
-			}
-			var differences []string
-			jsonDifferences("messages", want["messages"], hosting["messages"], &differences)
-			if len(differences) > 0 {
-				t.Errorf("Claude gets another conversation:\n%s", strings.Join(differences, "\n"))
-			}
-			if !strings.Contains(strings.Join(notes, " "), "compact-2026-01-12") {
-				t.Errorf("Claude gets the block with %q", notes)
-			}
-		})
+				if !strings.Contains(strings.Join(notes, " "), "compact-2026-01-12") {
+					t.Errorf("Claude gets the block with %q", notes)
+				}
+			})
+		}
 	}
+}
+
+// recordedClaudeHaiku gives the deployment whose requests each hosting's capture of this name holds.
+func recordedClaudeHaiku(name string) map[string]string {
+	return map[string]string{"anthropic/" + name: "anthropic-claude-haiku-5-5", "azure/" + name: "azure-claude-haiku-5-5-v2"}
 }
 
 // compactedReply is a reply of Claude that starts with a compaction, as Anthropic documents it:

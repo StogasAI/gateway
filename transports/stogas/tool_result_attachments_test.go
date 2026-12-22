@@ -44,7 +44,7 @@ func toolResultRequest(t *testing.T, route, model string) (body string, pdf, ima
 
 // A tool result's image and file reach each provider in the parts that it took in the recorded
 // exchange: Responses parts at OpenAI, and an image and a document inside Claude's tool result, which
-// the Claude API and Bedrock both took.
+// the Claude API, Bedrock and Azure all took.
 func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 	recorded := providerCapture(t, "openai/tool-result-attachments")
 	t.Run("Responses at OpenAI", func(t *testing.T) {
@@ -121,6 +121,7 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 			}
 			for _, taken := range []providerExchange{
 				exchange(t, recorded, "Claude on Amazon Bedrock"),
+				exchange(t, providerCapture(t, "azure/tool-result-attachments"), "Claude on Azure"),
 				exchange(t, providerCapture(t, "anthropic/tool-result-attachments"), "Claude on the Claude API"),
 			} {
 				if err := json.Unmarshal(taken.Request.Body, &took); err != nil {
@@ -132,12 +133,13 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 				}
 				for i, part := range result.Content {
 					want := wanted.Content[i]
-					if part.Type != want.Type || part.Source.Type != want.Source.Type || part.Source.MediaType != want.Source.MediaType || part.Source.Data != want.Source.Data {
+					if part.Type != want.Type || part.Source.Type != want.Source.Type || part.Source.MediaType != want.Source.MediaType {
 						t.Fatalf("part %d is a %s of %s, want the %s of %s that Claude took", i, part.Type, part.Source.MediaType, want.Type, want.Source.MediaType)
 					}
-				}
-				if !strings.HasSuffix(pdf, wanted.Content[1].Source.Data) || !strings.HasSuffix(image, wanted.Content[2].Source.Data) {
-					t.Fatal("the recorded exchanges hold different files")
+					// The client's own bytes, because the image of a later recording is compressed anew.
+					if _, data, _ := strings.Cut([]string{"", pdf, image}[i], "base64,"); part.Source.Data != data {
+						t.Fatalf("part %d holds another file than the client sent", i)
+					}
 				}
 			}
 		})

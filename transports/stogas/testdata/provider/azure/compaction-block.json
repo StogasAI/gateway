@@ -1,0 +1,538 @@
+{
+	"shows": "Claude Haiku 5.5 on Azure, hosted by Microsoft, treats a compaction block that a request sends back as the Claude API does: it reads the summary in place of every message before the block, takes the block only beside the compact_20260112 edit, and refuses an empty summary.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "a summary",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user greeted the assistant."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMtd6zVmoXwE1t7Ng6d",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "unknown"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 120,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 120,
+								"output_tokens": 5,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "without the edit",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user greeted the assistant."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: `compaction` blocks require a `compact_20260112` strategy in `context_management.edits`."
+					},
+					"request_id": "req_011CiHMy5g23otY4QtYcDeFt"
+				}
+			}
+		},
+		{
+			"name": "without the edit and the beta value",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user greeted the assistant."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: Input tag 'compaction' found using 'type' does not match any of the expected tags: 'bash_code_execution_tool_result', 'code_execution_tool_result', 'connector_text', 'container_upload', 'document', 'image', 'mid_conv_system', 'redacted_thinking', 'search_result', 'server_tool_use', 'text', 'text_editor_code_execution_tool_result', 'thinking', 'tool_result', 'tool_search_tool_result', 'tool_use', 'web_fetch_tool_result', 'web_search_tool_result'"
+					},
+					"request_id": "req_011CiHN3XtTyPRbgPT7rvZ2V"
+				}
+			}
+		},
+		{
+			"name": "in a user message",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user greeted the assistant."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHN7zvGnKocJvqzbxbgA",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "unknown"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 120,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 120,
+								"output_tokens": 5,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "with a cache mark",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user greeted the assistant.",
+									"cache_control": {
+										"type": "ephemeral"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHNCUKQdkuDEXj5pnpx9",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "unknown"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 120,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 120,
+								"output_tokens": 5,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "without a summary",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": null
+								},
+								{
+									"type": "text",
+									"text": "Noted."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHNGx7MRZFLpu4KBwzPv",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "plum"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 95,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 95,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "an empty summary",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "The code word is plum."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": ""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What is the code word? Answer with the word alone, or with \"unknown\" when nobody told you."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.compaction.content: content cannot be empty"
+					},
+					"request_id": "req_011CiHNMRKa7wnoueh1JxwqD"
+				}
+			}
+		}
+	]
+}

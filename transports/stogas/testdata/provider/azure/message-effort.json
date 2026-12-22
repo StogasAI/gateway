@@ -1,0 +1,930 @@
+{
+	"shows": "Claude Haiku 5.5 on Azure, hosted by Microsoft, takes a system message that only sets the effort in every place where it does on the Claude API, also beside a compaction block, and refuses a changed effort with thinking off.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "two in a row",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "low"
+							}
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "high"
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHM9FeD1PLz8zs2TALHz",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 334,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "before an instruction",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "low"
+							}
+						},
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMDioTMYG9TSZSe4bL7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 342,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "after a tool's result",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "high"
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMJCVwvr1ioQ72AMcDs",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSigUKEwgkGAI4AUIIdGhpbmtpbmfgAQESDLd6QSQhMehwlIO6MBoMe/G3ETmzfAPOY/kZIjBGVJwV3sZjFtPJYj65fsiEoMOL4E4tpnfdzHgWfhcLIII9U1hKcSqRulF9FihZUAkqpAQrUfNRIytb+Xs1Io+GGWpJ3b/y4L460OeM2fTeIX7QQrAP42qZge7/wmY/cmMA2n/TvdeNviZgdrqMfxf2QBfFwoB5aeEgRV6tB/U6zw2ZX3LOvad9xB8oRcIDmxv28seKORn+mYGsosmrdTM5Aw1l04o/gs2UAGes5yG5MTfiYscF4CKWTaz4AitlPGCZDgKzQsF8g2JGh16re/ip2l/sVXQZ1cEcYjLaCVIzOtxdm8pDux4+MNvYgAOZMokf5GwxjzbMn2ig4ycjRe7Y6TzJKUqySuPYlVxqthavEvcTVy/rDM+bg+uK/u6Rz2H7DEOYBwlcQPxwQextL98OsFzjeuYaXp+dG5xJjHC86cTnj6GB2X91uaO/ryYcg3VyX12ZGp1kaWU+I5dDDLcSF288tRk3D1CKDJyRBE2C22g1+Bo9jIEbwmCt4PEyw9lY5HwbTmqTYUUWmck5xvBBgKyP4IMb+yx9OSdagodlcM4e6cOoo7qK+Rk1EuOK6f+tzjHsXgsgehR28IR37/pmHaNxYVgJptyaWeDbiFOMZ9ny1ZoPAngxZtLM7WsVO5s9Ft5Fq0ZGPdADKMOUSsonqXS5x+0b9rAQkWVQnvfxtBObS1VSKhuqK0BNEeALAIA6s4RLbRi5ijx4eA51WFm8WmupidPK4YYaBi/ORCkfZDQ9TJkqcVqL8QTM1X/1wjtapiFGVTeiXeUhh0XqcI9TvHvw0UUv0BgB"
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 365,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"thinking_tokens": 16
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "between a call and its result",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "high"
+							}
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMNfuaeKGmkn6V8btLT",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 365,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "between two results",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "high"
+							}
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMT97oVrhvK8PP4PfAh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 435,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "between two calls",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "high"
+							}
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMXcWBsBDMRSjerreRb",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 435,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "with thinking off",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "low"
+							}
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: output_config.effort 'low' differs from the 'medium' in effect before it; effort cannot change when thinking is disabled on this model. Use effort 'medium', or enable thinking."
+					},
+					"request_id": "req_011CiHMc6SaA1P34qxexftN4"
+				}
+			}
+		},
+		{
+			"name": "a compaction alone",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 700,
+					"output_config": {
+						"effort": "low"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user said hi."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Multiply 48,271 by 69,621 and add up the digits of the product. Answer with the number only."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01,compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMgZc4VxYYUcJZbmay7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSmwgKEAgkGAI4AUIIdGhpbmtpbmcSDPcdCerYEuwjHclpkhoMxXZHlL0yFwlyCcOxIjD3qObcgB+XmZBsMaai8kz886nI90XWTviRuna1PGhoN4Wvpc6q78dzGGcrqgfn9VUquAevr3GayQ8Bwc5skhfJ7G9Bp6FUK5V/kLYUGmXWVtsdVRgX4crme0xgJKbmSCGUJjELWfh5M3ueclsiCy6j0iZgCpVAuvYDvR1E/f0+2DP/D6WTpZDzJ8MfGF/R7EJHTiB1uMrdvFaQmhOw7ekfwCBHBM9P8Z8IRAGMp9g4QCWcxWHmj/n8r9831gsG4PT94K8+Zf1197DWXasj7nJ0wlih+IIkbJf3ukVGbNkKOzIcY4O6hITqoy5JSVqh6VqVLhH+h/GQKLVvA+fwRaPZ+U9f9pK4dY5sP4CqGXjAvdgOOZPv/Q5URrO2zFLR+T1yRi5sdRbyUD6UgEJmfIeQWJt6unyTAElNnkvPdIxJTycu9qcawK53JG5NvF9y2NJAOlZe2ZSkzzH+qApzuDP+6rRYPU0Dh5NCIt/jlJEstLOZtfJNM8eVC5XYiTu2LzBzbRp8z1jUQLguAj9yeDHFDRWgUjJlf+8/GY4JzvGFBhlPU2MEBxEPMMKQNcG1IcglUEHPs0AGEZFs/58omIf7Sl4hH2yRjyrIv1weemt7oe9cyH3/w8g5aDNr1jOiQZRgONOyEvvACcqi7V9HziPOTBjYIHVOcSBIb9fdAhL/eghFb6jwXLvyLAOUOpV/uFR06BEPYTUusGv93bkicV0LYy3QXO7jMQnBzBcD8hoFQsTjZLh2COX2hJuqC7S1m6Bdm4gZ5hhqoLxBV6YNHClw5PEk/1zW+uJvG0Rr5pKfzcUENF6D3FvZIbSVDIMOQDngm0elImkfVjmyONZSRGYq9VJpmQtbav0CPRw/e1H3gaYu6iDdtc7h3HFibK9sNz3RvHawhjOQW9swNP0zJiOSr0O6sLZxh41Zn+0HJDXgW74fKM7zamyNkAm3Xy+X8yvAaxv+isYJ0hN4aDL/DvMXdE4WVeOBAa02d0CpSG8exI0n3tPBrkJAWyu3lMIcPm+11sDh0YbR64fsH00jEOvswByUuVfSKi8vASghKq+Fd4CRNC0n+dKwM8MikJwUGdpKVTIG+1DzJa84TN/vIb/gRjxdxim6Hex4UX0lZ6VlMKuxxf9B1SIG4z5+mvr09uc+wVzUQp6mumztWZvhgqFawn/ouNxrqDfOE7sITjFU5y5gRetI9JY3xtp50CmM1fMsEPbRNK+x7y+068LI5d9IYBVNtgSusB4hTKtRjy+E27hbsAsedHVsoVvlNphQr5mTrhMhfgkTeZLWms+s4r8SL8Wj6uERHqxSfsUzWIKSEB7Fdfef0pJbxxpYGAE="
+						},
+						{
+							"type": "text",
+							"text": "42"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 121,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 121,
+								"output_tokens": 287,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 287,
+						"output_tokens_details": {
+							"thinking_tokens": 284
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "before a compaction",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 700,
+					"output_config": {
+						"effort": "low"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "max"
+							}
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user said hi."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Multiply 48,271 by 69,621 and add up the digits of the product. Answer with the number only."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01,compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMitNyahnft7PA4ocj1",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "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"
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 121,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 121,
+								"output_tokens": 700,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 700,
+						"output_tokens_details": {
+							"thinking_tokens": 700
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		},
+		{
+			"name": "after a compaction",
+			"provider": "azure-claude",
+			"request": {
+				"path": "/anthropic/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 700,
+					"output_config": {
+						"effort": "low"
+					},
+					"context_management": {
+						"edits": [
+							{
+								"type": "compact_20260112"
+							}
+						]
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "compaction",
+									"content": "The user said hi."
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "max"
+							}
+						},
+						{
+							"role": "user",
+							"content": "Multiply 48,271 by 69,621 and add up the digits of the product. Answer with the number only."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01,compact-2026-01-12"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiHMoY8hx1PVd7sXd9PhM",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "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"
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 121,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 121,
+								"output_tokens": 700,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 700,
+						"output_tokens_details": {
+							"thinking_tokens": 700
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"context_management": {
+						"applied_edits": []
+					}
+				}
+			}
+		}
+	]
+}
