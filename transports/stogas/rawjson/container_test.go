@@ -70,7 +70,7 @@ func TestPlainSpellsNamesAsThemselves(t *testing.T) {
 // the source.
 func FuzzContainersHoldTheValuesOfValidJSON(f *testing.F) {
 	for _, source := range []string{` {"nested": [null, {"text":"\u00e9🙂"}], "number": 1e999999999 } `, ` ["", [], {"escaped\"key":false}, "\\", "]" ] `, `[]`, `{}`, `"\ud83d\ude42 \"quoted\""`, `"plain"`, `{"t\u0079pe":"\\\u0061\\u0062"}`,
-		`[{"x":1,"x":2}]`, `["a`, `{"a":[}`} {
+		`[{"x":1,"x":2}]`, `["a`, `{"a":[}`, `{"a":fal`} {
 		f.Add([]byte(source))
 	}
 	f.Fuzz(func(t *testing.T, source []byte) {

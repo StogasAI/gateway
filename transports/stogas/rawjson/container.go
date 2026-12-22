@@ -158,10 +158,11 @@ func finish(source []byte, at int) error {
 	return nil
 }
 
-// next returns the value that follows at, and where it ends.
+// next returns the value that follows at, and where it ends. Skip puts the end of a literal that is
+// cut off, such as fal, after the source.
 func next(source []byte, at int) (json.RawMessage, int, error) {
 	start, end := decoder.Skip(source[at:])
-	if start < 0 {
+	if start < 0 || at+end > len(source) {
 		return nil, 0, errors.New("expected a JSON value")
 	}
 	return source[at+start : at+end : at+end], at + end, nil
