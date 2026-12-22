@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_rule, limit_each, byok_fee_bps"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_each, byok_fee_bps"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -94,9 +94,9 @@ type authorizeRow struct {
 	// RequestsPerSecond is the organization's platform rate, which results that
 	// checked it report.
 	RequestsPerSecond *int32
-	// LimitName, LimitRule and LimitEach name the policy limit that refused the
-	// request, the rule that holds it, if any, and what it counts on its own.
-	LimitName, LimitRule, LimitEach *string
+	// LimitName and LimitEach name the policy limit that refused the request, and what it counts on
+	// its own.
+	LimitName, LimitEach *string
 	// ByokFeeBPS is the organization's BYOK fee in basis points, with an authorized request.
 	ByokFeeBPS *int32
 }
@@ -105,7 +105,7 @@ func (r *authorizeRow) fields() []any {
 	return []any{
 		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.MemberFolderID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
-		&r.RequestsPerSecond, &r.LimitName, &r.LimitRule, &r.LimitEach, &r.ByokFeeBPS,
+		&r.RequestsPerSecond, &r.LimitName, &r.LimitEach, &r.ByokFeeBPS,
 	}
 }
 
@@ -455,11 +455,12 @@ type HoldRequest struct {
 	Usage                 UsageReservation
 	Snapshot              *KeyConfigSnapshot
 	Prepared              *PreparedCredential
-	ActiveRules           []policy.RuleMatch
-	EncryptionKeys        customerkey.Keys
-	UpstreamTarget        *UpstreamTarget
-	RequestLifetime       time.Duration
-	Previous              *Authorization
+	// ActiveLimits names the limits that count this pair because it matches them.
+	ActiveLimits    []policy.LimitMatch
+	EncryptionKeys  customerkey.Keys
+	UpstreamTarget  *UpstreamTarget
+	RequestLifetime time.Duration
+	Previous        *Authorization
 	// KeepMemory keeps the request's memory charge after the request ends,
 	// until the returned function runs. A close of a hold that the database
 	// may have made without answering keeps it.
@@ -484,7 +485,7 @@ func (s *Service) Authorize(ctx context.Context, request HoldRequest) (*Authoriz
 
 // PairRefused reports a refusal that another deployment and credential pair
 // can pass: its credential is unusable, disabled or expired, or its cost,
-// tokens or matched rules reach a limit or the balance.
+// tokens or matched limits reach an amount or the balance.
 func PairRefused(err error) bool {
 	var refusal *RequestError
 	if !errors.As(err, &refusal) {
@@ -536,13 +537,13 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	if err != nil {
 		return nil, err
 	}
-	matchedRules := make([]matchedRule, len(request.ActiveRules))
-	for i, match := range request.ActiveRules {
+	limits := make(map[string][]string, len(request.ActiveLimits))
+	for _, match := range request.ActiveLimits {
 		if match.Source < 0 || match.Source >= len(*selectedPolicy.Versions) {
 			return nil, ErrGatewayUnavailable
 		}
-		version := (*selectedPolicy.Versions)[match.Source]
-		matchedRules[i] = matchedRule{Scope: version.Scope, ID: version.ID, Rule: match.Name}
+		id := (*selectedPolicy.Versions)[match.Source].ID
+		limits[id] = append(limits[id], match.Name)
 	}
 	selectionJSON, err := json.Marshal(cachedByok{Mode: selection.Mode, ID: nullableString(selection.ID)})
 	if err != nil {
@@ -590,7 +591,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			CredentialsGeneration:    snapshot.CredentialsGeneration,
 			CachedByok:               selectionJSON,
 			PolicyVersions:           selectedPolicy.Versions,
-			ActiveRules:              matchedRules,
+			ActiveLimits:             limits,
 			InputTextBytes:           usage.InputTextBytes,
 			NodeID:                   nullableString(s.nodeID),
 		},
@@ -648,7 +649,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	s.organizationRates.learn(snapshot.Claims.OrganizationID, row.RequestsPerSecond)
 
 	s.noteUnknownKey(row.Result, snapshot.Claims.KeyID)
-	if resultErr := authorizationResultError(row.Result, row.WaitMS, RefusedLimit{derefString(row.LimitName), derefString(row.LimitRule), derefString(row.LimitEach)}); resultErr != nil {
+	if resultErr := authorizationResultError(row.Result, row.WaitMS, RefusedLimit{derefString(row.LimitName), derefString(row.LimitEach)}); resultErr != nil {
 		if !row.ConfigCurrent && derefString(row.KeyID) == snapshot.Claims.KeyID {
 			s.confirmKeyConfig(apiKeyHash, token, snapshot, false, started)
 		}

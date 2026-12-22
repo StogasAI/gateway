@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const (
@@ -32,15 +31,6 @@ type APIKeyClaims struct {
 	// admissionKey names the verified secret for refusals. Rotation keeps the
 	// key ID, so a replaced secret must not share the new secret's refusals.
 	admissionKey string
-}
-
-// KeyKind is the kind of key that the claims sign, as request.keyKind reads it: only a member's
-// own key names a member folder.
-func (c *APIKeyClaims) KeyKind() string {
-	if c != nil && c.MemberFolderID != nil {
-		return policy.KeyKindMember
-	}
-	return policy.KeyKindService
 }
 
 func parseSignedAPIKey(rawKey string, apiKeyPepper string) (*APIKeyClaims, error) {

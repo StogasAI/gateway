@@ -708,8 +708,8 @@ func TestInspectionNamesWhoSetsEachSetting(t *testing.T) {
 
 // The combined view's replaced defaults agree with request activation: a
 // setting marked replaced on every request is replaced whatever the request,
-// one marked conditional only when its rule matches, and an unmarked one
-// never. One ordering applies, and every other default ordering is marked.
+// one marked conditional only when the rule that replaces it matches, and an
+// unmarked one never. Both name the same policy and rule.
 func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 	type setting struct{ section, field, value string }
 	pool := []setting{
@@ -754,7 +754,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 	for trial := range 400 {
 		var entries []InspectionSource
 		var sources []ScopedSource
-		for _, scope := range scopes {
+		for place, scope := range scopes {
 			config := object(settings(rng.IntN(3)))
 			ordered := false
 			if rng.IntN(4) == 0 {
@@ -796,7 +796,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 			}
 			id := ""
 			if scope != OrganizationScope {
-				id = string(scope)
+				id = fmt.Sprint(scope, "-", place)
 			}
 			entries = append(entries, InspectionSource{Scope: scope, ID: id, Config: raw})
 			sources = append(sources, ScopedSource{Scope: scope, Value: source})
@@ -847,16 +847,24 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 				}
 				continue
 			}
+			position := slices.IndexFunc(entries, func(entry InspectionSource) bool {
+				return reflect.DeepEqual(inspectionReference(entry), reference)
+			})
 			for _, setting := range ruleSettings(fields) {
 				entry := marked[setting]
-				kind := settingsMask(permissionSections[setting])
 				// A default ordering is never replaced: it joins routing.sort,
 				// which names its rule, and leaves the rule's own listing.
-				if kind&permissionSort != 0 {
+				if settingsMask(permissionSections[setting])&permissionSort != 0 {
 					t.Fatalf("trial %d: rule %s lists its ordering %s", trial, name, setting)
 				}
 				for _, matched := range []bool{true, false} {
-					replaced := kind&active[matched].requiredSettings != 0
+					// A rule that does not match sets nothing that others could replace.
+					if fields["when"] != nil && !matched {
+						continue
+					}
+					index := slices.IndexFunc(active[matched].ReplacedDefaults(), func(replaced ReplacedDefault) bool {
+						return replaced.Default == Origin{Source: position, Rule: name} && replaced.Setting == setting
+					})
 					want := entry != nil && (entry["conditional"] == nil || matched)
 					switch {
 					case entry == nil:
@@ -866,14 +874,26 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 					default:
 						seen["always"]++
 					}
-					if replaced != want {
-						t.Fatalf("trial %d: %s rule %s %s matched=%v: replaced %v, marked %+v\n%s", trial, reference["scope"], name, setting, matched, replaced, entry, entries)
+					if (index >= 0) != want {
+						t.Fatalf("trial %d: %s rule %s %s matched=%v: replaced %v, marked %+v\n%s", trial, reference["scope"], name, setting, matched, index >= 0, entry, entries)
+					}
+					// Where only one kind of rule applies, both name the same one first.
+					if index < 0 || entry["conditional"] == nil && matched {
+						continue
+					}
+					by := active[matched].ReplacedDefaults()[index].By
+					rule, _ := entry["rule"].(string)
+					if by.Rule != rule || !reflect.DeepEqual(inspectionReference(entries[by.Source]), entry["policy"]) {
+						t.Fatalf("trial %d: %s rule %s %s matched=%v: replaced by %+v, marked %+v\n%s", trial, reference["scope"], name, setting, matched, by, entry, entries)
+					}
+					if required := entries[by.Source]; required.Scope != "" && slices.ContainsFunc(sources[by.Source].Value.Rules, func(other Rule) bool { return other.Name == by.Rule && other.Default }) {
+						seen["nearer default"]++
 					}
 				}
 			}
 		}
 	}
-	for _, name := range []string{"kept", "always", "conditional", "ordering"} {
+	for _, name := range []string{"kept", "always", "conditional", "ordering", "nearer default"} {
 		if seen[name] < 20 {
 			t.Fatalf("checked %s %d times: %v", name, seen[name], seen)
 		}

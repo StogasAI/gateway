@@ -751,7 +751,7 @@ func celNodeTypeName(path string) string { return "stogas.policy." + path }
 // known to be the same for every candidate.
 var requestWideFacts = map[string]bool{
 	"authentication": true, "bodyBytes": true, "clientCountry": true, "clientTools": true, "clientWithin": true,
-	"estimatedTextTokens": true, "hostedTools": true, "interface": true, "keyExchange": true, "keyKind": true, "mcpServers": true,
+	"estimatedTextTokens": true, "hostedTools": true, "interface": true, "keyExchange": true, "mcpServers": true,
 	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "storedInput": true,
 	"systemMessages": true, "time": true, "transport": true,
 }

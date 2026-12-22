@@ -214,6 +214,46 @@ test('a rule whose only setting is the default ordering shows in routing.sort, n
 	);
 });
 
+test('an encrypted rule for other resources is left out, and the rules around it stay whole', () => {
+	const ids = [1, 2].map((number) => `018f6f3d-0000-7000-8000-00000000000${number}`);
+	const redaction = (byte) => ({
+		encrypted: {
+			version: 1,
+			keyId: 'c'.repeat(64),
+			salt: Buffer.alloc(32, byte).toString('base64url'),
+			nonce: Buffer.alloc(12).toString('base64url'),
+			blob: Buffer.alloc(1000, byte).toString('base64url')
+		}
+	});
+	const rules = {
+		a_here: { include: { folders: [ids[0]] }, plugins: { redaction: redaction(1) } },
+		b_elsewhere: { include: { folders: [ids[1]] }, plugins: { redaction: redaction(2) } },
+		c_excluded: { exclude: { folders: [ids[0]] }, plugins: { redaction: redaction(3) } },
+		d_everywhere: { plugins: { redaction: redaction(4) } }
+	};
+	const chain = (folder) => [
+		{ scope: 'organization', id: 'org', config: { rules } },
+		{ scope: 'folder', id: folder, config: {} },
+		{ scope: 'key', id: 'key', config: {} }
+	];
+	const shown = (folder) =>
+		inspectPolicy({ sources: chain(folder) }).effective.rules.map((rule) => [
+			rule.name,
+			rule.skipped?.scope,
+			rule.config.plugins.redaction
+		]);
+	assert.deepEqual(shown(ids[0]), [
+		['a_here', undefined, redaction(1)],
+		['c_excluded', 'folder', redaction(3)],
+		['d_everywhere', undefined, redaction(4)]
+	]);
+	assert.deepEqual(shown(ids[1]), [
+		['b_elsewhere', undefined, redaction(2)],
+		['c_excluded', undefined, redaction(3)],
+		['d_everywhere', undefined, redaction(4)]
+	]);
+});
+
 test('a compiler that traps is replaced on the next call without compiling the module again', () => {
 	const source = { input: { asciiOnly: true } };
 	const expected = inspectPolicy({ source });

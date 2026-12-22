@@ -64,12 +64,14 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 		// A media type is a setting of its family, so it replaces the family's defaults.
 		{"a required media type replaces the default of its family", []string{byDefault(`{"text":"auto","office":"auto"}`), required(`{"text/csv":"always"}`)}, modes{off, all, auto, auto}},
 		{"a required family replaces a default media type", []string{byDefault(`{"text/csv":"always","` + xlsx + `":"always"}`), required(`{"text":"auto"}`)}, modes{auto, auto, off, all}},
-		{"a default media type beside a default family", []string{byDefault(`{"text":"auto"}`), byDefault(`{"text/csv":"always"}`)}, modes{auto, all, off, off}},
+		{"a default media type beside a default family of one policy", []string{
+			`{"rules":{"csv":{"mode":"default","plugins":{"textExtraction":{"text/csv":"always"}}},"text":{"mode":"default","plugins":{"textExtraction":{"text":"auto"}}}}}`}, modes{auto, all, off, off}},
+		{"a nearer default media type replaces the default of its family", []string{byDefault(`{"text":"auto","office":"auto"}`), byDefault(`{"text/csv":"always"}`)}, modes{off, all, auto, auto}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}}
 			for _, raw := range tc.sources {
-				sources = append(sources, ScopedSource{Scope: RoleScope, Value: ruleSource(t, raw)})
+				sources = append(sources, ScopedSource{Scope: FolderScope, Value: ruleSource(t, raw)})
 			}
 			combined, err := ComposeSources(sources)
 			if err != nil {

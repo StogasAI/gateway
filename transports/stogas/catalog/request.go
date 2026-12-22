@@ -208,10 +208,7 @@ type RequestInput struct {
 	Method string
 	Path   string
 	// Arrival is how the request reached the gateway and proved its key.
-	Arrival policy.Arrival
-	// KeyKind is the kind of key that sends the request: policy.KeyKindMember or
-	// policy.KeyKindService.
-	KeyKind             string
+	Arrival             policy.Arrival
 	Policy              *policy.Config
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
@@ -317,8 +314,6 @@ type ResolvedRequest struct {
 	policyFacts *requestFacts
 	// policyArrival is how the request arrived, or nil for a candidate without a request.
 	policyArrival *policy.Arrival
-	// policyKeyKind is the kind of key that sends the request, as request.keyKind reads it.
-	policyKeyKind string
 	Route         Route
 	// Messages marks a request on Anthropic's Messages API, which the gateway checks in its
 	// Responses form: Route is RouteResponses, and policies and records name the interface
@@ -391,14 +386,14 @@ type ResolvedRequest struct {
 	wire     *ResolvedRequest
 	// namespaceAliases maps each name that a bridged request's flattened namespace tools take on
 	// Chat Completions to the namespace and name that a call to it returns with.
-	namespaceAliases  map[string]schemas.NamespaceToolAlias
-	policy            *policy.Config
-	activePolicyRules []policy.RuleMatch
-	retries           int
-	policyTimeouts    *policy.Timeouts
-	padding           policy.Padding
-	promptCaching     string
-	plan              *requestPlan
+	namespaceAliases map[string]schemas.NamespaceToolAlias
+	policy           *policy.Config
+	activeLimits     []policy.LimitMatch
+	retries          int
+	policyTimeouts   *policy.Timeouts
+	padding          policy.Padding
+	promptCaching    string
+	plan             *requestPlan
 	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
 	// it, and reportOnlyFailures those of them whose expression failed.
 	reportOnlyRefusals, reportOnlyFailures []billing.ReportOnlyRefusal
@@ -495,20 +490,20 @@ func (r *ResolvedRequest) ProviderState() ProviderState {
 	return r.providerState
 }
 
-// ActivePolicyRules carries only matched counter names into the financial hold.
+// ActiveLimits names the limits that count the request because its candidate matches them.
 // Source indexes refer to the selected credential's immutable policy snapshot.
-func (r *ResolvedRequest) ActivePolicyRules() []policy.RuleMatch {
+func (r *ResolvedRequest) ActiveLimits() []policy.LimitMatch {
 	if r == nil {
 		return nil
 	}
-	return r.activePolicyRules
+	return r.activeLimits
 }
 
-// Inference retains the selected counter names, not the source graph, plugin
+// Inference retains the names of the selected limits, not the source graph, plugin
 // dictionaries or unused credential policies that were needed for selection.
 func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 	if config != nil {
-		r.activePolicyRules = append([]policy.RuleMatch(nil), config.ActiveRules...)
+		r.activeLimits = append([]policy.LimitMatch(nil), config.ActiveLimits...)
 		r.policyTimeouts = config.Timeouts
 		r.padding = config.Padding()
 		r.retries = config.Routing.Retries

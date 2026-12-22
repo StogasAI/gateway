@@ -53,13 +53,6 @@ const (
 
 var authentications = []string{AuthenticationSecret, AuthenticationWorkload, AuthenticationDashboard}
 
-// The kind of key that sends a request: a member's own key or a service key. A key keeps its kind,
-// and request logs state it through the member folder that only a member key has.
-const (
-	KeyKindMember  = "member"
-	KeyKindService = "service"
-)
-
 // maxIssuerLength is the longest issuer that a workload identity takes.
 const maxIssuerLength = 512
 

@@ -21,12 +21,14 @@ func TestClassificationRequirementsAndDefaults(t *testing.T) {
 		{"another plugin's requirement", []string{byDefault(`"language"`), `{"plugins":{"promptCaching":"off"}}`}, []string{ClassifierLanguage}},
 		// Each policy adds its classifiers, so an empty list never removes another policy's requirement.
 		{"requirements join", []string{required(`"language"`), required(`"hidden_characters"`), required(``)}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
-		{"defaults join", []string{byDefault(`"hidden_characters"`), byDefault(`"language","hidden_characters"`)}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
+		{"defaults of one policy join", []string{`{"rules":{"a":{"mode":"default","plugins":{"classification":["hidden_characters"]}},"b":{"mode":"default","plugins":{"classification":["language"]}}}}`}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
+		{"a nearer default replaces the others", []string{byDefault(`"language","hidden_characters"`), byDefault(`"hidden_characters"`)}, []string{ClassifierHiddenCharacters}},
+		{"a nearer empty default replaces the others", []string{byDefault(`"language"`), byDefault(``)}, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}}
 			for _, raw := range tc.sources {
-				sources = append(sources, ScopedSource{Scope: RoleScope, Value: ruleSource(t, raw)})
+				sources = append(sources, ScopedSource{Scope: FolderScope, Value: ruleSource(t, raw)})
 			}
 			combined, err := ComposeSources(sources)
 			if err != nil {

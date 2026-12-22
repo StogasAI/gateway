@@ -80,20 +80,16 @@ export function createPolicyCompiler(module) {
 					let next = 0;
 					for (const original of originals) {
 						const rule = rules[next];
-						const envelopes = encryptedPlugins(original.config.plugins);
+						// Inspection leaves out a rule that covers none of the chain's resources, and one
+						// whose only setting is the default ordering, which routing.sort shows.
 						if (
 							rule?.name !== original.name ||
 							rule.policy?.scope !== original.source.scope ||
 							(rule.policy?.id ?? '') !== (original.source.id ?? '')
-						) {
-							// Inspection leaves out a rule whose only setting is the default
-							// ordering, which routing.sort shows. Such a rule has no plugins.
-							if (envelopes.length)
-								throw new Error('Policy inspection returned invalid rule references');
+						)
 							continue;
-						}
 						next += 1;
-						for (const { name, config } of envelopes) {
+						for (const { name, config } of encryptedPlugins(original.config.plugins)) {
 							const plugin = rule.config?.plugins?.[name];
 							if (!plugin || !Object.hasOwn(plugin, 'encrypted'))
 								throw new Error('Policy inspection returned invalid rule references');

@@ -490,7 +490,7 @@ func limitRows(statement fakeStatement) []fakeRow {
 	rows := make([]fakeRow, len(statement.products))
 	for index, product := range statement.products {
 		wait, _ := strconv.ParseInt(product[strings.LastIndexByte(product, '-')+1:], 10, 64)
-		rows[index] = fakeRow{result: "key_rate_limited", waitMS: wait, limit: RefusedLimit{Name: "rpm", Rule: "openai", Each: "key"}}
+		rows[index] = fakeRow{result: "key_rate_limited", waitMS: wait, limit: RefusedLimit{Name: "rpm", Each: "key"}}
 	}
 	return rows
 }
@@ -498,7 +498,7 @@ func limitRows(statement fakeStatement) []fakeRow {
 func retriesAfter(err error, milliseconds int) bool {
 	var retry interface{ RetryAfter() time.Duration }
 	var limited *LimitError
-	return errors.As(err, &limited) && limited.Code == "key_rate_limited" && limited.Limit == RefusedLimit{Name: "rpm", Rule: "openai", Each: "key"} &&
+	return errors.As(err, &limited) && limited.Code == "key_rate_limited" && limited.Limit == RefusedLimit{Name: "rpm", Each: "key"} &&
 		errors.As(err, &retry) && retry.RetryAfter() == time.Duration(milliseconds)*time.Millisecond
 }
 
@@ -668,8 +668,6 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 						values[column] = fakeInt8(row.waitMS, format)
 					case name == "limit_name" && row.limit.Name != "":
 						values[column] = []byte(row.limit.Name)
-					case name == "limit_rule" && row.limit.Rule != "":
-						values[column] = []byte(row.limit.Rule)
 					case name == "limit_each" && row.limit.Each != "":
 						values[column] = []byte(row.limit.Each)
 					}

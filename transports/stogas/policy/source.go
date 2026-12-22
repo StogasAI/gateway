@@ -33,13 +33,24 @@ const MaxStoredSourceBytes = (MaxSourceBytes*4+2)/3 + 512
 
 var policyName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
-// Source is immutable. Control owns limits and editing permissions; Config
+// validPolicyName reports whether a rule or a limit can have a name. Every JavaScript object
+// inherits a constructor property, so a reader that looks one up by name in a plain object would
+// find a function for it.
+func validPolicyName(name string) bool {
+	return policyName.MatchString(name) && name != "constructor"
+}
+
+// Source is immutable. Control owns the amounts of limits and editing permissions; Config
 // contains the instructions the gateway enforces. A shared source never gains
 // defaults that depend on its organization/folder/key position.
 type Source struct {
 	Rules           []Rule
+	Limits          []Limit
 	settings        Permission
 	defaultSettings bool
+	// yielded are the settings of an activated default rule that a nearer policy's default
+	// replaces.
+	yielded         Permission
 	defaultOrdering *ordering
 	// defaultAffinity is the routing.affinity of the policy's default rule.
 	defaultAffinity  *affinityRule
@@ -50,10 +61,10 @@ type Source struct {
 	Config                   *Config
 	Digest                   string
 	Delegation               *Delegation
-	// targets is set when a rule lists resources that it applies to or that skip it.
+	// targets is set when a rule or a limit lists resources that it covers or that skip it.
 	targets bool
-	// each holds what the limits of the policy and of its rules count each of.
-	each eachUnits
+	// each lists what the policy's limits count each of.
+	each []Scope
 	// work is what the policy's expressions and rules charge their cost to.
 	work *policyWork
 }
@@ -72,53 +83,12 @@ type affinityRule struct {
 	value, rule string
 }
 
-// Ordering scopes form one chain from the organization to the request: the organization, each
-// folder from the top level inward, the key and the request. A policy's place in the chain ranks
-// it. Role and member policies apply beside the chain in no order, and a credential policy applies
-// to only some candidates, so none of them can set an ordering or choose between orders.
-var orderingScopes = map[Scope]bool{OrganizationScope: true, FolderScope: true, KeyScope: true, RequestScope: true}
-
-// eachUnits holds what limits count each of: each folder, member or key.
-type eachUnits uint8
-
-const (
-	eachFolder eachUnits = 1 << iota
-	eachMember
-	eachKey
-)
-
-var eachNames = []struct {
-	unit eachUnits
-	name string
-}{{eachFolder, "folder"}, {eachMember, "member"}, {eachKey, "key"}}
-
-// scopeEach is what the limits of each scope can count each of: a unit smaller than the scope's
-// own resource. A role spans no folders, and a member's keys are the only unit below a member.
-// Control owns limits, and its database holds the same rule.
-var scopeEach = map[Scope]eachUnits{
-	OrganizationScope: eachFolder | eachMember | eachKey, FolderScope: eachFolder | eachMember | eachKey,
-	CredentialScope: eachFolder | eachMember | eachKey, RoleScope: eachMember | eachKey, MemberScope: eachKey,
-}
-
-// limitsEach reads what the given limits count each of. Control checks the rest of each limit, so
-// a limit that it would refuse adds nothing here.
-func limitsEach(raw json.RawMessage) eachUnits {
-	var limits map[string]struct {
-		Each string `json:"each"`
-	}
-	if len(raw) == 0 || json.Unmarshal(raw, &limits) != nil {
-		return 0
-	}
-	var units eachUnits
-	for _, limit := range limits {
-		for _, each := range eachNames {
-			if limit.Each == each.name {
-				units |= each.unit
-			}
-		}
-	}
-	return units
-}
+// lineScopes form one line from the organization to the request: the organization, each
+// folder from the top level inward, the key and the request. A policy's place in the line ranks
+// it. Role and member policies apply beside the line in no order, and a credential policy applies
+// to only some candidates, so none of them can hold a default, set an ordering or choose between
+// orders.
+var lineScopes = map[Scope]bool{OrganizationScope: true, FolderScope: true, KeyScope: true, RequestScope: true}
 
 // takeOrdering moves a default rule's ordering to its policy, so composition
 // places it without activating rules.
@@ -621,7 +591,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 	}
 	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
 		Routing: Routing{Fallbacks: DefaultFallbacks}}
-	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work(), each: limitsEach(doc.Limits)}
+	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
 
 	if doc.Routing != nil {
@@ -685,33 +655,33 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 			}
 		}
 	}
+	source.Limits, source.each, err = compileLimits(doc.Limits, compiler)
+	if err != nil {
+		return nil, err
+	}
+	for _, limit := range source.Limits {
+		source.targets = source.targets || limit.listed()
+	}
 	source.Rules, err = compileRules(d.rules, plugins, compiler)
 	if err != nil {
 		return nil, err
 	}
-	fallbackOrderRules := 0
+	var ordered Permission
 	for _, rule := range source.Rules {
-		source.targets = source.targets || rule.Include != nil || rule.Exclude != nil
-		source.each |= rule.Value.each
-		// A request could match two rules that set different orders, and rules have no order.
-		if rule.Value.settings&permissionFallbackOrder != 0 {
-			if fallbackOrderRules++; fallbackOrderRules > 1 {
-				return nil, configError("set routing.fallbackOrder in one rule at most")
-			}
+		source.targets = source.targets || rule.listed()
+		// Rules have no order and a request can match several, so one rule at most sets each of what
+		// decides the order of candidates.
+		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder)
+		if again := orders & ordered; again != 0 {
+			return nil, configError("set %s in one rule at most", again.sectionNames()[0])
 		}
-		if rule.Value.settings&permissionAffinity != 0 {
-			if source.defaultAffinity != nil {
-				return nil, configError("set a default routing.affinity in one rule with mode default and no when")
-			}
+		ordered |= orders
+		if orders&permissionAffinity != 0 {
 			source.defaultAffinity = rule.Value.takeAffinity(rule.Name)
 		}
-		if rule.Value.settings&permissionSort == 0 {
-			continue
+		if orders&permissionSort != 0 {
+			source.defaultOrdering = rule.Value.takeOrdering(rule.Name)
 		}
-		if source.defaultOrdering != nil {
-			return nil, configError("set a default routing.sort in one rule with mode default and no when")
-		}
-		source.defaultOrdering = rule.Value.takeOrdering(rule.Name)
 	}
 	if compiler.prepare {
 		// A stored policy that only a combined view shows passed these bounds
@@ -1084,11 +1054,19 @@ type ScopedSource struct {
 }
 
 // Origin locates a composed setting by the position of its policy among the
-// composed sources and, for a setting from a rule, the rule's name. Positions
-// identify policies because equal content may belong to several resources.
+// composed sources and, for a setting from a rule, the rule's name, or a limit
+// by its name. Positions identify policies because equal content may belong to
+// several resources.
 type Origin struct {
 	Source int
 	Rule   string
+	Limit  string
+}
+
+// before orders origins as the chain does. A policy's own settings stand before its rules, and
+// rules stand by name.
+func (o Origin) before(other Origin) bool {
+	return cmp.Or(cmp.Compare(o.Source, other.Source), strings.Compare(o.Rule, other.Rule)) < 0
 }
 
 // OriginScope is the scope of the policy at origin.
@@ -1128,10 +1106,10 @@ func (c *Config) WorkLimitOrigin(err error) (Origin, Scope, bool) {
 }
 
 // allowedSettings returns the units a source may set. A default yields each
-// unit that a required setting holds.
+// unit that a required setting or a nearer default holds.
 func (c *Config) allowedSettings(source *Source) Permission {
 	if source.defaultSettings {
-		return requestPermissions &^ c.requiredSettings
+		return requestPermissions &^ c.requiredSettings &^ source.yielded
 	}
 	return requestPermissions
 }
@@ -1210,10 +1188,10 @@ func (c *Config) FallbackOrderOrigin() (Origin, bool) {
 }
 
 // fallbackOrderSource is the position among sources of the fallback order that applies, or -1.
-// The broadest policy that sets one decides, because the three orders have no strictest one to
-// prefer and a parent's choice must hold under every child. A matched rule replaces its own
-// policy's value: activation appends rules after every policy, so a rule counts at its policy's
-// position.
+// The broadest policy that requires one decides, because the orders have no strictest one to
+// prefer and a parent's choice must hold under every child, else the nearest default. A matched
+// rule replaces its own policy's value: activation appends rules after every policy, so a rule
+// counts at its policy's position.
 func (c *Config) fallbackOrderSource(sources []ScopedSource) int {
 	found, policy := -1, 0
 	for index, entry := range sources {
@@ -1228,7 +1206,8 @@ func (c *Config) fallbackOrderSource(sources []ScopedSource) int {
 }
 
 // ReplacedDefault is a setting of a matched default rule that a requirement of
-// the same kind replaces on one activated request and deployment.
+// the same kind, or a nearer policy's default, replaces on one activated request
+// and deployment.
 type ReplacedDefault struct {
 	// Setting names the section as policies write it, such as
 	// plugins.redaction.
@@ -1236,8 +1215,8 @@ type ReplacedDefault struct {
 	// Default locates the default rule.
 	Default Origin
 	// By locates the first requirement in the chain that sets the same kind:
-	// a policy's own settings, or a required rule that matched. Others counts
-	// the rest.
+	// a policy's own settings, or a required rule that matched. Without a
+	// requirement, it locates the nearest default. Others counts the rest.
 	By     Origin
 	Others int
 }
@@ -1247,7 +1226,7 @@ type replaceableSetting struct {
 	kind Permission
 }
 
-// replaceableSettings names each kind of setting that a requirement replaces,
+// replaceableSettings names each kind of setting that a requirement or a nearer default replaces,
 // in name order. Orderings are never replaced: a default ordering orders the
 // ties that the others leave. A default affinity is moved to its policy, so no
 // activated rule holds one.
@@ -1264,7 +1243,7 @@ var replaceableSettings = func() []replaceableSetting {
 }()
 
 // ReplacedDefaults lists, on an activated request, each setting of a matched
-// default rule that a requirement replaces, by rule in the chain's order. It
+// default rule that a requirement or a nearer default replaces, by rule in the chain's order. It
 // says for one request and deployment what the policy page can say only of
 // every request.
 func (c *Config) ReplacedDefaults() []ReplacedDefault {
@@ -1273,7 +1252,7 @@ func (c *Config) ReplacedDefaults() []ReplacedDefault {
 	}
 	var out []ReplacedDefault
 	for i, entry := range c.sources {
-		replaced := entry.Value.settings & c.requiredSettings
+		replaced := entry.Value.settings &^ c.allowedSettings(entry.Value)
 		if !entry.Value.defaultSettings || replaced == 0 {
 			continue
 		}
@@ -1281,14 +1260,17 @@ func (c *Config) ReplacedDefaults() []ReplacedDefault {
 			if replaced&setting.kind == 0 {
 				continue
 			}
+			required := c.requiredSettings&setting.kind != 0
 			found := ReplacedDefault{Setting: setting.name, Default: c.origin(i), Others: -1}
-			for j, requirement := range c.sources {
-				if !requirement.Value.defaultSettings && requirement.Value.settings&setting.kind != 0 {
-					if found.Others < 0 {
-						found.By = c.origin(j)
-					}
-					found.Others++
+			for j, by := range c.sources {
+				if by.Value.settings&setting.kind == 0 || by.Value.defaultSettings == required ||
+					!required && by.Value.yielded&setting.kind != 0 {
+					continue
 				}
+				if origin := c.origin(j); found.Others < 0 || origin.before(found.By) {
+					found.By = origin
+				}
+				found.Others++
 			}
 			out = append(out, found)
 		}
@@ -1306,8 +1288,8 @@ func (c *Config) SortOrigins() []Origin { return c.sortOrigins }
 func (c *Config) RequiredSorts() int { return c.requiredSorts }
 
 // ChainDigest names the settings that a chain composes: each policy's scope
-// and content and, after them, the names of its rules that the chain skips.
-// Keys with equal policies share composed settings unless a rule lists a
+// and content and, after them, the rules and limits that the chain skips.
+// Keys with equal policies share composed settings unless a rule or limit lists a
 // resource of only some of them.
 func ChainDigest(sources []ScopedSource) string {
 	values := make([][]string, len(sources))
@@ -1318,7 +1300,12 @@ func ChainDigest(sources []ScopedSource) string {
 		}
 		for _, rule := range source.Value.Rules {
 			if _, skipped := rule.skippedBy(sources, i); skipped {
-				values[i] = append(values[i], rule.Name)
+				values[i] = append(values[i], "rules."+rule.Name)
+			}
+		}
+		for _, limit := range source.Value.Limits {
+			if _, skipped := limit.skippedBy(sources, i); skipped {
+				values[i] = append(values[i], "limits."+limit.Name)
 			}
 		}
 	}
@@ -1342,13 +1329,14 @@ func ComposeSources(chain []ScopedSource) (*Config, error) {
 	}
 	for i, entry := range sources {
 		if entry.Value != chain[i].Value {
-			out.copiedBytes += int64(unsafe.Sizeof(*entry.Value)) + int64(cap(entry.Value.Rules))*int64(unsafe.Sizeof(Rule{}))
+			out.copiedBytes += int64(unsafe.Sizeof(*entry.Value)) + int64(cap(entry.Value.Rules))*int64(unsafe.Sizeof(Rule{})) +
+				int64(cap(entry.Value.Limits))*int64(unsafe.Sizeof(Limit{}))
 		}
 	}
 	return out, nil
 }
 
-// composeApplied composes a chain whose skipped rules are already left out.
+// composeApplied composes a chain whose skipped rules and limits are already left out.
 func composeApplied(sources []ScopedSource) (*Config, error) {
 	out, err := composeSettings(sources)
 	if err != nil {
@@ -1356,7 +1344,7 @@ func composeApplied(sources []ScopedSource) (*Config, error) {
 	}
 	out.sources = append([]ScopedSource{}, sources...)
 	for _, entry := range sources {
-		out.hasRules = out.hasRules || len(entry.Value.Rules) > 0 || entry.Value.encryptedPlugins != nil
+		out.conditional = out.conditional || len(entry.Value.Rules)+len(entry.Value.Limits) > 0 || entry.Value.encryptedPlugins != nil
 	}
 	return out, nil
 }
@@ -1408,17 +1396,17 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if scope == CredentialScope && source.requestWide() {
 			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding")
 		}
-		if source.setsFallbackOrder() && !orderingScopes[scope] {
+		if source.setsFallbackOrder() && !lineScopes[scope] {
 			return nil, configError("%s policies cannot set routing.fallbackOrder", scope)
 		}
-		for _, each := range eachNames {
-			if source.each&each.unit&^scopeEach[scope] != 0 {
-				return nil, configError("%s policies cannot set a limit for each %s", scope, each.name)
+		for _, each := range source.each {
+			if !slices.Contains(scopeEach[scope], each) {
+				return nil, configError("%s policies cannot set a limit for each %s", scope, each)
 			}
 		}
 		rank := index
 		if source.setsAffinity() {
-			if !orderingScopes[scope] {
+			if !lineScopes[scope] {
 				return nil, configError("%s policies cannot set routing.affinity", scope)
 			}
 			if source.settings&permissionAffinity != 0 && (requiredAffinity == nil || rank < requiredAffinity.rank) {
@@ -1429,7 +1417,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			}
 		}
 		if source.orders() {
-			if !orderingScopes[scope] {
+			if !lineScopes[scope] {
 				return nil, configError("%s policies cannot set routing.sort", scope)
 			}
 			// Rule parts carry no ordering: compile moved each default
@@ -1440,6 +1428,11 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			if source.defaultOrdering != nil {
 				defaults = append(defaults, placedOrdering{source.defaultOrdering.sorts, Origin{Source: index, Rule: source.defaultOrdering.rule}, rank})
 			}
+		}
+		// The nearest default of a setting applies, which needs one line of policies. Someone can
+		// hold several roles, and none of them is nearer than another.
+		if !lineScopes[scope] && source.holdsDefault() {
+			return nil, configError("%s policies cannot hold a rule with mode default. Require the setting, or set the default in a policy of the organization, a folder or a key", scope)
 		}
 		config := source.Config
 		allowed := out.allowedSettings(source)
@@ -1595,6 +1588,11 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.Routing.Query = &Query{OrderBy: sorts, Filters: filters}
 	}
 	return out, nil
+}
+
+// holdsDefault reports whether a rule of the policy gives defaults, or the source is such a rule.
+func (s *Source) holdsDefault() bool {
+	return s.defaultSettings || slices.ContainsFunc(s.Rules, func(rule Rule) bool { return rule.Default })
 }
 
 func (s *Source) orders() bool {

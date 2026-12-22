@@ -19,11 +19,10 @@ type RequestError struct {
 func (e *RequestError) Error() string   { return e.Message }
 func (e *RequestError) StatusCode() int { return e.statusCode }
 
-// RefusedLimit names the policy limit that refused a request, the rule that
-// holds it, if any, and whether it counts each folder, member or key on its own.
+// RefusedLimit names the policy limit that refused a request, and whether it
+// counts each folder, member or key on its own.
 type RefusedLimit struct {
 	Name string `json:"limit,omitempty"`
-	Rule string `json:"rule,omitempty"`
 	Each string `json:"each,omitempty"`
 }
 
@@ -37,14 +36,11 @@ type LimitError struct {
 func (e *LimitError) Unwrap() error { return e.RequestError }
 
 // limitError names limit in refusal's message, as in `Folder token limit
-// "daily" for each member in rule "openai_budget" exceeded`.
+// "daily" for each member exceeded`.
 func limitError(refusal *RequestError, limit RefusedLimit) *LimitError {
 	name := ` "` + limit.Name + `"`
 	if limit.Each != "" {
 		name += " for each " + limit.Each
-	}
-	if limit.Rule != "" {
-		name += ` in rule "` + limit.Rule + `"`
 	}
 	named := *refusal
 	named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded"

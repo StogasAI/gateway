@@ -20,13 +20,14 @@ func TestPromptCachingRequirementsAndDefaults(t *testing.T) {
 		// A longer lifetime wins, so off never weakens another policy's requirement.
 		{"off against a requirement", []string{required("5m"), required("off")}, PromptCaching5m},
 		{"an hour over five minutes", []string{required("1h"), required("5m")}, PromptCaching1h},
-		{"the strongest default", []string{byDefault("5m"), byDefault("1h")}, PromptCaching1h},
+		{"the nearest default", []string{byDefault("1h"), byDefault("5m")}, PromptCaching5m},
+		{"the strongest default of one policy", []string{`{"rules":{"a":{"mode":"default","plugins":{"promptCaching":"1h"}},"b":{"mode":"default","plugins":{"promptCaching":"5m"}}}}`}, PromptCaching1h},
 		{"12 hours over an hour", []string{required("1h"), required("12h")}, PromptCaching12h},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}}
 			for _, raw := range tc.sources {
-				sources = append(sources, ScopedSource{Scope: RoleScope, Value: ruleSource(t, raw)})
+				sources = append(sources, ScopedSource{Scope: FolderScope, Value: ruleSource(t, raw)})
 			}
 			combined, err := ComposeSources(sources)
 			if err != nil {

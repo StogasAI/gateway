@@ -20,12 +20,13 @@ import (
 // Inspection shares the execution compiler. Persistence, resource access and
 // counter projection belong to its caller; this package performs no I/O.
 type Inspection struct {
-	Compiled        *Config           `json:"compiled"`
-	CompilerVersion int               `json:"compilerVersion"`
-	Digest          string            `json:"digest"`
-	Effective       map[string]any    `json:"effective,omitempty"`
-	Conditions      map[string]string `json:"conditions,omitempty"`
-	Notes           []InspectionNote  `json:"notes,omitempty"`
+	Compiled        *Config        `json:"compiled"`
+	CompilerVersion int            `json:"compilerVersion"`
+	Digest          string         `json:"digest"`
+	Effective       map[string]any `json:"effective,omitempty"`
+	// Conditions holds the digest of each limit's condition, by the limit's name.
+	Conditions map[string]string `json:"conditions,omitempty"`
+	Notes      []InspectionNote  `json:"notes,omitempty"`
 	// Names lists the catalog names in one source, which Control compares with the catalog in
 	// effect to warn about those that match nothing. A save keeps them, since a later catalog can
 	// list a name.
@@ -43,7 +44,7 @@ type InspectionName struct {
 // InspectionNote names another policy that affects the edited one. "kept"
 // lists sections that the policy no longer lets the edited one set; they still
 // apply. "replaced" lists the edited policy's default settings that the
-// policy's required settings replace, on every request, or with Rules only on
+// policy's required settings or nearer defaults replace, on every request, or with Rules only on
 // the requests that those rules match.
 type InspectionNote struct {
 	Kind     string   `json:"kind"`
@@ -95,9 +96,9 @@ func InspectSource(raw []byte) (*Inspection, error) {
 		source.Config.Input = nil
 	}
 	conditions := make(map[string]string)
-	for _, rule := range source.Rules {
-		if rule.HasLimits {
-			conditions[rule.Name] = rule.ConditionDigest()
+	for _, limit := range source.Limits {
+		if limit.When != nil {
+			conditions[limit.Name] = limit.ConditionDigest()
 		}
 	}
 	return &Inspection{Compiled: source.Config, CompilerVersion: CompilerVersion, Digest: source.Digest, Conditions: conditions, Names: names}, nil
@@ -380,10 +381,10 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	// A rule that the chain skips requires and replaces nothing.
 	applied := compiled.sources
 	required := requirements(applied)
-	replacements := replacedDefaults(documents, applied, required)
-	notes = append(notes, replacedNotes(entries, documents, applied, required, edit)...)
+	defaults := replacedDefaults(documents, applied, required)
+	notes = append(notes, replacedNotes(entries, defaults, edit)...)
 	notes = append(notes, combinedNotes(entries, applied, required, edit)...)
-	replaced := map[int][]replacement{}
+	shown := map[ruleKey]map[string]any{}
 	for i, entry := range entries {
 		document := documents[i]
 		for _, rule := range sources[i].Value.Rules {
@@ -413,13 +414,12 @@ func (v *Inspector) Finish() (*Inspection, error) {
 			if skipped {
 				item["skipped"] = map[string]any{"scope": by.Scope, "id": by.ID}
 			}
-			if list := replacements[ruleKey{i, rule.Name}]; len(list) > 0 {
-				replaced[len(rules)] = list
-			}
+			shown[ruleKey{i, rule.Name}] = item
 			rules = append(rules, item)
 		}
-		if raw := document.fields["limits"]; len(raw) > 0 {
-			limits = append(limits, map[string]any{"policy": inspectionReference(entry), "config": raw})
+		for _, limit := range inspectedLimits(document.fields["limits"], sources, i) {
+			limit["policy"] = inspectionReference(entry)
+			limits = append(limits, limit)
 		}
 		settings := sources[i].Value.settings
 		if settings&permissionRetries != 0 {
@@ -468,23 +468,23 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if len(opaque) > 0 {
 		effective["uncheckedPlugins"] = opaque
 	}
-	// Each entry names a requirement and leaves its condition to the rule's
-	// own item.
-	for index, list := range replaced {
-		values := make([]map[string]any, len(list))
-		for i, r := range list {
-			values[i] = map[string]any{"setting": r.setting, "policy": inspectionReference(entries[r.source])}
-			if r.rule != "" {
-				values[i]["rule"] = r.rule
-			}
-			if r.when != "" {
-				values[i]["conditional"] = true
-			}
-			if r.others > 0 {
-				values[i]["others"] = r.others
-			}
+	// Each entry names one setting that replaces the default and leaves its condition to its rule's own
+	// item, so the result grows with the defaults alone.
+	for _, setting := range defaults {
+		by, conditional, others := setting.by()
+		value := map[string]any{"setting": setting.name, "policy": inspectionReference(entries[by.source])}
+		if by.rule != "" {
+			value["rule"] = by.rule
 		}
-		rules[index]["replaced"] = values
+		if conditional {
+			value["conditional"] = true
+		}
+		if others > 0 {
+			value["others"] = others
+		}
+		item := shown[setting.ruleKey]
+		list, _ := item["replaced"].([]map[string]any)
+		item["replaced"] = append(list, value)
 	}
 	return &Inspection{Compiled: compiled, CompilerVersion: CompilerVersion, Digest: ChainDigest(sources), Effective: effective, Notes: notes}, nil
 }
@@ -720,103 +720,120 @@ type ruleKey struct {
 	rule   string
 }
 
-// requirement is a required setting: a policy's own settings, which apply to
-// every request, or a required rule's, which apply to the requests that its
-// condition matches, or to every request without one.
-type requirement struct {
-	source int
-	rule   string
-	when   string
-	kinds  Permission
+// replacer is a group of settings that replaces defaults of the same kinds: a policy's own settings,
+// which apply to every request, or the settings of a required rule, or of a default rule of a
+// nearer policy, which apply to the requests that the rule's condition matches, or to every
+// request without one.
+type replacer struct {
+	ruleKey
+	conditional bool
+	kinds       Permission
 }
 
-// replacement names the requirement that replaces a default setting, and how
-// many other requirements of the same reach replace it too. One that applies
-// to every request comes first.
-type replacement struct {
-	setting string
-	source  int
-	rule    string
-	when    string
-	others  int
+// replacers are what replaces the defaults of one kind: on every request, or on some.
+type replacers struct{ always, sometimes []replacer }
+
+func (r *replacers) add(by replacer) {
+	if by.conditional {
+		r.sometimes = append(r.sometimes, by)
+	} else {
+		r.always = append(r.always, by)
+	}
+}
+
+// replacedDefault is a setting of a default rule that requirements or the defaults of a nearer
+// policy replace.
+type replacedDefault struct {
+	ruleKey
+	name             string
+	required, nearer replacers
+}
+
+// always lists what replaces the setting on every request.
+func (d replacedDefault) always() []replacer {
+	if len(d.required.always) > 0 {
+		return d.required.always
+	}
+	return d.nearer.always
+}
+
+// by names what replaces the setting, whether it does on some requests only, and how many others
+// of the same reach replace the setting too. What applies to every request comes first, then
+// requirements, then the nearest default.
+func (d replacedDefault) by() (first replacer, conditional bool, others int) {
+	if always := d.always(); len(always) > 0 {
+		return always[0], false, len(always) - 1
+	}
+	others = len(d.required.sometimes) + len(d.nearer.sometimes) - 1
+	if len(d.required.sometimes) > 0 {
+		return d.required.sometimes[0], true, others
+	}
+	return d.nearer.sometimes[0], true, others
 }
 
 // maxNoteRules bounds the rule names that one note lists.
 const maxNoteRules = 10
 
-func requirements(sources []ScopedSource) []requirement {
-	var required []requirement
+func requirements(sources []ScopedSource) []replacer {
+	var required []replacer
 	for i, entry := range sources {
 		if entry.Value.settings != 0 {
-			required = append(required, requirement{source: i, kinds: entry.Value.settings})
+			required = append(required, replacer{ruleKey: ruleKey{source: i}, kinds: entry.Value.settings})
 		}
 		for _, rule := range entry.Value.Rules {
 			if rule.Default || rule.ReportOnly || rule.Value.settings == 0 {
 				continue
 			}
-			r := requirement{source: i, rule: rule.Name, kinds: rule.Value.settings}
-			if rule.When != nil {
-				r.when = rule.When.Source
-			}
-			required = append(required, r)
+			required = append(required, replacer{ruleKey{i, rule.Name}, rule.When != nil, rule.Value.settings})
 		}
 	}
 	return required
 }
 
-// replacedDefaults finds, for each default rule, its settings that a required
-// setting of the same kind replaces, as request activation decides it: every
-// policy's own settings and every required rule apply on the requests they
-// match, and a default yields each kind that they set. Orderings are never
-// replaced: a default ordering orders the ties that the others leave. The
-// affinity's origin is in affinityFrom, which names the policy that decided. Each
-// replaced setting names one requirement, so the result grows with the
-// defaults alone.
-func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, required []requirement) map[ruleKey][]replacement {
-	type reach struct {
-		always, sometimes   requirement
-		alwaysN, sometimesN int
-	}
-	reaches := map[Permission]*reach{}
-	out := map[ruleKey][]replacement{}
-	for i, entry := range sources {
+// replacedDefaults finds the settings of default rules that others replace, as request activation
+// decides it: a default yields each kind that a policy's own settings or a required rule sets, and
+// each kind that a default of a nearer policy sets, on the requests that those rules match.
+// Orderings are never replaced: a default ordering orders the ties that the others leave. The
+// affinity's origin is in affinityFrom, which names the policy that decided.
+func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, required []replacer) []replacedDefault {
+	var out []replacedDefault
+	requirements := map[Permission]replacers{}
+	// nearer holds the defaults of the policies after the one at hand, the nearest first. One that
+	// applies to every request leaves nothing to those of the policies above it.
+	nearer := map[Permission]replacers{}
+	for i, entry := range slices.Backward(sources) {
+		own := map[Permission]replacers{}
 		for _, rule := range entry.Value.Rules {
 			if !rule.Default {
 				continue
 			}
-			key := ruleKey{i, rule.Name}
 			for _, setting := range ruleSettings(documents[i].rules[rule.Name].fields) {
 				kind := settingsMask(sectionPermission(setting))
 				// A default ordering or affinity names its rule in sortFrom or affinityFrom.
 				if kind&(permissionSort|permissionAffinity) != 0 {
 					continue
 				}
-				found := reaches[kind]
-				if found == nil {
-					found = &reach{}
-					for _, r := range required {
-						switch {
-						case kind&r.kinds == 0:
-						case r.when == "":
-							if found.alwaysN == 0 {
-								found.always = r
-							}
-							found.alwaysN++
-						default:
-							if found.sometimesN == 0 {
-								found.sometimes = r
-							}
-							found.sometimesN++
+				if _, found := requirements[kind]; !found {
+					var set replacers
+					for _, by := range required {
+						if by.kinds&kind != 0 {
+							set.add(by)
 						}
 					}
-					reaches[kind] = found
+					requirements[kind] = set
 				}
-				if found.alwaysN > 0 {
-					out[key] = append(out[key], replacement{setting: setting, source: found.always.source, rule: found.always.rule, others: found.alwaysN - 1})
-				} else if found.sometimesN > 0 {
-					r := found.sometimes
-					out[key] = append(out[key], replacement{setting: setting, source: r.source, rule: r.rule, when: r.when, others: found.sometimesN - 1})
+				found := replacedDefault{ruleKey{i, rule.Name}, setting, requirements[kind], nearer[kind]}
+				if len(found.always())+len(found.required.sometimes)+len(found.nearer.sometimes) > 0 {
+					out = append(out, found)
 				}
+				set := own[kind]
+				set.add(replacer{ruleKey{i, rule.Name}, rule.When != nil, kind})
+				own[kind] = set
+			}
+		}
+		for kind, set := range own {
+			if found := nearer[kind]; len(found.always) == 0 {
+				nearer[kind] = replacers{always: set.always, sometimes: append(found.sometimes, set.sometimes...)}
 			}
 		}
 	}
@@ -861,82 +878,52 @@ func ruleSettings(fields map[string]json.RawMessage) []string {
 	return settings
 }
 
-// replacedNotes tells the edited policy which other policies' required
-// settings replace its defaults: on every request, or with rules on the
-// requests that they match. A setting replaced on every request is not
-// repeated for the rules that replace it on some, orderings are never replaced,
-// and the edited policy shows its own requirements.
-func replacedNotes(entries []InspectionSource, documents []*SourceDocument, sources []ScopedSource, required []requirement, edit *InspectionEdit) []InspectionNote {
-	edited := map[int]bool{}
-	kinds := map[Permission][]string{}
-	for i, entry := range entries {
-		if !edit.covers(entry) {
-			continue
-		}
-		edited[i] = true
-		for _, rule := range sources[i].Value.Rules {
-			if !rule.Default {
-				continue
-			}
-			for _, setting := range ruleSettings(documents[i].rules[rule.Name].fields) {
-				kind := settingsMask(sectionPermission(setting))
-				if kind&(permissionSort|permissionAffinity) == 0 && !slices.Contains(kinds[kind], setting) {
-					kinds[kind] = append(kinds[kind], setting)
-				}
-			}
-		}
-	}
-	always := map[int]map[string]bool{}
-	sometimes := map[int]map[string]bool{}
-	rules := map[int]map[string]bool{}
-	add := func(sets map[int]map[string]bool, source int, value string) {
+// replacedNotes tells the edited policy which other policies replace its
+// defaults: on every request, or with rules on the requests that they match. A
+// setting replaced on every request is not repeated for the rules that replace
+// it on some, orderings are never replaced, and the edited policy shows its own
+// requirements.
+func replacedNotes(entries []InspectionSource, defaults []replacedDefault, edit *InspectionEdit) []InspectionNote {
+	type set map[string]bool
+	always, sometimes, rules := map[int]set{}, map[int]set{}, map[int]set{}
+	add := func(sets map[int]set, source int, value string) {
 		if sets[source] == nil {
-			sets[source] = map[string]bool{}
+			sets[source] = set{}
 		}
 		sets[source][value] = true
 	}
-	replacedAlways := map[string]bool{}
-	for _, r := range required {
-		for kind, settings := range kinds {
-			if kind&r.kinds == 0 || r.when != "" {
-				continue
+	// The same settings replace each default of a kind in one policy.
+	seen := map[ruleKey]bool{}
+	for _, setting := range defaults {
+		key := ruleKey{setting.source, setting.name}
+		if seen[key] || !edit.covers(entries[setting.source]) {
+			continue
+		}
+		seen[key] = true
+		for _, by := range setting.always() {
+			if !edit.covers(entries[by.source]) {
+				add(always, by.source, setting.name)
 			}
-			for _, setting := range settings {
-				replacedAlways[setting] = true
-				if !edited[r.source] {
-					add(always, r.source, setting)
+		}
+		if len(setting.always()) > 0 {
+			continue
+		}
+		for _, some := range [][]replacer{setting.required.sometimes, setting.nearer.sometimes} {
+			for _, by := range some {
+				if !edit.covers(entries[by.source]) {
+					add(sometimes, by.source, setting.name)
+					add(rules, by.source, by.rule)
 				}
 			}
 		}
-	}
-	for _, r := range required {
-		for kind, settings := range kinds {
-			if kind&r.kinds == 0 || r.when == "" || edited[r.source] {
-				continue
-			}
-			for _, setting := range settings {
-				if !replacedAlways[setting] {
-					add(sometimes, r.source, setting)
-					add(rules, r.source, r.rule)
-				}
-			}
-		}
-	}
-	keys := func(set map[string]bool) []string {
-		values := make([]string, 0, len(set))
-		for value := range set {
-			values = append(values, value)
-		}
-		sort.Strings(values)
-		return values
 	}
 	var notes []InspectionNote
 	for i, entry := range entries {
 		if settings := always[i]; settings != nil {
-			notes = append(notes, InspectionNote{Kind: "replaced", Scope: entry.Scope, ID: entry.ID, Sections: keys(settings)})
+			notes = append(notes, InspectionNote{Kind: "replaced", Scope: entry.Scope, ID: entry.ID, Sections: slices.Sorted(maps.Keys(settings))})
 		}
 		if settings := sometimes[i]; settings != nil {
-			note := InspectionNote{Kind: "replaced", Scope: entry.Scope, ID: entry.ID, Sections: keys(settings), Rules: keys(rules[i])}
+			note := InspectionNote{Kind: "replaced", Scope: entry.Scope, ID: entry.ID, Sections: slices.Sorted(maps.Keys(settings)), Rules: slices.Sorted(maps.Keys(rules[i]))}
 			if len(note.Rules) > maxNoteRules {
 				note.RuleCount, note.Rules = len(note.Rules), note.Rules[:maxNoteRules]
 			}
@@ -951,7 +938,7 @@ func replacedNotes(entries []InspectionSource, documents []*SourceDocument, sour
 // Requirements combine, so where both apply the stricter value does, and the
 // policy's value alone does not say what a request gets. Limits and orderings
 // are left out, because every limit counts and every criterion orders.
-func combinedNotes(entries []InspectionSource, sources []ScopedSource, required []requirement, edit *InspectionEdit) []InspectionNote {
+func combinedNotes(entries []InspectionSource, sources []ScopedSource, required []replacer, edit *InspectionEdit) []InspectionNote {
 	edited := map[int]bool{}
 	var own Permission
 	for i, entry := range entries {

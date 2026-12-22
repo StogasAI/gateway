@@ -1243,12 +1243,12 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		})
 	}
 
-	// Each pair holds against the rules of its own credential, so a fallback
+	// Each pair holds against the limits of its own credential, so a fallback
 	// to another kind of credential changes the limits that it holds.
-	const budget = `{"routing":{"fallbacks":1},"rules":{"managed_budget":{"when":"credential.kind == 'managed'","limits":{"spend":{"usd":"100"}}}}}`
+	const budget = `{"routing":{"fallbacks":1},"limits":{"managed_budget":{"usd":"100","when":"credential.kind == 'managed'"}}}`
 	for _, test := range []struct {
-		order []int
-		rules [][]string
+		order  []int
+		limits [][]string
 	}{
 		{[]int{0, 1}, [][]string{{"managed_budget"}, nil}},
 		{[]int{1, 0}, [][]string{nil, {"managed_budget"}}},
@@ -1256,19 +1256,19 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		request := input(budget, test.order...)
 		request.Body, request.Method, request.Path = []byte(`{"model":"chutes-kimi-k3","messages":[{"role":"user","content":"hi"}]}`), "POST", "/v1/chat/completions"
 		resolved, err := ResolveRequest(request)
-		for pair, want := range test.rules {
+		for pair, want := range test.limits {
 			if pair > 0 {
 				resolved, err = resolved.NextPair(nil, AccountFailure)
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			var rules []string
-			for _, match := range resolved.ActivePolicyRules() {
-				rules = append(rules, match.Name)
+			var limits []string
+			for _, match := range resolved.ActiveLimits() {
+				limits = append(limits, match.Name)
 			}
-			if resolved.CredentialIndex != test.order[pair] || !slices.Equal(rules, want) {
-				t.Fatalf("credentials %v, pair %d: credential %d with rules %v, want %d with %v", test.order, pair, resolved.CredentialIndex, rules, test.order[pair], want)
+			if resolved.CredentialIndex != test.order[pair] || !slices.Equal(limits, want) {
+				t.Fatalf("credentials %v, pair %d: credential %d with limits %v, want %d with %v", test.order, pair, resolved.CredentialIndex, limits, test.order[pair], want)
 			}
 		}
 	}

@@ -65,11 +65,11 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 				"tokens":   map[string]any{"tokens": 1_000_000_000, "per": map[string]any{"count": 1, "unit": "minute"}},
 				"total":    map[string]any{"tokens": 1_000_000_000_000},
 				"parallel": map[string]any{"concurrentRequests": 10000},
+				"provider": map[string]any{"usd": "100000", "when": "provider.id == 'openai'"},
 			},
 			"rules": map[string]any{
 				"selected_provider": map[string]any{
 					"when":    "provider.id == 'openai'",
-					"limits":  map[string]any{"spend": map[string]any{"usd": "100000"}},
 					"plugins": map[string]any{"redaction": map[string]any{"presets": []string{"email_address"}}},
 				},
 			},

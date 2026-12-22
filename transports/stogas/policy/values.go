@@ -183,7 +183,6 @@ var fieldDomains = map[string]fieldDomain{
 	"request.clientWithin":              clientPlace,
 	"request.interface":                 interfaces,
 	"request.keyExchange":               oneOf(keyExchanges...),
-	"request.keyKind":                   oneOf(KeyKindMember, KeyKindService),
 	"request.mcpServers":                mcpServer,
 	"request.mcpServersWithoutApproval": mcpServer,
 	"request.mcpTools":                  mcpTool,

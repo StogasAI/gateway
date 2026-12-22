@@ -132,35 +132,3 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 		})
 	}
 }
-
-// A rule's condition reads the kind of key that sends the request, so one policy can treat member
-// keys and service keys apart. A request of no known kind fails a condition on it, as one that no
-// condition may weaken.
-func TestConditionsReadTheKindOfKey(t *testing.T) {
-	loadTestCatalog(t)
-	for _, test := range []struct {
-		when            string
-		member, service bool
-	}{
-		{"request.keyKind == 'service'", false, true},
-		{"request.keyKind == 'member'", true, false},
-		{"request.keyKind != 'service'", true, false},
-		{"request.keyKind == 'service' && provider.id == 'openai'", false, true},
-	} {
-		deny := composedPolicy(t, `{"rules":{"kind":{"when":"`+test.when+`","routing":{"providers":{"deny":["openai"]}}}}}`)
-		for kind, matches := range map[string]bool{policy.KeyKindMember: test.member, policy.KeyKindService: test.service} {
-			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
-				Method: "POST", Path: "/v1/chat/completions", KeyKind: kind, Policy: deny})
-			if matches && PublicError(err).Code != "model_unavailable" || !matches && err != nil {
-				t.Errorf("%s with a %s key: %v, want a match: %v", test.when, kind, err, matches)
-			}
-		}
-	}
-	withoutKind := composedPolicy(t, `{"rules":{"kind":{"when":"request.keyKind != 'service'","input":{"asciiOnly":true}}}}`)
-	if _, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions", Policy: withoutKind}); PublicError(err).Code != "invalid_request" {
-		t.Errorf("a request without a kind: %v", err)
-	}
-	if _, err := policy.CompileSource([]byte(`{"rules":{"kind":{"when":"request.keyKind == 'workload'","input":{"asciiOnly":true}}}}`)); err == nil {
-		t.Error("a condition compares request.keyKind with a kind that no key has")
-	}
-}

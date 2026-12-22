@@ -131,7 +131,6 @@
 	"request.hostedTools": "string_list",
 	"request.interface": "string",
 	"request.keyExchange": "string",
-	"request.keyKind": "string",
 	"request.mcpServers": "string_list",
 	"request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",

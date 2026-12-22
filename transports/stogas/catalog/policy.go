@@ -79,7 +79,6 @@ type policyRequestData struct {
 	HostedTools         []string   `json:"hostedTools"`
 	Interface           string     `json:"interface"`
 	KeyExchange         string     `json:"keyExchange"`
-	KeyKind             string     `json:"keyKind"`
 	MCPServers          []string   `json:"mcpServers"`
 	// MCPServersWithoutApproval lists the servers that can run a call without the client's approval.
 	MCPServersWithoutApproval []string `json:"mcpServersWithoutApproval"`
@@ -795,7 +794,7 @@ func receivingCompanies(provider, hosting string, sharedWith []string) []string 
 // the catalog checks its values, reads no request facts.
 func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestData {
 	data := policyRequestData{
-		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(), KeyKind: r.policyKeyKind,
+		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(),
 		Model: r.policyModel, Store: r.keeps(), StoredInput: r.providerState.Reads != "",
 	}
 	if facts := r.policyFacts; facts != nil {

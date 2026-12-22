@@ -168,7 +168,6 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Method:               ctx.request.Method,
 		Path:                 ctx.request.URL.Path,
 		Arrival:              arrival,
-		KeyKind:              keyConfig.Claims.KeyKind(),
 		Policy:               keyConfig.Config,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,

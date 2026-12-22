@@ -594,7 +594,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	event := RequestEvent{
 		SchemaVersion: RequestLogSchemaVersion, RequestID: uuid.NewString(), CreatedAt: "2026-10-16T12:00:00.000Z", LastRequestAt: "2026-10-16T12:00:00.000Z",
 		RequestCount: count, APIKeyID: uuid.NewString(),
-		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, RefusedLimit: RefusedLimit{Name: policyName, Rule: policyName, Each: "member"}},
+		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, RefusedLimit: RefusedLimit{Name: policyName, Each: "member"}},
 		MemberFolderID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
 		RequestSettings: RequestSettings{
 			MaxOutputTokens: &integer, ReasoningEnabled: &flag, ReasoningEffort: setting, ReasoningMaxTokens: &integer, ReasoningSummary: setting,

@@ -27,6 +27,7 @@ var scalarUnits = []scalarUnit{
 
 // A policy part: a source's top level, which is required, or one of its rules.
 type scalarPart struct {
+	policy  int         // position in the chain
 	values  map[int]int // unit index to value
 	dflt    bool
 	when    string
@@ -43,11 +44,11 @@ var partConditions = []struct {
 	{"request.interface == 'chat_completions'", func(_, iface string) bool { return iface == "chat_completions" }},
 }
 
-func randomPart(rng *rand.Rand, rule bool) scalarPart {
-	part := scalarPart{values: map[int]int{}, matches: partConditions[0].matches}
+func randomPart(rng *rand.Rand, policy int, scope Scope, rule bool) scalarPart {
+	part := scalarPart{policy: policy, values: map[int]int{}, matches: partConditions[0].matches}
 	if rule {
 		condition := partConditions[rng.IntN(len(partConditions))]
-		part.when, part.matches, part.dflt = condition.when, condition.matches, rng.IntN(2) == 0
+		part.when, part.matches, part.dflt = condition.when, condition.matches, lineScopes[scope] && rng.IntN(2) == 0
 	}
 	allowed := []int{}
 	for index, unit := range scalarUnits {
@@ -110,19 +111,23 @@ func scalarSourceJSON(t *testing.T, top scalarPart, rules []scalarPart, organiza
 
 // The documented composition: requirements intersect, so the smallest
 // required value applies; defaults apply only to a unit that no matched part
-// requires, the smallest of them; with neither, the built-in value.
+// requires, and the nearest policy that has one decides, with the smallest of
+// its own; with neither, the built-in value.
 func referenceScalar(parts []scalarPart, unit int, provider, iface string) (int, bool) {
-	required, preferred := []int{}, []int{}
+	required, preferred, nearest := []int{}, []int{}, -1
 	for _, part := range parts {
 		value, ok := part.values[unit]
 		if !ok || !part.matches(provider, iface) {
 			continue
 		}
-		if part.dflt {
-			preferred = append(preferred, value)
-		} else {
+		if !part.dflt {
 			required = append(required, value)
+			continue
 		}
+		if part.policy > nearest {
+			preferred, nearest = nil, part.policy
+		}
+		preferred = append(preferred, value)
 	}
 	if len(required) > 0 {
 		return slices.Min(required), true
@@ -154,8 +159,9 @@ func activeScalar(t *testing.T, config *Config, unit int) (int, bool) {
 }
 
 // Every chain of saved policies, with required and default values, plain and
-// conditional rules and a request policy, composes as the reference model
-// says, whatever order the non-organization sources arrive in.
+// conditional rules and a request policy, gives the value that the reference
+// states, wherever the role and member policies, which hold no defaults, stand
+// in it.
 func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 31))
 	builtIn := map[string]int{"retries": 0, "fallbacks": DefaultFallbacks, "totalSeconds": int(MaxRequestTimeout / time.Second), "outputIdleSeconds": int(DefaultOutputIdleTimeout / time.Second)}
@@ -167,10 +173,10 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 			if index > 0 && rng.IntN(3) == 0 {
 				continue
 			}
-			top := randomPart(rng, false)
+			top := randomPart(rng, index, scope, false)
 			rules := make([]scalarPart, rng.IntN(3))
 			for i := range rules {
-				rules[i] = randomPart(rng, true)
+				rules[i] = randomPart(rng, index, scope, true)
 			}
 			raw := scalarSourceJSON(t, top, rules, index == 0)
 			source, err := CompileSource(raw)
@@ -182,10 +188,10 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 		}
 		var request *Request
 		if rng.IntN(2) == 0 {
-			top := randomPart(rng, false)
+			top := randomPart(rng, MaxSources, RequestScope, false)
 			rules := make([]scalarPart, rng.IntN(2))
 			for i := range rules {
-				rules[i] = randomPart(rng, true)
+				rules[i] = randomPart(rng, MaxSources, RequestScope, true)
 			}
 			raw := scalarSourceJSON(t, top, rules, false)
 			compiled, err := CompileRequest(raw, "org", nil)
@@ -194,8 +200,18 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 			}
 			request, parts = compiled, append(append(parts, top), rules...)
 		}
-		shuffled := append([]ScopedSource{sources[0]}, sources[1:]...)
-		rng.Shuffle(len(shuffled)-1, func(i, j int) { shuffled[i+1], shuffled[j+1] = shuffled[j+1], shuffled[i+1] })
+		// The other order puts each role and member policy at another place after the organization.
+		var shuffled, beside []ScopedSource
+		for _, source := range sources {
+			if lineScopes[source.Scope] {
+				shuffled = append(shuffled, source)
+			} else {
+				beside = append(beside, source)
+			}
+		}
+		for _, source := range beside {
+			shuffled = slices.Insert(shuffled, 1+rng.IntN(len(shuffled)), source)
+		}
 		var configs []*Config
 		for _, chain := range [][]ScopedSource{sources, shuffled} {
 			config, err := ComposeSources(chain)
@@ -277,10 +293,10 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.retries":               {"candidate", "restriction", "minimum"},
 		"routing.missingEncryptionKeys": {"candidate", "restriction", "fail when any policy sets it"},
 		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},
-		"routing.sort":                  {"request", "order", "one ordering: broadest required, else closest default"},
+		"routing.sort":                  {"request", "order", "every ordering: required from the broadest, then defaults from the closest"},
 		"routing.affinity":              {"request", "order", "one value: broadest required, else closest default"},
 		"routing.fallbacks":             {"request", "restriction", "minimum"},
-		"routing.fallbackOrder":         {"request", "order", "one value: the broadest policy that sets one"},
+		"routing.fallbackOrder":         {"request", "order", "one value: broadest required, else closest default"},
 		"timeouts.totalSeconds":         {"request", "restriction", "minimum"},
 		"delegation":                    {"saved", "restriction", "permissions intersect"},
 	}

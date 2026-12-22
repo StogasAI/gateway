@@ -117,7 +117,7 @@ func (c *Config) CompositionBytes() int64 {
 	}
 	total := int64(unsafe.Sizeof(*c)) + int64(cap(c.sources))*int64(unsafe.Sizeof(ScopedSource{})) + c.copiedBytes
 	total += int64(cap(c.PluginSources))*8 + int64(cap(c.ActiveEncryptedPlugins))*int64(unsafe.Sizeof(EncryptedPlugins{})) + int64(cap(c.RequiredEncryptionKeys))*16
-	total += int64(cap(c.ActiveRules)) * int64(unsafe.Sizeof(RuleMatch{}))
+	total += int64(cap(c.ActiveLimits)) * int64(unsafe.Sizeof(LimitMatch{}))
 	if c.Access != nil {
 		total += int64(unsafe.Sizeof(*c.Access)) + int64(c.Access.schedule().periods())*int64(unsafe.Sizeof(Window{}))
 	}

@@ -100,7 +100,7 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 			CredentialsGeneration:    1,
 			CachedByok:               cached,
 			PolicyVersions:           &versions,
-			ActiveRules:              []matchedRule{},
+			ActiveLimits:             map[string][]string{},
 			InputTextBytes:           100,
 			NodeID:                   &nodeID,
 		}
@@ -135,8 +135,8 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 	encrypted.EncryptionKeyID = &encryptionKeyID
 	azureEncrypted := withTarget(base("encrypted", recordedByokID), azure)
 	azureEncrypted.EncryptionKeyID = &encryptionKeyID
-	withRule := base("managed", "")
-	withRule.ActiveRules = []matchedRule{{Scope: policy.KeyScope, ID: recordedPolicyID, Rule: "recorded-rule"}}
+	withLimit := base("managed", "")
+	withLimit.ActiveLimits = map[string][]string{recordedPolicyID: {"recorded-limit"}}
 	dashboard := base("managed", "")
 	actor, session := recordedActorUserID, recordedSessionID
 	dashboard.HashedKey, dashboard.DashboardActorUserID, dashboard.DashboardSessionID = nil, &actor, &session
@@ -150,7 +150,7 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 		"azure stored":      withTarget(base("stored", recordedByokID), azure),
 		"azure in places":   withTarget(base("stored", recordedByokID), inPlaces),
 		"azure encrypted":   azureEncrypted,
-		"matched rule":      withRule,
+		"matched limit":     withLimit,
 		"dashboard session": dashboard,
 		"workload identity": workload,
 	}

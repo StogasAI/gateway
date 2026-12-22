@@ -39,8 +39,7 @@ func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
 	}
 }
 
-// A refusal names its limit, and the rule that holds it, because a scope can
-// have several limits of one kind.
+// A refusal names its limit, because a scope can have several limits of one kind.
 func TestLimitRefusalsNameTheirLimit(t *testing.T) {
 	for _, test := range []struct {
 		result  string
@@ -48,11 +47,11 @@ func TestLimitRefusalsNameTheirLimit(t *testing.T) {
 		message string
 	}{
 		{"role_token_limit", RefusedLimit{Name: "daily"}, `Role token limit "daily" exceeded`},
-		{"key_rate_limited", RefusedLimit{Name: "rpm", Rule: "openai_budget"}, `API key request rate limit "rpm" in rule "openai_budget" exceeded`},
+		{"key_rate_limited", RefusedLimit{Name: "rpm"}, `API key request rate limit "rpm" exceeded`},
 		{"member_concurrency_limit", RefusedLimit{Name: "parallel"}, `Member concurrent-request limit "parallel" exceeded`},
 		{"folder_spend_limit", RefusedLimit{Name: "monthly"}, `Folder spend limit "monthly" exceeded`},
 		{"role_spend_limit", RefusedLimit{Name: "monthly", Each: "member"}, `Role spend limit "monthly" for each member exceeded`},
-		{"organization_token_limit", RefusedLimit{Name: "daily", Rule: "openai_budget", Each: "folder"}, `Organization token limit "daily" for each folder in rule "openai_budget" exceeded`},
+		{"organization_token_limit", RefusedLimit{Name: "daily", Each: "folder"}, `Organization token limit "daily" for each folder exceeded`},
 	} {
 		wait := int64(1000)
 		err := authorizationResultError(test.result, &wait, test.limit)

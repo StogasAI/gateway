@@ -24,6 +24,7 @@ type simulationOrigin struct {
 	Scope policy.Scope `json:"scope"`
 	ID    string       `json:"id"`
 	Rule  string       `json:"rule,omitempty"`
+	Limit string       `json:"limit,omitempty"`
 }
 
 type simulationPair struct {
@@ -39,13 +40,13 @@ type simulationPair struct {
 	Reached bool `json:"reached"`
 	Retries int  `json:"retries"`
 	// ReplacedDefaults is set on each pair that a request reaches, and lists
-	// the settings of its matched default rules that a requirement replaces.
+	// the settings of its matched default rules that a requirement or a nearer default replaces.
 	ReplacedDefaults []simulationReplacedDefault `json:"replacedDefaults,omitzero"`
 }
 
-// simulationReplacedDefault is a default rule's setting that a requirement
+// simulationReplacedDefault is a default rule's setting that another setting
 // replaces on one pair, with the first requirement in the pair's policy chain
-// that does, and how many others do too.
+// that does, or else the nearest default, and how many others do too.
 type simulationReplacedDefault struct {
 	Setting string           `json:"setting"`
 	Default simulationOrigin `json:"default"`
@@ -397,7 +398,6 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 	}
 	return catalog.RequestInput{
 		Policy:               config.Config,
-		KeyKind:              config.Claims.KeyKind(),
 		AvailableCredentials: available,
 		CredentialTarget:     stogas.CredentialTarget(config),
 		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelAccess {
@@ -432,7 +432,7 @@ func publicCatalogError(err error) error {
 
 // originFor names the policy that holds a setting. A key's viewer may not
 // see the policies of its credentials, so originFor hides a credential
-// policy's rules and reports that its expressions are hidden too, unless the
+// policy's rules and limits and reports that its expressions are hidden too, unless the
 // caller sent that policy as the draft.
 func originFor(origin *policy.Origin, versions *billing.PolicyVersions, draft *billing.PolicyValidationSource) (*simulationOrigin, bool) {
 	if origin == nil || versions == nil || origin.Source < 0 || origin.Source >= len(*versions) {
@@ -442,5 +442,5 @@ func originFor(origin *policy.Origin, versions *billing.PolicyVersions, draft *b
 	if version.Scope == policy.CredentialScope && (draft == nil || draft.Scope != version.Scope || draft.ID != version.ID) {
 		return &simulationOrigin{Scope: version.Scope, ID: version.ID}, true
 	}
-	return &simulationOrigin{Scope: version.Scope, ID: version.ID, Rule: origin.Rule}, false
+	return &simulationOrigin{Scope: version.Scope, ID: version.ID, Rule: origin.Rule, Limit: origin.Limit}, false
 }

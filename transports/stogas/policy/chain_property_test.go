@@ -15,7 +15,8 @@ import (
 // which, and a policy that joins a chain can only narrow it. The first is why a
 // parent's later edit never depends on its children, and the second is why no
 // folder or key can widen what a parent requires. Orderings and default
-// rules follow scope on purpose and have tests of their own (rules_test.go).
+// rules follow scope on purpose and have tests of their own (rules_test.go and
+// chain_model_test.go).
 func TestRequiredSettingsCombineInAnyOrderAndOnlyNarrow(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 29))
 	scopes := []Scope{OrganizationScope, RoleScope, FolderScope, KeyScope}
@@ -144,6 +145,8 @@ var requirementChoices = []struct {
 	path   string
 	values []any
 }{
+	{"access.schedule.allow", []any{weekly("mon", "09:00", "17:00"), weekly("tue", "00:00", "24:00")}},
+	{"access.schedule.deny", []any{weekly("mon", "12:00", "13:00"), weekly("sun", "00:00", "24:00")}},
 	{"access.networks.allow", []any{[]string{"10.0.0.0/8"}, []string{"10.1.0.0/16"}, []string{"192.168.0.0/16", "10.0.0.0/8"}}},
 	{"access.networks.deny", []any{[]string{"10.1.2.0/24"}, []string{"10.9.0.0/16"}}},
 	{"access.countries.allow", []any{[]string{"US", "DE"}, []string{"US", "FR", "JP"}, []string{"DE"}}},
@@ -152,6 +155,10 @@ var requirementChoices = []struct {
 	{"access.transports.deny", []any{[]string{"https"}, []string{"attested_tls"}}},
 	{"access.keyExchanges.allow", []any{[]string{"x25519mlkem768", "mlkem1024-p384"}, []string{"mlkem1024-p384", "secp384r1mlkem1024"}, []string{"x25519mlkem768"}}},
 	{"access.keyExchanges.deny", []any{[]string{"secp384r1"}, []string{"secp256r1mlkem768", "secp384r1"}}},
+	{"access.authentication.allow", []any{[]string{"secret", "workload"}, []string{"workload"}, []string{"dashboard"}}},
+	{"access.authentication.deny", []any{[]string{"dashboard"}, []string{"secret"}}},
+	{"access.workloadIssuers.allow", []any{[]string{"https://a.example", "https://b.example"}, []string{"https://b.example"}}},
+	{"access.workloadIssuers.deny", []any{[]string{"https://a.example"}, []string{"https://c.example"}}},
 	{"input.asciiOnly", []any{true}},
 	{"plugins.padding", []any{map[string]any{"response": true}, map[string]any{"providerRequest": true, "intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
@@ -169,13 +176,21 @@ var requirementChoices = []struct {
 	{"routing.providers.deny", []any{[]string{"aws"}, []string{"openai"}}},
 	{"routing.models.allow", []any{[]string{"gpt-5.5", "gpt-5.6-sol"}, []string{"gpt-5.5"}}},
 	{"routing.models.deny", []any{[]string{"gpt-5.5"}, []string{"gpt-6-luna"}}},
+	{"routing.deployments.allow", []any{[]string{"openai-gpt-5.5", "azure-gpt-5.6-sol"}, []string{"openai-gpt-5.5"}}},
 	{"routing.deployments.deny", []any{[]string{"openai-gpt-5.5"}, []string{"azure-gpt-5.6-sol"}}},
 	{"routing.authors.allow", []any{[]string{"openai", "anthropic"}, []string{"anthropic"}}},
+	{"routing.authors.deny", []any{[]string{"openai"}, []string{"anthropic", "xai"}}},
+	{"routing.routes.allow", []any{[]string{"openai-chat-completions", "openai-responses"}, []string{"openai-responses"}}},
 	{"routing.routes.deny", []any{[]string{"openai-chat-completions"}, []string{"openai-responses"}}},
+	{"routing.missingEncryptionKeys", []any{"skip", "fail"}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
 	{"timeouts.totalSeconds", []any{30, 600, 3600}},
 	{"timeouts.outputIdleSeconds", []any{15, 300, 3600}},
+}
+
+func weekly(day, start, end string) []any {
+	return []any{map[string]any{"days": []string{day}, "start": start, "end": end, "timeZone": "UTC"}}
 }
 
 func randomRequirements(rng *rand.Rand) map[string]any {
@@ -251,7 +266,7 @@ func normalize(value any) {
 	}
 }
 
-var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3}
+var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "fail": 1}
 
 // widened names the first setting that the later policy holds looser than the earlier one, or
 // nothing when every setting is as narrow or narrower.
@@ -297,6 +312,13 @@ func widened(path string, before, after any) string {
 			return path + " was removed"
 		// Each allowed network list is a condition of its own, and a narrower list may replace two.
 		case path == "access.networks.allow":
+		// A request must fall in a period of each policy's list, so every list stays.
+		case path == "access.schedule.allow":
+			for _, member := range before {
+				if !slices.ContainsFunc(later, func(kept any) bool { return reflect.DeepEqual(kept, member) }) {
+					return fmt.Sprintf("%s lost %v", path, member)
+				}
+			}
 		case strings.HasSuffix(path, ".allow"):
 			for _, member := range later {
 				// A media type narrows the family that allowed it, as image/png does image/*.

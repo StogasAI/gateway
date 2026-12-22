@@ -59,13 +59,14 @@ var (
 )
 
 type Config struct {
-	ActiveRules            []RuleMatch        `json:"-"`
+	ActiveLimits           []LimitMatch       `json:"-"`
 	ActiveEncryptedPlugins []EncryptedPlugins `json:"-"`
 	ReportOnlyRules        []ReportOnlyRule   `json:"-"`
 	sources                []ScopedSource
-	hasRules               bool
+	// conditional is set when a rule, a limit or an encrypted plugin waits for Activate.
+	conditional bool
 	// copiedBytes is the size of the sources that composition copied without
-	// the rules that the chain skips.
+	// the rules and limits that the chain skips.
 	copiedBytes      int64
 	activated        bool
 	requiredSettings Permission
@@ -1176,7 +1177,7 @@ var exactFieldTypes = map[string]string{
 	"request.authentication": "string", "request.bodyBytes": "integer", "request.clientCountry": "string",
 	"request.clientTools": "string_list", "request.clientWithin": "string_list", "request.estimatedTextTokens": "integer",
 	"request.hostedTools": "string_list",
-	"request.interface":   "string", "request.keyExchange": "string", "request.keyKind": "string",
+	"request.interface":   "string", "request.keyExchange": "string",
 	"request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",
 	"request.model":    "string", "request.store": "boolean", "request.storedInput": "boolean",

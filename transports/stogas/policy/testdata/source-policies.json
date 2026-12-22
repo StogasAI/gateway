@@ -749,6 +749,12 @@
     "name": "flat conditional policy preview",
     "sources": [
       {
+        "limits": {
+          "total": {
+            "when": "provider.id == 'openai'",
+            "tokens": 1000
+          }
+        },
         "rules": {
           "private": {
             "when": "provider.id == 'openai'",
@@ -761,11 +767,6 @@
                   "email_address"
                 ]
               }
-            },
-            "limits": {
-              "total": {
-                "tokens": 1000
-              }
             }
           }
         }
@@ -773,7 +774,7 @@
       null,
       {}
     ],
-    "digest": "8c634143153be14ef36be50791d83d1110694803cc6dccb9d29e3e5c48482d36",
+    "digest": "6b4628b291a8d40b2909550ae2de6489420b8045cebe3e31106d45d8f0aa6c6f",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -923,9 +924,39 @@
     "digest": "f2d01680c4ef9fedd0b5cd72399d932d52da2b1817b1309dbed0f0c00212fdaf"
   },
   {
-    "name": "rules skip a key whose folder or own ID they exclude",
+    "name": "rules and limits skip a key by its folder, its own ID or its kind",
     "sources": [
       {
+        "limits": {
+          "elsewhere": {
+            "tokens": 1000,
+            "exclude": {
+              "folders": [
+                "018f6f3d-0000-7000-8000-000000000001"
+              ]
+            }
+          },
+          "each_member": {
+            "usd": "10",
+            "each": "member",
+            "include": {
+              "keys": [
+                "member"
+              ]
+            }
+          },
+          "services": {
+            "requests": 100,
+            "include": {
+              "keys": [
+                "service"
+              ]
+            }
+          },
+          "total": {
+            "usd": "500"
+          }
+        },
         "rules": {
           "ascii": {
             "exclude": {
@@ -967,7 +998,7 @@
       "018f6f3d-0000-7000-8000-000000000001",
       "018f6f3d-0000-7000-8000-000000000003"
     ],
-    "digest": "066a2915d3a8b948d43ea593db2a1cacccd73823110b919c3e37ab3441979e84",
+    "digest": "6f70c1d130caa9d2390cf567832fa54c8b1b70f02f2e7ecb301b72bf7d1f6f65",
     "compiled": {
       "access": null,
       "compilerVersion": 1,

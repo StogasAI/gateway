@@ -513,7 +513,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			StandardOnly: input.standardOnly,
 			policyModel:  model, Provider: selection.provider, Deployment: selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
-			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival, policyKeyKind: input.KeyKind,
+			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
 			providerState: variants.providerState.on(selection.deployment),
 		}
 		pool := pools[selection.provider]
