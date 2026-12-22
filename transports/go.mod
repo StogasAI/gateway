@@ -12,7 +12,7 @@ require (
 	github.com/StogasAI/stogas/go/reference v0.0.0-20261222232912-34c29d544f18
 	github.com/andybalholm/brotli v1.3.0
 	github.com/aws/aws-sdk-go-v2 v1.51.1
-	github.com/aws/smithy-go v1.31.2
+	github.com/aws/smithy-go v1.32.0
 	github.com/bytedance/sonic v1.16.0
 	github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -23,7 +23,7 @@ require (
 	github.com/maximhq/bifrost/core v1.5.21
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/tidwall/gjson v1.21.3
+	github.com/tidwall/gjson v1.22.0
 	github.com/tidwall/sjson v1.2.12
 	github.com/valyala/fasthttp v1.74.0
 	golang.org/x/crypto v0.62.0
