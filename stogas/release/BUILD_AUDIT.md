@@ -29,6 +29,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
 6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `THIRD-PARTY-NOTICES` with `scripts/notices.mjs` from the result's `bom.json`, which is not a release file.
+7. Adds the hash and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
 
 A source digest identifies a directory with SHA-256 instead of Git's SHA-1. It is the SHA-256 of the canonical JSON array with one `{"mode","path","sha256"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha256` is the file's SHA-256 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 
@@ -87,7 +88,7 @@ Guix applies each patch with zero fuzz.
 | `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                        | Local tests.                                                                                                  |
 | `kernel-config.txt`                                                                                   | Review of the full kernel configuration.                                                                      |
 
-The manifest records the image hash and size, the launch measurement and launch policies, the guest's vCPU count and memory size, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, the initramfs and the measurement tool, and the hashes of the inputs above.
+The manifest records the hash and size of every other release file, the launch measurement and launch policies, the guest's vCPU count and memory size, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, the initramfs and the measurement tool, and the hashes of the inputs above.
 
 ## Bill of materials
 
@@ -118,7 +119,7 @@ A crate whose package leaves out its license file takes it from the crate's repo
 
 ## Reproducibility
 
-GitHub and GitLab.com's hosted runners each build every tag and attest every release file, GitLab in `gitlab-attestation.jsonl`. Stogas approves a release only if both proofs name the same files.
+GitHub and GitLab.com's hosted runners each build every tag and attest every release file, GitLab in `gitlab-attestation.jsonl`. Stogas signs a release's manifest only if both proofs name the manifest and exactly the files that it names, so the signature covers every file.
 
 To check a release:
 
@@ -126,4 +127,8 @@ To check a release:
 2. Review `patches/` and the pins.
 3. Run `stogas/release/scripts/build-release.sh <tag> <empty-dir>`.
 4. Compare the new `release-manifest.json` with the published one byte for byte.
-5. Check that the published `gateway.igvm` matches the hash and size in the manifest.
+5. In the directory of the published files, check them against the manifest:
+
+   ```console
+   jq -r '.artifacts | to_entries[] | "\(.value.sha256)  \(.key)"' release-manifest.json | sha256sum --check --ignore-missing
+   ```

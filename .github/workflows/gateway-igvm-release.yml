@@ -26,8 +26,8 @@ jobs:
   build:
     name: Build IGVM Release
     runs-on: ubuntu-24.04
-    # A hosted runner builds Go, the kernel and the firmware from source. For v1.9.81 that passed
-    # two hours, so the job takes the six hours that GitHub allows a hosted job.
+    # A hosted runner builds Go and the kernel from source. For v1.9.81 the build passed two hours,
+    # so the job takes the six hours that GitHub allows a hosted job.
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,33 +62,6 @@ jobs:
             gateway.kernel \
             gateway.initramfs.cpio.zst \
             kernel-config.txt
-
-      - name: Verify release payload file set
-        run: |
-          set -euo pipefail
-          cd "dist/gateway/$GITHUB_REF_NAME"
-          expected_files=(
-            LICENSE
-            NOTICE
-            THIRD-PARTY-NOTICES
-            gateway.igvm
-            gpl-source.tar
-            release-manifest.json
-            sbom.cdx.json
-          )
-          actual_files="$(find . -mindepth 1 -maxdepth 1 -printf '%P\n' | LC_ALL=C sort)"
-          expected_file_list="$(printf '%s\n' "${expected_files[@]}" | LC_ALL=C sort)"
-          if [ "$actual_files" != "$expected_file_list" ]; then
-            echo "release payload contains unexpected files" >&2
-            printf 'expected files:\n%s\nactual files:\n%s\n' "$expected_file_list" "$actual_files" >&2
-            exit 70
-          fi
-          for file in "${expected_files[@]}"; do
-            test -f "$file" && test ! -L "$file" || {
-              echo "release payload entry is not a regular file: $file" >&2
-              exit 70
-            }
-          done
 
       - name: Upload release payload for publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -131,44 +104,22 @@ jobs:
           name: gateway-release-${{ github.ref_name }}
           path: dist/gateway/${{ github.ref_name }}
 
+      # The manifest names every other release file, so no list of them stands here.
       - name: Check the payload against its manifest
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          release_dir="dist/gateway/$tag"
-          commit="$(git rev-parse HEAD)"
-          node --input-type=module - \
-            "$release_dir/release-manifest.json" \
-            "$release_dir/gateway.igvm" \
-            "$tag" \
-            "$commit" <<'NODE'
-          import { createHash } from 'node:crypto';
-          import { readFileSync, statSync } from 'node:fs';
-
-          const [manifestPath, igvmPath, tag, commit] = process.argv.slice(2);
-          const manifestBytes = readFileSync(manifestPath);
-          const manifest = JSON.parse(manifestBytes);
-          const canonical = (value) => {
-            if (value === null || typeof value !== 'object') return JSON.stringify(value);
-            if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-            return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
-          };
-          const igvm = {
-            sha256: createHash('sha256').update(readFileSync(igvmPath)).digest('hex'),
-            size_bytes: statSync(igvmPath).size
-          };
-          if (
-            manifestBytes.toString('utf8') !== `${canonical(manifest)}\n` ||
-            manifest.schema !== 'stogas.gateway.release.v1' ||
-            manifest.source?.repository !== `https://github.com/${process.env.GITHUB_REPOSITORY}` ||
-            manifest.source?.tag !== tag ||
-            manifest.source?.commit !== commit ||
-            manifest.artifacts?.['gateway.igvm']?.sha256 !== igvm.sha256 ||
-            manifest.artifacts?.['gateway.igvm']?.size_bytes !== igvm.size_bytes
-          ) {
-            throw new Error('Downloaded release payload does not match its manifest.');
-          }
-          NODE
+          cd "dist/gateway/$GITHUB_REF_NAME"
+          jq --exit-status \
+            --arg repository "https://github.com/$GITHUB_REPOSITORY" \
+            --arg tag "$GITHUB_REF_NAME" \
+            --arg commit "$GITHUB_SHA" \
+            '.schema == "stogas.gateway.release.v1" and .source.repository == $repository and
+              .source.tag == $tag and .source.commit == $commit' release-manifest.json
+          jq --compact-output --sort-keys . release-manifest.json | cmp - release-manifest.json
+          jq --raw-output '.artifacts | to_entries[] | "\(.value.sha256)  \(.key)"' release-manifest.json |
+            sha256sum --check --strict
+          diff <(jq --raw-output '"release-manifest.json", (.artifacts | keys[])' release-manifest.json | sort) \
+            <(find . -mindepth 1 -printf '%P\n' | sort)
 
       # One build proof names every release file, as GitLab's does, so `gh attestation verify`
       # works on any of them.
@@ -176,14 +127,7 @@ jobs:
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: |
-            dist/gateway/${{ github.ref_name }}/release-manifest.json
-            dist/gateway/${{ github.ref_name }}/gateway.igvm
-            dist/gateway/${{ github.ref_name }}/LICENSE
-            dist/gateway/${{ github.ref_name }}/NOTICE
-            dist/gateway/${{ github.ref_name }}/THIRD-PARTY-NOTICES
-            dist/gateway/${{ github.ref_name }}/gpl-source.tar
-            dist/gateway/${{ github.ref_name }}/sbom.cdx.json
+          subject-path: dist/gateway/${{ github.ref_name }}/*
 
       - name: Attest the bill of materials of the image
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -223,16 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
-          ASSETS=(
-            "dist/gateway/$tag/LICENSE"
-            "dist/gateway/$tag/NOTICE"
-            "dist/gateway/$tag/THIRD-PARTY-NOTICES"
-            "dist/gateway/$tag/gateway.igvm"
-            "dist/gateway/$tag/gpl-source.tar"
-            "dist/gateway/$tag/release-manifest.json"
-            "dist/gateway/$tag/sbom.cdx.json"
-            "dist/gateway/$tag/github-attestation.jsonl"
-          )
+          files=("dist/gateway/$tag/"*)
           if gh release view "$tag" >/dev/null 2>&1; then
             test "$(gh release view "$tag" --json isDraft --jq '.isDraft')" = "true" || {
               echo "Gateway release $tag is final and cannot be changed." >&2
@@ -243,7 +178,7 @@ jobs:
                 [ -n "$asset" ] || continue
                 gh release delete-asset "$tag" "$asset" --yes
               done
-            gh release upload "$tag" "${ASSETS[@]}" --clobber
+            gh release upload "$tag" "${files[@]}" --clobber
           else
             measurement=$(jq -er '.sev_snp.launch_measurement' "dist/gateway/$tag/release-manifest.json")
             # shellcheck disable=SC2016 # Markdown code spans need literal backticks.
@@ -254,6 +189,6 @@ jobs:
             previous=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
             if [ -n "$previous" ]; then changes+=(--notes-start-tag "$previous"); fi
             # The notes end with a newline, so that a blank line comes before GitHub's link.
-            gh release create "$tag" "${ASSETS[@]}" --draft --verify-tag --title "Gateway $tag" \
+            gh release create "$tag" "${files[@]}" --draft --verify-tag --title "Gateway $tag" \
               --notes "$notes"$'\n' "${changes[@]}"
           fi
