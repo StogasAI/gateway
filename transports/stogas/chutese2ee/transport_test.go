@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -23,7 +22,10 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"github.com/maximhq/bifrost/transports/stogas/tee"
 	"github.com/valyala/fasthttp"
@@ -117,7 +119,7 @@ func TestTransportEncryptsAndTargetsVerifiedInstance(t *testing.T) {
 	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 	defer ctx.Cancel()
 	SetInvocation(ctx, testModelTarget, 3, func() bool { return caller.Err() == nil })
-	if err := transport.DoRequestWithContext(ctx, request, response); err != nil {
+	if err := send(ctx, transport, request, response); err != nil {
 		t.Fatal(err)
 	}
 	instance := InvocationInstance(ctx)
@@ -151,8 +153,8 @@ func TestTransportEncryptsAndTargetsVerifiedInstance(t *testing.T) {
 }
 
 func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
-	for _, outcome := range []string{"complete", "truncated", "provider error"} {
-		t.Run(outcome, func(t *testing.T) {
+	for _, end := range []string{"complete", "truncated", "provider error"} {
+		t.Run(end, func(t *testing.T) {
 			instanceKey, err := mlkem.GenerateKey768()
 			if err != nil {
 				t.Fatal(err)
@@ -170,7 +172,7 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 				if r.Header.Get("X-E2E-Stream") != "true" {
 					t.Error("stream invocation was not marked encrypted streaming")
 				}
-				if outcome == "provider error" {
+				if end == "provider error" {
 					w.Header().Set("Retry-After", "2")
 					w.WriteHeader(http.StatusServiceUnavailable)
 					_, _ = io.WriteString(w, `{"error":{"code":"upstream_failed"}}`)
@@ -210,7 +212,7 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				_, _ = io.WriteString(w, sseEnvelopeForTest(t, map[string]any{"e2e_init": base64.StdEncoding.EncodeToString(ciphertext)}))
 				_, _ = io.WriteString(w, sseEnvelopeForTest(t, map[string]any{"e2e": encryptStreamEventForTest(t, streamKey, `data: {"choices":[],"usage":{"total_tokens":3}}`)}))
-				if outcome == "complete" {
+				if end == "complete" {
 					_, _ = io.WriteString(w, sseEnvelopeForTest(t, map[string]any{"e2e": encryptStreamEventForTest(t, streamKey, "data: [DONE]\n\n")}))
 					// Authenticated completion must close without leaking outer framing.
 					_, _ = io.WriteString(w, "data: [DONE]\n\n")
@@ -233,13 +235,13 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 			ctx := schemas.NewBifrostContext(t.Context(), time.Now().Add(2*time.Second))
 			defer ctx.Cancel()
 			SetInvocation(ctx, testModelTarget, 3, func() bool { return caller.Err() == nil })
-			if err := transport.DoRequestWithContext(ctx, request, response); err != nil {
+			if err := send(ctx, transport, request, response); err != nil {
 				t.Fatal(err)
 			}
 			if ctx.Err() != nil || caller.Err() == nil {
 				t.Fatalf("provider context = %v, stopped caller = %v", ctx.Err(), caller.Err())
 			}
-			if outcome == "provider error" {
+			if end == "provider error" {
 				if response.StatusCode() != http.StatusServiceUnavailable || string(response.Header.Peek("Retry-After")) != "2" || string(response.Body()) != `{"error":{"code":"upstream_failed"}}` {
 					t.Fatalf("provider error changed: %s", response)
 				}
@@ -252,7 +254,7 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 				}
 				plaintext, readErr := io.ReadAll(response.BodyStream())
 				want := "data: {\"choices\":[],\"usage\":{\"total_tokens\":3}}\n\n"
-				if outcome == "complete" {
+				if end == "complete" {
 					want += "data: [DONE]\n\n"
 					if readErr != nil {
 						t.Fatal(readErr)
@@ -271,7 +273,7 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 				t.Fatalf("terminal stream retains %d credentials or replays inference: calls=%d", active, invokes.Load())
 			}
 			wantFailures := uint64(0)
-			if outcome == "truncated" {
+			if end == "truncated" {
 				wantFailures = 1
 			}
 			if snapshot := transport.Diagnostics(); len(snapshot.Chutes) != 1 || snapshot.Chutes[0].ProtocolFailures != wantFailures {
@@ -281,17 +283,17 @@ func TestTransportEncryptedStreamOwnsCredentialAndNeverReplays(t *testing.T) {
 	}
 }
 
+// A refused stream keeps its status and its wait, whatever becomes of its body.
 func TestStreamErrorResponseBodyBound(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		reader    io.Reader
-		valid     bool
 		wantBytes int
 	}{
-		{"empty", strings.NewReader(""), true, 0},
-		{"exact limit", strings.NewReader(strings.Repeat("x", 2<<20)), true, 2 << 20},
-		{"over limit", strings.NewReader(strings.Repeat("x", (2<<20)+1)), false, 0},
-		{"broken body", io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF)), false, 0},
+		{"empty", strings.NewReader(""), 0},
+		{"exact limit", strings.NewReader(strings.Repeat("x", 2<<20)), 2 << 20},
+		{"over limit", strings.NewReader(strings.Repeat("x", (2<<20)+1)), 0},
+		{"broken body", io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF)), 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source, target := fasthttp.AcquireResponse(), fasthttp.AcquireResponse()
@@ -300,16 +302,12 @@ func TestStreamErrorResponseBodyBound(t *testing.T) {
 			source.SetStatusCode(http.StatusServiceUnavailable)
 			source.Header.Set("Retry-After", "2")
 			source.SetBodyStream(test.reader, -1)
-			copyStreamErrorResponse(source, target)
-			if test.valid {
-				if target.StatusCode() != http.StatusServiceUnavailable || string(target.Header.Peek("Retry-After")) != "2" {
-					t.Fatalf("valid error response lost status or retry delay: %s", target)
-				}
-				if len(target.Body()) != test.wantBytes || bytes.Count(target.Body(), []byte("x")) != test.wantBytes {
-					t.Fatal("valid provider error body changed")
-				}
-			} else if target.StatusCode() != http.StatusBadGateway || !bytes.Contains(target.Body(), []byte(`"code":"upstream_protocol_error"`)) || len(target.Body()) > 1024 {
-				t.Fatalf("invalid error body did not fail within a bounded response: status=%d bytes=%d", target.StatusCode(), len(target.Body()))
+			copyRefusal(source, target)
+			if target.StatusCode() != http.StatusServiceUnavailable || string(target.Header.Peek("Retry-After")) != "2" {
+				t.Fatalf("the refusal lost its status or its wait: %s", target)
+			}
+			if len(target.Body()) != test.wantBytes || bytes.Count(target.Body(), []byte("x")) != test.wantBytes {
+				t.Fatalf("the body has %d bytes, want %d", len(target.Body()), test.wantBytes)
 			}
 		})
 	}
@@ -374,8 +372,8 @@ func TestTransportUsesCredentialScopedBYOKPool(t *testing.T) {
 	request.SetRequestURI("http://provider.invalid/v1/chat/completions")
 	request.SetBodyString(`{"model":"upstream-model","messages":[{"role":"user","content":"private prompt"}]}`)
 
-	if retry, roundTripErr := transport.roundTrip(invocationForTest(t), request, response); roundTripErr != nil || retry {
-		t.Fatalf("round trip retry=%t error=%v", retry, roundTripErr)
+	if err := send(invocationForTest(t), transport, request, response); err != nil {
+		t.Fatal(err)
 	}
 	if response.StatusCode() != http.StatusOK || string(response.Body()) != `{"id":"byok-response","choices":[]}` {
 		t.Fatalf("response status=%d body=%s", response.StatusCode(), response.Body())
@@ -457,8 +455,8 @@ func TestTransportNeverRetriesInvokeAndAppliesCooldown(t *testing.T) {
 	request.SetRequestURI("http://provider.invalid/v1/chat/completions")
 	request.SetBodyString(`{"model":"upstream-model","messages":[]}`)
 
-	if retry, err := transport.roundTrip(invocationForTest(t), request, response); err != nil || retry {
-		t.Fatalf("round trip retry=%t error=%v", retry, err)
+	if err := send(invocationForTest(t), transport, request, response); err != nil {
+		t.Fatal(err)
 	}
 	if response.StatusCode() != http.StatusTooManyRequests || calls.Load() != 1 {
 		t.Fatalf("status=%d calls=%d", response.StatusCode(), calls.Load())
@@ -522,9 +520,8 @@ func TestTransportNeverRetriesAmbiguousInvokeFailure(t *testing.T) {
 			request.SetRequestURI("http://provider.invalid/v1/chat/completions")
 			request.SetBodyString(fmt.Sprintf(`{"model":"upstream-model","messages":[],"stream":%t}`, stream))
 
-			retry, roundTripErr := transport.roundTrip(invocationForTest(t), request, response)
-			if roundTripErr == nil || retry {
-				t.Fatalf("round trip retry=%t error=%v", retry, roundTripErr)
+			if send(invocationForTest(t), transport, request, response) == nil {
+				t.Fatal("a call that lost its connection succeeded")
 			}
 			if calls.Load() != 1 {
 				t.Fatalf("ambiguous invoke calls = %d, want 1", calls.Load())
@@ -624,7 +621,7 @@ func TestTransportRetriesPreComputeInstanceFailureWithFreshTicket(t *testing.T) 
 	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 	defer ctx.Cancel()
 	SetInvocation(ctx, testModelTarget, 2, nil)
-	if roundTripErr := transport.DoRequestWithContext(ctx, request, response); roundTripErr != nil {
+	if roundTripErr := send(ctx, transport, request, response); roundTripErr != nil {
 		t.Fatalf("round trip error=%v", roundTripErr)
 	}
 	if response.StatusCode() != http.StatusOK || string(response.Body()) != `{"id":"fallback","choices":[]}` {
@@ -667,6 +664,7 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 					instanceIDs[request.Header.Get("X-Instance-Id")] = struct{}{}
 					invoked = append(invoked, request.Header.Get("X-Instance-Id"))
 					nonces[request.Header.Get("X-E2E-Nonce")] = struct{}{}
+					response.Header().Set("Retry-After", "2")
 					response.WriteHeader(http.StatusTooManyRequests)
 					_, _ = response.Write([]byte(`{"detail":"Instance is at maximum capacity, try again later"}`))
 				}))
@@ -711,29 +709,22 @@ func TestTransportStopsAtInvocationBudget(t *testing.T) {
 				request.SetBodyString(fmt.Sprintf(`{"model":"upstream-model","messages":[],"stream":%t}`, streaming))
 				ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 				defer ctx.Cancel()
-				var retries []int
+				providerio.RecordStatus(ctx)
 				var rejectedBy []string
-				SetRetryObserver(ctx, func(status int, instanceID string, completedAt, nextStartedAt time.Time) {
-					if status != http.StatusTooManyRequests || completedAt.IsZero() || nextStartedAt.Before(completedAt) {
+				SetRetryObserver(ctx, func(instanceID string, completedAt, nextStartedAt time.Time) {
+					if status := providerio.Status(ctx); status != http.StatusTooManyRequests || completedAt.IsZero() || nextStartedAt.Before(completedAt) {
 						t.Errorf("retry observation: status=%d completed=%v next=%v", status, completedAt, nextStartedAt)
 					}
-					retries = append(retries, status)
 					rejectedBy = append(rejectedBy, instanceID)
 				})
 				SetInvocation(ctx, testModelTarget, test.limit, func() bool { return caller.Err() == nil })
-				if roundTripErr := transport.DoRequestWithContext(ctx, request, response); roundTripErr != nil {
-					t.Fatalf("round trip error=%v", roundTripErr)
+				// Chutes words a full instance as the account's rate limit, which it is not.
+				var refused *outcome.Error
+				if err := send(ctx, transport, request, response); !errors.As(err, &refused) || refused.Outcome != outcome.ProviderUnavailable || refused.RetryAfter != 2*time.Second {
+					t.Fatalf("refused call = %v, %+v", err, refused)
 				}
-				if response.StatusCode() != http.StatusTooManyRequests ||
-					string(response.Body()) != `{"detail":"Instance is at maximum capacity, try again later"}` ||
-					calls.Load() != int32(test.want) ||
-					len(retries) != test.want-1 ||
-					len(instanceIDs) != test.want ||
-					len(nonces) != test.want {
-					t.Fatalf(
-						"status=%d calls=%d instances=%d nonces=%d",
-						response.StatusCode(), calls.Load(), len(instanceIDs), len(nonces),
-					)
+				if calls.Load() != int32(test.want) || len(instanceIDs) != test.want || len(nonces) != test.want {
+					t.Fatalf("calls=%d instances=%d nonces=%d", calls.Load(), len(instanceIDs), len(nonces))
 				}
 				// Each rejection names the instance that the rejected call went to, and the
 				// request's metadata names the last one.
@@ -771,113 +762,51 @@ func TestInvokeFallbackRequiresExactPreComputeFailure(t *testing.T) {
 			defer fasthttp.ReleaseResponse(response)
 			response.SetStatusCode(test.status)
 			response.SetBodyString(test.body)
-			if got := safeInvokeFallbackResponse(response); got != test.want {
+			if got := refusedByInstance(response); got != test.want {
 				t.Fatalf("safe fallback = %t, want %t", got, test.want)
 			}
 		})
 	}
 }
 
-func TestTicketReservationErrorClassification(t *testing.T) {
-	tests := []struct {
-		name           string
-		err            error
-		managed        bool
-		wantStatus     int
-		wantCode       string
-		wantRetryAfter string
-	}{
-		{
-			name:       "BYOK authentication",
-			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusUnauthorized}),
-			wantStatus: http.StatusUnauthorized,
-			wantCode:   "upstream_authentication_failed",
-		},
-		{
-			name:       "BYOK access",
-			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusForbidden}),
-			wantStatus: http.StatusForbidden,
-			wantCode:   "upstream_access_denied",
-		},
-		{
-			name:       "managed authentication is an operator failure",
-			err:        errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: http.StatusUnauthorized}),
-			managed:    true,
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_configuration_error",
-		},
-		{
-			name: "rate limit retains bounded retry advice, rounded up",
-			err: errors.Join(ErrNoUsableTicket, &ticketRefillBackoffError{
-				Cause:      &retry.StatusError{StatusCode: http.StatusTooManyRequests},
-				RetryAfter: 6*time.Second + 200*time.Millisecond,
-			}),
-			wantStatus:     http.StatusTooManyRequests,
-			wantCode:       "upstream_rate_limit_error",
-			wantRetryAfter: "7",
-		},
-		{
-			// The gateway's own credential reads the evidence, so its refusal is never the
-			// customer's.
-			name: "a refused evidence read during a BYOK request is an operator failure",
-			err: errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: fetch Chutes evidence: %w",
-				ErrVerifierUnavailable, &retry.StatusError{StatusCode: http.StatusUnauthorized})),
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_configuration_error",
-		},
-		{
-			name: "a rate limited verifier leaves no capacity, with its retry advice",
-			err: errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: fetch Chutes evidence: %w",
-				ErrVerifierUnavailable, &retry.StatusError{StatusCode: http.StatusTooManyRequests, RetryAfter: 6*time.Second + 200*time.Millisecond})),
-			wantStatus:     http.StatusServiceUnavailable,
-			wantCode:       "upstream_capacity_unavailable",
-			wantRetryAfter: "7",
-		},
-		{
-			name:       "an unavailable NVIDIA service leaves no capacity",
-			err:        errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: %w", ErrVerifierUnavailable, tee.ErrNVIDIAUnavailable)),
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_capacity_unavailable",
-		},
-		{
-			name:       "an instance without evidence leaves no capacity",
-			err:        errors.Join(ErrNoUsableTicket, errEvidenceMissing),
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_capacity_unavailable",
-		},
-		{
-			name:       "attestation failure is unavailable",
-			err:        errors.Join(ErrNoUsableTicket, ErrAttestationFailed),
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_verification_failed",
-		},
-		{
-			name:       "empty verified capacity is unavailable",
-			err:        ErrNoUsableTicket,
-			wantStatus: http.StatusServiceUnavailable,
-			wantCode:   "upstream_capacity_unavailable",
-		},
+// A call that gets no ticket says whose failure that is: the credential's, the gateway's own or
+// nobody's.
+func TestTicketFailuresNameTheirCause(t *testing.T) {
+	refused := func(status int) error { return errors.Join(ErrNoUsableTicket, &retry.StatusError{StatusCode: status}) }
+	verifier := func(cause error) error {
+		return errors.Join(ErrNoUsableTicket, fmt.Errorf("%w: fetch Chutes evidence: %w", ErrVerifierUnavailable, cause))
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			response := fasthttp.AcquireResponse()
-			defer fasthttp.ReleaseResponse(response)
-			setTicketReservationError(response, test.err, test.managed)
-			if response.StatusCode() != test.wantStatus {
-				t.Fatalf("status = %d, want %d", response.StatusCode(), test.wantStatus)
-			}
-			var body struct {
-				Error struct {
-					Code string `json:"code"`
-				} `json:"error"`
-			}
-			if err := json.Unmarshal(response.Body(), &body); err != nil || body.Error.Code != test.wantCode {
-				t.Fatalf("body = %s error=%v", response.Body(), err)
-			}
-			if test.wantRetryAfter != "" && string(response.Header.Peek("Retry-After")) != test.wantRetryAfter {
-				t.Fatalf("Retry-After = %q, want %q", response.Header.Peek("Retry-After"), test.wantRetryAfter)
-			}
-		})
+	const wait = 6*time.Second + 200*time.Millisecond
+	for name, test := range map[string]struct {
+		err     error
+		managed bool
+		ended   outcome.Outcome
+		code    string
+		wait    time.Duration
+	}{
+		"a rejected customer credential": {err: refused(401), ended: outcome.AuthenticationError, code: "upstream_authentication_failed"},
+		"a customer without access":      {err: refused(403), ended: outcome.PermissionError, code: "upstream_access_denied"},
+		"the gateway's own rejected credential": {err: refused(401), managed: true,
+			ended: outcome.ProviderUnavailable, code: "upstream_configuration_error", wait: time.Second},
+		"a rate limit": {err: errors.Join(ErrNoUsableTicket, &ticketRefillBackoffError{Cause: &retry.StatusError{StatusCode: 429}, RetryAfter: wait}),
+			ended: outcome.RateLimited, code: "upstream_rate_limit_error", wait: wait},
+		// The gateway's own credential reads the evidence, so its refusal is never the customer's.
+		"a refused evidence read": {err: verifier(&retry.StatusError{StatusCode: 401}),
+			ended: outcome.ProviderUnavailable, code: "upstream_configuration_error", wait: time.Second},
+		"a rate limited verifier": {err: verifier(&retry.StatusError{StatusCode: 429, RetryAfter: wait}),
+			ended: outcome.ProviderUnavailable, code: "upstream_capacity_unavailable", wait: wait},
+		"an unavailable NVIDIA service": {err: verifier(tee.ErrNVIDIAUnavailable),
+			ended: outcome.ProviderUnavailable, code: "upstream_capacity_unavailable", wait: time.Second},
+		"an instance without evidence": {err: errors.Join(ErrNoUsableTicket, errEvidenceMissing),
+			ended: outcome.ProviderUnavailable, code: "upstream_capacity_unavailable", wait: time.Second},
+		"a failed attestation": {err: errors.Join(ErrNoUsableTicket, ErrAttestationFailed),
+			ended: outcome.ProviderUnavailable, code: "upstream_verification_failed", wait: time.Second},
+		"no free instance": {err: ErrNoUsableTicket,
+			ended: outcome.ProviderUnavailable, code: "upstream_capacity_unavailable", wait: time.Second},
+	} {
+		if got := ticketFailure(test.err, test.managed); got.Outcome != test.ended || got.Answer.Code != test.code || got.RetryAfter != test.wait {
+			t.Errorf("%s: %s, %s after %s", name, got.Outcome, got.Answer.Code, got.RetryAfter)
+		}
 	}
 }
 
@@ -902,13 +831,12 @@ func TestTransportRejectsUnsupportedWireRequestsBeforeDispatch(t *testing.T) {
 		authorization string
 		body          string
 		target        ModelTarget
-		wantStatus    int
 	}{
-		{name: "wrong route", method: http.MethodPost, path: "/v1/responses", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: testModelTarget, wantStatus: http.StatusBadGateway},
-		{name: "wrong method", method: http.MethodGet, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: testModelTarget, wantStatus: http.StatusBadGateway},
-		{name: "no chute", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, wantStatus: http.StatusServiceUnavailable},
-		{name: "invalid chute", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: ModelTarget{ChuteID: testChuteID, GPUCount: 9}, wantStatus: http.StatusServiceUnavailable},
-		{name: "invalid JSON", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{`, target: testModelTarget, wantStatus: http.StatusBadGateway},
+		{name: "wrong route", method: http.MethodPost, path: "/v1/responses", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: testModelTarget},
+		{name: "wrong method", method: http.MethodGet, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: testModelTarget},
+		{name: "no chute", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`},
+		{name: "invalid chute", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{"model":"upstream-model"}`, target: ModelTarget{ChuteID: testChuteID, GPUCount: 9}},
+		{name: "invalid JSON", method: http.MethodPost, path: "/v1/chat/completions", authorization: "Bearer managed-key", body: `{`, target: testModelTarget},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -925,14 +853,8 @@ func TestTransportRejectsUnsupportedWireRequestsBeforeDispatch(t *testing.T) {
 			if test.target != (ModelTarget{}) {
 				SetInvocation(ctx, test.target, 1, nil)
 			}
-			if err := transport.DoRequestWithContext(ctx, request, response); err != nil {
-				t.Fatalf("round trip: %v", err)
-			}
-			if response.StatusCode() != test.wantStatus {
-				t.Fatalf("status = %d, want %d", response.StatusCode(), test.wantStatus)
-			}
-			if !NotSent(ctx) {
-				t.Fatal("rejection before dispatch was not reported as unsent")
+			if err := send(ctx, transport, request, response); !errors.Is(err, errConfiguration) || !NotSent(ctx) {
+				t.Fatalf("the call failed with %v, unsent %t", err, NotSent(ctx))
 			}
 		})
 	}
@@ -1088,16 +1010,18 @@ func TestInvokeClientBoundsAStalledUnaryResponse(t *testing.T) {
 	}
 }
 
-func TestInvokeClientBoundsAStalledStream(t *testing.T) {
+// The client waits for a stream's next bytes as long as the call does, whose context ends the wait.
+func TestAStalledStreamEndsWithItsCall(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		_, _ = response.Write([]byte("first\n"))
 		response.(http.Flusher).Flush()
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 		_, _ = response.Write([]byte("late\n"))
 	}))
 	defer server.Close()
 
-	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 25*time.Millisecond)
+	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 10*time.Minute)
+	defer client.CloseIdleConnections()
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
 	defer fasthttp.ReleaseRequest(request)
@@ -1105,17 +1029,17 @@ func TestInvokeClientBoundsAStalledStream(t *testing.T) {
 	request.SetRequestURI(server.URL)
 	response.StreamBody = true
 
-	if err := client.Do(request, response); err != nil {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := utils.DoStreamingRequest(ctx, client, request, response); err != nil {
 		t.Fatalf("stream request returned before response headers: %v", err)
 	}
 	reader := bufio.NewReader(response.BodyStream())
 	if first, err := reader.ReadString('\n'); err != nil || first != "first\n" {
 		t.Fatalf("first stream read = %q, %v", first, err)
 	}
-	_, err := reader.ReadString('\n')
-	var networkError net.Error
-	if !errors.As(err, &networkError) || !networkError.Timeout() {
-		t.Fatalf("stalled stream error = %v, want network timeout", err)
+	if _, err := reader.ReadString('\n'); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stalled stream error = %v, want the call's deadline", err)
 	}
 }
 
@@ -1152,7 +1076,7 @@ func TestContextAwareStreamStopsBeforeChutesResponseHeaders(t *testing.T) {
 	defer provider.Cancel()
 	SetInvocation(provider, testModelTarget, 1, nil)
 	startedAt := time.Now()
-	err = transport.DoRequestWithContext(provider, request, response)
+	err = send(provider, transport, request, response)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("stream request error = %v, want deadline exceeded", err)
 	}
@@ -1205,7 +1129,7 @@ func TestContextAwareUnaryStopsSafeInstanceRetriesAtRouteDeadline(t *testing.T) 
 	defer provider.Cancel()
 	SetInvocation(provider, testModelTarget, 3, nil)
 	startedAt := time.Now()
-	err = transport.DoRequestWithContext(provider, request, response)
+	err = send(provider, transport, request, response)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("unary request error = %v, want deadline exceeded", err)
 	}
@@ -1229,6 +1153,12 @@ func TestProductionOriginPolicyDoesNotDependOnPostQuantumTLS(t *testing.T) {
 		t.Fatalf("production origin rejected: %v", err)
 	}
 	client.close()
+}
+
+// send makes one call through the transport, as the client of core's provider does.
+func send(ctx context.Context, transport *Transport, request *fasthttp.Request, response *fasthttp.Response) error {
+	client := &fasthttp.Client{Transport: transport, RetryIfErr: func(*fasthttp.Request, int, error) (bool, bool) { return false, false }}
+	return utils.DoStreamingRequest(ctx, client, request, response)
 }
 
 // invocationForTest is a provider call to the test chute.

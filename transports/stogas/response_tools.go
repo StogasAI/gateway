@@ -19,6 +19,13 @@ import (
 	"golang.org/x/net/idna"
 )
 
+// Events of OpenAI's streams that core's schema does not name.
+const (
+	streamFileSearchCompleted schemas.ResponsesStreamResponseType = "response.file_search_call.completed"
+	// OpenAI sends it while it writes the compaction that a compaction_trigger item asked for.
+	streamCompactionCompacting schemas.ResponsesStreamResponseType = "response.compaction.compacting"
+)
+
 func validProviderHTTPURL(value string) bool {
 	if value == "" || len(value) > 16*1024 || !utf8.ValidString(value) || strings.ContainsAny(value, "\x00\r\n") {
 		return false
@@ -183,10 +190,10 @@ func validProviderResponsesStatusDetails(state *State, response *schemas.Bifrost
 	}
 
 	if response.StopReason == nil {
-		return response.StopDetails == nil
+		return response.StopDetails == nil && response.StopSequence == nil
 	}
 	if state == nil || state.Resolution == nil || !responsesUsesAnthropicWire(state) ||
-		!validProviderText(*response.StopReason, 128, false) {
+		!validProviderText(*response.StopReason, 128, false) || !validProviderStopSequence(response.StopSequence) {
 		return false
 	}
 	switch *response.StopReason {
@@ -205,6 +212,12 @@ func validProviderResponsesStatusDetails(state *State, response *schemas.Bifrost
 		// values without changing request execution, pricing, or data handling.
 		return response.StopDetails == nil
 	}
+}
+
+// validProviderStopSequence checks the stop sequence that ended a reply. It repeats one of the
+// request's, whose length grows where a redaction put a placeholder in it.
+func validProviderStopSequence(sequence *string) bool {
+	return validOptionalProviderText(sequence, 64*1024, true)
 }
 
 func validProviderResponsesStopDetails(details *schemas.ResponsesStopDetails) bool {
@@ -463,7 +476,7 @@ func validateProviderResponsesStreamPayload(state *State, response *schemas.Bifr
 		return nil
 	case schemas.ResponsesStreamResponseTypeFileSearchCallInProgress,
 		schemas.ResponsesStreamResponseTypeFileSearchCallSearching,
-		schemas.ResponsesStreamResponseTypeFileSearchCallCompleted:
+		streamFileSearchCompleted:
 		if !providerResponsesToolTypeAllowed(state, schemas.ResponsesToolTypeFileSearch) ||
 			!responsesStreamHasItemType(state, response, schemas.ResponsesMessageTypeFileSearchCall) ||
 			responsesStreamUnexpectedPayload(response, responsePayloadItemReference) ||
@@ -519,7 +532,7 @@ func validateProviderResponsesStreamPayload(state *State, response *schemas.Bifr
 			return ErrProviderResponseMalformed
 		}
 		return nil
-	case schemas.ResponsesStreamResponseTypeCompactionCompacting:
+	case streamCompactionCompacting:
 		// The event names the compaction's item and holds no content (capture
 		// openai/context-compaction).
 		if !responsesStreamHasItemType(state, response, schemas.ResponsesMessageTypeCompaction) ||
@@ -1616,8 +1629,8 @@ func validateProviderResponsesToolMessage(state *State, tool *schemas.ResponsesT
 			}
 		}
 		for _, check := range checks {
-			if !validProviderText(check.ID, maxProviderResponseIDBytes, false) || !validOptionalProviderText(check.Code, maxProviderResponseIDBytes, true) ||
-				!validOptionalProviderText(check.Message, maxProviderResponseBodySize, true) {
+			if !validProviderText(check.ID, maxProviderResponseIDBytes, false) || !validProviderText(check.Code, maxProviderResponseIDBytes, true) ||
+				!validProviderText(check.Message, maxProviderResponseBodySize, true) {
 				return ErrProviderResponseMalformed
 			}
 		}
@@ -2123,7 +2136,7 @@ func validClaudeCodeExecutionCall(state *State, tool *schemas.ResponsesToolMessa
 	// code execution that calls a web tool has none of them.
 	if run.FileType != nil || run.FileContent != nil || run.StartLine != nil || run.NumLines != nil || run.TotalLines != nil ||
 		run.IsFileUpdate != nil || run.OldStart != nil || run.OldLines != nil || run.NewStart != nil || run.NewLines != nil ||
-		run.Lines != nil || run.ErrorMessage != nil {
+		run.Lines != nil {
 		return false
 	}
 	return validProviderToolCaller(state, run.Caller) && validProviderText(run.ToolName, maxProviderResponseIDBytes, false) &&
@@ -2517,7 +2530,7 @@ func validateProviderResponsesHostedToolEvent(state *State, response *schemas.Bi
 		}
 		next = 5
 	case schemas.ResponsesStreamResponseTypeWebFetchCallCompleted,
-		schemas.ResponsesStreamResponseTypeFileSearchCallCompleted:
+		streamFileSearchCompleted:
 		if item.stage != 2 {
 			return ErrProviderResponseMalformed
 		}

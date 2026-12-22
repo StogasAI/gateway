@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/http2health"
+	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
@@ -46,7 +46,7 @@ func newAPIClient(apiKey, rawBaseURL string, requireProductionOrigin, requirePos
 
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13}
 	if requirePostQuantumTLS {
-		tlsConfig = providerUtils.RequirePostQuantumKeyExchange(tlsConfig)
+		tlsConfig = keyexchange.RequirePostQuantum(tlsConfig)
 	}
 	transport := &http.Transport{
 		ForceAttemptHTTP2:      true,

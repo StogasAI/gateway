@@ -120,22 +120,41 @@ func sharedRequestCapabilities(selections []routingSelection) Capabilities {
 	return shared
 }
 
-func validateRequestCapabilities(required, supported Capabilities) error {
-	for _, feature := range []struct {
-		name                string
-		required, supported bool
-	}{
-		{"streaming", required.Streaming, supported.Streaming},
-		{"function calling", required.FunctionCalling, supported.FunctionCalling},
-		{"custom tool calling", required.CustomTools, supported.CustomTools},
-		{"tool choice", required.ToolChoice, supported.ToolChoice},
-		{"tool choice none", required.ToolChoiceNone, supported.ToolChoiceNone},
-		{"structured outputs", required.StructuredOutputs, supported.StructuredOutputs},
-		{"system messages", required.SystemMessages, supported.SystemMessages},
-	} {
-		if feature.required && !feature.supported {
-			return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: feature.name + " is not supported for the selected deployment"}
+// capabilityRefusal refuses the first feature that a request requires and the deployment lacks, or
+// returns nil. It names the request's field and what the client can do without the feature. A
+// Messages client gets Anthropic's own words for a forced tool, which Claude's newer models refuse:
+// https://platform.claude.com/docs/en/api/errors#forced-tool-use-not-supported
+func capabilityRefusal(raw map[string]json.RawMessage, messages bool, required Capabilities, deployment Deployment) error {
+	refusal := func(message string, fields ...string) error {
+		param := fields[0]
+		for _, field := range fields {
+			if _, sent := raw[field]; sent {
+				param = field
+				break
+			}
 		}
+		return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: message, Param: param}
+	}
+	lacks := func(what, instead string, fields ...string) error {
+		return refusal("Deployment "+deployment.ID+" "+what+". "+instead+", or choose another model.", fields...)
+	}
+	switch supported := deployment.Capabilities; {
+	case required.Streaming && !supported.Streaming:
+		return lacks("does not stream", "Leave out `stream`", "stream")
+	case required.FunctionCalling && !supported.FunctionCalling:
+		return lacks("does not take tools", "Leave out the tools", "tools", "functions")
+	case required.CustomTools && !supported.CustomTools:
+		return lacks("does not take custom tools", "Declare each one as a function", "tools")
+	case required.ToolChoice && !supported.ToolChoice && messages:
+		return refusal(`tool_choice: type "tool" and "any" are not supported for this model.`, "tool_choice")
+	case required.ToolChoice && !supported.ToolChoice:
+		return lacks("cannot be forced to call a tool", "Set `tool_choice` to `auto` and ask for the tool in the prompt", "tool_choice", "function_call")
+	case required.ToolChoiceNone && !supported.ToolChoiceNone:
+		return lacks("can call a tool even when `tool_choice` is `none`", "Leave out the tools", "tool_choice", "function_call")
+	case required.StructuredOutputs && !supported.StructuredOutputs:
+		return lacks("does not hold its output to a JSON schema", "Describe the format in the prompt", "response_format", "text")
+	case required.SystemMessages && !supported.SystemMessages:
+		return lacks("does not take system messages", "Put the instructions in a user message", "messages", "instructions", "input")
 	}
 	return nil
 }

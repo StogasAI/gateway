@@ -3,20 +3,19 @@ package stogas
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/bytedance/sonic"
-	"github.com/maximhq/bifrost/core/providers/anthropic"
-	"github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/valyala/fasthttp"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // providerExchange is one request that a provider received and the reply that it gave, recorded
@@ -132,106 +131,94 @@ func providerCaptures(t *testing.T) map[string]map[string]providerExchange {
 	return captures
 }
 
-// errorReply is a recorded error reply as core receives it from the provider.
-func (e providerExchange) errorReply(t *testing.T) *fasthttp.Response {
-	t.Helper()
-	response := &fasthttp.Response{}
-	response.SetStatusCode(e.Response.Status)
-	response.Header.SetContentType("application/json")
-	response.SetBody(e.Response.Body)
-	return response
+// refusal is a recorded error as the gateway reads it when its call returns.
+func (e providerExchange) refusal() *schemas.BifrostError {
+	failure := &schemas.BifrostError{ExtraFields: schemas.BifrostErrorExtraFields{RawResponse: e.Response.Body}}
+	outcome.Read(failure, outcome.Head{Status: e.Response.Status})
+	return failure
 }
 
-// TestRecordedProviderRefusalsKeepTheirMeaning checks the status that the gateway gives recorded
-// error replies: a spent monthly cap is the account's, which moves the request to another
-// credential, a prompt and output limit beyond the context window moves it to another
-// deployment, and encrypted reasoning that the provider cannot read is the request's own error.
-func TestRecordedProviderRefusalsKeepTheirMeaning(t *testing.T) {
-	spendCap := exchange(t, providerCapture(t, "anthropic/monthly-spend-cap"), "message")
-	if got := billing.NormalizeUpstreamStatus(anthropic.ParseAnthropicError(spendCap.errorReply(t))); got != "over_budget" {
-		t.Fatalf("Anthropic's spent monthly cap = %s, want over_budget", got)
+// TestEveryRecordedRefusalComesOutOfItsCallWhole serves each recorded error on the route that it
+// came from, to a whole and to a streamed request. The failure of the call says what the reader finds
+// in the recorded reply itself, so core loses no part of one on any path.
+func TestEveryRecordedRefusalComesOutOfItsCallWhole(t *testing.T) {
+	var recorded providerExchange
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(recorded.Response.Status)
+		_, _ = w.Write(recorded.Response.Body)
+	}))
+	t.Cleanup(server.Close)
+	type route struct{ name, api schemas.ModelProvider }
+	routes := map[string]map[string]route{
+		"/messages": {
+			"anthropic": {schemas.Anthropic, schemas.Anthropic},
+			"aws":       {catalog.ProviderAWS, schemas.Anthropic},
+		},
+		"/chat/completions": {
+			"openai":       {schemas.OpenAI, schemas.OpenAI},
+			"azure":        {schemas.Azure, schemas.Azure},
+			"aws":          {catalog.CoreProviderAWSChatCompletions, schemas.OpenAI},
+			"google-cloud": {catalog.CoreProviderGoogleCloudChatCompletions, schemas.OpenAI},
+			"chutes":       {catalog.ProviderChutes, schemas.OpenAI},
+		},
+		"/responses": {
+			"openai":       {schemas.OpenAI, schemas.OpenAI},
+			"azure":        {schemas.Azure, schemas.Azure},
+			"google-cloud": {catalog.CoreProviderGoogleCloudMetaResponses, schemas.OpenAI},
+		},
+		":generateContent": {"google-cloud": {catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini}},
 	}
-	limits := providerCapture(t, "aws/chat-completions-in-region-limits")
-	for _, model := range awsInRegionModels {
-		for name, want := range map[string]string{
-			"max_tokens at the maximum":    "context_length_exceeded",
-			"max_tokens above the maximum": "invalid_request",
-			"max_tokens of 0":              "invalid_request",
-		} {
-			refusal := exchange(t, limits, model+" "+name)
-			if refusal.Response.Status == http.StatusOK {
+	built := map[route]coreProvider{}
+	transport := &providerTransport{newProviderClients(nil, false, true)}
+	key := schemas.Key{Value: literalSecret("test-key"), AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(server.URL)}}
+	served := 0
+	for capture, exchanges := range providerCaptures(t) {
+		for name, exchange := range exchanges {
+			if exchange.Response.Status == http.StatusOK && !strings.Contains(string(exchange.Response.Body), `"object": "error"`) {
 				continue
 			}
-			if got := billing.NormalizeUpstreamStatus(openai.ParseOpenAIError(refusal.errorReply(t))); got != want {
-				t.Fatalf("%s %s = %s, want %s", model, name, got, want)
+			for end, providersOf := range routes {
+				of, ok := providersOf[exchange.Provider]
+				if !ok || !strings.HasSuffix(exchange.Request.Path, end) {
+					continue
+				}
+				if built[of] == nil {
+					implementation, err := newCoreProvider(of.name, of.api, server.URL, transport)
+					if err != nil {
+						t.Fatal(err)
+					}
+					built[of] = implementation
+				}
+				recorded = exchange
+				want := exchange.refusal()
+				for _, responses := range []bool{false, true} {
+					// The clients of Claude's API reach it from both interfaces, and the others from their own.
+					if end != "/messages" && responses != (end == "/responses") {
+						continue
+					}
+					for _, streaming := range []bool{false, true} {
+						gateway, request := providers{of.name: {built[of], key}}, testCall(of.name, "model", responses, streaming)
+						var got *schemas.BifrostError
+						if streaming {
+							_, got = gateway.Stream(testCallContext(t, nil), request)
+						} else {
+							_, got = gateway.Call(testCallContext(t, nil), request)
+						}
+						served++
+						if outcome.Of(got) != outcome.Of(want) || outcome.Code(got) != outcome.Code(want) || got.IsBifrostError ||
+							!reflect.DeepEqual(got.StatusCode, want.StatusCode) || got.Error.Message != want.Error.Message ||
+							!reflect.DeepEqual(got.Error.Type, want.Error.Type) || !reflect.DeepEqual(got.Error.Param, want.Error.Param) {
+							t.Errorf("%s: %s, responses=%t, streaming=%t: %s %+v, want %s %+v", capture, name, responses, streaming,
+								outcome.Of(got), got, outcome.Of(want), want.Error)
+						}
+					}
+				}
 			}
 		}
 	}
-	// Google refuses in its own error format, which holds its errors in an array, and DeepSeek
-	// V4.1 Flash and GLM-5.2 refuse a request that does not stream with a 200 that holds the model
-	// server's error. The client gets Google's message.
-	googleLimits := providerCapture(t, "google-cloud/chat-completions-limits")
-	for model := range googleOpenModels {
-		for name, want := range map[string]string{
-			"max_tokens at the deployment's limit":   "context_length_exceeded",
-			"max_tokens above the maximum":           "invalid_request",
-			"max_tokens above the maximum, streamed": "invalid_request",
-		} {
-			refusal := exchange(t, googleLimits, model+" "+name)
-			got := openai.ErrorInSuccessfulChatBody(refusal.Response.Body)
-			if refusal.Response.Status != http.StatusOK {
-				got = openai.ParseOpenAIError(refusal.errorReply(t))
-			}
-			if got == nil {
-				continue
-			}
-			var message string
-			var array []struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			var inBand struct {
-				Message string `json:"message"`
-			}
-			if json.Unmarshal(refusal.Response.Body, &array) == nil && len(array) > 0 {
-				message = array[0].Error.Message
-			} else if json.Unmarshal(refusal.Response.Body, &inBand) == nil {
-				message = inBand.Message
-			}
-			if status := billing.NormalizeUpstreamStatus(got); status != want || message == "" || got.Error.Message != message {
-				t.Fatalf("%s %s = %s with message %q, want %s with %q", model, name, status, got.Error.Message, want, message)
-			}
-		}
-	}
-	for _, capture := range []string{"openai/encrypted-reasoning-replay", "azure/encrypted-reasoning-replay"} {
-		for _, name := range []string{"replay changed content", "replay another id", "replay without summary"} {
-			refusal := exchange(t, providerCapture(t, capture), name)
-			if got := billing.NormalizeUpstreamStatus(openai.ParseOpenAIError(refusal.errorReply(t))); got != "invalid_request" {
-				t.Fatalf("%s, %s = %s, want invalid_request", capture, name, got)
-			}
-		}
-	}
-	// Agent Platform refuses Meta's reasoning that another model wrote, that a client changed or
-	// that it sends as text.
-	museReasoning := providerCapture(t, "google-cloud/responses-reasoning")
-	for _, name := range []string{"muse-ember-1.1 reasoning to muse-ember-1.0", "muse-ember-1.1 changed reasoning", "muse-ember-1.1 reasoning as text"} {
-		refusal := exchange(t, museReasoning, name)
-		if got := billing.NormalizeUpstreamStatus(openai.ParseOpenAIError(refusal.errorReply(t))); got != "invalid_request" {
-			t.Fatalf("%s = %s, want invalid_request", name, got)
-		}
-	}
-	otherAccount := providerCapture(t, "openai/encrypted-reasoning-other-account")
-	for _, name := range []string{"openai reasoning sent to azure", "azure reasoning sent to openai"} {
-		refusal := exchange(t, otherAccount, name)
-		var body struct {
-			Error struct {
-				Code string `json:"code"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(refusal.Response.Body, &body); err != nil || refusal.Response.Status != 400 || body.Error.Code != "invalid_encrypted_content" {
-			t.Fatalf("%s: status %d, code %q", name, refusal.Response.Status, body.Error.Code)
-		}
+	if served < 1000 {
+		t.Fatalf("served %d refusals", served)
 	}
 }
 
@@ -430,7 +417,7 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 	for _, id := range refused {
 		t.Run(id, func(t *testing.T) {
 			if _, err := catalog.ResolveRequest(toolChoiceNoneRequest(id)); err == nil ||
-				err.Error() != "tool choice none is not supported for the selected deployment" {
+				err.Error() != "Deployment "+id+" can call a tool even when `tool_choice` is `none`. Leave out the tools, or choose another model." {
 				t.Fatalf("the gateway answered %v", err)
 			}
 		})

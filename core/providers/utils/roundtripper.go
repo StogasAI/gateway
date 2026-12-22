@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/maximhq/bifrost/core/network"
 	"github.com/valyala/fasthttp"
 )
 
@@ -61,10 +60,10 @@ var requestContexts sync.Map // *fasthttp.Request -> context.Context
 
 // bindRequestContext associates ctx with req for the duration of a client.Do call
 // so contextTransport can honor its deadline and cancellation. The returned unbind
-// is idempotent and must run after client.Do has returned. Values are retained
-// even without cancellation so response wrappers can receive request policy.
+// is idempotent and must run after client.Do has returned. A ctx that can never be
+// cancelled or expire binds nothing.
 func bindRequestContext(req *fasthttp.Request, ctx context.Context) (unbind func()) {
-	if req == nil || ctx == nil {
+	if req == nil || ctx == nil || ctx.Done() == nil {
 		return func() {}
 	}
 	requestContexts.Store(req, ctx)
@@ -76,9 +75,7 @@ func bindRequestContext(req *fasthttp.Request, ctx context.Context) (unbind func
 	}
 }
 
-// RequestContext returns the context bound for the current transport call.
-// A response wrapper must capture it before the pooled request is released.
-func RequestContext(req *fasthttp.Request) context.Context {
+func lookupRequestContext(req *fasthttp.Request) context.Context {
 	if v, ok := requestContexts.Load(req); ok {
 		if ctx, ok := v.(context.Context); ok {
 			return ctx
@@ -114,12 +111,9 @@ var testHookBeforeConnRelease func()
 // (network.StaleConnectionRetryIfErr) walks past such sockets. The same failure
 // on a socket dialed for this request is the upstream failing, so it is
 // reported without a fasthttp-level retry and counts against Bifrost's own
-// max_retries (maximhq/bifrost#7035). ErrBodyTooLarge never retries. A failure
-// before the whole request was written is a network.NotSentError, which
-// RetryIfErr retries whatever the method, and which tells callers that the
-// upstream cannot have run the request.
+// max_retries (maximhq/bifrost#7035). ErrBodyTooLarge never retries.
 func (t *contextTransport) RoundTrip(hc *fasthttp.HostClient, req *fasthttp.Request, resp *fasthttp.Response) (retry bool, err error) {
-	ctx := RequestContext(req)
+	ctx := lookupRequestContext(req)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return false, ctxErr
 	}
@@ -158,7 +152,7 @@ func (t *contextTransport) RoundTrip(hc *fasthttp.HostClient, req *fasthttp.Requ
 
 	if err = conn.SetWriteDeadline(deadlineFor(hc.WriteTimeout, ctx)); err != nil {
 		hc.CloseConn(cc)
-		return retryOn(err), notSent(ctx, watcher.classify(err))
+		return retryOn(err), watcher.classify(err)
 	}
 
 	resetConnection := false
@@ -177,7 +171,6 @@ func (t *contextTransport) RoundTrip(hc *fasthttp.HostClient, req *fasthttp.Requ
 	}
 	hc.ReleaseWriter(bw)
 	if err != nil {
-		// The upstream got at most part of the request, which it cannot run.
 		hc.CloseConn(cc)
 		return retryOn(err), notSent(ctx, watcher.classify(err))
 	}
@@ -281,18 +274,6 @@ func (t *contextTransport) RoundTrip(hc *fasthttp.HostClient, req *fasthttp.Requ
 	}
 	resp.SetBodyStream(body, resp.Header.ContentLength())
 	return false, nil
-}
-
-// notSent marks a failure before the upstream received the whole request. A
-// failure after the request's own context ended, or its first-token deadline
-// passed, stays as it is, so that the caller learns why the request stopped.
-// Go reports a dial that timed out as a deadline too, but that is the
-// transport's own failure, which notSent marks.
-func notSent(ctx context.Context, err error) error {
-	if ctx.Err() != nil || errors.Is(err, ErrStreamFirstTokenTimeout) {
-		return err
-	}
-	return &network.NotSentError{Err: err}
 }
 
 // deadlineFor returns now+timeout, tightened by ctx's deadline when that comes
@@ -431,8 +412,18 @@ type streamBody struct {
 }
 
 func (s *streamBody) Read(p []byte) (int, error) {
-	n, err := s.ReadStrict(p)
-	if errors.Is(err, io.ErrUnexpectedEOF) {
+	if s.closed.Load() {
+		return 0, io.ErrClosedPipe
+	}
+	s.readLock.Lock()
+	defer s.readLock.Unlock()
+	if s.closed.Load() {
+		return 0, io.ErrClosedPipe
+	}
+	n, err := s.reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		s.fullyRead = true
+	} else if errors.Is(err, io.ErrUnexpectedEOF) {
 		// The peer closed before the terminating 0-length chunk. fasthttp's own
 		// streaming reader reports that as a plain io.EOF, and every provider read
 		// loop plus the semantic truncation check (#5546) is built on that contract:
@@ -445,24 +436,6 @@ func (s *streamBody) Read(p []byte) (int, error) {
 		if _, chunked := s.reader.(*chunkedBody); chunked {
 			err = io.EOF
 		}
-	}
-	return n, err
-}
-
-// ReadStrict preserves framing errors for adapters that buffer a streamed body.
-// Core SSE consumers retain the existing EOF contract through Read above.
-func (s *streamBody) ReadStrict(p []byte) (int, error) {
-	if s.closed.Load() {
-		return 0, io.ErrClosedPipe
-	}
-	s.readLock.Lock()
-	defer s.readLock.Unlock()
-	if s.closed.Load() {
-		return 0, io.ErrClosedPipe
-	}
-	n, err := s.reader.Read(p)
-	if errors.Is(err, io.EOF) {
-		s.fullyRead = true
 	}
 	return n, err
 }
@@ -486,17 +459,6 @@ func (s *streamBody) CloseWithError(err error) error {
 		s.release(discard)
 	})
 	return nil
-}
-
-// SetReadDeadline permits an owning response wrapper to preserve read bounds
-// after headers. Never touch a connection after returning it to the pool.
-func (s *streamBody) SetReadDeadline(deadline time.Time) error {
-	s.readLock.Lock()
-	defer s.readLock.Unlock()
-	if s.closed.Load() {
-		return io.ErrClosedPipe
-	}
-	return s.conn.SetReadDeadline(deadline)
 }
 
 const (

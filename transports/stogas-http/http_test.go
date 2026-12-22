@@ -30,6 +30,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"net/http"
 	"net/http/httptest"
 )
@@ -191,7 +192,7 @@ func startTestStream(server *Server, ctx *requestContext, request *schemas.Bifro
 		completion = func() {}
 	}
 	run := &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancel}
-	return server.startSSEStream(ctx, run, providerStreamStart{response: stream, ctx: request, called: true}, nil, nil, completion)
+	return server.startSSEStream(ctx, run, providerStreamStart{response: stogas.ProviderStream{Chunks: stream}, ctx: request, called: true}, nil, nil, completion)
 }
 
 func TestNewRequestContextUsesSharedInferenceLifetime(t *testing.T) {
@@ -769,7 +770,7 @@ func TestWriteInferenceJSONFailsClosedWhenProofCannotBeBuilt(t *testing.T) {
 	if testResponse(ctx).Code != http.StatusInternalServerError {
 		t.Fatalf("expected proof failure to return 500, got %d body=%s", testResponse(ctx).Code, testResponse(ctx).Body.Bytes())
 	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "Failed to build confidential response proof") {
+	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "The gateway could not sign the requested receipt.") {
 		t.Fatalf("unexpected proof failure body: %s", testResponse(ctx).Body.Bytes())
 	}
 	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), responseProofErrorCode) {
@@ -979,266 +980,6 @@ func TestSecurityHeaders(t *testing.T) {
 		if got := string(ctx.writer.Header().Get(header)); got != value {
 			t.Fatalf("expected %s=%q, got %q", header, value, got)
 		}
-	}
-}
-
-func TestPublicBifrostErrorDoesNotClassifyMessageText(t *testing.T) {
-	for _, message := range []string{
-		"failed to marshal request: missing required field messages",
-		"failed to unmarshal provider response: invalid json",
-		"provider do request failed: dial tcp: connection refused",
-		"timeout reading private database",
-		"panic: database DSN leaked",
-	} {
-		status, payload := publicBifrostError(testBifrostError(0, message, "", ""))
-		errorObject := publicErrorObject(t, payload)
-		if status != http.StatusInternalServerError || errorObject["type"] != "internal_error" ||
-			errorObject["message"] != "Internal server error" {
-			t.Fatalf("message %q affected the public classification: status=%d error=%#v", message, status, errorObject)
-		}
-	}
-}
-
-func TestPublicBifrostErrorUsesStructuredErrors(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		err     *schemas.BifrostError
-		status  int
-		message string
-	}{
-		{"Bifrost validation", providerutils.NewBifrostBadRequestError("messages.0.content is required"), 400, "messages.0.content is required"},
-		{"Bifrost connection", providerutils.NewBifrostUpstreamConnectionError("private host", errors.New("private network details")), 502, "Upstream provider error"},
-		{"Bifrost timeout", providerutils.NewBifrostTimeoutError("private host", errors.New("private network details")), 504, "Upstream request timed out"},
-		{"validation without status", testBifrostError(0, "messages.0.content is required", "invalid_request_error", ""), 400, "messages.0.content is required"},
-		{"connection without status", testBifrostError(0, "private network details", schemas.ProviderConnectionFailed, ""), 502, "Upstream provider error"},
-		{"timeout without status", testBifrostError(0, "private network details", schemas.RequestTimedOut, ""), 504, "Upstream request timed out"},
-		{"timeout code without status", testBifrostError(0, "private network details", "", schemas.RequestTimedOut), 504, "Upstream request timed out"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			status, payload := publicBifrostError(tt.err)
-			errorObject := publicErrorObject(t, payload)
-			if status != tt.status || errorObject["message"] != tt.message {
-				t.Fatalf("status=%d error=%#v, want status=%d message=%q", status, errorObject, tt.status, tt.message)
-			}
-		})
-	}
-}
-
-func TestPublicBifrostErrorClassifiesProviderDependencyFailures(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		status      int
-		msg         string
-		code        string
-		wantCode    string
-		wantMessage string
-	}{
-		{name: "provider auth", status: http.StatusUnauthorized, msg: "OpenAI API key is invalid", code: "invalid_api_key", wantCode: "upstream_authentication_failed", wantMessage: "The configured provider credential was rejected"},
-		{name: "provider quota", status: http.StatusPaymentRequired, msg: "upstream account quota exceeded", code: "insufficient_quota", wantCode: "upstream_quota_exceeded", wantMessage: "The configured provider account has insufficient quota"},
-		{name: "provider quota code overrides rate-limit status", status: http.StatusTooManyRequests, msg: "quota exhausted", code: "insufficient_quota", wantCode: "upstream_quota_exceeded", wantMessage: "The configured provider account has insufficient quota"},
-		{name: "provider permission", status: http.StatusForbidden, msg: "organization policy disabled provider access", code: "permission_denied", wantCode: "upstream_access_denied", wantMessage: "The configured provider credential cannot access the requested model"},
-		{name: "provider refuses the gateway's region", status: http.StatusForbidden, msg: "Country, region, or territory not supported", code: "unsupported_country_region_territory", wantCode: "upstream_access_denied", wantMessage: "The configured provider credential cannot access the requested model"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			status, payload := publicBifrostError(testBifrostError(tt.status, tt.msg, "", tt.code))
-
-			if status != http.StatusFailedDependency {
-				t.Fatalf("expected 424, got %d", status)
-			}
-			errorObject := publicErrorObject(t, payload)
-			if errorObject["type"] != "upstream_error" {
-				t.Fatalf("expected upstream_error, got %#v", errorObject)
-			}
-			if errorObject["message"] != tt.wantMessage {
-				t.Fatalf("expected %q, got %#v", tt.wantMessage, errorObject)
-			}
-			if errorObject["code"] != tt.wantCode {
-				t.Fatalf("expected code %q, got %#v", tt.wantCode, errorObject["code"])
-			}
-		})
-	}
-}
-
-func TestPublicBifrostErrorRoutesOtherProviderAuthStatusesByIdentifier(t *testing.T) {
-	for _, tt := range []struct {
-		name       string
-		status     int
-		code       string
-		wantStatus int
-	}{
-		{name: "content filter on 403", status: http.StatusForbidden, code: "content_policy_violation", wantStatus: http.StatusBadRequest},
-		{name: "context length on 401", status: http.StatusUnauthorized, code: "context_length_exceeded", wantStatus: http.StatusBadRequest},
-		{name: "invalid image on 402", status: http.StatusPaymentRequired, code: "invalid_image", wantStatus: http.StatusBadRequest},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			status, payload := publicBifrostError(testBifrostError(tt.status, "provider detail", "", tt.code))
-			if status != tt.wantStatus {
-				t.Fatalf("status = %d, want %d", status, tt.wantStatus)
-			}
-			if code := publicErrorObject(t, payload)["code"]; status < 500 && code != tt.code {
-				t.Fatalf("code = %#v, want %q", code, tt.code)
-			}
-		})
-	}
-}
-
-func TestPublicBifrostErrorExposesOnlySafePrivateProviderCategories(t *testing.T) {
-	for _, tt := range []struct {
-		code        string
-		status      int
-		wantMessage string
-	}{
-		{code: "upstream_verification_failed", status: http.StatusServiceUnavailable, wantMessage: "Provider verification failed; the request was not sent"},
-		{code: "upstream_capacity_unavailable", status: http.StatusServiceUnavailable, wantMessage: "Provider temporarily unavailable."},
-		{code: "upstream_configuration_error", status: http.StatusServiceUnavailable, wantMessage: "The managed provider configuration is unavailable"},
-		{code: "upstream_protocol_error", status: http.StatusBadGateway, wantMessage: "The provider returned an invalid private response"},
-		{code: "gateway_capacity_exceeded", status: http.StatusServiceUnavailable, wantMessage: "Gateway capacity is temporarily exhausted"},
-	} {
-		t.Run(tt.code, func(t *testing.T) {
-			status, payload := publicBifrostError(testBifrostError(
-				http.StatusServiceUnavailable,
-				"sensitive backend detail",
-				tt.code,
-				tt.code,
-			))
-			if status != tt.status {
-				t.Fatalf("status = %d, want %d", status, tt.status)
-			}
-			errorObject := publicErrorObject(t, payload)
-			if errorObject["code"] != tt.code || errorObject["message"] != tt.wantMessage {
-				t.Fatalf("unexpected public error: %#v", errorObject)
-			}
-		})
-	}
-}
-
-func TestPublicBifrostErrorMapsProviderRateLimitAndTimeout(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		status      int
-		msg         string
-		wantStatus  int
-		wantType    string
-		wantMessage string
-	}{
-		{name: "provider rate limit", status: http.StatusTooManyRequests, msg: "provider rate_limit exceeded", wantStatus: http.StatusTooManyRequests, wantType: "rate_limit_error", wantMessage: "The upstream provider rate limit was exceeded"},
-		{name: "provider timeout", status: http.StatusGatewayTimeout, msg: "upstream timed out", wantStatus: http.StatusGatewayTimeout, wantType: schemas.RequestTimedOut, wantMessage: "Upstream request timed out"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			status, payload := publicBifrostError(testBifrostError(tt.status, tt.msg, "", ""))
-
-			if status != tt.wantStatus {
-				t.Fatalf("expected %d, got %d", tt.wantStatus, status)
-			}
-			errorObject := publicErrorObject(t, payload)
-			if errorObject["type"] != tt.wantType {
-				t.Fatalf("expected %s, got %#v", tt.wantType, errorObject)
-			}
-			if errorObject["message"] != tt.wantMessage {
-				t.Fatalf("expected %q, got %#v", tt.wantMessage, errorObject)
-			}
-		})
-	}
-}
-
-func TestPublicBifrostErrorPreservesSafeClientProviderError(t *testing.T) {
-	bifrostErr := testBifrostError(http.StatusBadRequest, "messages.0.content is required", "invalid_request_error", "missing_required_parameter")
-	bifrostErr.Error.Param = "messages[0].content"
-	status, payload := publicBifrostError(bifrostErr)
-
-	if status != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["type"] != "invalid_request_error" {
-		t.Fatalf("expected invalid_request_error, got %#v", errorObject)
-	}
-	if errorObject["message"] != "messages.0.content is required" {
-		t.Fatalf("expected provider validation message, got %#v", errorObject)
-	}
-	if errorObject["code"] != "missing_required_parameter" {
-		t.Fatalf("expected provider error code, got %#v", errorObject)
-	}
-	if errorObject["param"] != "messages[0].content" {
-		t.Fatalf("expected provider error param, got %#v", errorObject)
-	}
-}
-
-func TestPublicBifrostErrorBoundsUntrustedProviderFields(t *testing.T) {
-	bifrostErr := testBifrostError(
-		http.StatusBadRequest,
-		strings.Repeat("x", 1025),
-		"invalid_request_error",
-		"invalid code with spaces",
-	)
-	bifrostErr.Error.Param = map[string]any{"attacker": strings.Repeat("x", 4096)}
-	status, payload := publicBifrostError(bifrostErr)
-	if status != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["message"] != "Invalid request" || errorObject["code"] != nil || errorObject["param"] != nil {
-		t.Fatalf("untrusted provider fields were reflected: %#v", errorObject)
-	}
-}
-
-func TestPublicBifrostErrorMapsProviderOverload(t *testing.T) {
-	status, payload := publicBifrostError(testBifrostError(529, "overloaded", "", ""))
-
-	if status != 529 {
-		t.Fatalf("expected 529, got %d", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["type"] != "overloaded_error" {
-		t.Fatalf("expected overloaded_error, got %#v", errorObject)
-	}
-	if errorObject["message"] != "Upstream provider is overloaded" {
-		t.Fatalf("expected overload message, got %#v", errorObject)
-	}
-}
-
-func TestPublicBifrostErrorMapsRequestTooLarge(t *testing.T) {
-	status, payload := publicBifrostError(testBifrostError(http.StatusRequestEntityTooLarge, "request exceeds maximum size", "", ""))
-
-	if status != http.StatusRequestEntityTooLarge {
-		t.Fatalf("expected 413, got %d", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["type"] != "request_too_large" {
-		t.Fatalf("expected request_too_large, got %#v", errorObject)
-	}
-	if errorObject["message"] != "request exceeds maximum size" {
-		t.Fatalf("expected safe provider size message, got %#v", errorObject)
-	}
-}
-
-func TestPublicBifrostErrorMapsRequestCancelled(t *testing.T) {
-	status, payload := publicBifrostError(testBifrostError(0, "client cancelled before provider response", schemas.RequestCancelled, ""))
-
-	if status != 499 {
-		t.Fatalf("expected 499, got %d", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["type"] != schemas.RequestCancelled {
-		t.Fatalf("expected request_cancelled, got %#v", errorObject)
-	}
-	if errorObject["message"] != "client cancelled before provider response" {
-		t.Fatalf("expected safe cancellation message, got %#v", errorObject)
-	}
-}
-
-func TestPublicBifrostErrorHidesProviderServerDetails(t *testing.T) {
-	status, payload := publicBifrostError(testBifrostError(http.StatusInternalServerError, "provider stack trace: token=secret", "api_error", ""))
-
-	if status != http.StatusInternalServerError {
-		t.Fatalf("expected 500, got %d", status)
-	}
-	errorObject := publicErrorObject(t, payload)
-	if errorObject["type"] != "upstream_error" {
-		t.Fatalf("expected upstream_error, got %#v", errorObject)
-	}
-	if errorObject["message"] != "Upstream provider error" {
-		t.Fatalf("expected scrubbed provider error message, got %#v", errorObject)
 	}
 }
 
@@ -2040,12 +1781,7 @@ func TestPrepareProviderRequestCoversPublicProvidersAndRoutes(t *testing.T) {
 			if err := stogas.PrepareProviderRequest(bifrostCtx, state, tt.req); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			var body []byte
-			if tt.req.ChatRequest != nil {
-				body, _ = providerutils.CheckAndGetPreparedRequestBody(bifrostCtx, tt.req.ChatRequest)
-			} else {
-				body, _ = providerutils.CheckAndGetPreparedRequestBody(bifrostCtx, tt.req.ResponsesRequest)
-			}
+			body, _ := providerutils.PreparedRequestBody(bifrostCtx)
 			if !json.Valid(body) {
 				t.Fatalf("prepared body is not valid JSON: %q", body)
 			}
@@ -2960,7 +2696,7 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 			state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now()}
 			completed := make(chan struct{})
 			run := &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancelRequest}
-			body := server.startSSEStream(ctx, run, providerStreamStart{response: stream, ctx: call, called: true}, nil, nil, func() { close(completed) })
+			body := server.startSSEStream(ctx, run, providerStreamStart{response: stogas.ProviderStream{Chunks: stream}, ctx: call, called: true}, nil, nil, func() { close(completed) })
 
 			state.MarkRunningUsage()
 			stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
@@ -2981,8 +2717,8 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 				t.Fatal("stopping the call ended the request")
 			}
 			if coreCancellationChunk {
-				failure := &schemas.BifrostError{IsBifrostError: true, StatusCode: schemas.Ptr(499), Error: &schemas.ErrorField{Type: schemas.Ptr(schemas.RequestCancelled), Message: "Request cancelled: client disconnected"}}
-				providerutils.AttachBilledUsageFromContext(call, failure)
+				failure := outcome.Raise(outcome.New(outcome.Cancelled))
+				failure.ExtraFields.BilledUsage = reported
 				stream <- &schemas.BifrostStreamChunk{BifrostError: failure}
 			}
 			close(stream)
@@ -2992,8 +2728,8 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 				t.Fatal("the stopped call never settled")
 			}
 
-			if status := billing.NormalizeUpstreamStatus(state.BifrostError); status != "cancelled" || state.ProcessingError != nil {
-				t.Fatalf("stopped call ended as %q with processing error %#v", status, state.ProcessingError)
+			if ended := outcome.Of(state.BifrostError); ended != outcome.Cancelled || state.ProcessingError != nil {
+				t.Fatalf("stopped call ended as %q with processing error %#v", ended, state.ProcessingError)
 			}
 			if signals, ok := state.Signals.(*stogas.StandardSignals); !ok || signals.PromptTokens() != 11 || signals.CompletionTokens() != 7 {
 				t.Fatalf("stopped call billed %#v, want the usage that it reported", state.Signals)
@@ -3315,9 +3051,9 @@ func TestKeepaliveWhileProviderStartupIsSilent(t *testing.T) {
 		run := testRun(server, ctx, request, state, cancel)
 		open := make(chan struct{})
 		provider := make(chan *schemas.BifrostStreamChunk)
-		call := func(*schemas.BifrostContext, *schemas.BifrostRequest) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
+		call := func(*schemas.BifrostContext, *schemas.BifrostRequest) (stogas.ProviderStream, *schemas.BifrostError) {
 			<-open
-			return provider, nil
+			return stogas.ProviderStream{Chunks: provider}, nil
 		}
 		started, pending := runProvider(ctx, run, call, true)
 		if pending == nil || started.called {

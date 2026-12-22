@@ -277,7 +277,7 @@ func TestGoogleChatTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 			if !read {
 				return
 			}
-			if sent := googleBody(t, geminiChatPath, request); !sameJSON(t, sent, recorded.Request.Body) {
+			if sent := googleBody(t, geminiChatPath, request); !sameChatJSON(t, sent, recorded.Request.Body) {
 				t.Fatalf("sent %s, Google took %s", sent, recorded.Request.Body)
 			}
 		})
@@ -294,7 +294,7 @@ func TestGoogleChatSendsToolCallIDsAsGoogleTookThem(t *testing.T) {
 			if googleChatReply(t, recorded) == nil {
 				t.Fatalf("Google answered %d: %s", recorded.Response.Status, recorded.Response.Body)
 			}
-			if sent := googleBody(t, geminiChatPath, googleChatRequest(t, recorded)); !sameJSON(t, sent, recorded.Request.Body) {
+			if sent := googleBody(t, geminiChatPath, googleChatRequest(t, recorded)); !sameChatJSON(t, sent, recorded.Request.Body) {
 				t.Fatalf("sent %s, Google took %s", sent, recorded.Request.Body)
 			}
 		})

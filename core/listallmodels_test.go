@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,16 +16,15 @@ import (
 func openAIStyleModelsHandler(ids ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		var body strings.Builder
-		body.WriteString(`{"object":"list","data":[`)
+		body := `{"object":"list","data":[`
 		for i, id := range ids {
 			if i > 0 {
-				body.WriteString(",")
+				body += ","
 			}
-			body.WriteString(`{"id":"` + id + `","object":"model","created":1700000000,"owned_by":"test"}`)
+			body += `{"id":"` + id + `","object":"model","created":1700000000,"owned_by":"test"}`
 		}
-		body.WriteString(`]}`)
-		_, _ = w.Write([]byte(body.String()))
+		body += `]}`
+		_, _ = w.Write([]byte(body))
 	}
 }
 

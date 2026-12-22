@@ -16,7 +16,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	"github.com/maximhq/bifrost/core/network"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
@@ -24,6 +23,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // AWS and Google Cloud each serve Claude two ways. The cloud runs the model
@@ -260,18 +260,15 @@ type cloudSignIns struct {
 	roles  awsRoleSource
 }
 
-// cloudRequest is how one attempt reaches a deployment on AWS or Google Cloud.
+// cloudRequest is how the calls of one pair reach a deployment on AWS or Google Cloud.
 type cloudRequest struct {
 	url     string
 	headers map[string]string
-	signer  schemas.RequestSigner
+	signIn  signIn
 }
 
-// newCloudRequest builds the URL, headers and per-attempt signer for a
-// deployment from the customer's secret. A Google token and a role's
-// credentials are fetched once here, so a rejected credential fails before any
-// provider call.
-func newCloudRequest(ctx context.Context, provider schemas.ModelProvider, organizationID, secret string, deployment catalog.Deployment, streaming bool, signIns cloudSignIns) (cloudRequest, error) {
+// newCloudRequest builds the URL, headers and sign-in for a deployment from the customer's secret.
+func newCloudRequest(provider schemas.ModelProvider, organizationID, secret string, deployment catalog.Deployment, streaming bool, signIns cloudSignIns) (cloudRequest, error) {
 	upstream := deployment.Upstream
 	switch provider {
 	case catalog.ProviderAWS:
@@ -303,16 +300,16 @@ func newCloudRequest(ctx context.Context, provider schemas.ModelProvider, organi
 		// x-api-key, but AWS documents the bearer form for every Bedrock API.
 		switch {
 		case credential.APIKey != "":
-			request.signer = staticHeaders("Authorization", "Bearer "+credential.APIKey)
+			request.signIn = bearerSignIn(func(context.Context) (string, error) { return credential.APIKey, nil })
 		case credential.RoleARN != "":
 			if signIns.roles == nil {
 				return cloudRequest{}, billing.ErrGatewayUnavailable
 			}
 			role := awsauth.Credential{OrganizationID: organizationID, Region: credential.Region, RoleARN: credential.RoleARN}
-			request.signer = sigV4Signer(func() (aws.Credentials, error) { return signIns.roles.Credentials(ctx, role) }, service, credential.Region, request.url)
+			request.signIn = sigV4SignIn(func(ctx context.Context) (aws.Credentials, error) { return signIns.roles.Credentials(ctx, role) }, service, credential.Region, request.url)
 		default:
 			key := aws.Credentials{AccessKeyID: credential.AccessKeyID, SecretAccessKey: credential.SecretAccessKey}
-			request.signer = sigV4Signer(func() (aws.Credentials, error) { return key, nil }, service, credential.Region, request.url)
+			request.signIn = sigV4SignIn(func(context.Context) (aws.Credentials, error) { return key, nil }, service, credential.Region, request.url)
 		}
 		return request, nil
 	case catalog.ProviderGoogleCloud:
@@ -375,8 +372,8 @@ func newCloudRequest(ctx context.Context, provider schemas.ModelProvider, organi
 		if googleTokens == nil {
 			return cloudRequest{}, billing.ErrGatewayUnavailable
 		}
-		signIn := credential.signIn(organizationID)
-		request.signer = bearerSigner(func() (string, error) { return googleTokens.Token(ctx, signIn) })
+		account := credential.signIn(organizationID)
+		request.signIn = bearerSignIn(func(ctx context.Context) (string, error) { return googleTokens.Token(ctx, account) })
 		return request, nil
 	}
 	return cloudRequest{}, billing.ErrByok
@@ -389,80 +386,65 @@ var vertexModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.@-]{0,127}$`)
 // Completions API names it, such as openai/gpt-oss-120b-maas.
 var vertexOpenModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}/[a-z0-9][a-z0-9.@-]{0,127}$`)
 
-func staticHeaders(name, value string) schemas.RequestSigner {
-	return func([]byte) (map[string]string, *schemas.BifrostError) {
-		return map[string]string{name: value}, nil
+// sigV4SignIn signs the exact body of a call when it is sent, so AWS never sees a signature that is
+// too old. It signs only the host, the date and a role's session token, which the gateway and AWS
+// both fix.
+func sigV4SignIn(current func(context.Context) (aws.Credentials, error), service, region, url string) signIn {
+	return func(ctx context.Context) (signer, error) {
+		credentials, err := current(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return func(body []byte) (map[string]string, error) {
+			request, err := http.NewRequest(http.MethodPost, url, nil)
+			if err != nil {
+				return nil, err
+			}
+			digest := sha256.Sum256(body)
+			if err := v4.NewSigner().SignHTTP(ctx, credentials, request, hex.EncodeToString(digest[:]), service, region, time.Now()); err != nil {
+				return nil, err
+			}
+			headers := map[string]string{"Authorization": request.Header.Get("Authorization"), "X-Amz-Date": request.Header.Get("X-Amz-Date")}
+			if token := request.Header.Get("X-Amz-Security-Token"); token != "" {
+				headers["X-Amz-Security-Token"] = token
+			}
+			return headers, nil
+		}, nil
 	}
 }
 
-// sigV4Signer signs each attempt's exact body when it is sent, so a retry
-// never reuses a signature that AWS would reject as expired, and reads the
-// credentials for each attempt, so a retry late in a long request signs with a
-// role's current ones. It signs only the host, the date and a role's session
-// token, which the gateway and AWS both fix.
-func sigV4Signer(current func() (aws.Credentials, error), service, region, url string) schemas.RequestSigner {
-	signer := v4.NewSigner()
-	return func(body []byte) (map[string]string, *schemas.BifrostError) {
-		credentials, err := current()
+func bearerSignIn(current func(context.Context) (string, error)) signIn {
+	return func(ctx context.Context) (signer, error) {
+		token, err := current(ctx)
 		if err != nil {
-			return nil, upstreamSignInFailure(err)
+			return nil, err
 		}
-		request, err := http.NewRequest(http.MethodPost, url, nil)
-		if err != nil {
-			return nil, upstreamSignInFailure(err)
-		}
-		digest := sha256.Sum256(body)
-		if err := signer.SignHTTP(context.Background(), credentials, request, hex.EncodeToString(digest[:]), service, region, time.Now()); err != nil {
-			return nil, upstreamSignInFailure(err)
-		}
-		headers := map[string]string{"Authorization": request.Header.Get("Authorization"), "X-Amz-Date": request.Header.Get("X-Amz-Date")}
-		if token := request.Header.Get("X-Amz-Security-Token"); token != "" {
-			headers["X-Amz-Security-Token"] = token
-		}
-		return headers, nil
+		headers := map[string]string{"Authorization": "Bearer " + token}
+		return func([]byte) (map[string]string, error) { return headers, nil }, nil
 	}
 }
 
-// bearerSigner reads the access token for each attempt, so a retry late in a
-// long request gets a current token rather than the one its first attempt used.
-func bearerSigner(current func() (string, error)) schemas.RequestSigner {
-	return func([]byte) (map[string]string, *schemas.BifrostError) {
-		token, err := current()
-		if err != nil {
-			return nil, upstreamSignInFailure(err)
-		}
-		return map[string]string{"Authorization": "Bearer " + token}, nil
-	}
-}
-
-// upstreamSignInFailure reports a sign-in failure as the provider would: a
-// rejected credential as 401, which moves the request to the next pair, and
-// anything else as 503, which a retry may fix. The attempt never sent the
-// request, so no provider can have run it.
-func upstreamSignInFailure(err error) *schemas.BifrostError {
-	status, message, cause := http.StatusServiceUnavailable, "Upstream sign-in is unavailable", accesstoken.ErrUnavailable
+// signInFailure is the failure of a call that could not sign in: a rejected credential, which moves
+// the request to the next pair, or a sign-in service that does not answer, which a retry may pass.
+func signInFailure(err error) *schemas.BifrostError {
 	// Every sign-in reports a rejected credential as accesstoken.ErrCredential.
 	if errors.Is(err, accesstoken.ErrCredential) {
-		status, message, cause = http.StatusUnauthorized, "Upstream credential rejected", accesstoken.ErrCredential
+		return unsentFailure(outcome.AuthenticationError)
 	}
-	return &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{
-		Message: message,
-		Error:   &network.NotSentError{Err: cause},
-	}}
+	return unsentFailure(outcome.ProviderUnavailable)
 }
 
-// applyCloudRequest installs one pair's cloud request. The body was
-// built for the deployment's hosting; this adds what depends on the secret.
-func applyCloudRequest(ctx *schemas.BifrostContext, state *State, signIns cloudSignIns) (schemas.Key, error) {
-	resolution := state.Resolution
-	authorization := state.Authorization
+// newCloudAccount is the account of one pair's calls on AWS or Google Cloud. The body was built for
+// the deployment's hosting, and this adds what depends on the secret.
+func newCloudAccount(ctx *schemas.BifrostContext, state *State, signIns cloudSignIns) (providerAccount, error) {
+	resolution, authorization := state.Resolution, state.Authorization
 	if !cloudTargetServesSecret(resolution.Provider, authorization.UpstreamByokSecret, resolution.Deployment) {
-		return schemas.Key{}, billing.ErrByokTarget
+		return providerAccount{}, billing.ErrByokTarget
 	}
 	streaming := resolution.RequestType == schemas.ChatCompletionStreamRequest || resolution.RequestType == schemas.ResponsesStreamRequest
-	request, err := newCloudRequest(ctx, resolution.Provider, authorization.OrganizationID, authorization.UpstreamByokSecret, resolution.Deployment, streaming, signIns)
+	request, err := newCloudRequest(resolution.Provider, authorization.OrganizationID, authorization.UpstreamByokSecret, resolution.Deployment, streaming, signIns)
 	if err != nil {
-		return schemas.Key{}, err
+		return providerAccount{}, err
 	}
 	// Keep the beta headers that body preparation added for this hosting.
 	editExtraHeaders(ctx, func(headers map[string][]string) {
@@ -470,17 +452,7 @@ func applyCloudRequest(ctx *schemas.BifrostContext, state *State, signIns cloudS
 			headers[name] = []string{value}
 		}
 	})
-	ctx.SetValue(schemas.BifrostContextKeyURLPath, request.url)
-	ctx.SetValue(schemas.BifrostContextKeyRequestSigner, request.signer)
-	// The signer carries the credential; core sends no x-api-key for an empty key.
-	return schemas.Key{
-		ID:      authorization.UpstreamByok,
-		Name:    authorization.UpstreamByok,
-		Value:   literalSecret(""),
-		Models:  schemas.WhiteList{"*"},
-		Weight:  1,
-		Enabled: schemas.Ptr(true),
-	}, nil
+	return providerAccount{url: request.url, signIn: request.signIn}, nil
 }
 
 // cloudTargetServesSecret checks the decrypted secret itself against the

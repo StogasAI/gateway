@@ -1101,7 +1101,6 @@ var (
 		FinishReasonProhibitedContent:       "content_filter",
 		FinishReasonSPII:                    "content_filter",
 		FinishReasonMalformedFunctionCall:   "stop",
-		FinishReasonModelArmor:              "content_filter",
 		FinishReasonImageSafety:             "content_filter",
 		FinishReasonImageProhibitedContent:  "content_filter",
 		FinishReasonImageOther:              "stop",
@@ -1130,6 +1129,28 @@ func ConvertGeminiFinishReasonToBifrost(providerReason FinishReason) string {
 		return bifrostReason
 	}
 	return string(providerReason)
+}
+
+// MalformedOutputError returns a retryable error when the first candidate ended with
+// MALFORMED_FUNCTION_CALL or MALFORMED_RESPONSE, and nil otherwise. Gemini uses these
+// when the model produced output it could not encode, typically a broken tool call,
+// so the candidate carries nothing usable. The finish reason map above renders them
+// as "stop", which a caller sees as a successful, empty turn: an agent client then
+// ends its turn mid-task. Failing with a 502 instead lets the retry loop and any
+// configured fallbacks treat it like the transient upstream failure it is.
+func (response *GenerateContentResponse) MalformedOutputError() *schemas.BifrostError {
+	if response == nil || len(response.Candidates) == 0 || response.Candidates[0] == nil {
+		return nil
+	}
+	reason := response.Candidates[0].FinishReason
+	if reason != FinishReasonMalformedFunctionCall && reason != FinishReasonMalformedResponse {
+		return nil
+	}
+	message := "gemini returned " + string(reason) + " with no usable output"
+	if finishMessage := response.Candidates[0].FinishMessage; finishMessage != "" {
+		message += ": " + finishMessage
+	}
+	return providerUtils.NewProviderAPIError(message, nil, fasthttp.StatusBadGateway, schemas.Ptr(strings.ToLower(string(reason))), nil)
 }
 
 // geminiResponsesStatus derives the Responses status and incomplete_details from a
@@ -1194,13 +1215,14 @@ func ConvertGeminiUsageMetadataToChatUsage(metadata *GenerateContentResponseUsag
 		return nil
 	}
 
-	// What Gemini's own tools give the model, such as a fetched page or a code result, is input
-	// that Google counts apart from the prompt and bills at the input price.
 	usage := &schemas.BifrostLLMUsage{
-		PromptTokens:     int(metadata.PromptTokenCount) + int(metadata.ToolUsePromptTokenCount),
+		PromptTokens:     int(metadata.PromptTokenCount),
 		CompletionTokens: int(metadata.CandidatesTokenCount),
 		TotalTokens:      int(metadata.TotalTokenCount),
 	}
+	// What Gemini's own tools give the model, such as a fetched page or a code result, is input
+	// that Google counts apart from the prompt and bills at the input price.
+	usage.PromptTokens += int(metadata.ToolUsePromptTokenCount)
 
 	// Process prompt token details (modality breakdown + cached tokens)
 	if len(metadata.PromptTokensDetails) > 0 || metadata.CachedContentTokenCount > 0 {
@@ -1601,6 +1623,15 @@ func ConvertBifrostResponsesUsageToGeminiUsageMetadata(usage *schemas.ResponsesR
 	return metadata
 }
 
+// toGeminiSeed narrows a caller-supplied seed to the int32 Gemini accepts, refusing
+// out-of-range values as a caller error instead of letting them wrap around.
+func toGeminiSeed(seed int) (*int32, error) {
+	if seed < math.MinInt32 || seed > math.MaxInt32 {
+		return nil, providerUtils.InvalidRequestErrorf("seed must be between %d and %d for Gemini generationConfig.seed, got %d", math.MinInt32, math.MaxInt32, seed)
+	}
+	return schemas.Ptr(int32(seed)), nil
+}
+
 // convertParamsToGenerationConfig converts Bifrost parameters to Gemini GenerationConfig
 func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseModalities []string, provider schemas.ModelProvider, model string) (GenerationConfig, error) {
 	config := GenerationConfig{}
@@ -1623,6 +1654,13 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 	}
 	if params.Stop != nil {
 		config.StopSequences = params.Stop
+	}
+	if params.Seed != nil {
+		seed, err := toGeminiSeed(*params.Seed)
+		if err != nil {
+			return config, err
+		}
+		config.Seed = seed
 	}
 	if params.MaxCompletionTokens != nil {
 		config.MaxOutputTokens = int32(*params.MaxCompletionTokens)
@@ -1770,14 +1808,27 @@ func mapBifrostServiceTierToGemini(tier schemas.BifrostServiceTier) ServiceTier 
 	}
 }
 
-// marshalGeminiToolParameters marshals tool parameters, bounding recursive maps that
-// Gemini and Vertex both reject.
+// marshalGeminiToolParameters marshals tool parameters for Gemini's parametersJsonSchema,
+// dropping an explicit empty root required and bounding recursive maps that Gemini and
+// Vertex both reject.
 func marshalGeminiToolParameters(params *schemas.ToolFunctionParameters, flattenRoot, bound bool) (json.RawMessage, error) {
-	raw, err := providerUtils.MarshalSorted(schemas.FlattenRootCompositionIf(params, flattenRoot && params.Properties.Len() == 0))
+	params = schemas.FlattenRootCompositionIf(params, flattenRoot && params.Properties.Len() == 0)
+	raw, err := providerUtils.MarshalSorted(withoutEmptyRootRequired(params))
 	if err != nil || !bound {
 		return raw, err
 	}
 	return schemas.BoundRecursiveToolSchemaMaps(raw), nil
+}
+
+// withoutEmptyRootRequired returns params without an explicit empty root required, copying
+// rather than mutating. Gemini has no strict mode that needs it, so it is omitted as before.
+func withoutEmptyRootRequired(params *schemas.ToolFunctionParameters) *schemas.ToolFunctionParameters {
+	if params == nil || params.Required == nil || len(params.Required) > 0 {
+		return params
+	}
+	cp := *params
+	cp.Required = nil
+	return &cp
 }
 
 // boundGeminiInteractionsParameters bounds recursive maps in parameters that carry definitions.
@@ -2406,6 +2457,25 @@ func inlineGeminiChatSystemReminder(message schemas.ChatMessage) *Content {
 	return content
 }
 
+// thoughtSignatureFromExtraContent reads extra_content.google.thought_signature, the base64 field
+// Google's OpenAI-compatible endpoint uses to carry a function call's thought signature.
+func thoughtSignatureFromExtraContent(extraContent json.RawMessage) []byte {
+	if len(extraContent) == 0 {
+		return nil
+	}
+	signature := gjson.GetBytes(extraContent, "google.thought_signature")
+	if signature.Type != gjson.String || signature.Str == "" {
+		return nil
+	}
+	// the field's alphabet and padding are not specified, so accept all four base64 variants
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if decoded, err := encoding.DecodeString(signature.Str); err == nil {
+			return decoded
+		}
+	}
+	return nil
+}
+
 // convertBifrostMessagesToGemini converts Bifrost messages to Gemini format
 func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImageURLSchemes ...string) ([]Content, *Content, error) {
 	if len(allowedImageURLSchemes) == 0 {
@@ -2695,18 +2765,8 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 			}
 		}
 
-		// Gemini signs the last text part of a reply that calls no function, and the reply's
-		// conversion carries that signature in an encrypted reasoning detail that names no tool
-		// call. Gemini does not require it back, but reasons better with it.
 		if message.ChatAssistantMessage != nil {
-			if signature := textThoughtSignature(message.ChatAssistantMessage.ReasoningDetails); signature != nil {
-				for i := len(parts) - 1; i >= 0; i-- {
-					if parts[i].Text != "" && !parts[i].Thought {
-						parts[i].ThoughtSignature = signature
-						break
-					}
-				}
-			}
+			signLastText(parts, message.ChatAssistantMessage.ReasoningDetails)
 		}
 
 		// Handle tool calls for assistant messages
@@ -2789,7 +2849,12 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 						}
 					}
 
-					if part.ThoughtSignature == nil {
+					// Google's OpenAI-compatible endpoint hands the signature back in extra_content
+					if len(part.ThoughtSignature) == 0 {
+						part.ThoughtSignature = thoughtSignatureFromExtraContent(toolCall.ExtraContent)
+					}
+
+					if len(part.ThoughtSignature) == 0 {
 						part.ThoughtSignature = []byte(skipThoughtSignatureValidator)
 					}
 
@@ -2813,23 +2878,6 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 	}
 
 	return contents, systemInstruction, nil
-}
-
-// textThoughtSignature returns the signature of an assistant message's text: the last encrypted
-// reasoning detail with a signature and without the ID of a tool call, as ToBifrostChatResponse
-// and the stream's conversion return it.
-func textThoughtSignature(details []schemas.ChatReasoningDetails) []byte {
-	var signature []byte
-	for _, detail := range details {
-		if detail.Type != schemas.BifrostReasoningDetailsTypeEncrypted || detail.Signature == nil ||
-			detail.ID != nil && strings.HasPrefix(*detail.ID, "tool_call_") {
-			continue
-		}
-		if decoded, err := base64.StdEncoding.DecodeString(*detail.Signature); err == nil && len(decoded) > 0 {
-			signature = decoded
-		}
-	}
-	return signature
 }
 
 func convertSystemChatMessageToGeminiUserContent(message schemas.ChatMessage) Content {

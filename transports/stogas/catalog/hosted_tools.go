@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -707,23 +706,6 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 		}
 	}
 	return false
-}
-
-// ReadsHostedCallInput reports whether the deployment takes back a hosted call item as the client
-// sent it, so that the checks of the input's order skip a call that the deployment never gets, and
-// whether the item holds the call's result, after which the provider's turn can end. shellCall
-// marks a step of a hosted shell, whose output alone does not show where it ran.
-func (r *ResolvedRequest) ReadsHostedCallInput(raw json.RawMessage, shellCall bool) (reads, result bool) {
-	var item schemas.ResponsesMessage
-	if sonic.Unmarshal(raw, &item) != nil {
-		return false, false
-	}
-	if shellCall {
-		return r.readsHostedCall(&item, HostedToolShell), true
-	}
-	tool, hosted := hostedCallTool(&item, nil)
-	call, result := anthropicprovider.ServerCallBlocks(&item)
-	return hosted && r.readsHostedCall(&item, tool), result || !call
 }
 
 // openAIWebSearchCallID reports whether core sends a web search call to OpenAI with its ID: ws_ and

@@ -176,7 +176,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 		}
 	}
 	var hosting map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(preparedProviderBody(t, ctx, request.ResponsesRequest)))
+	decoder := json.NewDecoder(bytes.NewReader(preparedProviderBody(t, ctx)))
 	decoder.UseNumber()
 	if err := decoder.Decode(&hosting); err != nil {
 		t.Fatal(err)

@@ -443,16 +443,16 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 			return jsonContextReplyEventChoices, key == jsonKeyChoices
 		}
 		return jsonContextReplyChoices, key == jsonKeyChoices
+	// A reply's stop_sequence repeats the request's stop sequence that ended it.
 	case jsonContextReplyChoice:
-		return jsonContextChatMessage, key == jsonKeyMessage
+		return jsonContextChatMessage, key == jsonKeyMessage || key == jsonKeyStopSequence
 	case jsonContextReplyEventChoice:
-		return jsonContextReplyDelta, key == jsonKeyDelta
+		return jsonContextReplyDelta, key == jsonKeyDelta || key == jsonKeyStopSequence
 	case jsonContextReplyDelta:
 		return jsonContextGeneral, key == jsonKeyCitations
 	case jsonContextReplyResponses:
-		return jsonContextResponsesInput, key == jsonKeyOutput
+		return jsonContextResponsesInput, key == jsonKeyOutput || key == jsonKeyStopSequence
 	case jsonContextReplyMessages:
-		// A message's stop_sequence repeats the request's stop sequence that ended it.
 		return jsonContextMessagesContent, key == jsonKeyContent || key == jsonKeyStopSequence
 	case jsonContextReplyMessagesDelta:
 		return jsonContextProviderResults, key == jsonKeyCitations || key == jsonKeyStopSequence

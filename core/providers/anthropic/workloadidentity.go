@@ -391,10 +391,6 @@ func readIdentityToken(src *schemas.IdentitySource) (string, *schemas.BifrostErr
 	var token string
 	switch src.Type {
 	case schemas.IdentitySourceFile:
-		// A token file on this machine is the machine's own identity.
-		if !schemas.UseHostCloudCredentials {
-			return "", providerUtils.NewConfigurationError(schemas.ErrHostCloudCredentials.Error())
-		}
 		path := strings.TrimSpace(src.Path.GetValue())
 		if path == "" {
 			return "", workloadIdentityConfigError("anthropic workload identity source of type file has no path")

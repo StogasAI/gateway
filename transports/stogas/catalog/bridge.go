@@ -14,6 +14,7 @@ import (
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/bridge"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -124,7 +125,7 @@ func (r *ResolvedRequest) WireView() *ResolvedRequest {
 	return r.wire
 }
 
-// ClientView is the request as its client sent it, on which the checks of a reply that Bifrost
+// ClientView is the request as its client sent it, on which the checks of a reply that was
 // converted to the client's interface read the request: a copy of a translated request whose wire
 // view is itself. Any other request is its own view.
 func (r *ResolvedRequest) ClientView() *ResolvedRequest {
@@ -145,9 +146,8 @@ func (r *ResolvedRequest) wireView() *ResolvedRequest {
 	return &view
 }
 
-// Translate gives a bridged request the body of the interface that its provider takes, which
-// Bifrost converts from the request that the request's checks accepted. It leaves any other
-// request as it is.
+// Translate gives a bridged request the body of the interface that its provider takes, converted
+// from the request that the request's checks accepted. It leaves any other request as it is.
 func (r *ResolvedRequest) Translate() error {
 	if !r.Bridged() || r.wire != nil {
 		return nil
@@ -173,7 +173,7 @@ func (r *ResolvedRequest) translateToChat() error {
 	if r.Deployment.runsGemini() && responses.Params != nil {
 		responses.Params.Tools = withoutGeminiBuiltInTools(responses.Params.Tools)
 	}
-	if err := conversionGapError(responses.ChatCompletionsGap(), "Chat Completions"); err != nil {
+	if err := conversionGapError(bridge.ChatGap(responses), "Chat Completions"); err != nil {
 		return err
 	}
 	responses, err := FlattenNamespaces(nil, responses)
@@ -181,7 +181,7 @@ func (r *ResolvedRequest) translateToChat() error {
 		return err
 	}
 	r.namespaceAliases = responses.NamespaceToolAliases
-	converted := responses.ToChatRequest()
+	converted := bridge.ChatRequest(responses)
 	fields, err := chatWireFields(converted, r.responses.Stream, chatReasoning(r.responses.Reasoning), r.pricing.RawBody)
 	if err != nil {
 		return err
@@ -260,10 +260,10 @@ func (r *ResolvedRequest) translateToResponses() error {
 		return ErrUnsupportedRequest
 	}
 	chat := r.chat.ToBifrostChatRequest(nil)
-	if err := conversionGapError(chat.ResponsesGap(), "Responses"); err != nil {
+	if err := conversionGapError(bridge.ResponsesGap(chat), "Responses"); err != nil {
 		return err
 	}
-	converted := chat.ToResponsesRequest()
+	converted := bridge.ResponsesRequest(chat)
 	textToolOutputs(converted.Input)
 	if r.RunsMetaModel() {
 		commentaryBeforeCalls(converted.Input)
@@ -297,14 +297,19 @@ func (r *ResolvedRequest) translateToResponses() error {
 // responsesIncludeEncryptedReasoning asks a Responses reply for its reasoning's encrypted content.
 const responsesIncludeEncryptedReasoning = "reasoning.encrypted_content"
 
-// includeEncryptedReasoning returns a Responses include that asks for the encrypted reasoning that
-// the deployment takes back. The gateway stores no reply, so a client continues the model's
-// reasoning in a later turn only by sending that content back.
+// includeEncryptedReasoning returns a Responses include that asks for encrypted reasoning exactly
+// where the deployment returns some. The gateway stores no reply, so a client continues the model's
+// reasoning in a later turn only by sending that content back, and OpenAI refuses the value for a
+// model that does not reason, although Codex sends it with every request.
 func (r *ResolvedRequest) includeEncryptedReasoning(include []string) []string {
-	if r.encryptedFormat() == 0 || slices.Contains(include, responsesIncludeEncryptedReasoning) {
-		return include
+	returns, asked := r.encryptedFormat() != 0, slices.Contains(include, responsesIncludeEncryptedReasoning)
+	switch {
+	case returns && !asked:
+		return append(slices.Clip(include), responsesIncludeEncryptedReasoning)
+	case !returns && asked:
+		return slices.DeleteFunc(slices.Clone(include), func(value string) bool { return value == responsesIncludeEncryptedReasoning })
 	}
-	return append(slices.Clip(include), responsesIncludeEncryptedReasoning)
+	return include
 }
 
 // commentaryBeforeCalls gives the text of each assistant message that calls tools the commentary
@@ -347,7 +352,7 @@ func textToolOutputs(input []schemas.ResponsesMessage) {
 
 // conversionGapError refuses a request with a part that the interface that its provider takes
 // cannot carry.
-func conversionGapError(gap *schemas.ConversionGap, wire string) error {
+func conversionGapError(gap *bridge.Gap, wire string) error {
 	if gap == nil {
 		return nil
 	}
@@ -402,7 +407,7 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 	if gemini {
 		request.Tools = withoutGeminiBuiltInTools(request.Tools)
 	}
-	return conversionGapError(request.ToBifrostResponsesRequest(nil).ChatCompletionsGap(), "Chat Completions")
+	return conversionGapError(bridge.ChatGap(request.ToBifrostResponsesRequest(nil)), "Chat Completions")
 }
 
 // rawResponsesGap refuses a Chat Completions body that Responses cannot carry whole. The reasoning
@@ -421,7 +426,7 @@ func rawResponsesGap(raw map[string]json.RawMessage) error {
 		return nil
 	}
 	withoutChatPreferences(&request)
-	return conversionGapError(request.ToBifrostChatRequest(nil).ResponsesGap(), "Responses")
+	return conversionGapError(bridge.ResponsesGap(request.ToBifrostChatRequest(nil)), "Responses")
 }
 
 // chatReasoning is the Chat Completions reasoning control of a Responses request: its effort, its

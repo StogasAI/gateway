@@ -4,17 +4,19 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/location"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
+// What the gateway finds in a provider's reply that it cannot use. Read them with errors.Is, and give
+// the call's failure with UpstreamProtocolError.
 var (
-	ErrProviderExecutionMismatch = errors.New("upstream response reported unauthorized or inconsistent execution metadata")
-	ErrProviderResponseMalformed = errors.New("upstream response violated the selected API contract")
-	ErrProviderResponseTooLarge  = errors.New("upstream response exceeded the gateway response limit")
+	ErrProviderExecutionMismatch error = outcome.New(outcome.InvalidResponse).Saying("upstream_execution_invalid", "The provider reported that it ran the request differently from its deployment.")
+	ErrProviderResponseMalformed error = outcome.ErrInvalidAnswer
+	ErrProviderResponseTooLarge  error = outcome.ErrLargeAnswer
 )
 
 type Signals interface {
@@ -97,13 +99,8 @@ func (s *State) RunningUsage() bool {
 // usage that the call reported. Core can drop its own copy on the way, so read it once the stream
 // has closed, when that usage no longer changes.
 func StoppedCallChunk(call *schemas.BifrostContext) *schemas.BifrostStreamChunk {
-	failure := &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     schemas.Ptr(499),
-		AllowFallbacks: schemas.Ptr(false),
-		Error:          &schemas.ErrorField{Type: schemas.Ptr(schemas.RequestCancelled), Message: schemas.ErrRequestCancelled},
-	}
-	utils.AttachBilledUsageFromContext(call, failure)
+	failure := outcome.Raise(outcome.New(outcome.Cancelled))
+	attachReportedUsage(call, failure)
 	return &schemas.BifrostStreamChunk{BifrostError: failure}
 }
 
@@ -181,35 +178,12 @@ func reportedUsageTokenTotals(usage *schemas.BifrostLLMUsage) (int, int) {
 	return promptTokens, completionTokens
 }
 
-// UpstreamProtocolError converts an untrusted provider response failure into a
-// stable protocol error. The public HTTP layer hides the internal distinction.
+// UpstreamProtocolError is the failure of a call whose reply the gateway cannot use, for the reason
+// that err gives.
 func UpstreamProtocolError(err error) *schemas.BifrostError {
-	statusCode := 502
-	errorType := "upstream_protocol_error"
-	code := "upstream_response_invalid"
-	message := "Upstream response violated the selected API contract"
-	if errors.Is(err, ErrProviderExecutionMismatch) {
-		code = "upstream_execution_invalid"
-		message = "Upstream response reported invalid execution metadata"
-	} else if errors.Is(err, ErrProviderResponseTooLarge) {
-		code = "upstream_response_too_large"
-		message = "Upstream response exceeded the gateway response limit"
-	} else if errors.Is(err, ErrProviderResponseMalformed) {
-		code = "upstream_response_invalid"
-		message = "Upstream response violated the selected API contract"
-	}
-	allowFallbacks := false
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    &code,
-			Message: message,
-		},
-	}
+	reason := outcome.ErrInvalidAnswer
+	errors.As(err, &reason)
+	return outcome.Raise(reason)
 }
 
 func validateActualExecutionReport(state *State, serviceTier *schemas.BifrostServiceTier, speed *string, inferenceGeo *string) error {
@@ -380,10 +354,7 @@ func signalsFromUsage(usage *schemas.BifrostLLMUsage) *StandardSignals {
 	}
 	next := &StandardSignals{Prompt: promptTokens, Completion: completionTokens, Reasoning: reasoningTokens, Cached: cached, CacheWrite: cacheWrite, CacheWrite5m: cacheWrite5m, CacheWrite1h: cacheWrite1h, CacheWrite12h: cacheWrite12h, WebSearch: webSearch}
 	next.inputKnown, next.outputKnown = promptTokens > 0, completionTokens > 0
-	// A negative count is no report of zero reasoning tokens.
-	next.reasoningKnown = reasoningTokens > 0 ||
-		usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokensReported &&
-			usage.CompletionTokensDetails.ReasoningTokens >= 0
+	next.reasoningKnown = reasoningTokens > 0 || reportsNoReasoning(usage.CompletionTokensDetails)
 	if total, ok := addTokenCounts(promptTokens, completionTokens); ok && usage.TotalTokens > 0 && total == usage.TotalTokens {
 		next.inputKnown, next.outputKnown = true, true
 	}
@@ -391,6 +362,13 @@ func signalsFromUsage(usage *schemas.BifrostLLMUsage) *StandardSignals {
 		return nil
 	}
 	return next
+}
+
+// reportsNoReasoning says whether a count of 0 reasoning tokens is the provider's own. A provider
+// that does not split them out sends no details, and core makes details of its own to hold a count
+// of web searches. A negative count reports nothing.
+func reportsNoReasoning(details *schemas.ChatCompletionTokensDetails) bool {
+	return details != nil && details.ReasoningTokens == 0 && details.NumSearchQueries == nil
 }
 
 func cacheWriteTokenTotal(details *schemas.ChatPromptTokensDetails) int {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
@@ -60,7 +61,8 @@ func validateProviderChatResponse(state *State, response *schemas.BifrostChatRes
 			choice.ChatNonStreamResponseChoice != nil || choice.ChatStreamResponseChoice == nil ||
 			choice.ChatStreamResponseChoice.Delta == nil ||
 			response.Usage != nil && choice.FinishReason == nil ||
-			validateProviderChatLogProbs(choice.LogProbs) != nil {
+			validateProviderChatLogProbs(choice.LogProbs) != nil ||
+			!readChatStop(state, &response.Choices[0]) {
 			return ErrProviderResponseMalformed
 		}
 		delta := choice.ChatStreamResponseChoice.Delta
@@ -77,7 +79,7 @@ func validateProviderChatResponse(state *State, response *schemas.BifrostChatRes
 			if strings.TrimSpace(*choice.FinishReason) == "" {
 				return ErrProviderResponseMalformed
 			}
-			reason := toolCallFinishReason(state, *choice.FinishReason)
+			reason := chatFinishReason(state, *choice.FinishReason)
 			response.Choices[0].FinishReason = &reason
 			if err := validateProviderChatToolCompletion(state, reason); err != nil {
 				return err
@@ -97,19 +99,53 @@ func validateProviderChatResponse(state *State, response *schemas.BifrostChatRes
 		choice.ChatNonStreamResponseChoice.Message == nil ||
 		choice.ChatNonStreamResponseChoice.Message.Role != schemas.ChatMessageRoleAssistant ||
 		choice.FinishReason == nil || strings.TrimSpace(*choice.FinishReason) == "" ||
-		validateProviderChatLogProbs(choice.LogProbs) != nil {
+		validateProviderChatLogProbs(choice.LogProbs) != nil ||
+		!readChatStop(state, &response.Choices[0]) {
 		return ErrProviderResponseMalformed
 	}
 	if err := validateProviderChatMessage(state, choice.ChatNonStreamResponseChoice.Message); err != nil {
 		return err
 	}
-	reason := toolCallFinishReason(state, *choice.FinishReason)
+	reason := chatFinishReason(state, *choice.FinishReason)
 	response.Choices[0].FinishReason = &reason
 	if err := validateProviderChatToolCompletion(state, reason); err != nil {
 		return err
 	}
 	state.chatFinishReason = reason
 	return nil
+}
+
+// chatFinishReason returns the reason that ended a Chat Completions reply in OpenAI's words, because
+// clients that know only those, such as openai-dotnet, fail on any other. Core passes on three reasons
+// of Claude's that OpenAI has a word for: a refusal ends as a filtered reply does, and a full context
+// window and output that never fit its schema as a full output limit does, as on Anthropic's own
+// OpenAI-compatible API.
+func chatFinishReason(state *State, reason string) string {
+	if stateUsesClaudeWire(state) {
+		switch anthropicprovider.AnthropicStopReason(reason) {
+		case anthropicprovider.AnthropicStopReasonRefusal:
+			reason = "content_filter"
+		case anthropicprovider.AnthropicStopReasonModelContextWindowExceeded, anthropicprovider.AnthropicStopReasonSchemaEnforcementFailed:
+			reason = string(schemas.BifrostFinishReasonLength)
+		}
+	}
+	return toolCallFinishReason(state, reason)
+}
+
+// readChatStop checks what a choice says about its end beside the finish reason: the stop sequence
+// that Claude reached and the details of its refusal. No other provider documents these fields.
+func readChatStop(state *State, choice *schemas.BifrostResponseChoice) bool {
+	if reply := choice.ChatNonStreamResponseChoice; reply != nil {
+		reply.StopString = nil // core's old name for the stop sequence
+	}
+	if !stateUsesClaudeWire(state) {
+		choice.StopSequence, choice.StopDetails = nil, nil
+		return true
+	}
+	if choice.StopDetails != nil && (choice.FinishReason == nil || *choice.FinishReason != "refusal") {
+		return false
+	}
+	return validProviderStopSequence(choice.StopSequence) && validProviderResponsesStopDetails(choice.StopDetails)
 }
 
 func emptyProviderChatUsageChoice(choice schemas.BifrostResponseChoice) bool {
@@ -129,7 +165,7 @@ func validateProviderResponsesResponse(state *State, response *schemas.BifrostRe
 		return nil
 	}
 	discardUnexposedResponsesFields(response)
-	setClaudeReplyStatus(state, response)
+	completeClaudeReply(state, response)
 	status := schemas.ResponsesResponseStatusCompleted
 	if response.Status != nil {
 		status = *response.Status
@@ -154,11 +190,9 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 		return ErrProviderResponseMalformed
 	}
 	discardUnexposedResponsesStreamFields(response)
-	setClaudeReplyStatus(state, response.Response)
-	// A Messages client gets Claude's own events, so core sends an event that yields no other
-	// chunk, such as a ping, on a chunk of its own.
-	rawEvent := response.Type == schemas.ResponsesStreamResponseTypeProviderRawEvent && state.Resolution.Messages
-	if !rawEvent && !validResponsesStreamType(response.Type) || response.SequenceNumber != state.responsesNextSequence || state.responsesStreamEnded {
+	completeClaudeReply(state, response.Response)
+	unlisted := claudeEventWithoutResponsesForm(state, response.Type)
+	if !unlisted && !validResponsesStreamType(response.Type) || response.SequenceNumber != state.responsesNextSequence || state.responsesStreamEnded {
 		return ErrProviderResponseMalformed
 	}
 	// Claude's event repeats what the chunk holds, so the limit counts it once.
@@ -167,12 +201,12 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 	if !observeProviderStreamPayload(state, &counted) {
 		return ErrProviderResponseMalformed
 	}
-	if rawEvent {
-		if validateResponsesStreamEventShape(response) != nil {
-			return ErrProviderResponseMalformed
-		}
-		state.responsesNextSequence++
-		return nil
+	// The client's numbers run on without the events that it does not get.
+	response.SequenceNumber -= state.responsesUnlisted
+	state.responsesNextSequence++
+	if unlisted {
+		state.responsesUnlisted++
+		return validateResponsesStreamEventShape(response)
 	}
 	if !state.responsesStreamSeen {
 		if response.Type != schemas.ResponsesStreamResponseTypeCreated {
@@ -185,6 +219,12 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 	if response.Type == schemas.ResponsesStreamResponseTypeInProgress &&
 		(state.responsesInProgressSeen || state.responsesOutputStarted) {
 		return ErrProviderResponseMalformed
+	}
+	if response.Response != nil && response.Response.Status == nil && responsesUsesAnthropicWire(state) {
+		switch response.Type {
+		case schemas.ResponsesStreamResponseTypeCreated, schemas.ResponsesStreamResponseTypeInProgress:
+			response.Response.Status = schemas.Ptr(schemas.ResponsesResponseStatusInProgress)
+		}
 	}
 	if err := validateResponsesStreamEventShape(response); err != nil {
 		return err
@@ -230,8 +270,20 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 		}
 		state.responsesStreamEnded = true
 	}
-	state.responsesNextSequence++
 	return nil
+}
+
+// claudeEventWithoutResponsesForm reports a chunk for one of Claude's events that a Responses client
+// has no event for: a ping, the results of a safeguard, or, in a Messages stream, whose client gets
+// Claude's own events, any event that core makes no other chunk of.
+func claudeEventWithoutResponsesForm(state *State, kind schemas.ResponsesStreamResponseType) bool {
+	switch kind {
+	case schemas.ResponsesStreamResponseTypePing, schemas.ResponsesStreamResponseTypeSafeguardsUpdate:
+		return responsesUsesAnthropicWire(state)
+	case schemas.ResponsesStreamResponseTypeProviderRawEvent:
+		return messagesRequest(state)
+	}
+	return false
 }
 
 func discardUnexposedChatFields(response *schemas.BifrostChatResponse) {
@@ -266,11 +318,17 @@ func discardUnexposedResponsesStreamFields(response *schemas.BifrostResponsesStr
 	discardUnexposedResponsesFields(response.Response)
 }
 
-// setClaudeReplyStatus completes a reply that Claude ended for a reason that a Responses status has
-// no word for, such as a paused turn (pause_turn) or a pause after compaction. Core leaves its status
-// out, and the reply's stop_reason tells the client why it ended.
-func setClaudeReplyStatus(state *State, response *schemas.BifrostResponsesResponse) {
-	if response != nil && response.Status == nil && response.StopReason != nil && responsesUsesAnthropicWire(state) {
+// completeClaudeReply fills in what core leaves out of a reply of Claude's: its object, and the status
+// of one that Claude ended for a reason that a Responses status has no word for, such as a paused turn
+// (pause_turn) or a pause after compaction. The reply's stop_reason tells the client why it ended.
+func completeClaudeReply(state *State, response *schemas.BifrostResponsesResponse) {
+	if response == nil || !responsesUsesAnthropicWire(state) {
+		return
+	}
+	if response.Object == "" {
+		response.Object = "response"
+	}
+	if response.Status == nil && response.StopReason != nil {
 		response.Status = schemas.Ptr(schemas.ResponsesResponseStatusCompleted)
 	}
 }
@@ -343,7 +401,7 @@ func validResponsesStreamType(value schemas.ResponsesStreamResponseType) bool {
 		schemas.ResponsesStreamResponseTypeWebFetchCallCompleted,
 		schemas.ResponsesStreamResponseTypeFileSearchCallInProgress,
 		schemas.ResponsesStreamResponseTypeFileSearchCallSearching,
-		schemas.ResponsesStreamResponseTypeFileSearchCallCompleted,
+		streamFileSearchCompleted,
 		schemas.ResponsesStreamResponseTypeCodeInterpreterCallInProgress,
 		schemas.ResponsesStreamResponseTypeCodeInterpreterCallInterpreting,
 		schemas.ResponsesStreamResponseTypeCodeInterpreterCallCompleted,
@@ -370,7 +428,7 @@ func validResponsesStreamType(value schemas.ResponsesStreamResponseType) bool {
 		schemas.ResponsesStreamResponseTypeShellCallOutputContentDone,
 		schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDelta,
 		schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDone,
-		schemas.ResponsesStreamResponseTypeCompactionCompacting,
+		streamCompactionCompacting,
 		schemas.ResponsesStreamResponseTypeMCPListToolsInProgress,
 		schemas.ResponsesStreamResponseTypeMCPListToolsCompleted,
 		schemas.ResponsesStreamResponseTypeMCPListToolsFailed,

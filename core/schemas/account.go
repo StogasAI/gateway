@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -582,8 +581,8 @@ func GetVertexEndpoint(ctx *BifrostContext) *VertexEndpoint {
 // ResolveFamily returns the model family for the current attempt, walking
 // the precedence: explicit alias ModelFamily → alias ModelName → alias
 // ModelID → alias Key. When no alias matched, falls back to substring
-// matching against the request-scoped canonical model, or fallbackModel
-// (typically request.Model) when none is installed.
+// matching against fallbackModel (typically request.Model), preserving
+// pre-refactor behavior.
 //
 // Returns an empty ModelFamily if nothing matches.
 func ResolveFamily(ctx *BifrostContext, fallbackModel string) ModelFamily {
@@ -598,7 +597,7 @@ func ResolveFamily(ctx *BifrostContext, fallbackModel string) ModelFamily {
 		}
 		candidates = append(candidates, ra.Config.ModelID, ra.Key)
 	} else {
-		candidates = append(candidates, requestCanonicalModel(ctx, fallbackModel))
+		candidates = append(candidates, fallbackModel)
 	}
 	for _, s := range candidates {
 		switch {
@@ -971,9 +970,6 @@ type AzureKeyConfig struct {
 //     profile, static AWS env keys) is federated into a GCP token via Workload Identity Federation.
 //  2. AuthCredentials set: the credentials JSON (service account, external_account, ...) is used as-is.
 //  3. Neither set: Application Default Credentials (GKE Workload Identity, GCE metadata, gcloud ADC).
-//
-// Modes 1 and 3, and external-account or impersonated JSON in mode 2, use the
-// machine's own identity and require UseHostCloudCredentials.
 type VertexKeyConfig struct {
 	ProjectID       SecretVar `json:"project_id"`
 	ProjectNumber   SecretVar `json:"project_number"`
@@ -984,6 +980,8 @@ type VertexKeyConfig struct {
 	ForceSingleRegion bool `json:"force_single_region,omitempty"`
 	// UseSessionRouting sends prompt_cache_key to Gemini models as session_id, so Vertex reuses one replica's implicit cache.
 	UseSessionRouting bool `json:"use_session_routing,omitempty"`
+	// UseNativeStructuredOutput sends Claude response formats as output_config.format instead of the synthetic bf_so_* tool.
+	UseNativeStructuredOutput bool `json:"use_native_structured_output,omitempty"`
 	// AWSWorkloadIdentity federates the workload's AWS identity into GCP; see VertexAWSWorkloadIdentityConfig.
 	AWSWorkloadIdentity *VertexAWSWorkloadIdentityConfig `json:"aws_workload_identity,omitempty"`
 }
@@ -1209,18 +1207,6 @@ func NormalizeEndpointHost(v *SecretVar) string {
 	}
 	return host
 }
-
-// UseHostCloudCredentials lets a key that carries no credentials of its own
-// sign in with the machine's own identity: the AWS or Google identity
-// (environment, shared files, metadata server) for Bedrock, Bedrock Mantle,
-// SageMaker and Vertex, DefaultAzureCredential for Azure, and an identity
-// token file for Anthropic workload identity. A host that serves many tenants
-// sets it false, so such a key fails instead of borrowing the host's identity.
-var UseHostCloudCredentials = true
-
-// ErrHostCloudCredentials reports a key that would need the machine's own cloud
-// identity while UseHostCloudCredentials is false.
-var ErrHostCloudCredentials = errors.New("the key has no cloud credentials and the host's own identity is disabled")
 
 // BedrockKeyConfig represents the AWS Bedrock-specific configuration.
 // It contains AWS-specific settings required for authentication and service access.

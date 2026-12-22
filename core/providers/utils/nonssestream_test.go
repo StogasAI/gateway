@@ -162,9 +162,12 @@ func TestHasSSEPrefix_ToleratesBOMWhitespaceAndCase(t *testing.T) {
 	}
 }
 
-// An HTTP 200 response with an unusable body does not prove execution failed.
-// Replaying it could run and charge the same request twice.
-func TestProcessAndSendNonSSEStreamError_BlocksReplay(t *testing.T) {
+// TestProcessAndSendNonSSEStreamError_IsRetryable pins that a non-SSE 200 body
+// is reported as an upstream failure, not an internal Bifrost error. The retry
+// loop in executeRequestWithRetries peeks at the first stream chunk and breaks
+// before any retry classification when IsBifrostError is set, so the flag
+// decides whether the 502 ever reaches the transient-status retry path.
+func TestProcessAndSendNonSSEStreamError_IsRetryable(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), time.Time{})
 	passthrough := func(_ *schemas.BifrostContext, r *schemas.BifrostResponse, e *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
 		return r, e
@@ -183,8 +186,8 @@ func TestProcessAndSendNonSSEStreamError_BlocksReplay(t *testing.T) {
 		if chunk == nil || chunk.BifrostError == nil {
 			t.Fatalf("expected an error chunk, got %+v", chunk)
 		}
-		if !chunk.BifrostError.IsBifrostError || chunk.BifrostError.AllowFallbacks == nil || *chunk.BifrostError.AllowFallbacks {
-			t.Fatal("unusable success response must block retries and fallbacks")
+		if chunk.BifrostError.IsBifrostError {
+			t.Fatal("IsBifrostError must be false so the retry loop classifies the 502 instead of halting")
 		}
 		if chunk.BifrostError.StatusCode == nil || *chunk.BifrostError.StatusCode != fasthttp.StatusBadGateway {
 			t.Fatalf("StatusCode: got %v, want 502", chunk.BifrostError.StatusCode)

@@ -1,0 +1,737 @@
+package bridge
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
+	text := func(kind schemas.ResponsesMessageContentBlockType) schemas.ResponsesMessageContentBlock {
+		return schemas.ResponsesMessageContentBlock{Type: kind, Text: schemas.Ptr("x")}
+	}
+	message := func(role schemas.ResponsesMessageRoleType, blocks ...schemas.ResponsesMessageContentBlock) schemas.ResponsesMessage {
+		return schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage), Role: schemas.Ptr(role), Content: &schemas.ResponsesMessageContent{ContentBlocks: blocks}}
+	}
+	function := schemas.ResponsesTool{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("lookup")}
+	tests := []struct {
+		name    string
+		request schemas.BifrostResponsesRequest
+		param   string
+		feature string
+	}{
+		{"background", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Background: schemas.Ptr(true)}}, "background", "background mode"},
+		{"stored conversation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Conversation: &schemas.ResponsesResponseConversation{}}}, "conversation", "stored conversations"},
+		{"stored response", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{PreviousResponseID: schemas.Ptr("resp_1")}}, "previous_response_id", "stored responses"},
+		{"tool call limit", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{MaxToolCalls: schemas.Ptr(2)}}, "max_tool_calls", "a limit on tool calls"},
+		{"automatic truncation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Truncation: schemas.Ptr("auto")}}, "truncation", "automatic truncation"},
+		{"include", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Include: []string{schemas.ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning, "web_search_call.results"}}},
+			"include[2]", "the web_search_call.results output"},
+		{"reasoning context", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Reasoning: &schemas.ResponsesParametersReasoning{Context: schemas.Ptr("all")}}},
+			"reasoning.context", "the reasoning context setting"},
+		{"hosted tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function, {Type: schemas.ResponsesToolTypeWebSearch}}}},
+			"tools[1].type", "web_search tools"},
+		{"async tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("f"), Async: schemas.Ptr(true)}}}},
+			"tools[0].async", "async tools"},
+		{"output schema", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{
+			Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("f"), ResponsesToolFunction: &schemas.ResponsesToolFunction{OutputSchema: &schemas.OrderedMap{}},
+		}}}}, "tools[0].output_schema", "function output schemas"},
+		{"hosted tool choice", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function},
+			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceTypeFileSearch}}}},
+			"tool_choice.type", "file_search tools"},
+		{"allowed hosted tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function},
+			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{
+				Type: schemas.ResponsesToolChoiceTypeAllowedTools, Tools: []schemas.ResponsesToolChoiceAllowedToolDef{{Type: "function", Name: schemas.Ptr("lookup")}, {Type: "mcp"}},
+			}}}}, "tool_choice.tools[1].type", "mcp tools"},
+		{"text format", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Text: &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "grammar"}}}},
+			"text.format.type", "the grammar text format"},
+		{"hosted item", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesInputMessageContentBlockTypeText)),
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeItemReference)}}}, "input[1].type", "item_reference items"},
+		{"custom tool call", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeCustomToolCall)}}},
+			"input[0].type", "custom_tool_call items"},
+		{"custom tool in a namespace", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function, {
+			Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"), ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{
+				{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}, {Type: schemas.ResponsesToolTypeCustom, Name: schemas.Ptr("query")},
+			}},
+		}}}}, "tools[1].tools[1].type", "custom tools"},
+		{"call to an undeclared namespace", schemas.BifrostResponsesRequest{
+			Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"),
+				ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}}}}}},
+			Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: schemas.Ptr("f"), Namespace: schemas.Ptr("crm")}}},
+		}, "input[0].namespace", "calls to namespace tools that tools does not list"},
+		{"output text in a user message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesOutputMessageContentTypeText))}},
+			"input[0].content[0].type", "output_text parts in input messages"},
+		{"image in an assistant message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleAssistant,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage})}}, "input[0].content[0].type", "input_image parts in assistant messages"},
+		{"media resolution", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage, MediaResolution: &schemas.MediaResolution{Level: "high"}})}},
+			"input[0].content[0].media_resolution", "media resolution settings"},
+		{"tool output part", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
+				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{text(schemas.ResponsesOutputMessageContentTypeRefusal)},
+			}}}}}, "input[0].output[0].type", "refusal parts in tool outputs"},
+		{"uploaded audio", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, FileID: schemas.Ptr("file-1")})}},
+			"input[0].content[0]", "audio that is not an audio file in a data URL"},
+		{"raw audio samples", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/pcm;base64,AAAA"),
+				AudioFormat: &schemas.ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: schemas.Ptr(16000)}})}},
+			"input[0].content[0]", "audio that is not an audio file in a data URL"},
+		{"audio in a tool output", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
+				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/wav;base64,UklG")}},
+			}}}}}, "input[0].output[0].type", "input_audio parts in tool outputs"},
+		{"video", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeVideoReference, FileID: schemas.Ptr("file-1")})}},
+			"input[0].content[0].type", "input_video_reference parts in input messages"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gap := ChatGap(&test.request)
+			if gap == nil || gap.Param != test.param || gap.Feature != test.feature {
+				t.Fatalf("gap = %+v, want %s: %s", gap, test.param, test.feature)
+			}
+		})
+	}
+}
+
+func TestChatGapAcceptsWhatChatCompletionsCarry(t *testing.T) {
+	request := schemas.BifrostResponsesRequest{
+		Params: &schemas.ResponsesParameters{
+			Include:    []string{schemas.ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning},
+			Truncation: schemas.Ptr("disabled"),
+			Reasoning:  &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), Summary: schemas.Ptr("auto"), Context: schemas.Ptr("auto")},
+			Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("lookup")}, {Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"),
+				ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}}}}},
+			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{
+				Type: schemas.ResponsesToolChoiceTypeAllowedTools, Tools: []schemas.ResponsesToolChoiceAllowedToolDef{{Type: "function", Name: schemas.Ptr("lookup")}},
+			}},
+			Text: &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "json_object"}},
+		},
+		Input: []schemas.ResponsesMessage{
+			{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleDeveloper), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Be brief.")}},
+			{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+				{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: schemas.Ptr("Look")},
+				{Type: schemas.ResponsesInputMessageContentBlockTypeImage, ResponsesInputMessageContentBlockImage: &schemas.ResponsesInputMessageContentBlockImage{ImageURL: schemas.Ptr("https://example.com/a.png")}},
+				{Type: schemas.ResponsesInputMessageContentBlockTypeFile, ResponsesInputMessageContentBlockFile: &schemas.ResponsesInputMessageContentBlockFile{FileData: schemas.Ptr("data:application/pdf;base64,AA==")}},
+				{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/mpeg;base64,SUQz")},
+			}}},
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+				{Type: schemas.ResponsesOutputMessageContentTypeReasoning, Text: schemas.Ptr("think")},
+			}}},
+			{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+				{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("Calling.")},
+				{Type: schemas.ResponsesOutputMessageContentTypeRefusal, ResponsesOutputMessageContentRefusal: &schemas.ResponsesOutputMessageContentRefusal{Refusal: "no"}},
+			}}},
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c1"), Name: schemas.Ptr("lookup"), Arguments: schemas.Ptr("{}")}},
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c1"),
+				Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("42")}}},
+			// The flattening renames a call to a declared namespace tool, and functions holds top-level tools.
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c2"), Name: schemas.Ptr("find"), Namespace: schemas.Ptr("crm"), Arguments: schemas.Ptr("{}")}},
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c3"), Name: schemas.Ptr("lookup"), Namespace: schemas.Ptr("functions"), Arguments: schemas.Ptr("{}")}},
+		},
+	}
+	if gap := ChatGap(&request); gap != nil {
+		t.Fatalf("gap = %+v, want none", gap)
+	}
+	var none *schemas.BifrostResponsesRequest
+	if gap := ChatGap(none); gap != nil {
+		t.Fatalf("nil request gap = %+v", gap)
+	}
+}
+
+func TestChatRequestCarriesParameters(t *testing.T) {
+	tools := []schemas.ResponsesTool{
+		{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("a"), CacheControl: &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}, DeferLoading: schemas.Ptr(true)},
+		{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("b"), Description: schemas.Ptr("B"), ResponsesToolFunction: &schemas.ResponsesToolFunction{Strict: schemas.Ptr(true)}},
+		{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr(" ")},
+		{Type: schemas.ResponsesToolTypeWebSearch},
+	}
+	request := &schemas.BifrostResponsesRequest{
+		Model: "m",
+		Params: &schemas.ResponsesParameters{
+			FrequencyPenalty: schemas.Ptr(0.1), PresencePenalty: schemas.Ptr(0.2), Temperature: schemas.Ptr(0.3), TopP: schemas.Ptr(0.4),
+			MaxOutputTokens: schemas.Ptr(100), User: schemas.Ptr("u"), SafetyIdentifier: schemas.Ptr("s"), Store: schemas.Ptr(false),
+			ParallelToolCalls: schemas.Ptr(false), PromptCacheKey: schemas.Ptr("k"), Metadata: &map[string]any{"a": "b"},
+			Include: []string{schemas.ResponsesIncludeOutputTextLogProbs}, TopLogProbs: schemas.Ptr(3),
+			StreamOptions: &schemas.ResponsesStreamOptions{IncludeObfuscation: schemas.Ptr(false)},
+			Reasoning:     &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("low"), GenerateSummary: schemas.Ptr("auto")},
+			Text:          &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "json_object"}, Verbosity: schemas.Ptr("low")},
+			Instructions:  schemas.Ptr("Answer in French."),
+			Tools:         tools,
+			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{
+				Type: schemas.ResponsesToolChoiceTypeAllowedTools, Mode: schemas.Ptr("required"),
+				Tools: []schemas.ResponsesToolChoiceAllowedToolDef{{Type: "function", Name: schemas.Ptr("b")}},
+			}},
+			ExtraParams: map[string]any{"top_k": 5},
+		},
+		Input: []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleDeveloper), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Be brief.")}}},
+	}
+	chat := ChatRequest(request)
+	p := chat.Params
+	if *p.FrequencyPenalty != 0.1 || *p.PresencePenalty != 0.2 || *p.Temperature != 0.3 || *p.TopP != 0.4 ||
+		*p.MaxCompletionTokens != 100 || *p.User != "u" || *p.SafetyIdentifier != "s" || *p.Store ||
+		*p.ParallelToolCalls || *p.PromptCacheKey != "k" || (*p.Metadata)["a"] != "b" || p.ExtraParams["top_k"] != 5 {
+		t.Fatalf("parameters were not carried: %+v", p)
+	}
+	if p.LogProbs == nil || !*p.LogProbs || p.TopLogProbs == nil || *p.TopLogProbs != 3 {
+		t.Fatalf("logprobs = %v, top_logprobs = %v", p.LogProbs, p.TopLogProbs)
+	}
+	if p.StreamOptions == nil || p.StreamOptions.IncludeUsage == nil || !*p.StreamOptions.IncludeUsage || *p.StreamOptions.IncludeObfuscation {
+		t.Fatalf("stream_options = %+v", p.StreamOptions)
+	}
+	if p.Reasoning == nil || *p.Reasoning.Effort != "low" || *p.Reasoning.Summary != "auto" {
+		t.Fatalf("reasoning = %+v", p.Reasoning)
+	}
+	if p.Verbosity == nil || *p.Verbosity != "low" || responseFormatAsMap(t, p.ResponseFormat)["type"] != "json_object" {
+		t.Fatalf("text = %v, %v", p.Verbosity, p.ResponseFormat)
+	}
+	// allowed_tools keeps only the allowed tool, and the choice's mode chooses among them.
+	if len(p.Tools) != 1 || p.Tools[0].Function.Name != "b" || *p.Tools[0].Function.Description != "B" || !*p.Tools[0].Function.Strict {
+		t.Fatalf("tools = %+v", p.Tools)
+	}
+	if p.ToolChoice == nil || p.ToolChoice.ChatToolChoiceStr == nil || *p.ToolChoice.ChatToolChoiceStr != "required" {
+		t.Fatalf("tool_choice = %+v", p.ToolChoice)
+	}
+	if len(chat.Input) != 2 || chat.Input[0].Role != schemas.ChatMessageRoleSystem || *chat.Input[0].Content.ContentStr != "Answer in French." ||
+		chat.Input[1].Role != schemas.ChatMessageRoleSystem {
+		t.Fatalf("input = %+v", chat.Input)
+	}
+
+	// Without allowed_tools, every function tool keeps its cache mark and Anthropic flags.
+	request.Params.ToolChoice = &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceTypeAny}}
+	request.Params.Include = nil
+	p = ChatRequest(request).Params
+	if len(p.Tools) != 2 || p.Tools[0].CacheControl == nil || p.Tools[0].DeferLoading == nil || !*p.Tools[0].DeferLoading {
+		t.Fatalf("tools = %+v", p.Tools)
+	}
+	if p.ToolChoice == nil || *p.ToolChoice.ChatToolChoiceStr != "required" {
+		t.Fatalf("any tool choice = %+v, want required", p.ToolChoice)
+	}
+	if p.LogProbs != nil || p.TopLogProbs != nil {
+		t.Fatalf("top_logprobs without include must stay out: %v, %v", p.LogProbs, p.TopLogProbs)
+	}
+}
+
+func TestChatMessagesJoinAnAssistantTurn(t *testing.T) {
+	cache := &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}
+	items := []schemas.ResponsesMessage{
+		{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Weather?")}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ID: schemas.Ptr("rs_1"), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+			{Type: schemas.ResponsesOutputMessageContentTypeReasoning, Text: schemas.Ptr("Need ")},
+			{Type: schemas.ResponsesOutputMessageContentTypeReasoning, Text: schemas.Ptr("a tool.")},
+		}}},
+		{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("Checking.")},
+		}}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), CacheControl: cache, ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c1"), Name: schemas.Ptr("weather"), Arguments: schemas.Ptr(`{"city":"Paris"}`)}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c2"), Name: schemas.Ptr("time")}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput), Status: schemas.Ptr(schemas.ResponsesResponseStatusIncomplete),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c1"), Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("rain")}}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput), CacheControl: cache, ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c2")}},
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeRefusal), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("I can't share that.")}},
+		{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Thanks")}},
+	}
+	messages := chatMessages(items)
+	if len(messages) != 6 {
+		t.Fatalf("messages = %d, want user, assistant, tool, tool, assistant, user: %+v", len(messages), messages)
+	}
+	turn := messages[1]
+	if turn.Role != schemas.ChatMessageRoleAssistant || *turn.Content.ContentStr != "Checking." || *turn.Reasoning != "Need a tool." ||
+		turn.ReasoningDetails != nil {
+		t.Fatalf("assistant turn = %+v", turn)
+	}
+	calls := turn.ToolCalls
+	if len(calls) != 2 || *calls[0].ID != "c1" || *calls[0].Function.Name != "weather" || calls[0].Function.Arguments != `{"city":"Paris"}` ||
+		calls[0].CacheControl != cache || calls[1].Index != 1 || calls[1].Function.Arguments != "" || *calls[1].Type != "function" {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if out := messages[2]; out.Role != schemas.ChatMessageRoleTool || *out.ToolCallID != "c1" || *out.Content.ContentStr != "rain" || out.IsError == nil || !*out.IsError {
+		t.Fatalf("first tool message = %+v", out)
+	}
+	if out := messages[3]; *out.ToolCallID != "c2" || len(out.Content.ContentBlocks) != 1 || *out.Content.ContentBlocks[0].Text != "" ||
+		out.Content.ContentBlocks[0].CacheControl != cache || out.IsError != nil {
+		t.Fatalf("second tool message = %+v", out)
+	}
+	if refusal := messages[4]; refusal.Role != schemas.ChatMessageRoleAssistant || *refusal.Refusal != "I can't share that." || refusal.Content != nil {
+		t.Fatalf("refusal = %+v", refusal)
+	}
+}
+
+func TestChatMessagesKeepReasoningAndMarkedText(t *testing.T) {
+	cache := &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}
+	messages := chatMessages([]schemas.ResponsesMessage{
+		{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ID: schemas.Ptr("rs_1"),
+			Content:            &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesOutputMessageContentTypeReasoning, Text: schemas.Ptr("think")}}},
+			ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{{Type: schemas.ResponsesReasoningContentBlockTypeSummaryText, Text: "sum"}}, EncryptedContent: schemas.Ptr("enc")}},
+		{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("a")},
+			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("b"), CacheControl: cache},
+		}}},
+	})
+	if len(messages) != 1 {
+		t.Fatalf("messages = %+v", messages)
+	}
+	turn := messages[0]
+	want := []schemas.ChatReasoningDetails{
+		{ID: schemas.Ptr("rs_1"), Index: 0, Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("think")},
+		{ID: schemas.Ptr("rs_1"), Index: 1, Type: schemas.BifrostReasoningDetailsTypeSummary, Summary: schemas.Ptr("sum")},
+		{ID: schemas.Ptr("rs_1"), Index: 2, Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr("enc")},
+	}
+	if !reflect.DeepEqual(turn.ReasoningDetails, want) || *turn.Reasoning != "think" {
+		t.Fatalf("reasoning = %v, details = %+v", turn.Reasoning, turn.ReasoningDetails)
+	}
+	blocks := turn.Content.ContentBlocks
+	if len(blocks) != 2 || *blocks[0].Text != "a" || blocks[1].CacheControl != cache || blocks[0].Type != schemas.ChatContentBlockTypeText {
+		t.Fatalf("content = %+v", turn.Content)
+	}
+	// A turn with only reasoning still has content, which Chat Completions requires without calls.
+	reasoningOnly := chatMessages([]schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), Content: &schemas.ResponsesMessageContent{
+		ContentBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesOutputMessageContentTypeReasoning, Text: schemas.Ptr("t")}},
+	}}})
+	if len(reasoningOnly) != 1 || reasoningOnly[0].Content == nil || *reasoningOnly[0].Content.ContentStr != "" {
+		t.Fatalf("reasoning-only turn = %+v", reasoningOnly)
+	}
+}
+
+// chatReply is a Chat Completions reply with reasoning, text, a refusal and two tool calls.
+func chatReply(finish string) *schemas.BifrostChatResponse {
+	return &schemas.BifrostChatResponse{
+		ID: "chatcmpl-1", Created: 100, Model: "m",
+		Usage: &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 5, TotalTokens: 8},
+		Choices: []schemas.BifrostResponseChoice{{
+			FinishReason: schemas.Ptr(finish),
+			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+				Role:    schemas.ChatMessageRoleAssistant,
+				Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Checking.")},
+				ChatAssistantMessage: &schemas.ChatAssistantMessage{
+					Reasoning: schemas.Ptr("Need tools."),
+					ToolCalls: []schemas.ChatAssistantMessageToolCall{
+						{ID: schemas.Ptr("c1"), Type: schemas.Ptr("function"), Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("weather"), Arguments: `{"city":"Paris"}`}},
+						{Index: 1, ID: schemas.Ptr("c2"), Type: schemas.Ptr("function"), Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("time"), Arguments: "{}"}},
+					},
+				},
+			}},
+		}},
+	}
+}
+
+func TestResponsesReplyOrdersOutput(t *testing.T) {
+	response := ResponsesReply(chatReply("tool_calls"))
+	if *response.ID != "chatcmpl-1" || *response.Status != schemas.ResponsesResponseStatusCompleted ||
+		response.CompletedAt == nil || response.Usage.TotalTokens != 8 || response.ExtraFields.RequestType != schemas.ResponsesRequest {
+		t.Fatalf("response = %+v", response)
+	}
+	var kinds, ids []string
+	for _, item := range response.Output {
+		kinds = append(kinds, string(*item.Type))
+		ids = append(ids, *item.ID)
+	}
+	if !reflect.DeepEqual(kinds, []string{"reasoning", "message", "function_call", "function_call"}) ||
+		!reflect.DeepEqual(ids, []string{"rs_chatcmpl-1_0", "msg_chatcmpl-1_1", "fc_chatcmpl-1_2", "fc_chatcmpl-1_3"}) {
+		t.Fatalf("output = %v %v", kinds, ids)
+	}
+	if text := *response.Output[0].Content.ContentBlocks[0].Text; text != "Need tools." {
+		t.Fatalf("reasoning = %q", text)
+	}
+
+	cut := ResponsesReply(chatReply("length"))
+	if *cut.Status != schemas.ResponsesResponseStatusIncomplete || cut.IncompleteDetails.Reason != schemas.ResponsesResponseIncompleteReasonMaxOutputTokens ||
+		cut.CompletedAt != nil || *cut.Output[3].Status != schemas.ResponsesResponseStatusIncomplete || *cut.Output[2].Status != schemas.ResponsesResponseStatusCompleted {
+		t.Fatalf("cut reply = %+v", cut)
+	}
+
+	long := chatReply("stop")
+	long.ID = strings.Repeat("x", 100)
+	if converted := ResponsesReply(long); *converted.ID != long.ID || len(*converted.Output[0].ID) > 40 {
+		t.Fatalf("long ID = %q, item ID = %q", *converted.ID, *converted.Output[0].ID)
+	}
+}
+
+func TestResponsesReplyCarriesLogProbsAndCitations(t *testing.T) {
+	reply := &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+		FinishReason: schemas.Ptr("stop"),
+		LogProbs:     &schemas.BifrostLogProbs{Content: []schemas.ContentLogProb{{Token: "Hi", LogProb: -0.1, TopLogProbs: []schemas.LogProb{{Token: "Hi", LogProb: -0.1}}}}},
+		ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+			Role:    schemas.ChatMessageRoleAssistant,
+			Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("Hi")}, {Type: schemas.ChatContentBlockTypeRefusal, Refusal: schemas.Ptr("no")}}},
+			// An annotation of a type that Chat Completions does not define is left out.
+			ChatAssistantMessage: &schemas.ChatAssistantMessage{Annotations: []schemas.ChatAssistantMessageAnnotation{{
+				Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{StartIndex: 0, EndIndex: 2, Title: "T", URL: schemas.Ptr("https://example.com")},
+			}, {Type: "file_citation"}}},
+		}},
+	}}}
+	blocks := ResponsesReply(reply).Output[0].Content.ContentBlocks
+	if len(blocks) != 2 || blocks[1].Type != schemas.ResponsesOutputMessageContentTypeRefusal || blocks[1].ResponsesOutputMessageContentRefusal.Refusal != "no" {
+		t.Fatalf("blocks = %+v", blocks)
+	}
+	text := blocks[0].ResponsesOutputMessageContentText
+	if len(text.LogProbs) != 1 || text.LogProbs[0].Token != "Hi" || len(text.LogProbs[0].TopLogProbs) != 1 ||
+		len(text.Annotations) != 1 || *text.Annotations[0].URL != "https://example.com" || *text.Annotations[0].EndIndex != 2 {
+		t.Fatalf("text part = %+v", text)
+	}
+}
+
+// A provider that lists the tokens of the reasoning and the tool calls with the text's, as vLLM
+// does, gives the text only the run of tokens that spells it.
+func TestReplyTextTakesOnlyItsOwnLogProbs(t *testing.T) {
+	tokens := func(texts ...string) []schemas.ContentLogProb {
+		out := make([]schemas.ContentLogProb, len(texts))
+		for i, text := range texts {
+			out[i] = schemas.ContentLogProb{Token: text, LogProb: -float64(i)}
+		}
+		return out
+	}
+	calls := []schemas.ChatAssistantMessageToolCall{{ID: schemas.Ptr("c1"), Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("f"), Arguments: "{}"}}}
+	tests := []struct {
+		name      string
+		text      string
+		reasoning *string
+		calls     []schemas.ChatAssistantMessageToolCall
+		tokens    []schemas.ContentLogProb
+		want      []string
+	}{
+		{"only text", "Hi \u00e9", nil, nil, tokens("Hi", " \ufffd", "\ufffd"), []string{"Hi", " \ufffd", "\ufffd"}},
+		{"reasoning first", "4", schemas.Ptr("So: 4"), nil, tokens("So", ":", " ", "4", "</think>", "\n\n", "", "4", "", "<|im_end|>"), []string{"4"}},
+		{"calls after", "Checking.", nil, calls, tokens("Checking", ".", "<tool_call>", `{"q":"x"}`, "</tool_call>"), []string{"Checking", "."}},
+		{"calls that repeat the text", "x", nil, calls, tokens("x", "<tool_call>", `{"q":"`, "x", `"}`), []string{"x"}},
+		{"reasoning that repeats the text before calls", "I'll check.", schemas.Ptr("I'll check."), calls,
+			tokens("I'll", " check", ".", "</think>", "I'll", " check", ".", "<tool_call>", `{"q":1}`, "</tool_call>"), []string{"I'll", " check", "."}},
+		{"calls after reasoning that the tokens do not spell", "x", schemas.Ptr("r"), calls, tokens("x", "<tool_call>", `{"q":"`, "x", `"}`), nil},
+		{"split character", "\u00e9", schemas.Ptr("r"), nil, tokens("r", "</think>", "\ufffd", "\ufffd"), nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reply := &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+				FinishReason: schemas.Ptr("stop"),
+				LogProbs:     &schemas.BifrostLogProbs{Content: test.tokens},
+				ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+					Role:                 schemas.ChatMessageRoleAssistant,
+					Content:              &schemas.ChatMessageContent{ContentStr: schemas.Ptr(test.text)},
+					ChatAssistantMessage: &schemas.ChatAssistantMessage{Reasoning: test.reasoning, ToolCalls: test.calls},
+				}},
+			}}}
+			var got []string
+			for _, item := range ResponsesReply(reply).Output {
+				if *item.Type == schemas.ResponsesMessageTypeMessage {
+					for _, token := range item.Content.ContentBlocks[0].LogProbs {
+						got = append(got, token.Token)
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("text tokens = %q, want %q", got, test.want)
+			}
+		})
+	}
+
+	// A stream chunk that holds the end of the reasoning and the start of the text gives the text
+	// the text's tokens.
+	var state ResponsesStream
+	chunk := &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+		LogProbs:                 &schemas.BifrostLogProbs{Content: tokens("done", "</think>", "Hi")},
+		ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("done"), Content: schemas.Ptr("Hi")}},
+	}}}
+	var deltas int
+	for _, event := range state.Events(chunk) {
+		if event.Type == schemas.ResponsesStreamResponseTypeOutputTextDelta {
+			deltas++
+			if len(event.LogProbs) != 1 || event.LogProbs[0].Token != "Hi" {
+				t.Fatalf("text delta tokens = %+v", event.LogProbs)
+			}
+		}
+	}
+	if deltas != 1 {
+		t.Fatalf("%d text deltas", deltas)
+	}
+}
+
+// streamOf streams a reply as a provider would: reasoning, text and the tool calls, each in
+// pieces, with the second tool call's arguments split around more text, then the finish reason
+// and a chunk with only the usage.
+func streamOf(reply *schemas.BifrostChatResponse) []*schemas.BifrostChatResponse {
+	message := reply.Choices[0].ChatNonStreamResponseChoice.Message
+	chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string) *schemas.BifrostChatResponse {
+		return &schemas.BifrostChatResponse{ID: reply.ID, Created: reply.Created, Model: reply.Model, Choices: []schemas.BifrostResponseChoice{{
+			FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta},
+		}}}
+	}
+	reasoning := *message.Reasoning
+	text := *message.Content.ContentStr
+	calls := message.ToolCalls
+	return []*schemas.BifrostChatResponse{
+		{Choices: []schemas.BifrostResponseChoice{}},
+		chunk(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Reasoning: schemas.Ptr(reasoning[:4])}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr(reasoning[4:])}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(text[:3])}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{ID: calls[0].ID, Function: schemas.ChatAssistantMessageToolCallFunction{Name: calls[0].Function.Name, Arguments: calls[0].Function.Arguments}}}}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{Index: 1, ID: calls[1].ID, Function: schemas.ChatAssistantMessageToolCallFunction{Name: calls[1].Function.Name, Arguments: "{"}}}}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(text[3:]), ToolCalls: []schemas.ChatAssistantMessageToolCall{{Index: 1, Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: "}"}}}}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{}, reply.Choices[0].FinishReason),
+		{ID: reply.ID, Choices: []schemas.BifrostResponseChoice{}, Usage: reply.Usage},
+	}
+}
+
+// contiguous checks that each item's events come between its output_item.added and
+// output_item.done, and that no two items are open at once.
+func contiguous(t *testing.T, events []*schemas.BifrostResponsesStreamResponse) {
+	t.Helper()
+	open := -1
+	for i, event := range events {
+		switch {
+		case event.Type == schemas.ResponsesStreamResponseTypeOutputItemAdded:
+			if open != -1 {
+				t.Fatalf("event %d opens item %d while item %d is open", i, *event.OutputIndex, open)
+			}
+			open = *event.OutputIndex
+		case event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone:
+			if *event.OutputIndex != open {
+				t.Fatalf("event %d completes item %d while item %d is open", i, *event.OutputIndex, open)
+			}
+			open = -1
+		case event.OutputIndex != nil && *event.OutputIndex != open:
+			t.Fatalf("event %d (%s) is about item %d while item %d is open", i, event.Type, *event.OutputIndex, open)
+		}
+		if event.SequenceNumber != i {
+			t.Fatalf("event %d has sequence number %d", i, event.SequenceNumber)
+		}
+	}
+}
+
+func TestStreamEndsAsTheUnaryReply(t *testing.T) {
+	for _, finish := range []string{"tool_calls", "length"} {
+		t.Run(finish, func(t *testing.T) {
+			reply := chatReply(finish)
+			var state ResponsesStream
+			var events []*schemas.BifrostResponsesStreamResponse
+			for _, chunk := range streamOf(reply) {
+				events = append(events, state.Events(chunk)...)
+			}
+			contiguous(t, events)
+			terminal := events[len(events)-1]
+			unary := ResponsesReply(reply)
+			wantType := schemas.ResponsesStreamResponseTypeCompleted
+			if finish == "length" {
+				wantType = schemas.ResponsesStreamResponseTypeIncomplete
+			}
+			if terminal.Type != wantType || *terminal.Response.Status != *unary.Status || *terminal.Response.ID != *unary.ID {
+				t.Fatalf("terminal = %s %+v", terminal.Type, terminal.Response)
+			}
+			got, _ := json.Marshal(terminal.Response.Output)
+			want, _ := json.Marshal(unary.Output)
+			if string(got) != string(want) {
+				t.Fatalf("stream output\n%s\nunary output\n%s", got, want)
+			}
+			var reasoning, text strings.Builder
+			for _, event := range events {
+				switch event.Type {
+				case schemas.ResponsesStreamResponseTypeReasoningTextDelta:
+					reasoning.WriteString(*event.Delta)
+				case schemas.ResponsesStreamResponseTypeOutputTextDelta:
+					text.WriteString(*event.Delta)
+				case schemas.ResponsesStreamResponseTypeOutputItemDone:
+					if *event.Item.ID != *terminal.Response.Output[*event.OutputIndex].ID {
+						t.Fatalf("item %d done with ID %s", *event.OutputIndex, *event.Item.ID)
+					}
+				}
+			}
+			if reasoning.String() != "Need tools." || text.String() != "Checking." {
+				t.Fatalf("deltas: reasoning %q, text %q", reasoning.String(), text.String())
+			}
+		})
+	}
+}
+
+// A refusal that follows text closes the text part and opens a refusal part, as the unary reply
+// holds both.
+func TestStreamTextThenRefusal(t *testing.T) {
+	chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string) *schemas.BifrostChatResponse {
+		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}}}
+	}
+	var state ResponsesStream
+	var events []*schemas.BifrostResponsesStreamResponse
+	for _, c := range []*schemas.BifrostChatResponse{
+		chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Well. ")}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{Refusal: schemas.Ptr("No.")}, nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop")),
+	} {
+		events = append(events, state.Events(c)...)
+	}
+	contiguous(t, events)
+	unary := ResponsesReply(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+		FinishReason: schemas.Ptr("stop"),
+		ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+			Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Well. ")},
+			ChatAssistantMessage: &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("No.")},
+		}},
+	}}})
+	got, _ := json.Marshal(events[len(events)-1].Response.Output)
+	want, _ := json.Marshal(unary.Output)
+	if string(got) != string(want) {
+		t.Fatalf("stream output\n%s\nunary output\n%s", got, want)
+	}
+}
+
+func TestStreamToolCallQuirks(t *testing.T) {
+	chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string) *schemas.BifrostChatResponse {
+		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}}}
+	}
+	call := func(id, name *string, arguments string) schemas.ChatStreamResponseChoiceDelta {
+		return schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{{ID: id, Function: schemas.ChatAssistantMessageToolCallFunction{Name: name, Arguments: arguments}}}}
+	}
+	run := func(chunks ...*schemas.BifrostChatResponse) []*schemas.BifrostResponsesStreamResponse {
+		var state ResponsesStream
+		var events []*schemas.BifrostResponsesStreamResponse
+		for _, c := range chunks {
+			events = append(events, state.Events(c)...)
+		}
+		return events
+	}
+
+	// Every call at index 0, each with its own ID, and a call without an ID.
+	events := run(
+		chunk(call(schemas.Ptr("a"), schemas.Ptr("one"), `{"x":1}`), nil),
+		chunk(call(schemas.Ptr("b"), schemas.Ptr("two"), "{}"), nil),
+		chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("tool_calls")),
+	)
+	output := events[len(events)-1].Response.Output
+	if len(output) != 2 || *output[0].CallID != "a" || *output[0].Arguments != `{"x":1}` || *output[1].CallID != "b" || *output[1].Name != "two" {
+		t.Fatalf("calls = %+v", output)
+	}
+	events = run(chunk(call(nil, schemas.Ptr("one"), "{}"), nil), chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("tool_calls")))
+	if output := events[len(events)-1].Response.Output; len(output) != 1 || !strings.HasPrefix(*output[0].CallID, "call_") {
+		t.Fatalf("call without an ID = %+v", output)
+	}
+
+	// What the conversion cannot represent ends the stream with an error event.
+	for name, chunks := range map[string][]*schemas.BifrostChatResponse{
+		"call without a name": {chunk(call(schemas.Ptr("a"), nil, "{}"), nil), chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("tool_calls"))},
+		"second choice":       {{ID: "c", Choices: []schemas.BifrostResponseChoice{{Index: 1, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}}}}}},
+		"text after finish":   {chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}, schemas.Ptr("stop")), chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("y")}, nil)},
+		// vLLM ends an aborted request with abort, which a reply leaves without a status.
+		"unknown finish reason": {chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}, schemas.Ptr("abort"))},
+	} {
+		events := run(chunks...)
+		if last := events[len(events)-1]; last.Type != schemas.ResponsesStreamResponseTypeError || last.Message == nil {
+			t.Fatalf("%s: last event = %+v", name, last)
+		}
+	}
+}
+
+// A reply and its stream give each reasoning ID its own item, as OpenAI pairs encrypted reasoning
+// with the ID of its item, and leave a finish reason that Responses has no status for to the
+// caller.
+func TestReplyAndStreamAgree(t *testing.T) {
+	details := []schemas.ChatReasoningDetails{
+		{ID: schemas.Ptr("rs_a"), Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("one")},
+		{ID: schemas.Ptr("rs_b"), Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr("ENC_B")},
+	}
+	want := []string{"rs_a one ", "rs_b  ENC_B"}
+	reasoning := func(output []schemas.ResponsesMessage) []string {
+		var items []string
+		for _, item := range output {
+			text, encrypted := "", ""
+			if item.Content != nil {
+				text = *item.Content.ContentBlocks[0].Text
+			}
+			if item.EncryptedContent != nil {
+				encrypted = *item.EncryptedContent
+			}
+			items = append(items, *item.ID+" "+text+" "+encrypted)
+		}
+		return items
+	}
+	reply := &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+		FinishReason: schemas.Ptr("stop"),
+		ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+			Role: schemas.ChatMessageRoleAssistant, ChatAssistantMessage: &schemas.ChatAssistantMessage{ReasoningDetails: details},
+		}},
+	}}}
+	if got := reasoning(ResponsesReply(reply).Output); !reflect.DeepEqual(got, want) {
+		t.Fatalf("reply reasoning items = %q", got)
+	}
+	for _, chunks := range [][][]schemas.ChatReasoningDetails{{details[:1], details[1:]}, {details}} {
+		var state ResponsesStream
+		var events []*schemas.BifrostResponsesStreamResponse
+		for _, chunk := range chunks {
+			events = append(events, state.Events(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+				Delta: &schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: chunk},
+			}}}})...)
+		}
+		events = append(events, state.Events(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"),
+			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}}}}})...)
+		contiguous(t, events)
+		if got := reasoning(events[len(events)-1].Response.Output); !reflect.DeepEqual(got, want) {
+			t.Fatalf("stream of %d chunks: reasoning items = %q", len(chunks), got)
+		}
+	}
+
+	reply.Choices[0].FinishReason = schemas.Ptr("abort")
+	if status := ResponsesReply(reply).Status; status != nil {
+		t.Fatalf("reply with an unknown finish reason has status %s", *status)
+	}
+}
+
+func TestStreamReasoningDetails(t *testing.T) {
+	var state ResponsesStream
+	delta := func(details ...schemas.ChatReasoningDetails) *schemas.BifrostChatResponse {
+		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+			Delta: &schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: details},
+		}}}}
+	}
+	var events []*schemas.BifrostResponsesStreamResponse
+	for _, chunk := range []*schemas.BifrostChatResponse{
+		delta(schemas.ChatReasoningDetails{ID: schemas.Ptr("rs_x"), Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("think")}),
+		delta(schemas.ChatReasoningDetails{Type: schemas.BifrostReasoningDetailsTypeSummary, Summary: schemas.Ptr("sum")}),
+		delta(schemas.ChatReasoningDetails{Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr("enc")}),
+		{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}}}}},
+	} {
+		events = append(events, state.Events(chunk)...)
+	}
+	contiguous(t, events)
+	var summarized bool
+	for _, event := range events {
+		if event.ItemID != nil && *event.ItemID != "rs_x" {
+			t.Fatalf("event %s names item %s", event.Type, *event.ItemID)
+		}
+		summarized = summarized || event.Type == schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta && *event.Delta == "sum"
+	}
+	item := events[len(events)-1].Response.Output[0]
+	if !summarized || *item.ID != "rs_x" || *item.Content.ContentBlocks[0].Text != "think" ||
+		item.Summary[0].Text != "sum" || *item.EncryptedContent != "enc" {
+		t.Fatalf("summarized %v, item %+v", summarized, item)
+	}
+}
+
+// A Chat Completions reply, converted to Responses and sent back as input, is the assistant
+// message that the provider gave.
+func TestReplyRoundTrip(t *testing.T) {
+	reply := chatReply("tool_calls")
+	messages := chatMessages(ResponsesReply(reply).Output)
+	original := reply.Choices[0].ChatNonStreamResponseChoice.Message
+	if len(messages) != 1 {
+		t.Fatalf("messages = %+v", messages)
+	}
+	got := messages[0]
+	if *got.Content.ContentStr != *original.Content.ContentStr || *got.Reasoning != *original.Reasoning || got.ReasoningDetails != nil {
+		t.Fatalf("message = %+v", got)
+	}
+	for i, call := range got.ToolCalls {
+		want := original.ToolCalls[i]
+		if *call.ID != *want.ID || *call.Function.Name != *want.Function.Name || call.Function.Arguments != want.Function.Arguments {
+			t.Fatalf("call %d = %+v, want %+v", i, call, want)
+		}
+	}
+}
+
+func responseFormatAsMap(t *testing.T, responseFormat *interface{}) map[string]interface{} {
+	t.Helper()
+	om, ok := schemas.SafeExtractOrderedMap(*responseFormat)
+	if !ok || om == nil {
+		t.Fatalf("expected response_format to be readable as an object, got %T", *responseFormat)
+	}
+	return om.ToMap()
+}

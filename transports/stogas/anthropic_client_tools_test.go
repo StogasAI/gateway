@@ -80,7 +80,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			wire := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			wire := preparedProviderBody(t, ctx)
 			check(t, wire, true)
 			if model == "anthropic-claude-haiku-4-5" {
 				var sent struct {
@@ -107,7 +107,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wire, bifrostErr := prepareResponsesProviderBody(ctx, request.ResponsesRequest, streaming, state.Resolution.Deployment.Hosting)
+				wire, bifrostErr := prepareResponsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
 				if bifrostErr != nil {
 					t.Fatal(bifrostErr.Error)
 				}

@@ -1,9 +1,11 @@
 package utils
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"syscall"
@@ -54,7 +56,7 @@ func TestCheckStreamPreambleNilClassifierCancellation(t *testing.T) {
 	}
 }
 
-func TestCheckStreamPreambleDeadlineBlocksFallbacks(t *testing.T) {
+func TestCheckStreamPreambleDeadlineAllowsFallbacks(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	source := make(chan *schemas.BifrostStreamChunk)
@@ -72,8 +74,8 @@ func TestCheckStreamPreambleDeadlineBlocksFallbacks(t *testing.T) {
 	if err.StatusCode == nil || *err.StatusCode != 504 {
 		t.Fatalf("expected status 504, got %v", err.StatusCode)
 	}
-	if err.AllowFallbacks == nil || *err.AllowFallbacks {
-		t.Fatal("ambiguous provider timeout must block fallback")
+	if err.AllowFallbacks != nil {
+		t.Fatal("timeout must preserve default fallback eligibility")
 	}
 	closeSource()
 	select {
@@ -313,23 +315,6 @@ func TestCheckFirstStreamChunk_ValidFirstChunk(t *testing.T) {
 	}
 }
 
-func TestCheckFirstStreamChunk_DefaultBufferKeepsBackpressure(t *testing.T) {
-	stream := make(chan *schemas.BifrostStreamChunk, schemas.DefaultStreamBufferSize)
-	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{ID: "first"}}
-	close(stream)
-
-	wrapped, drainDone, err := CheckFirstStreamChunkForError(context.Background(), stream)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got := cap(wrapped); got != 1 {
-		t.Fatalf("wrapped stream capacity = %d, want 1", got)
-	}
-	for range wrapped {
-	}
-	<-drainDone
-}
-
 func TestCheckFirstStreamChunk_NilStream(t *testing.T) {
 	// A nil source must return immediately with a closed drainDone, matching
 	// CheckStreamPreambleForError. Without the guard the initial receive blocks
@@ -525,7 +510,7 @@ func TestAttachBilledUsageFromContext_KeepsUsageWithOnlyDetails(t *testing.T) {
 	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, usage)
 
 	bifrostErr := &schemas.BifrostError{}
-	AttachBilledUsageFromContext(ctx, bifrostErr)
+	attachBilledUsageFromContext(ctx, bifrostErr)
 
 	if bifrostErr.ExtraFields.BilledUsage == nil {
 		t.Fatal("BilledUsage should be attached when cache details are present")
@@ -551,7 +536,7 @@ func TestAttachBilledUsageFromContext_CopiesUsage(t *testing.T) {
 	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, usage)
 
 	bifrostErr := &schemas.BifrostError{}
-	AttachBilledUsageFromContext(ctx, bifrostErr)
+	attachBilledUsageFromContext(ctx, bifrostErr)
 
 	// Mutating the original (top-level AND nested pointers) must not change the
 	// billed snapshot - BilledUsage is meant to be a fully decoupled record.
@@ -583,7 +568,7 @@ func TestAttachBilledUsageFromContext_CopiesIterations(t *testing.T) {
 	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, usage)
 
 	bifrostErr := &schemas.BifrostError{}
-	AttachBilledUsageFromContext(ctx, bifrostErr)
+	attachBilledUsageFromContext(ctx, bifrostErr)
 	usage.Iterations[0].InputTokens = 999
 
 	billed := bifrostErr.ExtraFields.BilledUsage
@@ -599,170 +584,33 @@ func TestAttachBilledUsageFromContext_NoOpWhenEmpty(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, &schemas.BifrostLLMUsage{})
 	bifrostErr := &schemas.BifrostError{}
-	AttachBilledUsageFromContext(ctx, bifrostErr)
+	attachBilledUsageFromContext(ctx, bifrostErr)
 	if bifrostErr.ExtraFields.BilledUsage != nil {
 		t.Fatal("BilledUsage should stay nil when nothing measurable accumulated")
 	}
 }
 
-func TestProcessAndSendErrorKeepsObservedUsageAndStopsRetries(t *testing.T) {
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, &schemas.BifrostLLMUsage{
-		PromptTokens:     11,
-		CompletionTokens: 3,
-		TotalTokens:      14,
-	})
-	responseChan := make(chan *schemas.BifrostStreamChunk, 1)
-	postHook := func(
-		_ *schemas.BifrostContext,
-		response *schemas.BifrostResponse,
-		bifrostErr *schemas.BifrostError,
-	) (*schemas.BifrostResponse, *schemas.BifrostError) {
-		return response, bifrostErr
+// A stream that goes silent, or sends a line over the reader's limit, ends because
+// Bifrost stops reading, as a cancel does, so the error the post-hooks see bills the
+// usage the provider already reported through its accumulated handle. Any other read error is the provider's failure
+// (a dropped connection) and bills nothing; with nothing accumulated nothing is
+// billed either way.
+func TestProcessAndSendError_BillsAccumulatedUsageOnlyWhenBifrostStopsReading(t *testing.T) {
+	reported := func() *schemas.BifrostLLMUsage {
+		return &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132}
 	}
-
-	ProcessAndSendError(ctx, postHook, errors.New("connection reset"), responseChan, nil, nil)
-	chunk := <-responseChan
-	if chunk == nil || chunk.BifrostError == nil {
-		t.Fatal("expected a stream error chunk")
-	}
-	bifrostErr := chunk.BifrostError
-	if !bifrostErr.IsBifrostError {
-		t.Fatal("ambiguous stream read errors must stop automatic retries")
-	}
-	if bifrostErr.AllowFallbacks == nil || *bifrostErr.AllowFallbacks {
-		t.Fatal("ambiguous stream read errors must stop provider fallbacks")
-	}
-	if bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 502 ||
-		bifrostErr.Error == nil || bifrostErr.Error.Type == nil ||
-		*bifrostErr.Error.Type != schemas.ProviderConnectionFailed {
-		t.Fatalf("unexpected normalized stream error: %#v", bifrostErr)
-	}
-	if billed := bifrostErr.ExtraFields.BilledUsage; billed == nil ||
-		billed.PromptTokens != 11 || billed.CompletionTokens != 3 || billed.TotalTokens != 14 {
-		t.Fatalf("observed stream usage was not preserved: %#v", billed)
-	}
-}
-
-type classifiedStreamTestError struct {
-	value *schemas.BifrostError
-}
-
-func (e classifiedStreamTestError) Error() string                       { return "classified stream failure" }
-func (e classifiedStreamTestError) BifrostError() *schemas.BifrostError { return e.value }
-
-func TestClassifiedStreamFailurePreservesUsageAndBlocksReplay(t *testing.T) {
-	for _, source := range []string{"classified usage", "accumulated usage", "empty carrier"} {
-		t.Run(source, func(t *testing.T) {
-			ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-			accumulated := &schemas.BifrostLLMUsage{PromptTokens: 11, CompletionTokens: 3, TotalTokens: 14}
-			ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, accumulated)
-			typed := &schemas.BifrostError{
-				StatusCode:     schemas.Ptr(429),
-				AllowFallbacks: schemas.Ptr(true),
-				Error:          &schemas.ErrorField{Type: schemas.Ptr("provider_limit"), Message: "provider failed"},
-			}
-			wantTokens := 14
-			if source == "classified usage" {
-				typed.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{TotalTokens: 23}
-				wantTokens = 23
-			} else if source == "empty carrier" {
-				typed = nil
-			}
-			failure := fmt.Errorf("wrapped: %w", classifiedStreamTestError{value: typed})
-			out := make(chan *schemas.BifrostStreamChunk, 1)
-			postHook := func(_ *schemas.BifrostContext, r *schemas.BifrostResponse, e *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
-				return r, e
-			}
-			ProcessAndSendError(ctx, postHook, failure, out, getLogger(), nil)
-			var got *schemas.BifrostError
-			select {
-			case chunk := <-out:
-				got = chunk.BifrostError
-			default:
-				t.Fatal("stream failure did not reach the consumer")
-			}
-			if got == nil || !got.IsBifrostError || got.AllowFallbacks == nil || *got.AllowFallbacks {
-				t.Fatalf("stream failure allows ambiguous replay: %#v", got)
-			}
-			if typed != nil {
-				if got == typed || *got.StatusCode != 429 || got.Error != typed.Error {
-					t.Fatalf("classified error identity or status changed: %#v", got)
-				}
-				if typed.IsBifrostError || !*typed.AllowFallbacks || (source == "accumulated usage" && typed.ExtraFields.BilledUsage != nil) {
-					t.Fatal("stream processing mutated the provider's error")
-				}
-			} else if got.StatusCode == nil || *got.StatusCode != 502 || *got.Error.Type != schemas.ProviderConnectionFailed {
-				t.Fatalf("empty carrier lost ordinary connection classification: %#v", got)
-			}
-			accumulated.TotalTokens = 999
-			if got.ExtraFields.BilledUsage == nil || got.ExtraFields.BilledUsage.TotalTokens != wantTokens {
-				t.Fatalf("usage snapshot lost or replaced: %#v", got.ExtraFields.BilledUsage)
-			}
-			if ctx.Value(brokenStreamCloseErrorKey) != failure {
-				t.Fatal("cleanup did not receive the original stream failure")
-			}
-		})
-	}
-}
-
-func TestStreamTerminationErrorsBlockRetryAndFallback(t *testing.T) {
-	postHook := func(
-		_ *schemas.BifrostContext,
-		response *schemas.BifrostResponse,
-		bifrostErr *schemas.BifrostError,
-	) (*schemas.BifrostResponse, *schemas.BifrostError) {
-		return response, bifrostErr
-	}
-	tests := []struct {
-		name string
-		run  func(*schemas.BifrostContext, chan *schemas.BifrostStreamChunk)
-	}{
-		{
-			name: "client cancellation",
-			run: func(ctx *schemas.BifrostContext, responseChan chan *schemas.BifrostStreamChunk) {
-				HandleStreamCancellation(ctx, postHook, responseChan, nil, nil, nil)
-			},
-		},
-		{
-			name: "provider timeout",
-			run: func(ctx *schemas.BifrostContext, responseChan chan *schemas.BifrostStreamChunk) {
-				HandleStreamTimeout(ctx, postHook, responseChan, nil, nil, nil)
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-			responseChan := make(chan *schemas.BifrostStreamChunk, 1)
-			tt.run(ctx, responseChan)
-			chunk := <-responseChan
-			if chunk == nil || chunk.BifrostError == nil {
-				t.Fatal("expected a stream error chunk")
-			}
-			if !chunk.BifrostError.IsBifrostError {
-				t.Fatal("stream termination must stop the core retry loop")
-			}
-			if chunk.BifrostError.AllowFallbacks == nil || *chunk.BifrostError.AllowFallbacks {
-				t.Fatal("stream termination must stop provider fallbacks")
-			}
-		})
-	}
-}
-
-// A stream read error (an idle timeout, a dropped connection) ends the stream as
-// a cancel does, so the error the post-hooks see bills the usage the provider
-// already reported through its accumulated handle; with nothing accumulated it
-// bills nothing.
-func TestProcessAndSendError_BillsAccumulatedUsage(t *testing.T) {
 	for name, tc := range map[string]struct {
+		err    error
 		handle *schemas.BifrostLLMUsage
 		want   *schemas.BifrostLLMUsage
 	}{
-		"reported usage": {handle: &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132},
-			want: &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132}},
-		"nothing accumulated": {handle: &schemas.BifrostLLMUsage{}},
+		"idle timeout bills reported usage":                       {err: ErrStreamIdleTimeout, handle: reported(), want: reported()},
+		"wrapped idle timeout bills reported usage":               {err: fmt.Errorf("read: %w", ErrStreamIdleTimeout), handle: reported(), want: reported()},
+		"idle timeout with nothing accumulated":                   {err: ErrStreamIdleTimeout, handle: &schemas.BifrostLLMUsage{}},
+		"line over the reader limit bills reported usage":         {err: bufio.ErrTooLong, handle: reported(), want: reported()},
+		"wrapped line over the reader limit bills reported usage": {err: fmt.Errorf("scan: %w", bufio.ErrTooLong), handle: reported(), want: reported()},
+		"connection reset bills nothing":                          {err: syscall.ECONNRESET, handle: reported()},
+		"unexpected EOF bills nothing":                            {err: io.ErrUnexpectedEOF, handle: reported()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -773,14 +621,14 @@ func TestProcessAndSendError_BillsAccumulatedUsage(t *testing.T) {
 				return resp, err
 			}
 			responseChan := make(chan *schemas.BifrostStreamChunk, 1)
-			ProcessAndSendError(ctx, hook, ErrStreamIdleTimeout, responseChan, nil, nil)
+			ProcessAndSendError(ctx, hook, tc.err, responseChan, nil, nil)
 			if seen == nil {
 				t.Fatal("the post-hook saw no error")
 			}
 			got := seen.ExtraFields.BilledUsage
 			if tc.want == nil {
 				if got != nil {
-					t.Fatalf("billed %+v with nothing accumulated", got)
+					t.Fatalf("billed %+v for %v", got, tc.err)
 				}
 				return
 			}
@@ -801,9 +649,58 @@ type carriedStreamError struct{ err *schemas.BifrostError }
 func (e *carriedStreamError) Error() string                       { return e.err.Error.Message }
 func (e *carriedStreamError) BifrostError() *schemas.BifrostError { return e.err }
 
+// A pre-classified stream error is the provider failing the turn (a throttling or
+// service-unavailable exception frame after usage was reported), so the
+// accumulated usage is not billed. The error keeps its own classification and any
+// billed usage it already carries.
+func TestProcessAndSendError_CarriedErrorBillsNoAccumulatedUsage(t *testing.T) {
+	carried := func(status int, billed *schemas.BifrostLLMUsage) *schemas.BifrostError {
+		return &schemas.BifrostError{IsBifrostError: false, StatusCode: schemas.Ptr(status),
+			Error:       &schemas.ErrorField{Message: "upstream exception"},
+			ExtraFields: schemas.BifrostErrorExtraFields{BilledUsage: billed}}
+	}
+	for name, tc := range map[string]struct {
+		carried *schemas.BifrostError
+		status  int
+		want    int // billed prompt tokens; 0 means nothing billed
+	}{
+		"503 bills nothing":     {carried: carried(503, nil), status: 503},
+		"500 bills nothing":     {carried: carried(500, nil), status: 500},
+		"429 bills nothing":     {carried: carried(429, nil), status: 429},
+		"carried usage is kept": {carried: carried(503, &schemas.BifrostLLMUsage{PromptTokens: 9, TotalTokens: 9}), status: 503, want: 9},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132})
+			var seen *schemas.BifrostError
+			hook := func(_ *schemas.BifrostContext, resp *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+				seen = err
+				return resp, err
+			}
+			ProcessAndSendError(ctx, hook, &carriedStreamError{err: tc.carried}, make(chan *schemas.BifrostStreamChunk, 1), nil, nil)
+			if seen == nil {
+				t.Fatal("the post-hook saw no error")
+			}
+			if seen.IsBifrostError || seen.StatusCode == nil || *seen.StatusCode != tc.status {
+				t.Fatalf("carried classification changed: IsBifrostError=%v status=%v", seen.IsBifrostError, seen.StatusCode)
+			}
+			got := seen.ExtraFields.BilledUsage
+			if tc.want == 0 {
+				if got != nil {
+					t.Fatalf("a %d exception frame billed %+v", tc.status, got)
+				}
+				return
+			}
+			if got == nil || got.PromptTokens != tc.want {
+				t.Fatalf("carried error billed %+v, want prompt %d", got, tc.want)
+			}
+		})
+	}
+}
+
 // A stored run a background create started goes on without its stream and is
-// settled once by job accounting, so every terminal error hands it over and the
-// run's usage is not billed here.
+// settled once by job accounting, so every terminal error hands it over, including
+// the provider failures that bill no usage; the run's usage is not billed here.
 func TestStreamTerminalErrorsHandOverTheStoredRun(t *testing.T) {
 	for name, send := range map[string]func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk){
 		"connection reset": func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
@@ -848,6 +745,63 @@ func TestStreamTerminalErrorsHandOverTheStoredRun(t *testing.T) {
 		})
 	}
 }
+
+// Every terminal error a provider stream can end with, and whether it bills the
+// usage the provider already reported. The provider bills a turn Bifrost walked
+// away from (the client cancelled, the deadline passed, the stream went silent,
+// Bifrost itself failed), so those bill; it does not bill a turn it failed
+// itself (a truncated stream, a body that is not SSE), so those bill nothing.
+func TestStreamTerminalErrorsBillOnlyWhenBifrostEndedTheStream(t *testing.T) {
+	for name, tc := range map[string]struct {
+		send   func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk)
+		status int
+		bills  bool
+	}{
+		"client cancellation": {status: 499, bills: true, send: func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			HandleStreamCancellation(ctx, hook, out, nil, nil, nil)
+		}},
+		"deadline timeout": {status: 504, bills: true, send: func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			HandleStreamTimeout(ctx, hook, out, nil, nil, nil)
+		}},
+		"truncated upstream stream": {status: 502, send: func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			SendStreamTruncatedError(ctx, hook, out, nil, nil, nil)
+		}},
+		"non-SSE upstream body": {status: 502, send: func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendNonSSEStreamError(ctx, hook, &NonSSEStreamBody{Kind: StreamBodyNonSSE, ContentType: "application/json", Sample: []byte(`{"error":{"message":"overloaded"}}`)}, out, nil, nil)
+		}},
+		"idle before any SSE data": {status: 502, bills: true, send: func(ctx *schemas.BifrostContext, hook schemas.PostHookRunner, out chan *schemas.BifrostStreamChunk) {
+			ProcessAndSendNonSSEStreamError(ctx, hook, &NonSSEStreamBody{Kind: StreamBodyIdleTimeout, ContentType: "text/event-stream"}, out, nil, nil)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, &schemas.BifrostLLMUsage{PromptTokens: 125, CompletionTokens: 7, TotalTokens: 132})
+			var seen *schemas.BifrostError
+			hook := func(_ *schemas.BifrostContext, resp *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+				seen = err
+				return resp, err
+			}
+			tc.send(ctx, hook, make(chan *schemas.BifrostStreamChunk, 1))
+			if seen == nil {
+				t.Fatal("the post-hook saw no error")
+			}
+			if seen.StatusCode == nil || *seen.StatusCode != tc.status {
+				t.Fatalf("status: got %v, want %d", seen.StatusCode, tc.status)
+			}
+			got := seen.ExtraFields.BilledUsage
+			if !tc.bills {
+				if got != nil {
+					t.Fatalf("billed %+v for a turn the provider failed", got)
+				}
+				return
+			}
+			if got == nil || got.TotalTokens != 132 {
+				t.Fatalf("billed %+v, want the 132 reported tokens", got)
+			}
+		})
+	}
+}
+
 func TestCheckFirstStreamChunk_CodeOnlyError(t *testing.T) {
 	// Error with code but no message should be treated as an error
 	stream := make(chan *schemas.BifrostStreamChunk, 2)
@@ -940,7 +894,7 @@ func TestCheckFirstStreamChunk_CtxCancelUnblocksPeek(t *testing.T) {
 	}
 }
 
-func TestCheckFirstStreamChunk_DeadlineBlocksFallbacks(t *testing.T) {
+func TestCheckFirstStreamChunk_DeadlineAllowsFallbacks(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	src := make(chan *schemas.BifrostStreamChunk)
@@ -960,8 +914,8 @@ func TestCheckFirstStreamChunk_DeadlineBlocksFallbacks(t *testing.T) {
 	if got.err.StatusCode == nil || *got.err.StatusCode != 504 {
 		t.Fatalf("expected status 504, got %v", got.err.StatusCode)
 	}
-	if got.err.AllowFallbacks == nil || *got.err.AllowFallbacks {
-		t.Fatal("ambiguous provider timeout must block fallback")
+	if got.err.AllowFallbacks != nil {
+		t.Fatal("timeout must preserve default fallback eligibility")
 	}
 	closeSrc()
 	select {
@@ -1031,9 +985,8 @@ func assertFirstTokenTimeoutError(t *testing.T, err *schemas.BifrostError) {
 	if !err.IsBifrostError {
 		t.Fatal("a TTFT miss must skip same-provider retries (IsBifrostError)")
 	}
-	// The provider may still run the request, so it is not replayed elsewhere.
-	if err.AllowFallbacks == nil || *err.AllowFallbacks {
-		t.Fatal("a TTFT miss must block fallbacks")
+	if err.AllowFallbacks != nil && !*err.AllowFallbacks {
+		t.Fatal("a TTFT miss must allow fallbacks")
 	}
 	if !errors.Is(err.Error.Error, ErrStreamFirstTokenTimeout) {
 		t.Fatalf("wrapped error = %v, want ErrStreamFirstTokenTimeout", err.Error.Error)
@@ -1189,7 +1142,7 @@ func TestCheckStreamPreamble_ByteOverflowKeepsFirstTokenDeadline(t *testing.T) {
 func TestCheckStreamPreamble_FullBufferUnderDeadlineIsAnEarlyMiss(t *testing.T) {
 	for name, chunks := range map[string][]*schemas.BifrostStreamChunk{
 		"chunk cap": func() []*schemas.BifrostStreamChunk {
-			out := make([]*schemas.BifrostStreamChunk, maxStreamPreambleChunksUnderDeadline)
+			out := make([]*schemas.BifrostStreamChunk, maxStreamPreambleChunks)
 			for i := range out {
 				out[i] = preambleChunk()
 			}

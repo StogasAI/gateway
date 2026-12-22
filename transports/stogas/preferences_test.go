@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -299,4 +300,69 @@ func TestClaudeGetsOnlyTheToolsThatAllowedToolsNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Claude refuses some sampling settings beside each other and while it thinks (capture
+// anthropic/sampling). A request with them reaches it with the ones that it takes together: a
+// temperature before top_p, unless the temperature is Claude's own default.
+func TestClaudeGetsTheSamplingThatItTakesTogether(t *testing.T) {
+	recorded := map[string]int{}
+	for name, exchange := range providerCapture(t, "anthropic/sampling") {
+		var sent map[string]any
+		if err := json.Unmarshal(exchange.Request.Body, &sent); err != nil {
+			t.Fatal(err)
+		}
+		if status := exchange.Response.Status; status != http.StatusOK && status != http.StatusBadRequest {
+			t.Fatalf("%s: recorded status %d", name, status)
+		}
+		recorded[samplingOf(sent, sent["thinking"] != nil)] = exchange.Response.Status
+	}
+	for _, test := range []struct {
+		sampling string
+		thinks   bool
+		want     string
+	}{
+		{`"temperature":0.5`, false, `{"temperature":0.5}`},
+		{`"temperature":0.5,"top_k":40`, false, `{"temperature":0.5,"top_k":40}`},
+		{`"temperature":0.5,"top_p":0.9`, false, `{"temperature":0.5}`},
+		{`"temperature":1,"top_p":0.99`, false, `{"top_p":0.99}`},
+		{`"top_p":0.9,"top_k":40`, false, `{"top_k":40,"top_p":0.9}`},
+		{`"temperature":0.5`, true, `{}`},
+		{`"temperature":1`, true, `{"temperature":1}`},
+		{`"top_p":0.97`, true, `{"top_p":0.97}`},
+		{`"top_p":0.9`, true, `{}`},
+		{`"top_k":40`, true, `{}`},
+		{`"temperature":0.5,"top_p":0.97,"top_k":40`, true, `{"top_p":0.97}`},
+		{`"temperature":1,"top_p":0.9`, true, `{"temperature":1}`},
+		{`"temperature":1,"top_p":0.97`, true, `{"top_p":0.97}`},
+	} {
+		for _, model := range []string{"anthropic-claude-haiku-4-5", "anthropic-claude-sonnet-4-6"} {
+			chat, responses, messages := ``, ``, ``
+			if test.thinks {
+				chat, responses, messages = `,"reasoning_effort":"low"`, `,"reasoning":{"effort":"low"}`, `,"thinking":{"type":"enabled","budget_tokens":1024}`
+			}
+			for path, request := range map[string]string{
+				"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]` + chat,
+				"/v1/responses":        `"input":"hi"` + responses,
+				"/v1/messages":         `"max_tokens":8000,"messages":[{"role":"user","content":"hi"}]` + messages,
+			} {
+				fields, _, state := providerBody(t, path, `{"model":"`+model+`",`+test.sampling+`,`+request+`}`)
+				got := samplingOf(decodedJSON(t, fields), test.thinks)
+				if want := samplingOf(decodedJSON(t, json.RawMessage(test.want)), test.thinks); got != want {
+					t.Errorf("%s on %s, %s with thinking %t: sent %s, want %s", path, model, test.sampling, test.thinks, got, want)
+				}
+				if status, known := recorded[got]; known && status != http.StatusOK {
+					t.Errorf("%s on %s, %s: Claude refuses %s", path, model, test.sampling, got)
+				}
+				if logged := samplingOf(decodedJSON(t, state.RequestSettings), test.thinks); logged != got {
+					t.Errorf("%s on %s, %s: the log shows %s, sent %s", path, model, test.sampling, logged, got)
+				}
+			}
+		}
+	}
+}
+
+// samplingOf is a request's sampling settings with whether it thinks.
+func samplingOf(request map[string]any, thinks bool) string {
+	return fmt.Sprintf("temperature %v, top_p %v, top_k %v, thinking %t", request["temperature"], request["top_p"], request["top_k"], thinks)
 }

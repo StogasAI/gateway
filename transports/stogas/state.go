@@ -123,8 +123,11 @@ type State struct {
 	responsesInProgressSeen bool
 	responsesOutputStarted  bool
 	responsesNextSequence   int
+	responsesUnlisted       int // events that the client gets no Responses event for
+	geminiDetails           geminiDetailIndexes
 	chatToolCalls           map[uint16]providerChatToolCall
 	chatToolCallIDs         map[string]uint16
+	streamedCalls           streamedCallIndexes
 	// streamToolCall is the index of the one tool call that a stream delivers, once the stream
 	// starts it, to a client that asked for at most one (keepFirstStreamedToolCall).
 	streamToolCall *uint16
@@ -264,8 +267,6 @@ type providerAttemptObservation struct {
 	Response     *schemas.BifrostResponse
 	Error        *schemas.BifrostError
 	Upstream     billing.UpstreamRecord
-	// stopped says that the gateway stopped the call and recorded its outcome.
-	stopped bool
 	// pluginsAtStart and pluginsAtEnd are the time that the request's plugins had taken when the
 	// call started and when it ended, which tell their time outside calls from the gateway's.
 	pluginsAtStart, pluginsAtEnd time.Duration
@@ -422,6 +423,7 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	// The request's owner binds another pair only between provider calls.
 	attempt := providerAttemptObservation{StartedAt: startedAt, pluginsAtStart: s.Resolution.PluginClock().Total()}
 	if s.Resolution != nil {
+		attempt.Provider = string(s.Resolution.Provider)
 		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
 		attempt.AccountOptions = s.Resolution.AccountOptions()
 		handling := s.Resolution.EffectiveDataHandling()
@@ -432,18 +434,6 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	}
 	s.providerAttempts = append(s.providerAttempts, attempt)
 	return len(s.providerAttempts) - 1
-}
-
-// setProviderAttemptProvider records the catalog provider of the core provider that ran the attempt.
-func (s *State) setProviderAttemptProvider(index int, provider string) {
-	if s == nil || index < 0 {
-		return
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if index < len(s.providerAttempts) {
-		s.providerAttempts[index].Provider = string(catalog.CatalogProvider(schemas.ModelProvider(provider)))
-	}
 }
 
 func (s *State) finishProviderAttempt(index int, completedAt time.Time, response *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) {
@@ -457,10 +447,7 @@ func (s *State) finishProviderAttempt(index int, completedAt time.Time, response
 	}
 	attempt := &s.providerAttempts[index]
 	s.endProviderAttempt(attempt, completedAt)
-	if !attempt.stopped {
-		attempt.Response = response
-		attempt.Error = bifrostErr
-	}
+	attempt.Response, attempt.Error = response, bifrostErr
 }
 
 func (s *State) setProviderAttemptUpstream(index int, record billing.UpstreamRecord) {
@@ -474,39 +461,15 @@ func (s *State) setProviderAttemptUpstream(index int, record billing.UpstreamRec
 	}
 }
 
-// setLatestProviderAttemptUpstream fills what the latest call's record lacks, so a value that
-// its reply already gave is kept.
-func (s *State) setLatestProviderAttemptUpstream(record billing.UpstreamRecord) {
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if len(s.providerAttempts) == 0 {
-		return
-	}
-	upstream := &s.providerAttempts[len(s.providerAttempts)-1].Upstream
-	if upstream.RequestID == "" {
-		upstream.RequestID = record.RequestID
-	}
-	if upstream.Model == "" {
-		upstream.Model = record.Model
-	}
-	if upstream.Attestation == nil {
-		upstream.Attestation = record.Attestation
-	}
-}
-
 // FailLatestProviderAttempt records failure as the outcome of the latest provider call, which the
-// gateway stopped. Core can finish the call's own record after the stop, as a cancellation or as a
-// response that came in at that moment and that the request does not use, and that record keeps
-// this outcome and the time of the stop.
+// gateway stopped. The call's own record holds a cancellation, or a response that came in at that
+// moment and that the request does not use.
 func (s *State) FailLatestProviderAttempt(failure *schemas.BifrostError) {
 	s.providerAttemptsMu.Lock()
 	defer s.providerAttemptsMu.Unlock()
 	if count := len(s.providerAttempts); count > 0 {
 		attempt := &s.providerAttempts[count-1]
-		if attempt.CompletedAt.IsZero() {
-			attempt.CompletedAt = maxProviderAttemptTime(time.Now(), attempt.StartedAt)
-		}
-		attempt.Response, attempt.Error, attempt.stopped = nil, failure, true
+		attempt.Response, attempt.Error = nil, failure
 	}
 }
 

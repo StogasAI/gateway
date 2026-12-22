@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/http2health"
+	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 )
 
 const (
@@ -102,9 +102,9 @@ type Cache struct {
 // hybrid or P-384, because Microsoft's sign-in offers no hybrid.
 func NewClient(requirePostQuantumTLS bool) (*http.Client, *http.Transport) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: keyexchange.HybridOrP384}
 	if requirePostQuantumTLS {
-		transport.TLSClientConfig = providerUtils.RequirePostQuantumKeyExchange(nil)
+		transport.TLSClientConfig = keyexchange.RequirePostQuantum(nil)
 	}
 	transport.MaxConnsPerHost = maximumLoads
 	transport.MaxIdleConns = maximumLoads

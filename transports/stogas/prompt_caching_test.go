@@ -59,12 +59,8 @@ func underPromptCaching(t *testing.T, mode, provider, path, body string) (*State
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	var prepared providerutils.RequestBodyGetter = request.ResponsesRequest
-	if request.ChatRequest != nil {
-		prepared = request.ChatRequest
-	}
 	var sent map[string]json.RawMessage
-	if err := json.Unmarshal(preparedProviderBody(t, ctx, prepared), &sent); err != nil {
+	if err := json.Unmarshal(preparedProviderBody(t, ctx), &sent); err != nil {
 		t.Fatal(err)
 	}
 	return state, sent
@@ -295,7 +291,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			sent := string(preparedProviderBody(t, ctx, request.ResponsesRequest))
+			sent := string(preparedProviderBody(t, ctx))
 			if got := strings.Count(sent, `"cache_control"`); got != tc.marks {
 				t.Fatalf("the hosting got %d marks, want %d: %s", got, tc.marks, sent)
 			}

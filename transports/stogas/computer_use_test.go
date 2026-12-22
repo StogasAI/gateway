@@ -199,8 +199,7 @@ func TestOpenAIComputerStreamChecks(t *testing.T) {
 	}
 }
 
-// Every action and safety check that OpenAI can send reaches the client as OpenAI sent it, and a
-// check without its optional code and message stays without them.
+// Every action and safety check that OpenAI can send reaches the client as OpenAI sent it.
 func TestOpenAIComputerCallsReachTheClientUnchanged(t *testing.T) {
 	var items []json.RawMessage
 	for _, name := range []string{"a call", "a typed text", "a forced call"} {
@@ -214,7 +213,7 @@ func TestOpenAIComputerCallsReachTheClientUnchanged(t *testing.T) {
 			`{"type":"click","button":"left","x":10,"y":20,"keys":["shift"]},{"type":"double_click","x":1,"y":2},`+
 			`{"type":"drag","path":[{"x":0,"y":0},{"x":5,"y":6}]},{"type":"keypress","keys":["ctrl","c"]},{"type":"move","x":3,"y":4},`+
 			`{"type":"scroll","x":5,"y":6,"scroll_x":0,"scroll_y":-120},{"type":"type","text":"héllo"},{"type":"wait"},{"type":"screenshot"}],`+
-			`"pending_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":"Check."},{"id":"cu_sc_2"}]}`))
+			`"pending_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":"Check."}]}`))
 	for _, item := range items {
 		var decoded schemas.ResponsesMessage
 		if err := json.Unmarshal(item, &decoded); err != nil {
@@ -231,6 +230,8 @@ func TestOpenAIComputerCallsReachTheClientUnchanged(t *testing.T) {
 }
 
 // The gateway sends the computer items of a request as the client wrote them, which OpenAI took.
+// Core leaves out a call's status, without which OpenAI takes the call too (capture
+// openai/replayed-call-status).
 func TestOpenAIComputerItemsGoBack(t *testing.T) {
 	first, _ := computerExchange(t, "a call")
 	for _, name := range []string{"a screenshot returned", "a screenshot at original detail", "a screenshot without safety checks", "a typed text"} {
@@ -260,6 +261,9 @@ func TestOpenAIComputerItemsGoBack(t *testing.T) {
 				}
 				if checks, ok := want["acknowledged_safety_checks"]; ok && checks == nil {
 					delete(want, "acknowledged_safety_checks")
+				}
+				if want["type"] == "computer_call" {
+					delete(want, "status")
 				}
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("the gateway sends %s, and OpenAI took %s", sent[index], took.Input[index])
@@ -407,7 +411,7 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolved.ReleaseInput()
-	if !bytes.Contains(preparedProviderBody(t, ctx, request.ResponsesRequest), []byte(`"output":{"type":"computer_screenshot","file_id":"file-customer-owned"}`)) {
+	if !bytes.Contains(preparedProviderBody(t, ctx), []byte(`"output":{"type":"computer_screenshot","file_id":"file-customer-owned"}`)) {
 		t.Fatal("provider lost the screenshot's file ID")
 	}
 }

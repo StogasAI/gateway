@@ -1,0 +1,492 @@
+{
+	"shows": "On Chat Completions, OpenAI and Azure take an earlier tool call with the index that a stream gives it, and the call of a custom tool that also holds an empty function.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "openai index",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"index": 0,
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ExksDx0q4WorUrc2t05KFS6lQtlPk",
+					"object": "chat.completion",
+					"created": 1797910241,
+					"model": "gpt-6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "It’s sunny in Paris, 21°C.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 163,
+						"completion_tokens": 13,
+						"total_tokens": 176,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure index",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"index": 0,
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Paris is currently sunny, with a temperature of **21°C (70°F)**.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797910242,
+					"id": "chatcmpl-ExksEe9V0DXbUHiNHmzCMEwQcHZKo",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218173134-473afb04-prefill-r5-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 20,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 163,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 183
+					}
+				}
+			}
+		},
+		{
+			"name": "openai custom call with a function",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "custom",
+									"custom": {
+										"name": "get_weather",
+										"input": "Paris"
+									},
+									"function": {
+										"arguments": ""
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "get_weather",
+								"description": "Returns a city's weather."
+							}
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ExksGDosVrTeR4RypzJ63u4XR7dCl",
+					"object": "chat.completion",
+					"created": 1797910244,
+					"model": "gpt-6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "It’s sunny in Paris, with a temperature of 21°C.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 156,
+						"completion_tokens": 17,
+						"total_tokens": 173,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure custom call with a function",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "custom",
+									"custom": {
+										"name": "get_weather",
+										"input": "Paris"
+									},
+									"function": {
+										"arguments": ""
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "custom",
+							"custom": {
+								"name": "get_weather",
+								"description": "Returns a city's weather."
+							}
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Paris is sunny, with a temperature of **21°C (70°F)**.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1797910246,
+					"id": "chatcmpl-ExksI3GQ58Gx2EVIezDnVBxda2IY1",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218173134-473afb04-prefill-r5-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 19,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 156,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 175
+					}
+				}
+			}
+		}
+	]
+}

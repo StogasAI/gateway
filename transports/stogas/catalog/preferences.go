@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -35,14 +36,18 @@ var preferences = []struct {
 	carried func(*ResolvedRequest) bool
 	clear   func(*ResolvedRequest)
 }{
-	{"temperature", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.Temperature && !r.openAIRefusesSampling() }, func(r *ResolvedRequest) {
+	{"temperature", func(r *ResolvedRequest) bool {
+		return r.Deployment.Sampling.Temperature && !r.openAIRefusesSampling() && r.claudeTakesTemperature()
+	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.Temperature = nil }, func(p *schemas.ResponsesParameters) { p.Temperature = nil })
 	}},
-	{"top_p", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopP && !r.openAIRefusesSampling() }, func(r *ResolvedRequest) {
+	{"top_p", func(r *ResolvedRequest) bool {
+		return r.Deployment.Sampling.TopP && !r.openAIRefusesSampling() && r.claudeTakesTopP()
+	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.TopP = nil }, func(p *schemas.ResponsesParameters) { p.TopP = nil })
 	}},
 	// ApplyProviderSamplingParameters gives Claude top_k from the body, so it needs no typed field.
-	{"top_k", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopK }, func(r *ResolvedRequest) {
+	{"top_k", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopK && !r.claudeThinks() }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.TopK = nil }, nil)
 	}},
 	{"frequency_penalty", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.FrequencyPenalty }, func(r *ResolvedRequest) {
@@ -169,26 +174,75 @@ func (r *ResolvedRequest) takesPromptCacheOptions() bool {
 }
 
 // writesNoPromptCache reports whether the request's prompt_cache_options ask for no cache write:
-// the explicit mode in a request without a breakpoint.
+// the explicit mode in a request that marks no content.
 func (r *ResolvedRequest) writesNoPromptCache() bool {
-	explicit := func(options *schemas.PromptCacheOptions) bool {
-		return options != nil && options.Mode != nil && *options.Mode == "explicit"
+	var options *schemas.PromptCacheOptions
+	switch {
+	case r.chat != nil:
+		options = r.chat.PromptCacheOptions
+	case r.responses != nil:
+		options = r.responses.PromptCacheOptions
+	}
+	return options != nil && options.Mode != nil && *options.Mode == "explicit" &&
+		!r.contentMarked(func(control *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint) bool {
+			return control != nil || breakpoint != nil
+		})
+}
+
+// contentMarked reports whether some content block of the conversation carries prompt cache marks
+// that marked accepts.
+func (r *ResolvedRequest) contentMarked(marked func(*schemas.CacheControl, *schemas.PromptCacheBreakpoint) bool) bool {
+	inBlocks := func(blocks []schemas.ResponsesMessageContentBlock) bool {
+		return slices.ContainsFunc(blocks, func(block schemas.ResponsesMessageContentBlock) bool {
+			return marked(block.CacheControl, block.PromptCacheBreakpoint)
+		})
 	}
 	switch {
 	case r.chat != nil:
-		return explicit(r.chat.PromptCacheOptions) && !slices.ContainsFunc(r.chat.Messages, func(message openaiprovider.OpenAIMessage) bool {
+		return slices.ContainsFunc(r.chat.Messages, func(message openaiprovider.OpenAIMessage) bool {
 			return message.Content != nil && slices.ContainsFunc(message.Content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
-				return block.PromptCacheBreakpoint != nil
+				return marked(block.CacheControl, block.PromptCacheBreakpoint)
 			})
 		})
 	case r.responses != nil:
-		marked := func(block schemas.ResponsesMessageContentBlock) bool { return block.PromptCacheBreakpoint != nil }
-		return explicit(r.responses.PromptCacheOptions) && !slices.ContainsFunc(r.responses.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
-			return item.Content != nil && slices.ContainsFunc(item.Content.ContentBlocks, marked) ||
-				item.ResponsesToolMessage != nil && item.Output != nil && slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, marked)
+		return slices.ContainsFunc(r.responses.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
+			return item.Content != nil && inBlocks(item.Content.ContentBlocks) ||
+				item.ResponsesToolMessage != nil && item.Output != nil && inBlocks(item.Output.ResponsesFunctionToolCallOutputBlocks)
 		})
 	}
 	return false
+}
+
+// takenCacheMarks says which prompt cache marks on content a deployment gets: Claude's cache_control
+// and OpenAI's prompt_cache_breakpoint.
+type takenCacheMarks struct{ cacheControl, breakpoint bool }
+
+// takenCacheMarks returns the marks that the deployment gets. One that caches marked prefixes gets
+// those of its own format, and in a request without any, the other format's, which core writes in
+// the deployment's own, so a client's marks work on every such model. Claude caches nothing that a
+// request does not mark, and OpenAI's models read a prefix that several requests share, such as a
+// system prompt before other questions, only where a request marks its end
+// (https://developers.openai.com/api/docs/guides/prompt-caching). No lifetime crosses over, because
+// each has its own price. Marks of both formats never mix: Claude refuses one of an hour after one of
+// its default five minutes. Every other deployment gets no marks.
+func (r *ResolvedRequest) takenCacheMarks() takenCacheMarks {
+	switch {
+	case UsesClaudeWire(r.Provider, r.Deployment.ModelID):
+		return takenCacheMarks{cacheControl: true, breakpoint: !r.marksWithCacheControl()}
+	case r.marksPromptCache():
+		return takenCacheMarks{breakpoint: true, cacheControl: !r.contentMarked(func(_ *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint) bool {
+			return breakpoint != nil
+		})}
+	}
+	return takenCacheMarks{}
+}
+
+// marksWithCacheControl reports whether the request marks anything in Claude's format: itself, a
+// tool or a content block.
+func (r *ResolvedRequest) marksWithCacheControl() bool {
+	return rawJSONValueSet(r.pricing.RawBody["cache_control"]) ||
+		slices.ContainsFunc(r.pricing.RawTools, func(tool map[string]json.RawMessage) bool { return rawJSONValueSet(tool["cache_control"]) }) ||
+		r.contentMarked(func(control *schemas.CacheControl, _ *schemas.PromptCacheBreakpoint) bool { return control != nil })
 }
 
 // PromptCacheTTL12h is the longer lifetime of OpenAI's explicit cache writes, which cost twice the
@@ -261,7 +315,63 @@ func (r *ResolvedRequest) openAIRefusesSampling() bool {
 	if effort, enabled, set := r.requestedReasoning(); set {
 		return effort != "none" && enabled
 	}
-	return r.Deployment.ReasoningDefault != nil && *r.Deployment.ReasoningDefault != "none"
+	return r.Deployment.ReasonsByDefault()
+}
+
+// Claude takes one of temperature and top_p, and while it thinks only a temperature of 1, a top_p of
+// at least 0.95 and no top_k (capture anthropic/sampling). A temperature of 1 is Claude's default and
+// says nothing, so it gives way to a top_p that Claude takes, and top_p gives way to any other.
+
+// claudeTakesTemperature reports whether Claude takes the request's temperature. It is true on every
+// other model.
+func (r *ResolvedRequest) claudeTakesTemperature() bool {
+	temperature, topP := r.sampling()
+	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) || temperature == nil {
+		return true
+	}
+	if *temperature != 1 {
+		return !r.claudeThinks()
+	}
+	return topP == nil || r.claudeThinks() && *topP < claudeThinkingTopP
+}
+
+// claudeTakesTopP reports whether Claude takes the request's top_p beside the temperature that
+// claudeTakesTemperature left. It is true on every other model.
+func (r *ResolvedRequest) claudeTakesTopP() bool {
+	temperature, topP := r.sampling()
+	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) || topP == nil {
+		return true
+	}
+	return temperature == nil && (*topP >= claudeThinkingTopP || !r.claudeThinks())
+}
+
+// claudeThinkingTopP is the least top_p that Claude takes while it thinks.
+const claudeThinkingTopP = 0.95
+
+// claudeThinks reports whether the deployment is Claude and thinks for the request. A Messages
+// request turns thinking on by its thinking parameter alone, and its effort does not.
+func (r *ResolvedRequest) claudeThinks() bool {
+	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+		return false
+	}
+	if thinking, sent := r.messagesContext[messagesThinkingKey{}].(*anthropicprovider.AnthropicThinking); sent {
+		return thinking.Type != "disabled"
+	}
+	if effort, enabled, set := r.requestedReasoning(); set && !r.Messages {
+		return effort != "none" && enabled
+	}
+	return r.Deployment.ReasonsByDefault()
+}
+
+// sampling returns the request's temperature and top_p.
+func (r *ResolvedRequest) sampling() (temperature, topP *float64) {
+	switch {
+	case r.chat != nil:
+		return r.chat.ChatParameters.Temperature, r.chat.ChatParameters.TopP
+	case r.responses != nil:
+		return r.responses.ResponsesParameters.Temperature, r.responses.ResponsesParameters.TopP
+	}
+	return nil, nil
 }
 
 // requestedReasoning returns the effort that the request asks for and whether it leaves reasoning
@@ -403,18 +513,18 @@ func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest)
 }
 
 // keepCarriedContent leaves out of the messages what the deployment has no place for and no need
-// of, and writes the rest in the form that the deployment takes: message names, OpenAI's prompt
-// cache breakpoints, the annotations and log probabilities of an earlier reply, an earlier
-// refusal, and tool call IDs that the deployment's model does not take. Other requests of the same
-// body share the messages, so it never changes them.
+// of, and writes the rest in the form that the deployment takes: message names, prompt cache marks,
+// the annotations and log probabilities of an earlier reply, an earlier refusal, and tool call IDs
+// that the deployment's model does not take. Other requests of the same body share the messages, so
+// it never changes them.
 func (r *ResolvedRequest) keepCarriedContent() {
 	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
-	ids := r.toolCallIDs(claude)
+	ids, marks := r.toolCallIDs(claude), r.takenCacheMarks()
 	switch {
 	case r.chat != nil:
 		var kept []openaiprovider.OpenAIMessage
 		for index, message := range r.chat.Messages {
-			carried, changed := r.carriedChatMessage(message, claude, ids)
+			carried, changed := r.carriedChatMessage(message, claude, ids, marks)
 			if changed && kept == nil {
 				kept = append(make([]openaiprovider.OpenAIMessage, 0, len(r.chat.Messages)), r.chat.Messages[:index]...)
 			}
@@ -429,7 +539,7 @@ func (r *ResolvedRequest) keepCarriedContent() {
 		input := r.responses.Input.OpenAIResponsesRequestInputArray
 		var kept []schemas.ResponsesMessage
 		for index, item := range input {
-			carried, changed := r.carriedResponsesItem(item, claude, ids)
+			carried, changed := r.carriedResponsesItem(item, claude, ids, marks)
 			if changed && kept == nil {
 				kept = append(make([]schemas.ResponsesMessage, 0, len(input)), input[:index]...)
 			}
@@ -470,7 +580,7 @@ func (r *ResolvedRequest) runsModelOf(authorID string) bool {
 }
 
 // carriedChatMessage returns a message as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessage, claude bool, ids func(string) (string, bool)) (openaiprovider.OpenAIMessage, bool) {
+func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessage, claude bool, ids func(string) (string, bool), marks takenCacheMarks) (openaiprovider.OpenAIMessage, bool) {
 	changed := false
 	// A name tells OpenAI's models who speaks. Claude, Gemini and OpenAI's Responses have no place
 	// for it, as Anthropic's own OpenAI-compatible endpoint ignores it, and Azure refuses it for
@@ -481,7 +591,7 @@ func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessag
 		message.Name, changed = nil, true
 	}
 	if content := message.Content; content != nil {
-		if blocks, differs := r.carriedChatBreakpoints(content.ContentBlocks); differs {
+		if blocks, differs := r.carriedChatBlocks(content.ContentBlocks, marks); differs {
 			message.Content, changed = &schemas.ChatMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}, true
 		}
 	}
@@ -548,53 +658,49 @@ func chatMessageWithoutText(content *schemas.ChatMessageContent) bool {
 	})
 }
 
-// carriedChatBreakpoints returns content blocks with OpenAI's prompt cache breakpoints as the
-// deployment gets them, and whether they differ.
-func (r *ResolvedRequest) carriedChatBreakpoints(blocks []schemas.ChatContentBlock) ([]schemas.ChatContentBlock, bool) {
-	if !slices.ContainsFunc(blocks, func(block schemas.ChatContentBlock) bool {
-		return r.breakpointDiffers(block.PromptCacheBreakpoint)
-	}) {
-		return blocks, false
+// carriedChatBlocks returns content blocks with the prompt cache marks that the deployment gets, and
+// whether they differ.
+func (r *ResolvedRequest) carriedChatBlocks(blocks []schemas.ChatContentBlock, marks takenCacheMarks) ([]schemas.ChatContentBlock, bool) {
+	changed := false
+	for index, block := range blocks {
+		control, breakpoint, differs := r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
+		if !differs {
+			continue
+		}
+		if !changed {
+			blocks, changed = slices.Clone(blocks), true
+		}
+		blocks[index].CacheControl, blocks[index].PromptCacheBreakpoint = control, breakpoint
 	}
-	blocks = slices.Clone(blocks)
-	for index := range blocks {
-		blocks[index].PromptCacheBreakpoint = r.carriedBreakpoint(blocks[index].PromptCacheBreakpoint)
-	}
-	return blocks, true
+	return blocks, changed
 }
 
-// breakpointDiffers reports whether a prompt cache breakpoint changes on its way to the deployment:
-// one that marks no cache gets none, and one that marks gets no ttl that it does not take. Chat
-// Completions takes no ttl in a breakpoint, which OpenAI, Azure and Bedrock refuse (captures
+// carriedCacheMarks returns the prompt cache marks of a content block as the deployment gets them,
+// and whether they differ. A breakpoint keeps no ttl that the deployment does not take. Chat
+// Completions takes none, which OpenAI, Azure and Bedrock refuse (captures
 // openai/prompt-cache-lifetimes and aws/chat-completions-prompt-caching), and Responses takes 12
 // hours only where the deployment writes them. A breakpoint without its ttl lasts as long as the
 // request's lifetime, which keepCarriedPromptCacheTTL leaves at 12 hours only where it is taken.
-func (r *ResolvedRequest) breakpointDiffers(breakpoint *schemas.PromptCacheBreakpoint) bool {
-	if breakpoint == nil {
-		return false
+func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint, taken takenCacheMarks) (*schemas.CacheControl, *schemas.PromptCacheBreakpoint, bool) {
+	differs := false
+	if control != nil && !taken.cacheControl {
+		control, differs = nil, true
 	}
-	if !r.marksPromptCache() {
-		return true
+	switch {
+	case breakpoint == nil:
+	case !taken.breakpoint:
+		breakpoint, differs = nil, true
+	case breakpoint.TTL != nil && (r.WireRoute() == RouteChat || *breakpoint.TTL == PromptCacheTTL12h && !r.WritesLongPromptCache()):
+		breakpoint, differs = &schemas.PromptCacheBreakpoint{Mode: breakpoint.Mode}, true
 	}
-	return breakpoint.TTL != nil && (r.WireRoute() == RouteChat || *breakpoint.TTL == PromptCacheTTL12h && !r.WritesLongPromptCache())
-}
-
-// carriedBreakpoint returns a prompt cache breakpoint as the deployment gets it.
-func (r *ResolvedRequest) carriedBreakpoint(breakpoint *schemas.PromptCacheBreakpoint) *schemas.PromptCacheBreakpoint {
-	if !r.breakpointDiffers(breakpoint) {
-		return breakpoint
-	}
-	if !r.marksPromptCache() {
-		return nil
-	}
-	return &schemas.PromptCacheBreakpoint{Mode: breakpoint.Mode}
+	return control, breakpoint, differs
 }
 
 // carriedResponsesItem returns an input item as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, claude bool, ids func(string) (string, bool)) (schemas.ResponsesMessage, bool) {
+func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, claude bool, ids func(string) (string, bool), marks takenCacheMarks) (schemas.ResponsesMessage, bool) {
 	changed := false
 	if content := item.Content; content != nil {
-		if blocks, differs := r.carriedResponsesBlocks(content.ContentBlocks, r.refusalAsText(claude)); differs {
+		if blocks, differs := r.carriedResponsesBlocks(content.ContentBlocks, r.refusalAsText(claude), marks); differs {
 			item.Content, changed = &schemas.ResponsesMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}, true
 		}
 	}
@@ -610,7 +716,7 @@ func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, cl
 		}
 	}
 	if output := copied.Output; output != nil {
-		if blocks, differs := r.carriedResponsesBlocks(output.ResponsesFunctionToolCallOutputBlocks, r.refusalAsText(claude)); differs {
+		if blocks, differs := r.carriedResponsesBlocks(output.ResponsesFunctionToolCallOutputBlocks, r.refusalAsText(claude), marks); differs {
 			without := *output
 			without.ResponsesFunctionToolCallOutputBlocks = blocks
 			copied.Output, toolChanged = &without, true
@@ -623,16 +729,17 @@ func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, cl
 }
 
 // carriedResponsesBlocks returns content blocks as the deployment gets them and whether they
-// differ: with OpenAI's prompt cache breakpoints as the deployment takes them (carriedBreakpoint),
+// differ: with the prompt cache marks that the deployment takes (carriedCacheMarks),
 // with file citations only for OpenAI's own Responses API, the only one that takes back a citation
 // of a file that its account searched or keeps in a container, and where refusals become text
 // (refusalAsText) without the log probabilities of an earlier reply and with an earlier refusal as
 // the text that the assistant wrote.
-func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool) ([]schemas.ResponsesMessageContentBlock, bool) {
+func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool, marks takenCacheMarks) ([]schemas.ResponsesMessageContentBlock, bool) {
 	dropFileCitations := !r.takesResponsesControls()
 	differs := func(block schemas.ResponsesMessageContentBlock) bool {
 		text := block.ResponsesOutputMessageContentText
-		return r.breakpointDiffers(block.PromptCacheBreakpoint) ||
+		_, _, marked := r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
+		return marked ||
 			dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) ||
 			asText && (block.Type == schemas.ResponsesOutputMessageContentTypeRefusal || text != nil && len(text.LogProbs) > 0)
 	}
@@ -642,7 +749,7 @@ func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessa
 	blocks = slices.Clone(blocks)
 	for index := range blocks {
 		block := &blocks[index]
-		block.PromptCacheBreakpoint = r.carriedBreakpoint(block.PromptCacheBreakpoint)
+		block.CacheControl, block.PromptCacheBreakpoint, _ = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
 		if text := block.ResponsesOutputMessageContentText; dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) {
 			without := *text
 			without.Annotations = slices.DeleteFunc(slices.Clone(text.Annotations), isFileCitation)

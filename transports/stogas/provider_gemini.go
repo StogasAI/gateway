@@ -297,11 +297,47 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 				stream.Delta.Reasoning, stream.Delta.ReasoningDetails = geminiReasoning(state.Resolution, stream.Delta.ReasoningDetails, false)
+				stream.Delta.ReasoningDetails = state.geminiDetails.number(stream.Delta.ReasoningDetails)
 				withoutThoughtSignatures(stream.Delta.ToolCalls)
 			}
 		}
 	}
 	return a.OpenAIAdapter.IngestChunk(state, chunk)
+}
+
+// geminiDetailIndexes numbers the reasoning details of a stream, which a client joins by index: the
+// thought text of the whole stream keeps one index, and each signature takes the next. Core starts
+// at 0 in every chunk, so a client would join thoughts and signatures.
+type geminiDetailIndexes struct {
+	thought *int
+	next    int
+}
+
+// number gives a delta's details their indexes in the stream. It joins the thought parts of the
+// delta, which holds each index once.
+func (indexes *geminiDetailIndexes) number(details []schemas.ChatReasoningDetails) []schemas.ChatReasoningDetails {
+	take := func() int {
+		indexes.next++
+		return indexes.next - 1
+	}
+	var numbered []schemas.ChatReasoningDetails
+	for _, detail := range details {
+		if detail.Type != schemas.BifrostReasoningDetailsTypeSummary || detail.Summary == nil {
+			detail.Index = take()
+			numbered = append(numbered, detail)
+			continue
+		}
+		if indexes.thought == nil {
+			indexes.thought = schemas.Ptr(take())
+		}
+		detail.Index = *indexes.thought
+		if last := len(numbered) - 1; last >= 0 && numbered[last].Index == detail.Index {
+			numbered[last].Summary = schemas.Ptr(*numbered[last].Summary + *detail.Summary)
+			continue
+		}
+		numbered = append(numbered, detail)
+	}
+	return numbered
 }
 
 // geminiNoCacheWrite is the cacheControl of a request that writes nothing to Gemini's cache. The
@@ -313,9 +349,19 @@ var geminiNoCacheWrite = map[string]string{"mode": "OFF"}
 // the gateway calls v1, so the reply ended at an output limit.
 var geminiSegmentEnd = geminiprovider.ConvertGeminiFinishReasonToBifrost(geminiprovider.FinishReasonContinuation)
 
+// geminiModelArmor is Google's reason for a reply that the project's Model Armor filters blocked.
+// Core returns a reason that it does not know as Google wrote it.
+const geminiModelArmor geminiprovider.FinishReason = "MODEL_ARMOR"
+
 func geminiFinishReason(reason *string) *string {
-	if reason != nil && *reason == geminiSegmentEnd {
+	if reason == nil {
+		return nil
+	}
+	switch *reason {
+	case geminiSegmentEnd:
 		return schemas.Ptr(string(schemas.BifrostFinishReasonLength))
+	case string(geminiModelArmor):
+		return schemas.Ptr("content_filter")
 	}
 	return reason
 }
@@ -325,8 +371,7 @@ func geminiFinishReason(reason *string) *string {
 // back, and the reasoning text holds them. Each thought signature becomes encrypted reasoning bound
 // to the account (catalog.ResolvedRequest.BindGeminiSignature), or goes without one. A reply lists
 // the signature of its text before those of its tool calls, which name their call, so that its
-// translation to Responses gives each signature a reasoning item of its own. A stream keeps the
-// order and indexes of core's details, which a client joins by index.
+// translation to Responses gives each signature a reasoning item of its own.
 func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.ChatReasoningDetails, reply bool) (*string, []schemas.ChatReasoningDetails) {
 	var text strings.Builder
 	var kept, calls []schemas.ChatReasoningDetails
@@ -408,8 +453,8 @@ func coreThoughtSignatures(request *schemas.BifrostChatRequest) *schemas.Bifrost
 
 // prepareGeminiChatBody builds the generateContent body with core's converter, then writes what
 // core leaves out or approximates: the request's exact thinking level, which the catalog lists
-// per model; seed and top_k; thought summaries as the reasoning display asks; and the request's
-// prompt cache key and switch for cache writes, in Google's fields.
+// per model; top_k; thought summaries as the reasoning display asks; and the request's prompt cache
+// key and switch for cache writes, in Google's fields.
 func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest) ([]byte, *schemas.BifrostError) {
 	request = coreThoughtSignatures(request)
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
@@ -441,9 +486,6 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	// Gemini returns summaries of its thoughts, which a request gets unless it asks for no display
 	// or for progress updates, which Gemini does not write.
 	set("generationConfig.thinkingConfig.includeThoughts", reasoning == nil || reasoning.Display == nil || *reasoning.Display == "summarized")
-	if params.Seed != nil {
-		set("generationConfig.seed", *params.Seed)
-	}
 	if params.TopK != nil {
 		set("generationConfig.topK", *params.TopK)
 	}

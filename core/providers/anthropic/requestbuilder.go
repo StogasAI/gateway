@@ -49,6 +49,8 @@ type AnthropicRequestBuildConfig struct {
 	// on Responses-API paths (the chat API doesn't carry ResponsesTool types).
 	ValidateTools bool
 
+	NativeStructuredOutput bool // send response formats as output_config.format where the provider otherwise gets the bf_so_* tool
+
 	// BetaHeaderOverrides / ProviderExtraHeaders feed into the body-side
 	// anthropic_beta injection when the provider's defaults set
 	// InjectBetaHeadersIntoBody = true (Bedrock InvokeModel only). Both come from the
@@ -150,7 +152,11 @@ var AnthropicProviderRequestDefaultsMap = map[schemas.ModelProvider]AnthropicPro
 		// the native-Anthropic surface at parity.
 		InlineURLSources: true,
 	},
-	schemas.DeepSeek: {},
+	// Databricks Anthropic Messages API: the plain Anthropic body, model in body. Claude there has
+	// no URL fetcher either; a URL document answers "URL content sources are not yet supported
+	// for this model" (verified live).
+	schemas.Databricks: {InlineURLSources: true},
+	schemas.DeepSeek:   {},
 	// Vertex publisher endpoint: model + region in URL, anthropic_version
 	// required, cache_control.scope stripped at marshal time, tool versions
 	// remapped. Betas go in the anthropic-beta header only: Vertex ignores the
@@ -180,12 +186,12 @@ func BuildAnthropicResponsesRequestBody(ctx *schemas.BifrostContext, request *sc
 	if providerUtils.IsLargePayloadPassthroughEnabled(ctx) {
 		return nil, nil
 	}
-	if preparedBody, ok := providerUtils.CheckAndGetPreparedRequestBody(ctx, request); ok {
-		return preparedBody, nil
+	if body, ok := providerUtils.PreparedRequestBody(ctx); ok {
+		return body, nil
 	}
 
 	// capModel is the canonical model used for capability gating in the raw-body
-	capModel := schemas.ResolveCanonicalModelForProvider(ctx, request.Provider, request.Model)
+	capModel := schemas.ResolveCanonicalModel(ctx, request.Model)
 
 	defaults := AnthropicProviderRequestDefaultsMap[cfg.Provider]
 
@@ -268,7 +274,7 @@ func BuildAnthropicResponsesRequestBody(ctx *schemas.BifrostContext, request *sc
 						modelForTokens = r.String()
 					}
 				}
-				jsonBody, err = providerUtils.SetJSONField(jsonBody, "max_tokens", providerUtils.GetRequestMaxOutputTokensOrDefault(ctx, request.Provider, modelForTokens, AnthropicDefaultMaxTokens))
+				jsonBody, err = providerUtils.SetJSONField(jsonBody, "max_tokens", providerUtils.GetMaxOutputTokensOrDefault(cfg.Provider, modelForTokens, AnthropicDefaultMaxTokens))
 				if err != nil {
 					return nil, newErr(schemas.ErrProviderRequestMarshal, err, jsonBody)
 				}
@@ -389,7 +395,7 @@ func BuildAnthropicResponsesRequestBody(ctx *schemas.BifrostContext, request *sc
 		}
 
 		ct, ch := providerUtils.StartPhaseSpan(ctx, "convertor")
-		reqBody, convErr := ToAnthropicResponsesRequest(ctx, request)
+		reqBody, convErr := toAnthropicResponsesRequest(ctx, request, cfg.NativeStructuredOutput)
 		if convErr != nil {
 			if ct != nil {
 				ct.EndSpan(ch, schemas.SpanStatusError, convErr.Error())
@@ -456,6 +462,7 @@ func BuildAnthropicResponsesRequestBody(ctx *schemas.BifrostContext, request *sc
 		// body and the headers describing it decided from the same bytes on
 		// both paths.
 		restoreNativeAnthropicRequestSurface(ctx, reqBody, request.Params, cfg.Provider, capModel)
+		hoistPerMessageEffort(reqBody, request.Input, schemas.ResolveBaseProvider(ctx, request.Provider), capModel)
 		if !cfg.IsCountTokens {
 			applyDropBlockRetry(ctx, reqBody, cfg.Provider)
 		}
@@ -598,13 +605,13 @@ func BuildAnthropicChatRequestBody(ctx *schemas.BifrostContext, request *schemas
 	if providerUtils.IsLargePayloadPassthroughEnabled(ctx) {
 		return nil, nil
 	}
-	if preparedBody, ok := providerUtils.CheckAndGetPreparedRequestBody(ctx, request); ok {
-		return preparedBody, nil
+	if body, ok := providerUtils.PreparedRequestBody(ctx); ok {
+		return body, nil
 	}
 
 	// capModel is the canonical model used for capability gating in the raw-body
 	// path; the wire request.Model may be an opaque alias/deployment id.
-	capModel := schemas.ResolveCanonicalModelForProvider(ctx, request.Provider, request.Model)
+	capModel := schemas.ResolveCanonicalModel(ctx, request.Model)
 
 	defaults := AnthropicProviderRequestDefaultsMap[cfg.Provider]
 
@@ -655,7 +662,7 @@ func BuildAnthropicChatRequestBody(ctx *schemas.BifrostContext, request *schemas
 					modelForTokens = r.String()
 				}
 			}
-			jsonBody, err = providerUtils.SetJSONField(jsonBody, "max_tokens", providerUtils.GetRequestMaxOutputTokensOrDefault(ctx, request.Provider, modelForTokens, AnthropicDefaultMaxTokens))
+			jsonBody, err = providerUtils.SetJSONField(jsonBody, "max_tokens", providerUtils.GetMaxOutputTokensOrDefault(cfg.Provider, modelForTokens, AnthropicDefaultMaxTokens))
 			if err != nil {
 				return nil, newErr(schemas.ErrProviderRequestMarshal, err, jsonBody)
 			}
@@ -753,7 +760,7 @@ func BuildAnthropicChatRequestBody(ctx *schemas.BifrostContext, request *schemas
 		}
 	} else {
 		ct, ch := providerUtils.StartPhaseSpan(ctx, "convertor")
-		reqBody, convErr := ToAnthropicChatRequest(ctx, request)
+		reqBody, convErr := toAnthropicChatRequest(ctx, request, cfg.NativeStructuredOutput)
 		if convErr != nil {
 			if ct != nil {
 				ct.EndSpan(ch, schemas.SpanStatusError, convErr.Error())

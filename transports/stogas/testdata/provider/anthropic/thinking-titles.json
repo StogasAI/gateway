@@ -1,0 +1,184 @@
+{
+	"shows": "With the beta thinking-display-titles-2026-12-01, Claude streams the titles of its thinking as the text of the thinking block, in thinking_delta events. Without the beta it refuses the display titles with 400.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "with the beta",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"stream": true,
+					"thinking": {
+						"type": "adaptive",
+						"display": "titles"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "thinking-display-titles-2026-12-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiG4PGViMCGsz2mCxZNdo",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 49,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 8,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": "Working through the math.\n"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS0wYKEAgkGAI4AUIIdGhpbmtpbmcSDG6UNoiV6rPOIXPxVBoMfagcxqvzty/4J3yjIjC58qI0BT/RyuIeeFx0DOg55iXg3DzSYAY5IQ/mXG7V588M+o/BbPmETk8Qcwldp1Uq8AXd1xM3Vl7z/lpm7+/VnvNIfuMU67xkr27xGS+x/S9WVssNDQvi7JETspvqrIwsODu2O6fkNUjldAXIpvXPMTx9DXRrxLNfg5jCb16JIkpBxKekUwS5Fu5HkTuB8Cl1kMsGdCqix5LpAF5IQ4Z9QDKrjLIymd7ncbWYUTjXdXv0laomdf6SlwZVQyP58IbDKNwqNq9k+HH90CwdvvnMEaqBdTqm6fuW9P1W7szeENCrh4Wnv0m4KDA2ZXXt9f8KO53/oEbJgWsS6Su+rxHoPtpOYJGadEKZgHQboccRUl7yzfg7mj6S/N4IVRYef+qlJkBIaSXKy+pApYKa4x4cT5XGz8retoYL1hcpyskOhdMmyaoxgGXusOc97ovglbd5xGIJAc7362UIA3wOaJ1V5owliCLglc2KSpL0JMzJ8NKlFn3Kg755QjWqpssxPtHzhS+318ADeDN7bEscFT9+KGozUnb8tDQyYRGbLWFzFc5uP4zybiIlAY2EM7Mztu8ixh7LcNTD0HzDeKvt8dJntIlQPuE6vhd0JgL21J3U187IQtkpdUWJnwMbZZbNvhOH8nWExC3BBwgSiEHRQcSO0mT0EM14BMPOT34SlRXoqv/DjPuvpe0FeypOoEeqOUMEl5f498VmB0VCFyBLMPXVA7GXoAnkHXG5V3iQyjky4MxT1GQkKkM9jySUeSne+v4kMxUxMTx2e2Xcw6OS0EJFzjGEvPHHf0cJhkvKonIj+hmpyppygOtFItKKQ/fgGfp2vOnc3ZRqW/mI+M9eWyKpPfEZ/jW1DvPmSOwKi7gz4Y+0uGIatql0Pz7NG4JjoRXScnIqxW+IzLSgLC58dwwpMKvUt53oUpSGioeGA8rumvbtKPw1zBVfnSSLPBf3gK/DU+LZz2wWowm98i9zKs07Hbn6MxCLfaP2kNYhi/ADaojRvMZJuOOAzu9GpvuIISeNI2Q8K2qIQJRvzTvplP+SHfx/6aETk9bFp4q+JVgn/5jZ4RgB"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "text_delta",
+							"text": "153"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 49,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 152,
+							"output_tokens_details": {
+								"thinking_tokens": 149
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "without the beta",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"stream": true,
+					"thinking": {
+						"type": "adaptive",
+						"display": "titles"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.adaptive.display: Input should be 'summarized', 'omitted'"
+					},
+					"request_id": "req_011CiG4PLfV12SdbsNWTV19d"
+				}
+			}
+		}
+	]
+}

@@ -192,7 +192,7 @@ func TestChatCustomToolsReachTheChatWireUnchanged(t *testing.T) {
 				t.Fatalf("messages %s", body["messages"])
 			}
 			for index, message := range sent.Messages {
-				if message.ToolCalls != nil && !sameJSON(t, got[index].ToolCalls, message.ToolCalls) ||
+				if message.ToolCalls != nil && !sameChatJSON(t, got[index].ToolCalls, message.ToolCalls) ||
 					got[index].ToolCallID != message.ToolCallID {
 					t.Fatalf("messages %s", body["messages"])
 				}

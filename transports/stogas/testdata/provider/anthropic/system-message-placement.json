@@ -1,0 +1,316 @@
+{
+	"shows": "Where Anthropic takes a system message after the conversation starts: right after a user message, and last or right before the assistant's turn. Anywhere else, and on Claude Haiku 4.5 anywhere, it refuses the message with 400. A message that only sets the effort can come first, and Haiku 4.5 refuses the effort of a message.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "after a user message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiGHRgG2NpSD3aKTucWK9",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSkwUKEwgkGAI4AUIIdGhpbmtpbmfgAQESDEK8JSzxNW3ze9jy0hoMAuARVUtDZKLQblniIjDoC1L+n6eq3KH28H4hmOzUrJuApOSfci3cN92MVHF4ttBWySyJPKQdpVWWH7P3xzcqrQShHfqVviL8csgdDpBDadbx4FK1VtCzMmpBR4d2SqJHkxMmK7Yr1zwl/RXSkhTQ3BBo2XNlEndlhm7kz3+QdcWkj6fLa79duwqrYasBtkPQpgYRgdgRPgSuZqOGbF16Q4Zm9oJ96EFwZgin03J+xMi2DbHsi916dSghHbjBK8CVtATeh2u64uNPKDJZ5Aiu5WdzDwcDY+Jo0UeOJ8cQ4JYeOYmka2S7LP6ywP4LF9TGnVgYEfdZDF9TQLNU6mjV959SgUweuQ/E7DVg4pOCi9JPrlPIVMvrGckG8ZWchXpv0OA+VSAIQGGRJNE8jMVjrwx+bY39TT7CM9iQBUgGgsD/eLAA8eyHOS5eCVZQKS+fmi1HMknwsZRJgXHEnPLCFF8BtErAcmKztoq7695N9AG36NxvmT/WfvndKCgRud4zX6T4xClprrR148PExRaKLG0whY231DKizJILqLo4pHrq85ZjyCtrltgZZQ9pVB6JMlRy9jzBDU2ql4q7TrFtAzcqkCglL7PdVo0mlf/bbEwz3lN2QBl9qpKNWe8QxA/kB/5sOJeZqgKfrPevCqjX/IT/Pddl4fOr7+FBFe8zjUqzhTyQSVm1ctUOkXxkSyIFFUkyQ3ozRfZzNr6P95F2e/FfZryXO01Ig0nxweSvITYzLKBJudYgEpEBx/nEm6vkKfOmYaiVdWN4M7EnTxgQGWFJo7qruSX0+PSSzgGyBgtxRQDDX4hz7cKRWWgreBgB"
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 21,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"thinking_tokens": 16
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "before a user message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1: role 'system' must precede an 'assistant' message or end the array; the directive-only form (content: [] with output_config) is accepted at any position"
+					},
+					"request_id": "req_011CiGHRi6AFVKXCgNBYGQdU"
+				}
+			}
+		},
+		{
+			"name": "after the assistant's turn",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result; the directive-only form (content: [] with output_config) is accepted at any position"
+					},
+					"request_id": "req_011CiGHRiVDqeUqzWwttProm"
+				}
+			}
+		},
+		{
+			"name": "before the conversation",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0: use the top-level 'system' parameter for the initial system prompt; the directive-only form (content: [] with output_config) is accepted at any position"
+					},
+					"request_id": "req_011CiGHRit2scZdEoi8zqWER"
+				}
+			}
+		},
+		{
+			"name": "on an older model",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": "Answer in one word."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "role 'system' is not supported on this model"
+					},
+					"request_id": "req_011CiGHRjH6crC4Ecc2XCW2J"
+				}
+			}
+		},
+		{
+			"name": "an effort before the conversation",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "low"
+							}
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiGHRjqafakat1gc7quG8",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 13,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "an effort on an older model",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [],
+							"output_config": {
+								"effort": "low"
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-output-config-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.effort requires a model that supports per-turn effort; this model does not"
+					},
+					"request_id": "req_011CiGHRmsNLx1KMtESu6j71"
+				}
+			}
+		}
+	]
+}

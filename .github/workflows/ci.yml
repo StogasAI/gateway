@@ -27,16 +27,19 @@ jobs:
     # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must
     # finish within the gateway's own deadline, settlement calls start a settlement interval apart
     # unless a full call waits, and upstream core tests tell an immediate end from a wait by
-    # elapsed time. One upstream core test counts the allocations of the whole process, to which
-    # goroutines that other tests leave running add.
+    # elapsed time. The preparation cost test and one upstream core test count the allocations of
+    # the whole process, to which goroutines that other tests leave running add.
     # Redaction tests that repeat a whole scan at every cut of a text, until the scan budget runs
     # out, over megabytes of one text or over every character of Unicode, run on one goroutine.
     # They take seconds without the race detector and minutes with it and coverage, which brought
     # the package to Go's 10-minute limit.
+    # Upstream core tests of upstream's whole repository do not run at all: they read modules and a
+    # schema that this fork leaves out, or compare this transport's code with a list of upstream's.
     env:
-      TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestSettlementBatchesRequestsThatFinishDuringACall)$'
+      TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestSettlementBatchesRequestsThatFinishDuringACall)$'
       SCAN_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder)$'
-      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
+      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
+      CORE_REPOSITORY_TESTS: '^(TestEveryLoopBoundJSONMutationIsReviewed|TestFasthttpVersionIsConsistentAcrossModules|TestRelayBodyOverrideSchemasMatchValidator)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +98,7 @@ jobs:
         run: GOWORK=off GODEBUG=gcstoptheworld=1 go test -tags=stogas_gateway -count=1 -run '^TestRequestPreparationFitsItsMemoryCharges$' ./stogas-http
       - name: Test deterministic retained core packages
         working-directory: core
-        run: GOWORK=off go test -shuffle=on -count=1 -skip "$CORE_TIMING_TESTS" -coverprofile="$RUNNER_TEMP/core.cover" . ./agent ./internal/llmtests ./internal/memtest ./keyselectors ./network ./providers/... ./relay ./schemas ./streamusage ./toolsearch
+        run: GOWORK=off go test -shuffle=on -count=1 -skip "$CORE_TIMING_TESTS|$CORE_REPOSITORY_TESTS" -coverprofile="$RUNNER_TEMP/core.cover" . ./agent ./internal/llmtests ./internal/memtest ./keyselectors ./network ./providers/... ./relay ./schemas ./streamusage ./toolsearch
       - name: Run Stogas timing tests alone
         working-directory: transports
         env:

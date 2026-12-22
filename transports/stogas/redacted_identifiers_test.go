@@ -62,9 +62,9 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 			}
 			var sent []byte
 			if request.ChatRequest != nil {
-				sent = preparedProviderBody(t, ctx, request.ChatRequest)
+				sent = preparedProviderBody(t, ctx)
 			} else {
-				sent = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				sent = preparedProviderBody(t, ctx)
 			}
 			wire = nil
 			if err := json.Unmarshal(sent, &wire); err != nil {

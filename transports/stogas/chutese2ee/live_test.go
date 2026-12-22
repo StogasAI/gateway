@@ -287,8 +287,8 @@ func TestLiveChutesE2EEClientLeaves(t *testing.T) {
 	request.SetBodyRaw(payload)
 	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 	SetInvocation(ctx, target, 1, nil)
-	if retry, err := transport.roundTrip(ctx, request, response); err != nil || retry || response.StatusCode() != http.StatusOK {
-		t.Fatalf("live round trip status=%d retry=%t error=%v", response.StatusCode(), retry, err)
+	if err := send(ctx, transport, request, response); err != nil || response.StatusCode() != http.StatusOK {
+		t.Fatalf("live call status=%d error=%v", response.StatusCode(), err)
 	}
 	stream := response.BodyStream()
 	lines := bufio.NewScanner(stream)
@@ -479,8 +479,8 @@ func invokeLiveChutesForTest(t *testing.T, transport *Transport, apiKey, model s
 	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 	defer ctx.Cancel()
 	SetInvocation(ctx, target, 1, nil)
-	if retry, err := transport.roundTrip(ctx, request, response); err != nil || retry {
-		t.Fatalf("live round trip retry=%t error=%v diagnostic=%#v", retry, err, liveChuteDiagnostic(transport.Diagnostics(), chuteID))
+	if err := send(ctx, transport, request, response); err != nil {
+		t.Fatalf("live call error=%v diagnostic=%#v", err, liveChuteDiagnostic(transport.Diagnostics(), chuteID))
 	}
 	if response.StatusCode() != http.StatusOK {
 		t.Fatalf("live Chutes status=%d body=%s diagnostic=%#v", response.StatusCode(), response.Body(), liveChuteDiagnostic(transport.Diagnostics(), chuteID))

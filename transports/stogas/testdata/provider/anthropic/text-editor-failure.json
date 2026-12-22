@@ -1,0 +1,278 @@
+{
+	"shows": "A failed text editor call in Claude's code execution container: the result's code says no more than \"unavailable\", and its message says what went wrong. Claude takes the call back with the message and without it.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "a missing file",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /tmp/missing.txt once with the text editor of your container, although it may not exist. Then reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiGPU5WX6FcRGpjgkiALg",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+							"name": "text_editor_code_execution",
+							"input": {
+								"command": "view",
+								"path": "/tmp/missing.txt"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "text_editor_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+							"content": {
+								"type": "text_editor_code_execution_tool_result_error",
+								"error_code": "unavailable",
+								"error_message": "Tool response parsing error for view: Failed to parse tool response as JSON: unexpected character: line 1 column 1 (char 0)"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQShgkKEAgkGAI4AUIIdGhpbmtpbmcSDEmBhb5/uAWZORWC2hoM4plCqFiTL50kzcEtIjBLTTFpOgpJqZ1rCaZEAIkSZPi3WHFetsH7n75HCeoA7frjIyaCstdWh4F4YvIQe18qowh0SSbzw/UxHmzqrdZNNJj4AZqmE+OMe5IDTUsgvIfDKsXAlJIDHPaTeyc80nFPqG3PD9BWVsRRe52Xrzvcwni8Sk65of/Unxq1vfekZaRETNuy8e8vE54qibWchWqJ3iDOpBXqc8Lz3QcRIOOR/NaBdbs1ORgYETfNwldd76XJbUbfR/A0Nl4d6ZtzEzJVjIYIL7ITSVnlfe9fEUdNEgU54V5QCENqcGb2+78JZf1qAxLk5zQQB9rfOEXeVledoNXJJ9c4uJTcSaYy5+UuR4LU7XSx2Tjv/Xqugu2754W4HVPTI7EkJPqdrWmWq3jHD9MwGrcjpY69EeQHQtqbtj2/mxG1Z/LS4v7Wpd5mHxC+m5ZRu2eSDLmj7XoO9tTM5qvgzzDu/+WKEyyq8/6fUY63hC/ZgyECYImWJ/QPHAFOp/c80c+jGKr5x+j7JQCPbVr41PCeNKF4uGBpP4BR3utvytKICxFSLV70TGJNNFVg/MuYXo4Qy0OgXlItdOdNUVNnKPOlSjxKjpuUd/A3zkbTOQQEJRwb3wt7zP7W1kOA0kWE5Bw41MPgBeya5aTKVM/ObiESWdlfDn/HbghgCmDNSTXtYRrAWBxzun8/bCpIPWcc91NKn3Vg+XXfI3TmlnS/5MDWXgUKGqkwI0Nfm7xB3B8Jra0GLazm55GHqZhmYTBEwReyRZpwqPiUNMq0goBWHNpzR3Ncm0g3LerCzssvpp5aphZ72c/7+dp4fpJbsp/cp3oZm1Q+OPxcjKjEuDChKwz7Fg6aFc1Vc8WhbatmWg9Uz9CboUX7073x+KQgJB+biOej1ON/oQZVUI0u/TaeCIdRzMVk8CUV/gqMMeSU8nHmAkNqBGJ2qVR/6Ucg4UuhFYCvgXutWJk6S7L44sGpZ0ZhJbN6AaBBjRGCkeB0gbzhDpgBKhUiW2kKSwpSwPOe78s6h3w+ZVpFHeE4USoGb2gsyUwjSjMaTPTt1061ob13029xadjF/qF+KvSbTu1IaNbX9/cP6mWp4moUZ1qBmDj/PBcrLtbyYsalgLsdSGL7eHJ9wIR/mZ9RJ4rv2EZPeIMneUntcP2w5xCxpyhxRZxbcgmyI/ZHG6TMi0oJgh9p0i4BnVlPCcg1Q7qpyKPjUkvnk/sDULvfzdEwjPOfDRfyW5QZc+ZQM8387iuquLOh01vLaVlLdaxBjZovwFw59MKMgLjLtDN5aAAwHeKLgr/hPRzrnmfXFUZf/r0D4byyHwbMANsllzjo2BxLR9zHhSZ4RJCVIcFcSHR4q8y+kXecE5s4GvQoRmECXqHFRL+LknYt/1ZY0Qc7FKR1akeAsIBKHu0Md3t023rjlBb6k7GZ2u/BJrYMhAKoSve7TQPrKAveP876J/0OHcnoUJyNDe7nOdoEWvetOUh2HMhq1gIYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "OK. The view of /tmp/missing.txt failed with a tool error (a JSON parsing error), so I could not read the file's contents."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5980,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 310,
+						"output_tokens_details": {
+							"thinking_tokens": 181
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /tmp/missing.txt once with the text editor of your container, although it may not exist. Then reply with OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+									"name": "text_editor_code_execution",
+									"input": {
+										"command": "view",
+										"path": "/tmp/missing.txt"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+									"content": {
+										"type": "text_editor_code_execution_tool_result_error",
+										"error_code": "unavailable",
+										"error_message": "Tool response parsing error for view: Failed to parse tool response as JSON: unexpected character: line 1 column 1 (char 0)"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQShgkKEAgkGAI4AUIIdGhpbmtpbmcSDEmBhb5/uAWZORWC2hoM4plCqFiTL50kzcEtIjBLTTFpOgpJqZ1rCaZEAIkSZPi3WHFetsH7n75HCeoA7frjIyaCstdWh4F4YvIQe18qowh0SSbzw/UxHmzqrdZNNJj4AZqmE+OMe5IDTUsgvIfDKsXAlJIDHPaTeyc80nFPqG3PD9BWVsRRe52Xrzvcwni8Sk65of/Unxq1vfekZaRETNuy8e8vE54qibWchWqJ3iDOpBXqc8Lz3QcRIOOR/NaBdbs1ORgYETfNwldd76XJbUbfR/A0Nl4d6ZtzEzJVjIYIL7ITSVnlfe9fEUdNEgU54V5QCENqcGb2+78JZf1qAxLk5zQQB9rfOEXeVledoNXJJ9c4uJTcSaYy5+UuR4LU7XSx2Tjv/Xqugu2754W4HVPTI7EkJPqdrWmWq3jHD9MwGrcjpY69EeQHQtqbtj2/mxG1Z/LS4v7Wpd5mHxC+m5ZRu2eSDLmj7XoO9tTM5qvgzzDu/+WKEyyq8/6fUY63hC/ZgyECYImWJ/QPHAFOp/c80c+jGKr5x+j7JQCPbVr41PCeNKF4uGBpP4BR3utvytKICxFSLV70TGJNNFVg/MuYXo4Qy0OgXlItdOdNUVNnKPOlSjxKjpuUd/A3zkbTOQQEJRwb3wt7zP7W1kOA0kWE5Bw41MPgBeya5aTKVM/ObiESWdlfDn/HbghgCmDNSTXtYRrAWBxzun8/bCpIPWcc91NKn3Vg+XXfI3TmlnS/5MDWXgUKGqkwI0Nfm7xB3B8Jra0GLazm55GHqZhmYTBEwReyRZpwqPiUNMq0goBWHNpzR3Ncm0g3LerCzssvpp5aphZ72c/7+dp4fpJbsp/cp3oZm1Q+OPxcjKjEuDChKwz7Fg6aFc1Vc8WhbatmWg9Uz9CboUX7073x+KQgJB+biOej1ON/oQZVUI0u/TaeCIdRzMVk8CUV/gqMMeSU8nHmAkNqBGJ2qVR/6Ucg4UuhFYCvgXutWJk6S7L44sGpZ0ZhJbN6AaBBjRGCkeB0gbzhDpgBKhUiW2kKSwpSwPOe78s6h3w+ZVpFHeE4USoGb2gsyUwjSjMaTPTt1061ob13029xadjF/qF+KvSbTu1IaNbX9/cP6mWp4moUZ1qBmDj/PBcrLtbyYsalgLsdSGL7eHJ9wIR/mZ9RJ4rv2EZPeIMneUntcP2w5xCxpyhxRZxbcgmyI/ZHG6TMi0oJgh9p0i4BnVlPCcg1Q7qpyKPjUkvnk/sDULvfzdEwjPOfDRfyW5QZc+ZQM8387iuquLOh01vLaVlLdaxBjZovwFw59MKMgLjLtDN5aAAwHeKLgr/hPRzrnmfXFUZf/r0D4byyHwbMANsllzjo2BxLR9zHhSZ4RJCVIcFcSHR4q8y+kXecE5s4GvQoRmECXqHFRL+LknYt/1ZY0Qc7FKR1akeAsIBKHu0Md3t023rjlBb6k7GZ2u/BJrYMhAKoSve7TQPrKAveP876J/0OHcnoUJyNDe7nOdoEWvetOUh2HMhq1gIYAQ=="
+								},
+								{
+									"type": "text",
+									"text": "OK. The view of /tmp/missing.txt failed with a tool error (a JSON parsing error), so I could not read the file's contents."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiGPUTzNWdcRbSsiLd2ct",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 458,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "sent back without its message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "View the file /tmp/missing.txt once with the text editor of your container, although it may not exist. Then reply with OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+									"name": "text_editor_code_execution",
+									"input": {
+										"command": "view",
+										"path": "/tmp/missing.txt"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01Ug7xpTLWARg87izFT1y6Sz",
+									"content": {
+										"type": "text_editor_code_execution_tool_result_error",
+										"error_code": "unavailable"
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQShgkKEAgkGAI4AUIIdGhpbmtpbmcSDEmBhb5/uAWZORWC2hoM4plCqFiTL50kzcEtIjBLTTFpOgpJqZ1rCaZEAIkSZPi3WHFetsH7n75HCeoA7frjIyaCstdWh4F4YvIQe18qowh0SSbzw/UxHmzqrdZNNJj4AZqmE+OMe5IDTUsgvIfDKsXAlJIDHPaTeyc80nFPqG3PD9BWVsRRe52Xrzvcwni8Sk65of/Unxq1vfekZaRETNuy8e8vE54qibWchWqJ3iDOpBXqc8Lz3QcRIOOR/NaBdbs1ORgYETfNwldd76XJbUbfR/A0Nl4d6ZtzEzJVjIYIL7ITSVnlfe9fEUdNEgU54V5QCENqcGb2+78JZf1qAxLk5zQQB9rfOEXeVledoNXJJ9c4uJTcSaYy5+UuR4LU7XSx2Tjv/Xqugu2754W4HVPTI7EkJPqdrWmWq3jHD9MwGrcjpY69EeQHQtqbtj2/mxG1Z/LS4v7Wpd5mHxC+m5ZRu2eSDLmj7XoO9tTM5qvgzzDu/+WKEyyq8/6fUY63hC/ZgyECYImWJ/QPHAFOp/c80c+jGKr5x+j7JQCPbVr41PCeNKF4uGBpP4BR3utvytKICxFSLV70TGJNNFVg/MuYXo4Qy0OgXlItdOdNUVNnKPOlSjxKjpuUd/A3zkbTOQQEJRwb3wt7zP7W1kOA0kWE5Bw41MPgBeya5aTKVM/ObiESWdlfDn/HbghgCmDNSTXtYRrAWBxzun8/bCpIPWcc91NKn3Vg+XXfI3TmlnS/5MDWXgUKGqkwI0Nfm7xB3B8Jra0GLazm55GHqZhmYTBEwReyRZpwqPiUNMq0goBWHNpzR3Ncm0g3LerCzssvpp5aphZ72c/7+dp4fpJbsp/cp3oZm1Q+OPxcjKjEuDChKwz7Fg6aFc1Vc8WhbatmWg9Uz9CboUX7073x+KQgJB+biOej1ON/oQZVUI0u/TaeCIdRzMVk8CUV/gqMMeSU8nHmAkNqBGJ2qVR/6Ucg4UuhFYCvgXutWJk6S7L44sGpZ0ZhJbN6AaBBjRGCkeB0gbzhDpgBKhUiW2kKSwpSwPOe78s6h3w+ZVpFHeE4USoGb2gsyUwjSjMaTPTt1061ob13029xadjF/qF+KvSbTu1IaNbX9/cP6mWp4moUZ1qBmDj/PBcrLtbyYsalgLsdSGL7eHJ9wIR/mZ9RJ4rv2EZPeIMneUntcP2w5xCxpyhxRZxbcgmyI/ZHG6TMi0oJgh9p0i4BnVlPCcg1Q7qpyKPjUkvnk/sDULvfzdEwjPOfDRfyW5QZc+ZQM8387iuquLOh01vLaVlLdaxBjZovwFw59MKMgLjLtDN5aAAwHeKLgr/hPRzrnmfXFUZf/r0D4byyHwbMANsllzjo2BxLR9zHhSZ4RJCVIcFcSHR4q8y+kXecE5s4GvQoRmECXqHFRL+LknYt/1ZY0Qc7FKR1akeAsIBKHu0Md3t023rjlBb6k7GZ2u/BJrYMhAKoSve7TQPrKAveP876J/0OHcnoUJyNDe7nOdoEWvetOUh2HMhq1gIYAQ=="
+								},
+								{
+									"type": "text",
+									"text": "OK. The view of /tmp/missing.txt failed with a tool error (a JSON parsing error), so I could not read the file's contents."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiGPUVdbPyz7D4QfBPRs5",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 410,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

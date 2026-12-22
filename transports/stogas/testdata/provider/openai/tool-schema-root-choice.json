@@ -1,0 +1,2370 @@
+{
+	"shows": "A tool whose schema states a choice between two sets of arguments at its root, as anyOf. OpenAI and Azure read it on Responses and refuse it on Chat Completions, and Google refuses it for Meta's Muse Ember. Gemini reads it at mode AUTO and refuses it at ANY. On Agent Platform, DeepSeek V4.1 Flash and GLM-5.2 read it, while gpt-oss-120b, Gemma 4 and Grok 4.7 answer 200 but never see the arguments, and call the tool with none or with a name that they guess. So does Kimi K2.7 Code on Chutes, whose other Standard deployments read it.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "openai chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': schema must have type 'object' and not have 'oneOf'/'anyOf'/'allOf'/'enum'/'const'/'not' at the top level.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': schema must have type 'object' and not have 'oneOf'/'anyOf'/'allOf'/'enum'/'const'/'not' at the top level.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"wmo_ref": {
+												"type": "string",
+												"description": "A weather station's code."
+											}
+										},
+										"required": [
+											"wmo_ref"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											},
+											"country": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city",
+											"country"
+										]
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1797910279,
+					"created_at": 1797910279,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0a03602563d8fd8a016b29ef06e26087d2a6c17070fbe8eac2",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"wmo_ref\":\"LFPG-7\"}",
+							"call_id": "call_09ef87b2667f441594b931093f6cd489",
+							"id": "fc_0a03602563d8fd8a016b29ef07384087d2bb179a4c722e533d",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"anyOf": [
+									{
+										"properties": {
+											"wmo_ref": {
+												"description": "A weather station's code.",
+												"type": "string"
+											}
+										},
+										"required": [
+											"wmo_ref"
+										],
+										"type": "object"
+									},
+									{
+										"properties": {
+											"city": {
+												"type": "string"
+											},
+											"country": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city",
+											"country"
+										],
+										"type": "object"
+									}
+								],
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 91,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 114
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure responses",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"wmo_ref": {
+												"type": "string",
+												"description": "A weather station's code."
+											}
+										},
+										"required": [
+											"wmo_ref"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											},
+											"country": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city",
+											"country"
+										]
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05fdf9d344a1114b016b29ef077f1087d18a696cc45282d7f3",
+					"object": "response",
+					"created_at": 1797910279,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1797910280,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 116,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 20,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_05fdf9d344a1114b016b29ef0832ac87d1ba7ee7776b981389",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"wmo_ref\":\"LFPG-7\"}",
+							"call_id": "call_bzmnSSHp7ENaL4puHNN6lPGQ",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"wmo_ref": {
+												"type": "string",
+												"description": "A weather station's code."
+											}
+										},
+										"required": [
+											"wmo_ref"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											},
+											"country": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city",
+											"country"
+										]
+									}
+								]
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 91,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 114
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "google-cloud muse-ember-1.1",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"wmo_ref": {
+												"type": "string",
+												"description": "A weather station's code."
+											}
+										},
+										"required": [
+											"wmo_ref"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											},
+											"country": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city",
+											"country"
+										]
+									}
+								]
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "The request contains invalid parameters. Check the request body for any errors or inconsistencies.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud openai/gpt-oss-120b-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": "We need to call get_weather with location? Not specified parameters. Probably need to pass station code. Use tool.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"location\": \"LFPG-7\"}",
+											"name": "get_weather"
+										},
+										"id": "call_86952fadece04b98a8b039b2",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797910281,
+					"id": "94d8dc6e-03cd-4d32-8f3e-42d33682cdf8",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 54,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 133,
+						"prompt_tokens_details": null,
+						"total_tokens": 187
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud google/gemma-4-26b-a4b-it-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"location\": \"LFPG-7\"}",
+											"name": "get_weather"
+										},
+										"id": "call_cf789c3a3d5c499a8b690572",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797910281,
+					"id": "9144b6fd-4173-48d3-88f1-1f03f18cc9ed",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 18,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 68,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 86
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud deepseek-ai/deepseek-v4.1-flash-1017-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}",
+											"name": "get_weather"
+										},
+										"id": "call_bc2d62626f314ebe979e38eb",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797910282,
+					"id": "2b896768-9a9f-45d1-b502-345f24766127",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 45,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 45,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 350,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 395
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud zai-org/glm-5.2-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}",
+											"name": "get_weather"
+										},
+										"id": "call_4edd61a7edb740e5b681a3d0",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797910282,
+					"id": "4cca51f3-7c4c-498d-a60f-4257e2821106",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 16,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 16,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 231,
+						"prompt_tokens_details": {
+							"cached_tokens": 192
+						},
+						"total_tokens": 247
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud xai/grok-4.7",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_tokens": 1500,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"reasoning_content": "I will call the tool to find the weather at station code LFPG-7.",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}",
+											"name": "get_weather"
+										},
+										"id": "call-af55c3aa-a51b-4fc2-9441-25590cb7987a-0",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1797910283,
+					"id": "b9235b1e-9b78-44ac-b39b-0735fef3e041",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 6,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 28,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1375,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1280,
+							"image_tokens": 0,
+							"text_tokens": 1375
+						},
+						"total_tokens": 1409
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes deepseek-ai/DeepSeek-V4.1-Flash-1017",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "94c3ae84-77e0-9346-8db9-fada71bec264",
+					"object": "chat.completion",
+					"created": 1797910285,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"reasoning_content": "The user wants weather at station code LFPG-7. Use wmo_ref parameter.",
+								"tool_calls": [
+									{
+										"index": 0,
+										"id": "call_00_uXL0MHicDa9fQMZCOtvc1220",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										}
+									}
+								]
+							},
+							"logprobs": null,
+							"finish_reason": "tool_calls"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 375,
+						"completion_tokens": 65,
+						"total_tokens": 440,
+						"prompt_tokens_details": {
+							"cached_tokens": 256,
+							"image_tokens": 0,
+							"text_tokens": 375
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 19,
+							"text_tokens": 45
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes deepseek-ai/DeepSeek-V4-Pro-0813",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-f2cfc976-d136-9323-9566-63eaec80376b",
+					"object": "chat.completion",
+					"created": 1797910286,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants the weather at station with code LFPG-7. I need to call get_weather with wmo_ref \"LFPG-7\".",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_b99f2467b30348ea9f533acc",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 438,
+						"total_tokens": 522,
+						"completion_tokens": 84,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 33
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes zai-org/GLM-5.2-Fast",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8de057aa-2454-9370-9b89-c3c8a0e8630c",
+					"object": "chat.completion",
+					"created": 1797910289,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather at station with code LFPG-7. I'll call the get_weather function with the wmo_ref parameter.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_be41e85a36fd4439ac8525cb",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 239,
+						"total_tokens": 286,
+						"completion_tokens": 47,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 30
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes zai-org/GLM-5.3",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a2a80095-c7dd-99eb-a380-cdf8fb7aedb3",
+					"object": "chat.completion",
+					"created": 1797910292,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants weather at station with code LFPG-7. I'll call get_weather with wmo_ref \"LFPG-7\".",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_e03e9470fb7b4c3aa7146459",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 239,
+						"total_tokens": 283,
+						"completion_tokens": 44,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 28
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes moonshotai/Kimi-K2.7-Code",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-cca83f34-b9da-9ca7-9cb4-d45917218e4f",
+					"object": "chat.completion",
+					"created": 1797910294,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather at the station with code \"LFPG-7\". I should call the get_weather tool with that code. Looking at the tool definition, get_weweather takes no required parameters, but the user is asking me to find out weather at a specific station. I need to call the tool. Since the function parameters are empty ({}), maybe it's a no-argument function, but that seems odd. Let me check the tool schema again. It says:\n```\n\"properties\": {}, \"type\": \"object\"\n```\nNo parameters defined. So I should call it without arguments. But the user is expecting weather for LFPG-7. I should still call it. Maybe in a real scenario, the tool would need a station code, but according to the schema, it takes no parameters. Let me call it.\n\nActually, looking at it more carefully, the function doesn't accept any parameters. I'll call it as is. The result will determine what I can tell the user.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_29f8be161cf248f6ab5a586b",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 64,
+						"total_tokens": 282,
+						"completion_tokens": 218,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 64
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 205,
+							"text_tokens": 13
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes Qwen/Qwen3.8-2.4T-A95B",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-58bdde27-e30c-9840-a46f-eb0f9d667de8",
+					"object": "chat.completion",
+					"created": 1797910298,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather at the station with the code LFPG-7. I should call the get_weather tool using the wmo_ref parameter.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_4d05a77abaaa473eaa5efa14",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 399,
+						"total_tokens": 463,
+						"completion_tokens": 64,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 399
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 32,
+							"text_tokens": 64
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "chutes Qwen/Qwen3.8-Max-0902",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"wmo_ref": {
+													"type": "string",
+													"description": "A weather station's code."
+												}
+											},
+											"required": [
+												"wmo_ref"
+											]
+										},
+										{
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												},
+												"country": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city",
+												"country"
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-1f0e61e1-eef8-96e5-abb1-266c29f1710a",
+					"object": "chat.completion",
+					"created": 1797910302,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user asks for weather at station code LFPG-7. Call the tool.\n\nNote LFPG-7 is Paris-Charles de Gaulle airport station. But just call the tool.\n\nHmm, should I verify the station exists? The user explicitly asks to call the tool with that code. Let me do it.\n\nOne consideration: LFPG-7 might not be a valid station. The tool will tell us. Let's call it.",
+								"content": "I'll look that up for you.\n\n",
+								"tool_calls": [
+									{
+										"id": "call_2095b20d4b4d42b3927821c1",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"wmo_ref\": \"LFPG-7\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 399,
+						"total_tokens": 532,
+						"completion_tokens": 133,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 399
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 92,
+							"text_tokens": 133
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.5-flash-lite AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"wmo_ref": {
+														"type": "string",
+														"description": "A weather station's code."
+													}
+												},
+												"required": [
+													"wmo_ref"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													},
+													"country": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city",
+													"country"
+												]
+											}
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"wmo_ref": "LFPG-7"
+											},
+											"id": "call_5768519019972469971"
+										},
+										"thoughtSignature": "AY89a19aDuqqaNBNjN/xy8YIhOQN5yOu91FV6+kDq6wzrLHkEBxbeJQlclk6ZpAJghxQTVy/inTqQ8eumBs2GXzjNXiBoyBUEDVHIeECG2nJq29wCzb3Q2537LvqBrcxZhZOrUu7JQvi0wdSQroMhe9VVIJs3/rGMvcGevAMp1mKRt/E0JJqF1R19flQ7wDXAV/61ADFr+vHCNLmVStC"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 74,
+						"candidatesTokenCount": 22,
+						"totalTokenCount": 96,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 74
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-22T03:31:45.561653Z",
+					"responseId": "Ie8pa_WjIunGl7oP2PS-6Qw"
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.5-flash-lite ANY",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"wmo_ref": {
+														"type": "string",
+														"description": "A weather station's code."
+													}
+												},
+												"required": [
+													"wmo_ref"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													},
+													"country": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city",
+													"country"
+												]
+											}
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.8-flash AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"wmo_ref": {
+														"type": "string",
+														"description": "A weather station's code."
+													}
+												},
+												"required": [
+													"wmo_ref"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													},
+													"country": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city",
+													"country"
+												]
+											}
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"wmo_ref": "LFPG-7"
+											},
+											"id": "call_8918391416643400349"
+										},
+										"thoughtSignature": "AY89a18a+rgp4g35236Vmr79LU7EtZDtkbUvVDkzi3tqUd8DJHNgGCZbkZhotOty06JgugR2G6Gi1eRY5asmA6ZgxOfGTwmr6Gv/3YUOb5hcrReD3KIWt2MXlfB4twFf0XCXgBs+snLbNmpPnk3Ohdwpajmhl5l7i68oVsZs0kDOpB3tuH60kw8qh2JfdiiYbXrW3xxOsGmt6yOINYy69lDIZjp/QmMLvHMf4yYdRMDd+UqymqwIvQaweo3tVWI2Lb7ETHTvHqnGE3H8+Pi0QjJz9/SyGSPamhHAuK3t2H+Gd6IhmBCLplmiyL/p9gBnqshiRpyCP3xVm2Z0sv6JIqqdnKHKguGDMNwjkBl2nREkYvrx+Dxg6HhZqHs5J9tYgumS9r9H+sNEhi408wM+A++fWyFhtanYjiIVbU1pdk7S6ePSjp6L0g58XqoE1TTXXATJlwwHrq5jz1EQ0rhpmc0pl68qpAvCJ5d3vM5h5/RZkBBpuoSncMc8Qkx1zRTHo5pdpvPBS0C1Mt1mFErdibKNOQ9BLL6MncSUqsMe4Gz1sjV5i1Tvy4A2kxVmdFWmTQVfDJV1/NlIlNIvyimuood+V0aNUEshXKmT5xikMDL/UxLML2s+OqbInodes2mIqA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 74,
+						"candidatesTokenCount": 22,
+						"totalTokenCount": 199,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 74
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						],
+						"thoughtsTokenCount": 103
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-22T03:31:46.323391Z",
+					"responseId": "Iu8pa7_eE9_ZsbwP-77B2Qs"
+				}
+			}
+		},
+		{
+			"name": "google-cloud gemini-3.8-flash ANY",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather at the station with the code LFPG-7? Call the tool to find out."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"wmo_ref": {
+														"type": "string",
+														"description": "A weather station's code."
+													}
+												},
+												"required": [
+													"wmo_ref"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													},
+													"country": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city",
+													"country"
+												]
+											}
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

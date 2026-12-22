@@ -55,12 +55,7 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 					t.Fatal(err)
 				}
 				resolved.ReleaseInput()
-				var body []byte
-				if request.ChatRequest != nil {
-					body = preparedProviderBody(t, ctx, request.ChatRequest)
-				} else {
-					body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-				}
+				body := preparedProviderBody(t, ctx)
 				if !bytes.Contains(body, []byte(source)) {
 					t.Fatal("provider payload lost or altered attachment")
 				}
@@ -231,7 +226,7 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 				t.Fatal(err)
 			}
 			resolved.ReleaseInput()
-			if !bytes.Contains(preparedProviderBody(t, ctx, request.ResponsesRequest), []byte(`"file_id":"file-customer-owned"`)) {
+			if !bytes.Contains(preparedProviderBody(t, ctx), []byte(`"file_id":"file-customer-owned"`)) {
 				t.Fatal("provider lost file ID")
 			}
 		})
@@ -304,7 +299,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 						t.Fatal(err)
 					}
 					resolved.ReleaseInput()
-					body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+					body := preparedProviderBody(t, ctx)
 					var upstream struct {
 						Tools []struct {
 							Type    string `json:"type"`
@@ -369,12 +364,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 						t.Fatal(err)
 					}
 					resolved.ReleaseInput()
-					var body []byte
-					if request.ChatRequest != nil {
-						body = preparedProviderBody(t, ctx, request.ChatRequest)
-					} else {
-						body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-					}
+					body := preparedProviderBody(t, ctx)
 					if !bytes.Contains(body, []byte(file.expected)) {
 						t.Fatal("provider document lost content")
 					}
@@ -566,12 +556,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 				t.Fatal(err)
 			}
 			resolved.ReleaseInput()
-			var body []byte
-			if request.ChatRequest != nil {
-				body = preparedProviderBody(t, ctx, request.ChatRequest)
-			} else {
-				body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-			}
+			body := preparedProviderBody(t, ctx)
 			if !bytes.Contains(body, []byte(tc.want)) {
 				t.Fatalf("provider request lacks %s: %s", tc.want, body)
 			}

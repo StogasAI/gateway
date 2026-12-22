@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maximhq/bifrost/core/network"
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
@@ -103,11 +103,10 @@ func (f billingFailure) Unwrap() error { return f.error }
 // next pair can still serve the request.
 type unsentCall struct {
 	failure              *schemas.BifrostError
-	ctx                  *schemas.BifrostContext
 	deployment, provider string
 }
 
-func (c *unsentCall) Error() string { return bifrostErrorMessage(c.failure) }
+func (c *unsentCall) Error() string { return c.failure.Error.Message }
 
 // bind prepares resolution for the next provider call. Its state replaces the
 // previous pair's; after a failure it stays there for the next bind or the end
@@ -365,7 +364,7 @@ func localCause(err error) catalog.FailureCause {
 // failureCause is what a failed provider call rules out: its account for a failure of the
 // account's key, access, credit or rate limit, and otherwise its deployment.
 func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
-	if billing.AccountFailure(billing.NormalizeUpstreamStatus(failure)) {
+	if outcome.Of(failure).Account() {
 		return catalog.AccountFailure
 	}
 	return catalog.DeploymentFailure
@@ -402,13 +401,14 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	defer attempt.Cancel()
 	r.client.responseWait.endOutput()
 	count := r.state.ProviderAttemptCount()
-	// A standard Chutes call records no dispatch, so its transport error alone shows that nothing was sent.
-	if count > r.attempts && (chutese2ee.NotSent(attempt) || stogas.IsStandardCall(attempt) && requestNotSent(failure)) {
+	// On its way to an instance of Chutes, a call can fail without any instance of the model. The
+	// attempts that Chutes' transport makes within a call are logged, and this one is not.
+	if count > r.attempts && r.pair.Resolution.Provider == catalog.ProviderChutes && requestNotSent(failure) {
 		r.state.MarkProviderNotSent()
 		count--
 	}
 	if count <= r.attempts {
-		r.local = &unsentCall{failure: failure, ctx: attempt, deployment: r.pair.Resolution.Deployment.ID, provider: callProvider(r.state)}
+		r.local = &unsentCall{failure: failure, deployment: r.pair.Resolution.Deployment.ID, provider: callProvider(r.state)}
 		r.noteLocal(r.local, r.pair.number, r.pair.Resolution.Deployment.ID)
 		return false
 	}
@@ -419,10 +419,10 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	r.called, r.last, r.lastCtx = r.pair, failure, attempt
 	r.retire(previous)
 	r.action = failureActionFor(failure, attempt, r.client.memory)
-	if providerRan(failure, attempt) {
+	if providerRan(failure) {
 		r.client.providerRan.Store(true)
 	}
-	f := callFailure(r.state, failure, attempt, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID)
+	f := callFailure(r.state, failure, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID)
 	r.recordWait(f, failure)
 	r.note(f)
 	return true
@@ -439,7 +439,7 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		return 0, false
 	}
 	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
-		func() (time.Duration, bool) { return retryWait(r.retrySeed(), r.retries, attempt) }, r.client.responseWait.remaining(),
+		func() (time.Duration, bool) { return retryWait(r.retrySeed(), r.retries, failure) }, r.client.responseWait.remaining(),
 		r.plan.HasNextPair())
 	switch step {
 	case stepRetry:
@@ -501,16 +501,17 @@ const (
 // customer nothing. A request makes one call unless its policies set
 // routing.retries or routing.fallbacks.
 func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease) failureAction {
-	switch {
-	case failure == nil, memory != nil && memory.responseFailed.Load():
-		return stopRun
-	case requestNotSent(failure):
-		return retryPair
-	case failure.AllowFallbacks != nil && !*failure.AllowFallbacks, providerRan(failure, attempt):
+	if failure == nil || memory != nil && memory.responseFailed.Load() || providerRan(failure) {
 		return stopRun
 	}
-	action := statusFailureAction(failure)
-	switch providerResponseHeader(attempt, "x-should-retry") {
+	action := nextPair
+	switch ended := outcome.Of(failure); {
+	case ended == outcome.Cancelled, ended == outcome.Unknown && !requestNotSent(failure):
+		return stopRun
+	case ended == outcome.RateLimited, ended.Fault(), !failure.IsBifrostError && failure.StatusCode != nil && *failure.StatusCode == http.StatusConflict:
+		action = retryPair
+	}
+	switch stogas.ProviderHeader(attempt, "x-should-retry") {
 	case "true":
 		return retryPair
 	case "false":
@@ -522,39 +523,19 @@ func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostCon
 	return action
 }
 
-// requestNotSent reports a call whose transport failed before the provider
-// received the whole request, which the provider cannot have run. A failure
-// with billed usage follows work that the provider ran for the request.
+// requestNotSent reports a call that failed before the provider received the whole request, which
+// the provider cannot have run. A failure with billed usage follows work that the provider ran for
+// the request.
 func requestNotSent(failure *schemas.BifrostError) bool {
-	return failure.ExtraFields.BilledUsage == nil && failure.Error != nil && network.RequestNotSent(failure.Error.Error)
+	return failure.ExtraFields.BilledUsage == nil && failure.Error != nil && providerutils.RequestNotSent(failure.Error.Error)
 }
 
-// outcomeUnknown reports a failure after the gateway sent the request that does
-// not show whether the provider ran it: a lost connection, a timeout, a 408 or a
-// 5xx, or a response that the gateway cannot read. No provider documents a 5xx
-// as proof that nothing ran. Any other 4xx refuses the request, whatever error
-// type it names.
-func outcomeUnknown(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
-	if status := failure.StatusCode; status != nil && *status >= http.StatusBadRequest {
-		return *status == http.StatusRequestTimeout || *status >= http.StatusInternalServerError
-	}
-	switch billing.NormalizeUpstreamStatus(failure) {
-	case "connection_error", "timeout", "provider_unavailable", "provider_overloaded":
-		return true
-	}
-	return answerUnread(failure, attempt)
-}
-
-// answerUnread reports an answer that the gateway cannot read, which the
-// provider gave after it took the request.
-func answerUnread(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
-	switch billing.NormalizeUpstreamStatus(failure) {
-	case "invalid_response":
-		return true
-	case "provider_error":
-		// A failure without a status came before the call, unless the provider
-		// answered, as with a body that core cannot decode.
-		return (failure.StatusCode == nil || *failure.StatusCode < http.StatusBadRequest) && providerAnswered(attempt)
+// failedUnsent reports a call that the provider never received, and whose failure says no more than
+// that. Others say why, such as a rejected credential.
+func failedUnsent(failure *schemas.BifrostError) bool {
+	switch outcome.Of(failure) {
+	case outcome.ConnectionError, outcome.Timeout, outcome.Unknown:
+		return requestNotSent(failure)
 	}
 	return false
 }
@@ -562,29 +543,8 @@ func answerUnread(failure *schemas.BifrostError, attempt *schemas.BifrostContext
 // providerRan reports a failed call that the provider ran, or ran part of, so
 // that another call would run it twice: a failure with billed usage, or an
 // answer that the gateway cannot read.
-func providerRan(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
-	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || answerUnread(failure, attempt))
-}
-
-// providerAnswered reports a call that got a response from its provider.
-func providerAnswered(attempt *schemas.BifrostContext) bool {
-	headers, _ := attempt.Value(schemas.BifrostContextKeyProviderResponseHeaders).(map[string]string)
-	return len(headers) > 0
-}
-
-func statusFailureAction(failure *schemas.BifrostError) failureAction {
-	if failure.StatusCode != nil && *failure.StatusCode == http.StatusConflict {
-		return retryPair
-	}
-	// Failures of these kinds that the provider may have run never get here.
-	switch billing.NormalizeUpstreamStatus(failure) {
-	case "connection_error", "timeout", "rate_limited", "provider_unavailable", "provider_overloaded", "provider_error", "invalid_response":
-		return retryPair
-	case "cancelled":
-		return stopRun
-	default:
-		return nextPair
-	}
+func providerRan(failure *schemas.BifrostError) bool {
+	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || outcome.Of(failure) == outcome.InvalidResponse)
 }
 
 // retrySeed names the bound pair's calls within the request, from which
@@ -595,12 +555,12 @@ func (r *providerRun) retrySeed() string {
 
 // retryWait is the wait before the next call on a pair, and whether a retry
 // takes it: a provider that asks for more than retryMaxWait gets none.
-func retryWait(seed string, retries int, attempt *schemas.BifrostContext) (time.Duration, bool) {
+func retryWait(seed string, retries int, failure *schemas.BifrostError) (time.Duration, bool) {
 	spread := spreadOf(seed + "/" + strconv.Itoa(retries))
 	wait := time.Duration(float64(min(retryInitialWait<<retries, retryMaxWait)) * (1 - 0.25*spread))
-	after, ok := providerRetryAfter(attempt)
+	after := time.Duration(failure.ExtraFields.RetryAfter) * time.Millisecond
 	switch {
-	case !ok || after <= wait:
+	case after <= wait:
 		return wait, true
 	case after > retryMaxWait:
 		return after, false
@@ -684,17 +644,14 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		stogas.SetChutesCall(attempt, resolution, 1+resolution.Retries()-r.retries, r.waiting)
 	}
 	request, state, idle, attempts := r.pair.request, r.state, r.pair.Resolution.RequestTimeouts().OutputIdle(), r.attempts
-	server, resolution, provider, deadline := r.server, r.pair.Resolution, r.pair.Resolution.Provider, r.client.responseWait
+	server, provider, deadline := r.server, r.pair.Resolution.Provider, r.client.responseWait
 	ready := make(chan providerResult[T], 1)
 	go func() {
 		result := providerResult[T]{ctx: attempt}
 		defer func() {
 			// A detached call must still settle after a provider panic.
 			if result.panic = recover(); result.panic != nil {
-				result.failure = &schemas.BifrostError{
-					StatusCode: schemas.Ptr(http.StatusInternalServerError), AllowFallbacks: schemas.Ptr(false),
-					Error: &schemas.ErrorField{Message: "Provider request failed"},
-				}
+				result.failure = outcome.Raise(outcome.New(outcome.Unknown))
 			}
 			ready <- result
 		}()
@@ -712,18 +669,19 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		if server != nil {
 			defer server.providerCalls.begin(provider, time.Now())()
 		}
-		_, streamed := any(result.response).(chan *schemas.BifrostStreamChunk)
-		var stopped func(*schemas.BifrostError) bool
+		_, streamed := any(result.response).(stogas.ProviderStream)
+		var stopped func() bool
 		if outputLimited {
 			stopped = limitOutput(attempt, idle, streamed)
 		}
 		result.response, result.failure = call(attempt, request)
 		// A failure that reports usage ran, whatever stopped it.
-		atLimit := stopped != nil && stopped(result.failure) && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
+		atLimit := stopped != nil && stopped() && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
 		switch {
 		case atLimit:
+			// It ends as a provider's timeout, so a retry or a fallback follows it when one is left.
 			var none T
-			result.response, result.failure = none, outputTimeoutFailure(result.failure)
+			result.response, result.failure = none, outcome.Raise(stogas.ErrOutputTimeout)
 			if state.ProviderAttemptCount() > attempts {
 				state.FailLatestProviderAttempt(result.failure)
 			}
@@ -731,54 +689,28 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 			// The call's first output starts its idle window.
 			deadline.observe(time.Now())
 		}
-		if streamed && result.failure == nil {
-			stogas.RecordStreamUpstream(attempt, state, resolution)
-		}
 		// The customer's limit tells nothing about whether this gateway reaches the provider.
 		if server != nil && !atLimit {
-			server.providers.observe(provider, result.failure)
+			server.providers.observe(provider, result.failure, stogas.ProviderAnswered(attempt))
 		}
 	}()
 	return ready
 }
 
 // limitOutput stops a call that sends no output within idle and returns a
-// test of whether the call that returned was stopped. Core stops a stream and
-// holds its startup events until its first output; a buffered call has no
+// test of whether the call that returned was stopped. Core stops a stream
+// that gets no output in time (stogas.Runtime.Stream); a buffered call has no
 // output before its response, so a timer cancels it. A buffered call whose
 // timer fired counts as stopped even when its response came in at that
 // moment, because its context is cancelled.
-func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed bool) func(*schemas.BifrostError) bool {
+func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed bool) func() bool {
 	if streamed {
-		attempt.SetValue(schemas.BifrostContextKeyStreamFirstTokenTimeout, idle)
-		attempt.SetValue(schemas.BifrostContextKeyStreamCallerFallback, stogas.StreamStarting)
-		return func(failure *schemas.BifrostError) bool {
-			return bifrostErrorCode(failure) == schemas.FirstTokenTimeoutErrorCode
-		}
+		abort := providerutils.NewAttemptAbort(idle)
+		attempt.SetValue(schemas.BifrostContextKeyStreamAttemptAbort, abort)
+		return abort.Fired
 	}
 	timer := time.AfterFunc(idle, attempt.Cancel)
-	return func(*schemas.BifrostError) bool { return !timer.Stop() }
-}
-
-// outputTimeoutFailure is a call that the gateway stopped because it sent no
-// output within its output idle window. It reports no usage, and a retry or a
-// fallback follows it as it follows a provider's timeout when one is left.
-func outputTimeoutFailure(failure *schemas.BifrostError) *schemas.BifrostError {
-	status, errorType, code := http.StatusGatewayTimeout, schemas.RequestTimedOut, "output_timeout"
-	stopped := &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &status,
-		Type:           &errorType,
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    &code,
-			Message: "The provider sent no output within the output idle limit.",
-		},
-	}
-	if failure != nil {
-		stopped.ExtraFields = failure.ExtraFields
-	}
-	return stopped
+	return func() bool { return !timer.Stop() }
 }
 
 // runProvider calls the bound pair, and the pairs after it, until a call
@@ -899,7 +831,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 func cancelledLocally(err error) bool {
 	var unsent *unsentCall
 	if errors.As(err, &unsent) {
-		return billing.NormalizeUpstreamStatus(unsent.failure) == "cancelled"
+		return outcome.Of(unsent.failure) == outcome.Cancelled
 	}
 	return errors.Is(err, context.Canceled)
 }
@@ -913,8 +845,7 @@ func endsWait(err error) bool {
 // gatewayFailure records a response of the gateway's own as the request's
 // gateway error.
 func gatewayFailure(response errorResponse) *schemas.BifrostError {
-	code := response.code()
-	return &schemas.BifrostError{StatusCode: &response.status, Error: &schemas.ErrorField{Code: &code}}
+	return outcome.Raise(&outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{Status: response.status, Code: response.code()}})
 }
 
 // runFailure is a failure that the caller can get when no pair serves the
@@ -937,33 +868,34 @@ type runFailure struct {
 // callFailure is the failed provider call numbered call among the request's
 // logged calls, on deployment. A failure that only another pair avoids tells
 // clients not to retry, as one whose wait is over a minute does
-// (providerErrorResponse); one that the pair passes by waiting tells them to
+// (failureResponse); one that the pair passes by waiting tells them to
 // retry, even when its status is one that they do not retry by themselves. A
 // call that never reached the provider, or one that the provider may have run,
 // answers with what the caller needs to know before sending the request again,
-// and a failure after the provider ran part of the request tells clients not
-// to retry, since a retry runs that part again.
-func callFailure(state *stogas.State, failure *schemas.BifrostError, attempt *schemas.BifrostContext, action failureAction, pair, call int, deployment string) *runFailure {
-	f := &runFailure{pair: pair, response: providerErrorResponse(state, failure, attempt), at: time.Now(), ends: action == stopRun, deployment: deployment}
-	if wait := providerErrorWait(f.response.status, attempt); wait > 0 {
+// unless its failure says more, and a failure after the provider ran part of
+// the request tells clients not to retry, since a retry runs that part again.
+func callFailure(state *stogas.State, failure *schemas.BifrostError, action failureAction, pair, call int, deployment string) *runFailure {
+	ended := outcome.Of(failure)
+	f := &runFailure{pair: pair, response: failureResponse(state, failure), at: time.Now(), ends: action == stopRun, deployment: deployment,
+		gone: ended == outcome.ModelUnavailable || ended == outcome.ModelRetired}
+	if wait := failureWait(f.response.status, failure); wait > 0 {
 		f.until = f.at.Add(wait)
 	}
 	switch provider := callProvider(state); {
-	case requestNotSent(failure):
+	case failedUnsent(failure):
 		f.response = unsentResponse(call, deployment, provider)
-	case action == stopRun && outcomeUnknown(failure, attempt):
+	case action == stopRun && outcome.MayHaveRun(failure) && ended != outcome.InvalidResponse:
 		// The request ends here because a second run is not acceptable. A call
 		// that may run again answers with the provider's own error instead.
 		f.response = outcomeUnknownResponse(failure, call, deployment, provider)
 	}
 	switch {
-	case action == nextPair, failure.ExtraFields.BilledUsage != nil:
+	case action == nextPair, providerRan(failure):
 		f.response.final = true
 	case action == retryPair && !f.response.final:
 		f.passes = true
 		f.response.retry = !f.response.retried()
 	}
-	f.gone = f.response.gone()
 	return f
 }
 
@@ -974,7 +906,7 @@ func localFailure(err error, pair int, deployment string) *runFailure {
 	var unsent *unsentCall
 	var refusal interface{ RetryAfter() time.Duration }
 	if errors.As(err, &unsent) {
-		if wait := providerErrorWait(f.response.status, unsent.ctx); wait > 0 {
+		if wait := failureWait(f.response.status, unsent.failure); wait > 0 {
 			f.until = f.at.Add(wait)
 		}
 	} else if errors.As(err, &refusal) && refusal.RetryAfter() > 0 {
@@ -1057,7 +989,7 @@ func (r *providerRun) failure() errorResponse {
 	case reported != nil && (r.last != nil || !endsWait(r.local)):
 		return reported.answer()
 	case r.last != nil:
-		return providerErrorResponse(r.state, r.last, r.lastCtx)
+		return failureResponse(r.state, r.last)
 	}
 	return localErrorResponse(r.local)
 }

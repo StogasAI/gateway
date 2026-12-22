@@ -15,6 +15,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
+	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
@@ -158,8 +159,8 @@ var (
 	messagesAssistantBlocks = messagesContent{text: true, messagesUnion: messagesUnion{tag: "type",
 		shapes: joinMessagesShapes(messagesBlockShapes, map[string]messagesObject{
 			"mcp_tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "server_name": messagesString,
-				"input": messagesAny},
-			"mcp_tool_result": {"type": messagesString, "tool_use_id": messagesString, "is_error": messagesBool,
+				"input": messagesAny, "cache_control": messagesCacheControl},
+			"mcp_tool_result": {"type": messagesString, "tool_use_id": messagesString, "is_error": messagesBool, "cache_control": messagesCacheControl,
 				"content": messagesContent{text: true, messagesUnion: messagesUnion{tag: "type", shapes: map[string]messagesObject{
 					"text": {"type": messagesString, "text": messagesString},
 				}}}},
@@ -281,6 +282,8 @@ var messagesBetas = map[string]bool{
 	// usage. Neither changes a price.
 	"interleaved-thinking-2025-05-14": true,
 	"thinking-token-count-2026-05-13": true,
+	// Short titles of the thinking in place of its summary, which display "titles" asks for.
+	"thinking-display-titles-2026-12-01": true,
 	// Claude Code's own value, which only the Claude API takes.
 	"claude-code-20250219": true,
 }
@@ -513,9 +516,94 @@ func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBl
 	}
 }
 
+// checkMessagesSystemTurns refuses a system message with content after the conversation starts where
+// Anthropic takes none, in its words (capture anthropic/system-message-placement): it comes right
+// after a user message or a server tool result that ends the assistant's, and last or right before
+// the assistant's. System messages in a row count as one, and one that only sets the effort can stand
+// anywhere. Core would send any other as user text. Those before the conversation are its system
+// prompt, which Anthropic takes only as the system field.
+func checkMessagesSystemTurns(messages []anthropicprovider.AnthropicMessage) error {
+	const system = anthropicprovider.AnthropicMessageRoleSystem
+	const effortAnywhere = "; the directive-only form (content: [] with output_config) is accepted at any position"
+	for start := 0; start < len(messages); start++ {
+		if messages[start].Role != system {
+			continue
+		}
+		first, last := -1, start
+		for ; last < len(messages) && messages[last].Role == system; last++ {
+			if content := messages[last].Content; first < 0 && (content.ContentStr != nil && *content.ContentStr != "" || len(content.ContentBlocks) > 0) {
+				first = last
+			}
+		}
+		if start > 0 && first >= 0 {
+			before := messages[start-1]
+			blocks := before.Content.ContentBlocks
+			served := len(blocks) > 0 && strings.HasSuffix(string(blocks[len(blocks)-1].Type), "_tool_result")
+			switch {
+			case before.Role != anthropicprovider.AnthropicMessageRoleUser && !served:
+				return messagesError("messages."+strconv.Itoa(first), "role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result"+effortAnywhere)
+			case last < len(messages) && messages[last].Role != anthropicprovider.AnthropicMessageRoleAssistant:
+				return messagesError("messages."+strconv.Itoa(first), "role 'system' must precede an 'assistant' message or end the array"+effortAnywhere)
+			}
+		}
+		start = last
+	}
+	return nil
+}
+
+// carryMessagesSystemTurns gives the deployment the later system messages of a Messages request as
+// it takes them. An older model refuses one with content, in Anthropic's words. An effort that a
+// message sets for the turns after it is the nearest that the deployment has, and a deployment that
+// takes none on a message gets the one in effect for the reply as the effort of the request.
+func (r *ResolvedRequest) carryMessagesSystemTurns(request *openaiprovider.OpenAIResponsesRequest) error {
+	input := request.Input.OpenAIResponsesRequestInputArray
+	system := func(item *schemas.ResponsesMessage) bool {
+		return item.Role != nil && *item.Role == schemas.ResponsesInputMessageRoleSystem
+	}
+	if start := slices.IndexFunc(input, func(item schemas.ResponsesMessage) bool { return !system(&item) }); start >= 0 && !ClaudeFeaturesOf(r.Deployment.ModelID).LaterSystem {
+		for index := range input[start:] {
+			if item := &input[start+index]; system(item) && !item.IsEffortOnlySystemItem() {
+				return messagesError("", "role 'system' is not supported on this model")
+			}
+		}
+	}
+	if !schemas.HasPerMessageOutputConfig(input) {
+		return nil
+	}
+	if !r.Deployment.takesMessageEffort() {
+		hoisted := (&schemas.BifrostResponsesRequest{Input: input, Params: &request.ResponsesParameters}).HoistPerMessageEffort()
+		request.Input.OpenAIResponsesRequestInputArray, request.Reasoning = hoisted.Input, hoisted.Params.Reasoning
+		return nil
+	}
+	// Other deployments share the items.
+	input = slices.Clone(input)
+	for index := range input {
+		config := input[index].OutputConfig
+		if config == nil || config.Effort == nil {
+			continue
+		}
+		selected, err := normalizeReasoningEffort(*config.Effort, r.Deployment, r.outputTokenLimit)
+		if err != nil {
+			return err
+		}
+		input[index].OutputConfig = &schemas.ResponsesMessageOutputConfig{Effort: selected.Effort}
+	}
+	request.Input.OpenAIResponsesRequestInputArray = input
+	return nil
+}
+
+type messagesThinkingKey struct{}
+
+// MessagesThinking is the thinking parameter of the Messages request that a call serves, or nil when
+// the request has none.
+func MessagesThinking(ctx *schemas.BifrostContext) *anthropicprovider.AnthropicThinking {
+	thinking, _ := ctx.Value(messagesThinkingKey{}).(*anthropicprovider.AnthropicThinking)
+	return thinking
+}
+
 // messagesToResponses checks a Messages request and returns its Responses form, with the values
-// that core's conversion keeps on its context to write the client's own thinking, effort and
-// tools back into each hosting's body.
+// that write the client's own thinking, effort and tools back into each hosting's body: those that
+// core's conversion keeps on its context, and the thinking parameter.
 func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
 	if err := checkMessagesObject(fields, "", messagesBody); err != nil {
 		return nil, nil, err
@@ -554,6 +642,9 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			}
 		}
 	}
+	if err := checkMessagesSystemTurns(request.Messages); err != nil {
+		return nil, nil, err
+	}
 	if thinking := request.Thinking; thinking != nil {
 		switch {
 		case thinking.Type == "":
@@ -569,7 +660,12 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	if request.Thinking != nil {
+		thinking := *request.Thinking
+		ctx.SetValue(messagesThinkingKey{}, &thinking)
+	}
 	converted := request.ToBifrostResponsesRequest(ctx)
+	markHostedCalls(converted.Input, request.Messages)
 	responses := make(map[string]json.RawMessage, len(fields)+4)
 	for _, name := range messagesPassedFields {
 		if raw := fields[name]; rawJSONValueSet(raw) {
@@ -602,10 +698,10 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			put("user", params.User)
 		}
 		if reasoning := params.Reasoning; reasoning != nil {
-			// Core gives a thinking budget the effort of its share of max_tokens, for providers
-			// that take no budget. Claude takes the budget, so the reasoning names an effort only
-			// where the client sent one.
-			if reasoning.MaxTokens != nil && (request.OutputConfig == nil || request.OutputConfig.Effort == nil) {
+			// Core gives a thinking budget the effort of its share of max_tokens, and adaptive
+			// thinking the effort high, which is not every model's default. The reasoning names an
+			// effort only where the client sent one, and none where it turned thinking off.
+			if sentEffort := request.OutputConfig != nil && request.OutputConfig.Effort != nil; !sentEffort && request.Thinking.Type != "disabled" {
 				reasoning.Effort = nil
 			}
 			put("reasoning", reasoning)
@@ -715,6 +811,39 @@ func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map
 		}
 	}
 	return servers, nil
+}
+
+// markHostedCalls gives each call of a hosted tool the cache mark of its blocks, which core's
+// conversion leaves out. The call and its result are one item with one mark: the result's where both
+// have one, because it covers the call too. A call and a result in messages of their own are two
+// items with the same ID.
+func markHostedCalls(items []schemas.ResponsesMessage, messages []anthropicprovider.AnthropicMessage) {
+	calls, results := map[string]*schemas.CacheControl{}, map[string]*schemas.CacheControl{}
+	for _, message := range messages {
+		for _, block := range message.Content.ContentBlocks {
+			switch {
+			case block.CacheControl == nil:
+			case block.Type == anthropicprovider.AnthropicContentBlockTypeServerToolUse, block.Type == anthropicprovider.AnthropicContentBlockTypeMCPToolUse:
+				if block.ID != nil {
+					calls[*block.ID] = block.CacheControl
+				}
+			case block.ToolUseID != nil && block.Type != anthropicprovider.AnthropicContentBlockTypeToolResult:
+				results[*block.ToolUseID] = block.CacheControl
+			}
+		}
+	}
+	mark := func(item *schemas.ResponsesMessage, marks map[string]*schemas.CacheControl) {
+		if item.ID != nil && item.CacheControl == nil {
+			item.CacheControl = marks[*item.ID]
+			delete(marks, *item.ID)
+		}
+	}
+	for index := len(items) - 1; index >= 0 && len(results) > 0; index-- {
+		mark(&items[index], results)
+	}
+	for index := 0; index < len(items) && len(calls) > 0; index++ {
+		mark(&items[index], calls)
+	}
 }
 
 // messagesReasoningItems gives each thinking and redacted_thinking block its own reasoning item, the

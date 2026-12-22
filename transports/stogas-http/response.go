@@ -21,7 +21,7 @@ func publicResponsePayload(value any, model string) any {
 			named.Model = model
 			typed = &named
 		}
-		return publicChatResponse{BifrostChatResponse: typed}
+		return newPublicChatResponse(typed)
 	case *schemas.BifrostResponsesResponse:
 		if typed != nil && model != "" {
 			named := *typed
@@ -42,6 +42,16 @@ func publicResponsePayload(value any, model string) any {
 	}
 }
 
+// withStated puts back what core leaves out when it completes a response with OpenAI's defaults
+// (WithDefaults): what only Claude states, and the image options that OpenAI repeats.
+func withStated(shown, response *schemas.BifrostResponsesResponse) *schemas.BifrostResponsesResponse {
+	if shown != nil {
+		shown.StopDetails, shown.StopSequence, shown.Container = response.StopDetails, response.StopSequence, response.Container
+		shown.Speed, shown.InferenceGeo, shown.Image = response.Speed, response.InferenceGeo, response.Image
+	}
+	return shown
+}
+
 // servedModel is the catalog model of the pair that is serving the request.
 func servedModel(state *stogas.State) string {
 	if state == nil || state.Resolution == nil {
@@ -52,7 +62,35 @@ func servedModel(state *stogas.State) string {
 
 type publicChatResponse struct {
 	*schemas.BifrostChatResponse
-	ExtraFields *struct{} `json:"extra_fields,omitempty"`
+	Usage       *publicChatUsage `json:"usage,omitempty"`
+	ExtraFields *struct{}        `json:"extra_fields,omitempty"`
+}
+
+// publicChatUsage states the counts that core leaves out when they are 0. OpenAI's format requires
+// the first two, and a client that adds up reasoning tokens finds a number there.
+type publicChatUsage struct {
+	PromptTokens            int                         `json:"prompt_tokens"`
+	CompletionTokens        int                         `json:"completion_tokens"`
+	CompletionTokensDetails *publicCompletionTokensUsed `json:"completion_tokens_details,omitempty"`
+	*schemas.BifrostLLMUsage
+}
+
+type publicCompletionTokensUsed struct {
+	ReasoningTokens int `json:"reasoning_tokens"`
+	*schemas.ChatCompletionTokensDetails
+}
+
+func newPublicChatResponse(response *schemas.BifrostChatResponse) publicChatResponse {
+	public := publicChatResponse{BifrostChatResponse: response}
+	if response == nil || response.Usage == nil {
+		return public
+	}
+	usage := response.Usage
+	public.Usage = &publicChatUsage{PromptTokens: usage.PromptTokens, CompletionTokens: usage.CompletionTokens, BifrostLLMUsage: usage}
+	if details := usage.CompletionTokensDetails; details != nil {
+		public.Usage.CompletionTokensDetails = &publicCompletionTokensUsed{ReasoningTokens: details.ReasoningTokens, ChatCompletionTokensDetails: details}
+	}
+	return public
 }
 
 type publicResponsesResponse struct {

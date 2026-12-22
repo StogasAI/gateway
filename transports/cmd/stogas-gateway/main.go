@@ -7,18 +7,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"runtime/debug"
 	"syscall"
 	"time"
 
-	bifrost "github.com/maximhq/bifrost/core"
-	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	stogashttp "github.com/maximhq/bifrost/transports/stogas-http"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
+
 	// The guest's init makes these the only roots that the gateway trusts.
 	_ "golang.org/x/crypto/x509roots/fallback"
 )
@@ -61,15 +61,14 @@ func main() {
 	flag.StringVar(&config.Host, "host", config.Host, "Host to bind the gateway to")
 	flag.StringVar(&config.Port, "port", config.Port, "Port to bind the gateway to")
 	flag.StringVar(&config.PrivateReadinessPort, "private-readiness-port", config.PrivateReadinessPort, "Port to bind the private readiness listener to")
-	flag.StringVar(&config.LogLevel, "log-level", config.LogLevel, "Logger level (debug, info, warn, error)")
+	flag.TextVar(&config.LogLevel, "log-level", config.LogLevel, "Logger level (debug, info, warn, error)")
 	flag.StringVar(&config.LogOutputStyle, "log-style", config.LogOutputStyle, "Logger output type (json or pretty)")
 	flag.IntVar(&config.MaxRequestBodyMiB, "max-request-body-mib", config.MaxRequestBodyMiB, "Maximum request body size in MiB")
 	flag.Parse()
 
-	logger := bifrost.NewDefaultLogger(schemas.LogLevel(config.LogLevel))
-	logger.SetOutputType(schemas.LoggerOutputType(config.LogOutputStyle))
+	slog.SetDefault(config.Logger())
 
-	server, err := stogashttp.New(context.Background(), config, logger)
+	server, err := stogashttp.New(context.Background(), config)
 	if err != nil {
 		fatal(runtimeInitializationReason(err))
 	}

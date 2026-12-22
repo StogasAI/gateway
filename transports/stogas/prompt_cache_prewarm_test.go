@@ -74,7 +74,7 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			var payload map[string]json.RawMessage
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			if err := json.Unmarshal(body, &payload); err != nil {
 				t.Fatalf("decode prepared body: %v", err)
 			}

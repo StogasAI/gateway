@@ -51,8 +51,7 @@ func azureReplyState(binding *billing.AzureBinding, served string) *State {
 		Authorization: &billing.Authorization{AzureBinding: binding, OrganizationID: testOrganizationID, RequestID: "request", CreatedAt: time.Now().UTC()},
 		Resolution:    resolution,
 	}, StartedAt: time.Now().UTC(), UpstreamCostUSD: "0", RequestType: string(schemas.ChatCompletionRequest)}
-	state.beginProviderAttempt(time.Now().UTC())
-	state.setLatestProviderAttemptUpstream(billing.UpstreamRecord{Model: served})
+	state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().UTC()), billing.UpstreamRecord{Model: served})
 	return state
 }
 

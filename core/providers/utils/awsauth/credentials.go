@@ -17,7 +17,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	schemas "github.com/maximhq/bifrost/core/schemas"
 )
 
 // Config is a resolved AWS credential source. With no access key or secret key the default
@@ -132,9 +131,6 @@ func sourceProvider(ctx context.Context, cfg Config, region string) (aws.Credent
 		// always been signed and left for AWS to reject.
 		static := aws.Credentials{AccessKeyID: cfg.AccessKey, SecretAccessKey: cfg.SecretKey, SessionToken: cfg.SessionToken, Source: "StaticCredentials"}
 		return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) { return static, nil }), nil
-	}
-	if !schemas.UseHostCloudCredentials {
-		return nil, schemas.ErrHostCloudCredentials
 	}
 	if cached, ok := defaultChainProviders.Load(region); ok {
 		return cached.(*chainSource), nil

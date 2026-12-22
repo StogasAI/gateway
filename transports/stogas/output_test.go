@@ -168,7 +168,9 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/server-tool-results: cut web search sent back, streamed": {2, never, never},
 		// Thinking that the reply leaves out is its signature alone, which a Responses item holds
 		// once its block ends. A Messages client gets it as Claude sends it.
-		"anthropic/prompt-cache-lifetimes: read again streamed":                         {5, never, never},
+		"anthropic/prompt-cache-lifetimes: read again streamed": {5, never, never},
+		// The titles of Claude's thinking stream as the thinking's text, after an empty one.
+		"anthropic/thinking-titles: with the beta":                                      {4, 4, 8},
 		"anthropic/prompt-cache-lifetimes: read again streamed (Messages)":              {4, never, never},
 		"anthropic/prompt-cache-lifetimes: read again streamed (Chat Completions)":      {4, never, never},
 		"anthropic/server-tool-results: code beside a client tool, streamed":            {5, 6, 6},
@@ -474,7 +476,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		`Type FileID Signature ToolName EncryptedContent ResponsesInputMessageContentBlockImage
 		ResponsesInputMessageContentBlockFile Audio AudioURL AudioFormat ResponsesOutputMessageContentText
 		ResponsesOutputMessageContentRenderedContent ResponsesOutputMessageContentFallback ToolChange
-		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent`)
+		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent VideoID Execution`)
 	// The texts of a reasoning event are reasoning, whatever else it holds.
 	for _, reasoning := range []schemas.ResponsesStreamResponseType{
 		schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded, schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,
@@ -525,7 +527,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 	}, "Content ChatAssistantMessage", "", "", "Name Role ChatToolMessage")
 	checkFields(t, func(choice *schemas.BifrostResponseChoice) outputKind {
 		return chatOutput(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{*choice}})
-	}, "ChatNonStreamResponseChoice ChatStreamResponseChoice", "", "", "Index FinishReason LogProbs ContentFilterResults TextCompletionResponseChoice")
+	}, "ChatNonStreamResponseChoice ChatStreamResponseChoice", "", "", "Index FinishReason StopSequence StopDetails LogProbs ContentFilterResults TextCompletionResponseChoice")
 }
 
 // TestEveryItemOfAReplyIsOutputOrNot names each kind of item that core knows, with what it is worth
@@ -546,7 +548,9 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 		schemas.ResponsesMessageTypeMCPCall: call, schemas.ResponsesMessageTypeMCPApprovalRequest: call,
 		schemas.ResponsesMessageTypeToolSearchCall: call,
 	}
-	// The checks refuse these in a reply: what a client sends, and Anthropic's advisor.
+	// The checks refuse these in a reply: what a client sends, Anthropic's advisor, and what OpenAI
+	// writes only for requests that the gateway does not take, for its clock and video tools and
+	// for reasoning that goes on after the reply.
 	refused := []schemas.ResponsesMessageType{
 		schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
 		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeComputerCallOutput,
@@ -554,6 +558,10 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 		schemas.ResponsesMessageTypeMCPApprovalResponses, schemas.ResponsesMessageTypeItemReference,
 		schemas.ResponsesMessageTypeRefusal, schemas.ResponsesMessageTypeCompaction, schemas.ResponsesMessageTypeAdditionalTools,
 		schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeConfigurationUpdate, schemas.ResponsesMessageTypeAgentMessage,
+		schemas.ResponsesMessageTypeReasoningDeadline, schemas.ResponsesMessageTypeCurrentTimeReminder,
+		schemas.ResponsesMessageTypeClockCall, schemas.ResponsesMessageTypeClockCallOutput,
+		schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoReadCallOutput,
+		schemas.ResponsesMessageTypeVideoMetadataCall, schemas.ResponsesMessageTypeVideoMetadataCallOutput,
 	}
 	for _, kind := range refused {
 		item := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{}}

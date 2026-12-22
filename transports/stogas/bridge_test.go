@@ -99,7 +99,7 @@ func TestResponsesReachChatOnlyDeploymentsThroughChatCompletions(t *testing.T) {
 				} `json:"stream_options"`
 				Input json.RawMessage `json:"input"`
 			}
-			if err := json.Unmarshal(preparedProviderBody(t, wireType, request.ChatRequest), &body); err != nil {
+			if err := json.Unmarshal(preparedProviderBody(t, wireType), &body); err != nil {
 				t.Fatal(err)
 			}
 			if body.Model != resolution.Model || len(body.Messages) != 3 || body.Input != nil ||

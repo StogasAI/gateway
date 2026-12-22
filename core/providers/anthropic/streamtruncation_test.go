@@ -1,13 +1,12 @@
 package anthropic
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -72,46 +71,10 @@ func anthropicSSEServer(t *testing.T, prelude string, truncate bool) *httptest.S
 	}))
 }
 
-func anthropicCorruptGzipSSEServer(t *testing.T, payload string) *httptest.Server {
-	t.Helper()
-	var compressed bytes.Buffer
-	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write([]byte(payload)); err != nil {
-		t.Fatalf("compress SSE fixture: %v", err)
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatalf("finish SSE fixture compression: %v", err)
-	}
-	encoded := compressed.Bytes()
-	if len(encoded) <= 8 {
-		t.Fatal("compressed SSE fixture is unexpectedly short")
-	}
-	encoded = encoded[:len(encoded)-8]
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Content-Encoding", "gzip")
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write(encoded); err != nil {
-			t.Errorf("write corrupt gzip SSE fixture: %v", err)
-		}
-	}))
-}
-
 func newTruncationTestProvider(baseURL string) *AnthropicProvider {
 	return NewAnthropicProvider(&schemas.ProviderConfig{
 		NetworkConfig: schemas.NetworkConfig{BaseURL: baseURL},
 	}, truncationTestLogger{})
-}
-
-func TestAnthropicProviderAppliesBufferedResponseCapToBothClients(t *testing.T) {
-	const responseCap = 123456
-	provider := NewAnthropicProvider(&schemas.ProviderConfig{
-		NetworkConfig: schemas.NetworkConfig{MaxResponseBodySize: responseCap},
-	}, truncationTestLogger{})
-	if provider.client.MaxResponseBodySize != responseCap || provider.streamingClient.MaxResponseBodySize != responseCap {
-		t.Fatalf("response cap did not reach both clients: unary=%d stream=%d", provider.client.MaxResponseBodySize, provider.streamingClient.MaxResponseBodySize)
-	}
 }
 
 func truncationPassthroughPostHook(_ *schemas.BifrostContext, resp *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
@@ -144,36 +107,14 @@ func assertAnthropicTruncationError(t *testing.T, err *schemas.BifrostError) {
 	if err == nil {
 		t.Fatal("expected a truncation error, got nil")
 	}
-	if !err.IsBifrostError {
-		t.Error("truncation error must stop the core retry loop")
-	}
-	if err.AllowFallbacks == nil || *err.AllowFallbacks {
-		t.Error("truncation error must block provider fallbacks")
+	if err.IsBifrostError {
+		t.Error("truncation error must have IsBifrostError=false so the retry loop does not break early")
 	}
 	if err.StatusCode == nil || *err.StatusCode != 502 {
 		t.Errorf("expected StatusCode 502, got %v", err.StatusCode)
 	}
 	if err.Error == nil || err.Error.Message != schemas.ErrProviderStreamTruncated {
 		t.Errorf("expected message %q, got %+v", schemas.ErrProviderStreamTruncated, err.Error)
-	}
-}
-
-func assertAnthropicStreamReadError(t *testing.T, err *schemas.BifrostError) {
-	t.Helper()
-	if err == nil {
-		t.Fatal("expected a stream read error, got nil")
-	}
-	if !err.IsBifrostError {
-		t.Fatal("ambiguous stream read errors must not trigger an automatic retry")
-	}
-	if err.AllowFallbacks == nil || *err.AllowFallbacks {
-		t.Fatal("ambiguous stream read errors must not trigger a provider fallback")
-	}
-	if err.StatusCode == nil || *err.StatusCode != 502 {
-		t.Fatalf("stream read status = %v, want 502", err.StatusCode)
-	}
-	if err.Error == nil || err.Error.Type == nil || *err.Error.Type != schemas.ProviderConnectionFailed {
-		t.Fatalf("stream read type = %#v, want %q", err.Error, schemas.ProviderConnectionFailed)
 	}
 }
 
@@ -188,20 +129,8 @@ func truncationChatRequest() *schemas.BifrostChatRequest {
 	}
 }
 
-func truncationResponsesRequest() *schemas.BifrostResponsesRequest {
-	return &schemas.BifrostResponsesRequest{
-		Provider: schemas.Anthropic,
-		Model:    "claude-repro",
-		Input: []schemas.ResponsesMessage{{
-			Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
-			Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
-			Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("hi")},
-		}},
-	}
-}
-
 const anthropicMessageStart = "event: message_start\n" +
-	`data: {"type":"message_start","message":{"id":"msg_repro","type":"message","role":"assistant","model":"claude-repro","content":[],"usage":{"input_tokens":5,"output_tokens":0,"service_tier":"standard","inference_geo":"us"}}}` + "\n\n" +
+	`data: {"type":"message_start","message":{"id":"msg_repro","type":"message","role":"assistant","model":"claude-repro","content":[],"usage":{"input_tokens":5,"output_tokens":0}}}` + "\n\n" +
 	"event: content_block_start\n" +
 	`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n"
 
@@ -215,13 +144,12 @@ const anthropicTextDelta = "event: content_block_delta\n" +
 const anthropicMessageStop = "event: content_block_stop\n" +
 	`data: {"type":"content_block_stop","index":0}` + "\n\n" +
 	"event: message_delta\n" +
-	`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3,"speed":"fast"}}` + "\n\n" +
+	`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}` + "\n\n" +
 	"event: message_stop\n" +
 	`data: {"type":"message_stop"}` + "\n\n"
 
 // Pre-first-byte death: the error must be the stream's first chunk so
-// CheckFirstStreamChunkForError can surface it synchronously without replaying
-// the ambiguous provider dispatch.
+// CheckFirstStreamChunkForError can turn it into a synchronous, retryable error.
 func TestAnthropicChatStreamTruncatedPreFirstByte(t *testing.T) {
 	server := anthropicSSEServer(t, "", true)
 	defer server.Close()
@@ -317,19 +245,6 @@ func TestAnthropicChatStreamCompleteUnaffected(t *testing.T) {
 			t.Fatalf("chunk %d unexpectedly carried an error: %+v", i, chunk.BifrostError)
 		}
 	}
-	first := chunks[0].BifrostChatResponse
-	if first == nil {
-		t.Fatalf("message_start must produce the first chat chunk, got %+v", chunks[0])
-	}
-	if first.Model != "claude-repro" {
-		t.Fatalf("message_start model = %q, want claude-repro", first.Model)
-	}
-	if first.ServiceTier == nil || *first.ServiceTier != schemas.BifrostServiceTierDefault {
-		t.Fatalf("message_start service tier = %v, want default", first.ServiceTier)
-	}
-	if first.InferenceGeo == nil || *first.InferenceGeo != "us" {
-		t.Fatalf("message_start inference geo = %v, want us", first.InferenceGeo)
-	}
 	// A plain text delta is also a non-nil BifrostChatResponse, so identity has to be
 	// checked on properties only the synthesized terminal chunk carries: usage,
 	// a finish reason, and an empty delta.
@@ -339,18 +254,6 @@ func TestAnthropicChatStreamCompleteUnaffected(t *testing.T) {
 	}
 	if final.Usage == nil {
 		t.Fatal("terminal chunk must carry the accumulated usage; it is the only chunk the cost calculation can bill on")
-	}
-	if final.Model != "claude-repro" {
-		t.Fatalf("terminal model = %q, want claude-repro", final.Model)
-	}
-	if final.ServiceTier == nil || *final.ServiceTier != schemas.BifrostServiceTierDefault {
-		t.Fatalf("terminal service tier = %v, want default", final.ServiceTier)
-	}
-	if final.Speed == nil || *final.Speed != "fast" {
-		t.Fatalf("terminal speed = %v, want fast", final.Speed)
-	}
-	if final.InferenceGeo == nil || *final.InferenceGeo != "us" {
-		t.Fatalf("terminal inference geo = %v, want us", final.InferenceGeo)
 	}
 	// message_start reports input_tokens 5, message_delta reports a cumulative
 	// output_tokens 3 (https://platform.claude.com/docs/en/build-with-claude/streaming).
@@ -380,182 +283,27 @@ func TestAnthropicChatStreamCompleteUnaffected(t *testing.T) {
 	}
 }
 
-func TestAnthropicResponsesStreamForwardsStartAndTerminalExecutionMetadata(t *testing.T) {
-	server := anthropicSSEServer(t, anthropicMessageStart+anthropicTextDelta+anthropicMessageStop, false)
-	defer server.Close()
-
-	provider := newTruncationTestProvider(server.URL)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ResponsesStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationResponsesRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-
-	chunks := collectTruncationChunks(t, stream)
-	if len(chunks) == 0 {
-		t.Fatal("expected chunks from a well-formed Responses stream")
-	}
-	var created, completed *schemas.BifrostResponsesResponse
-	for i, chunk := range chunks {
-		if chunk.BifrostError != nil {
-			t.Fatalf("chunk %d unexpectedly carried an error: %+v", i, chunk.BifrostError)
-		}
-		response := chunk.BifrostResponsesStreamResponse
-		if response == nil || response.Response == nil {
-			continue
-		}
-		switch response.Type {
-		case schemas.ResponsesStreamResponseTypeCreated:
-			created = response.Response
-		case schemas.ResponsesStreamResponseTypeCompleted:
-			completed = response.Response
-		}
-	}
-	if created == nil {
-		t.Fatal("stream did not emit response.created")
-	}
-	if created.Model != "claude-repro" {
-		t.Fatalf("response.created model = %q, want claude-repro", created.Model)
-	}
-	if created.ServiceTier == nil || *created.ServiceTier != schemas.BifrostServiceTierDefault {
-		t.Fatalf("response.created service tier = %v, want default", created.ServiceTier)
-	}
-	if created.InferenceGeo == nil || *created.InferenceGeo != "us" {
-		t.Fatalf("response.created inference geo = %v, want us", created.InferenceGeo)
-	}
-	if completed == nil {
-		t.Fatal("stream did not emit response.completed")
-	}
-	if completed.Model != "claude-repro" {
-		t.Fatalf("response.completed model = %q, want claude-repro", completed.Model)
-	}
-	if completed.ServiceTier == nil || *completed.ServiceTier != schemas.BifrostServiceTierDefault {
-		t.Fatalf("response.completed service tier = %v, want default", completed.ServiceTier)
-	}
-	if completed.Speed == nil || *completed.Speed != "fast" {
-		t.Fatalf("response.completed speed = %v, want fast", completed.Speed)
-	}
-	if completed.InferenceGeo == nil || *completed.InferenceGeo != "us" {
-		t.Fatalf("response.completed inference geo = %v, want us", completed.InferenceGeo)
-	}
-}
-
-// Anthropic reports cache_read_input_tokens and cache_creation_input_tokens
-// exclusive of input_tokens - total input is the sum of all three
-// (https://platform.claude.com/docs/en/build-with-claude/prompt-caching). The
-// stream accumulator therefore folds the cache counters into PromptTokens/
-// TotalTokens exactly once at stream end. SendStreamTruncatedError snapshots the
-// usage handle when it bills, so the fold must happen before the send: otherwise a
-// cache-heavy request that dies mid-stream bills only the post-breakpoint tokens.
-
-const (
-	truncationCacheInputTokens  = 5
-	truncationCacheReadTokens   = 100
-	truncationCacheWriteTokens  = 20
-	truncationInitialOutput     = 3
-	truncationCacheFoldedTokens = truncationCacheInputTokens + truncationCacheReadTokens + truncationCacheWriteTokens
-)
-
+// A stream Anthropic cuts off before message_stop is a failed turn the provider
+// does not charge for, so the truncation error bills nothing even though
+// message_start already reported input and cache tokens.
 const anthropicCachedMessageStart = "event: message_start\n" +
 	`data: {"type":"message_start","message":{"id":"msg_repro","type":"message","role":"assistant","model":"claude-repro","content":[],` +
-	`"usage":{"input_tokens":5,"output_tokens":3,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}` + "\n\n" +
+	`"usage":{"input_tokens":5,"output_tokens":0,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}` + "\n\n" +
 	"event: content_block_start\n" +
 	`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n"
 
-const anthropicUsageThenProviderError = "event: message_delta\n" +
-	`data: {"type":"message_delta","delta":{},"usage":{"output_tokens":7}}` + "\n\n" +
-	"event: error\n" +
-	`data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}` + "\n\n"
-
-// assertCacheFoldedBilledUsage pins the billed snapshot carried by a truncation
-// error: the cache counters must survive intact *and* already be folded into the
-// top-level prompt/total, which is what the cost calculation downstream charges on.
-func assertCacheFoldedBilledUsage(t *testing.T, err *schemas.BifrostError) {
-	assertCacheFoldedBilledUsageWithOutput(t, err, truncationInitialOutput)
-}
-
-func assertCacheFoldedBilledUsageWithOutput(t *testing.T, err *schemas.BifrostError, outputTokens int) {
+// assertTruncationBillsNothing pins that a truncation error carries no billed usage.
+func assertTruncationBillsNothing(t *testing.T, err *schemas.BifrostError) {
 	t.Helper()
 	if err == nil {
-		t.Fatal("expected a provider error carrying billed usage, got nil")
+		t.Fatal("expected a truncation error, got nil")
 	}
-	billed := err.ExtraFields.BilledUsage
-	if billed == nil {
-		t.Fatal("failed stream must bill for tokens the provider already reported")
-	}
-	if billed.PromptTokens != truncationCacheFoldedTokens {
-		t.Errorf("PromptTokens = %d, want %d (input %d + cache read %d + cache write %d)",
-			billed.PromptTokens, truncationCacheFoldedTokens,
-			truncationCacheInputTokens, truncationCacheReadTokens, truncationCacheWriteTokens)
-	}
-	if billed.CompletionTokens != outputTokens {
-		t.Errorf("CompletionTokens = %d, want %d", billed.CompletionTokens, outputTokens)
-	}
-	if want := truncationCacheFoldedTokens + outputTokens; billed.TotalTokens != want {
-		t.Errorf("TotalTokens = %d, want %d", billed.TotalTokens, want)
-	}
-	if billed.PromptTokensDetails == nil {
-		t.Fatal("expected the cache breakdown to survive onto the billed snapshot")
-	}
-	if billed.PromptTokensDetails.CachedReadTokens != truncationCacheReadTokens {
-		t.Errorf("CachedReadTokens = %d, want %d", billed.PromptTokensDetails.CachedReadTokens, truncationCacheReadTokens)
-	}
-	if billed.PromptTokensDetails.CachedWriteTokens != truncationCacheWriteTokens {
-		t.Errorf("CachedWriteTokens = %d, want %d", billed.PromptTokensDetails.CachedWriteTokens, truncationCacheWriteTokens)
+	if billed := err.ExtraFields.BilledUsage; billed != nil {
+		t.Fatalf("a stream the provider truncated billed %+v", billed)
 	}
 }
 
-func assertAnthropicProviderStreamError(t *testing.T, err *schemas.BifrostError) {
-	t.Helper()
-	if err == nil || err.Error == nil || err.Error.Type == nil {
-		t.Fatalf("expected a normalized Anthropic stream error, got %#v", err)
-	}
-	if *err.Error.Type != "overloaded_error" {
-		t.Fatalf("provider stream error type = %q, want overloaded_error", *err.Error.Type)
-	}
-	assertCacheFoldedBilledUsageWithOutput(t, err, 7)
-}
-
-func TestAnthropicChatProviderErrorBillsAllObservedUsage(t *testing.T) {
-	server := anthropicSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta+anthropicUsageThenProviderError, false)
-	defer server.Close()
-
-	provider := newTruncationTestProvider(server.URL)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ChatCompletionStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationChatRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-
-	chunks := collectTruncationChunks(t, stream)
-	if len(chunks) == 0 {
-		t.Fatal("expected at least the provider error chunk")
-	}
-	assertAnthropicProviderStreamError(t, chunks[len(chunks)-1].BifrostError)
-}
-
-func TestAnthropicResponsesProviderErrorBillsAllObservedUsage(t *testing.T) {
-	server := anthropicSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta+anthropicUsageThenProviderError, false)
-	defer server.Close()
-
-	provider := newTruncationTestProvider(server.URL)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ResponsesStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationResponsesRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-
-	chunks := collectTruncationChunks(t, stream)
-	if len(chunks) == 0 {
-		t.Fatal("expected at least the provider error chunk")
-	}
-	assertAnthropicProviderStreamError(t, chunks[len(chunks)-1].BifrostError)
-}
-
-func TestAnthropicChatStreamTruncatedBillsCachedTokens(t *testing.T) {
+func TestAnthropicChatStreamTruncatedBillsNothing(t *testing.T) {
 	server := anthropicSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta, true)
 	defer server.Close()
 
@@ -573,17 +321,26 @@ func TestAnthropicChatStreamTruncatedBillsCachedTokens(t *testing.T) {
 	}
 	final := chunks[len(chunks)-1]
 	assertAnthropicTruncationError(t, final.BifrostError)
-	assertCacheFoldedBilledUsage(t, final.BifrostError)
+	assertTruncationBillsNothing(t, final.BifrostError)
 }
 
-func TestAnthropicResponsesStreamTruncatedBillsCachedTokens(t *testing.T) {
+func TestAnthropicResponsesStreamTruncatedBillsNothing(t *testing.T) {
 	server := anthropicSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta, true)
 	defer server.Close()
 
 	provider := newTruncationTestProvider(server.URL)
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	request := &schemas.BifrostResponsesRequest{
+		Provider: schemas.Anthropic,
+		Model:    "claude-repro",
+		Input: []schemas.ResponsesMessage{{
+			Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
+			Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+			Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("hi")},
+		}},
+	}
 	stream, bifrostErr := provider.ResponsesStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationResponsesRequest())
+		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, request)
 	if bifrostErr != nil {
 		t.Fatalf("stream setup failed: %v", bifrostErr)
 	}
@@ -594,49 +351,7 @@ func TestAnthropicResponsesStreamTruncatedBillsCachedTokens(t *testing.T) {
 	}
 	final := chunks[len(chunks)-1]
 	assertAnthropicTruncationError(t, final.BifrostError)
-	assertCacheFoldedBilledUsage(t, final.BifrostError)
-}
-
-func TestAnthropicChatStreamReadErrorBillsCachedTokensWithoutRetry(t *testing.T) {
-	server := anthropicCorruptGzipSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta)
-	defer server.Close()
-
-	provider := newTruncationTestProvider(server.URL)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ChatCompletionStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationChatRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-
-	chunks := collectTruncationChunks(t, stream)
-	if len(chunks) == 0 {
-		t.Fatal("expected at least the error chunk")
-	}
-	final := chunks[len(chunks)-1]
-	assertAnthropicStreamReadError(t, final.BifrostError)
-	assertCacheFoldedBilledUsage(t, final.BifrostError)
-}
-
-func TestAnthropicResponsesStreamReadErrorBillsCachedTokensWithoutRetry(t *testing.T) {
-	server := anthropicCorruptGzipSSEServer(t, anthropicCachedMessageStart+anthropicTextDelta)
-	defer server.Close()
-
-	provider := newTruncationTestProvider(server.URL)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ResponsesStream(ctx, truncationPassthroughPostHook, nil,
-		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationResponsesRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-
-	chunks := collectTruncationChunks(t, stream)
-	if len(chunks) == 0 {
-		t.Fatal("expected at least the error chunk")
-	}
-	final := chunks[len(chunks)-1]
-	assertAnthropicStreamReadError(t, final.BifrostError)
-	assertCacheFoldedBilledUsage(t, final.BifrostError)
+	assertTruncationBillsNothing(t, final.BifrostError)
 }
 
 // A turn the provider cut short at its output-token cap arrives on the Responses
@@ -836,35 +551,6 @@ func TestStreamErrorStatusMapsAnthropicErrorTypes(t *testing.T) {
 		if got := streamErrorStatus(tc.errType); got != tc.want {
 			t.Errorf("streamErrorStatus(%q) = %d, want %d", tc.errType, got, tc.want)
 		}
-	}
-}
-
-// A caller that reads the provider's events gets every event that core reads in order, a ping that
-// yields no Responses chunk included, each on exactly one chunk, and no event of an unknown type.
-func TestResponsesStreamCarriesEveryRawEvent(t *testing.T) {
-	ping := "event: ping\n" + `data: {"type":"ping"}` + "\n\n"
-	unknown := "event: future_event\n" + `data: {"type":"future_event"}` + "\n\n"
-	body := anthropicMessageStart + ping + unknown + anthropicTextDelta + anthropicMessageStop
-	server := anthropicSSEServer(t, body, false)
-	defer server.Close()
-	provider := NewAnthropicProvider(&schemas.ProviderConfig{
-		NetworkConfig:       schemas.NetworkConfig{BaseURL: server.URL},
-		SendBackRawResponse: true,
-	}, truncationTestLogger{})
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	stream, bifrostErr := provider.ResponsesStream(ctx, truncationPassthroughPostHook, nil, schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationResponsesRequest())
-	if bifrostErr != nil {
-		t.Fatalf("stream setup failed: %v", bifrostErr)
-	}
-	var got []string
-	for _, chunk := range collectTruncationChunks(t, stream) {
-		if event := chunk.BifrostResponsesStreamResponse; event != nil && event.ExtraFields.RawResponse != nil {
-			got = append(got, gjson.Get(event.ExtraFields.RawResponse.(string), "type").String())
-		}
-	}
-	want := "message_start content_block_start ping content_block_delta content_block_stop message_delta message_stop"
-	if strings.Join(got, " ") != want {
-		t.Fatalf("raw events = %v, want %s", got, want)
 	}
 }
 
@@ -1116,6 +802,54 @@ func TestAnthropicStreamMarksProvisionalUsage(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Anthropic stops reading after its terminal error event even if the HTTP
+// body remains open. Cleanup must finish and preserve the upstream error.
+func TestAnthropicChatStreamTerminalErrorClosesParkedBody(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "event: error\ndata: "+`{"type":"error","error":{"type":"overloaded_error","message":"terminal failure"}}`+"\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx.SetValue(schemas.BifrostContextKeyStreamIdleTimeout, 100*time.Millisecond)
+	hook := func(_ *schemas.BifrostContext, response *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+		time.Sleep(300 * time.Millisecond)
+		return response, err
+	}
+	stream, err := newTruncationTestProvider(server.URL).ChatCompletionStream(ctx, hook, nil,
+		schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationChatRequest())
+	if err != nil {
+		t.Fatalf("stream setup: %v", err)
+	}
+
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	select {
+	case chunk := <-stream:
+		if chunk == nil || chunk.BifrostError == nil || chunk.BifrostError.Error == nil || chunk.BifrostError.Error.Message != "terminal failure" {
+			t.Fatalf("expected original provider error, got %+v", chunk)
+		}
+	case <-timer.C:
+		t.Fatal("never received the upstream terminal error")
+	}
+	select {
+	case _, ok := <-stream:
+		if ok {
+			t.Fatal("unexpected chunk after the terminal error")
+		}
+	case <-timer.C:
+		t.Fatal("terminal error stream did not close while upstream body remained open")
 	}
 }
 
@@ -1768,4 +1502,55 @@ func TestAnthropicStreamingConcurrentCancellationStress(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	t.Fatalf("%d of %d dialed connections still open after idle cleanup", counter.open(), counter.totalDialed())
+}
+
+// TestAnthropicStreamErrorEventCarriesProviderRequestIDs pins that an error event on a committed
+// 200 carries the upstream's request IDs from that response, as an HTTP error response does, so
+// the retry logs name the request a host refused in its stream.
+func TestAnthropicStreamErrorEventCarriesProviderRequestIDs(t *testing.T) {
+	body := []byte(`{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`)
+	headers := map[string]string{"Accept": "text/event-stream", "Cache-Control": "no-cache"}
+
+	type streamFn func(ctx *schemas.BifrostContext, url string) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError)
+	handlers := map[string]streamFn{
+		"chat": func(ctx *schemas.BifrostContext, url string) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
+			client, _ := newAnthropicTestStreamingClient(8, 30*time.Second)
+			return HandleAnthropicChatCompletionStreaming(ctx, client, url, body, headers, nil, 30, nil,
+				false, false, schemas.Azure, truncationPassthroughPostHook, nil, nil, truncationTestLogger{}, nil)
+		},
+		"responses": func(ctx *schemas.BifrostContext, url string) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
+			client, _ := newAnthropicTestStreamingClient(8, 30*time.Second)
+			return HandleAnthropicResponsesStream(ctx, client, url, body, headers, nil, 30, nil,
+				false, false, schemas.Azure, truncationPassthroughPostHook, nil, nil, truncationTestLogger{}, nil)
+		},
+	}
+	for name, run := range handlers {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Header().Set("request-id", "req_011stream")
+				w.Header().Set("apim-request-id", "4f1c-stream")
+				io.WriteString(w, "event: error\ndata: "+`{"type":"error","error":{"type":"invalid_request_error","message":"The block is bound to a different conversation."}}`+"\n\n")
+			}))
+			defer srv.Close()
+
+			stream, setupErr := run(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), srv.URL)
+			if setupErr != nil {
+				t.Fatalf("setup failed: %+v", setupErr)
+			}
+			var streamErr *schemas.BifrostError
+			for _, chunk := range collectTruncationChunks(t, stream) {
+				if chunk.BifrostError != nil {
+					streamErr = chunk.BifrostError
+				}
+			}
+			if streamErr == nil {
+				t.Fatal("expected the stream to end with the error event")
+			}
+			want := map[string]string{"request-id": "req_011stream", "apim-request-id": "4f1c-stream"}
+			if !maps.Equal(streamErr.ExtraFields.ProviderRequestIDs, want) {
+				t.Errorf("ProviderRequestIDs = %v, want %v", streamErr.ExtraFields.ProviderRequestIDs, want)
+			}
+		})
+	}
 }

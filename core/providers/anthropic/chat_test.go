@@ -11,6 +11,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 func TestToAnthropicChatRequest_PreservesPropertyOrder(t *testing.T) {
@@ -1116,32 +1117,7 @@ func TestToAnthropicChatRequest_NormalFlowUnchanged(t *testing.T) {
 	}
 }
 
-func TestToAnthropicChatRequest_MapsUserToMetadataUserID(t *testing.T) {
-	userID := "user_01K7EXAMPLE"
-	bifrostReq := &schemas.BifrostChatRequest{
-		Provider: schemas.Anthropic,
-		Model:    "claude-sonnet-5",
-		Input: []schemas.ChatMessage{{
-			Role:    schemas.ChatMessageRoleUser,
-			Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")},
-		}},
-		Params: &schemas.ChatParameters{
-			User: schemas.Ptr(userID),
-		},
-	}
-
-	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
-	defer cancel()
-	result, err := ToAnthropicChatRequest(ctx, bifrostReq)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Metadata == nil || result.Metadata.UserID == nil || *result.Metadata.UserID != userID {
-		t.Fatalf("expected metadata.user_id %q, got %#v", userID, result.Metadata)
-	}
-}
-
-func TestToAnthropicChatRequest_Opus47PreservesProviderOwnedSampling(t *testing.T) {
+func TestToAnthropicChatRequest_Opus47_StripsTemperatureTopPTopK(t *testing.T) {
 	temp := 0.7
 	topP := 0.9
 
@@ -1165,14 +1141,14 @@ func TestToAnthropicChatRequest_Opus47PreservesProviderOwnedSampling(t *testing.
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.Temperature == nil || *result.Temperature != temp {
-		t.Errorf("expected Temperature %v, got %v", temp, result.Temperature)
+	if result.Temperature != nil {
+		t.Errorf("expected Temperature to be nil for Opus 4.7, got %v", result.Temperature)
 	}
-	if result.TopP == nil || *result.TopP != topP {
-		t.Errorf("expected TopP %v, got %v", topP, result.TopP)
+	if result.TopP != nil {
+		t.Errorf("expected TopP to be nil for Opus 4.7, got %v", result.TopP)
 	}
-	if result.TopK == nil || *result.TopK != 40 {
-		t.Errorf("expected TopK 40, got %v", result.TopK)
+	if result.TopK != nil {
+		t.Errorf("expected TopK to be nil for Opus 4.7, got %v", result.TopK)
 	}
 }
 
@@ -1233,8 +1209,8 @@ func TestToAnthropicChatRequest_Opus47_ReasoningMaxTokens_AdaptiveOnly(t *testin
 	if result.Thinking.BudgetTokens != nil {
 		t.Errorf("expected BudgetTokens to be nil for Opus 4.7, got %v", result.Thinking.BudgetTokens)
 	}
-	if result.Thinking.Display != nil {
-		t.Errorf("expected provider default display, got %v", result.Thinking.Display)
+	if result.Thinking.Display == nil || *result.Thinking.Display != "summarized" {
+		t.Errorf("expected Display to default to 'summarized' for Opus 4.7, got %v", result.Thinking.Display)
 	}
 }
 
@@ -1304,7 +1280,7 @@ func TestToAnthropicChatRequest_Opus47_ReasoningEffort_AdaptiveWithEffort(t *tes
 	}
 }
 
-func TestToAnthropicChatRequest_Opus47_PreservesDefaultDisplay(t *testing.T) {
+func TestToAnthropicChatRequest_Opus47_DefaultsDisplayToSummarized(t *testing.T) {
 	effort := "high"
 
 	bifrostReq := &schemas.BifrostChatRequest{
@@ -1329,8 +1305,8 @@ func TestToAnthropicChatRequest_Opus47_PreservesDefaultDisplay(t *testing.T) {
 	if result.Thinking == nil {
 		t.Fatal("expected Thinking to be set")
 	}
-	if result.Thinking.Display != nil {
-		t.Errorf("expected provider default display, got %v", result.Thinking.Display)
+	if result.Thinking.Display == nil || *result.Thinking.Display != "summarized" {
+		t.Errorf("expected Display to default to 'summarized' for Opus 4.7, got %v", result.Thinking.Display)
 	}
 }
 
@@ -1396,9 +1372,10 @@ func TestToAnthropicChatRequest_NonOpus47_NoDefaultDisplay(t *testing.T) {
 }
 
 // Haiku 5.5 takes the Sonnet 5+ request surface: reasoning.effort becomes
-// adaptive thinking plus output_config.effort, and an absent thinking display
-// stays absent. Unrecognised, the effort fell through to the budget_tokens branch.
-// Haiku 4.5 keeps its extended-thinking surface.
+// adaptive thinking plus output_config.effort, and temperature/top_p/top_k are
+// dropped, since any non-default value is a 400 on this model. Unrecognised, the
+// effort fell through to the budget_tokens branch and the sampling knobs were
+// forwarded. Haiku 4.5 keeps its extended-thinking surface.
 func TestToAnthropicChatRequest_Haiku55_ReasoningEffort_AdaptiveWithEffort(t *testing.T) {
 	for _, effort := range []string{"low", "medium", "high", "xhigh", "max"} {
 		t.Run(effort, func(t *testing.T) {
@@ -1427,8 +1404,8 @@ func TestToAnthropicChatRequest_Haiku55_ReasoningEffort_AdaptiveWithEffort(t *te
 			if result.Thinking.BudgetTokens != nil {
 				t.Errorf("expected no budget_tokens for Haiku 5.5, got %v", *result.Thinking.BudgetTokens)
 			}
-			if result.Thinking.Display != nil {
-				t.Errorf("expected no Display for Haiku 5.5, got %v", *result.Thinking.Display)
+			if result.Thinking.Display == nil || *result.Thinking.Display != "summarized" {
+				t.Errorf("expected Display to default to 'summarized' for Haiku 5.5, got %v", result.Thinking.Display)
 			}
 			if result.OutputConfig == nil || result.OutputConfig.Effort == nil || *result.OutputConfig.Effort != effort {
 				t.Errorf("expected output_config.effort %q, got %+v", effort, result.OutputConfig)
@@ -1466,9 +1443,7 @@ func TestToAnthropicChatRequest_Haiku55_ReasoningEffort_AdaptiveWithEffort(t *te
 	})
 }
 
-// Haiku 5.5 rejects non-default sampling with a 400; the converter sends the caller's
-// values so the provider's own error reaches the caller instead of a silent drop.
-func TestToAnthropicChatRequest_Haiku55_KeepsTemperatureTopPTopK(t *testing.T) {
+func TestToAnthropicChatRequest_Haiku55_StripsTemperatureTopPTopK(t *testing.T) {
 	temp := 0.0
 	topP := 0.9
 
@@ -1492,21 +1467,21 @@ func TestToAnthropicChatRequest_Haiku55_KeepsTemperatureTopPTopK(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if result.Temperature == nil || *result.Temperature != temp {
-		t.Errorf("expected Temperature %v for Haiku 5.5, got %v", temp, result.Temperature)
+	if result.Temperature != nil {
+		t.Errorf("expected Temperature to be nil for Haiku 5.5, got %v", *result.Temperature)
 	}
-	if result.TopP == nil || *result.TopP != topP {
-		t.Errorf("expected TopP %v for Haiku 5.5, got %v", topP, result.TopP)
+	if result.TopP != nil {
+		t.Errorf("expected TopP to be nil for Haiku 5.5, got %v", *result.TopP)
 	}
-	if result.TopK == nil || *result.TopK != 40 {
-		t.Errorf("expected TopK 40 for Haiku 5.5, got %v", result.TopK)
+	if result.TopK != nil {
+		t.Errorf("expected TopK to be nil for Haiku 5.5, got %v", *result.TopK)
 	}
 }
 
 // A custom provider's own key matches no datasheet row; the worker stamps the
 // built-in provider it wraps on the context, and the converter resolves through it.
 // Without that, a model only the datasheet knows falls back to the name checks:
-// budget thinking without effort.
+// budget thinking without effort, and the sampling params forwarded.
 func TestToAnthropicChatRequest_CustomProviderUsesBaseProviderRow(t *testing.T) {
 	const model = "claude-datasheet-only-test"
 	yes, no := true, false
@@ -1543,10 +1518,11 @@ func TestToAnthropicChatRequest_CustomProviderUsesBaseProviderRow(t *testing.T) 
 			}
 
 			rowApplied := result.Thinking != nil && result.Thinking.Type == "adaptive" &&
-				result.OutputConfig != nil && result.OutputConfig.Effort != nil && *result.OutputConfig.Effort == "low"
+				result.OutputConfig != nil && result.OutputConfig.Effort != nil && *result.OutputConfig.Effort == "low" &&
+				result.Temperature == nil
 			if rowApplied != tc.stampedBase {
-				t.Errorf("datasheet row applied = %v, want %v (thinking=%+v output_config=%+v)",
-					rowApplied, tc.stampedBase, result.Thinking, result.OutputConfig)
+				t.Errorf("datasheet row applied = %v, want %v (thinking=%+v output_config=%+v temperature=%v)",
+					rowApplied, tc.stampedBase, result.Thinking, result.OutputConfig, result.Temperature)
 			}
 		})
 	}
@@ -1579,11 +1555,7 @@ func makeSOResponseFormat(schemaName string) interface{} {
 // endpoints reject native `output_config.format` and must instead receive
 // structured output as a synthetic bf_so_* tool call. Any provider added here
 // in the future must also be added to the branch under test in chat.go/responses.go.
-var toolConversionProviders = []schemas.ModelProvider{schemas.Vertex, schemas.BedrockMantle}
-
-// nativeStructuredOutputProviders serve output_config.format themselves: Anthropic, and Microsoft
-// Foundry on both of its Claude hostings since 2026-08-17.
-var nativeStructuredOutputProviders = []schemas.ModelProvider{schemas.Anthropic, schemas.Azure}
+var toolConversionProviders = []schemas.ModelProvider{schemas.Vertex, schemas.BedrockMantle, schemas.Azure}
 
 // TestToAnthropicChatRequest_StructuredOutput_ToolConversion_NoThinking verifies that when
 // response_format=json_schema is sent to a provider whose native Anthropic endpoint rejects
@@ -1767,42 +1739,158 @@ func TestToAnthropicChatRequest_StructuredOutput_ToolConversion_ThinkingMaxToken
 	}
 }
 
-// TestToAnthropicChatRequest_StructuredOutput_NativeOutputConfig verifies the negative case: a
-// provider whose Anthropic endpoint supports output_config.format gets the native field and no
-// synthetic tool, so the schema is enforced, thinking can stay on and the caller's tool_choice
-// stands.
-func TestToAnthropicChatRequest_StructuredOutput_NativeOutputConfig(t *testing.T) {
-	for _, provider := range nativeStructuredOutputProviders {
-		t.Run(string(provider), func(t *testing.T) {
-			rf := makeSOResponseFormat("my_schema")
-			bifrostReq := &schemas.BifrostChatRequest{
-				Provider: provider,
-				Model:    "claude-opus-4-6",
-				Input: []schemas.ChatMessage{
-					{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Hello")}},
-				},
-				Params: &schemas.ChatParameters{
-					ResponseFormat: &rf,
-				},
-			}
+// TestToAnthropicChatRequest_StructuredOutput_NativeOutputConfig_Anthropic verifies the
+// negative case: a provider whose native Anthropic endpoint DOES support output_config.format
+// (i.e. Anthropic itself) gets the native field set and no synthetic tool is added. This is
+// the control that the regression (Azure missing from toolConversionProviders) would have
+// broken in reverse — Azure incorrectly took this branch instead of the tool-conversion one.
+func TestToAnthropicChatRequest_StructuredOutput_NativeOutputConfig_Anthropic(t *testing.T) {
+	rf := makeSOResponseFormat("my_schema")
+	bifrostReq := &schemas.BifrostChatRequest{
+		Provider: schemas.Anthropic,
+		Model:    "claude-opus-4-6",
+		Input: []schemas.ChatMessage{
+			{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Hello")}},
+		},
+		Params: &schemas.ChatParameters{
+			ResponseFormat: &rf,
+		},
+	}
 
-			ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
-			defer cancel()
-			result, err := ToAnthropicChatRequest(ctx, bifrostReq)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
+	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
+	defer cancel()
+	result, err := ToAnthropicChatRequest(ctx, bifrostReq)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
-			if result.OutputConfig == nil || result.OutputConfig.Format == nil {
-				t.Fatalf("expected OutputConfig.Format to be set natively for %s", provider)
+	if result.OutputConfig == nil || result.OutputConfig.Format == nil {
+		t.Fatal("expected OutputConfig.Format to be set natively for Anthropic")
+	}
+
+	for _, tool := range result.Tools {
+		if len(tool.Name) > 6 && tool.Name[:6] == "bf_so_" {
+			t.Errorf("did not expect a synthetic bf_so_* tool for Anthropic, got %q", tool.Name)
+		}
+	}
+}
+
+// requireStructuredOutputShape checks how body carries the schema: "native" as output_config.format,
+// "tool" as the named synthetic tool, "none" as neither.
+func requireStructuredOutputShape(t *testing.T, body []byte, toolName, want string) {
+	t.Helper()
+	var got struct {
+		OutputConfig *struct {
+			Format json.RawMessage `json:"format"`
+		} `json:"output_config"`
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+		ToolChoice json.RawMessage `json:"tool_choice"`
+	}
+	require.NoError(t, json.Unmarshal(body, &got), string(body))
+	hasFormat := got.OutputConfig != nil && len(got.OutputConfig.Format) > 0
+	hasTool := false
+	for _, tool := range got.Tools {
+		hasTool = hasTool || tool.Name == toolName
+	}
+	switch want {
+	case "native":
+		assert.True(t, hasFormat && !hasTool && len(got.ToolChoice) == 0, "want output_config.format only; body %s", body)
+	case "tool":
+		assert.True(t, hasTool && !hasFormat, "want the %s tool only; body %s", toolName, body)
+	default:
+		assert.True(t, !hasTool && !hasFormat, "want no structured output; body %s", body)
+	}
+}
+
+// TestBuildAnthropicChatRequestBody_VertexNativeStructuredOutput pins the Vertex key opt-in on the chat
+// path: Claude 4.5 and later get output_config.format, older models and keys without it keep the tool,
+// and the datasheet's supports_native_structured_output outranks the name fallback. A body that ends with
+// an assistant prefill or enables citations, and core's re-send after a schema rejection, also keep the
+// tool, since Claude rejects those natively. An opted-in request that keeps the tool is built exactly as
+// it is without the opt-in.
+func TestBuildAnthropicChatRequestBody_VertexNativeStructuredOutput(t *testing.T) {
+	citedFile := schemas.ChatMessage{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
+		{Type: schemas.ChatContentBlockTypeText, Text: new("Summarise the budget.")},
+		{Type: schemas.ChatContentBlockTypeFile, File: &schemas.ChatInputFile{FileData: new("Budget: $4.2M."), Filename: new("budget.txt"), FileType: new("text/plain")}, Citations: &schemas.Citations{Enabled: new(true)}},
+	}}}
+	for _, tc := range []struct {
+		name          string
+		model         string
+		optIn         bool
+		override      *bool
+		lastAssistant bool
+		tail          []schemas.ChatMessage
+		noPrefill     bool
+		forceTool     bool
+		effort        string
+		want          string
+	}{
+		{name: "sonnet 5.5", model: "claude-sonnet-5-5", optIn: true, want: "native"},
+		{name: "native keeps the reasoning effort", model: "claude-opus-4-7", optIn: true, effort: "high", want: "native"},
+		{name: "dated sonnet 4.5", model: "claude-sonnet-4-5@20250929", optIn: true, want: "native"},
+		{name: "haiku 4.5", model: "claude-haiku-4-5", optIn: true, want: "native"},
+		{name: "opus 4.7", model: "claude-opus-4-7", optIn: true, want: "native"},
+		{name: "fable 5.2", model: "claude-fable-5-2", optIn: true, want: "native"},
+		{name: "opus 4.1 keeps the tool", model: "claude-opus-4-1", optIn: true, want: "tool"},
+		{name: "sonnet 4 keeps the tool", model: "claude-sonnet-4@20250514", optIn: true, want: "tool"},
+		{name: "haiku 3.5 keeps the tool", model: "claude-3-5-haiku@20241022", optIn: true, want: "tool"},
+		{name: "datasheet false outranks the name", model: "claude-sonnet-5-5", optIn: true, override: new(false), want: "tool"},
+		{name: "datasheet true outranks the name", model: "claude-opus-4-1", optIn: true, override: new(true), want: "native"},
+		{name: "key without the opt-in", model: "claude-sonnet-5-5", want: "tool"},
+		{name: "assistant prefill keeps the tool", model: "claude-sonnet-4-5", optIn: true, lastAssistant: true, want: "tool"},
+		{name: "prefill the model trims goes native", model: "claude-sonnet-5-5", optIn: true, lastAssistant: true, noPrefill: true, want: "native"},
+		{name: "re-send after a schema rejection keeps the tool", model: "claude-sonnet-5-5", optIn: true, forceTool: true, want: "tool"},
+		{name: "a file with citations keeps the tool", model: "claude-sonnet-5-5", optIn: true, tail: []schemas.ChatMessage{citedFile}, want: "tool"},
+		{name: "a file without the opt-in keeps the tool", model: "claude-sonnet-5-5", tail: []schemas.ChatMessage{citedFile}, want: "tool"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.override != nil {
+				setProviderOverride(t, schemas.Vertex, tc.model, schemas.ModelCapabilities{SupportsNativeStructuredOutput: tc.override})
 			}
-			if result.ToolChoice != nil {
-				t.Errorf("expected no forced tool_choice for %s, got %+v", provider, result.ToolChoice)
-			}
-			for _, tool := range result.Tools {
-				if len(tool.Name) > 6 && tool.Name[:6] == "bf_so_" {
-					t.Errorf("did not expect a synthetic bf_so_* tool for %s, got %q", provider, tool.Name)
+			build := func(optIn bool) []byte {
+				rf := makeSOResponseFormat("my_schema")
+				req := &schemas.BifrostChatRequest{
+					Provider: schemas.Vertex,
+					Model:    tc.model,
+					Input:    []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: new("Hello")}}},
+					Params:   &schemas.ChatParameters{ResponseFormat: &rf},
 				}
+				if tc.lastAssistant {
+					req.Input = append(req.Input, schemas.ChatMessage{Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new("{")}})
+				}
+				req.Input = append(req.Input, tc.tail...)
+				if tc.effort != "" {
+					req.Params.Reasoning = &schemas.ChatReasoning{Effort: new(tc.effort)}
+				}
+				ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
+				defer cancel()
+				if tc.noPrefill {
+					ctx.SetValue(schemas.BifrostContextKeySupportsAssistantPrefill, false)
+				}
+				if tc.forceTool {
+					ctx.SetValue(schemas.BifrostContextKeyStructuredOutputGrammarRetry, schemas.StructuredOutputForceTool)
+				}
+				body, bifrostErr := BuildAnthropicChatRequestBody(ctx, req, AnthropicRequestBuildConfig{
+					Provider: schemas.Vertex, Model: tc.model, NativeStructuredOutput: optIn,
+				})
+				require.Nil(t, bifrostErr)
+				return body
+			}
+			body := build(tc.optIn)
+			requireStructuredOutputShape(t, body, "bf_so_my_schema", tc.want)
+			if tc.optIn && tc.want == "tool" {
+				assert.Equal(t, string(build(false)), string(body), "an opted-in request that keeps the tool must be built as it is without the opt-in")
+			}
+			if tc.effort != "" {
+				var got struct {
+					OutputConfig struct {
+						Effort string `json:"effort"`
+					} `json:"output_config"`
+				}
+				require.NoError(t, json.Unmarshal(body, &got))
+				assert.Equal(t, tc.effort, got.OutputConfig.Effort, "output_config.effort lost beside the format; body %s", body)
 			}
 		})
 	}
@@ -2070,95 +2158,8 @@ func TestToAnthropicChatRequest_MidConversationSystem_InvalidPlacement(t *testin
 	assertInlinedReminder(t, result, "Bad placement.")
 }
 
-// A system message after tool results follows the user message that carries them, and
-// consecutive system messages form one section, so all of them keep role:"system".
-func TestToAnthropicChatRequest_MidConversationSystem_AfterToolResultsAndInGroups(t *testing.T) {
-	text := func(value string) *schemas.ChatMessageContent {
-		return &schemas.ChatMessageContent{ContentStr: schemas.Ptr(value)}
-	}
-	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
-	defer cancel()
-	result, err := ToAnthropicChatRequest(ctx, &schemas.BifrostChatRequest{
-		Provider: schemas.Anthropic,
-		Model:    "claude-opus-5-5",
-		Input: []schemas.ChatMessage{
-			{Role: schemas.ChatMessageRoleUser, Content: text("Weather in Paris?")},
-			{Role: schemas.ChatMessageRoleAssistant, ChatAssistantMessage: &schemas.ChatAssistantMessage{ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-				ID:       schemas.Ptr("toolu_01"),
-				Type:     schemas.Ptr(string(schemas.ChatToolTypeFunction)),
-				Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("get_weather"), Arguments: `{"city":"Paris"}`},
-			}}}},
-			{Role: schemas.ChatMessageRoleTool, Content: text("18C"), ChatToolMessage: &schemas.ChatToolMessage{ToolCallID: schemas.Ptr("toolu_01")}},
-			{Role: schemas.ChatMessageRoleSystem, Content: text("Answer in French.")},
-			{Role: schemas.ChatMessageRoleDeveloper, Content: text("Keep it short.")},
-			{Role: schemas.ChatMessageRoleAssistant, Content: text("Il fait 18 degrés.")},
-			{Role: schemas.ChatMessageRoleUser, Content: text("Merci")},
-			{Role: schemas.ChatMessageRoleSystem, Content: text("Stay in French.")},
-		},
-		Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(1024)},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var roles []AnthropicMessageRole
-	for _, message := range result.Messages {
-		roles = append(roles, message.Role)
-	}
-	user, assistant, system := AnthropicMessageRoleUser, AnthropicMessageRoleAssistant, AnthropicMessageRoleSystem
-	assert.Equal(t, []AnthropicMessageRole{user, assistant, user, system, system, assistant, user, system}, roles)
-}
-
-// The assistant turn that follows a system message in Responses input can open with reasoning
-// or a tool call, which become blocks of the assistant message, so the system message keeps
-// role:"system" before them too, as it did when it was the last item.
-func TestToAnthropicResponsesRequest_MidConversationSystem_BeforeReasoningAndToolCalls(t *testing.T) {
-	message := func(role schemas.ResponsesMessageRoleType, text string) schemas.ResponsesMessage {
-		return schemas.ResponsesMessage{
-			Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
-			Role:    schemas.Ptr(role),
-			Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr(text)},
-		}
-	}
-	reasoning := schemas.ResponsesMessage{
-		Type:               schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
-		ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: schemas.Ptr("sig-plan")},
-	}
-	call := schemas.ResponsesMessage{
-		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall),
-		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("toolu_01"), Name: schemas.Ptr("get_weather"), Arguments: schemas.Ptr(`{"city":"Paris"}`)},
-	}
-	output := schemas.ResponsesMessage{
-		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
-		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("toolu_01"), Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("18C")}},
-	}
-	for name, turn := range map[string][]schemas.ResponsesMessage{
-		"reasoning": {reasoning, call},
-		"tool call": {call},
-	} {
-		t.Run(name, func(t *testing.T) {
-			input := append([]schemas.ResponsesMessage{
-				message(schemas.ResponsesInputMessageRoleUser, "Weather in Paris?"),
-				message(schemas.ResponsesInputMessageRoleDeveloper, "Answer in French."),
-			}, turn...)
-			input = append(input, output)
-			result, err := ToAnthropicResponsesRequest(&schemas.BifrostContext{}, &schemas.BifrostResponsesRequest{
-				Provider: schemas.Anthropic,
-				Model:    "claude-opus-5-5",
-				Input:    input,
-				Params:   &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(1024)},
-			})
-			require.NoError(t, err)
-			var roles []AnthropicMessageRole
-			for _, message := range result.Messages {
-				roles = append(roles, message.Role)
-			}
-			assert.Equal(t, []AnthropicMessageRole{AnthropicMessageRoleUser, AnthropicMessageRoleSystem, AnthropicMessageRoleAssistant, AnthropicMessageRoleUser}, roles)
-		})
-	}
-}
-
 // TestToAnthropicChatRequest_MidConversationSystem_FallbackInlines verifies the fallback for a
-// provider that cannot carry role:"system" at all. Bedrock's Converse API does not expose
+// provider that cannot carry role:"system" at all. Bedrock, Vertex, and Foundry do not expose
 // mid-conversation system messages regardless of model, so every such message takes the fallback
 // path — which inlines rather than hoisting.
 func TestToAnthropicChatRequest_MidConversationSystem_FallbackInlines(t *testing.T) {
@@ -2599,11 +2600,12 @@ func TestToAnthropicChatRequest_PromotesThinkingFromExtraParams(t *testing.T) {
 		},
 		{
 			// Opus 4.7+ dropped budget_tokens; adaptive is the only thinking-on
-			// mode; omitted display preserves the provider default.
+			// mode, and display defaults to summarized so the text stays visible.
 			name:        "enabled with budget_tokens on an adaptive-only model",
 			model:       "claude-opus-4-7",
 			extraParams: enabled2048,
 			wantType:    "adaptive",
+			wantDisplay: schemas.Ptr("summarized"),
 		},
 		{
 			name:        "explicitly disabled",
@@ -2972,19 +2974,25 @@ func TestToAnthropicChatRequest_AllowedToolsNoneNameableStillMeansNone(t *testin
 	assert.Len(t, filtered, 2, "both server tools are still there")
 }
 
-// TestStopSequence_ChatResponseEgress verifies that a chat response's StopString becomes
-// stop_reason "stop_sequence" with the matched string, while a plain stop maps to end_turn.
+// TestStopSequence_ChatResponseEgress verifies that a chat choice's matched sequence becomes
+// stop_reason "stop_sequence", preferring StopSequence over the deprecated StopString.
 func TestStopSequence_ChatResponseEgress(t *testing.T) {
 	t.Parallel()
 
+	refusal := &schemas.ResponsesStopDetails{Type: "refusal", Category: schemas.Ptr("cyber")}
 	tests := []struct {
-		name       string
-		stopString *string
-		wantReason AnthropicStopReason
-		wantSeq    *string
+		name         string
+		stopSequence *string
+		stopString   *string
+		stopDetails  *schemas.ResponsesStopDetails
+		wantReason   AnthropicStopReason
+		wantSeq      *string
 	}{
-		{"matched sequence", schemas.Ptr("###"), AnthropicStopReasonStopSequence, schemas.Ptr("###")},
-		{"plain stop", nil, AnthropicStopReasonEndTurn, nil},
+		{"matched sequence", schemas.Ptr("###"), nil, nil, AnthropicStopReasonStopSequence, schemas.Ptr("###")},
+		{"deprecated stop string fallback", nil, schemas.Ptr("###"), nil, AnthropicStopReasonStopSequence, schemas.Ptr("###")},
+		{"stop sequence wins over stop string", schemas.Ptr("5"), schemas.Ptr("###"), nil, AnthropicStopReasonStopSequence, schemas.Ptr("5")},
+		{"plain stop", nil, nil, nil, AnthropicStopReasonEndTurn, nil},
+		{"stop details carried", nil, nil, refusal, AnthropicStopReasonEndTurn, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2993,6 +3001,8 @@ func TestStopSequence_ChatResponseEgress(t *testing.T) {
 				Model: "claude-sonnet-4-5",
 				Choices: []schemas.BifrostResponseChoice{{
 					FinishReason: schemas.Ptr(string(schemas.BifrostFinishReasonStop)),
+					StopSequence: tt.stopSequence,
+					StopDetails:  tt.stopDetails,
 					ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
 						Message: &schemas.ChatMessage{
 							Role:    schemas.ChatMessageRoleAssistant,
@@ -3003,8 +3013,129 @@ func TestStopSequence_ChatResponseEgress(t *testing.T) {
 				}},
 			})
 			assertStopFields(t, result.StopReason, result.StopSequence, tt.wantReason, tt.wantSeq)
+			if tt.stopDetails == nil {
+				assert.Nil(t, result.StopDetails)
+			} else {
+				require.NotNil(t, result.StopDetails)
+				assert.Equal(t, "refusal", result.StopDetails.Type)
+				assert.Equal(t, "cyber", *result.StopDetails.Category)
+			}
 		})
 	}
+}
+
+// Anthropic's stop_sequence and stop_details must land on the chat choice, with the
+// deprecated "stop" key mirroring the sequence for one release.
+func TestStopSequence_ChatResponseIngress(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		stopReason  AnthropicStopReason
+		stopSeq     *string
+		stopDetails *AnthropicStopDetails
+		wantSeq     *string
+		wantDetails bool
+	}{
+		{"matched sequence", AnthropicStopReasonStopSequence, schemas.Ptr("5"), nil, schemas.Ptr("5"), false},
+		{"natural end ignores a stray sequence", AnthropicStopReasonEndTurn, schemas.Ptr("5"), nil, nil, false},
+		{"refusal carries stop details", AnthropicStopReasonRefusal, nil, &AnthropicStopDetails{Type: "refusal", Category: schemas.Ptr("cyber"), Explanation: schemas.Ptr("declined")}, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			resp := (&AnthropicMessageResponse{
+				ID:           "msg_1",
+				Model:        "claude-haiku-4-5",
+				Role:         "assistant",
+				Content:      []AnthropicContentBlock{{Type: AnthropicContentBlockTypeText, Text: schemas.Ptr("1 2 3 4 ")}},
+				StopReason:   tt.stopReason,
+				StopSequence: tt.stopSeq,
+				StopDetails:  tt.stopDetails,
+			}).ToBifrostChatResponse(ctx)
+			require.Len(t, resp.Choices, 1)
+			choice := resp.Choices[0]
+			assert.Equal(t, tt.wantSeq, choice.StopSequence)
+			require.NotNil(t, choice.ChatNonStreamResponseChoice)
+			assert.Equal(t, tt.wantSeq, choice.StopString, "deprecated stop mirrors stop_sequence")
+			if tt.wantDetails {
+				require.NotNil(t, choice.StopDetails)
+				assert.Equal(t, "refusal", choice.StopDetails.Type)
+				assert.Equal(t, "cyber", *choice.StopDetails.Category)
+				assert.Equal(t, "declined", *choice.StopDetails.Explanation)
+			} else {
+				assert.Nil(t, choice.StopDetails)
+			}
+		})
+	}
+}
+
+// The streamed terminal chunk must carry the matched sequence and refusal detail from
+// message_delta, the same way the non-stream choice does.
+func TestStopSequence_ChatStreamIngress(t *testing.T) {
+	tests := []struct {
+		name        string
+		delta       string
+		wantSeq     *string
+		wantDetails bool
+	}{
+		{"matched sequence", `{"stop_reason":"stop_sequence","stop_sequence":"5"}`, schemas.Ptr("5"), false},
+		{"refusal", `{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"type":"refusal","category":"cyber"}}`, nil, true},
+		{"natural end", `{"stop_reason":"end_turn","stop_sequence":null}`, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stop := "event: content_block_stop\n" +
+				`data: {"type":"content_block_stop","index":0}` + "\n\n" +
+				"event: message_delta\n" +
+				`data: {"type":"message_delta","delta":` + tt.delta + `,"usage":{"output_tokens":3}}` + "\n\n" +
+				"event: message_stop\n" +
+				`data: {"type":"message_stop"}` + "\n\n"
+			server := anthropicSSEServer(t, anthropicMessageStart+anthropicTextDelta+stop, false)
+			defer server.Close()
+
+			provider := newTruncationTestProvider(server.URL)
+			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+			stream, bifrostErr := provider.ChatCompletionStream(ctx, truncationPassthroughPostHook, nil,
+				schemas.Key{Value: *schemas.NewSecretVar("test-key")}, truncationChatRequest())
+			require.Nil(t, bifrostErr)
+
+			chunks := collectTruncationChunks(t, stream)
+			require.NotEmpty(t, chunks)
+			final := chunks[len(chunks)-1].BifrostChatResponse
+			require.NotNil(t, final)
+			require.Len(t, final.Choices, 1)
+			choice := final.Choices[0]
+			assert.Equal(t, tt.wantSeq, choice.StopSequence)
+			if tt.wantDetails {
+				require.NotNil(t, choice.StopDetails)
+				assert.Equal(t, "cyber", *choice.StopDetails.Category)
+			} else {
+				assert.Nil(t, choice.StopDetails)
+			}
+		})
+	}
+}
+
+// A chat terminal chunk rendered as an Anthropic message_delta must report stop_sequence and
+// stop_details instead of a bare end_turn.
+func TestStopSequence_ChatStreamEgress(t *testing.T) {
+	t.Parallel()
+
+	out := ToAnthropicChatStreamResponse(&schemas.BifrostChatResponse{
+		Choices: []schemas.BifrostResponseChoice{{
+			FinishReason:             schemas.Ptr(string(schemas.BifrostFinishReasonStop)),
+			StopSequence:             schemas.Ptr("5"),
+			StopDetails:              &schemas.ResponsesStopDetails{Type: "refusal", Category: schemas.Ptr("cyber")},
+			ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}},
+		}},
+	})
+	data := out[strings.Index(out, "{"):]
+	assert.Equal(t, "message_delta", gjson.Get(data, "type").String(), out)
+	assert.Equal(t, "stop_sequence", gjson.Get(data, "delta.stop_reason").String(), out)
+	assert.Equal(t, "5", gjson.Get(data, "delta.stop_sequence").String(), out)
+	assert.Equal(t, "cyber", gjson.Get(data, "delta.stop_details.category").String(), out)
 }
 
 // Anthropic takes images in a tool_result; audio a tool returned becomes a placeholder beside them.
@@ -3015,10 +3146,10 @@ func TestToAnthropicChatRequest_ToolResultKeepsImagesNamesOtherMedia(t *testing.
 		Input: []schemas.ChatMessage{
 			{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("plot it")}},
 			{Role: schemas.ChatMessageRoleTool, ChatToolMessage: &schemas.ChatToolMessage{ToolCallID: schemas.Ptr("toolu_1")}, Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
-				{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("chart below")},
-				{Type: schemas.ChatContentBlockTypeImage, ImageURLStruct: &schemas.ChatInputImage{URL: "data:image/png;base64,iVBORw0KGgo="}},
-				{Type: schemas.ChatContentBlockTypeInputAudio, InputAudio: &schemas.ChatInputAudio{Data: "SUQz", Format: schemas.Ptr("mp3")}},
-			}}},
+		{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("chart below")},
+		{Type: schemas.ChatContentBlockTypeImage, ImageURLStruct: &schemas.ChatInputImage{URL: "data:image/png;base64,iVBORw0KGgo="}},
+		{Type: schemas.ChatContentBlockTypeInputAudio, InputAudio: &schemas.ChatInputAudio{Data: "SUQz", Format: schemas.Ptr("mp3")}},
+	}}},
 		},
 	}
 	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -3285,4 +3416,35 @@ func TestBuildAnthropicChatRequestBody_InvalidToolArgumentsReplayAsEmptyObject(t
 			})
 		}
 	}
+}
+
+// TestToAnthropicChatRequest_PreservesExplicitEmptyRequired checks that an explicit
+// required: [] survives the chat route, which deep-copies the tool schema before
+// normalizing it.
+func TestToAnthropicChatRequest_PreservesExplicitEmptyRequired(t *testing.T) {
+	var params schemas.ToolFunctionParameters
+	require.NoError(t, schemas.Unmarshal([]byte(`{"type":"object","properties":{},"required":[],"additionalProperties":false}`), &params))
+
+	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
+	defer cancel()
+	result, err := ToAnthropicChatRequest(ctx, &schemas.BifrostChatRequest{
+		Provider: schemas.Anthropic,
+		Model:    "claude-sonnet-4-20250514",
+		Input: []schemas.ChatMessage{{
+			Role:    schemas.ChatMessageRoleUser,
+			Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Take a screenshot.")},
+		}},
+		Params: &schemas.ChatParameters{
+			Tools: []schemas.ChatTool{{
+				Type:     schemas.ChatToolTypeFunction,
+				Function: &schemas.ChatToolFunction{Name: "take_screenshot", Parameters: &params, Strict: schemas.Ptr(true)},
+			}},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Tools, 1)
+
+	out, err := schemas.MarshalSorted(result.Tools[0].InputSchema)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), `"required":[]`)
 }

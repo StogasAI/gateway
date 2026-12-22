@@ -8,11 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/network"
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -351,34 +352,44 @@ func TestParseAzureByokCredential(t *testing.T) {
 	}
 }
 
-func TestAzureDirectKeyUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
+type azureTokenFunc func(context.Context, azureauth.Credential) (string, error)
+
+func (f azureTokenFunc) Token(ctx context.Context, credential azureauth.Credential) (string, error) {
+	return f(ctx, credential)
+}
+
+// azureTestAccount is the account of an authorization, whose application gets a token when asked.
+func azureTestAccount(authorization *billing.Authorization, resolution *catalog.ResolvedRequest) (providerAccount, error) {
+	return newAzureAccount(authorization, resolution, azureTokenFunc(func(context.Context, azureauth.Credential) (string, error) { return "token", nil }))
+}
+
+func TestAzureAccountUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
 	binding := azureTestBinding()
 	authorization := &billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}
-	key, credential, err := azureDirectKey(authorization, azureTestResolution())
+	resolution := azureTestResolution()
+	account, err := azureTestAccount(authorization, resolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal([]string(key.Models), []string{"customer-sol"}) {
-		t.Fatalf("wire model was not bound: key=%#v", key)
+	if resolution.Model != "customer-sol" {
+		t.Fatalf("wire model was not bound: %s", resolution.Model)
 	}
-	// Core never receives an application's secret: the caller's signer adds a token instead.
-	if key.Value.GetValue() != "" || key.AzureKeyConfig == nil ||
+	// Core never receives an application's secret: the account signs in for a token instead.
+	if key := account.key; key.Value.GetValue() != "" || account.signIn == nil || key.AzureKeyConfig == nil ||
 		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint ||
-		key.AzureKeyConfig.ClientSecret != nil || key.AzureKeyConfig.ClientID != nil || key.AzureKeyConfig.TenantID != nil ||
-		credential.ClientSecret != "azure-client-secret" {
-		t.Fatalf("unexpected Azure direct key: %#v", key)
+		key.AzureKeyConfig.ClientSecret != nil || key.AzureKeyConfig.ClientID != nil || key.AzureKeyConfig.TenantID != nil {
+		t.Fatalf("unexpected Azure account: %#v", account)
 	}
 	// An API key is the key's own value, which core sends in the header of the model's API.
 	keyed := *authorization
 	keyed.UpstreamByokSecret = `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`
-	if key, credential, err = azureDirectKey(&keyed, azureTestResolution()); err != nil ||
-		key.Value.GetValue() != "azure-api-key" || credential.APIKey != "azure-api-key" ||
-		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
-		t.Fatalf("Azure API key direct key: %#v, %v", key, err)
+	if account, err = azureTestAccount(&keyed, azureTestResolution()); err != nil || account.signIn != nil ||
+		account.key.Value.GetValue() != "azure-api-key" || account.key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
+		t.Fatalf("Azure API key account: %#v, %v", account, err)
 	}
 
 	for _, upstream := range []catalog.Upstream{
@@ -387,13 +398,13 @@ func TestAzureDirectKeyUsesOnlyTheAuthorizedExactBinding(t *testing.T) {
 	} {
 		resolution := azureTestResolution()
 		resolution.Deployment.Upstream = upstream
-		if selected, _, variantErr := azureDirectKey(authorization, resolution); variantErr != nil || selected.Models[0] != "customer-sol" {
-			t.Fatalf("request control variant selected %v, err=%v", selected.Models, variantErr)
+		if _, variantErr := azureTestAccount(authorization, resolution); variantErr != nil || resolution.Model != "customer-sol" {
+			t.Fatalf("request control variant selected %s, err=%v", resolution.Model, variantErr)
 		}
 	}
 }
 
-func TestAzureDirectKeyRejectsTargetOrEndpointSubstitution(t *testing.T) {
+func TestAzureAccountRejectsTargetOrEndpointSubstitution(t *testing.T) {
 	baseBinding := azureTestBinding()
 	baseResolution := azureTestResolution()
 	tests := map[string]func(*billing.AzureBinding, *catalog.ResolvedRequest){
@@ -436,7 +447,7 @@ func TestAzureDirectKeyRejectsTargetOrEndpointSubstitution(t *testing.T) {
 			resolution := *baseResolution
 			resolution.Deployment = baseResolution.Deployment
 			mutate(&binding, &resolution)
-			_, _, err := azureDirectKey(&billing.Authorization{
+			_, err := azureTestAccount(&billing.Authorization{
 				AzureBinding:       &binding,
 				UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 				UpstreamByokSecret: azureTestCredential(t),
@@ -448,7 +459,7 @@ func TestAzureDirectKeyRejectsTargetOrEndpointSubstitution(t *testing.T) {
 	}
 }
 
-func TestAzureDirectKeyAcceptsNarrowerLocations(t *testing.T) {
+func TestAzureAccountAcceptsNarrowerLocations(t *testing.T) {
 	binding := azureTestBinding()
 	binding.ProcessingLocation = "eu"
 	binding.StorageLocation = "SE"
@@ -456,13 +467,13 @@ func TestAzureDirectKeyAcceptsNarrowerLocations(t *testing.T) {
 	resolution.Deployment.DataHandling.ProcessingLocation = "eu"
 	resolution.Deployment.DataHandling.StorageLocation = "europe"
 
-	key, _, err := azureDirectKey(&billing.Authorization{
+	account, err := azureTestAccount(&billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}, resolution)
-	if err != nil || key.Models[0] != binding.DeploymentName {
-		t.Fatalf("narrower Azure binding was rejected: key=%#v err=%v", key, err)
+	if err != nil || resolution.Model != binding.DeploymentName {
+		t.Fatalf("narrower Azure binding was rejected: account=%#v err=%v", account, err)
 	}
 }
 
@@ -492,7 +503,7 @@ func TestAzureAccountPlaceLeavesOpenStorageTermsUnknown(t *testing.T) {
 	}
 }
 
-func TestAzureDirectKeyAcceptsResolvedNoStorageGuarantee(t *testing.T) {
+func TestAzureBindingAcceptsResolvedNoStorageGuarantee(t *testing.T) {
 	binding := azureTestBinding()
 	binding.StorageLocation = "unknown"
 	resolution := azureTestResolution()
@@ -537,7 +548,7 @@ func TestAzureBindingLocationsMustBeCatalogPlaces(t *testing.T) {
 	}
 }
 
-func TestAzureDirectKeySupportsInstantProjectBinding(t *testing.T) {
+func TestAzureAccountSupportsInstantProjectBinding(t *testing.T) {
 	binding := azureTestBinding()
 	binding.DeploymentName = "gpt-5.6-sol-2026-07-09"
 	binding.DeploymentType = "instant"
@@ -545,18 +556,18 @@ func TestAzureDirectKeySupportsInstantProjectBinding(t *testing.T) {
 	resolution := azureTestResolution()
 	resolution.Deployment.ID = "azure-gpt-5.6-sol-instant"
 	resolution.Deployment.Upstream.DeploymentType = "instant"
-	key, _, err := azureDirectKey(&billing.Authorization{
+	account, err := azureTestAccount(&billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
 	}, resolution)
-	if err != nil || key.Models[0] != binding.DeploymentName || key.AzureKeyConfig == nil ||
-		key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
-		t.Fatalf("instant binding = %#v, err=%v", key, err)
+	if err != nil || resolution.Model != binding.DeploymentName || account.key.AzureKeyConfig == nil ||
+		account.key.AzureKeyConfig.Endpoint.GetValue() != binding.Endpoint {
+		t.Fatalf("instant binding = %#v, err=%v", account, err)
 	}
 
 	binding.Endpoint = "https://example.services.ai.azure.com"
-	if _, _, err = azureDirectKey(&billing.Authorization{
+	if _, err = azureTestAccount(&billing.Authorization{
 		AzureBinding:       &binding,
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: azureTestCredential(t),
@@ -565,13 +576,7 @@ func TestAzureDirectKeySupportsInstantProjectBinding(t *testing.T) {
 	}
 }
 
-type azureTokenFunc func(context.Context, azureauth.Credential) (string, error)
-
-func (f azureTokenFunc) Token(ctx context.Context, credential azureauth.Credential) (string, error) {
-	return f(ctx, credential)
-}
-
-func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
+func TestApplyUpstreamCredentialsInstallsAzureAccount(t *testing.T) {
 	binding := azureTestBinding()
 	state := &State{
 		Pair: Pair{
@@ -596,15 +601,15 @@ func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
 	}), cloudSignIns{}); err != nil {
 		t.Fatal(err)
 	}
-	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-	if !ok || directKey.AzureKeyConfig == nil || state.Resolution.Model != "customer-sol" ||
-		!directKey.Models.IsAllowed("customer-sol") {
-		t.Fatalf("Azure bound key was not installed: key=%#v resolution=%#v", directKey, state.Resolution)
+	account, ok := providerAccountFrom(ctx)
+	if !ok || account.key.AzureKeyConfig == nil || account.key.Value.GetValue() != signedByGateway ||
+		account.key.ID != state.Authorization.UpstreamByok || account.url != "" || state.Resolution.Model != "customer-sol" {
+		t.Fatalf("Azure account was not installed: %#v resolution=%#v", account, state.Resolution)
 	}
-	if directKey.AzureKeyConfig.ClientID != nil || directKey.AzureKeyConfig.ClientSecret != nil || directKey.AzureKeyConfig.TenantID != nil {
+	if key := account.key.AzureKeyConfig; key.ClientID != nil || key.ClientSecret != nil || key.TenantID != nil {
 		t.Fatal("Azure SDK credentials retained")
 	}
-	// An API key needs no sign-in and no signer: the key's value reaches Azure as it is.
+	// An API key needs no sign-in: the key's value reaches Azure as it is.
 	keyed := &State{Pair: Pair{Authorization: &billing.Authorization{
 		AzureBinding: &binding, UpstreamByok: "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`,
@@ -613,35 +618,30 @@ func TestApplyUpstreamCredentialsInstallsAzureBoundKey(t *testing.T) {
 	if err := applyUpstreamCredentials(keyedCtx, keyed, nil, cloudSignIns{}); err != nil {
 		t.Fatal(err)
 	}
-	if installed, _ := keyedCtx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key); installed.Value.GetValue() != "azure-api-key" ||
-		keyedCtx.Value(schemas.BifrostContextKeyRequestSigner) != nil || keyed.Resolution.Model != "customer-sol" {
+	if installed, _ := providerAccountFrom(keyedCtx); installed.key.Value.GetValue() != "azure-api-key" ||
+		installed.signIn != nil || keyed.Resolution.Model != "customer-sol" {
 		t.Fatalf("Azure API key was not installed: %#v", installed)
 	}
-	// No sign-in runs before the first attempt, and each attempt reads the token
-	// current when it starts.
+	// No sign-in runs before the first call, and each call reads the token current when it starts.
 	if signIns != 0 {
 		t.Fatalf("signed in %d times before dispatch", signIns)
 	}
-	signer, _ := ctx.Value(schemas.BifrostContextKeyRequestSigner).(schemas.RequestSigner)
 	for _, want := range []string{"Bearer token-1", "Bearer token-2"} {
-		if signer == nil {
-			t.Fatal("Azure signer missing")
-		}
-		if headers, err := signer(nil); err != nil || headers["Authorization"] != want {
-			t.Fatalf("attempt headers %v %v, want %q", headers, err, want)
+		if headers, err := signCall(account.signIn, nil); err != nil || headers["Authorization"] != want {
+			t.Fatalf("call headers %v %v, want %q", headers, err, want)
 		}
 	}
 
-	// A rejected application fails its attempt as Azure's own 401 would, before anything is sent.
+	// A rejected application fails its call as a key that Azure rejects does, before anything is sent.
 	ctx = schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	if err := applyUpstreamCredentials(ctx, state, azureTokenFunc(func(context.Context, azureauth.Credential) (string, error) {
 		return "", azureauth.ErrCredential
 	}), cloudSignIns{}); err != nil {
 		t.Fatal(err)
 	}
-	signer, _ = ctx.Value(schemas.BifrostContextKeyRequestSigner).(schemas.RequestSigner)
-	if _, rejected := signer(nil); rejected == nil || billing.NormalizeUpstreamStatus(rejected) != "authentication_error" ||
-		!network.RequestNotSent(rejected.Error.Error) {
+	account, _ = providerAccountFrom(ctx)
+	if _, rejected := signCall(account.signIn, nil); rejected == nil || outcome.Of(rejected) != outcome.AuthenticationError ||
+		!providerutils.RequestNotSent(rejected.Error.Error) {
 		t.Fatalf("a rejected application answered %+v", rejected)
 	}
 }

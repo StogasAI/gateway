@@ -3,17 +3,21 @@ package stogashttp
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"net/http"
+
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/tidwall/sjson"
-	"net/http"
 )
 
 const maxInferenceStreamResponseBytes = 64 << 20
@@ -308,7 +312,7 @@ func (s *Server) inference(ctx *requestContext) {
 	// provider's converted request can also borrow it, so it is never cleared.
 	ctx.body = nil
 	if requestType := run.state.Resolution.RequestType; requestType == schemas.ChatCompletionStreamRequest || requestType == schemas.ResponsesStreamRequest {
-		started, pending := runProvider(ctx, run, s.openProviderStream, true)
+		started, pending := runProvider(ctx, run, s.runtime.Stream, true)
 		if pending == nil && (!started.called || started.failure != nil) {
 			s.failRun(ctx, run, started.panic == nil)
 			if started.panic != nil {
@@ -317,7 +321,7 @@ func (s *Server) inference(ctx *requestContext) {
 			return
 		}
 		requestComplete = false
-		reader := s.startSSEStream(ctx, run, started, pending, s.openProviderStream, func() {
+		reader := s.startSSEStream(ctx, run, started, pending, s.runtime.Stream, func() {
 			s.requests.end()
 			lease.release()
 		})
@@ -326,7 +330,7 @@ func (s *Server) inference(ctx *requestContext) {
 		}
 		return
 	}
-	result, pending := runProvider(ctx, run, s.callProvider, false)
+	result, pending := runProvider(ctx, run, s.runtime.Call, false)
 	ctx.finishClientWait()
 	if ctx.responseWait.timedOut() {
 		retainResponseFailure(run.state, requestTimeoutError())
@@ -337,7 +341,7 @@ func (s *Server) inference(ctx *requestContext) {
 		// response writer or encrypted response survives in this owner.
 		go s.finishDetachedUnary(run, lease, pending, s.requests.end)
 		if ctx.responseWait.timedOut() {
-			s.writeBifrostError(ctx, requestTimeoutError())
+			s.writeFailure(ctx, run.state, requestTimeoutError())
 		}
 		return
 	}
@@ -350,19 +354,19 @@ func (s *Server) inference(ctx *requestContext) {
 	}
 	run.commit()
 	s.finalizeAfterResponse(ctx, run, result.ctx)
-	reply, outcome, failure := ingestProviderResult(lease, run.request, run.state, result.response, nil)
+	reply, providerFailure, failure := ingestProviderResult(lease, run.request, run.state, result.response, nil)
 	if ctx.responseWait.timedOut() {
 		failure = requestTimeoutError()
 	}
 	if failure != nil {
-		captureUnaryResult(run.state, lease, reply, outcome)
-		s.writeProviderError(ctx, run.state, result.ctx, failure)
+		captureUnaryResult(run.state, lease, reply, providerFailure)
+		s.writeFailure(ctx, run.state, failure)
 		return
 	}
 	payload, failure := unaryReplyPayload(run.state, lease, reply)
 	if failure != nil {
 		captureExportError(run.state, failure)
-		s.writeProviderError(ctx, run.state, result.ctx, failure)
+		s.writeFailure(ctx, run.state, failure)
 		return
 	}
 	s.writeInferenceJSON(ctx, result.ctx, run.state, http.StatusOK, payload)
@@ -371,28 +375,12 @@ func (s *Server) inference(ctx *requestContext) {
 	}
 }
 
-func (s *Server) openProviderStream(ctx *schemas.BifrostContext, request *schemas.BifrostRequest) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
-	if request.ChatRequest != nil {
-		return s.runtime.Client().ChatCompletionStreamRequest(ctx, request.ChatRequest)
-	}
-	return s.runtime.Client().ResponsesStreamRequest(ctx, request.ResponsesRequest)
-}
-
-func (s *Server) callProvider(ctx *schemas.BifrostContext, request *schemas.BifrostRequest) (*schemas.BifrostResponse, *schemas.BifrostError) {
-	if request.ChatRequest != nil {
-		response, failure := s.runtime.Client().ChatCompletionRequest(ctx, request.ChatRequest)
-		return &schemas.BifrostResponse{ChatResponse: response}, failure
-	}
-	response, failure := s.runtime.Client().ResponsesRequest(ctx, request.ResponsesRequest)
-	return &schemas.BifrostResponse{ResponsesResponse: response}, failure
-}
-
 // failRun ends a run without a provider response and, when respond is set,
 // answers the caller with the failure that the run reports. The export keeps
 // the error that the caller gets.
 func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 	ctx.finishClientWait()
-	last, outcome := run.end()
+	last, call := run.end()
 	if last == nil {
 		var response *errorResponse
 		var recorded errorResponse
@@ -419,14 +407,14 @@ func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 		}
 		return
 	}
-	response := run.report(ctx.memory, outcome, last)
+	response := run.report(ctx.memory, last)
 	captureExportResponse(run.state, response)
 	if ctx.responseWait.timedOut() {
 		failure := requestTimeoutError()
 		retainResponseFailure(run.state, failure)
-		response = providerErrorResponse(run.state, failure, outcome)
+		response = failureResponse(run.state, failure)
 	}
-	s.finalizeAfterResponse(ctx, run, outcome)
+	s.finalizeAfterResponse(ctx, run, call)
 	if respond {
 		s.writeErrorResponse(ctx, response)
 	}
@@ -434,10 +422,10 @@ func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 
 // report ingests the last call's failure and returns what the caller gets:
 // the run's reported failure, unless processing the call failed too.
-func (r *providerRun) report(memory *requestMemoryLease, outcome *schemas.BifrostContext, last *schemas.BifrostError) errorResponse {
+func (r *providerRun) report(memory *requestMemoryLease, last *schemas.BifrostError) errorResponse {
 	_, _, failure := ingestProviderResult(memory, r.request, r.state, nil, last)
 	if failure != last {
-		return providerErrorResponse(r.state, failure, outcome)
+		return failureResponse(r.state, failure)
 	}
 	response := r.failure()
 	if r.reportsLocal() {
@@ -447,29 +435,29 @@ func (r *providerRun) report(memory *requestMemoryLease, outcome *schemas.Bifros
 }
 
 // finalizeAfterResponse settles the request once its response is complete.
-// outcome is the context of the call whose result the request reports.
-func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, outcome *schemas.BifrostContext) {
+// call is the context of the call whose result the request reports.
+func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, call *schemas.BifrostContext) {
 	ctx.finalize = func() {
 		run.cancel()
 		run.state.SetResponsePadding(ctx.paddedBytes)
-		s.finalizeState(outcome, run.state, ctx.memory, run.preparation)
+		s.finalizeState(call, run.state, ctx.memory, run.preparation)
 	}
 }
 
 // finalizeState settles a request that has ended. What its leases hold until
 // then waits only for the database.
-func (s *Server) finalizeState(outcome *schemas.BifrostContext, state *stogas.State, leases ...*requestMemoryLease) {
+func (s *Server) finalizeState(call *schemas.BifrostContext, state *stogas.State, leases ...*requestMemoryLease) {
 	for _, lease := range leases {
 		defer lease.awaitDatabase()()
 	}
-	stogas.FinalizeState(context.WithoutCancel(outcome), s.runtime.Billing(), state)
+	stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), state)
 }
 
-// ingestProviderResult returns the reply that the caller gets, the provider
-// outcome, nil for a valid response, and the caller's failure, which also
+// ingestProviderResult returns the reply that the caller gets, the provider's
+// failure, nil for a valid response, and the caller's failure, which also
 // includes local processing errors. A bridged request's caller gets the
 // provider's reply on the interface that the caller called.
-func ingestProviderResult(memory *requestMemoryLease, request *schemas.BifrostContext, state *stogas.State, response *schemas.BifrostResponse, failure *schemas.BifrostError) (reply *schemas.BifrostResponse, outcome, callerFailure *schemas.BifrostError) {
+func ingestProviderResult(memory *requestMemoryLease, request *schemas.BifrostContext, state *stogas.State, response *schemas.BifrostResponse, failure *schemas.BifrostError) (reply *schemas.BifrostResponse, providerFailure, callerFailure *schemas.BifrostError) {
 	state.MarkProviderCompleted()
 	reply = response
 	if err := state.Adapter.IngestResponse(state, response, failure); err != nil {
@@ -500,7 +488,7 @@ func unaryResponsePayload(response *schemas.BifrostResponse, model string) any {
 	if response.ChatResponse != nil {
 		return publicResponsePayload(response.ChatResponse, model)
 	}
-	return publicResponsePayload(response.ResponsesResponse.WithDefaults(), model)
+	return publicResponsePayload(withStated(response.ResponsesResponse.WithDefaults(), response.ResponsesResponse), model)
 }
 
 // finishDetachedUnary owns a unary call after its caller stopped waiting. It
@@ -509,8 +497,8 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 	defer complete()
 	defer memory.release()
 	defer run.cancel()
-	outcome := run.request
-	defer func() { s.finalizeState(outcome, run.state, memory) }()
+	call := run.request
+	defer func() { s.finalizeState(call, run.state, memory) }()
 	result := <-pending
 	switch {
 	case !result.called:
@@ -519,7 +507,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 		run.failed(result.failure, result.ctx)
 	default:
 		run.commit()
-		outcome = result.ctx
+		call = result.ctx
 		reply, failure, _ := ingestProviderResult(memory, run.request, run.state, result.response, nil)
 		captureUnaryResult(run.state, memory, reply, failure)
 		return
@@ -528,7 +516,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 	if failure == nil {
 		return
 	}
-	outcome = attempt
+	call = attempt
 	_, failure, _ = ingestProviderResult(memory, run.request, run.state, nil, failure)
 	captureUnaryResult(run.state, memory, nil, failure)
 }
@@ -536,13 +524,13 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 // startSSEStream delivers the run's stream. A pending call is still starting;
 // until one starts, the writer makes the retries and fallback calls that the
 // run allows while the caller waits.
-func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started providerStreamStart, pending <-chan providerStreamStart, open providerCall[chan *schemas.BifrostStreamChunk], completion func()) *sseStreamReader {
+func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started providerStreamStart, pending <-chan providerStreamStart, open providerCall[stogas.ProviderStream], completion func()) *sseStreamReader {
 	state, request := run.state, run.request
-	stream, outcome := started.response, started.ctx
+	call := request
+	var stream chan *schemas.BifrostStreamChunk
 	if pending == nil {
+		call = started.ctx
 		run.commit()
-	} else {
-		outcome = request
 	}
 	sendDone := state.Resolution.Route == catalog.RouteChat
 	includeEventName := !sendDone
@@ -560,7 +548,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		deliveryFailure = requestTimeoutError()
 	} else if !deliveryStopped {
 		var err error
-		streamProof, err = s.newStreamProof(ctx, outcome, state)
+		streamProof, err = s.newStreamProof(ctx, call, state)
 		if err != nil {
 			deliveryFailure = responseProofFailure()
 			deliveryStopped = true
@@ -596,7 +584,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer completion()
 		defer streamProof.Close()
 		defer responseMemory.release()
-		defer func() { s.finalizeState(outcome, state, memory) }()
+		defer func() { s.finalizeState(call, state, memory) }()
 		// The record states what padding added and how long an interval held the first token,
 		// which are known when the last write ends. That write has the deadline of every write,
 		// so a client cannot hold the record back.
@@ -645,7 +633,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			if !clientConnected {
 				return
 			}
-			encoded, err := marshalPayload(bifrostErrorPayload(state, bifrostErr))
+			encoded, err := marshalPayload(failurePayload(state, bifrostErr))
 			if err == nil {
 				_ = reader.sendErrorEvent(request, streamErrorEvent(state), encoded)
 				clear(encoded)
@@ -657,7 +645,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		sendStreamError := func(bifrostErr *schemas.BifrostError) {
 			wait.stop()
 			if state.Export.Active() {
-				encoded, err := marshalPayload(bifrostErrorPayload(state, providerResponseMemoryError(memory, state, bifrostErr)))
+				encoded, err := marshalPayload(failurePayload(state, providerResponseMemoryError(memory, state, bifrostErr)))
 				if err == nil {
 					state.Export.Event(encoded)
 					clear(encoded)
@@ -955,15 +943,95 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			}
 		}
 
+		// take gives the client what one of the provider's chunks becomes, and reports whether the
+		// stream ends with it.
+		take := func(chunk *schemas.BifrostStreamChunk) (ended bool) {
+			if chunk == nil {
+				return false
+			}
+			if state.Adapter != nil {
+				if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+					state.MarkProviderCompleted()
+					bifrostErr := stogas.UpstreamProtocolError(err)
+					state.BifrostError = bifrostErr
+					sendStreamError(bifrostErr)
+					return true
+				}
+				wait.observe(state.LastOutputAt)
+				if wait.timedOut() && clientConnected {
+					finishClientTimeout()
+				}
+				if chunk.BifrostError == nil && state.BifrostError == nil {
+					if err := stogas.ValidateStreamExecutionBeforeOutput(state); err != nil {
+						state.MarkProviderCompleted()
+						bifrostErr := stogas.UpstreamProtocolError(err)
+						state.BifrostError = bifrostErr
+						sendStreamError(bifrostErr)
+						return true
+					}
+				}
+			}
+			terminal := stogas.ProviderStreamTerminal(state)
+			if ingestOnly {
+				return terminal || chunk.BifrostError != nil
+			}
+
+			if chunk.BifrostError != nil {
+				state.MarkProviderCompleted()
+				sendStreamError(chunk.BifrostError)
+				return true
+			}
+
+			// The pair that serves the stream is the one that sent its first chunk.
+			if !bridgeChecked {
+				bridge, bridgeChecked = stogas.NewBridgedStream(state), true
+			}
+			chunks, err := clientStreamChunks(bridge, chunk)
+			if err != nil {
+				state.MarkProviderCompleted()
+				bifrostErr := stogas.UpstreamProtocolError(err)
+				state.BifrostError = bifrostErr
+				sendStreamError(bifrostErr)
+				return true
+			}
+			if !replyChecked {
+				reply, replyChecked = stogas.NewReplyRedaction(state, replyGrowth(responseMemory)), true
+			}
+			if reply == nil {
+				deliver(chunk, chunks, terminal)
+			} else if failure := holdChunk(chunk, chunks); failure != nil {
+				failStream(failure)
+				ingestTail()
+			} else {
+				// The client gets the chunks of a reply that a redaction changes once no later
+				// chunk can change their texts (stogas.ReplyRedaction.Add).
+				ready, err := reply.Add(chunks)
+				sendHeld(ready, err, terminal, terminal)
+			}
+			return terminal
+		}
+		// begin reads the stream of a call that started.
+		begin := func(started providerStreamStart) (ended bool) {
+			call, stream = started.ctx, started.response.Chunks
+			for _, chunk := range started.response.Started {
+				if take(chunk) {
+					return true
+				}
+			}
+			return false
+		}
+		if pending == nil && begin(started) {
+			return
+		}
+
 		providerStopped := false
 		for {
 			// A call whose output no client receives stops once stopping it bills what it has
 			// produced (stogas.State.RunningUsage).
-			if !clientConnected && !providerStopped && stream != nil && state.RunningUsage() {
+			if !clientConnected && !providerStopped && pending == nil && state.RunningUsage() {
 				providerStopped = true
-				outcome.Cancel()
+				call.Cancel()
 			}
-			var chunk *schemas.BifrostStreamChunk
 			select {
 			case <-providerDone:
 				providerDone = nil
@@ -987,9 +1055,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					}
 				default:
 					run.commit()
-					outcome, stream = started.ctx, started.response
-					if stream == nil {
-						finishSuccess(nil)
+					if begin(started) {
 						return
 					}
 					continue
@@ -997,8 +1063,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				last, attempt := run.end()
 				switch {
 				case last != nil:
-					outcome = attempt
-					sendRunFailure(run.report(memory, outcome, last))
+					call = attempt
+					sendRunFailure(run.report(memory, last))
 				case cancelledLocally(run.local):
 					// A departed caller needs no failure.
 					wait.stop()
@@ -1033,84 +1099,17 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 						}
 						return
 					}
-					next = stogas.StoppedCallChunk(outcome)
+					next = stogas.StoppedCallChunk(call)
 				}
-				chunk = next
-			}
-
-			if chunk == nil {
-				continue
-			}
-			if state.Adapter != nil {
-				if err := state.Adapter.IngestChunk(state, chunk); err != nil {
-					state.MarkProviderCompleted()
-					bifrostErr := stogas.UpstreamProtocolError(err)
-					state.BifrostError = bifrostErr
-					sendStreamError(bifrostErr)
+				if take(next) {
 					return
 				}
-				wait.observe(state.LastOutputAt)
-				if wait.timedOut() && clientConnected {
-					finishClientTimeout()
-				}
-				if chunk.BifrostError == nil && state.BifrostError == nil {
-					if err := stogas.ValidateStreamExecutionBeforeOutput(state); err != nil {
-						state.MarkProviderCompleted()
-						bifrostErr := stogas.UpstreamProtocolError(err)
-						state.BifrostError = bifrostErr
-						sendStreamError(bifrostErr)
-						return
-					}
-				}
-			}
-			terminal := stogas.ProviderStreamTerminal(state)
-			if ingestOnly {
-				if terminal || chunk.BifrostError != nil {
-					return
-				}
-				continue
-			}
-
-			if chunk.BifrostError != nil {
-				state.MarkProviderCompleted()
-				sendStreamError(chunk.BifrostError)
-				return
-			}
-
-			// The pair that serves the stream is the one that sent its first chunk.
-			if !bridgeChecked {
-				bridge, bridgeChecked = stogas.NewBridgedStream(state), true
-			}
-			chunks, err := clientStreamChunks(bridge, chunk)
-			if err != nil {
-				state.MarkProviderCompleted()
-				bifrostErr := stogas.UpstreamProtocolError(err)
-				state.BifrostError = bifrostErr
-				sendStreamError(bifrostErr)
-				return
-			}
-			if !replyChecked {
-				reply, replyChecked = stogas.NewReplyRedaction(state, replyGrowth(responseMemory)), true
-			}
-			if reply == nil {
-				deliver(chunk, chunks, terminal)
-			} else if failure := holdChunk(chunk, chunks); failure != nil {
-				failStream(failure)
-				ingestTail()
-			} else {
-				// The client gets the chunks of a reply that a redaction changes once no later
-				// chunk can change their texts (stogas.ReplyRedaction.Add).
-				ready, err := reply.Add(chunks)
-				sendHeld(ready, err, terminal, terminal)
-			}
-			if terminal {
-				return
 			}
 		}
 	}()
 
 	if deliveryFailure != nil {
-		s.writeBifrostError(ctx, deliveryFailure)
+		s.writeFailure(ctx, state, deliveryFailure)
 		reader.delivered(0)
 		return nil
 	}
@@ -1208,6 +1207,9 @@ func responsesStreamPayload(event *schemas.BifrostResponsesStreamResponse, model
 	if normalized == nil {
 		return nil
 	}
+	withStated(normalized.Response, event.Response)
+	normalized.PartialImageBackground, normalized.PartialImageOutputFormat = event.PartialImageBackground, event.PartialImageOutputFormat
+	normalized.PartialImageQuality, normalized.PartialImageSize = event.PartialImageQuality, event.PartialImageSize
 	return publicResponsePayload(normalized, model)
 }
 
@@ -1225,23 +1227,7 @@ func clientRequestedChatStreamUsage(state *stogas.State) bool {
 	return json.Unmarshal(optionsRaw, &options) == nil && options.IncludeUsage != nil && *options.IncludeUsage
 }
 
-func streamMemoryCapacityError() *schemas.BifrostError {
-	statusCode := http.StatusServiceUnavailable
-	errorType := "service_unavailable"
-	code := "gateway_capacity_exceeded"
-	allowFallbacks := false
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    &code,
-			Message: "Gateway capacity is temporarily exhausted",
-		},
-	}
-}
+func streamMemoryCapacityError() *schemas.BifrostError { return outcome.Raise(providerio.ErrCapacity) }
 
 func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State, failure *schemas.BifrostError) *schemas.BifrostError {
 	if memory == nil || !memory.responseFailed.Load() {
@@ -1257,22 +1243,10 @@ func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State
 	return failure
 }
 
-func requestTimeoutError() *schemas.BifrostError {
-	statusCode := http.StatusGatewayTimeout
-	errorType := schemas.RequestTimedOut
-	code := "request_timeout"
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: schemas.Ptr(false),
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    &code,
-			Message: "The request exceeded its time limit.",
-		},
-	}
-}
+// errRequestTimeout ends a request whose policy's total time limit passed, or whose caller's did.
+var errRequestTimeout = outcome.New(outcome.Timeout).Saying("request_timeout", "The response timed out. Generation may continue and be billed.")
+
+func requestTimeoutError() *schemas.BifrostError { return outcome.Raise(errRequestTimeout) }
 
 func streamEventName(include bool, eventName string) string {
 	if include {
@@ -1307,16 +1281,14 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 		defer shutdowns.Done()
 		if err := server.Shutdown(ctx); err != nil {
 			_ = server.Close()
-			if s.logger != nil {
-				s.logger.Warn("%s shutdown deadline reached", name)
-			}
+			slog.Warn("shutdown deadline reached", "server", name)
 		}
 	}
 	// Send GOAWAY and close public listeners immediately. Detached provider work
 	// still owns its admission, and private diagnostics remain available for it.
 	if s.server != nil {
 		shutdowns.Add(1)
-		go shutdownServer("gateway server", s.server)
+		go shutdownServer("gateway", s.server)
 	}
 	if idle != nil {
 		select {
@@ -1330,11 +1302,11 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	defer cleanup.Stop()
 	if s.readinessServer != nil {
 		shutdowns.Add(1)
-		go shutdownServer("private readiness server", s.readinessServer)
+		go shutdownServer("private readiness", s.readinessServer)
 	}
 	if s.diagnosticsServer != nil {
 		shutdowns.Add(1)
-		go shutdownServer("private diagnostics server", s.diagnosticsServer)
+		go shutdownServer("private diagnostics", s.diagnosticsServer)
 	}
 	shutdowns.Wait()
 
@@ -1352,9 +1324,7 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 		select {
 		case <-closed:
 		case <-ctx.Done():
-			if s.logger != nil {
-				s.logger.Warn("confidential runtime shutdown incomplete")
-			}
+			slog.Warn("confidential runtime shutdown incomplete")
 			return
 		}
 	}
@@ -1367,8 +1337,8 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	if s.runtime != nil {
 		runtimeClosed := make(chan struct{})
 		go func() {
-			if err := s.runtime.Billing().DrainFinalizations(ctx); err != nil && s.logger != nil {
-				s.logger.Warn("gateway finalization drain incomplete: %s", err)
+			if err := s.runtime.Billing().DrainFinalizations(ctx); err != nil {
+				slog.Warn("gateway finalization drain incomplete", "error", err)
 			}
 			s.runtime.Close()
 			close(runtimeClosed)
@@ -1376,13 +1346,9 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 		select {
 		case <-runtimeClosed:
 		case <-ctx.Done():
-			if s.logger != nil {
-				s.logger.Warn("gateway runtime shutdown incomplete: %s", ctx.Err())
-			}
+			slog.Warn("gateway runtime shutdown incomplete", "error", ctx.Err())
 			return
 		}
 	}
-	if s.logger != nil {
-		s.logger.Info("gateway shutdown complete")
-	}
+	slog.Info("gateway shutdown complete")
 }

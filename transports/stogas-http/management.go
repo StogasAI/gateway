@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -69,8 +70,6 @@ func (s *Server) drainPublic() {
 	}
 	if err := s.server.Shutdown(ctx); err != nil {
 		_ = s.server.Close()
-		if s.logger != nil {
-			s.logger.Warn("public drain deadline reached")
-		}
+		slog.Warn("public drain deadline reached")
 	}
 }

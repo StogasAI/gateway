@@ -42,6 +42,7 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 	}
 	gpt := []string{"azure-gpt-5.6-sol", "openai-gpt-5.6-sol"}
 	claude := []string{"aws-claude-fable-5-1", "aws-claude-fable-5-1-anthropic-hosted"}
+	gemini := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu"}
 	for _, tc := range []struct {
 		name, model, path, part, want, wantErr string
 		order                                  []string
@@ -61,7 +62,12 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "chat audio that no candidate reads", part: `{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}`, wantErr: "messages[0].content[1] audio input is not supported by any deployment that this request can use", textOnly: true},
 		{name: "responses audio", path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, want: gpt[1], textOnly: true, audio: true},
 		{name: "responses audio by file ID", path: "/v1/responses", part: `{"type":"input_audio","file_id":"file-1"}`, want: gpt[1], textOnly: true, audio: true},
-		{name: "responses audio on Claude's wire", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, wantErr: "input[0].content[1] audio parts of the Responses API are not supported by any deployment that this request can use", audio: true},
+		{name: "responses audio for a model that reads none", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, wantErr: "input[0].content[1] audio input is not supported by any deployment that this request can use"},
+		{name: "responses audio through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, want: gemini[1], textOnly: true, audio: true},
+		{name: "responses audio by file ID through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","file_id":"file-1"}`, wantErr: "input[0].content[1]: Chat Completions deployments do not support audio that is not an audio file in a data URL"},
+		{name: "responses audio by URL through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"https://example.com/a.wav"}`, wantErr: "do not support audio that is not an audio file in a data URL"},
+		{name: "raw samples through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/pcm;base64,AAAA","format":{"type":"audio/pcm","sample_rate":16000}}`, wantErr: "do not support audio that is not an audio file in a data URL"},
+		{name: "raw samples without a format through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:Audio/PCM;base64,AAAA"}`, wantErr: "do not support audio that is not an audio file in a data URL"},
 		{name: "chat file URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.pdf"}}`, wantErr: "messages[0].content[1] file URLs on Chat Completions are not supported by any deployment that this request can use; send the file in file_data or use Responses"},
 		{name: "responses PDF", path: "/v1/responses", part: responsesFile(pdf), want: gpt[0]},
 		{name: "responses text file", path: "/v1/responses", part: responsesFile(text), want: gpt[1]},

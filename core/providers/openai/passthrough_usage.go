@@ -233,8 +233,7 @@ func buildOAIResponsesUsage(ru *schemas.ResponsesResponseUsage, serviceTier *str
 	}
 	if ru.OutputTokensDetails != nil {
 		usage.CompletionTokensDetails = &schemas.ChatCompletionTokensDetails{
-			ReasoningTokens:         ru.OutputTokensDetails.ReasoningTokens,
-			ReasoningTokensReported: ru.OutputTokensDetails.ReasoningTokensReported,
+			ReasoningTokens: ru.OutputTokensDetails.ReasoningTokens,
 		}
 		if ru.OutputTokensDetails.NumSearchQueries != nil {
 			usage.CompletionTokensDetails.NumSearchQueries = ru.OutputTokensDetails.NumSearchQueries

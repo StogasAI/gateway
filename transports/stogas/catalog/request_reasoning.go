@@ -8,6 +8,7 @@ import (
 	"github.com/bytedance/sonic"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/bridge"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -196,8 +197,13 @@ func deploymentReasoning(reasoning *schemas.ResponsesParametersReasoning, deploy
 
 // normalizeMessagesReasoning checks the reasoning of a Messages request. Claude takes an effort
 // beside a thinking budget, which Claude Code sends Claude Opus 4.5, so a deployment with both
-// controls keeps both, and a deployment with one keeps the one that it has.
+// controls keeps both, and a deployment with one keeps the one that it has. Reasoning without
+// either is adaptive thinking at the model's own effort. A model from before adaptive thinking gets
+// the budget of the effort high, which Anthropic names as the default of an effort that is not set.
 func normalizeMessagesReasoning(reasoning *schemas.ResponsesParametersReasoning, deployment Deployment, outputTokenLimit int) error {
+	if reasoning != nil && reasoning.Effort == nil && reasoning.MaxTokens == nil && !ClaudeFeaturesOf(deployment.ModelID).AdaptiveThinking {
+		reasoning.Effort = schemas.Ptr("high")
+	}
 	if reasoning == nil || reasoning.Effort == nil || reasoning.MaxTokens == nil {
 		return normalizeResponsesReasoning(reasoning, deployment, outputTokenLimit)
 	}
@@ -246,6 +252,15 @@ func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning
 	reasoning.Effort = normalized.Effort
 	reasoning.MaxTokens = normalized.MaxTokens
 	return nil
+}
+
+// NearestReasoningEffort is the effort of the deployment's scale that is nearest to effort, or effort
+// itself where one of them has no place on the scale.
+func (d Deployment) NearestReasoningEffort(effort string) string {
+	if len(d.ReasoningEfforts) == 0 || reasoningEffortIndex(effort) < 0 {
+		return effort
+	}
+	return nearestReasoningEffort(effort, d.ReasoningEfforts)
 }
 
 func nearestReasoningEffort(requested string, supported []string) string {
@@ -401,7 +416,7 @@ func requestReasoningValidation(raw map[string]json.RawMessage, route Route, req
 			}
 			// Translate gives the deployment the controls as Responses take them.
 			request := schemas.BifrostChatRequest{Params: &schemas.ChatParameters{Reasoning: &reasoning}}
-			return conversionGapError(request.ResponsesGap(), "Responses")
+			return conversionGapError(bridge.ResponsesGap(&request), "Responses")
 		}, nil
 	}
 	data, fields, err := rawReasoningFields(raw)

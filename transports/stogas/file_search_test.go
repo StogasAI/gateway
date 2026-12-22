@@ -78,7 +78,7 @@ func fileSearchProviderBody(t *testing.T, state *State) []byte {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	return preparedProviderBody(t, ctx, request.ResponsesRequest)
+	return preparedProviderBody(t, ctx)
 }
 
 // fileSearchCalls returns the quantity of the file search meter, or "" when meters bill none.
@@ -113,6 +113,35 @@ func TestOpenAIFileSearchRepliesPass(t *testing.T) {
 				t.Fatalf("file search calls = %q, want 1 in %+v", got, state.FinalMeters)
 			}
 		})
+	}
+}
+
+// A search reaches the client as OpenAI returned it, apart from the vector_store_id of a result: null
+// without include, and an empty list when it found nothing.
+func TestOpenAIFileSearchResultsReachTheClient(t *testing.T) {
+	searches := []json.RawMessage{json.RawMessage(`{"id":"fs_1","type":"file_search_call","status":"completed","queries":["zorbia"],"results":[]}`)}
+	for _, name := range []string{"a search", "a search without its results"} {
+		recorded, _ := fileSearchExchange(t, name)
+		searches = append(searches, recordedOutput(t, recorded)[0])
+	}
+	for _, search := range searches {
+		var item schemas.ResponsesMessage
+		if err := json.Unmarshal(search, &item); err != nil {
+			t.Fatal(err)
+		}
+		shown, err := json.Marshal(&item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := changedRequest(t, string(search), func(search map[string]any) {
+			results, _ := search["results"].([]any)
+			for _, result := range results {
+				delete(result.(map[string]any), "vector_store_id")
+			}
+		})
+		if !sameJSON(t, shown, json.RawMessage(want)) {
+			t.Fatalf("OpenAI sent %s, and the client gets %s", search, shown)
+		}
 	}
 }
 
@@ -205,7 +234,8 @@ func TestOpenAIFileCitationsNeedFileSearch(t *testing.T) {
 	}
 }
 
-// A search sent back reaches OpenAI with its results exactly as the reply gave them. One without
+// A search sent back reaches OpenAI with its results exactly as the reply gave them, apart from its
+// status, which OpenAI does not need (capture openai/replayed-call-status). One without
 // its results names a stored reply's search, which OpenAI would read where no check can, so it
 // goes, and the request passes where OpenAI would refuse it.
 func TestOpenAIFileSearchCallsSentBack(t *testing.T) {
@@ -223,6 +253,7 @@ func TestOpenAIFileSearchCallsSentBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The search, and the reply that cites its file.
+	sent.Input[1] = json.RawMessage(changedRequest(t, string(sent.Input[1]), func(search map[string]any) { delete(search, "status") }))
 	for _, index := range []int{1, 2} {
 		if len(wire.Input) != len(sent.Input) || !sameJSON(t, wire.Input[index], sent.Input[index]) {
 			t.Fatalf("input[%d] sent as %s, want %s", index, wire.Input[index], sent.Input[index])
@@ -291,16 +322,17 @@ func TestFileCitationsReachOnlyOpenAI(t *testing.T) {
 	}
 }
 
-// The tool reaches OpenAI as the client sent it: ranking options, hybrid search and filters,
-// including a comparison without a type, an operator that core does not name and a number that a
-// float would round.
+// The tool reaches OpenAI as the client sent it: ranking options, hybrid search and filters, with
+// every operator that OpenAI documents.
 func TestOpenAIFileSearchToolReachesOpenAIExactly(t *testing.T) {
 	_, recorded := fileSearchExchange(t, "ranking options and a filter")
-	unusual := changedRequest(t, recorded, func(body map[string]any) {
-		body["tools"].([]any)[0].(map[string]any)["filters"] = json.RawMessage(
-			`{"type":"or","filters":[{"key":"version","value":9007199254740993},{"type":"contains","key":"tags","value":["a",1,true]}]}`)
+	operators := changedRequest(t, recorded, func(body map[string]any) {
+		body["tools"].([]any)[0].(map[string]any)["filters"] = json.RawMessage(`{"type":"or","filters":[` +
+			`{"type":"eq","key":"a","value":"x"},{"type":"ne","key":"a","value":true},{"type":"gt","key":"a","value":1.5},` +
+			`{"type":"gte","key":"a","value":2},{"type":"and","filters":[{"type":"lt","key":"a","value":3},` +
+			`{"type":"lte","key":"a","value":4},{"type":"in","key":"a","value":["x",1]},{"type":"nin","key":"a","value":["y"]}]}]}`)
 	})
-	for name, request := range map[string]string{"recorded": recorded, "unusual": unusual} {
+	for name, request := range map[string]string{"recorded": recorded, "every operator": operators} {
 		t.Run(name, func(t *testing.T) {
 			var sent, wire struct {
 				Tools []json.RawMessage `json:"tools"`
@@ -315,16 +347,13 @@ func TestOpenAIFileSearchToolReachesOpenAIExactly(t *testing.T) {
 			if len(wire.Tools) != 1 || !sameJSON(t, wire.Tools[0], sent.Tools[0]) {
 				t.Fatalf("tool sent as %s, want %s", wire.Tools, sent.Tools[0])
 			}
-			if name == "unusual" && !strings.Contains(string(body), "9007199254740993") {
-				t.Fatalf("filter value changed: %s", body)
-			}
 		})
 	}
 }
 
-// Core rebuilds the tool, so a key that it drops, at any depth, or an empty filter type, which it
-// leaves out, is refused, and its own parse refuses a value of the wrong kind or a filter without
-// its parts. OpenAI's own rules on the values stay OpenAI's.
+// Core rebuilds the tool, so a key that it drops is refused at any depth, and its own parse refuses
+// a value of the wrong kind and a filter without its parts or with an operator that OpenAI does not
+// document. OpenAI's own rules on the values stay OpenAI's.
 func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 	tool := func(fields string) []byte {
 		return []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search",` + fields + `}]}`)
@@ -334,9 +363,10 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 		{"an unknown ranking key", `"vector_store_ids":["vs_1"],"ranking_options":{"rank":"auto"}`, "tools[0].ranking_options.rank is not supported"},
 		{"an unknown hybrid search key", `"vector_store_ids":["vs_1"],"ranking_options":{"hybrid_search":{"weight":1}}`, "tools[0].ranking_options.hybrid_search.weight is not supported"},
 		{"a comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a","value":1,"case":true}`, "tools[0].filters.case is not supported"},
-		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"key":"a","value":1}]}`, "tools[0].filters.key is not supported"},
-		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"key":"a","value":1,"x":1}]}]}`, "tools[0].filters.filters[0].filters[0].x is not supported"},
-		{"an empty filter type", `"vector_store_ids":["vs_1"],"filters":{"type":"","key":"a","value":1}`, "tools[0].filters.type must not be empty"},
+		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"type":"eq","key":"a","value":1}]}`, "tools[0].filters.key is not supported"},
+		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"type":"eq","key":"a","value":1,"x":1}]}]}`, "tools[0].filters.filters[0].filters[0].x is not supported"},
+		{"a filter without a type", `"vector_store_ids":["vs_1"],"filters":{"key":"a","value":1}`, "tools[0].filters has an invalid type or value"},
+		{"an operator that OpenAI does not document", `"vector_store_ids":["vs_1"],"filters":{"type":"contains","key":"a","value":"x"}`, "tools[0].filters has an invalid type or value"},
 		{"a vector store that is not a string", `"vector_store_ids":[1]`, "tools[0].vector_store_ids[0] has an invalid type or value"},
 		{"a fractional result count", `"vector_store_ids":["vs_1"],"max_num_results":2.5`, "tools[0].max_num_results has an invalid type or value"},
 		{"a ranker that is not a string", `"vector_store_ids":["vs_1"],"ranking_options":{"ranker":1}`, "tools[0].ranking_options.ranker has an invalid type or value"},

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"math"
 	"math/rand/v2"
@@ -21,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -131,16 +131,14 @@ type networkListsStatus struct {
 }
 
 // startNetworkLists loads the lists before the gateway accepts requests.
-func startNetworkLists(ctx context.Context, files networkListFiles, logger schemas.Logger) *networkLists {
+func startNetworkLists(ctx context.Context, files networkListFiles) *networkLists {
 	n := &networkLists{refused: map[string]string{}, done: make(chan struct{})}
 	n.tables.Store(&networkTables{digests: map[string]string{}, sources: map[string]string{}})
 	n.status.Store(&networkListsStatus{Sources: map[string]string{}})
 	wait := rand.N(networkListsCheckInterval)
 	if err := n.load(ctx, files); err != nil {
 		wait = n.nextCheck()
-		if logger != nil {
-			logger.Warn("network lists: %s", err)
-		}
+		slog.Warn("network lists did not load", "error", err)
 	}
 	refresh, stop := context.WithCancel(context.Background())
 	n.stop = stop
@@ -153,8 +151,8 @@ func startNetworkLists(ctx context.Context, files networkListFiles, logger schem
 			case <-refresh.Done():
 				return
 			case <-timer.C:
-				if err := n.load(refresh, files); err != nil && refresh.Err() == nil && logger != nil {
-					logger.Warn("network list refresh failed: %s", err)
+				if err := n.load(refresh, files); err != nil && refresh.Err() == nil {
+					slog.Warn("network list refresh failed", "error", err)
 				}
 				timer.Reset(n.nextCheck())
 			}

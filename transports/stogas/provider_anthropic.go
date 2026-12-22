@@ -678,7 +678,7 @@ func anthropicRefusal(response *schemas.BifrostResponse) (*schemas.ResponsesStop
 		// Chat Completions reports a refusal as content_filter, Claude's only such stop.
 		for _, choice := range chat.Choices {
 			if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
-				return chat.StopDetails, true
+				return choice.StopDetails, true
 			}
 		}
 		return nil, false
@@ -1005,6 +1005,11 @@ func anthropicCacheWriteHoldMeter(req anthropicAdapterContext) string {
 	}
 	route := catalog.Route(req.Route)
 	if !anthropicRawRequestContainsCacheControl(route, req.RawBody) && !anthropicToolCacheControlExists(req.RawTools) {
+		// Claude gets OpenAI's breakpoints as marks of its default lifetime in a request without its own
+		// (catalog.ResolvedRequest.KeepCarriedPreferences).
+		if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(route, req.RawBody)); err != nil || breakpoints.total > 0 {
+			return billing.MeterCacheWrite5mInputTokens
+		}
 		return ""
 	}
 	if anthropicTopLevelCacheControlIs1h(req.RawBody) || anthropicToolCacheControlIs1h(req.RawTools) {
@@ -1033,14 +1038,7 @@ func anthropicRawRequestContainsCacheControl(route catalog.Route, rawData map[st
 	if anthropicRawArrayObjectsContainDirectKey(rawData["tools"], "cache_control") {
 		return true
 	}
-	switch route {
-	case catalog.RouteChat:
-		return rawChatCacheControlExists(rawData["messages"])
-	case catalog.RouteResponses:
-		return rawResponsesCacheControlExists(rawData["input"])
-	default:
-		return false
-	}
+	return contentCacheControlExists(route, rawData)
 }
 
 func anthropicRawArrayObjectsContainDirectKey(raw json.RawMessage, key string) bool {

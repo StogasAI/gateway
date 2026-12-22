@@ -56,12 +56,7 @@ func TestPreparedProviderRequestPreservesDecodedPrompt(t *testing.T) {
 				if err := PrepareProviderRequest(ctx, state, request); err != nil {
 					t.Fatal(err)
 				}
-				var body []byte
-				if request.ChatRequest != nil {
-					body = preparedProviderBody(t, ctx, request.ChatRequest)
-				} else {
-					body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-				}
+				body := preparedProviderBody(t, ctx)
 				var fields map[string]json.RawMessage
 				if err := json.Unmarshal(body, &fields); err != nil {
 					t.Fatal(err)
@@ -124,19 +119,19 @@ func TestPreparedAnthropicThinkingDisplayPreservesCallerChoice(t *testing.T) {
 				if err := PrepareProviderRequest(ctx, state, request); err != nil {
 					t.Fatal(err)
 				}
-				var body []byte
-				if request.ChatRequest != nil {
-					body = preparedProviderBody(t, ctx, request.ChatRequest)
-				} else {
-					body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-				}
+				body := preparedProviderBody(t, ctx)
 				var wire struct{ Thinking map[string]any }
 				if err := json.Unmarshal(body, &wire); err != nil {
 					t.Fatal(err)
 				}
-				got, present := wire.Thinking["display"]
-				if wire.Thinking["type"] != "adaptive" || display == "" && present || display != "" && got != display {
-					t.Fatalf("public reasoning controls changed: %s", body)
+				// Without a display, a Chat client gets the thinking summarized, and a Responses
+				// client gets none, as OpenAI's own API answers a request without a summary.
+				want := display
+				if want == "" {
+					want = map[string]string{"chat/completions": "summarized", "responses": "omitted"}[route]
+				}
+				if wire.Thinking["type"] != "adaptive" || wire.Thinking["display"] != want {
+					t.Fatalf("thinking = %v, want display %s: %s", wire.Thinking, want, body)
 				}
 			})
 		}
@@ -184,12 +179,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			var body []byte
-			if request.ChatRequest != nil {
-				body = preparedProviderBody(t, ctx, request.ChatRequest)
-			} else {
-				body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-			}
+			body := preparedProviderBody(t, ctx)
 			var wire struct {
 				MaxTokens int `json:"max_tokens"`
 				Thinking  struct {
@@ -290,13 +280,11 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 				if err := PrepareProviderRequest(ctx, state, request); err != nil {
 					t.Fatalf("PrepareProviderRequest returned error: %v", err)
 				}
-				var body []byte
+				body := preparedProviderBody(t, ctx)
 				var limit *int
 				if request.ChatRequest != nil {
-					body = preparedProviderBody(t, ctx, request.ChatRequest)
 					limit = request.ChatRequest.Params.MaxCompletionTokens
 				} else {
-					body = preparedProviderBody(t, ctx, request.ResponsesRequest)
 					limit = request.ResponsesRequest.Params.MaxOutputTokens
 				}
 				// Only Anthropic's interface requires an output limit, so only it gets the deployment's.
@@ -390,9 +378,9 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 				}
 				var wire []byte
 				if request.ChatRequest != nil {
-					wire = preparedProviderBody(t, ctx, request.ChatRequest)
+					wire = preparedProviderBody(t, ctx)
 				} else {
-					wire = preparedProviderBody(t, ctx, request.ResponsesRequest)
+					wire = preparedProviderBody(t, ctx)
 				}
 				sent := providerutils.GetJSONField(wire, "labels")
 				if want := own && tc.body; sent.Exists() != want || want && !sameJSON(t, []byte(sent.Raw), []byte(labels)) {
@@ -451,12 +439,7 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			var body []byte
-			if request.ChatRequest != nil {
-				body = preparedProviderBody(t, ctx, request.ChatRequest)
-			} else {
-				body = preparedProviderBody(t, ctx, request.ResponsesRequest)
-			}
+			body := preparedProviderBody(t, ctx)
 			var wire map[string]any
 			if err := json.Unmarshal(body, &wire); err != nil {
 				t.Fatal(err)
@@ -613,11 +596,11 @@ func TestPreparedProviderBodySurvivesCredentialInstallationAndDispatchBuilder(t 
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
-	prepared := append([]byte(nil), preparedProviderBody(t, ctx, request.ChatRequest)...)
+	prepared := append([]byte(nil), preparedProviderBody(t, ctx)...)
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
-	dispatched, bifrostErr := prepareChatProviderBody(ctx, request.ChatRequest, false, "")
+	dispatched, bifrostErr := prepareChatProviderBody(ctx, state.Resolution, request.ChatRequest, false)
 	if bifrostErr != nil {
 		t.Fatalf("dispatch builder returned error: %v", bifrostErr)
 	}
@@ -626,23 +609,10 @@ func TestPreparedProviderBodySurvivesCredentialInstallationAndDispatchBuilder(t 
 	}
 }
 
-// useDatasheetOutputLimit gives one model an output limit in core's datasheet for the test. Every
-// other model keeps the gateway's capabilities, and the gateway's resolver returns when the test
-// ends, because the tests after it depend on it.
-func useDatasheetOutputLimit(t *testing.T, model string, limit int) {
-	t.Helper()
-	schemas.SetCapabilityResolver(func(provider schemas.ModelProvider, candidate string) *schemas.ModelCapabilities {
-		if candidate == model {
-			return &schemas.ModelCapabilities{MaxOutputTokens: &limit}
-		}
-		return resolveModelCapabilities(provider, candidate)
-	})
-	t.Cleanup(func() { schemas.SetCapabilityResolver(resolveModelCapabilities) })
-}
-
-func TestPrepareProviderRequestAppliesPinnedAnthropicLimitBeforeSerialization(t *testing.T) {
-	const model = "stogas-prepared-body-max-output-test"
-	useDatasheetOutputLimit(t, model, 7)
+// Core holds an output limit of its own for each Claude model that it knows, 64,000 tokens for this
+// one, and must not lower the request's limit to it: the catalog alone says what a deployment takes.
+func TestPrepareProviderRequestKeepsTheCatalogsAnthropicLimit(t *testing.T) {
+	const model = "claude-haiku-4-5"
 	text := "hello"
 	request := &schemas.BifrostRequest{
 		RequestType: schemas.ChatCompletionRequest,
@@ -658,20 +628,20 @@ func TestPrepareProviderRequestAppliesPinnedAnthropicLimitBeforeSerialization(t 
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
-	state := providerRequestTestState(schemas.Anthropic, model, request.RequestType, 12345)
+	state := providerRequestTestState(schemas.Anthropic, model, request.RequestType, 123456)
 
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
-	if request.ChatRequest.Params.MaxCompletionTokens == nil || *request.ChatRequest.Params.MaxCompletionTokens != 12345 {
-		t.Fatalf("typed max_completion_tokens = %#v, want pinned limit 12345", request.ChatRequest.Params.MaxCompletionTokens)
+	if request.ChatRequest.Params.MaxCompletionTokens == nil || *request.ChatRequest.Params.MaxCompletionTokens != 123456 {
+		t.Fatalf("typed max_completion_tokens = %#v, want pinned limit 123456", request.ChatRequest.Params.MaxCompletionTokens)
 	}
 	var payload map[string]any
-	if err := json.Unmarshal(preparedProviderBody(t, ctx, request.ChatRequest), &payload); err != nil {
+	if err := json.Unmarshal(preparedProviderBody(t, ctx), &payload); err != nil {
 		t.Fatalf("decode prepared body: %v", err)
 	}
-	if payload["max_tokens"] != float64(12345) {
-		t.Fatalf("max_tokens = %#v, want 12345", payload["max_tokens"])
+	if payload["max_tokens"] != float64(123456) {
+		t.Fatalf("max_tokens = %#v, want 123456", payload["max_tokens"])
 	}
 }
 
@@ -716,12 +686,12 @@ func TestPrepareProviderRequestUsesNativeAnthropicBodiesForAzureClaude(t *testin
 				if request.ChatRequest.Params.Store != nil || request.ChatRequest.Params.MaxCompletionTokens == nil || *request.ChatRequest.Params.MaxCompletionTokens != 128000 {
 					t.Fatalf("unexpected sanitized Azure Claude chat params: %#v", request.ChatRequest.Params)
 				}
-				body = preparedProviderBody(t, ctx, request.ChatRequest)
+				body = preparedProviderBody(t, ctx)
 			} else {
 				if request.ResponsesRequest.Params.Store != nil || request.ResponsesRequest.Params.MaxOutputTokens == nil || *request.ResponsesRequest.Params.MaxOutputTokens != 128000 {
 					t.Fatalf("unexpected sanitized Azure Claude Responses params: %#v", request.ResponsesRequest.Params)
 				}
-				body = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				body = preparedProviderBody(t, ctx)
 			}
 			var payload map[string]any
 			if err := json.Unmarshal(body, &payload); err != nil {
@@ -777,7 +747,7 @@ func TestPrepareProviderRequestSendsBasicWebToolsToAzureHostedClaude(t *testing.
 			Type string `json:"type"`
 		} `json:"tools"`
 	}
-	body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+	body := preparedProviderBody(t, ctx)
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatalf("decode prepared Azure Claude body: %v", err)
 	}
@@ -820,7 +790,7 @@ func TestPrepareProviderRequestSendsBasicAnthropicWebToolVersions(t *testing.T) 
 						Type string `json:"type"`
 					} `json:"tools"`
 				}
-				body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+				body := preparedProviderBody(t, ctx)
 				if err := json.Unmarshal(body, &payload); err != nil {
 					t.Fatalf("decode prepared body: %v", err)
 				}
@@ -878,7 +848,7 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 					ExternalWebAccess json.RawMessage `json:"external_web_access"`
 				} `json:"tools"`
 			}
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			if err := json.Unmarshal(body, &payload); err != nil {
 				t.Fatalf("decode prepared body: %v", err)
 			}
@@ -1040,7 +1010,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 				t.Fatal(err)
 			}
 			var payload map[string]json.RawMessage
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			if err := json.Unmarshal(body, &payload); err != nil {
 				t.Fatalf("decode prepared body: %v", err)
 			}
@@ -1089,7 +1059,7 @@ func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			var payload struct {
 				Tools []map[string]json.RawMessage `json:"tools"`
 			}
@@ -1139,57 +1109,8 @@ func TestClientMetadataNeverReachesProvider(t *testing.T) {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	if body := preparedProviderBody(t, ctx, request.ResponsesRequest); strings.Contains(string(body), "must-not-leave") || strings.Contains(string(body), "client_metadata") {
+	if body := preparedProviderBody(t, ctx); strings.Contains(string(body), "must-not-leave") || strings.Contains(string(body), "client_metadata") {
 		t.Fatalf("client metadata reached the provider: %s", body)
-	}
-}
-
-func TestPrepareProviderRequestUsesPinnedCatalogTranslationContext(t *testing.T) {
-	const wireModel = "opaque-upstream-deployment"
-	useDatasheetOutputLimit(t, wireModel, 100000)
-
-	text := "hello"
-	request := &schemas.BifrostRequest{
-		RequestType: schemas.ChatCompletionRequest,
-		ChatRequest: &schemas.BifrostChatRequest{
-			Provider: schemas.OpenAI,
-			Model:    wireModel,
-			Input: []schemas.ChatMessage{{
-				Role:    schemas.ChatMessageRoleUser,
-				Content: &schemas.ChatMessageContent{ContentStr: &text},
-			}},
-			Params: &schemas.ChatParameters{Reasoning: &schemas.ChatReasoning{MaxTokens: schemas.Ptr(5000)}},
-		},
-	}
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
-	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Provider:    schemas.OpenAI,
-				Model:       wireModel,
-				RequestType: request.RequestType,
-				Deployment: catalog.Deployment{
-					ModelID:         "gpt-5.6-terra",
-					MaxOutputTokens: 10000,
-				},
-			},
-		},
-	}
-
-	if err := PrepareProviderRequest(ctx, state, request); err != nil {
-		t.Fatalf("PrepareProviderRequest returned error: %v", err)
-	}
-	info, ok := schemas.GetRequestModelInfo(ctx, schemas.OpenAI, wireModel)
-	if !ok || info.CanonicalModel != "gpt-5.6-terra" || info.MaxOutputTokens != 10000 {
-		t.Fatalf("request model info = %#v ok=%v", info, ok)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(preparedProviderBody(t, ctx, request.ChatRequest), &payload); err != nil {
-		t.Fatalf("decode prepared body: %v", err)
-	}
-	if payload["model"] != wireModel || payload["reasoning_effort"] != "medium" {
-		t.Fatalf("prepared request did not use pinned catalog context: %s", preparedProviderBody(t, ctx, request.ChatRequest))
 	}
 }
 
@@ -1208,13 +1129,13 @@ func TestPrepareProviderRequestRejectsIdentityMismatchWithoutArmingDispatch(t *t
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
-	ctx.SetValue(schemas.BifrostContextKeyPreparedRequestBody, "stale")
+	providerutils.SetPreparedRequestBody(ctx, []byte("stale"))
 	state := providerRequestTestState(schemas.Azure, "gpt-5-nano", request.RequestType, 128000)
 
 	if err := PrepareProviderRequest(ctx, state, request); err == nil {
 		t.Fatal("provider mismatch was accepted")
 	}
-	if armed := ctx.Value(schemas.BifrostContextKeyPreparedRequestBody); armed != nil {
+	if _, armed := providerutils.PreparedRequestBody(ctx); armed {
 		t.Fatal("failed preparation armed provider dispatch")
 	}
 	if len(request.ChatRequest.RawRequestBody) != 0 {
@@ -1241,16 +1162,16 @@ func TestPrepareProviderRequestRequiresTrustedRequestType(t *testing.T) {
 	if err := PrepareProviderRequest(ctx, state, request); err == nil {
 		t.Fatal("missing trusted request type was accepted")
 	}
-	if armed := ctx.Value(schemas.BifrostContextKeyPreparedRequestBody); armed != nil {
+	if _, armed := providerutils.PreparedRequestBody(ctx); armed {
 		t.Fatal("failed preparation armed provider dispatch")
 	}
 }
 
-func preparedProviderBody(t *testing.T, ctx *schemas.BifrostContext, request providerutils.RequestBodyGetter) []byte {
+func preparedProviderBody(t *testing.T, ctx *schemas.BifrostContext) []byte {
 	t.Helper()
-	body, ok := providerutils.CheckAndGetPreparedRequestBody(ctx, request)
+	body, ok := providerutils.PreparedRequestBody(ctx)
 	if !ok {
-		t.Fatal("prepared provider body is not installed for the request identity")
+		t.Fatal("the request has no prepared body")
 	}
 	return body
 }
@@ -1306,7 +1227,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 		if err := PrepareProviderRequest(ctx, state, request); err != nil {
 			t.Fatal(err)
 		}
-		return request.ResponsesRequest, preparedProviderBody(t, ctx, request.ResponsesRequest)
+		return request.ResponsesRequest, preparedProviderBody(t, ctx)
 	}
 	for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
 		t.Run(model, func(t *testing.T) {
@@ -1496,7 +1417,7 @@ func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 					UserLocation map[string]string `json:"user_location"`
 				} `json:"tools"`
 			}
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			if err := json.Unmarshal(body, &wire); err != nil {
 				t.Fatal(err)
 			}

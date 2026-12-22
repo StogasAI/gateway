@@ -374,7 +374,7 @@ func TestMistralContentArray(t *testing.T) {
 								if response.Delta != nil {
 									text.WriteString(*response.Delta)
 								}
-							case schemas.ResponsesStreamResponseTypeReasoningTextDelta:
+							case schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta:
 								if response.Delta != nil {
 									reasoning.WriteString(*response.Delta)
 								}

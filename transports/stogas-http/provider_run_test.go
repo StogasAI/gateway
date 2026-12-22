@@ -11,17 +11,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/maximhq/bifrost/core/network"
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/valyala/fasthttp"
 )
@@ -32,40 +33,26 @@ func testRun(server *Server, ctx *requestContext, request *schemas.BifrostContex
 	return &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancel, pair: pair, attempted: pair}
 }
 
+// unsentFailure is a call that ended this way before its provider received it.
+func unsentFailure(ended outcome.Outcome) *schemas.BifrostError {
+	failure := outcome.Raise(outcome.New(ended))
+	failure.Error.Error = &providerutils.NotSentError{Err: failure.Error.Error}
+	return failure
+}
+
+// billed is a failure whose call reported usage before it failed.
+func billed(failure *schemas.BifrostError) *schemas.BifrostError {
+	failure.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
+	return failure
+}
+
 func TestFailureActionFor(t *testing.T) {
-	failure := func(status int, code string) *schemas.BifrostError {
-		failure := &schemas.BifrostError{Error: &schemas.ErrorField{Message: "provider failure"}}
-		if status != 0 {
-			failure.StatusCode = schemas.Ptr(status)
-		}
-		if code != "" {
-			failure.Error.Code = schemas.Ptr(code)
-		}
-		return failure
+	status := func(status int) *schemas.BifrostError { return providerAnswered(status, nil, `{}`) }
+	named := func(status int, code string) *schemas.BifrostError {
+		return providerAnswered(status, nil, `{"error":{"message":"provider failure","code":"`+code+`"}}`)
 	}
-	ours := failure(http.StatusInternalServerError, "")
-	ours.AllowFallbacks = schemas.Ptr(false)
-	billed := failure(http.StatusServiceUnavailable, "")
-	billed.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
-	cancelled := failure(0, "")
-	cancelled.Type = schemas.Ptr(schemas.RequestCancelled)
-	timedOut := failure(0, "")
-	timedOut.Type = schemas.Ptr(schemas.RequestTimedOut)
-	unreachable := failure(0, "")
-	unreachable.Type = schemas.Ptr(schemas.ProviderConnectionFailed)
-	unsent := failure(http.StatusBadGateway, "")
-	unsent.Type = schemas.Ptr(schemas.ProviderConnectionFailed)
-	unsent.Error.Error = &network.NotSentError{Err: errors.New("dial tcp: connection refused")}
-	unsentTimeout := failure(http.StatusGatewayTimeout, "")
-	unsentTimeout.Type, unsentTimeout.AllowFallbacks = schemas.Ptr(schemas.RequestTimedOut), schemas.Ptr(false)
-	unsentTimeout.Error.Error = &network.NotSentError{Err: fasthttp.ErrTimeout}
-	overloadRefusal := failure(http.StatusTooManyRequests, "")
-	overloadRefusal.Error.Type = schemas.Ptr("overloaded_error")
-	billedUnsent := failure(http.StatusBadGateway, "")
-	billedUnsent.Type = schemas.Ptr(schemas.ProviderConnectionFailed)
-	billedUnsent.Error.Error = &network.NotSentError{Err: errors.New("dial tcp: connection refused")}
-	billedUnsent.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
-	answered := map[string]string{"content-type": "application/json"}
+	raised := func(ended outcome.Outcome) *schemas.BifrostError { return outcome.Raise(outcome.New(ended)) }
+	asks := func(retry string) map[string]string { return map[string]string{"X-Should-Retry": retry} }
 	failedResponse := &requestMemoryLease{}
 	failedResponse.responseFailed.Store(true)
 	for _, test := range []struct {
@@ -78,59 +65,65 @@ func TestFailureActionFor(t *testing.T) {
 		// order follows. Every other failure sets the deployment's other pairs back.
 		account bool
 	}{
-		{name: "rate limit", failure: failure(http.StatusTooManyRequests, ""), want: retryPair, account: true},
-		{name: "conflict", failure: failure(http.StatusConflict, ""), want: retryPair},
-		{name: "overload that a 429 refuses", failure: overloadRefusal, want: retryPair},
-		{name: "never sent", failure: unsent, want: retryPair},
-		{name: "write timeout", failure: unsentTimeout, want: retryPair},
-		{name: "failure before the call", failure: failure(0, ""), want: retryPair},
+		{name: "rate limit", failure: status(429), want: retryPair, account: true},
+		{name: "conflict", failure: status(409), want: retryPair},
+		{name: "overload that a 429 refuses", failure: named(429, "overloaded_error"), want: retryPair},
+		{name: "never sent", failure: unsentFailure(outcome.ConnectionError), want: retryPair},
+		{name: "write timeout", failure: unsentFailure(outcome.Timeout), want: retryPair},
+		{name: "no instance of Chutes", failure: unsentFailure(outcome.ProviderUnavailable), want: retryPair},
+		// The provider would reject the same credential again.
+		{name: "rejected sign-in", failure: unsentFailure(outcome.AuthenticationError), want: nextPair, account: true},
+		{name: "failure of ours before the call", failure: unsentFailure(outcome.Unknown), want: nextPair},
 		// The provider may have run these, and another call follows.
-		{name: "server error", failure: failure(http.StatusInternalServerError, ""), want: retryPair},
-		{name: "unavailable", failure: failure(http.StatusServiceUnavailable, ""), want: retryPair},
-		{name: "overloaded", failure: failure(529, ""), want: retryPair},
-		{name: "request timeout", failure: failure(http.StatusRequestTimeout, ""), want: retryPair},
-		{name: "timeout", failure: timedOut, want: retryPair},
-		{name: "connection", failure: unreachable, want: retryPair},
-		{name: "provider asks to retry a server error", failure: failure(http.StatusInternalServerError, ""), headers: map[string]string{"x-should-retry": "true"}, want: retryPair},
-		{name: "provider refuses a retry of a server error", failure: failure(http.StatusInternalServerError, ""), headers: map[string]string{"x-should-retry": "false"}, want: nextPair},
+		{name: "server error", failure: status(500), want: retryPair},
+		{name: "unavailable", failure: status(503), want: retryPair},
+		{name: "overloaded", failure: status(529), want: retryPair},
+		{name: "request timeout", failure: status(408), want: retryPair},
+		{name: "the provider's own timeout", failure: status(504), want: retryPair},
+		{name: "timeout", failure: raised(outcome.Timeout), want: retryPair},
+		{name: "lost connection", failure: raised(outcome.ConnectionError), want: retryPair},
+		{name: "provider asks to retry a server error", failure: status(500), headers: asks("true"), want: retryPair},
+		{name: "provider refuses a retry of a server error", failure: status(500), headers: asks("false"), want: nextPair},
 		// The provider answered these, so it ran the request.
-		{name: "invalid response", failure: failure(http.StatusBadGateway, "upstream_protocol_error"), want: stopRun},
-		{name: "answer that core cannot read", failure: failure(0, ""), headers: answered, want: stopRun},
-		{name: "quota", failure: failure(http.StatusTooManyRequests, "insufficient_quota"), want: nextPair, account: true},
-		{name: "authentication", failure: failure(http.StatusUnauthorized, ""), want: nextPair, account: true},
-		{name: "permission", failure: failure(http.StatusForbidden, ""), want: nextPair, account: true},
-		{name: "deployment gone", failure: failure(http.StatusNotFound, ""), want: nextPair},
-		{name: "model retired", failure: failure(http.StatusGone, ""), want: nextPair},
-		{name: "model decommissioned", failure: failure(http.StatusBadRequest, "model_decommissioned"), want: nextPair},
-		{name: "invalid request", failure: failure(http.StatusBadRequest, ""), want: nextPair},
-		// A refusal that no rule names reads as a provider error, which a retry or a fallback follows.
-		{name: "refusal with a status that no rule names", failure: failure(http.StatusTeapot, "new_provider_error"), want: retryPair},
-		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(http.StatusBadRequest, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: map[string]string{"x-should-retry": "false"}, want: nextPair, account: true},
-		{name: "account spend limit", failure: anthropicRefusal(http.StatusBadRequest, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair, account: true},
-		{name: "spend cap", failure: anthropicRefusal(http.StatusTooManyRequests, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair, account: true},
-		{name: "context length", failure: failure(http.StatusBadRequest, "context_length_exceeded"), want: nextPair},
-		{name: "prompt longer than the deployment's window", failure: anthropicRefusal(http.StatusBadRequest, "prompt is too long: 215000 tokens > 200000 maximum"), want: nextPair},
-		{name: "body larger than the provider takes", failure: failure(http.StatusRequestEntityTooLarge, ""), want: nextPair},
-		{name: "image the provider cannot read", failure: failure(http.StatusBadRequest, "image_too_large"), want: nextPair},
+		{name: "answer that the gateway cannot read", failure: outcome.Raise(outcome.ErrInvalidAnswer), want: stopRun},
+		{name: "answer over the size limit", failure: outcome.Raise(outcome.ErrLargeAnswer), want: stopRun},
+		{name: "quota", failure: named(429, "insufficient_quota"), want: nextPair, account: true},
+		{name: "authentication", failure: status(401), want: nextPair, account: true},
+		{name: "permission", failure: status(403), want: nextPair, account: true},
+		{name: "deployment gone", failure: status(404), want: nextPair},
+		{name: "model retired", failure: status(410), want: nextPair},
+		{name: "invalid request", failure: status(400), want: nextPair},
+		{name: "refusal that no rule names", failure: named(418, "new_provider_error"), want: nextPair},
+		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(400, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: asks("false"), want: nextPair, account: true},
+		{name: "account spend limit", failure: anthropicRefusal(400, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair, account: true},
+		{name: "spend cap", failure: anthropicRefusal(429, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair, account: true},
+		{name: "context length", failure: named(400, "context_length_exceeded"), want: nextPair},
+		{name: "prompt longer than the deployment's window", failure: anthropicRefusal(400, "prompt is too long: 215000 tokens > 200000 maximum"), want: nextPair},
+		{name: "body larger than the provider takes", failure: status(413), want: nextPair},
+		{name: "image the provider cannot read", failure: named(400, "image_too_large"), want: nextPair},
+		{name: "content filter", failure: named(400, "content_filter"), want: nextPair},
 		// Google's refusals of a URL that it cannot fetch share their statuses with a deployment that is
 		// gone and a model that needs allowlisting (capture google-cloud/generate-content-files).
-		{name: "URL whose page Google cannot find", failure: googleRefusal(http.StatusNotFound, "NOT_FOUND", "Cannot fetch content from the provided URL. The URL could not be found. Please double-check the URL for any errors."), want: nextPair},
-		{name: "URL whose site does not answer Google", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond. Please try again later or use a different URL."), want: nextPair},
-		{name: "server of Chutes that timed out", failure: testBifrostError(http.StatusBadRequest, "An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]", "invalid_request_error", "invalid_parameter_error"), want: retryPair},
-		{name: "model that Google allows only on request", failure: googleRefusal(http.StatusBadRequest, "FAILED_PRECONDITION", ""), want: nextPair, account: true},
-		{name: "content filter", failure: failure(http.StatusBadRequest, "content_filter"), want: nextPair},
-		{name: "cancelled", failure: cancelled, want: stopRun},
-		{name: "our failure", failure: ours, want: stopRun},
-		{name: "billed usage", failure: billed, want: stopRun},
-		{name: "billed usage before a call that never reached its provider", failure: billedUnsent, want: stopRun},
-		{name: "response memory", failure: failure(http.StatusServiceUnavailable, ""), memory: failedResponse, want: stopRun},
-		{name: "provider asks for a retry", failure: failure(http.StatusBadRequest, ""), headers: map[string]string{"x-should-retry": "true"}, want: retryPair},
-		{name: "provider refuses a retry", failure: failure(http.StatusTooManyRequests, ""), headers: map[string]string{"X-Should-Retry": "false"}, want: nextPair, account: true},
-		{name: "provider refuses a retry of a credential", failure: failure(http.StatusUnauthorized, ""), headers: map[string]string{"x-should-retry": "false"}, want: nextPair, account: true},
-		{name: "provider asks to retry billed usage", failure: billed, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
-		{name: "provider asks to retry our failure", failure: ours, headers: map[string]string{"x-should-retry": "true"}, want: stopRun},
+		{name: "URL whose page Google cannot find", failure: googleRefusal(404, "NOT_FOUND", "Cannot fetch content from the provided URL. The URL could not be found. Please double-check the URL for any errors."), want: nextPair},
+		{name: "URL whose site does not answer Google", failure: googleRefusal(400, "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond. Please try again later or use a different URL."), want: nextPair},
+		{name: "model that Google allows only on request", failure: googleRefusal(400, "FAILED_PRECONDITION", "The model needs an allowlist."), want: nextPair, account: true},
+		{name: "server of Chutes that timed out", failure: named(400, "invalid_parameter_error"), want: nextPair},
+		{name: "server of Chutes that timed out, in its words", failure: providerAnswered(400, nil,
+			`{"error":{"message":"An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]","code":"invalid_parameter_error"}}`), want: retryPair},
+		// Another call answers nothing here.
+		{name: "cancelled", failure: raised(outcome.Cancelled), want: stopRun},
+		{name: "our failure", failure: raised(outcome.Unknown), want: stopRun},
+		{name: "no room for the reply", failure: outcome.Raise(providerio.ErrCapacity), want: stopRun},
+		{name: "response memory", failure: status(503), memory: failedResponse, want: stopRun},
+		{name: "billed usage", failure: billed(status(503)), want: stopRun},
+		{name: "billed usage before a call that never reached its provider", failure: billed(unsentFailure(outcome.ConnectionError)), want: stopRun},
+		{name: "provider asks for a retry", failure: status(400), headers: asks("true"), want: retryPair},
+		{name: "provider refuses a retry", failure: status(429), headers: asks("false"), want: nextPair, account: true},
+		{name: "provider refuses a retry of a credential", failure: status(401), headers: asks("false"), want: nextPair, account: true},
+		{name: "provider asks to retry billed usage", failure: billed(status(503)), headers: asks("true"), want: stopRun},
+		{name: "provider asks to retry our failure", failure: raised(outcome.Unknown), headers: asks("true"), want: stopRun},
 	} {
-		if got := failureActionFor(test.failure, retryAfterContext(test.headers), test.memory); got != test.want {
+		if got := failureActionFor(test.failure, answeredContext(test.headers), test.memory); got != test.want {
 			t.Errorf("%s: action = %d, want %d", test.name, got, test.want)
 		}
 		if got := failureCause(test.failure); (got == catalog.AccountFailure) != test.account {
@@ -147,38 +140,25 @@ func TestFailureActionFor(t *testing.T) {
 }
 
 // A call that never reached its provider leaves the request safe to send
-// again, even when core reports it as a timeout. One that the provider ran, or
-// ran part of, does not.
+// again. One that the provider ran, or ran part of, does not.
 func TestProviderRan(t *testing.T) {
-	failure := func(status int) *schemas.BifrostError {
-		return &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{Message: "provider failure"}}
-	}
-	unsentTimeout := failure(http.StatusGatewayTimeout)
-	unsentTimeout.Type = schemas.Ptr(schemas.RequestTimedOut)
-	unsentTimeout.Error.Error = &network.NotSentError{Err: context.DeadlineExceeded}
-	billedRefusal := failure(http.StatusTooManyRequests)
-	billedRefusal.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
-	billedUnsent := failure(http.StatusBadGateway)
-	billedUnsent.Error.Error = &network.NotSentError{Err: errors.New("write: broken pipe")}
-	billedUnsent.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
-	noStatus := &schemas.BifrostError{Error: &schemas.ErrorField{Message: "provider failure"}}
 	for _, test := range []struct {
 		name    string
 		failure *schemas.BifrostError
-		headers map[string]string
 		want    bool
 	}{
-		{"a timeout that never reached the provider", unsentTimeout, nil, false},
-		{"a refusal", failure(http.StatusTooManyRequests), nil, false},
-		{"an invalid request", failure(http.StatusBadRequest), nil, false},
-		{"a server error", failure(http.StatusInternalServerError), nil, false},
-		{"a refusal after billed usage", billedRefusal, nil, true},
-		{"billed usage before a call that never reached the provider", billedUnsent, nil, true},
-		{"an answer that core cannot read", noStatus, map[string]string{"content-type": "application/json"}, true},
-		{"a failure before the call", noStatus, nil, false},
+		{"a timeout that never reached the provider", unsentFailure(outcome.Timeout), false},
+		{"a refusal", providerAnswered(429, nil, `{}`), false},
+		{"an invalid request", providerAnswered(400, nil, `{}`), false},
+		{"a server error", providerAnswered(500, nil, `{}`), false},
+		{"a lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), false},
+		{"a refusal after billed usage", billed(providerAnswered(429, nil, `{}`)), true},
+		{"billed usage before a call that never reached the provider", billed(unsentFailure(outcome.ConnectionError)), true},
+		{"an answer that the gateway cannot read", outcome.Raise(outcome.ErrInvalidAnswer), true},
+		{"a reply that ran differently", stogas.UpstreamProtocolError(stogas.ErrProviderExecutionMismatch), true},
+		{"a failure before the call", unsentFailure(outcome.Unknown), false},
 	} {
-		attempt := retryAfterContext(test.headers)
-		if got := providerRan(test.failure, attempt); got != test.want {
+		if got := providerRan(test.failure); got != test.want {
 			t.Errorf("%s: providerRan = %v, want %v", test.name, got, test.want)
 		}
 	}
@@ -222,22 +202,22 @@ func TestStoppedWaitMarksOnlyACallInFlight(t *testing.T) {
 	}
 }
 
-// anthropicRefusal is an Anthropic error that only its message ties to the key's account.
+// anthropicRefusal is an Anthropic error that only its message tells apart from others.
 func anthropicRefusal(status int, message string) *schemas.BifrostError {
-	errorType := "invalid_request_error"
+	kind := "invalid_request_error"
 	if status == http.StatusTooManyRequests {
-		errorType = "rate_limit_error"
+		kind = "rate_limit_error"
 	}
-	return &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{Type: schemas.Ptr(errorType), Message: message}}
+	return providerAnswered(status, nil, `{"type":"error","error":{"type":"`+kind+`","message":"`+message+`"}}`)
 }
 
-// googleRefusal is a refusal in Google's error format as core reads it: its status as the type and
-// its code as the code.
-func googleRefusal(status int, googleStatus, message string) *schemas.BifrostError {
-	return &schemas.BifrostError{StatusCode: schemas.Ptr(status), Error: &schemas.ErrorField{Type: schemas.Ptr(googleStatus), Code: schemas.Ptr(strconv.Itoa(status)), Message: message}}
+// googleRefusal is a refusal in Google's error format.
+func googleRefusal(status int, name, message string) *schemas.BifrostError {
+	return providerAnswered(status, nil, fmt.Sprintf(`{"error":{"code":%d,"message":%q,"status":%q}}`, status, message, name))
 }
 
-func retryAfterContext(headers map[string]string) *schemas.BifrostContext {
+// answeredContext is the context of a call that its provider answered with headers.
+func answeredContext(headers map[string]string) *schemas.BifrostContext {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	if headers != nil {
 		ctx.SetValue(schemas.BifrostContextKeyProviderResponseHeaders, headers)
@@ -246,6 +226,7 @@ func retryAfterContext(headers map[string]string) *schemas.BifrostContext {
 }
 
 func TestRetryWaitBacksOffAndHonorsRetryAfter(t *testing.T) {
+	const tooLong = math.MaxInt64 / time.Millisecond * time.Millisecond
 	for _, test := range []struct {
 		name     string
 		retries  int
@@ -263,18 +244,18 @@ func TestRetryWaitBacksOffAndHonorsRetryAfter(t *testing.T) {
 		{name: "provider asks for the limit", headers: map[string]string{"Retry-After": "8"}, min: retryMaxWait, max: retryMaxWait + time.Second},
 		{name: "provider asks just past the limit", headers: map[string]string{"retry-after-ms": "8001"}, min: 8001 * time.Millisecond, max: 8001 * time.Millisecond, refused: true},
 		{name: "provider asks past the limit", headers: map[string]string{"Retry-After": "30"}, min: 30 * time.Second, max: 30 * time.Second, refused: true},
-		{name: "provider asks for too long to represent", headers: map[string]string{"Retry-After": "1e300"}, min: math.MaxInt64, max: math.MaxInt64, refused: true},
+		{name: "provider asks for too long to represent", headers: map[string]string{"Retry-After": "1e300"}, min: tooLong, max: tooLong, refused: true},
 	} {
-		ctx := retryAfterContext(test.headers)
+		failure := providerAnswered(429, test.headers, `{}`)
 		least, most := time.Duration(math.MaxInt64), time.Duration(0)
 		for request := range 100 {
 			seed := fmt.Sprintf("req_%d/1", request)
-			wait, retried := retryWait(seed, test.retries, ctx)
+			wait, retried := retryWait(seed, test.retries, failure)
 			if wait < test.min || wait > test.max || retried == test.refused {
 				t.Fatalf("%s: wait = %s retried = %v, want %s to %s", test.name, wait, retried, test.min, test.max)
 			}
 			// A request's record repeats each wait that it took.
-			if again, _ := retryWait(seed, test.retries, ctx); again != wait {
+			if again, _ := retryWait(seed, test.retries, failure); again != wait {
 				t.Fatalf("%s: %s waited %s and then %s", test.name, seed, wait, again)
 			}
 			least, most = min(least, wait), max(most, wait)
@@ -284,34 +265,6 @@ func TestRetryWaitBacksOffAndHonorsRetryAfter(t *testing.T) {
 			t.Fatalf("%s: waits from %s to %s, not spread over %s to %s", test.name, least, most, test.min, test.max)
 		}
 	}
-}
-
-func TestProviderRetryAfter(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		for _, test := range []struct {
-			name    string
-			headers map[string]string
-			want    time.Duration
-			ok      bool
-		}{
-			{name: "milliseconds", headers: map[string]string{"retry-after-ms": "1500.5"}, want: 1500500 * time.Microsecond, ok: true},
-			{name: "milliseconds first", headers: map[string]string{"Retry-After-Ms": "250", "Retry-After": "9"}, want: 250 * time.Millisecond, ok: true},
-			{name: "invalid milliseconds", headers: map[string]string{"retry-after-ms": "soon", "retry-after": "2.5"}, want: 2500 * time.Millisecond, ok: true},
-			{name: "date", headers: map[string]string{"Retry-After": time.Now().Add(5 * time.Second).UTC().Format(http.TimeFormat)}, want: 5 * time.Second, ok: true},
-			{name: "past date", headers: map[string]string{"Retry-After": time.Now().Add(-time.Minute).UTC().Format(http.TimeFormat)}, ok: true},
-			{name: "huge", headers: map[string]string{"Retry-After": "1e300"}, want: math.MaxInt64, ok: true},
-			{name: "infinite", headers: map[string]string{"Retry-After": "Inf"}, want: math.MaxInt64, ok: true},
-			{name: "negative", headers: map[string]string{"Retry-After": "-1"}},
-			{name: "not a number", headers: map[string]string{"Retry-After": "NaN"}},
-			{name: "words", headers: map[string]string{"Retry-After": "soon"}},
-			{name: "absent"},
-		} {
-			wait, ok := providerRetryAfter(retryAfterContext(test.headers))
-			if wait != test.want || ok != test.ok {
-				t.Errorf("%s: wait = %s, %t, want %s, %t", test.name, wait, ok, test.want, test.ok)
-			}
-		}
-	})
 }
 
 func TestSpreadRetryAfterRoundsUpAndSpreads(t *testing.T) {
@@ -423,6 +376,70 @@ func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 		time.Sleep(40 * time.Second)
 		if started, limited := wait.startOutput(10*time.Second, true); !started || limited || wait.remaining() != 5*time.Second {
 			t.Fatalf("a window past the total deadline: started %v, limited %v, remaining %s", started, limited, wait.remaining())
+		}
+	})
+}
+
+// A call with the customer's own credential ends as a timeout when it sends no output within its
+// policies' limit, and says nothing about the way to its provider. One that reported usage ran, so its
+// own failure stays.
+func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+			Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","messages":[{"role":"user","content":"Hi"}]}`),
+			Policy: &policy.Config{Timeouts: &policy.Timeouts{OutputIdleSeconds: new(10)}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, test := range []struct {
+			name   string
+			ownKey bool // the customer's credential
+			failed func(attempt *schemas.BifrostContext) *schemas.BifrostError
+			want   *outcome.Error // nil for the call's own result
+			took   time.Duration
+			left   time.Duration // how long the caller then waits for output
+		}{
+			{"a silent call", true, func(attempt *schemas.BifrostContext) *schemas.BifrostError {
+				<-attempt.Done()
+				return outcome.Raise(outcome.New(outcome.Cancelled))
+			}, stogas.ErrOutputTimeout, 10 * time.Second, 50 * time.Second},
+			{"a call that reported usage", true, func(attempt *schemas.BifrostContext) *schemas.BifrostError {
+				<-attempt.Done()
+				return billed(outcome.Raise(outcome.New(outcome.Cancelled)))
+			}, nil, 10 * time.Second, 50 * time.Second},
+			{"a call that answers in time", true, func(*schemas.BifrostContext) *schemas.BifrostError {
+				time.Sleep(9 * time.Second)
+				return nil
+			}, nil, 9 * time.Second, 10 * time.Second},
+			// The provider bills this one to us, so it runs on.
+			{"a silent call with our credential", false, func(*schemas.BifrostContext) *schemas.BifrostError {
+				time.Sleep(30 * time.Second)
+				return nil
+			}, nil, 30 * time.Second, 0},
+		} {
+			ctx := newTestRequest(t)
+			ctx.responseWait = newResponseDeadline(time.Now(), time.Minute)
+			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+			server := &Server{}
+			run := testRun(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+			run.pair.ownKey = test.ownKey
+			started, own := time.Now(), (*schemas.BifrostError)(nil)
+			result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (string, *schemas.BifrostError) {
+				own = test.failed(attempt)
+				return "reply", own
+			})
+			if test.want == nil && result.failure != own || outcome.Raised(result.failure) != test.want && test.want != nil {
+				t.Errorf("%s ended as %+v", test.name, result.failure)
+			}
+			if (result.response == "") != (test.want != nil) || time.Since(started) != test.took || max(0, ctx.responseWait.remaining()) != test.left {
+				t.Errorf("%s: reply %q after %s, with %s left", test.name, result.response, time.Since(started), ctx.responseWait.remaining())
+			}
+			if reach := server.providers.diagnostics(); reach.Unanswered != 0 {
+				t.Errorf("%s counted against the way to its provider", test.name)
+			}
+			ctx.responseWait.stop()
+			cancel()
 		}
 	})
 }
@@ -551,6 +568,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		local   error         // a failure before a provider call
 		unsent  bool          // the provider failure came before the call was sent
 		notSent bool          // the call failed before the provider received the request
+		lost    bool          // the connection broke after the provider received the request
 		billed  bool          // the provider ran part of the request before it failed
 	}
 	wait := func(seconds string) map[string]string { return map[string]string{"retry-after": seconds} }
@@ -572,7 +590,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"30", "31"}},
 		{name: "a later wait passes an earlier credential failure", failures: []failure{{status: 401}, {pair: 1, status: 429, headers: wait("30")}},
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"30", "31"}},
-		{name: "an overload refusal passes a retired model", failures: []failure{{status: 429, code: "overloaded_error"}, {pair: 1, status: 410}}, status: 429},
+		{name: "an overload refusal passes a retired model", failures: []failure{{status: 429, code: "overloaded_error"}, {pair: 1, status: 410}}, status: 503},
 		{name: "an unreachable provider passes a missing deployment", failures: []failure{{status: 502, notSent: true}, {pair: 1, status: 404}},
 			status: 503, code: "upstream_unreachable"},
 		{name: "an unreachable provider passes before a long wait", failures: []failure{{status: 502, notSent: true}, {pair: 1, status: 429, headers: wait("30")}},
@@ -580,7 +598,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		// A call that the provider may have run answers as the provider did, and
 		// the caller's retry can
 		// pass it, so it yields to no failure that only another pair avoids.
-		{name: "a dropped connection", failures: []failure{{status: 404}, {pair: 1, code: schemas.ProviderConnectionFailed}}, status: 502},
+		{name: "a dropped connection", failures: []failure{{status: 404}, {pair: 1, lost: true}}, status: 502},
 		{name: "a server error", failures: []failure{{status: 401}, {pair: 1, status: 500}}, status: 500},
 		{name: "a server error first", failures: []failure{{status: 500}, {pair: 1, status: 401}}, status: 500},
 		{name: "a server error after a wait", failures: []failure{{status: 429, headers: wait("30")}, {pair: 1, status: 500}}, status: 500},
@@ -655,19 +673,15 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 						run.noteLocal(f.local, f.pair, localDeployment(f.pair))
 						continue
 					}
-					failure := &schemas.BifrostError{Error: &schemas.ErrorField{Message: "provider failure"}}
-					if f.status != 0 {
-						failure.StatusCode = schemas.Ptr(f.status)
-					}
-					if f.code != "" {
-						failure.Error.Code = schemas.Ptr(f.code)
-					}
-					attempt := retryAfterContext(f.headers)
+					failure := providerAnswered(f.status, f.headers, `{"error":{"message":"provider failure","code":"`+f.code+`"}}`)
+					attempt := answeredContext(f.headers)
 					if f.notSent {
-						failure.Error.Error = &network.NotSentError{Err: errors.New("dial tcp: connection refused")}
+						failure = unsentFailure(outcome.ConnectionError)
+					} else if f.lost {
+						failure = outcome.Raise(outcome.New(outcome.ConnectionError))
 					}
 					if f.unsent {
-						run.local = &unsentCall{failure: failure, ctx: attempt, deployment: "deployment", provider: "openai"}
+						run.local = &unsentCall{failure: failure, deployment: "deployment", provider: "openai"}
 						run.noteLocal(run.local, f.pair, "deployment")
 						continue
 					}
@@ -675,7 +689,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 						failure.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
 					}
 					run.last, run.lastCtx = failure, attempt
-					run.note(callFailure(run.state, failure, attempt, failureActionFor(failure, attempt, nil), f.pair, 1+f.pair, "deployment"))
+					run.note(callFailure(run.state, failure, failureActionFor(failure, attempt, nil), f.pair, 1+f.pair, "deployment"))
 				}
 				if run.reportsLocal() != test.gateway {
 					t.Fatalf("gateway error = %v", run.reportsLocal())
@@ -875,7 +889,7 @@ func TestChutesCallsGoToTheRoutedChute(t *testing.T) {
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
 	run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
-	result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (int, *schemas.BifrostError) {
+	result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (outcome.Outcome, *schemas.BifrostError) {
 		call, reply := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
 		defer fasthttp.ReleaseRequest(call)
 		defer fasthttp.ReleaseResponse(reply)
@@ -883,13 +897,17 @@ func TestChutesCallsGoToTheRoutedChute(t *testing.T) {
 		call.Header.Set("Authorization", "Bearer managed-key")
 		call.SetRequestURI(upstream.URL + "/v1/chat/completions")
 		call.SetBodyString(`{"model":"` + resolution.Model + `"}`)
-		if err := transport.DoRequestWithContext(attempt, call, reply); err != nil {
-			t.Error(err)
+		// The call ends at the list of the chute's instances, which Chutes refuses to the key.
+		err := providerutils.DoStreamingRequest(attempt, &fasthttp.Client{Transport: transport}, call, reply)
+		var failed *outcome.Error
+		if !errors.As(err, &failed) {
+			t.Errorf("the call ended with %v", err)
+			return "", nil
 		}
-		return reply.StatusCode(), nil
+		return failed.Outcome, nil
 	})
-	if !result.called || result.response != http.StatusServiceUnavailable {
-		t.Fatalf("called = %t, status = %d", result.called, result.response)
+	if !result.called || result.response != outcome.ProviderUnavailable {
+		t.Fatalf("called = %t, ended as %s", result.called, result.response)
 	}
 	if chutes := transport.Diagnostics().Chutes; len(chutes) != 1 || chutes[0].ChuteID != routed {
 		t.Fatalf("chutes = %+v", chutes)

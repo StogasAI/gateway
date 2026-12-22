@@ -393,29 +393,10 @@ func (response *GenerateContentResponse) ToBifrostChatResponse() *schemas.Bifros
 // GeminiStreamState tracks tool-call index across streaming chunks.
 type GeminiStreamState struct {
 	nextToolCallIndex int
+	sentRole          bool
 	hadToolCalls      bool // true if any tool calls were seen in this stream
-	roleSent          bool // true once a delta carried the role
-	// A reasoning detail keeps one index across chunks, as clients join a stream's details by
-	// index: the thought text of every chunk takes thoughtIndex, and each signature the next one.
-	reasoningDetails int
-	thoughtIndex     int
-	thoughtOpened    bool
-	streamedCall     geminiStreamedCall
-	callIDs          map[string]struct{} // base call IDs used so far; allocated on the first call
-}
-
-// thoughtDetailIndex returns the index of the stream's thought text.
-func (s *GeminiStreamState) thoughtDetailIndex() int {
-	if !s.thoughtOpened {
-		s.thoughtIndex, s.thoughtOpened = s.nextReasoningDetailIndex(), true
-	}
-	return s.thoughtIndex
-}
-
-// nextReasoningDetailIndex returns the index of a new reasoning detail.
-func (s *GeminiStreamState) nextReasoningDetailIndex() int {
-	s.reasoningDetails++
-	return s.reasoningDetails - 1
+	streamedCall      geminiStreamedCall
+	callIDs           map[string]struct{} // base call IDs used so far; allocated on the first call
 }
 
 func (s *GeminiStreamState) callIDTaken(id string) bool {
@@ -603,15 +584,14 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 
 	// Process content parts
 	if candidate.Content != nil && len(candidate.Content.Parts) > 0 {
-		// Set role from the first chunk (Gemini uses "model" for assistant). Gemini repeats it in
-		// every chunk, and Chat Completions sends it once.
-		if candidate.Content.Role != "" && !state.roleSent {
+		// Set role from the first chunk (Gemini uses "model" for assistant)
+		if !state.sentRole && candidate.Content.Role != "" {
+			state.sentRole = true
 			role := candidate.Content.Role
 			if role == string(RoleModel) {
 				role = string(schemas.ChatMessageRoleAssistant)
 			}
 			delta.Role = &role
-			state.roleSent = true
 		}
 
 		var textContent string
@@ -630,16 +610,9 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 			}
 			switch {
 			case part.Text != "" && part.Thought:
-				// Thought/reasoning content - add to reasoning details. Thought parts of one chunk
-				// join, since a delta holds each index once.
-				index := state.thoughtDetailIndex()
-				if last := len(reasoningDetails) - 1; last >= 0 && reasoningDetails[last].Index == index {
-					joined := *reasoningDetails[last].Text + part.Text
-					reasoningDetails[last].Text = &joined
-					break
-				}
+				// Thought/reasoning content - add to reasoning details
 				reasoningDetails = append(reasoningDetails, schemas.ChatReasoningDetails{
-					Index: index,
+					Index: len(reasoningDetails),
 					Type:  schemas.BifrostReasoningDetailsTypeText,
 					Text:  &part.Text,
 				})
@@ -663,7 +636,7 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 					jsonArgs = string(part.FunctionCall.Args)
 				}
 
-				callID := upstreamCallID(part.FunctionCall.ID, part.FunctionCall.Name, state.callIDTaken)
+				callID := streamCallID(part.FunctionCall, state.callIDTaken)
 				state.takeCallID(callID)
 				callID = joinThoughtSignature(callID, part.ThoughtSignature)
 
@@ -703,7 +676,7 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 						}
 					}
 					reasoningDetails = append(reasoningDetails, schemas.ChatReasoningDetails{
-						Index:     state.nextReasoningDetailIndex(),
+						Index:     len(reasoningDetails),
 						Type:      schemas.BifrostReasoningDetailsTypeEncrypted,
 						Signature: &thoughtSig,
 						ID:        schemas.Ptr(fmt.Sprintf("tool_call_%s", baseCallID)),
@@ -748,7 +721,7 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 			if len(part.ThoughtSignature) > 0 && part.FunctionCall == nil {
 				thoughtSig := base64.StdEncoding.EncodeToString(part.ThoughtSignature)
 				reasoningDetails = append(reasoningDetails, schemas.ChatReasoningDetails{
-					Index:     state.nextReasoningDetailIndex(),
+					Index:     len(reasoningDetails),
 					Type:      schemas.BifrostReasoningDetailsTypeEncrypted,
 					Signature: &thoughtSig,
 				})
@@ -853,23 +826,8 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 				continue
 			}
 			chunk := metadata.GroundingChunks[chunkIdx]
-			var uri, title string
-			switch {
-			case chunk.Web != nil:
-				uri, title = chunk.Web.URI, chunk.Web.Title
-			// A place that Grounding with Google Maps cites, which Google's terms require a caller
-			// to show with its title and link.
-			case chunk.Maps != nil:
-				uri, title = chunk.Maps.URI, chunk.Maps.Title
-			// A document that Gemini read in a data store. Google gives a URI for a web page or a
-			// stored file, and only the document's resource name for one that was written in.
-			case chunk.RetrievedContext != nil:
-				uri, title = chunk.RetrievedContext.URI, chunk.RetrievedContext.Title
-				if uri == "" {
-					uri = chunk.RetrievedContext.DocumentName
-				}
-			}
-			if uri == "" {
+			chunk = citedAsWebPage(chunk)
+			if chunk.Web == nil || chunk.Web.URI == "" {
 				continue
 			}
 			annotation := schemas.ChatAssistantMessageAnnotation{
@@ -877,8 +835,8 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 				URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
 					StartIndex: int(support.Segment.StartIndex),
 					EndIndex:   int(support.Segment.EndIndex),
-					Title:      title,
-					URL:        schemas.Ptr(uri),
+					Title:      chunk.Web.Title,
+					URL:        schemas.Ptr(chunk.Web.URI),
 				},
 			}
 			if support.Segment.Text != "" {
@@ -924,7 +882,6 @@ func isErrorFinishReason(reason FinishReason) bool {
 		reason == FinishReasonBlocklist ||
 		reason == FinishReasonProhibitedContent ||
 		reason == FinishReasonSPII ||
-		reason == FinishReasonModelArmor ||
 		reason == FinishReasonImageSafety ||
 		reason == FinishReasonUnexpectedToolCall ||
 		reason == FinishReasonMissingThoughtSignature ||

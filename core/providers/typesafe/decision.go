@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -74,7 +75,9 @@ func ToTypesafeDecisionRequest(request *schemas.BifrostDecisionRequest) (*Typesa
 	if err != nil {
 		return nil, err
 	}
-	if partType := input.NonTextPartType(); partType != "" {
+	var partType string
+	input.Messages, partType = providerUtils.PrepareDecisionMessages(input.Messages, schemas.Typesafe)
+	if partType != "" {
 		return nil, providerUtils.InvalidRequestErrorf("decision input carries an %q part, which this provider cannot read; route the request to a provider that accepts it", partType)
 	}
 	state := typesafeState(input)
@@ -985,9 +988,6 @@ func typesafeFileParts(input schemas.DecisionInput) []typesafeFilePart {
 	return files
 }
 
-// typesafePartNameEscaper escapes a part name for a quoted string.
-var typesafePartNameEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-
 // typesafeMultipartBody writes the JSON body as the first part, "request", then
 // each file part under its name and content type, and returns the body with its
 // multipart content type.
@@ -1005,15 +1005,13 @@ func typesafeMultipartBody(jsonBody []byte, files []typesafeFilePart) ([]byte, s
 		return nil, "", err
 	}
 	for _, file := range files {
-		// RFC 7578 puts a part's name in name= as UTF-8, as browsers send it, and
-		// readers, Go's since 1.27.5, ignore name*=. A quoted string cannot hold a
-		// line break or NUL.
-		if strings.ContainsAny(file.name, "\r\n\x00") {
+		// MIME quoting, not Go's, so any name the client sent parses back unchanged.
+		disposition := mime.FormatMediaType("form-data", map[string]string{"name": file.name, "filename": file.name})
+		if disposition == "" {
 			return nil, "", fmt.Errorf("multipart part name %q cannot be encoded", file.name)
 		}
-		quoted := `"` + typesafePartNameEscaper.Replace(file.name) + `"`
 		header := textproto.MIMEHeader{}
-		header.Set("Content-Disposition", "form-data; name="+quoted+"; filename="+quoted)
+		header.Set("Content-Disposition", disposition)
 		header.Set("Content-Type", file.contentType)
 		part, err := writer.CreatePart(header)
 		if err != nil {

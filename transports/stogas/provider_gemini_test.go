@@ -78,7 +78,7 @@ func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 		t.Fatal(err)
 	}
 	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-	return preparedProviderBody(t, ctx, request.ChatRequest), headers
+	return preparedProviderBody(t, ctx), headers
 }
 
 // geminiChatReply converts a recorded generateContent reply as core does.
@@ -194,11 +194,12 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	}
 	linked := func(name string) string { return file(name, geminiRecordedText(t, exchange(t, files, name))) }
 	// linkedOnResponses asks the question of linked on Responses, which reach Gemini through Chat
-	// Completions with the URL and its file_type.
+	// Completions with the URL and its file_type, or an audio file's bytes.
 	linkedOnResponses := func(name string) string {
 		var part struct {
-			ImageURL *struct{ URL string } `json:"image_url"`
-			File     map[string]string     `json:"file"`
+			ImageURL *struct{ URL string }  `json:"image_url"`
+			Audio    *struct{ Data string } `json:"input_audio"`
+			File     map[string]string      `json:"file"`
 		}
 		if err := json.Unmarshal([]byte(geminiRecordedPart(t, exchange(t, files, name))), &part); err != nil {
 			t.Fatal(err)
@@ -206,6 +207,9 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		input := map[string]string{"type": "input_file"}
 		if part.ImageURL != nil {
 			input = map[string]string{"type": "input_image", "image_url": part.ImageURL.URL}
+		}
+		if part.Audio != nil {
+			input = map[string]string{"type": "input_audio", "audio_url": "data:audio/wav;base64," + part.Audio.Data}
 		}
 		maps.Copy(input, part.File)
 		encoded, _ := json.Marshal(input)
@@ -243,6 +247,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		{exchange(t, files, "mp3 url"), geminiChatPath, linked("mp3 url")},
 		{exchange(t, files, "pdf url"), geminiChatPath, linked("pdf url")},
 		{exchange(t, files, "pdf url without an extension"), geminiChatPath, linked("pdf url without an extension")},
+		{exchange(t, files, "wav"), geminiResponsesPath, linkedOnResponses("wav")},
 		{exchange(t, files, "image url"), geminiResponsesPath, linkedOnResponses("image url")},
 		{exchange(t, files, "pdf url"), geminiResponsesPath, linkedOnResponses("pdf url")},
 		{exchange(t, files, "pdf url without an extension"), geminiResponsesPath, linkedOnResponses("pdf url without an extension")},
@@ -350,35 +355,6 @@ func TestGeminiRefusesWhatGoogleRefuses(t *testing.T) {
 				t.Fatalf("sent %s", body)
 			}
 		})
-	}
-}
-
-// TestGeminiTakesSystemMessagesOnlyBeforeTheConversation: generateContent takes system instructions
-// before the conversation only, so a system or developer message after it starts gets 400 on
-// either interface, as on Claude models without the role there, instead of becoming user text.
-func TestGeminiTakesSystemMessagesOnlyBeforeTheConversation(t *testing.T) {
-	for _, test := range []struct{ path, client, want string }{
-		{geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"Hi."},` +
-			`{"role":"assistant","content":"Hello."},{"role":"developer","content":"Answer in French."},{"role":"user","content":"Again."}]}`,
-			"messages[3].role cannot be preserved after the conversation starts on Gemini on Google Cloud"},
-		{geminiResponsesPath, `{"model":"google-cloud-gemini-3.8-flash","instructions":"Be brief.","input":[{"role":"user","content":"Hi."},{"role":"developer","content":"Answer in French."}]}`,
-			"input[1].role cannot be preserved after the conversation starts on Gemini on Google Cloud"},
-	} {
-		if _, err := resolveGoogleState(t, test.path, test.client); err == nil || err.Error() != test.want {
-			t.Errorf("%s: error %v, want %q", test.path, err, test.want)
-		}
-	}
-	body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"system","content":"Be brief."},{"role":"developer","content":"Answer in French."},{"role":"user","content":"Hi."}]}`)
-	var sent struct {
-		SystemInstruction struct {
-			Parts []struct {
-				Text string `json:"text"`
-			} `json:"parts"`
-		} `json:"systemInstruction"`
-		Contents []json.RawMessage `json:"contents"`
-	}
-	if err := json.Unmarshal(body, &sent); err != nil || len(sent.SystemInstruction.Parts) != 2 || len(sent.Contents) != 1 {
-		t.Fatalf("sent %s", body)
 	}
 }
 

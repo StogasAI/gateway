@@ -2,13 +2,13 @@ package stogas
 
 import (
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
 )
@@ -26,6 +26,9 @@ const (
 	defaultFleetAPIURLProd      = "https://stogas.ai/api/fleet"
 
 	confidentialEntropyTimeout = 10 * time.Second
+
+	logStyleJSON   = "json"
+	logStylePretty = "pretty"
 )
 
 var confidentialRuntimeSecretNames = []string{
@@ -53,7 +56,7 @@ type Config struct {
 	FederationSigningKey    string
 	Host                    string
 	InferenceTokenPublicKey string
-	LogLevel                string
+	LogLevel                slog.Level
 	LogOutputStyle          string
 	MaxRequestBodyMiB       int
 	// NVIDIAAttestationServiceKey names this fleet to NVIDIA's attestation service, which may
@@ -105,8 +108,8 @@ func LoadFromEnv() (Config, error) {
 		NVIDIAAttestationServiceKey: strings.TrimSpace(os.Getenv("NVIDIA_ATTESTATION_SERVICE_KEY")),
 		Host:                        defaultHost,
 		InferenceTokenPublicKey:     strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_PUBLIC_KEY")),
-		LogLevel:                    string(schemas.LogLevelInfo),
-		LogOutputStyle:              string(schemas.LoggerOutputTypeJSON),
+		LogLevel:                    slog.LevelInfo,
+		LogOutputStyle:              logStyleJSON,
 		MaxRequestBodyMiB:           defaultMaxRequestBodyMiB,
 		AnthropicBaseURL:            strings.TrimSpace(os.Getenv("ANTHROPIC_BASE_URL")),
 		ChutesAPIKey:                strings.TrimSpace(os.Getenv("CHUTES_API_KEY")),
@@ -297,26 +300,28 @@ func (c Config) Validate() error {
 }
 
 func (c Config) validateOperationalLogging() error {
-	switch schemas.LogLevel(c.LogLevel) {
-	case schemas.LogLevelDebug, schemas.LogLevelInfo, schemas.LogLevelWarn, schemas.LogLevelError:
-	default:
-		return fmt.Errorf("unsupported log level")
-	}
-	switch schemas.LoggerOutputType(c.LogOutputStyle) {
-	case schemas.LoggerOutputTypeJSON, schemas.LoggerOutputTypePretty:
-	default:
+	if c.LogOutputStyle != logStyleJSON && c.LogOutputStyle != logStylePretty {
 		return fmt.Errorf("unsupported log output style")
 	}
 	if !c.Confidential.Enabled || c.Confidential.Environment == "local" {
 		return nil
 	}
-	if schemas.LogLevel(c.LogLevel) == schemas.LogLevelDebug {
+	if c.LogLevel < slog.LevelInfo {
 		return fmt.Errorf("debug logging is not permitted in a non-local confidential runtime")
 	}
-	if schemas.LoggerOutputType(c.LogOutputStyle) != schemas.LoggerOutputTypeJSON {
+	if c.LogOutputStyle != logStyleJSON {
 		return fmt.Errorf("JSON logging is required in a non-local confidential runtime")
 	}
 	return nil
+}
+
+// Logger writes the gateway's own log lines to standard output at the configured level and style.
+func (c Config) Logger() *slog.Logger {
+	options := &slog.HandlerOptions{Level: c.LogLevel}
+	if c.LogOutputStyle == logStylePretty {
+		return slog.New(slog.NewTextHandler(os.Stdout, options))
+	}
+	return slog.New(slog.NewJSONHandler(os.Stdout, options))
 }
 
 type ConfidentialSecretLookup interface {

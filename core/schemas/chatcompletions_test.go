@@ -269,62 +269,6 @@ func TestBifrostLLMUsageNormalizeReasoningTokens(t *testing.T) {
 	nilUsage.NormalizeReasoningTokens()
 }
 
-func TestReasoningTokensReportedSurvivesDecodingConversionAndMerging(t *testing.T) {
-	cases := map[string]bool{
-		`{"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":0}}`:    true,
-		`{"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":2}}`:    true,
-		`{"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":null}}`: false,
-		`{"completion_tokens":3,"completion_tokens_details":{"audio_tokens":0}}`:        false,
-		`{"completion_tokens":3,"reasoning_tokens":2}`:                                  true,
-		`{"completion_tokens":3}`: false,
-	}
-	for payload, want := range cases {
-		var usage BifrostLLMUsage
-		if err := Unmarshal([]byte(payload), &usage); err != nil {
-			t.Fatal(err)
-		}
-		usage.NormalizeReasoningTokens()
-		got := usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokensReported
-		if got != want {
-			t.Fatalf("%s: reported = %v, want %v", payload, got, want)
-		}
-	}
-
-	var responses ResponsesResponseUsage
-	if err := Unmarshal([]byte(`{"output_tokens":3,"output_tokens_details":{"reasoning_tokens":0}}`), &responses); err != nil {
-		t.Fatal(err)
-	}
-	if !responses.OutputTokensDetails.ReasoningTokensReported {
-		t.Fatal("Responses usage lost the reported count")
-	}
-	chat := responses.ToBifrostLLMUsage()
-	if !chat.CompletionTokensDetails.ReasoningTokensReported {
-		t.Fatal("conversion to Chat usage lost the reported count")
-	}
-	if !chat.ToResponsesResponseUsage().OutputTokensDetails.ReasoningTokensReported {
-		t.Fatal("conversion back to Responses usage lost the reported count")
-	}
-	unreported := &BifrostLLMUsage{CompletionTokens: 1, CompletionTokensDetails: &ChatCompletionTokensDetails{}}
-	if !MergeBifrostLLMUsage(unreported, chat).CompletionTokensDetails.ReasoningTokensReported {
-		t.Fatal("merging lost the reported count")
-	}
-	for details, want := range map[*ChatCompletionTokensDetails]string{
-		chat.CompletionTokensDetails: `{"reasoning_tokens":0}`,
-		{}:                           `{}`,
-		{ReasoningTokens: 2, ReasoningTokensReported: true}: `{"reasoning_tokens":2}`,
-		{AudioTokens: 1, ReasoningTokensReported: true}:     `{"audio_tokens":1,"reasoning_tokens":0}`,
-	} {
-		encoded, err := Marshal(details)
-		if err != nil || string(encoded) != want {
-			t.Fatalf("encoded %s, %v; want %s", encoded, err, want)
-		}
-		var decoded ChatCompletionTokensDetails
-		if err := Unmarshal(encoded, &decoded); err != nil || decoded != *details {
-			t.Fatalf("%s did not round-trip: %#v, %v", encoded, decoded, err)
-		}
-	}
-}
-
 func BenchmarkBifrostLLMUsageUnmarshal(b *testing.B) {
 	cases := map[string][]byte{
 		"openai": []byte(`{"prompt_tokens":1200,"completion_tokens":300,"total_tokens":1500,"prompt_tokens_details":{"cached_tokens":1024,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":180,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0}}`),
@@ -479,6 +423,54 @@ func BenchmarkChatMessageUnmarshalAssistant(b *testing.B) {
 	}
 }
 
+func TestBifrostCostZeroTotalSurvivesRoundTrip(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"bare zero", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":0}`, `{"total_cost":0}`},
+		{"nested zero total", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":{"total_cost":0}}`, `{"total_cost":0}`},
+		{"nested zero split", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":{"input_cost":0,"output_cost":0,"total_cost":0}}`, `{"total_cost":0}`},
+		{"bare nonzero", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":0.25}`, `{"total_cost":0.25}`},
+		{"nested split", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":{"input_cost":0.1,"output_cost":0.15,"total_cost":0.25}}`, `{"input_cost":0.1,"output_cost":0.15,"total_cost":0.25}`},
+		{"absent", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}`, ""},
+		{"null", `{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":null}`, ""},
+	}
+	marshalers := map[string]func(any) ([]byte, error){
+		"sonic":         Marshal,
+		"encoding/json": json.Marshal,
+	}
+	for _, tc := range cases {
+		for mName, marshal := range marshalers {
+			t.Run(tc.name+"/"+mName, func(t *testing.T) {
+				var u BifrostLLMUsage
+				if err := Unmarshal([]byte(tc.in), &u); err != nil {
+					t.Fatal(err)
+				}
+				out, err := marshal(&u)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got map[string]json.RawMessage
+				if err := json.Unmarshal(out, &got); err != nil {
+					t.Fatal(err)
+				}
+				cost, ok := got["cost"]
+				if tc.want == "" {
+					if ok {
+						t.Fatalf("cost must stay absent, got %s in %s", cost, out)
+					}
+					return
+				}
+				if !ok || string(cost) != tc.want {
+					t.Fatalf("cost = %s, want %s (usage %s)", cost, tc.want, out)
+				}
+			})
+		}
+	}
+}
+
 // A custom tool call keeps its name and input through a JSON round trip, and is not
 // sent with an empty function object, on both the message and the stream delta.
 func TestChatAssistantMessageToolCall_CustomRoundTrip(t *testing.T) {
@@ -533,6 +525,38 @@ func BenchmarkChatStreamDeltaToolCallMarshal(b *testing.B) {
 	}
 }
 
+func TestResponsesUsageZeroCostSurvivesRoundTrip(t *testing.T) {
+	var u ResponsesResponseUsage
+	if err := Unmarshal([]byte(`{"input_tokens":3,"output_tokens":1,"total_tokens":4,"cost":0}`), &u); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Marshal(&u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"cost":{"total_cost":0}`) {
+		t.Fatalf("zero cost lost on the responses usage: %s", out)
+	}
+}
+
+func BenchmarkBifrostLLMUsageMarshalCost(b *testing.B) {
+	cases := map[string]*BifrostLLMUsage{
+		"zero":  {PromptTokens: 1200, CompletionTokens: 300, TotalTokens: 1500, Cost: &BifrostCost{}},
+		"total": {PromptTokens: 1200, CompletionTokens: 300, TotalTokens: 1500, Cost: &BifrostCost{TotalCost: 0.0042}},
+		"split": {PromptTokens: 1200, CompletionTokens: 300, TotalTokens: 1500, Cost: &BifrostCost{InputCost: 0.003, OutputCost: 0.0012, TotalCost: 0.0042}},
+	}
+	for name, u := range cases {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := Marshal(u); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestChatToolChoiceAllowedTools_CustomEntryRoundTrip(t *testing.T) {
 	in := `{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"custom","custom":{"name":"exec"}},{"type":"function","function":{"name":"get_weather"}}]}}`
 	var choice ChatToolChoice
@@ -540,6 +564,26 @@ func TestChatToolChoiceAllowedTools_CustomEntryRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := json.Marshal(choice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != in {
+		t.Fatalf("got  %s\nwant %s", out, in)
+	}
+}
+
+// TestChatToolRoundTripPreservesExplicitEmptyRequired checks that an explicit
+// required: [] survives decode and re-encode on the /v1/chat/completions ingress.
+func TestChatToolRoundTripPreservesExplicitEmptyRequired(t *testing.T) {
+	in := `{"type":"function","function":{"name":"run_tests","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":false},"strict":true}}`
+	var tool ChatTool
+	if err := Unmarshal([]byte(in), &tool); err != nil {
+		t.Fatal(err)
+	}
+	if tool.Function == nil || tool.Function.Parameters == nil || tool.Function.Parameters.Required == nil {
+		t.Fatal("decode must keep an explicit [] distinct from an absent required")
+	}
+	out, err := MarshalSorted(tool)
 	if err != nil {
 		t.Fatal(err)
 	}

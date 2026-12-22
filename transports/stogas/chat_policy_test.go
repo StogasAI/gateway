@@ -16,7 +16,6 @@ import (
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
-	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -95,15 +94,10 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"tool choice shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","name":"lookup"}}`, "tool_choice.name is not supported"},
 		{"tool choice unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","function":{"name":"lookup","future":true}}}`, "tool_choice.function.future is not supported"},
 		{"anthropic hosted tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Only function and custom tools"},
-		{"anthropic custom tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"custom_tool"}}]}`, "custom tool calling is not supported for the selected deployment"},
+		{"anthropic custom tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"custom_tool"}}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"anthropic custom call", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"custom","custom":{"name":"dial","input":"555"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"},{"role":"user","content":"again"}]}`, "messages[1].tool_calls[0]: custom tool calls are not supported for the selected deployment"},
 		{"chutes custom call", `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"custom","custom":{"name":"dial","input":"555"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"},{"role":"user","content":"again"}]}`, "messages[1].tool_calls[0]: custom tool calls are not supported for the selected deployment"},
 		{"anthropic trailing assistant prefill whitespace", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"complete this"},{"role":"assistant","content":"answer: "}]}`, "must not end in whitespace"},
-		{"Anthropic reordered system message", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"user","content":"continue"}]}`, "cannot be preserved after the conversation starts"},
-		{"Sonnet 5 mid-conversation system", `{"model":"anthropic-claude-sonnet-5","messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"}]}`, "cannot be preserved after the conversation starts"},
-		{"Anthropic mid-conversation system placement", `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"user","content":"continue"}]}`, "must be last or immediately precede an assistant turn"},
-		{"Anthropic system group before user", `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"developer","content":"more"},{"role":"user","content":"continue"}]}`, "messages[2].role must be last or immediately precede an assistant turn"},
-		{"Anthropic system after assistant", `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"first"},{"role":"assistant","content":"answer"},{"role":"system","content":"new policy"}]}`, "messages[2].role must immediately follow a user message or tool result"},
 		{"metadata non-string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a":1}}`, "metadata.a must be a string"},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"team":"a\nb"}}`, "metadata.team must be a valid string up to 512 bytes without control characters"},
 		{"metadata NUL key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a\u0000":"b"}}`, "metadata keys must be valid strings up to 64 bytes without control characters"},
@@ -229,11 +223,7 @@ func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 				if err := PrepareProviderRequest(ctx, state, request); err != nil {
 					t.Fatalf("PrepareProviderRequest returned error: %v", err)
 				}
-				var getter providerutils.RequestBodyGetter = request.ChatRequest
-				if request.ResponsesRequest != nil {
-					getter = request.ResponsesRequest
-				}
-				wireBody := preparedProviderBody(t, ctx, getter)
+				wireBody := preparedProviderBody(t, ctx)
 				var wire struct {
 					ToolChoice map[string]any `json:"tool_choice"`
 				}
@@ -555,7 +545,7 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// The client sends back a reply's tool call with its index, which no provider gets.
+			// The client sends back a reply's tool call with its index.
 			body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"find the record"},{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"key\":\"value\"}"}}]},{"role":"tool","tool_call_id":"call_1","content":"record-result"},{"role":"user","content":"continue"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`, tc.model)
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
 			if err != nil {
@@ -577,7 +567,7 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			wireBody := preparedProviderBody(t, ctx, request.ChatRequest)
+			wireBody := preparedProviderBody(t, ctx)
 			var wire map[string]any
 			if err := json.Unmarshal(wireBody, &wire); err != nil {
 				t.Fatalf("decode prepared provider body: %v\n%s", err, wireBody)
@@ -597,9 +587,6 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 				function, functionOK := call["function"].(map[string]any)
 				if !callOK || !functionOK || call["id"] != "call_1" || call["type"] != "function" || function["name"] != "lookup" || function["arguments"] != `{"key":"value"}` {
 					t.Fatalf("tool call changed on OpenAI-format wire: %#v\n%s", call, wireBody)
-				}
-				if _, exists := call["index"]; exists {
-					t.Fatalf("stream-only tool-call index leaked to OpenAI-format wire: %#v\n%s", call, wireBody)
 				}
 				if !resultsOK || results["role"] != "tool" || results["tool_call_id"] != "call_1" || results["content"] != "record-result" {
 					t.Fatalf("tool result changed on OpenAI-format wire: %#v\n%s", results, wireBody)
@@ -670,107 +657,9 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			wireBody := preparedProviderBody(t, ctx, request.ChatRequest)
+			wireBody := preparedProviderBody(t, ctx)
 			if !strings.Contains(string(wireBody), `"type":"thinking"`) || !strings.Contains(string(wireBody), `"thinking":"visible thought"`) || !strings.Contains(string(wireBody), `"signature":"signed-thought"`) || !strings.Contains(string(wireBody), `"type":"redacted_thinking"`) || !strings.Contains(string(wireBody), `"data":"opaque-redacted"`) {
 				t.Fatalf("signed reasoning history changed on Anthropic-family wire: %s", wireBody)
-			}
-		})
-	}
-}
-
-// A system message keeps its place on every model that takes the role, also after tool
-// results, beside other system messages, and before an assistant turn that opens with
-// reasoning or a tool call, so the next request sends the same history.
-func TestAnthropicMidConversationSystemMessagesReachProviderWireInPlace(t *testing.T) {
-	answer := `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[],"logprobs":[]}]}`
-	tests := []struct {
-		body  string
-		name  string
-		path  string
-		roles []string
-	}{
-		{
-			name:  "Opus Chat",
-			path:  "/v1/chat/completions",
-			body:  `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]}`,
-			roles: []string{"user", "system", "assistant", "user"},
-		},
-		{
-			name:  "Azure Claude Chat",
-			path:  "/v1/chat/completions",
-			body:  `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]}`,
-			roles: []string{"user", "system", "assistant", "user"},
-		},
-		{
-			name: "Opus Chat after tool results",
-			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-8","tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}],"messages":[{"role":"user","content":"first"},` +
-				`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"},` +
-				`{"role":"system","content":"new policy"},{"role":"developer","content":"more"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]}`,
-			roles: []string{"user", "assistant", "user", "system", "system", "assistant", "user"},
-		},
-		{
-			name:  "Opus Responses",
-			path:  "/v1/responses",
-			body:  `{"model":"anthropic-claude-opus-4-8","input":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},` + answer + `,{"role":"user","content":"continue"}]}`,
-			roles: []string{"user", "system", "assistant", "user"},
-		},
-		{
-			name: "Opus Responses before reasoning",
-			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-opus-4-8","input":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},` +
-				`{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"` + claudeThinkingContent(t, "Plan.") + `"},` + answer + `,{"role":"user","content":"continue"}]}`,
-			roles: []string{"user", "system", "assistant", "user"},
-		},
-		{
-			name: "Opus Responses before a tool call",
-			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-opus-4-8","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],"input":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},` +
-				`{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"done"}]}`,
-			roles: []string{"user", "system", "assistant", "user"},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: tc.path, Body: []byte(tc.body)})
-			if err != nil {
-				t.Fatalf("ResolveRequest returned error: %v", err)
-			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
-				t.Fatalf("ValidateRequest returned error: %v", err)
-			}
-			if err := state.Adapter.SanitizeRequest(state); err != nil {
-				t.Fatalf("SanitizeRequest returned error: %v", err)
-			}
-			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.RequestType)
-			request, err := resolution.ToBifrost(ctx)
-			if err != nil {
-				t.Fatalf("ToBifrost returned error: %v", err)
-			}
-			if err := PrepareProviderRequest(ctx, state, request); err != nil {
-				t.Fatalf("PrepareProviderRequest returned error: %v", err)
-			}
-			var wire map[string]any
-			var wireBody []byte
-			if request.ChatRequest != nil {
-				wireBody = preparedProviderBody(t, ctx, request.ChatRequest)
-			} else {
-				wireBody = preparedProviderBody(t, ctx, request.ResponsesRequest)
-			}
-			if err := json.Unmarshal(wireBody, &wire); err != nil {
-				t.Fatalf("decode provider request: %v\n%s", err, wireBody)
-			}
-			messages, ok := wire["messages"].([]any)
-			if !ok || len(messages) != len(tc.roles) {
-				t.Fatalf("provider message sequence changed: %#v\n%s", wire["messages"], wireBody)
-			}
-			for index, want := range tc.roles {
-				message, ok := messages[index].(map[string]any)
-				if !ok || message["role"] != want {
-					t.Fatalf("provider message %d role = %#v, want %q\n%s", index, message["role"], want, wireBody)
-				}
 			}
 		})
 	}
@@ -959,7 +848,7 @@ func TestAnthropicResponsesCacheControlOnImageAndFileReachesTheWire(t *testing.T
 			} `json:"content"`
 		} `json:"messages"`
 	}
-	wireBody := preparedProviderBody(t, ctx, request.ResponsesRequest)
+	wireBody := preparedProviderBody(t, ctx)
 	if err := json.Unmarshal(wireBody, &wire); err != nil {
 		t.Fatalf("decode provider request: %v\n%s", err, wireBody)
 	}
@@ -1236,9 +1125,9 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 			}
 			var wire []byte
 			if request.ChatRequest != nil {
-				wire = preparedProviderBody(t, ctx, request.ChatRequest)
+				wire = preparedProviderBody(t, ctx)
 			} else {
-				wire = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				wire = preparedProviderBody(t, ctx)
 			}
 			var payload map[string]any
 			if err := json.Unmarshal(wire, &payload); err != nil {
@@ -1826,10 +1715,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"user refusal block", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"refusal","refusal":"no"}]}]}`, "supported only for assistant history"},
 		{"user message phase", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","phase":"final_answer","content":"hi"}]}`, "input[0].phase must be commentary or final_answer on an assistant message"},
 		{"unknown phase", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","phase":"draft","content":[{"type":"output_text","text":"answer"}]},{"role":"user","content":"continue"}]}`, "input[0].phase must be commentary or final_answer on an assistant message"},
-		{"Anthropic reordered Responses system message", `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"user","content":"continue"}]}`, "cannot be preserved after the conversation starts"},
-		{"Sonnet 5 Responses mid-conversation system", `{"model":"anthropic-claude-sonnet-5","input":[{"role":"user","content":"first"},{"role":"system","content":"new policy"}]}`, "cannot be preserved after the conversation starts"},
-		{"Anthropic Responses mid-conversation system placement", `{"model":"anthropic-claude-opus-4-8","input":[{"role":"user","content":"first"},{"role":"system","content":"new policy"},{"role":"user","content":"continue"}]}`, "must be last or immediately precede an assistant turn"},
-		{"Anthropic Responses system after assistant", `{"model":"anthropic-claude-opus-4-8","input":[{"role":"user","content":"first"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[],"logprobs":[]}]},{"role":"developer","content":"new policy"}]}`, "input[2].role must immediately follow a user message or tool result"},
 		{"output annotation unknown field", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[{"type":"url_citation","start_index":0,"end_index":6,"title":"source","url":"https://example.com","future":true}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`, "annotations[0].future is not supported"},
 		{"output annotation reversed range", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[{"type":"url_citation","start_index":6,"end_index":0,"title":"source","url":"https://example.com"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`, "end_index must be an integer at or after start_index"},
 		{"output logprob bad byte", `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[],"logprobs":[{"token":"a","logprob":-0.1,"bytes":[256],"top_logprobs":[]}]}]},{"role":"user","content":"continue"}]}`, "bytes must contain integers from 0 to 255"},
@@ -1933,12 +1818,12 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"namespaces share a name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]},{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"get"}]}]}`, "tools[1].name duplicates another namespace"},
 		{"functions namespace repeats a top-level tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"find"},{"type":"namespace","name":"functions","description":"","tools":[{"type":"function","name":"find"}]}]}`, "tools[1].tools[0].name duplicates another client tool"},
 		{"tool choice names a namespace tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]}],"tool_choice":{"type":"function","name":"find"}}`, "tool_choice selects an unknown function tool"},
-		{"anthropic namespace custom tool", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "custom tool calling is not supported for the selected deployment"},
+		{"anthropic namespace custom tool", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"anthropic call to an undeclared namespace", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"function_call","call_id":"call_1","namespace":"erp","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"none"}],"tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "input[0].name must name a tool in namespace erp in tools for Anthropic-format deployments"},
 		{"openai memory", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"memory"}]}`, "memory is not supported"},
 		{"openai programmatic tool calling", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, remote MCP, and priced hosted web search tools are supported"},
 		{"bedrock remote mcp", `{"model":"aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
-		{"anthropic custom", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "custom tool calling is not supported for the selected deployment"},
+		{"anthropic custom", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"anthropic local shell", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch"},
 		{"anthropic max uses too large", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","max_uses":129}]}`, "max_uses is outside the supported range"},
 		{"anthropic web fetch max uses too large", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_uses":129}]}`, "max_uses is outside the supported range"},
@@ -2340,12 +2225,12 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						switch {
 						case cloudClaude && wireInterface == "chat_completions":
 							var bifrostErr *schemas.BifrostError
-							if wireBytes, bifrostErr = prepareChatProviderBody(ctx, request.ChatRequest, false, source.Hosting); bifrostErr != nil {
+							if wireBytes, bifrostErr = prepareChatProviderBody(ctx, resolution, request.ChatRequest, false); bifrostErr != nil {
 								t.Fatalf("prepare cloud Claude chat body: %v", bifrostErr)
 							}
 						case cloudClaude && wireInterface != "chat_completions":
 							var bifrostErr *schemas.BifrostError
-							if wireBytes, bifrostErr = prepareResponsesProviderBody(ctx, request.ResponsesRequest, false, source.Hosting); bifrostErr != nil {
+							if wireBytes, bifrostErr = prepareResponsesProviderBody(ctx, resolution, request.ResponsesRequest, false); bifrostErr != nil {
 								t.Fatalf("prepare cloud Claude Responses body: %v", bifrostErr)
 							}
 						case usesAnthropicWire && wireInterface == "chat_completions":
@@ -2376,9 +2261,9 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 								t.Fatalf("prepare provider body: %v", err)
 							}
 							if wireInterface == "chat_completions" {
-								wireBytes = preparedProviderBody(t, ctx, request.ChatRequest)
+								wireBytes = preparedProviderBody(t, ctx)
 							} else {
-								wireBytes = preparedProviderBody(t, ctx, request.ResponsesRequest)
+								wireBytes = preparedProviderBody(t, ctx)
 							}
 						case provider == catalog.ProviderChutes && wireInterface == "chat_completions":
 							var bifrostErr *schemas.BifrostError
@@ -2785,7 +2670,7 @@ func TestResponsesClientToolContinuationReachesProviderWireLosslessly(t *testing
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			wireBody := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			wireBody := preparedProviderBody(t, ctx)
 			var wire map[string]any
 			if err := json.Unmarshal(wireBody, &wire); err != nil {
 				t.Fatalf("decode prepared provider body: %v\n%s", err, wireBody)
@@ -2890,7 +2775,7 @@ func TestResponsesAssistantOutputHistoryReachesProviderWireLosslessly(t *testing
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			wireBody := string(preparedProviderBody(t, ctx, request.ResponsesRequest))
+			wireBody := string(preparedProviderBody(t, ctx))
 			if !strings.Contains(wireBody, "answer https://example.com") {
 				t.Fatalf("assistant output text changed on provider wire: %s", wireBody)
 			}
@@ -2950,7 +2835,7 @@ func TestResponsesCustomToolContinuationReachesOpenAIWireLosslessly(t *testing.T
 	var wire struct {
 		Input []map[string]any `json:"input"`
 	}
-	wireBody := preparedProviderBody(t, ctx, request.ResponsesRequest)
+	wireBody := preparedProviderBody(t, ctx)
 	if err := json.Unmarshal(wireBody, &wire); err != nil {
 		t.Fatalf("decode prepared provider body: %v\n%s", err, wireBody)
 	}
@@ -2970,6 +2855,49 @@ func sameJSON(t *testing.T, left, right []byte) bool {
 		t.Fatalf("decode %s: %v", right, err)
 	}
 	return reflect.DeepEqual(leftValue, rightValue)
+}
+
+// sameChatJSON is sameJSON for Chat Completions bodies and messages, apart from what core writes
+// into each call of the history: the index that a stream gives a call, and an empty function beside
+// a custom call. The providers take both (captures openai/chat-tool-call-forms,
+// azure/open-model-reasoning-history, chutes/reasoning-history and
+// google-cloud/chat-completions-reasoning).
+func sameChatJSON(t *testing.T, left, right []byte) bool {
+	t.Helper()
+	var withoutCallFields func(value any) any
+	withoutCallFields = func(value any) any {
+		switch value := value.(type) {
+		case []any:
+			for index := range value {
+				value[index] = withoutCallFields(value[index])
+			}
+		case map[string]any:
+			for name := range value {
+				value[name] = withoutCallFields(value[name])
+			}
+			_, isCustom := value["custom"].(map[string]any)
+			function, _ := value["function"].(map[string]any)
+			if value["id"] != nil && (isCustom || function != nil) {
+				delete(value, "index")
+				if isCustom && function["name"] == nil && function["arguments"] == "" {
+					delete(value, "function")
+				}
+			}
+		}
+		return value
+	}
+	plain := func(document []byte) []byte {
+		var value any
+		if err := json.Unmarshal(document, &value); err != nil {
+			t.Fatalf("decode %s: %v", document, err)
+		}
+		encoded, err := json.Marshal(withoutCallFields(value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encoded
+	}
+	return sameJSON(t, plain(left), plain(right))
 }
 
 // OpenAI's shell and apply_patch tools run on the client and replay without stored state, so the
@@ -3005,7 +2933,7 @@ func TestResponsesShellAndPatchContinuationReachesOpenAIWireLosslessly(t *testin
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
-	wireBody := preparedProviderBody(t, ctx, request.ResponsesRequest)
+	wireBody := preparedProviderBody(t, ctx)
 	var wire struct {
 		Input      []json.RawMessage `json:"input"`
 		Tools      json.RawMessage   `json:"tools"`
@@ -3062,7 +2990,7 @@ func TestOpenAIAllowedToolsChoiceReachesProviderWireExactly(t *testing.T) {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
-	wireBody := preparedProviderBody(t, ctx, request.ResponsesRequest)
+	wireBody := preparedProviderBody(t, ctx)
 	var wire struct {
 		ToolChoice struct {
 			Mode  string           `json:"mode"`
@@ -3715,7 +3643,8 @@ func TestClaudeWebSearchTakesOnlyLiveAccess(t *testing.T) {
 	}
 }
 
-func TestAnthropicSamplingParametersReachProviderRequestUnchanged(t *testing.T) {
+// Fields that only Claude has reach it through both interfaces, with values that Claude itself checks.
+func TestClaudesOwnParametersReachTheProviderRequest(t *testing.T) {
 	tests := []struct {
 		name string
 		path string
@@ -3724,12 +3653,12 @@ func TestAnthropicSamplingParametersReachProviderRequestUnchanged(t *testing.T) 
 		{
 			name: "chat",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_p":1.2,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
+			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
 		},
 		{
 			name: "responses",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","temperature":1.1,"top_p":1.2,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
+			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
 		},
 	}
 	for _, tc := range tests {
@@ -3771,8 +3700,8 @@ func TestAnthropicSamplingParametersReachProviderRequestUnchanged(t *testing.T) 
 				if wireReq.TopK == nil || *wireReq.TopK != 0 {
 					t.Fatalf("expected Anthropic chat top_k=0, got %#v", wireReq.TopK)
 				}
-				if wireReq.Temperature == nil || *wireReq.Temperature != 1.1 || wireReq.TopP == nil || *wireReq.TopP != 1.2 {
-					t.Fatalf("expected both provider-owned sampling values on the wire, got temperature=%#v top_p=%#v", wireReq.Temperature, wireReq.TopP)
+				if wireReq.Temperature == nil || *wireReq.Temperature != 1.1 {
+					t.Fatalf("expected the temperature on the wire, got %#v", wireReq.Temperature)
 				}
 				if !slices.Equal(wireReq.StopSequences, []string{"END"}) {
 					t.Fatalf("expected Anthropic chat stop_sequences, got %#v", wireReq.StopSequences)
@@ -3805,8 +3734,8 @@ func TestAnthropicSamplingParametersReachProviderRequestUnchanged(t *testing.T) 
 				if wireBody["top_k"] != float64(0) {
 					t.Fatalf("expected Anthropic responses top_k=0, got %#v", wireBody["top_k"])
 				}
-				if wireBody["temperature"] != 1.1 || wireBody["top_p"] != 1.2 {
-					t.Fatalf("expected both provider-owned sampling values on the wire, got temperature=%#v top_p=%#v", wireBody["temperature"], wireBody["top_p"])
+				if wireBody["temperature"] != 1.1 {
+					t.Fatalf("expected the temperature on the wire, got %#v", wireBody["temperature"])
 				}
 				if stops, ok := wireBody["stop_sequences"].([]any); !ok || len(stops) != 1 || stops[0] != "END" {
 					t.Fatalf("expected Anthropic responses stop_sequences, got %#v", wireBody["stop_sequences"])

@@ -173,6 +173,11 @@ type Deployment struct {
 	startedAt time.Time
 }
 
+// ReasonsByDefault reports whether the model reasons for a request that sets no reasoning.
+func (d Deployment) ReasonsByDefault() bool {
+	return d.Reasoning == "required" || d.ReasoningDefault != nil && *d.ReasoningDefault != "none"
+}
+
 type DataHandling struct {
 	ProcessingLocation string `json:"processingLocation"`
 	StorageLocation    string `json:"storageLocation"`

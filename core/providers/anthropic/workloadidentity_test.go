@@ -544,20 +544,6 @@ func TestReadIdentityTokenErrors(t *testing.T) {
 	require.Contains(t, bErr.Error.Message, "no identity_source")
 }
 
-func TestWorkloadIdentityRefusesTokenFileWhenHostIdentityDisabled(t *testing.T) {
-	previous := schemas.UseHostCloudCredentials
-	schemas.UseHostCloudCredentials = false
-	t.Cleanup(func() { schemas.UseHostCloudCredentials = previous })
-
-	_, bErr := readIdentityToken(fileSource(writeIdentityTokenFile(t, fakeIdentityToken(`{"sub":"s"}`))))
-	require.NotNil(t, bErr)
-	require.Equal(t, schemas.ErrHostCloudCredentials.Error(), bErr.Error.Message)
-
-	token, bErr := readIdentityToken(inlineSource("inline-token"))
-	require.Nil(t, bErr)
-	require.Equal(t, "inline-token", token)
-}
-
 // Identity token files are read only from the allowed credential directories, which the operator sets
 // in the environment, so whoever can edit a key cannot have Bifrost read an arbitrary local file and
 // send it to the token endpoint.

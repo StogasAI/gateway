@@ -421,6 +421,45 @@ func TestEstimateCountsCustomToolCall(t *testing.T) {
 	}
 }
 
+// A cancelled Responses request counts each custom call's input and each result's output once.
+func TestEstimateCountsResponsesCustomToolHistory(t *testing.T) {
+	c, _ := selectCounter("")
+	const input = "SELECT city, temperature FROM forecasts WHERE day = 'today'"
+	const output = "Paris 18C, Lisbon 22C, Oslo 9C"
+	history := func(input string, output *schemas.ResponsesToolMessageOutputStruct) *schemas.BifrostRequest {
+		rr := chatRequest("unknown").ChatRequest.ToResponsesRequest()
+		rr.Input = append(rr.Input,
+			schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeCustomToolCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{
+				CallID: new("call_1"), Name: new("run_sql"), ResponsesCustomToolCall: &schemas.ResponsesCustomToolCall{Input: input}}},
+			schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeCustomToolCallOutput), ResponsesToolMessage: &schemas.ResponsesToolMessage{
+				CallID: new("call_1"), Output: output}},
+		)
+		return &schemas.BifrostRequest{RequestType: schemas.ResponsesStreamRequest, ResponsesRequest: rr}
+	}
+	prompt := func(request *schemas.BifrostRequest) int {
+		err := cancellation()
+		estimateFrom(newContext(), chatSnapshot("hello world", false), request, "unknown", err)
+		if err.ExtraFields.BilledUsage == nil {
+			t.Fatal("no usage estimated")
+		}
+		return err.ExtraFields.BilledUsage.PromptTokens
+	}
+	inputTokens, _ := c.count(input)
+	outputTokens, _ := c.count(output)
+	empty := prompt(history("", &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: new("")}))
+
+	asString := prompt(history(input, &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: new(output)}))
+	if got, want := asString-empty, inputTokens+outputTokens; got != want {
+		t.Fatalf("custom tool history added %d prompt tokens, want %d (input %d + output %d)", got, want, inputTokens, outputTokens)
+	}
+	asBlocks := prompt(history(input, &schemas.ResponsesToolMessageOutputStruct{ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{
+		{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: new(output)},
+	}}))
+	if got, want := asBlocks-empty, inputTokens+outputTokens; got != want {
+		t.Fatalf("custom tool history with block output added %d prompt tokens, want %d", got, want)
+	}
+}
+
 func TestEstimateResponsesSnapshot(t *testing.T) {
 	snapshot := &schemas.BifrostResponse{ResponsesResponse: chatSnapshot("hello world", false).ChatResponse.ToBifrostResponsesResponse()}
 	request := &schemas.BifrostRequest{RequestType: schemas.ResponsesStreamRequest, ResponsesRequest: chatRequest("unknown").ChatRequest.ToResponsesRequest()}

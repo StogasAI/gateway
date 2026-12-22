@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	stogas "github.com/maximhq/bifrost/transports/stogas"
 )
 
 // providerResult is one provider call's outcome. ctx is the call's own
@@ -18,15 +19,14 @@ type providerResult[T any] struct {
 	called   bool
 }
 
-type providerStreamStart = providerResult[chan *schemas.BifrostStreamChunk]
+type providerStreamStart = providerResult[stogas.ProviderStream]
 
-// Canceling the provider is a request to stop, not proof that its goroutines
-// and buffers have been released. The returned channel closes after the core's
-// first-chunk bridge has drained its source. Keep work admission until then.
+// finishProviderStream stops a stream and returns once its provider's goroutine has ended, which
+// closes the channel. Until then the goroutine holds its buffers, so the request stays admitted.
 func finishProviderStream(cancel context.CancelFunc, pending <-chan providerStreamStart, stream chan *schemas.BifrostStreamChunk) {
 	cancel()
 	if pending != nil {
-		stream = (<-pending).response
+		stream = (<-pending).response.Chunks
 	}
 	if stream != nil {
 		for range stream {

@@ -2,8 +2,11 @@ package stogashttp
 
 import (
 	"bytes"
+	"errors"
+	"reflect"
 	"testing"
 
+	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -138,5 +141,119 @@ func TestPublicResponsesNameTheCatalogModelThatServed(t *testing.T) {
 	var absent *schemas.BifrostResponsesResponse
 	if wire, err := marshalPayload(publicResponsePayload(absent, "gpt-5.6-sol")); err != nil || string(wire) != "null" {
 		t.Fatalf("absent response = %s, %v", wire, err)
+	}
+}
+
+// Core completes a response with OpenAI's defaults field by field. Each field that a response can have
+// still reaches the client, except core's own notes and what the gateway asks no provider for.
+func TestEveryFieldOfAResponseReachesTheClient(t *testing.T) {
+	leftOut := map[string]bool{
+		"ExtraFields": true, "ProviderExtraFields": true, "ProviderJob": true, "ToolContext": true,
+		"Diagnostics": true, "SafeguardResults": true, "InputTransformations": true,
+		"ToolUsage": true, // Usage.ToolUsage repeats it, and the client gets that one in its place.
+	}
+	// Core would complete the empty values of these.
+	whole := map[string]any{
+		"ServiceTier": new(schemas.BifrostServiceTierPriority),
+		"Text":        &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "text"}, Verbosity: new("low")},
+		"Usage": &schemas.ResponsesResponseUsage{InputTokens: 3, ToolUsage: &schemas.ToolUsage{},
+			InputTokensDetails: &schemas.ResponsesResponseInputTokens{}, OutputTokensDetails: &schemas.ResponsesResponseOutputTokens{}},
+	}
+	kind := reflect.TypeFor[schemas.BifrostResponsesResponse]()
+	for index := range kind.NumField() {
+		name := kind.Field(index).Name
+		if leftOut[name] {
+			continue
+		}
+		response := &schemas.BifrostResponsesResponse{}
+		value := reflect.ValueOf(response).Elem().Field(index)
+		switch stated, ok := whole[name]; {
+		case ok:
+			value.Set(reflect.ValueOf(stated))
+		case value.Kind() == reflect.Pointer:
+			value.Set(reflect.New(value.Type().Elem()))
+		case value.Kind() == reflect.Slice:
+			value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+		case value.Kind() == reflect.String:
+			value.SetString("stated")
+		case value.Kind() == reflect.Int:
+			value.SetInt(1)
+		default:
+			t.Fatalf("%s needs a value here", name)
+		}
+		for form, shown := range map[string]*schemas.BifrostResponsesResponse{
+			"whole":    unaryResponsePayload(&schemas.BifrostResponse{ResponsesResponse: response}, "").(publicResponsesResponse).response,
+			"streamed": responsesStreamPayload(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: response}, "").(publicResponsesStreamResponse).response.Response,
+		} {
+			if got := reflect.ValueOf(shown).Elem().Field(index); !reflect.DeepEqual(got.Interface(), value.Interface()) {
+				t.Errorf("%s of a %s response = %#v", name, form, got)
+			}
+		}
+	}
+}
+
+func TestEveryFieldOfAnEventReachesTheClient(t *testing.T) {
+	leftOut := map[string]bool{
+		"ExtraFields": true, "SafeguardResults": true,
+		"SearchResults": true, "Videos": true, "Citations": true, // Perplexity's
+	}
+	kind := reflect.TypeFor[schemas.BifrostResponsesStreamResponse]()
+	for index := range kind.NumField() {
+		name := kind.Field(index).Name
+		if leftOut[name] {
+			continue
+		}
+		event := &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDone}
+		value := reflect.ValueOf(event).Elem().Field(index)
+		switch value.Kind() {
+		case reflect.Pointer:
+			value.Set(reflect.New(value.Type().Elem()))
+		case reflect.Slice:
+			value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+		case reflect.Int:
+			value.SetInt(1)
+		}
+		if name == "Response" {
+			// Core completes the empty values of a response, which the test above walks.
+			event.Response.ID = new("resp_1")
+			if got := responsesStreamPayload(event, "").(publicResponsesStreamResponse).response.Response; got == nil || *got.ID != "resp_1" {
+				t.Errorf("%s of an event = %#v", name, got)
+			}
+			continue
+		}
+		shown := responsesStreamPayload(event, "").(publicResponsesStreamResponse).response
+		if got := reflect.ValueOf(shown).Elem().Field(index); value.IsZero() || !reflect.DeepEqual(got.Interface(), value.Interface()) {
+			t.Errorf("%s of an event = %#v", name, got)
+		}
+	}
+}
+
+// OpenAI's format requires both counts of a Chat Completions usage and states the reasoning tokens
+// of a reply that has none, and core leaves each of them out when it is 0.
+func TestChatUsageStatesItsZeros(t *testing.T) {
+	for reported, want := range map[string]string{
+		`{"prompt_tokens":8,"completion_tokens":0,"total_tokens":8,"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0}}`: `{"prompt_tokens":8,"completion_tokens":0,"total_tokens":8,"completion_tokens_details":{"reasoning_tokens":0}}`,
+		`{"prompt_tokens":8,"completion_tokens":5,"total_tokens":13,"completion_tokens_details":{"reasoning_tokens":3}}`:                 `{"prompt_tokens":8,"completion_tokens":5,"total_tokens":13,"completion_tokens_details":{"reasoning_tokens":3}}`,
+		`{"prompt_tokens":8,"completion_tokens":5,"total_tokens":13}`:                                                                    `{"prompt_tokens":8,"completion_tokens":5,"total_tokens":13}`,
+		`null`: `null`,
+	} {
+		var reply schemas.BifrostChatResponse
+		var stated any
+		if err := errors.Join(sonic.UnmarshalString(`{"usage":`+reported+`}`, &reply), sonic.UnmarshalString(want, &stated)); err != nil {
+			t.Fatal(err)
+		}
+		if usage := publicPayloadObject(t, publicResponsePayload(&reply, "gpt-5.6-sol"))["usage"]; !reflect.DeepEqual(usage, stated) {
+			t.Errorf("%s reached the client as %v", reported, usage)
+		}
+	}
+}
+
+// OpenAI states no usage before a response ends, and Claude states it at the start.
+func TestAStartedResponseHasNoUsage(t *testing.T) {
+	event := &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated,
+		Response: &schemas.BifrostResponsesResponse{Usage: &schemas.ResponsesResponseUsage{InputTokens: 3}}}
+	response := publicPayloadObject(t, responsesStreamPayload(event, ""))["response"].(map[string]any)
+	if usage, stated := response["usage"]; !stated || usage != nil {
+		t.Fatalf("usage = %v", usage)
 	}
 }

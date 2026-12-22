@@ -205,7 +205,7 @@ func TestFasthttpVersionIsConsistentAcrossModules(t *testing.T) {
 
 func TestRepoRootWithoutGoWorkspace(t *testing.T) {
 	root := t.TempDir()
-	for _, module := range []string{"core", "transports"} {
+	for _, module := range []string{"core", "framework", "transports"} {
 		dir := filepath.Join(root, module)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -239,7 +239,7 @@ func repoRoot(t *testing.T) string {
 	}
 	for {
 		isRoot := true
-		for _, module := range []string{"core", "transports"} {
+		for _, module := range []string{"core", "framework", "transports"} {
 			info, statErr := os.Stat(filepath.Join(dir, module, "go.mod"))
 			if statErr != nil || info.IsDir() {
 				isRoot = false
@@ -251,7 +251,7 @@ func repoRoot(t *testing.T) string {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Fatal("repository root with core and transports modules not found")
+			t.Fatal("repository root with core, framework, and transports modules not found")
 		}
 		dir = parent
 	}

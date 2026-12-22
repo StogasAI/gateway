@@ -91,7 +91,6 @@ func NewAnthropicProvider(config *schemas.ProviderConfig, logger schemas.Logger)
 	client := &fasthttp.Client{
 		ReadTimeout:         requestTimeout,
 		WriteTimeout:        requestTimeout,
-		MaxResponseBodySize: config.NetworkConfig.MaxResponseBodySize,
 		MaxConnsPerHost:     config.NetworkConfig.MaxConnsPerHost,
 		MaxIdleConnDuration: time.Second * time.Duration(config.NetworkConfig.KeepAliveTimeoutInSeconds),
 		MaxConnWaitTimeout:  requestTimeout,
@@ -109,9 +108,6 @@ func NewAnthropicProvider(config *schemas.ProviderConfig, logger schemas.Logger)
 	client = providerUtils.ConfigureProxy(client, config.ProxyConfig, logger)
 	client = providerUtils.ConfigureDialer(client, config.NetworkConfig.AllowPrivateNetwork)
 	client = providerUtils.ConfigureTLS(client, config.NetworkConfig, logger)
-	if config.NetworkConfig.Transport != nil {
-		client.Transport = config.NetworkConfig.Transport
-	}
 	streamingClient := providerUtils.BuildStreamingClient(client)
 	// Set default BaseURL if not provided
 	if config.NetworkConfig.BaseURL == "" {
@@ -634,7 +630,7 @@ func (provider *AnthropicProvider) ChatCompletion(ctx *schemas.BifrostContext, k
 		},
 		provider.anthropicRequestHeaders(ctx, key),
 		provider.networkConfig.ExtraHeaders,
-		providerUtils.ContextBodySigner(ctx),
+		nil,
 		provider.logger,
 	)
 	provider.dropRejectedTokenOnError(key, bifrostErr)
@@ -764,7 +760,7 @@ func (provider *AnthropicProvider) ChatCompletionStream(ctx *schemas.BifrostCont
 		provider.GetProviderKey(),
 		postHookRunner,
 		nil,
-		providerUtils.ContextBodySigner(ctx),
+		nil,
 		provider.logger,
 		postHookSpanFinalizer,
 	)
@@ -781,12 +777,9 @@ func normalizeCachedUsage(usage *schemas.BifrostLLMUsage) {
 	if usage == nil || usage.PromptTokensDetails == nil {
 		return
 	}
-	cached := addAnthropicUsageCount(
-		usage.PromptTokensDetails.CachedReadTokens,
-		usage.PromptTokensDetails.CachedWriteTokens,
-	)
-	usage.PromptTokens = addAnthropicUsageCount(usage.PromptTokens, cached)
-	usage.TotalTokens = addAnthropicUsageCount(usage.TotalTokens, cached)
+	cached := usage.PromptTokensDetails.CachedReadTokens + usage.PromptTokensDetails.CachedWriteTokens
+	usage.PromptTokens += cached
+	usage.TotalTokens += cached
 }
 
 // anthropicPromptCountersAll marks every prompt-side usage counter as reported.
@@ -915,7 +908,7 @@ func accumulateAnthropicStreamUsage(usage *schemas.BifrostLLMUsage, usageToProce
 	if usageToProcess.OutputTokens > usage.CompletionTokens {
 		usage.CompletionTokens = usageToProcess.OutputTokens
 	}
-	usage.TotalTokens = addAnthropicUsageCount(usage.PromptTokens, usage.CompletionTokens)
+	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	if usage.PromptTokensDetails == nil {
 		if !prompt.hasCache() {
 			return
@@ -933,6 +926,7 @@ func accumulateAnthropicResponsesUsage(usage *schemas.ResponsesResponseUsage, bi
 	if usage == nil || usageToProcess == nil {
 		return
 	}
+	// Keep the per-pass breakdown like the non-streaming converter; billable folding drops it.
 	if len(usageToProcess.Iterations) > 0 {
 		usage.Iterations = make([]schemas.ResponsesResponseUsage, len(usageToProcess.Iterations))
 		for i := range usageToProcess.Iterations {
@@ -981,22 +975,20 @@ func accumulateAnthropicResponsesUsage(usage *schemas.ResponsesResponseUsage, bi
 	// Extended-thinking tokens. Max-merged (per-request total, not per-event
 	// increment) and mirrored onto the billing handle so a mid-stream cancel or
 	// timeout still reports the reasoning breakdown. An explicit zero (adaptive
-	// thinking that chose not to think) is kept as a reported count, like the
-	// non-streaming converter does.
+	// thinking that chose not to think) is kept on the response usage like the
+	// non-streaming converter does; billing only needs a non-zero count.
 	if usageToProcess.OutputTokensDetails != nil {
 		t := usageToProcess.OutputTokensDetails.ThinkingTokens
 		if usage.OutputTokensDetails == nil {
 			usage.OutputTokensDetails = &schemas.ResponsesResponseOutputTokens{}
 		}
-		usage.OutputTokensDetails.ReasoningTokensReported = true
 		if t > usage.OutputTokensDetails.ReasoningTokens {
 			usage.OutputTokensDetails.ReasoningTokens = t
 		}
-		if billedUsage != nil {
+		if billedUsage != nil && t > 0 {
 			if billedUsage.CompletionTokensDetails == nil {
 				billedUsage.CompletionTokensDetails = &schemas.ChatCompletionTokensDetails{}
 			}
-			billedUsage.CompletionTokensDetails.ReasoningTokensReported = true
 			if t > billedUsage.CompletionTokensDetails.ReasoningTokens {
 				billedUsage.CompletionTokensDetails.ReasoningTokens = t
 			}
@@ -1008,7 +1000,7 @@ func accumulateAnthropicResponsesUsage(usage *schemas.ResponsesResponseUsage, bi
 	if usageToProcess.OutputTokens > usage.OutputTokens {
 		usage.OutputTokens = usageToProcess.OutputTokens
 	}
-	usage.TotalTokens = addAnthropicUsageCount(usage.InputTokens, usage.OutputTokens)
+	usage.TotalTokens = usage.InputTokens + usage.OutputTokens
 	if usage.InputTokensDetails == nil && prompt.hasCache() {
 		usage.InputTokensDetails = &schemas.ResponsesResponseInputTokens{}
 	}
@@ -1187,12 +1179,16 @@ func HandleAnthropicChatCompletionStreaming(
 		var messageID string
 		var modelName string
 		var finishReason *string
+		// Matched stop sequence and refusal detail from message_delta, set on the final chunk.
+		var stopSequence *string
+		var stopDetails *schemas.ResponsesStopDetails
 
 		usage := &schemas.BifrostLLMUsage{}
 		var promptUsage anthropicStreamPromptUsage
-		// Served execution metadata is captured across events. Metadata reported at
-		// message_start is forwarded immediately; terminal metadata is also latched
-		// onto the final billing chunk.
+		// Served billing modifiers (top-level response fields, not usage) captured
+		// across events and set on the final chunk: served tier, fast mode and data
+		// residency. Anthropic reports service_tier on the message_start usage, which
+		// the per-event converter drops, so it has to be latched here like the rest.
 		var servedServiceTier *schemas.BifrostServiceTier
 		var servedSpeed *string
 		var servedInferenceGeo *string
@@ -1201,9 +1197,6 @@ func HandleAnthropicChatCompletionStreaming(
 		// iterations, and the neutral chat usage drops iterations before pricing —
 		// so the final chunk's RoutingInfo is the only place it can survive.
 		var servedFallbackModel *string
-		// Refusal detail from the terminal message_delta; its category decides
-		// whether a refusal before any output is billed.
-		var stopDetails *schemas.ResponsesStopDetails
 		// Register the accumulating usage handle so a mid-stream cancel/timeout
 		// can bill for tokens already processed Mutated in place below;
 		// the deferred HandleStreamCancellation/Timeout reads it from context.
@@ -1241,6 +1234,7 @@ func HandleAnthropicChatCompletionStreaming(
 
 		// Per-response tool-call index state
 		streamState := NewAnthropicStreamState()
+		var thinking chatStreamThinking
 
 		// True once message_stop arrives — Anthropic's only completion signal.
 		sawTerminalEvent := false
@@ -1262,7 +1256,6 @@ func HandleAnthropicChatCompletionStreaming(
 					normalizeUsage()
 					ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
 					logger.Warn("Error reading %s stream: %v", providerName, readErr)
-					normalizeUsage()
 					providerUtils.ProcessAndSendError(ctx, postHookRunner, readErr, responseChan, logger, postHookSpanFinalizer)
 					return
 				}
@@ -1324,19 +1317,19 @@ func HandleAnthropicChatCompletionStreaming(
 				// Extended-thinking tokens. Max-merged like the other counters because usage
 				// arrives split across message_start and message_delta; the value is a
 				// per-request total, not a per-event increment, so summing would inflate it.
-				// An explicit zero is a reported count too.
 				if usageToProcess.OutputTokensDetails != nil {
 					if usage.CompletionTokensDetails == nil {
 						usage.CompletionTokensDetails = &schemas.ChatCompletionTokensDetails{}
 					}
-					usage.CompletionTokensDetails.ReasoningTokensReported = true
 					if t := usageToProcess.OutputTokensDetails.ThinkingTokens; t > usage.CompletionTokensDetails.ReasoningTokens {
 						usage.CompletionTokensDetails.ReasoningTokens = t
 					}
 				}
-				// Capture served execution metadata (top-level response fields).
-				// Mirror onto the billing usage handle so a mid-stream cancel/timeout can
-				// still apply the served-tier multiplier (billed usage is otherwise bare).
+				// Capture served tier + fast mode + inference geography (top-level response
+				// fields). Speed and InferenceGeo are mirrored onto the billing usage handle
+				// so a mid-stream cancel/timeout can still apply the served-tier multiplier
+				// (billed usage is otherwise bare); BifrostLLMUsage has no service_tier field,
+				// so that one can only ride the final chunk's response envelope.
 				if usageToProcess.ServiceTier != nil {
 					mapped := MapAnthropicServiceTierToBifrost(*usageToProcess.ServiceTier)
 					servedServiceTier = &mapped
@@ -1361,12 +1354,13 @@ func HandleAnthropicChatCompletionStreaming(
 			}
 
 			// Extract finish reason from event delta
-			if event.Delta != nil && event.Delta.StopDetails != nil {
-				stopDetails = stopDetailsToBifrost(event.Delta.StopDetails)
-			}
 			if event.Delta != nil && event.Delta.StopReason != nil {
-				mappedReason := anthropicChatFinishReason(*event.Delta.StopReason)
+				mappedReason := ConvertAnthropicFinishReasonToBifrost(*event.Delta.StopReason)
 				finishReason = &mappedReason
+				if *event.Delta.StopReason == AnthropicStopReasonStopSequence {
+					stopSequence = event.Delta.StopSequence
+				}
+				stopDetails = stopDetailsToBifrost(event.Delta.StopDetails)
 
 				// Override finish reason for structured output only when the SO tool
 				// was consumed into content AND no real tool calls were also emitted.
@@ -1401,7 +1395,6 @@ func HandleAnthropicChatCompletionStreaming(
 						streamState.contentLen += len(content)
 						response := &schemas.BifrostChatResponse{
 							ID:     messageID,
-							Model:  modelName,
 							Object: "chat.completion.chunk",
 							Choices: []schemas.BifrostResponseChoice{
 								{
@@ -1417,15 +1410,6 @@ func HandleAnthropicChatCompletionStreaming(
 								ChunkIndex: chunkIndex,
 								Latency:    time.Since(lastChunkTime).Milliseconds(),
 							},
-						}
-						if servedServiceTier != nil {
-							response.ServiceTier = servedServiceTier
-						}
-						if servedSpeed != nil {
-							response.Speed = servedSpeed
-						}
-						if servedInferenceGeo != nil {
-							response.InferenceGeo = servedInferenceGeo
 						}
 						lastChunkTime = time.Now()
 						chunkIndex++
@@ -1451,14 +1435,12 @@ func HandleAnthropicChatCompletionStreaming(
 			// Per-event mapping -> "convertor" (Convertor) stream phase.
 			convStart := time.Now()
 			response, bifrostErr, isLastChunk := event.ToBifrostChatCompletionStream(ctx, structuredOutputToolName, streamState)
+			response = thinking.fit(&event, response)
 			schemas.AddStreamConvert(ctx, time.Since(convStart))
 			if bifrostErr != nil {
-				// Anthropic can send an error event after reporting input, cache, or
-				// cumulative output usage. Preserve every usable quantity on the error
-				// before the billing hook runs.
 				normalizeUsage()
-				providerUtils.AttachBilledUsageFromContext(ctx, bifrostErr)
 				ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
+				providerUtils.ApplyProviderRequestIDs(bifrostErr, &resp.Header)
 				providerUtils.ProcessAndSendBifrostError(ctx, postHookRunner, providerUtils.EnrichError(ctx, bifrostErr, jsonBody, eventDataBytes, sendBackRawRequest, sendBackRawResponse), responseChan, logger, postHookSpanFinalizer)
 				// Already reported; returning (rather than breaking) keeps the
 				// post-loop truncation check from reporting the same stream twice.
@@ -1476,17 +1458,7 @@ func HandleAnthropicChatCompletionStreaming(
 						continue
 					}
 				}
-				if servedServiceTier != nil {
-					response.ServiceTier = servedServiceTier
-				}
-				if servedSpeed != nil {
-					response.Speed = servedSpeed
-				}
-				if servedInferenceGeo != nil {
-					response.InferenceGeo = servedInferenceGeo
-				}
 				response.ID = messageID
-				response.Model = modelName
 				lastChunkTime = time.Now()
 				chunkIndex++
 
@@ -1510,9 +1482,8 @@ func HandleAnthropicChatCompletionStreaming(
 		// event the synthesized final chunk below would present a truncated stream
 		// to the client as a clean stop.
 		if !sawTerminalEvent {
-			// Fold cached tokens in before billing: SendStreamTruncatedError snapshots
-			// the accumulated usage handle, so a fold after the send never reaches the
-			// billed copy. Guarded, so the healthy path below stays unaffected.
+			// Fold cached tokens into the usage handle before the stream ends, as
+			// every other exit does. Guarded, so the healthy path below stays unaffected.
 			normalizeUsage()
 			providerUtils.SendStreamTruncatedError(ctx, postHookRunner, responseChan, logger, postHookSpanFinalizer, jsonBody)
 			return
@@ -1520,6 +1491,8 @@ func HandleAnthropicChatCompletionStreaming(
 
 		normalizeUsage()
 		response := providerUtils.CreateBifrostChatCompletionChunkResponse(messageID, usage, finishReason, chunkIndex, modelName, 0)
+		response.Choices[0].StopSequence = stopSequence
+		response.Choices[0].StopDetails = stopDetails
 		if postResponseConverter != nil {
 			response = postResponseConverter(response)
 			if response == nil {
@@ -1529,7 +1502,7 @@ func HandleAnthropicChatCompletionStreaming(
 				return
 			}
 		}
-		// Forward served execution metadata so the final chunk bills correctly.
+		// Forward served tier + fast mode + data residency so the final chunk bills correctly.
 		if servedServiceTier != nil {
 			response.ServiceTier = servedServiceTier
 		}
@@ -1542,7 +1515,6 @@ func HandleAnthropicChatCompletionStreaming(
 		if servedFallbackModel != nil {
 			response.ExtraFields.RoutingInfo.ServerSideFallbackModel = servedFallbackModel
 		}
-		response.StopDetails = stopDetails
 		// Set raw request if enabled
 		if sendBackRawRequest {
 			providerUtils.ParseAndSetRawRequest(&response.ExtraFields, jsonBody)
@@ -1579,7 +1551,7 @@ func (provider *AnthropicProvider) Responses(ctx *schemas.BifrostContext, key sc
 		},
 		provider.anthropicRequestHeaders(ctx, key),
 		provider.networkConfig.ExtraHeaders,
-		providerUtils.ContextBodySigner(ctx),
+		nil,
 		provider.logger,
 	)
 	provider.dropRejectedTokenOnError(key, bifrostErr)
@@ -1713,7 +1685,7 @@ func (provider *AnthropicProvider) ResponsesStream(ctx *schemas.BifrostContext, 
 		provider.GetProviderKey(),
 		postHookRunner,
 		nil,
-		providerUtils.ContextBodySigner(ctx),
+		nil,
 		provider.logger,
 		postHookSpanFinalizer,
 	)
@@ -1967,7 +1939,6 @@ func HandleAnthropicResponsesStream(
 					normalizeBilledUsage()
 					ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
 					logger.Warn("Error reading %s stream: %v", providerName, readErr)
-					normalizeBilledUsage()
 					providerUtils.ProcessAndSendError(ctx, postHookRunner, readErr, responseChan, logger, postHookSpanFinalizer)
 					// Already reported; returning (rather than breaking) keeps the
 					// post-loop truncation check from reporting the same stream twice.
@@ -2034,6 +2005,8 @@ func HandleAnthropicResponsesStream(
 				accumulateAnthropicResponsesUsage(usage, billedUsage, usageToProcess, prompt)
 				// Mirror served tier onto billedUsage so a mid-stream cancel/timeout can
 				// still apply the served-tier multiplier (billed usage is otherwise bare).
+				// service_tier has no home on BifrostLLMUsage, so it is latched for the
+				// final chunk's response envelope only.
 				if usageToProcess.ServiceTier != nil {
 					mapped := MapAnthropicServiceTierToBifrost(*usageToProcess.ServiceTier)
 					servedServiceTier = &mapped
@@ -2071,24 +2044,17 @@ func HandleAnthropicResponsesStream(
 				if ctx.Err() != nil {
 					return
 				}
-				// A provider error event can follow usable message_start or
-				// message_delta usage. Snapshot that usage before the billing hook.
 				normalizeBilledUsage()
-				providerUtils.AttachBilledUsageFromContext(ctx, bifrostErr)
 				ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
+				providerUtils.ApplyProviderRequestIDs(bifrostErr, &resp.Header)
 				providerUtils.ProcessAndSendBifrostError(ctx, postHookRunner, providerUtils.EnrichError(ctx, bifrostErr, jsonBody, eventDataBytes, sendBackRawRequest, sendBackRawResponse), responseChan, logger, postHookSpanFinalizer)
 				// Already reported; returning (rather than breaking) keeps the
 				// post-loop truncation check from reporting the same stream twice.
 				return
 			}
-			// An event that yields no chunk, such as a ping or a delta held for a later chunk,
-			// still reaches a caller that reads the provider's events, on a chunk of its own. An
-			// event that core does not read reaches no caller.
-			if len(responses) == 0 && knownAnthropicStreamEvent(&event) && providerUtils.ShouldSendBackRawResponse(ctx, sendBackRawResponse) {
-				responses = []*schemas.BifrostResponsesStreamResponse{{
-					Type:           schemas.ResponsesStreamResponseTypeProviderRawEvent,
-					SequenceNumber: chunkIndex,
-				}}
+
+			if captureRaw && len(responses) == 0 && carriesRawEvents(ctx) {
+				responses = rawEventChunk(chunkIndex)
 			}
 
 			// Attach the upstream raw to exactly one bifrost response. Default to the last,
@@ -2114,20 +2080,6 @@ func HandleAnthropicResponsesStream(
 						if response == nil {
 							logger.Warn("postResponseConverter returned nil; skipping chunk")
 							continue
-						}
-					}
-					if response.Response != nil {
-						if modelName != "" {
-							response.Response.Model = modelName
-						}
-						if servedServiceTier != nil {
-							response.Response.ServiceTier = servedServiceTier
-						}
-						if servedSpeed != nil {
-							response.Response.Speed = servedSpeed
-						}
-						if servedInferenceGeo != nil {
-							response.Response.InferenceGeo = servedInferenceGeo
 						}
 					}
 					lastChunkTime = time.Now()
@@ -2160,12 +2112,8 @@ func HandleAnthropicResponsesStream(
 							response.Response = &schemas.BifrostResponsesResponse{}
 						}
 						if usage.InputTokensDetails != nil {
-							cached := addAnthropicUsageCount(
-								usage.InputTokensDetails.CachedReadTokens,
-								usage.InputTokensDetails.CachedWriteTokens,
-							)
-							usage.InputTokens = addAnthropicUsageCount(usage.InputTokens, cached)
-							usage.TotalTokens = addAnthropicUsageCount(usage.TotalTokens, cached)
+							usage.InputTokens = usage.InputTokens + usage.InputTokensDetails.CachedReadTokens + usage.InputTokensDetails.CachedWriteTokens
+							usage.TotalTokens = usage.TotalTokens + usage.InputTokensDetails.CachedReadTokens + usage.InputTokensDetails.CachedWriteTokens
 						}
 						setBedrockInvokeGuardrailOutcome(response.Response, invokeGuardrailAction, invokeGuardrailTrace)
 						response.Response.Usage = usage
@@ -2195,9 +2143,7 @@ func HandleAnthropicResponsesStream(
 					providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, nil, response, nil, nil, nil), responseChan, postHookSpanFinalizer)
 				}
 			}
-			// An event that core reads has a chunk of its own by now, so only one that it does not
-			// read is left here, and that reaches no caller.
-			if holdRaw && !rawAttached && knownAnthropicStreamEvent(&event) {
+			if holdRaw && !rawAttached {
 				held.Hold(eventData)
 			}
 
@@ -2208,9 +2154,8 @@ func HandleAnthropicResponsesStream(
 		// distinguish that from a healthy close, so surface it rather than closing
 		// the channel silently.
 		//
-		// Fold cached tokens in first: SendStreamTruncatedError snapshots the
-		// accumulated usage handle, so a fold after the send never reaches the billed
-		// copy. Guarded, so the ctx.Err() defer above stays a no-op after this.
+		// Fold cached tokens into the usage handle before the stream ends, as every
+		// other exit does. Guarded, so the ctx.Err() defer above stays a no-op after this.
 		normalizeBilledUsage()
 		providerUtils.SendStreamTruncatedError(ctx, postHookRunner, responseChan, logger, postHookSpanFinalizer, jsonBody)
 	}()
@@ -3403,7 +3348,7 @@ func (provider *AnthropicProvider) CountTokens(ctx *schemas.BifrostContext, key 
 		},
 		provider.anthropicRequestHeaders(ctx, key),
 		provider.networkConfig.ExtraHeaders,
-		providerUtils.ContextBodySigner(ctx),
+		nil,
 		provider.logger,
 	)
 	provider.dropRejectedTokenOnError(key, bifrostErr)

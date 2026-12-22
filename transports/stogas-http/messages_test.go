@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -233,14 +234,9 @@ func TestMessagesStreamEndsWithAnthropicErrorEvent(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(last, "\n\n")), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.Type != "error" || payload.Error["type"] != "overloaded_error" || payload.Error["message"] == "" ||
-		payload.Error["provider"] != "anthropic" || payload.RequestID != messagesRequestID {
+	want := map[string]any{"type": "overloaded_error", "message": "The provider is overloaded.", "code": "upstream_capacity_unavailable", "provider": "anthropic"}
+	if payload.Type != "error" || !maps.Equal(payload.Error, want) || payload.RequestID != messagesRequestID {
 		t.Fatalf("error event = %+v", payload)
-	}
-	for _, name := range []string{"code", "param"} {
-		if _, present := payload.Error[name]; present {
-			t.Fatalf("error event carries %s without a value: %+v", name, payload)
-		}
 	}
 }
 

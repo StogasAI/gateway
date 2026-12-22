@@ -139,7 +139,7 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
 			var payload map[string]any
-			if err := json.Unmarshal(preparedProviderBody(t, ctx, request.ChatRequest), &payload); err != nil {
+			if err := json.Unmarshal(preparedProviderBody(t, ctx), &payload); err != nil {
 				t.Fatalf("decode provider body: %v", err)
 			}
 			if payload["max_completion_tokens"] != float64(5) {

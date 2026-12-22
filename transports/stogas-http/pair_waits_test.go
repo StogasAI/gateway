@@ -98,13 +98,9 @@ func TestFailedCallRecordsItsPairsWait(t *testing.T) {
 				keyConfig: &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"openai": {{Mode: test.mode, ID: "byok"}}}},
 				pair:      &providerPair{Pair: stogas.Pair{Resolution: resolution}},
 			}
-			failure := &schemas.BifrostError{StatusCode: schemas.Ptr(test.status), Error: &schemas.ErrorField{Message: "provider failure"}}
-			if test.code != "" {
-				failure.Error.Code = schemas.Ptr(test.code)
-			}
-			attempt := retryAfterContext(test.headers)
-			run.action = failureActionFor(failure, attempt, nil)
-			run.recordWait(callFailure(run.state, failure, attempt, run.action, 0, 1, "openai-gpt-5.6-sol"), failure)
+			failure := providerAnswered(test.status, test.headers, `{"error":{"message":"provider failure","code":"`+test.code+`"}}`)
+			run.action = failureActionFor(failure, answeredContext(test.headers), nil)
+			run.recordWait(callFailure(run.state, failure, run.action, 0, 1, "openai-gpt-5.6-sol"), failure)
 			key := pairKey{"byok", "openai-gpt-5.6-sol"}
 			answer := ""
 			cause, refusal := server.pairWaits.refusal(key)
@@ -133,9 +129,9 @@ func TestWaitingPairRanksLikeItsCall(t *testing.T) {
 		ctx := newTestRequest(t)
 		run := &providerRun{client: ctx}
 		run.noteLocal(refused(&waits, key), -1, "deployment")
-		failure := &schemas.BifrostError{StatusCode: schemas.Ptr(401), Error: &schemas.ErrorField{Message: "bad key"}}
-		run.last, run.lastCtx = failure, retryAfterContext(nil)
-		run.note(callFailure(run.state, failure, run.lastCtx, nextPair, 1, 2, "deployment"))
+		failure := providerAnswered(401, nil, `{"error":{"message":"bad key"}}`)
+		run.last, run.lastCtx = failure, answeredContext(nil)
+		run.note(callFailure(run.state, failure, nextPair, 1, 2, "deployment"))
 		response := run.response()
 		var refusal interface{ RetryAfter() time.Duration }
 		if response.status != 429 || response.retryAfter != "25" && response.retryAfter != "26" || response.final ||

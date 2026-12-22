@@ -4,7 +4,6 @@ package azure
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -35,7 +34,7 @@ import (
 const AzureAuthorizationTokenKey schemas.BifrostContextKey = "azure-authorization-token"
 
 // DefaultAzureScope is the default scope for Azure authentication.
-const DefaultAzureScope = "https://ai.azure.com/.default"
+const DefaultAzureScope = "https://cognitiveservices.azure.com/.default"
 
 // DefaultAzureSorageScope is the default scope for Azure storage.
 const DefaultAzureStorageScope = "https://storage.azure.com/.default"
@@ -48,27 +47,15 @@ type AzureProvider struct {
 	networkConfig   schemas.NetworkConfig // Network configuration including extra headers
 	authHTTPClient  *http.Client          // net/http client for Entra ID token calls, routed through proxy_config like the fasthttp clients
 
-	credentials         sync.Map // clientSecretCredentialCacheKey or defaultAzureCredentialCacheKey to azcore.TokenCredential
+	credentials         sync.Map // map of tenant ID:client ID to azcore.TokenCredential
 	sendBackRawRequest  bool     // Whether to include raw request in BifrostResponse
 	sendBackRawResponse bool     // Whether to include raw response in BifrostResponse
 }
 
-type clientSecretCredentialCacheKey struct {
-	clientID         string
-	clientSecretHash [sha256.Size]byte
-	tenantID         string
-}
-
-type defaultAzureCredentialCacheKey struct{}
-
 func (p *AzureProvider) getOrCreateAuth(
 	tenantID, clientID, clientSecret string,
 ) (azcore.TokenCredential, error) {
-	key := clientSecretCredentialCacheKey{
-		clientID:         clientID,
-		clientSecretHash: sha256.Sum256([]byte(clientSecret)),
-		tenantID:         tenantID,
-	}
+	key := tenantID + ":" + clientID
 
 	// Fast path
 	if val, ok := p.credentials.Load(key); ok {
@@ -105,10 +92,7 @@ func (p *AzureProvider) authClientOptions() azcore.ClientOptions {
 // It automatically detects the auth environment: managed identity on Azure VMs/containers,
 // workload identity in AKS, environment variables, Azure CLI, and more.
 func (p *AzureProvider) getOrCreateDefaultAzureCredential() (azcore.TokenCredential, error) {
-	if !schemas.UseHostCloudCredentials {
-		return nil, schemas.ErrHostCloudCredentials
-	}
-	cacheKey := defaultAzureCredentialCacheKey{}
+	const cacheKey = "default_azure_credential"
 
 	if val, ok := p.credentials.Load(cacheKey); ok {
 		return val.(azcore.TokenCredential), nil
@@ -152,17 +136,6 @@ func (provider *AzureProvider) getAzureAuthHeaders(ctx *schemas.BifrostContext, 
 		}
 
 		authHeader["Authorization"] = fmt.Sprintf("Bearer %s", token.Token)
-		return authHeader, nil
-	}
-
-	// Context signer authentication: the caller supplies each attempt's headers,
-	// so a retry late in a long request never sends an expired token.
-	if signer := providerUtils.ContextBodySigner(ctx); signer != nil {
-		headers, bifrostErr := signer(nil)
-		if bifrostErr != nil {
-			return nil, bifrostErr
-		}
-		maps.Copy(authHeader, headers)
 		return authHeader, nil
 	}
 
@@ -219,7 +192,6 @@ func NewAzureProvider(config *schemas.ProviderConfig, logger schemas.Logger) (*A
 	client := &fasthttp.Client{
 		ReadTimeout:         requestTimeout,
 		WriteTimeout:        requestTimeout,
-		MaxResponseBodySize: config.NetworkConfig.MaxResponseBodySize,
 		MaxConnsPerHost:     config.NetworkConfig.MaxConnsPerHost,
 		MaxIdleConnDuration: time.Second * time.Duration(config.NetworkConfig.KeepAliveTimeoutInSeconds),
 		MaxConnWaitTimeout:  requestTimeout,
@@ -231,9 +203,6 @@ func NewAzureProvider(config *schemas.ProviderConfig, logger schemas.Logger) (*A
 	client = providerUtils.ConfigureProxy(client, config.ProxyConfig, logger)
 	client = providerUtils.ConfigureDialer(client, config.NetworkConfig.AllowPrivateNetwork)
 	client = providerUtils.ConfigureTLS(client, config.NetworkConfig, logger)
-	if config.NetworkConfig.Transport != nil {
-		client.Transport = config.NetworkConfig.Transport
-	}
 	streamingClient := providerUtils.BuildStreamingClient(client)
 	return &AzureProvider{
 		logger:              logger,
@@ -2853,9 +2822,39 @@ func (provider *AzureProvider) BatchResults(ctx *schemas.BifrostContext, keys []
 	return batchResultsResp, nil
 }
 
-// CountTokens is not supported by the Azure provider.
-func (provider *AzureProvider) CountTokens(_ *schemas.BifrostContext, _ schemas.Key, _ *schemas.BifrostResponsesRequest) (*schemas.BifrostCountTokensResponse, *schemas.BifrostError) {
-	return nil, providerUtils.NewUnsupportedOperationError(schemas.CountTokensRequest, provider.GetProviderKey())
+// CountTokens uses Azure's Anthropic endpoint for Claude deployments.
+func (provider *AzureProvider) CountTokens(ctx *schemas.BifrostContext, key schemas.Key, request *schemas.BifrostResponsesRequest) (*schemas.BifrostCountTokensResponse, *schemas.BifrostError) {
+	if !schemas.IsAnthropicModelFamily(ctx, request.Model) {
+		return nil, providerUtils.NewUnsupportedOperationError(schemas.CountTokensRequest, provider.GetProviderKey())
+	}
+	endpoint := resolveAzureEndpoint(ctx, key)
+	if endpoint == "" {
+		return nil, providerUtils.NewConfigurationError("endpoint not set")
+	}
+
+	authHeader, bifrostErr := provider.getAzureAuthHeaders(ctx, key, true)
+	if bifrostErr != nil {
+		return nil, bifrostErr
+	}
+	authHeader["anthropic-version"] = resolveAnthropicVersion(ctx)
+	return anthropic.HandleAnthropicCountTokensRequest(
+		ctx,
+		provider.client,
+		fmt.Sprintf("%s/anthropic/v1/messages/count_tokens", endpoint),
+		request,
+		anthropic.AnthropicRequestBuildConfig{
+			Provider:                  schemas.Azure,
+			Model:                     request.Model,
+			IsCountTokens:             true,
+			BetaHeaderOverrides:       provider.networkConfig.BetaHeaderOverrides,
+			ShouldSendBackRawRequest:  provider.sendBackRawRequest,
+			ShouldSendBackRawResponse: provider.sendBackRawResponse,
+		},
+		authHeader,
+		provider.networkConfig.ExtraHeaders,
+		nil,
+		provider.logger,
+	)
 }
 
 // ModelRetrieve is not supported by the Azure provider.

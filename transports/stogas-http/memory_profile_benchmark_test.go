@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	bifrost "github.com/maximhq/bifrost/core"
-	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 )
 
@@ -46,7 +44,7 @@ func TestMemoryProfileServer(t *testing.T) {
 	if config.Confidential.ControlConfigured() || !config.AllowPrivateProviderNetwork {
 		t.Fatal("memory measurement requires an isolated local runtime")
 	}
-	server, err := New(context.Background(), config, bifrost.NewDefaultLogger(schemas.LogLevelError))
+	server, err := New(context.Background(), config)
 	if err != nil {
 		t.Fatal(err)
 	}

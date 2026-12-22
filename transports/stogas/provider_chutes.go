@@ -163,12 +163,6 @@ func chutesReasoningEnabledWireControl(deploymentID string, enabled bool) (chute
 }
 
 func prepareChutesChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	if ctx == nil || request == nil {
-		return nil, &schemas.BifrostError{
-			IsBifrostError: true,
-			Error:          &schemas.ErrorField{Message: catalog.ErrUnsupportedRequest.Error()},
-		}
-	}
 	ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 	return prepareOpenAIChatBody(ctx, request, streaming)
 }

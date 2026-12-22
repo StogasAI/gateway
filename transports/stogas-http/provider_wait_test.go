@@ -77,7 +77,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 					settled := make(chan struct{})
 					go func() {
 						response := `{"error":"later rejection"}`
-						expected := &schemas.BifrostError{StatusCode: schemas.Ptr(http.StatusTooManyRequests)}
+						expected := providerAnswered(http.StatusTooManyRequests, nil, `{"error":"later rejection"}`)
 						result, pending := runProvider(ctx, run, func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 							<-finish
 							return response, expected
@@ -103,7 +103,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 							_, _ = writer.Write([]byte(response))
 							_ = writer.finish()
 						} else if outcome == "timeout" {
-							(&Server{}).writeBifrostError(ctx, requestTimeoutError())
+							(&Server{}).writeFailure(ctx, nil, requestTimeoutError())
 							_ = writer.finish()
 						}
 						close(returned)

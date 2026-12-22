@@ -7,7 +7,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // providerReach tells the monitor when this gateway stops reaching providers:
@@ -31,23 +31,20 @@ type providerReachDiagnostics struct {
 	UnansweredProviders int        `json:"unansweredProviders"`
 }
 
-// observe records a provider call that returned. A call that failed to
-// connect or timed out went unanswered. Any provider response, an error status
-// included, is an answer. Cancellations and this gateway's own failures are
-// neither.
-func (p *providerReach) observe(provider schemas.ModelProvider, failure *schemas.BifrostError) {
-	if failure == nil {
-		p.answered()
-		return
-	}
-	switch billing.NormalizeUpstreamStatus(failure) {
-	case "connection_error", "timeout":
-		p.unansweredCall(provider, time.Now())
-	case "cancelled":
-	default:
-		if !failure.IsBifrostError && failure.StatusCode != nil {
-			p.answered()
+// observe records a provider call that returned. answered says that the provider
+// sent an HTTP status, an error included. A call that failed to connect or timed
+// out without one went unanswered. Cancellations and this gateway's own failures
+// are neither.
+func (p *providerReach) observe(provider schemas.ModelProvider, failure *schemas.BifrostError, answered bool) {
+	switch outcome.Of(failure) {
+	case outcome.ConnectionError, outcome.Timeout:
+		if !answered {
+			p.unansweredCall(provider, time.Now())
+			return
 		}
+	}
+	if answered {
+		p.answered()
 	}
 }
 
@@ -93,9 +90,9 @@ func unixMillisecondsTime(value int64) *time.Time {
 	return &at
 }
 
-// providerCalls counts each provider's calls that hold or wait for one of
-// core's workers. Past stogas.ProviderWorkers, calls queue in core, which no
-// other limit shows: they hold little memory and use no CPU while they wait.
+// providerCalls counts each provider's calls that hold or wait for a connection. Past
+// stogas.ProviderConnections, the calls to one host wait for a free one, which no other limit
+// shows: they hold little memory and use no CPU while they wait.
 type providerCalls struct {
 	mu      sync.Mutex
 	running map[schemas.ModelProvider]int
@@ -110,7 +107,7 @@ type providerCallPeak struct {
 }
 
 type providerCallDiagnostics struct {
-	Workers            int    `json:"workers"`
+	Connections        int    `json:"connections"`
 	RecentPeak         int    `json:"recentPeak"`
 	RecentPeakProvider string `json:"recentPeakProvider,omitempty"`
 }
@@ -160,6 +157,6 @@ func (p *providerCalls) diagnostics(now time.Time) providerCallDiagnostics {
 		}
 	}
 	return providerCallDiagnostics{
-		Workers: stogas.ProviderWorkers, RecentPeak: peak.calls, RecentPeakProvider: string(peak.provider),
+		Connections: stogas.ProviderConnections, RecentPeak: peak.calls, RecentPeakProvider: string(peak.provider),
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 const (
@@ -63,7 +65,7 @@ var (
 	ErrNoUsableTicket       = errors.New("no verified Chutes E2EE ticket is available")
 	ErrAttestationFailed    = errors.New("failed Chutes TEE attestation")
 	ErrInvalidE2EERequest   = errors.New("invalid Chutes E2EE request")
-	ErrInvalidE2EEResponse  = errors.New("invalid Chutes E2EE response")
+	ErrInvalidE2EEResponse  = outcome.New(outcome.InvalidResponse).Saying("upstream_protocol_error", "The provider sent an invalid response over its confidential connection.")
 	ErrMeasurementPolicy    = errors.New("invalid Chutes TEE measurement policy")
 	ErrGPUAttestationFailed = errors.New("NVIDIA GPU attestation failed")
 	// ErrVerifierUnavailable is a verification that could not run because a service that it reads

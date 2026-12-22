@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -604,7 +603,7 @@ func TestClaudeBillsEachCacheLifetimeAsReported(t *testing.T) {
 						t.Fatalf("recorded reply refused: %v", err)
 					}
 				} else {
-					for _, chunk := range claudeStreamChunks(t, ctx, recorded) {
+					for _, chunk := range claudeStreamChunks(t, ctx, recorded.Response.Events, true) {
 						if err := state.Adapter.IngestChunk(state, chunk); err != nil {
 							t.Fatalf("recorded stream refused: %v", err)
 						}
@@ -697,12 +696,12 @@ func TestClaudeBillsEachCacheLifetimeAsReported(t *testing.T) {
 	}
 }
 
-// claudeStreamChunks serves a recorded Claude stream to core's Anthropic provider and returns the
-// chunks that the gateway gets from it.
-func claudeStreamChunks(t *testing.T, ctx *schemas.BifrostContext, recorded providerExchange) []*schemas.BifrostStreamChunk {
+// claudeStreamChunks serves the events of a Claude stream to core's Anthropic provider and returns
+// the chunks that the gateway gets from it, on Responses or Chat Completions.
+func claudeStreamChunks(t *testing.T, ctx *schemas.BifrostContext, events []json.RawMessage, responses bool) []*schemas.BifrostStreamChunk {
 	t.Helper()
 	var body bytes.Buffer
-	for _, event := range recorded.Response.Events {
+	for _, event := range events {
 		var typed struct {
 			Type string `json:"type"`
 		}
@@ -721,36 +720,9 @@ func claudeStreamChunks(t *testing.T, ctx *schemas.BifrostContext, recorded prov
 		_, _ = w.Write(body.Bytes())
 	}))
 	t.Cleanup(server.Close)
-	key := schemas.Key{
-		ID: "test", Name: "test", Value: *schemas.NewSecretVar("test-key"),
-		Models: schemas.WhiteList{"*"}, Weight: 1, Enabled: schemas.Ptr(true),
+	stream, failure := testProviders(t, schemas.Anthropic, server.URL).Stream(ctx, testCall(schemas.Anthropic, "claude-haiku-5-5", responses, true))
+	if failure != nil {
+		t.Fatalf("stream: %+v", failure.Error)
 	}
-	client, err := bifrost.Init(t.Context(), schemas.BifrostConfig{
-		Account: &account{
-			keys:            map[schemas.ModelProvider]schemas.Key{schemas.Anthropic: key},
-			providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{schemas.Anthropic: newProviderConfig(server.URL, true, false)},
-		},
-		InitialPoolSize: 1,
-		Logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Shutdown)
-	stream, bifrostErr := client.ResponsesStreamRequest(ctx, &schemas.BifrostResponsesRequest{
-		Provider: schemas.Anthropic, Model: "claude-haiku-5-5",
-		Input:  []schemas.ResponsesMessage{{Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Reply with OK.")}}},
-		Params: &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(5)},
-	})
-	if bifrostErr != nil {
-		t.Fatalf("stream: %v", bifrostErr.Error)
-	}
-	var chunks []*schemas.BifrostStreamChunk
-	for chunk := range stream {
-		if chunk.BifrostError != nil {
-			t.Fatalf("stream: %v", chunk.BifrostError.Error)
-		}
-		chunks = append(chunks, chunk)
-	}
-	return chunks
+	return streamChunks(t, stream)
 }

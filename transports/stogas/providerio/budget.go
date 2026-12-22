@@ -4,11 +4,18 @@ package providerio
 
 import (
 	"context"
-	"errors"
 	"io"
+	"net/http"
+	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
-var ErrCapacity = errors.New("request memory capacity exhausted")
+// ErrCapacity ends the read of an answer that the gateway has no memory for.
+var ErrCapacity = &outcome.Error{Outcome: outcome.Unknown, RetryAfter: time.Second, Answer: outcome.Answer{
+	Status: http.StatusServiceUnavailable, Type: "service_unavailable", Code: "gateway_capacity_exceeded",
+	Message: "Gateway capacity is temporarily exhausted. Retry the request later.",
+}}
 
 // Budget keeps response bytes and decoded structure charged until their last
 // request owner finishes. Temporary decoder state has a separate lifetime.

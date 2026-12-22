@@ -22,20 +22,6 @@ func init() {
 	active.Store(snap)
 }
 
-// RouteReasoningEfforts returns the reasoning efforts in canonical order that a deployment of the
-// model takes on the route, or false where the route serves no deployment of the model.
-func RouteReasoningEfforts(routeID, modelID string) ([]string, bool) {
-	state := activeState()
-	if state == nil {
-		return nil, false
-	}
-	ids := state.index.deployments[modelID][routeID]
-	if len(ids) == 0 {
-		return nil, false
-	}
-	return state.graph.Deployments[ids[0]].Routes[routeID].ReasoningEfforts, true
-}
-
 // activeState returns the state of the active catalog in effect now.
 func activeState() *snapshot {
 	return stateAt(time.Now())

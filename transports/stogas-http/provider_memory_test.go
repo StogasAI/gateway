@@ -96,7 +96,7 @@ func TestProviderResponseAdmissionBeforeBufferingAndDecompression(t *testing.T) 
 						path = "/small"
 					}
 					request.SetRequestURI(provider.URL + path)
-					err := utils.DoRequestWithContext(ctx, client, request, response)
+					err := utils.DoStreamingRequest(ctx, client, request, response)
 					var data []byte
 					if err == nil {
 						if streaming {
@@ -185,7 +185,7 @@ func TestProviderResponseRejectsDenseStructureAndExpandedSize(t *testing.T) {
 			defer fasthttp.ReleaseRequest(request)
 			defer fasthttp.ReleaseResponse(response)
 			request.SetRequestURI(provider.URL)
-			err := utils.DoRequestWithContext(providerio.WithBudget(t.Context(), lease), client, request, response)
+			err := utils.DoStreamingRequest(providerio.WithBudget(t.Context(), lease), client, request, response)
 			if err == nil && streaming {
 				_, err = io.Copy(io.Discard, response.BodyStream())
 			}
@@ -217,7 +217,7 @@ func TestProviderResponseCancellationJoinsBlockedRead(t *testing.T) {
 	defer fasthttp.ReleaseRequest(request)
 	defer fasthttp.ReleaseResponse(response)
 	request.SetRequestURI(provider.URL)
-	if err := utils.DoRequestWithContext(ctx, client, request, response); err != nil {
+	if err := utils.DoStreamingRequest(ctx, client, request, response); err != nil {
 		t.Fatal(err)
 	}
 	first := make([]byte, 6)
@@ -267,7 +267,7 @@ func TestProviderResponseRejectsTruncatedHTTPWithoutReplay(t *testing.T) {
 			defer fasthttp.ReleaseResponse(response)
 			request.SetRequestURI(provider.URL)
 			request.Header.SetMethod(http.MethodPost)
-			err := utils.DoRequestWithContext(providerio.WithBudget(t.Context(), lease), client, request, response)
+			err := utils.DoStreamingRequest(providerio.WithBudget(t.Context(), lease), client, request, response)
 			if !errors.Is(err, io.ErrUnexpectedEOF) || len(response.Body()) != 0 {
 				t.Fatalf("truncated response admitted: %v", err)
 			}

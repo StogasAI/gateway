@@ -143,9 +143,6 @@ const (
 	// startup event. Under a TTFT deadline a full buffer ends the attempt, so
 	// the budget must fit that echo.
 	maxStreamPreambleBytesUnderDeadline = 4 * 1024 * 1024
-	// A provider can send a ping every few seconds while its model reasons in
-	// silence, and a deadline can be as long as an hour.
-	maxStreamPreambleChunksUnderDeadline = 1024
 )
 
 // Include the source channel to isolate attempts sharing a request ID.
@@ -179,11 +176,7 @@ func (buffer *streamPreambleBuffer) tryAppend(chunk *schemas.BifrostStreamChunk,
 
 // fitStreamPreamble reports whether chunk fits the startup buffer, and its encoded size.
 func fitStreamPreamble(count, bytes int, chunk *schemas.BifrostStreamChunk, maxBytes int) (int, bool) {
-	maxChunks := maxStreamPreambleChunks
-	if maxBytes == maxStreamPreambleBytesUnderDeadline {
-		maxChunks = maxStreamPreambleChunksUnderDeadline
-	}
-	if count+1 >= maxChunks {
+	if count+1 >= maxStreamPreambleChunks {
 		return 0, false
 	}
 	encoded, err := MarshalSorted(chunk)

@@ -1,37 +1,37 @@
 package stogas
 
 import (
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
 )
 
 func TestConfigRejectsUnsafeNonLocalConfidentialLogging(t *testing.T) {
 	base := Config{
 		Confidential:   ConfidentialConfig{Enabled: true, Environment: "staging"},
-		LogLevel:       string(schemas.LogLevelInfo),
-		LogOutputStyle: string(schemas.LoggerOutputTypeJSON),
+		LogLevel:       slog.LevelInfo,
+		LogOutputStyle: logStyleJSON,
 	}
 
 	debug := base
-	debug.LogLevel = string(schemas.LogLevelDebug)
+	debug.LogLevel = slog.LevelDebug
 	if err := debug.Validate(); err == nil || !strings.Contains(err.Error(), "debug logging") {
 		t.Fatalf("expected debug logging rejection, got %v", err)
 	}
 
 	pretty := base
-	pretty.LogOutputStyle = string(schemas.LoggerOutputTypePretty)
+	pretty.LogOutputStyle = logStylePretty
 	if err := pretty.Validate(); err == nil || !strings.Contains(err.Error(), "JSON logging") {
 		t.Fatalf("expected pretty logging rejection, got %v", err)
 	}
 
 	local := base
 	local.Confidential.Environment = "local"
-	local.LogLevel = string(schemas.LogLevelDebug)
-	local.LogOutputStyle = string(schemas.LoggerOutputTypePretty)
+	local.LogLevel = slog.LevelDebug
+	local.LogOutputStyle = logStylePretty
 	if err := local.validateOperationalLogging(); err != nil {
 		t.Fatalf("local debug logging should remain available: %v", err)
 	}

@@ -27,6 +27,7 @@ const (
 	mcpResult    = `{"type":"mcp_tool_result","tool_use_id":"mcptoolu_01","is_error":false,"content":[{"type":"text","text":"Answer."}]}`
 	cutSearch    = `{"type":"server_tool_use","id":"srvtoolu_01search","name":"web_search","input":{}}`
 	finalText    = `{"type":"text","text":"Done."}`
+	thought      = `{"type":"thinking","thinking":"Next.","signature":"sig-next"}`
 )
 
 // serverCallStream gives the events that stream a message: each call's input in a delta, each
@@ -187,6 +188,9 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 		"a search that found nothing": {thanks, []string{searchCall, searchNone, finalText}},
 		"code that fetched":           {thanks, []string{codeCall, codeFetch, codeFetched, codeResult, finalText}},
 		"a search that the limit cut": {"", []string{finalText, cutSearch}},
+		"thinking between calls": {thanks, []string{
+			searchCall, searchResult, thought, fetchCall, fetchResult, thought, codeCall, codeResult, thought, mcpCall, mcpResult, thought, finalText,
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, blocks := webSearchRequestRoundTrip(t, webSearchTurnBody("claude-haiku-5-5", "["+strings.Join(test.blocks, ",")+"]", test.followUp))
@@ -202,7 +206,7 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 				if json.Unmarshal(encoded, &got) != nil || json.Unmarshal([]byte(test.blocks[index]), &want) != nil {
 					t.Fatalf("block %d: %s", index, encoded)
 				}
-				for _, field := range []string{"type", "id", "tool_use_id", "name", "input", "content", "caller"} {
+				for _, field := range []string{"type", "id", "tool_use_id", "name", "input", "content", "caller", "signature"} {
 					gotField, _ := json.Marshal(got[field])
 					wantField, _ := json.Marshal(want[field])
 					if string(gotField) != string(wantField) {
@@ -228,4 +232,59 @@ func TestWebToolSelectorNamesClaudesTool(t *testing.T) {
 			t.Errorf("%s: Claude gets %+v, want the tool %s", selector, got, want)
 		}
 	}
+}
+
+// Claude streams a text block's citations before its text, so their events wait for the block's
+// end, where the indexes are known: the place of the URL in the text, or the whole text.
+func TestStreamedCitationsSpanTheirText(t *testing.T) {
+	const text, second = "Read https://example.com/second today.", "https://example.com/second"
+	index := 0
+	delta := func(delta AnthropicStreamDelta) *AnthropicStreamEvent {
+		return &AnthropicStreamEvent{Type: AnthropicStreamEventTypeContentBlockDelta, Index: &index, Delta: &delta}
+	}
+	citation := func(url string) *AnthropicStreamEvent {
+		return delta(AnthropicStreamDelta{Type: AnthropicStreamDeltaTypeCitations, Citation: &AnthropicTextCitation{
+			Type: AnthropicCitationTypeWebSearchResultLocation, CitedText: "cited", URL: &url, Title: schemas.Ptr("Source"),
+		}})
+	}
+	want := [][2]int{{0, len(text)}, {5, 5 + len(second)}}
+	check := func(place string, annotations []schemas.ResponsesOutputMessageContentTextAnnotation) {
+		t.Helper()
+		if len(annotations) != len(want) {
+			t.Fatalf("%s has %d citations, want %d", place, len(annotations), len(want))
+		}
+		for i, annotation := range annotations {
+			if annotation.StartIndex == nil || annotation.EndIndex == nil || [2]int{*annotation.StartIndex, *annotation.EndIndex} != want[i] {
+				t.Errorf("%s: citation %d spans %v to %v, want %v", place, i, annotation.StartIndex, annotation.EndIndex, want[i])
+			}
+		}
+	}
+	annotationsOf := func(item *schemas.ResponsesMessage) []schemas.ResponsesOutputMessageContentTextAnnotation {
+		return item.Content.ContentBlocks[0].ResponsesOutputMessageContentText.Annotations
+	}
+	var added []schemas.ResponsesOutputMessageContentTextAnnotation
+	for _, event := range driveResponsesStream(t, []*AnthropicStreamEvent{
+		{Type: AnthropicStreamEventTypeMessageStart, Message: &AnthropicMessageResponse{ID: "msg_01", Model: "claude-haiku-5-5"}},
+		{Type: AnthropicStreamEventTypeContentBlockStart, Index: &index, ContentBlock: &AnthropicContentBlock{Type: AnthropicContentBlockTypeText}},
+		citation("https://example.com/first"),
+		citation(second),
+		delta(AnthropicStreamDelta{Type: AnthropicStreamDeltaTypeText, Text: schemas.Ptr(text)}),
+		{Type: AnthropicStreamEventTypeContentBlockStop, Index: &index},
+		{Type: AnthropicStreamEventTypeMessageStop},
+	}) {
+		switch event.Type {
+		case schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded:
+			if event.AnnotationIndex == nil || *event.AnnotationIndex != len(added) {
+				t.Errorf("citation %d has index %v", len(added), event.AnnotationIndex)
+			}
+			added = append(added, *event.Annotation)
+		case schemas.ResponsesStreamResponseTypeContentPartDone:
+			check("content_part.done", event.Part.ResponsesOutputMessageContentText.Annotations)
+		case schemas.ResponsesStreamResponseTypeOutputItemDone:
+			check("output_item.done", annotationsOf(event.Item))
+		case schemas.ResponsesStreamResponseTypeCompleted:
+			check("response.completed", annotationsOf(&event.Response.Output[0]))
+		}
+	}
+	check("annotation.added", added)
 }

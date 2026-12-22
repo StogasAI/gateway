@@ -666,9 +666,6 @@ func TestProviderResponsesStopDetailsAreProviderBoundAndSafe(t *testing.T) {
 	if err := validateProviderResponsesResponse(state, response); err != nil {
 		t.Fatalf("valid Anthropic refusal details rejected: %v", err)
 	}
-	if normalized := response.WithDefaults(); normalized.StopDetails == nil || normalized.Container != response.Container {
-		t.Fatalf("response normalization dropped validated completion metadata: %#v", normalized)
-	}
 
 	openAIResponse := validUnaryResponsesProviderResponse("resp_injected")
 	openAIResponse.StopReason = schemas.Ptr("refusal")

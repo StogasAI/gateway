@@ -107,7 +107,7 @@ func awsCustomerBody(t *testing.T, path, body string) []byte {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	return preparedProviderBody(t, ctx, request.ChatRequest)
+	return preparedProviderBody(t, ctx)
 }
 
 // TestAWSChatSendsWhatBedrockTook prepares clients' requests in OpenAI's own fields, with the
@@ -461,7 +461,7 @@ func TestAWSChatTakesTheFilesThatBedrockReads(t *testing.T) {
 			if json.Unmarshal(awsCustomerChatBody(t, request), &sent) != nil || json.Unmarshal(recorded.Request.Body, &took) != nil {
 				t.Fatal("decode messages")
 			}
-			if !sameJSON(t, sent.Messages, took.Messages) {
+			if !sameChatJSON(t, sent.Messages, took.Messages) {
 				t.Fatalf("messages sent = %s, Bedrock took %s", sent.Messages, took.Messages)
 			}
 		})
@@ -521,7 +521,7 @@ func TestAWSChatTakesTheFilesThatBedrockReads(t *testing.T) {
 	if err := json.Unmarshal(recorded.Request.Body, &tookMessages); err != nil {
 		t.Fatal(err)
 	}
-	if !sameJSON(t, sent.Messages[2], tookMessages.Messages[2]) {
+	if !sameChatJSON(t, sent.Messages[2], tookMessages.Messages[2]) {
 		t.Fatalf("the Responses tool output reached Bedrock as %s, and Bedrock took %s", sent.Messages[2], tookMessages.Messages[2])
 	}
 }

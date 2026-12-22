@@ -36,7 +36,7 @@ func gptOnGoogleBody(t *testing.T, path, body string) (map[string]json.RawMessag
 		t.Fatal(err)
 	}
 	sent := map[string]json.RawMessage{}
-	if err := json.Unmarshal(preparedProviderBody(t, ctx, request.ResponsesRequest), &sent); err != nil {
+	if err := json.Unmarshal(preparedProviderBody(t, ctx), &sent); err != nil {
 		t.Fatal(err)
 	}
 	return sent, state

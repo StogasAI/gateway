@@ -402,16 +402,10 @@ func TestToOpenAIChatRequest_NormalizesReasoningEffort(t *testing.T) {
 			expected: "low",
 		},
 		{
-			name:     "preserves minimal for gpt-5 snapshot",
-			model:    "gpt-5-2025-08-07",
+			name:     "preserves minimal for gpt-5",
+			model:    "gpt-5",
 			effort:   "minimal",
 			expected: "minimal",
-		},
-		{
-			name:     "preserves max for gpt-5.6",
-			model:    "gpt-5.6-sol",
-			effort:   "max",
-			expected: "max",
 		},
 		{
 			name:     "preserves minimal for gpt-5-mini",
@@ -735,55 +729,26 @@ func TestToOpenAIChatRequest_MistralReasoningEffortFollowsDatasheet(t *testing.T
 
 // TestToOpenAIChatRequest_StripsUnsupportedSamplingParams pins that sampling fields
 // OpenAI rejects at the effective reasoning effort are dropped for OpenAI and Azure.
-// Stogas: sampling fields reach the provider unless a datasheet row marks them
-// unsupported.
-// OpenAI and Azure OpenAI accept Chat output limits below 16 (live checks,
-// October 28, 2026); only Responses refuses them. Upstream raises them to 16.
-func TestToOpenAIChatRequest_KeepsOutputLimitBelowSixteen(t *testing.T) {
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure} {
-		out := ToOpenAIChatRequest(schemas.NewBifrostContext(nil, schemas.NoDeadline), &schemas.BifrostChatRequest{
-			Provider: provider,
-			Model:    "gpt-5.5",
-			Input: []schemas.ChatMessage{{
-				Role:    schemas.ChatMessageRoleUser,
-				Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hello")},
-			}},
-			Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(5)},
-		})
-		require.NotNil(t, out)
-		require.NotNil(t, out.MaxCompletionTokens, provider)
-		require.Equal(t, 5, *out.MaxCompletionTokens, provider)
-	}
-}
-
 func TestToOpenAIChatRequest_StripsUnsupportedSamplingParams(t *testing.T) {
-	conditional := &schemas.ModelCapabilities{ConditionallyUnsupportedFields: map[string]string{
-		schemas.FieldTopP:        schemas.ConditionWhenEffortNone,
-		schemas.FieldTemperature: schemas.ConditionWhenEffortNone,
-		schemas.FieldTopLogprobs: schemas.ConditionWhenEffortNone,
-		schemas.FieldLogprobs:    schemas.ConditionWhenEffortNone,
-	}}
 	tests := []struct {
 		name     string
 		provider schemas.ModelProvider
 		model    string
 		effort   string
-		record   *schemas.ModelCapabilities
 		stripped bool
 	}{
-		{name: "gpt-6-sol keeps while effort none", model: "gpt-6-sol", effort: "none"},
-		{name: "azure gpt-6-astra keeps without a datasheet row", provider: schemas.Azure, model: "gpt-6-astra", effort: "low"},
-		{name: "gpt-5.5 keeps without a datasheet row", model: "gpt-5.5"},
-		{name: "datasheet row keeps while effort none", model: "gpt-5.6", effort: "none", record: conditional},
-		{name: "datasheet row strips once reasoning is on", model: "gpt-5.6", effort: "low", record: conditional, stripped: true},
-		{name: "datasheet row strips when the omitted effort reasons", model: "gpt-5.5", record: conditional, stripped: true},
+		{name: "gpt-6-astra always strips", model: "gpt-6-astra", stripped: true},
+		{name: "azure gpt-6-astra always strips", provider: schemas.Azure, model: "gpt-6-astra", effort: "low", stripped: true},
+		{name: "o3 strips", model: "o3", effort: "high", stripped: true},
+		{name: "gpt-5.5 omitted effort defaults to medium", model: "gpt-5.5", stripped: true},
+		{name: "gpt-5.4 omitted effort defaults to none", model: "gpt-5.4", stripped: false},
+		{name: "gpt-5.6 keeps while effort none", model: "gpt-5.6", effort: "none", stripped: false},
+		{name: "gpt-5.6 strips once reasoning is on", model: "gpt-5.6", effort: "low", stripped: true},
+		{name: "non-reasoning model keeps", model: "gpt-4o", stripped: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.record != nil {
-				installCapabilityRecord(t, tt.model, tt.record)
-			}
 			provider := tt.provider
 			if provider == "" {
 				provider = schemas.OpenAI
@@ -1057,7 +1022,7 @@ func TestOpenAIChatRequest_FilterOpenAISpecificParameters_NormalizesReasoningEff
 				},
 			}
 
-			req.filterOpenAISpecificParameters(nil, schemas.ResolveModelCaps(schemas.OpenAI, req.Model))
+			req.filterOpenAISpecificParameters(schemas.ResolveModelCaps(schemas.OpenAI, req.Model))
 
 			if req.Reasoning == nil || req.Reasoning.Effort == nil {
 				t.Fatal("expected reasoning effort to be set")
@@ -2773,7 +2738,7 @@ func TestOpenAICompatFiltersReadDatasheet(t *testing.T) {
 			Store:      new(true),
 			Verbosity:  schemas.Ptr("low"),
 		}}
-		req.filterOpenAISpecificParameters(nil, schemas.ResolveModelCaps(schemas.Cerebras, "some-compat-model"))
+		req.filterOpenAISpecificParameters(schemas.ResolveModelCaps(schemas.Cerebras, "some-compat-model"))
 		require.Nil(t, req.Prediction)
 		require.Nil(t, req.Store)
 		require.Nil(t, req.Verbosity)
@@ -2789,7 +2754,7 @@ func TestOpenAICompatFiltersReadDatasheet(t *testing.T) {
 			Prediction: &schemas.ChatPrediction{Type: "content"},
 			Store:      new(true),
 		}}
-		req.filterOpenAISpecificParameters(nil, schemas.ResolveModelCaps(schemas.Fireworks, model))
+		req.filterOpenAISpecificParameters(schemas.ResolveModelCaps(schemas.Fireworks, model))
 		require.NotNil(t, req.Prediction, "an explicit false must survive the compat filter")
 		require.Nil(t, req.Store, "fields the row omits keep the default strip")
 	})
@@ -3987,5 +3952,84 @@ func TestToOpenAIChatRequest_RootSchemaComposition(t *testing.T) {
 		got := result.ChatParameters.Tools[0].Function.Parameters
 		require.Nil(t, got.OneOf)
 		require.Equal(t, []string{"q"}, got.Properties.Keys())
+	})
+}
+
+func zeroCostUpstream(t *testing.T) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Stream bool `json:"stream"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte(`data: {"id":"chatcmpl-zero","object":"chat.completion.chunk","created":1,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}` + "\n\n" +
+				`data: {"id":"chatcmpl-zero","object":"chat.completion.chunk","created":1,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
+				`data: {"id":"chatcmpl-zero","object":"chat.completion.chunk","created":1,"model":"deepseek-v4.1-flash","choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":0}}` + "\n\n" +
+				"data: [DONE]\n\n"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-zero","object":"chat.completion","created":1,"model":"deepseek-v4.1-flash","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4,"cost":0}}`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func newZeroCostProvider(baseURL string) *OpenAIProvider {
+	return NewOpenAIProvider(&schemas.ProviderConfig{
+		NetworkConfig:        schemas.NetworkConfig{BaseURL: baseURL, DefaultRequestTimeoutInSeconds: 10, AllowPrivateNetwork: true},
+		CustomProviderConfig: &schemas.CustomProviderConfig{BaseProviderType: schemas.OpenAI, CustomProviderKey: "opencode-go"},
+	}, testNoopLogger{})
+}
+
+func zeroCostRequest() *schemas.BifrostChatRequest {
+	return &schemas.BifrostChatRequest{
+		Provider: "opencode-go",
+		Model:    "deepseek-v4.1-flash",
+		Input:    []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},
+	}
+}
+
+func assertZeroCostOnWire(t *testing.T, usage *schemas.BifrostLLMUsage) {
+	t.Helper()
+	if usage == nil || usage.Cost == nil {
+		t.Fatalf("provider-reported zero cost was dropped on decode: %+v", usage)
+	}
+	out, err := sonic.ConfigStd.Marshal(usage)
+	require.NoError(t, err)
+	if !strings.Contains(string(out), `"cost":{"total_cost":0}`) {
+		t.Fatalf(`want "cost":{"total_cost":0}, got usage %s`, out)
+	}
+}
+
+func TestCustomProviderZeroCostReachesTheClient(t *testing.T) {
+	server := zeroCostUpstream(t)
+	provider := newZeroCostProvider(server.URL)
+
+	t.Run("non-streaming", func(t *testing.T) {
+		resp, bErr := provider.ChatCompletion(newStreamTestContext(), testKey(), zeroCostRequest())
+		if bErr != nil {
+			t.Fatalf("ChatCompletion: %+v", bErr.Error)
+		}
+		assertZeroCostOnWire(t, resp.Usage)
+	})
+
+	t.Run("streaming", func(t *testing.T) {
+		stream, bErr := provider.ChatCompletionStream(newStreamTestContext(), passthroughPostHook, nil, testKey(), zeroCostRequest())
+		if bErr != nil {
+			t.Fatalf("ChatCompletionStream: %+v", bErr.Error)
+		}
+		var usage *schemas.BifrostLLMUsage
+		for _, chunk := range collectChunks(t, stream) {
+			if chunk.BifrostError != nil {
+				t.Fatalf("stream error: %+v", chunk.BifrostError.Error)
+			}
+			if chunk.BifrostChatResponse != nil && chunk.BifrostChatResponse.Usage != nil {
+				usage = chunk.BifrostChatResponse.Usage
+			}
+		}
+		assertZeroCostOnWire(t, usage)
 	})
 }

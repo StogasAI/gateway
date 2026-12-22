@@ -1623,17 +1623,6 @@ func TestOpenAIResponsesRequest_MarshalJSON_DropsAnthropicOnlyToolTypes(t *testi
 				{
 					Type: schemas.ResponsesToolTypeToolSearch,
 				},
-				// Kept: shell (OpenAI-native).
-				{
-					Type: schemas.ResponsesToolTypeShell,
-					ResponsesToolShell: &schemas.ResponsesToolShell{
-						Environment: &schemas.ResponsesToolShellEnvironment{Type: "local"},
-					},
-				},
-				// Kept: apply_patch (OpenAI-native).
-				{
-					Type: schemas.ResponsesToolTypeApplyPatch,
-				},
 			},
 		},
 	}
@@ -1651,21 +1640,21 @@ func TestOpenAIResponsesRequest_MarshalJSON_DropsAnthropicOnlyToolTypes(t *testi
 		}
 	}
 	// Kept types must still appear.
-	for _, kept := range []string{`"function"`, `"web_search"`, `"tool_search"`, `"shell"`, `"apply_patch"`, `"keeper_func"`} {
+	for _, kept := range []string{`"function"`, `"web_search"`, `"tool_search"`, `"keeper_func"`} {
 		if !strings.Contains(raw, kept) {
 			t.Errorf("supported tool %s should be preserved; raw=%s", kept, raw)
 		}
 	}
 
-	// Confirm the tools array is present and has exactly 5 entries (2 dropped of 7).
+	// Confirm the tools array is present and has exactly 3 entries (2 dropped of 5).
 	var decoded struct {
 		Tools []map[string]interface{} `json:"tools"`
 	}
 	if err := json.Unmarshal(jsonBytes, &decoded); err != nil {
 		t.Fatalf("decode failed: %v", err)
 	}
-	if len(decoded.Tools) != 5 {
-		t.Errorf("expected 5 tools after drop, got %d; tools=%+v", len(decoded.Tools), decoded.Tools)
+	if len(decoded.Tools) != 3 {
+		t.Errorf("expected 3 tools after drop (function, web_search, tool_search), got %d; tools=%+v", len(decoded.Tools), decoded.Tools)
 	}
 }
 
@@ -1673,7 +1662,6 @@ func TestOpenAIResponsesRequest_MarshalJSON_DropsAnthropicOnlyToolTypes(t *testi
 // no-reshape fast path: if every tool is OpenAI-compatible with no
 // Anthropic-only flags, the tools slice passes through unchanged (no copy,
 // no drop).
-
 func TestOpenAIResponsesRequest_MarshalJSON_KeepsAllWhenAllSupported(t *testing.T) {
 	req := &OpenAIResponsesRequest{
 		Model: "gpt-4o",
@@ -3217,40 +3205,6 @@ func TestOpenAIResponsesRequest_MarshalJSON_StripsMediaResolution(t *testing.T) 
 	// The source request is shared across retries and fallbacks, so sanitizing must copy.
 	if input.OpenAIResponsesRequestInputArray[0].Content.ContentBlocks[0].MediaResolution == nil {
 		t.Error("sanitization must not mutate the caller's request")
-	}
-}
-
-func TestOpenAIResponsesRequest_MarshalJSON_PreservesPenaltyParameters(t *testing.T) {
-	request := &OpenAIResponsesRequest{
-		Model: "gpt-5-nano",
-		Input: OpenAIResponsesRequestInput{
-			OpenAIResponsesRequestInputStr: schemas.Ptr("hello"),
-		},
-		ResponsesParameters: schemas.ResponsesParameters{
-			FrequencyPenalty: schemas.Ptr(0.25),
-			PresencePenalty:  schemas.Ptr(-0.5),
-		},
-	}
-
-	encoded, err := request.MarshalJSON()
-	if err != nil {
-		t.Fatalf("MarshalJSON returned error: %v", err)
-	}
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(encoded, &payload); err != nil {
-		t.Fatalf("failed to decode marshaled request: %v\n%s", err, string(encoded))
-	}
-	for name, expected := range map[string]string{
-		"frequency_penalty": "0.25",
-		"presence_penalty":  "-0.5",
-	} {
-		raw, ok := payload[name]
-		if !ok {
-			t.Fatalf("%s was dropped from OpenAI Responses request JSON: %s", name, string(encoded))
-		}
-		if string(raw) != expected {
-			t.Fatalf("%s = %s, want %s", name, string(raw), expected)
-		}
 	}
 }
 

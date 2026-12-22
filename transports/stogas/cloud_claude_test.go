@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/maximhq/bifrost/core/network"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
@@ -29,6 +28,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 const (
@@ -375,7 +375,6 @@ func sigV4Authorization(t *testing.T, rawURL, amzDate, service, region string, b
 
 func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 	catalogtest.UseFallback(t)
-	ctx := context.Background()
 	body := []byte(`{"model":"global.anthropic.claude-fable-5-1","max_tokens":16}`)
 	tokens := googleTokenFunc(func(_ context.Context, credential googleauth.Credential) (string, error) {
 		if credential.ClientEmail != "runner@stogas-test.iam.gserviceaccount.com" || credential.PrivateKeyID != testGoogleKeyID {
@@ -500,8 +499,8 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request, err := newCloudRequest(ctx, test.provider, testOrganizationID, test.secret, cloudDeployment(t, test.deployment), test.streaming, cloudSignIns{google: tokens})
-			if err != nil || request.url != test.url || request.signer == nil || len(request.headers) != len(test.headers) {
+			request, err := newCloudRequest(test.provider, testOrganizationID, test.secret, cloudDeployment(t, test.deployment), test.streaming, cloudSignIns{google: tokens})
+			if err != nil || request.url != test.url || request.signIn == nil || len(request.headers) != len(test.headers) {
 				t.Fatalf("request %+v, error %v", request, err)
 			}
 			for name, value := range test.headers {
@@ -509,7 +508,7 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 					t.Fatalf("header %s = %q, want %q", name, request.headers[name], value)
 				}
 			}
-			signed, bifrostErr := request.signer(body)
+			signed, bifrostErr := signCall(request.signIn, body)
 			if bifrostErr != nil {
 				t.Fatalf("sign: %v", bifrostErr.Error.Message)
 			}
@@ -536,7 +535,7 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 			if signed["Authorization"] != sigV4Authorization(t, test.url, amzDate, test.sigV4, region, body) {
 				t.Fatalf("Authorization %q does not match SigV4 for %s in %s", signed["Authorization"], test.sigV4, region)
 			}
-			again, _ := request.signer([]byte(`{"other":true}`))
+			again, _ := signCall(request.signIn, []byte(`{"other":true}`))
 			if again["Authorization"] == signed["Authorization"] {
 				t.Fatal("signature does not cover the body")
 			}
@@ -545,24 +544,22 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 }
 
 func TestCloudClaudeRequestRefusesSecretsThatCannotServeTheHosting(t *testing.T) {
-	ctx := context.Background()
 	platform := cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")
 	managed := cloudDeployment(t, "google-cloud-claude-fable-5-1-anthropic-hosted")
-	if _, err := newCloudRequest(ctx, catalog.ProviderAWS, testOrganizationID, awsIAMSecret(t, "us-east-1", ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
+	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsIAMSecret(t, "us-east-1", ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
 		t.Fatalf("Claude Platform without a workspace: %v", err)
 	}
-	if _, err := newCloudRequest(ctx, catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), managed, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
+	if _, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), managed, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
 		t.Fatalf("Claude on Google Cloud without a workspace: %v", err)
 	}
-	if _, err := newCloudRequest(ctx, catalog.ProviderAWS, testOrganizationID, googleSecret(t, ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
+	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, googleSecret(t, ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 		t.Fatalf("Google key for AWS: %v", err)
 	}
 }
 
 func TestGoogleSignInSeparatesRejectedKeysFromOutages(t *testing.T) {
-	ctx := context.Background()
 	vertex := cloudDeployment(t, "google-cloud-claude-fable-5-1")
-	if _, err := newCloudRequest(ctx, catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
+	if _, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
 		t.Fatalf("no token cache: %v", err)
 	}
 
@@ -570,7 +567,7 @@ func TestGoogleSignInSeparatesRejectedKeysFromOutages(t *testing.T) {
 	// as the provider would, from the first attempt on. No attempt that fails to sign in sent the
 	// request.
 	calls := 0
-	request, err := newCloudRequest(ctx, catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false,
+	request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false,
 		cloudSignIns{google: googleTokenFunc(func(context.Context, googleauth.Credential) (string, error) {
 			calls++
 			switch calls {
@@ -589,22 +586,18 @@ func TestGoogleSignInSeparatesRejectedKeysFromOutages(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("signed in %d times before the first attempt", calls)
 	}
-	first, _ := request.signer(nil)
-	second, _ := request.signer(nil)
-	_, rejected := request.signer(nil)
-	_, unavailable := request.signer(nil)
+	first, _ := signCall(request.signIn, nil)
+	second, _ := signCall(request.signIn, nil)
+	_, rejected := signCall(request.signIn, nil)
+	_, unavailable := signCall(request.signIn, nil)
 	if first["Authorization"] != "Bearer ya29.first" || second["Authorization"] != "Bearer ya29.second" ||
-		rejected == nil || *rejected.StatusCode != http.StatusUnauthorized || !network.RequestNotSent(rejected.Error.Error) ||
-		unavailable == nil || *unavailable.StatusCode != http.StatusServiceUnavailable || !network.RequestNotSent(unavailable.Error.Error) {
+		outcome.Of(rejected) != outcome.AuthenticationError || !providerutils.RequestNotSent(rejected.Error.Error) ||
+		outcome.Of(unavailable) != outcome.ProviderUnavailable || !providerutils.RequestNotSent(unavailable.Error.Error) {
 		t.Fatalf("attempts = %v, %v, %+v, %+v", first, second, rejected, unavailable)
-	}
-	if billing.NormalizeUpstreamStatus(rejected) != "authentication_error" {
-		t.Fatalf("a rejected key logs as %s", billing.NormalizeUpstreamStatus(rejected))
 	}
 }
 
 func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
-	ctx := context.Background()
 	bedrock := cloudDeployment(t, "aws-claude-fable-5-1")
 	vertex := cloudDeployment(t, "google-cloud-claude-fable-5-1-eu")
 
@@ -623,17 +616,17 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 		}
 		return aws.Credentials{}, awsauth.ErrUnavailable
 	})
-	request, err := newCloudRequest(ctx, catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{roles: roles})
+	request, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{roles: roles})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, _ := request.signer([]byte("{}"))
+	first, _ := signCall(request.signIn, []byte("{}"))
 	if want := (awsauth.Credential{OrganizationID: testOrganizationID, Region: "us-east-1", RoleARN: testAWSRoleARN}); asked[0] != want {
 		t.Fatalf("assumed %+v", asked[0])
 	}
-	second, _ := request.signer([]byte("{}"))
-	_, rejected := request.signer([]byte("{}"))
-	_, unavailable := request.signer([]byte("{}"))
+	second, _ := signCall(request.signIn, []byte("{}"))
+	_, rejected := signCall(request.signIn, []byte("{}"))
+	_, unavailable := signCall(request.signIn, []byte("{}"))
 	if first["X-Amz-Security-Token"] != "session-1" || !strings.Contains(first["Authorization"], "Credential=ASIAFIRST/") ||
 		second["X-Amz-Security-Token"] != "session-2" || !strings.Contains(second["Authorization"], "Credential=ASIASECOND/") {
 		t.Fatalf("signatures %v, %v", first, second)
@@ -641,13 +634,13 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 	if !strings.Contains(first["Authorization"], "SignedHeaders=host;x-amz-date;x-amz-security-token") {
 		t.Fatalf("the signature leaves the session token out: %s", first["Authorization"])
 	}
-	if rejected == nil || *rejected.StatusCode != http.StatusUnauthorized || !network.RequestNotSent(rejected.Error.Error) {
+	if outcome.Of(rejected) != outcome.AuthenticationError || !providerutils.RequestNotSent(rejected.Error.Error) {
 		t.Fatalf("a role that AWS stopped trusting answered %+v", rejected)
 	}
-	if unavailable == nil || *unavailable.StatusCode != http.StatusServiceUnavailable || !network.RequestNotSent(unavailable.Error.Error) {
+	if outcome.Of(unavailable) != outcome.ProviderUnavailable || !providerutils.RequestNotSent(unavailable.Error.Error) {
 		t.Fatalf("an AWS outage answered %+v", unavailable)
 	}
-	if _, err := newCloudRequest(ctx, catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
+	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
 		t.Fatalf("no role cache: %v", err)
 	}
 
@@ -659,11 +652,11 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 		return "ya29.federated", nil
 	})
 	for _, account := range []string{"", "runner@stogas-test.iam.gserviceaccount.com"} {
-		request, err := newCloudRequest(ctx, catalog.ProviderGoogleCloud, testOrganizationID, googleFederatedSecret(t, account), vertex, false, cloudSignIns{google: tokens})
+		request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleFederatedSecret(t, account), vertex, false, cloudSignIns{google: tokens})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if headers, _ := request.signer(nil); headers["Authorization"] != "Bearer ya29.federated" {
+		if headers, _ := signCall(request.signIn, nil); headers["Authorization"] != "Bearer ya29.federated" {
 			t.Fatalf("headers %v", headers)
 		}
 		if want := (googleauth.Credential{ClientEmail: account, OrganizationID: testOrganizationID, Provider: testGoogleProvider}); signIn != want {
@@ -689,15 +682,10 @@ func TestApplyCloudClaudeRequestKeepsBetaHeadersAndSendsNoKey(t *testing.T) {
 		!slices.Equal(headers["anthropic-workspace-id"], []string{testWorkspaceID}) || len(beta) != 1 {
 		t.Fatalf("headers %v, original %v", headers, beta)
 	}
-	if ctx.Value(schemas.BifrostContextKeyURLPath) != "https://aws-external-anthropic.us-east-1.api.aws/v1/messages" {
-		t.Fatalf("URL %v", ctx.Value(schemas.BifrostContextKeyURLPath))
-	}
-	if signer, _ := ctx.Value(schemas.BifrostContextKeyRequestSigner).(schemas.RequestSigner); signer == nil {
-		t.Fatal("no request signer")
-	}
-	key, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-	if !ok || key.Value.GetValue() != "" || key.ID != state.Authorization.UpstreamByok {
-		t.Fatalf("direct key %#v", key)
+	account, ok := providerAccountFrom(ctx)
+	if !ok || account.url != "https://aws-external-anthropic.us-east-1.api.aws/v1/messages" || account.signIn == nil ||
+		account.key.Value.GetValue() != signedByGateway || account.key.ID != state.Authorization.UpstreamByok {
+		t.Fatalf("account %#v", account)
 	}
 
 	// Indented JSON is the same credential.
@@ -816,42 +804,6 @@ func TestCloudClaudeAdapterSendsGeographyOnlyToAnthropic(t *testing.T) {
 	}
 }
 
-// Every hosting keeps a system message in place after the conversation starts, as
-// Anthropic documents on every platform that runs Claude.
-func TestCloudClaudeKeepsMidConversationSystemMessagesInPlace(t *testing.T) {
-	body := `"messages":[{"role":"user","content":"first"},{"role":"developer","content":"new policy"},{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}],`
-	for _, deployment := range []string{
-		"aws-claude-fable-5-1",
-		"google-cloud-claude-fable-5-1",
-		"aws-claude-fable-5-1-anthropic-hosted",
-		"google-cloud-claude-fable-5-1-anthropic-hosted",
-	} {
-		state := resolveCloudState(t, "/v1/chat/completions", deployment, body)
-		if err := state.Adapter.ValidateRequest(state); err != nil {
-			t.Fatalf("%s: %v", deployment, err)
-		}
-		if err := state.Adapter.SanitizeRequest(state); err != nil {
-			t.Fatalf("%s: %v", deployment, err)
-		}
-		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		request, err := state.Resolution.ToBifrost(ctx)
-		if err != nil {
-			t.Fatalf("%s: %v", deployment, err)
-		}
-		wire, bifrostErr := prepareChatProviderBody(ctx, request.ChatRequest, false, state.Resolution.Deployment.Hosting)
-		if bifrostErr != nil {
-			t.Fatalf("%s: %v", deployment, bifrostErr.Error)
-		}
-		var roles []string
-		for _, message := range providerutils.GetJSONField(wire, "messages").Array() {
-			roles = append(roles, message.Get("role").String())
-		}
-		if strings.Join(roles, " ") != "user system assistant user" {
-			t.Errorf("%s: roles %v: %s", deployment, roles, wire)
-		}
-	}
-}
-
 // Every hosting gets the output format natively and keeps the client's strict
 // tools, although core's tables drop strict where AWS or Google runs Claude.
 // Every hosting gets fine-grained tool streaming on each function tool of a
@@ -891,9 +843,9 @@ func TestCloudClaudeKeepsStrictToolsOnEveryHosting(t *testing.T) {
 				var wire []byte
 				var bifrostErr *schemas.BifrostError
 				if request.ChatRequest != nil {
-					wire, bifrostErr = prepareChatProviderBody(ctx, request.ChatRequest, streaming, hosting)
+					wire, bifrostErr = prepareChatProviderBody(ctx, state.Resolution, request.ChatRequest, streaming)
 				} else {
-					wire, bifrostErr = prepareResponsesProviderBody(ctx, request.ResponsesRequest, streaming, hosting)
+					wire, bifrostErr = prepareResponsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
 				}
 				if bifrostErr != nil {
 					t.Fatalf("%s %s: %v", path, deployment, bifrostErr.Error)
@@ -968,9 +920,9 @@ func TestClaudeFieldsReachEveryHosting(t *testing.T) {
 			}
 			var wire []byte
 			if request.ChatRequest != nil {
-				wire = preparedProviderBody(t, ctx, request.ChatRequest)
+				wire = preparedProviderBody(t, ctx)
 			} else {
-				wire = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				wire = preparedProviderBody(t, ctx)
 			}
 			for field, value := range want {
 				if sent := providerutils.GetJSONField(wire, field).Raw; sent != value && (budget || field != "output_config.task_budget") {

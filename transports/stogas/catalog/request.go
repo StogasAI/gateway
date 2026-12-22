@@ -614,25 +614,21 @@ func (r *ResolvedRequest) Interface() string {
 	return r.Route.Interface()
 }
 
+// NameModel tells core which model the calls of ctx run. Core judges what a model takes by its name,
+// and a body can name a deployment instead, as Azure's does with the name that its owner chose.
+func (r *ResolvedRequest) NameModel(ctx *schemas.BifrostContext) {
+	name := r.Deployment.ModelID
+	ctx.SetValue(schemas.BifrostContextKeyResolvedAlias, &schemas.ResolvedAlias{
+		Key: r.Model, Config: &schemas.AliasConfig{ModelID: r.Model, ModelName: &name},
+	})
+}
+
 func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.BifrostRequest, error) {
 	if r == nil {
 		return nil, ErrUnsupportedRequest
 	}
-	converted := false
 	if ctx != nil {
-		if !schemas.SetRequestModelInfo(ctx, schemas.RequestModelInfo{
-			Provider:        r.CoreProvider(),
-			WireModel:       r.Model,
-			CanonicalModel:  r.Deployment.ModelID,
-			MaxOutputTokens: r.outputTokenLimit,
-		}) {
-			return nil, ErrUnsupportedRequest
-		}
-		defer func() {
-			if !converted {
-				ctx.ClearValue(schemas.BifrostContextKeyRequestModelInfo)
-			}
-		}()
+		r.NameModel(ctx)
 	}
 	switch {
 	case r.Bridged() && r.wire == nil:
@@ -651,7 +647,6 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 			withoutKey.PromptCacheKey = nil
 			body.Params = &withoutKey
 		}
-		converted = true
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ChatRequest: body}, nil
 	case r.responses != nil:
 		body := r.responses.ToBifrostResponsesRequest(ctx)
@@ -676,7 +671,6 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 			standard.ServiceTier = new(schemas.BifrostServiceTierDefault)
 			body.Params = &standard
 		}
-		converted = true
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ResponsesRequest: body}, nil
 	default:
 		return nil, ErrUnsupportedRequest
@@ -1643,7 +1637,9 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		switch {
 		case err != nil || resolution.Bridged():
 		case input.messages:
-			err = normalizeMessagesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
+			if err = resolution.carryMessagesSystemTurns(&request); err == nil {
+				err = normalizeMessagesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
+			}
 		default:
 			err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
 		}
@@ -1804,7 +1800,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	kept = selections[:0]
 	limited := len(removed)
 	for _, selection := range selections {
-		if err := validateRequestCapabilities(required, selection.deployment.Capabilities); err != nil {
+		if err := capabilityRefusal(raw, messages, required, selection.deployment); err != nil {
 			removed = append(removed, ruledOut{selection, err})
 			continue
 		}

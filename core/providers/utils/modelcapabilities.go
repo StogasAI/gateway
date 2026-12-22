@@ -156,15 +156,6 @@ func FitOutputTokens(caps schemas.ModelCaps, defaultMax int, maxParam string, ma
 	return fittedMax, budget, changes
 }
 
-// GetRequestMaxOutputTokensOrDefault prefers metadata bound to this request's
-// exact provider and wire model over process-wide capability defaults.
-func GetRequestMaxOutputTokensOrDefault(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string, defaultValue int) int {
-	if info, ok := schemas.GetRequestModelInfo(ctx, provider, model); ok && info.MaxOutputTokens > 0 {
-		return info.MaxOutputTokens
-	}
-	return GetMaxOutputTokensOrDefault(provider, schemas.ResolveCanonicalModelForProvider(ctx, provider, model), defaultValue)
-}
-
 // IsVertexMultiRegionOnlyModel reports whether the given model is flagged in the
 // datasheet as only available on Google Vertex multi-region pool endpoints
 // (aiplatform.{region}.rep.googleapis.com). Returns false when the flag is not set.

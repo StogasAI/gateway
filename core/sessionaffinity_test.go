@@ -2357,10 +2357,10 @@ func TestScenarioBoundProviderDeleted(t *testing.T) {
 }
 
 // A caller that abandons a turn after a second says nothing about the provider, so the binding stays
-// and the next turn is back on it; a provider that times out has failed the session, so the session
-// forgets the binding. The timeout is neither retried nor sent to the fallback, because the provider
-// may still run the request (plan row PS-17; one subtest per case).
-func TestScenarioCancelKeepsTheBindingATimeoutDropsIt(t *testing.T) {
+// and the next turn is back on it; a provider that times out has failed the session, so the timeout
+// is not retried, the fallback serves at once, and the binding moves to it (plan row PS-17; one
+// subtest per case).
+func TestScenarioCancelKeepsTheBindingATimeoutMovesIt(t *testing.T) {
 	t.Run("(a) caller cancel", func(t *testing.T) {
 		u := newScenarioUpstream(t)
 		kv := newMockKVStore()
@@ -2398,10 +2398,10 @@ func TestScenarioCancelKeepsTheBindingATimeoutDropsIt(t *testing.T) {
 
 		u.reply("sk-"+bound, scenarioReply{stall: 3 * time.Second})
 		u.clearHits()
-		_, err = scenarioChat(client, sessionCtx("s"), "", "m")
-		requireStatus(t, err, http.StatusGatewayTimeout, schemas.RequestTimedOut)
-		requireHits(t, u, map[string]int{"sk-" + bound: 1, "sk-b1": 0})
-		requireSessionState(t, kv, "s", SessionStateKindRoute, "", "m", "")
+		served, err = scenarioChat(client, sessionCtx("s"), "", "m")
+		requireServed(t, served, err, provB)
+		requireHits(t, u, map[string]int{"sk-" + bound: 1, "sk-b1": 1})
+		requireSessionState(t, kv, "s", SessionStateKindRoute, "", "m", "prov-b/m")
 		requireSessionState(t, kv, "s", SessionStateKindKey, provA, "m", "")
 	})
 }

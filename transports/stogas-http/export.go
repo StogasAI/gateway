@@ -18,9 +18,9 @@ func (s *Server) newWebhookLease() webhookclient.Lease {
 
 // Unary exports keep the provider result even when the caller stopped waiting
 // or its receipt failed; the canonical event records those outcomes.
-func captureUnaryResult(state *stogas.State, memory *requestMemoryLease, response *schemas.BifrostResponse, outcome *schemas.BifrostError) {
-	if outcome != nil {
-		captureExportError(state, outcome)
+func captureUnaryResult(state *stogas.State, memory *requestMemoryLease, response *schemas.BifrostResponse, failure *schemas.BifrostError) {
+	if failure != nil {
+		captureExportError(state, failure)
 		return
 	}
 	if state == nil || !state.Export.Active() {
@@ -43,7 +43,7 @@ func captureExportError(state *stogas.State, failure *schemas.BifrostError) {
 	if state == nil || !state.Export.Active() {
 		return
 	}
-	captureExportPayload(state, bifrostErrorPayload(state, failure))
+	captureExportPayload(state, failurePayload(state, failure))
 }
 
 // captureExportResponse keeps the error that the caller gets.

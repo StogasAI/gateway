@@ -47,9 +47,14 @@ func isRawJSONMutation(call *ast.CallExpr) bool {
 	return strings.HasPrefix(sel.Sel.Name, "Set") || strings.HasPrefix(sel.Sel.Name, "Delete")
 }
 
-// scanRoots covers the independently imported core module.
+// scanRoots are the trees walked for the shape. Every layer on the request path
+// qualifies: the watcher leak that pinned ~80% of a production heap lived in
+// transports, not in a provider.
 var scanRoots = []string{
 	filepath.Join("..", ".."), // core
+	filepath.Join("..", "..", "..", "framework"),
+	filepath.Join("..", "..", "..", "transports"),
+	filepath.Join("..", "..", "..", "plugins"),
 }
 
 type siteStatus int
@@ -149,6 +154,15 @@ var reviewedSites = map[string]siteReview{
 		status: bounded,
 		reason: "loops over the 3-element literal {name, strict, schema}",
 	},
+	"handlers.toolMeta": {
+		status: bounded,
+		reason: "loops over the fixed 3-element uiResourcePaths package var and edits a copy of one tool's _meta, never a request body",
+	},
+	"integrations.createAnthropicMessagesRouteConfig": {
+		status: bounded,
+		reason: "the sjson call sits in a ResponsesResponseConverter closure defined inside a " +
+			"2-element literal path loop; it runs once per response, not once per iteration",
+	},
 	"anthropic.NormalizeSchemaForAnthropicRaw": {
 		status: elementSized,
 		reason: "writes accumulate into small local values (a single schema branch, an enum array), " +
@@ -202,6 +216,20 @@ var reviewedSites = map[string]siteReview{
 	"vertex.stripVertexCountTokensUnsupportedFields": {
 		status: bounded,
 		reason: "loops over the fixed vertexCountTokensUnsupportedFields package var",
+	},
+	"configstore.migrationMovePricingOverrideSearchContextToWebSearch": {
+		status: elementSized,
+		reason: "one-time startup migration; each iteration rewrites that row's own small pricing_patch_json, " +
+			"never a request body",
+	},
+	"configstore.migrationAddRelayRoutesTable": {
+		status: elementSized,
+		reason: "one-time migration rollback; each iteration rewrites that relay's own small config_json, " +
+			"never a request body",
+	},
+	"logstore.withoutErrorRawBodies": {
+		status: bounded,
+		reason: "loops over the fixed 2-element errorRawBodyPaths package var",
 	},
 	"xai.ToProviderRealtimeEvent": {
 		status: bounded,

@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -14,14 +15,16 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 		for _, tc := range []struct {
 			name, chat, responses string
 			disable               func(*Capabilities)
+			// params are the fields that a refusal names on each route.
+			params map[Route]string
 		}{
-			{"stream", `"stream":true`, `"stream":true`, func(c *Capabilities) { c.Streaming = false }},
-			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }},
-			{"custom tools", `"tools":[{"type":"custom","custom":{"name":"test"}}]`, `"tools":[{"type":"custom","name":"test"}]`, func(c *Capabilities) { c.CustomTools = false }},
-			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }},
-			{"tool choice none", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}],"tool_choice":"none"`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}],"tool_choice":"none"`, func(c *Capabilities) { c.ToolChoiceNone = false }},
-			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }},
-			{"system message", `"messages":[{"role":"developer","content":"hello"}]`, `"instructions":"hello"`, func(c *Capabilities) { c.SystemMessages = false }},
+			{"stream", `"stream":true`, `"stream":true`, func(c *Capabilities) { c.Streaming = false }, map[Route]string{RouteChat: "stream", RouteResponses: "stream"}},
+			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
+			{"custom tools", `"tools":[{"type":"custom","custom":{"name":"test"}}]`, `"tools":[{"type":"custom","name":"test"}]`, func(c *Capabilities) { c.CustomTools = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
+			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
+			{"tool choice none", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}],"tool_choice":"none"`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}],"tool_choice":"none"`, func(c *Capabilities) { c.ToolChoiceNone = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
+			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }, map[Route]string{RouteChat: "response_format", RouteResponses: "text"}},
+			{"system message", `"messages":[{"role":"developer","content":"hello"}]`, `"instructions":"hello"`, func(c *Capabilities) { c.SystemMessages = false }, map[Route]string{RouteChat: "messages", RouteResponses: "instructions"}},
 		} {
 			for _, pinned := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/pinned=%t", route, tc.name, pinned), func(t *testing.T) {
@@ -59,8 +62,10 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 							return nil
 						}})
 					if pinned {
-						if err == nil || PublicError(err).StatusCode != 400 || checks != 0 {
-							t.Fatalf("incompatible pinned request was not rejected early: %v, %d", err, checks)
+						refusal := PublicError(err)
+						if err == nil || refusal.StatusCode != 400 || refusal.Param != tc.params[route] || checks != 0 ||
+							!strings.HasPrefix(refusal.Message, "Deployment openai-gpt-5.6-sol ") {
+							t.Fatalf("incompatible pinned request was not rejected early: %+v, %d", refusal, checks)
 						}
 					} else if err != nil || checks != 1 || resolved.Deployment.ID != "anthropic-claude-sonnet-4-6" {
 						t.Fatalf("compatible deployment was not selected: %v, %d", err, checks)
@@ -139,7 +144,7 @@ func TestNeutralControlsDoNotRequireCatalogCapabilities(t *testing.T) {
 				t.Fatal(err)
 			}
 			required, err := requestCapabilities(raw, tc.route, Capabilities{})
-			if err != nil || validateRequestCapabilities(required, Capabilities{}) != nil {
+			if err != nil || capabilityRefusal(nil, false, required, Deployment{}) != nil {
 				t.Fatalf("neutral controls require unsupported capabilities: %+v, %v", required, err)
 			}
 		})
@@ -181,11 +186,11 @@ func TestCustomToolsNeedADeploymentThatTakesThem(t *testing.T) {
 			if err != nil || required.CustomTools != tc.custom {
 				t.Fatalf("required %+v, %v", required, err)
 			}
-			err = validateRequestCapabilities(required, functions)
-			if tc.custom != (err != nil && err.Error() == "custom tool calling is not supported for the selected deployment") {
+			err = capabilityRefusal(nil, false, required, Deployment{Capabilities: functions})
+			if tc.custom != (err != nil && PublicError(err).Param == "tools") {
 				t.Fatalf("a deployment without custom tools: %v", err)
 			}
-			if err := validateRequestCapabilities(required, Capabilities{FunctionCalling: true, CustomTools: true}); err != nil {
+			if err := capabilityRefusal(nil, false, required, Deployment{Capabilities: Capabilities{FunctionCalling: true, CustomTools: true}}); err != nil {
 				t.Fatalf("a deployment with custom tools: %v", err)
 			}
 		})
@@ -202,7 +207,7 @@ func TestCapabilityProjectionSkipsOnlyUniversallySupportedFeatures(t *testing.T)
 		all := Capabilities{Streaming: true, ToolChoice: true, FunctionCalling: true, StructuredOutputs: true, SystemMessages: true}
 		for _, shared := range []Capabilities{{}, all} {
 			required, err := requestCapabilities(raw, route, shared)
-			if err != nil || validateRequestCapabilities(required, all) != nil {
+			if err != nil || capabilityRefusal(nil, false, required, Deployment{Capabilities: all}) != nil {
 				t.Fatalf("supported request failed: %+v, %v", required, err)
 			}
 			if !shared.Streaming && (!required.Streaming || !required.ToolChoice || !required.FunctionCalling || !required.StructuredOutputs || !required.SystemMessages) {

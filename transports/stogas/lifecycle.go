@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"time"
 
-	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	gatewaybilling "github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -206,54 +206,22 @@ func applyUpstreamCredentials(
 				return gatewaybilling.ErrByok
 			}
 		}
-		credentialID := authorization.UpstreamByok
-		if credentialID == "" {
-			return gatewaybilling.ErrByok
-		}
-		directKey := schemas.Key{
-			ID:      credentialID,
-			Name:    credentialID,
-			Value:   literalSecret(authorization.UpstreamByokSecret),
-			Models:  schemas.WhiteList{"*"},
-			Weight:  1,
-			Enabled: schemas.Ptr(true),
-		}
+		account := providerAccount{key: schemas.Key{Value: literalSecret(authorization.UpstreamByokSecret)}}
+		var err error
 		switch state.Resolution.Provider {
 		case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
-			var err error
-			if directKey, err = applyCloudRequest(ctx, state, signIns); err != nil {
-				return err
-			}
+			account, err = newCloudAccount(ctx, state, signIns)
 		case schemas.Azure:
-			var err error
-			var credential azureByokCredential
-			directKey, credential, err = azureDirectKey(authorization, state.Resolution)
-			if err != nil {
-				return err
-			}
-			if err := state.Resolution.SetWireModel(directKey.Models[0]); err != nil {
-				return gatewaybilling.ErrByok
-			}
-			// An API key travels in the key itself. Core's own sign-in keeps every
-			// application for the life of the process, so the provider never
-			// receives a client secret. It reads a token for each attempt from the
-			// signer instead, where a rejected sign-in fails the attempt as the
-			// provider's own 401 would.
-			if credential.APIKey == "" {
-				if azureTokens == nil {
-					return gatewaybilling.ErrGatewayUnavailable
-				}
-				signIn := azureauth.Credential{
-					TenantID:       credential.TenantID,
-					ClientID:       credential.ClientID,
-					Secret:         credential.ClientSecret,
-					Scope:          azureDataScope,
-					OrganizationID: authorization.OrganizationID,
-				}
-				ctx.SetValue(schemas.BifrostContextKeyRequestSigner, bearerSigner(func() (string, error) { return azureTokens.Token(ctx, signIn) }))
-			}
+			account, err = newAzureAccount(authorization, state.Resolution, azureTokens)
 		}
-		ctx.SetValue(schemas.BifrostContextKeyDirectKey, directKey)
+		if err != nil {
+			return err
+		}
+		if account.signIn != nil {
+			account.key.Value = literalSecret(signedByGateway)
+		}
+		account.key.ID = authorization.UpstreamByok
+		setProviderAccount(ctx, account)
 	}
 	return nil
 }
@@ -264,75 +232,6 @@ func applyUpstreamCredentials(
 // secret upstream.
 func literalSecret(value string) schemas.SecretVar {
 	return schemas.SecretVar{Val: value, SecretType: schemas.SecretTypePlainText}
-}
-
-// modelCapabilities overrides five of core's per-model defaults for every model.
-//
-// Speed: the catalog decides which deployments run at Fast, and the adapters send speed for no
-// others. Core's own list of Fast models names them one by one and drops speed from a model it does
-// not name, which would run a Fast deployment of a newer model at Standard.
-//
-// Fine-grained tool streaming: core opts Claude's tools into it by hosting and model name, and
-// adds a beta header that no hosting needs. Claude checks that `tools` is unchanged before it
-// accepts earlier reasoning, so a conversation must send the same tools on every hosting and in
-// every request. The gateway sets the field itself on every Claude request (streamToolInput).
-//
-// Media in a tool result: the catalog decides which deployments read images and documents in a tool
-// result, and routing refuses them for every other deployment. Core names the media of a Chat
-// Completions tool message in text for every model, which would hide an image from Kimi on Bedrock,
-// which reads it.
-//
-// A final assistant message: core drops it for every Gemini model, which changes what the reply
-// holds, while Gemini 3.5 Flash and 3.1 Flash-Lite continue its text and Gemini 3.8 Flash and 3.5
-// Flash-Lite refuse it (capture google-cloud/generate-content-trailing-model-turn). The provider
-// decides, as for every other model.
-//
-// Custom tools: the catalog decides which deployments take them, routing sends a custom tool only
-// to those, and their checks refuse a custom call for any other. Core would otherwise turn the
-// custom tools of a model that it does not know into function tools, and so drop their grammars.
-var modelCapabilities = schemas.ModelCapabilities{
-	SupportsFastMode:             schemas.Ptr(true),
-	SupportsEagerInputStreaming:  schemas.Ptr(false),
-	SupportsMultimodalToolOutput: schemas.Ptr(true),
-	SupportsAssistantPrefill:     schemas.Ptr(true),
-	SupportsCustomTools:          schemas.Ptr(true),
-}
-
-// laterSystemCapabilities also keeps a system message in place after the conversation starts, for
-// the Claude models that take one (keepsLaterSystemMessages). Core's own list gives AWS, Google
-// Cloud and Azure fewer of those models than Anthropic documents, and turns the message into user
-// text on the others.
-var laterSystemCapabilities = func() schemas.ModelCapabilities {
-	capabilities := modelCapabilities
-	capabilities.SupportsNativeMidConversationSystem = schemas.Ptr(true)
-	return capabilities
-}()
-
-// resolveModelCapabilities also tells core that Meta's models reason, at their efforts. Core
-// judges a model on OpenAI's format by OpenAI's model names, so it would take them for models that
-// do not reason, leave their encrypted reasoning out of the next turn and move their efforts to
-// OpenAI's, minimal to low and max to xhigh. Core reads the record while the gateway builds the
-// body (PrepareProviderRequest), by the route's own provider and the catalog's model ID.
-func resolveModelCapabilities(provider schemas.ModelProvider, model string) *schemas.ModelCapabilities {
-	if provider == catalog.CoreProviderGoogleCloudMetaResponses {
-		if efforts, ok := catalog.RouteReasoningEfforts(string(provider), model); ok {
-			capabilities := modelCapabilities
-			capabilities.SupportsReasoning = schemas.Ptr(true)
-			capabilities.ReasoningEffortLevels = efforts
-			return &capabilities
-		}
-	}
-	if anthropicprovider.DefaultSupportsMidConversationSystem(schemas.Anthropic, model) {
-		return &laterSystemCapabilities
-	}
-	return &modelCapabilities
-}
-
-func init() {
-	// Every upstream credential comes from the request's binding. Core must
-	// never fall back to an AWS, Google or Azure identity the machine holds.
-	schemas.UseHostCloudCredentials = false
-	schemas.SetCapabilityResolver(resolveModelCapabilities)
 }
 
 func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State) {
@@ -525,14 +424,14 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		}
 		event.GatewayError = &gatewaybilling.EventError{Code: gatewaybilling.NormalizeStogasErrorCode(code, status), Status: status, RefusedLimit: state.RefusedLimit}
 	}
-	// A local failure can interrupt a provider stream before its outcome is
-	// known. Keep completed provider results; do not invent success or HTTP 500.
+	// A failure of the gateway's own can interrupt a provider's stream before its outcome is known.
+	// The record keeps the provider's status, and claims no success.
 	if state.ProcessingError != nil && len(event.ProviderAttempts) > 0 {
 		streaming := state.RequestType == string(schemas.ChatCompletionStreamRequest) || state.RequestType == string(schemas.ResponsesStreamRequest)
 		completed := state.Response != nil && (!streaming || state.chatStreamFinished || state.responsesStreamEnded)
 		last := &event.ProviderAttempts[len(event.ProviderAttempts)-1]
-		if !completed && last.Status == "success" {
-			last.Status, last.StatusCode = "unknown", nil
+		if !completed && last.Status == string(outcome.Success) {
+			last.Status = string(outcome.Unknown)
 		}
 	}
 	state.FinalEvent = &event
@@ -547,21 +446,7 @@ func markFinalPricingFailure(state *State, err error) {
 		RequestID:  state.Authorization.RequestID,
 		Severity:   "error",
 	})
-	statusCode := 500
-	errorType := "internal_error"
-	code := "billing_price_invalid"
-	allowFallbacks := false
-	state.ProcessingError = &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    &code,
-			Message: "Internal server error",
-		},
-	}
+	state.ProcessingError = outcome.Raise(outcome.Internal("billing_price_invalid"))
 	// Keep observed quantities in the request log when pricing cannot be used.
 	state.observedUsage, _ = state.Signals.(*StandardSignals)
 	state.Signals = nil

@@ -2,13 +2,13 @@ package stogashttp
 
 import (
 	"errors"
-	"net/http"
 	"sync"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // pairWaits remembers, on this gateway, each customer credential and
@@ -105,13 +105,12 @@ func (r *providerRun) recordWait(f *runFailure, failure *schemas.BifrostError) {
 	if !ok {
 		return
 	}
-	code := "upstream_capacity_unavailable"
-	if status, _ := publicBifrostError(failure); status == http.StatusTooManyRequests {
-		code = "upstream_rate_limit_error"
+	answer := outcome.ProviderUnavailable.Answer()
+	if outcome.Of(failure) == outcome.RateLimited {
+		answer = outcome.RateLimited.Answer()
 	}
-	status, errorType, code, message, _ := publicStableGatewayError(&schemas.BifrostError{Error: &schemas.ErrorField{Code: &code}})
 	r.server.pairWaits.set(key, pairWait{until: f.until, cause: failureCause(failure), answer: catalog.APIError{
-		Code: code, StatusCode: status, Type: errorType, Message: message,
+		Code: answer.Code, StatusCode: answer.Status, Type: answer.Type, Message: answer.Message,
 	}})
 }
 

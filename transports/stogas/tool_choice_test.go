@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // claudeCalls lists the tools that a recorded Claude reply calls, whole or streamed.
@@ -92,6 +94,31 @@ func TestMessagesToolChoiceReachesClaude(t *testing.T) {
 	}
 	if replayed < 15 {
 		t.Errorf("replayed %d replies", replayed)
+	}
+}
+
+// A forced tool is a requirement, so the gateway never turns it into a choice of the model's. Where
+// Claude takes none, the request is refused before a call, on Messages in the words with which
+// Anthropic refused it (capture anthropic/tool-choice).
+func TestForcedToolNeedsAModelThatTakesOne(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := exchange(t, providerCapture(t, "anthropic/tool-choice"), "any on a model that takes no forced tool")
+	const deployment = "anthropic-claude-opus-5-5"
+	const parameters = `{"type":"object","properties":{"city":{"type":"string"}}}`
+	for _, test := range []struct{ name, path, body, want string }{
+		{"messages", "/v1/messages", `"max_tokens":300,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"look","input_schema":` + parameters + `}],"tool_choice":{"type":"any"}`,
+			gjson.GetBytes(recorded.Response.Body, "error.message").Str},
+		{"chat completions", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":` + parameters + `}}],"tool_choice":"required"`,
+			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+		{"a named tool on responses", "/v1/responses", `"input":"hi","tools":[{"type":"function","name":"look","parameters":` + parameters + `}],"tool_choice":{"type":"function","name":"look"}`,
+			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"` + deployment + `",` + test.body + `}`), Method: "POST", Path: test.path})
+			if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || refusal.Param != "tool_choice" || refusal.Message != test.want {
+				t.Errorf("%+v, want %q", refusal, test.want)
+			}
+		})
 	}
 }
 

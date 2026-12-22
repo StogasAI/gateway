@@ -17,7 +17,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/awsauth"
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
@@ -25,6 +24,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // Gateways check a credential when a person saves it or asks for a check, and record the result:
@@ -99,8 +100,8 @@ func newByokChecker(config Config) (*byokChecker, error) {
 	modern := &tls.Config{MinVersion: tls.VersionTLS12}
 	fallback := &tls.Config{MinVersion: tls.VersionTLS12}
 	if production {
-		modern = providerUtils.RequirePostQuantumKeyExchange(nil)
-		fallback = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: providerUtils.HybridOrP384KeyExchanges}
+		modern = keyexchange.RequirePostQuantum(nil)
+		fallback = keyexchange.RequireHybridOrP384(nil)
 	}
 	return &byokChecker{
 		openAIBaseURL:    strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
@@ -540,19 +541,13 @@ func (c *byokChecker) read(provider string, client *http.Client, request *http.R
 }
 
 // openAIMissingScope reports whether OpenAI refused a call only because the key lacks a permission,
-// as requests read the same refusal: by its code, or by its message when OpenAI sends no code.
+// read as the refusal of a request is.
 func openAIMissingScope(body []byte) bool {
 	var refusal struct {
-		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Error *schemas.ErrorField `json:"error"`
 	}
-	if json.Unmarshal(body, &refusal) != nil {
-		return false
-	}
-	return refusal.Error.Code == "missing_scope" ||
-		strings.HasPrefix(strings.ToLower(strings.TrimSpace(refusal.Error.Message)), "you have insufficient permissions for this operation")
+	return json.Unmarshal(body, &refusal) == nil && refusal.Error != nil &&
+		outcome.Of(&schemas.BifrostError{StatusCode: new(http.StatusUnauthorized), Error: refusal.Error}) == outcome.PermissionError
 }
 
 // byokCredentialName names what a provider's secret is: AWS, Azure and Google Cloud take a

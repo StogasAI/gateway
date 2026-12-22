@@ -13,39 +13,18 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"net/http"
 )
 
 const responseProofErrorCode = "stogas_response_proof_failed"
 
 func responseProofFailure() *schemas.BifrostError {
-	statusCode := http.StatusInternalServerError
-	errorType := "internal_error"
-	allowFallbacks := false
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error: &schemas.ErrorField{
-			Type:    &errorType,
-			Code:    schemas.Ptr(responseProofErrorCode),
-			Message: "Failed to build confidential response proof",
-		},
-	}
+	return outcome.Raise(outcome.New(outcome.Unknown).Saying(responseProofErrorCode, "The gateway could not sign the requested receipt."))
 }
 
 func responseEncodingFailure() *schemas.BifrostError {
-	statusCode := http.StatusInternalServerError
-	errorType := "internal_error"
-	allowFallbacks := false
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &statusCode,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error:          &schemas.ErrorField{Type: &errorType, Code: schemas.Ptr("response_encoding_failed"), Message: "Failed to encode response"},
-	}
+	return outcome.Raise(outcome.Internal("response_encoding_failed"))
 }
 
 // PrepareFinalState runs before response metadata captures final pricing and
@@ -84,9 +63,7 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 		failure := responseEncodingFailure()
 		retainResponseFailure(state, failure)
 		captureExportError(state, failure)
-		s.writeError(ctx, http.StatusInternalServerError, map[string]any{
-			"error": map[string]any{"message": "Failed to encode response", "type": "internal_error"},
-		})
+		s.writeFailure(ctx, state, failure)
 		return
 	}
 	if _, borrowed := payload.([]byte); !borrowed {
@@ -99,7 +76,7 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 	// and a final price that fails is the caller's failure.
 	stogas.PrepareFinalState(state)
 	if failure := state.ResponseError(); failure != nil {
-		s.writeProviderError(ctx, state, bifrostCtx, failure)
+		s.writeFailure(ctx, state, failure)
 		return
 	}
 	if wantsCommitments(bifrostCtx) {
@@ -193,7 +170,7 @@ func appendStogasReceipt(responseJSON, receiptJSON []byte) ([]byte, error) {
 }
 
 func (s *Server) writeProofError(ctx *requestContext) {
-	s.writeBifrostError(ctx, responseProofFailure())
+	s.writeFailure(ctx, nil, responseProofFailure())
 }
 
 // receiptContentError explains why a request that asks for commitments to its

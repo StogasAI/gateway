@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
-	bifrost "github.com/maximhq/bifrost/core"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -172,15 +171,7 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
 
-			var body []byte
-			switch {
-			case request.ChatRequest != nil:
-				body = preparedProviderBody(t, bifrostContext, request.ChatRequest)
-			case request.ResponsesRequest != nil:
-				body = preparedProviderBody(t, bifrostContext, request.ResponsesRequest)
-			default:
-				t.Fatalf("unexpected Azure Claude request: %#v", request)
-			}
+			body := preparedProviderBody(t, bifrostContext)
 			var wire map[string]any
 			if err := sonic.Unmarshal(body, &wire); err != nil {
 				t.Fatalf("decode Azure Claude wire request: %v", err)
@@ -259,9 +250,9 @@ func TestAzureClaudeSendsStructuredOutputsNatively(t *testing.T) {
 				}
 				var wire []byte
 				if request.ChatRequest != nil {
-					wire = preparedProviderBody(t, ctx, request.ChatRequest)
+					wire = preparedProviderBody(t, ctx)
 				} else {
-					wire = preparedProviderBody(t, ctx, request.ResponsesRequest)
+					wire = preparedProviderBody(t, ctx)
 				}
 				var decoded struct {
 					OutputConfig struct {
@@ -321,24 +312,8 @@ func TestAzureClaudeWithCustomDeploymentNameUsesAnthropicEndpoint(t *testing.T) 
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
-	client, err := bifrost.Init(t.Context(), schemas.BifrostConfig{
-		Account: &account{
-			keys: map[schemas.ModelProvider]schemas.Key{schemas.Azure: {
-				ID: "test", Name: "test", Value: *schemas.NewSecretVar("test-key"),
-				Models: schemas.WhiteList{deploymentName}, Weight: 1, Enabled: schemas.Ptr(true),
-				AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: *schemas.NewSecretVar(server.URL)},
-			}},
-			providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{schemas.Azure: newProviderConfig(server.URL, true, false)},
-		},
-		InitialPoolSize: 1,
-		Logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Shutdown)
-	if _, bifrostErr := client.ChatCompletionRequest(ctx, request.ChatRequest); bifrostErr != nil {
-		t.Fatalf("Azure Claude request failed: %v", bifrostErr.Error)
+	if _, failure := testProviders(t, schemas.Azure, server.URL).Call(ctx, request); failure != nil {
+		t.Fatalf("Azure Claude request failed: %+v", failure.Error)
 	}
 	if path != "/anthropic/v1/messages" || model != deploymentName {
 		t.Fatalf("Azure Claude request went to %s for model %q", path, model)
@@ -641,7 +616,7 @@ func azureCustomerChatBody(t *testing.T, body string) []byte {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	return preparedProviderBody(t, ctx, request.ChatRequest)
+	return preparedProviderBody(t, ctx)
 }
 
 // withoutModel returns a body as canonical JSON without its model field, which names a deployment.
@@ -718,7 +693,7 @@ func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatalf("PrepareProviderRequest returned error: %v", err)
 			}
-			body := preparedProviderBody(t, ctx, request.ChatRequest)
+			body := preparedProviderBody(t, ctx)
 			var wire map[string]json.RawMessage
 			if err := sonic.Unmarshal(body, &wire); err != nil {
 				t.Fatalf("decode Azure wire request: %v", err)

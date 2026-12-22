@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 )
 
 // ErrSchemaIncompatible reports a database schema without a function, argument
@@ -77,14 +77,14 @@ func NewGatewayDB(ctx context.Context, databaseURL string, databaseSchema string
 		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
 	if poolConfig.ConnConfig.TLSConfig != nil {
-		poolConfig.ConnConfig.TLSConfig = providerUtils.RequirePostQuantumKeyExchange(poolConfig.ConnConfig.TLSConfig)
+		poolConfig.ConnConfig.TLSConfig = keyexchange.RequirePostQuantum(poolConfig.ConnConfig.TLSConfig)
 		// A TLS-configured connection must never retry through plaintext or classical TLS.
 		fallbacks := poolConfig.ConnConfig.Fallbacks[:0]
 		for _, fallback := range poolConfig.ConnConfig.Fallbacks {
 			if fallback.TLSConfig == nil {
 				continue
 			}
-			fallback.TLSConfig = providerUtils.RequirePostQuantumKeyExchange(fallback.TLSConfig)
+			fallback.TLSConfig = keyexchange.RequirePostQuantum(fallback.TLSConfig)
 			fallbacks = append(fallbacks, fallback)
 		}
 		poolConfig.ConnConfig.Fallbacks = fallbacks

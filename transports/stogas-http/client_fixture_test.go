@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"testing"
@@ -17,8 +18,6 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
-	bifrost "github.com/maximhq/bifrost/core"
-	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
@@ -118,15 +117,14 @@ func serveClientFixture(path string) error {
 	flag.StringVar(&config.Host, "host", "127.0.0.1", "fixture host")
 	flag.StringVar(&config.Port, "port", config.Port, "fixture port")
 	flag.StringVar(&config.PrivateReadinessPort, "private-readiness-port", config.PrivateReadinessPort, "fixture readiness")
-	flag.StringVar(&config.LogLevel, "log-level", config.LogLevel, "fixture log level")
+	flag.TextVar(&config.LogLevel, "log-level", config.LogLevel, "fixture log level")
 	flag.StringVar(&config.LogOutputStyle, "log-style", config.LogOutputStyle, "fixture log style")
 	flag.Parse()
 	if address := net.ParseIP(config.Host); address == nil || !address.IsLoopback() || config.Confidential.Enabled {
 		return fmt.Errorf("client fixture requires a non-confidential loopback listener")
 	}
-	logger := bifrost.NewDefaultLogger(schemas.LogLevel(config.LogLevel))
-	logger.SetOutputType(schemas.LoggerOutputType(config.LogOutputStyle))
-	server, err := New(context.Background(), config, logger)
+	slog.SetDefault(config.Logger())
+	server, err := New(context.Background(), config)
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -16,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
@@ -64,7 +64,6 @@ type Server struct {
 	exports               *exporter.Engine
 	screening             *webhookclient.Client
 	config                stogas.Config
-	logger                schemas.Logger
 	runtime               *stogas.Runtime
 	server                *http.Server
 	readinessServer       *http.Server
@@ -93,7 +92,7 @@ type Server struct {
 	httpErrors            *secureHTTPLogWriter
 }
 
-func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Server, error) {
+func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	if config.Confidential.ControlConfigured() {
 		if err := config.Confidential.Validate(); err != nil {
 			return nil, err
@@ -140,11 +139,10 @@ func New(ctx context.Context, config stogas.Config, logger schemas.Logger) (*Ser
 	}
 	share := newCPUShare()
 	runtime.Billing().ShareCPU(share.run)
-	lists := startNetworkLists(ctx, confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin), logger)
+	lists := startNetworkLists(ctx, confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin))
 
 	s := &Server{
 		config:       config,
-		logger:       logger,
 		requests:     newRequestDrain(),
 		memory:       memory,
 		startedAt:    time.Now().UTC(),
@@ -327,27 +325,25 @@ func (s *Server) Start() error {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 
-	s.logger.Info("stogas gateway listening on %s", serverAddr)
-	s.logger.Info("stogas gateway private readiness listening on %s", readinessAddr)
+	slog.Info("gateway listening", "address", serverAddr, "readiness", readinessAddr)
 
 	drainRequested := s.secureShutdownRequested()
 	for {
 		select {
 		case sig := <-sigCh:
-			s.logger.Info("received signal %s", sig.String())
-			s.logger.Info("request drain requested")
+			slog.Info("request drain requested", "signal", sig.String())
 			s.shutdown()
 			return nil
 		case result := <-errCh:
 			if result.public && errors.Is(result.err, http.ErrServerClosed) && s.requests.diagnostics().Draining {
 				continue
 			}
-			s.logger.Info("server stopped accepting connections; draining admitted requests")
+			slog.Info("server stopped accepting connections; draining admitted requests")
 			s.shutdown()
 			return result.err
 		case <-drainRequested:
 			drainRequested = nil
-			s.logger.Info("confidential guest drain requested; awaiting host stop")
+			slog.Info("confidential guest drain requested; awaiting host stop")
 			go s.drainPublic()
 		}
 	}

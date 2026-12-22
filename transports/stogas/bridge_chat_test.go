@@ -62,7 +62,7 @@ func chatBridgeProviderBody(t *testing.T, state *State) map[string]json.RawMessa
 		t.Fatal(err)
 	}
 	var body map[string]json.RawMessage
-	if err := json.Unmarshal(preparedProviderBody(t, ctx, request.ResponsesRequest), &body); err != nil {
+	if err := json.Unmarshal(preparedProviderBody(t, ctx), &body); err != nil {
 		t.Fatal(err)
 	}
 	return body

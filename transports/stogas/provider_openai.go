@@ -510,6 +510,9 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 }
 
 func (a OpenAIAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
+	if state != nil && chunk != nil {
+		state.streamedCalls.number(chunk.BifrostChatResponse)
+	}
 	if err := a.DefaultAdapter.IngestChunk(state, chunk); err != nil {
 		return err
 	}
@@ -517,7 +520,7 @@ func (a OpenAIAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 	if chunk != nil && chunk.BifrostResponsesStreamResponse != nil {
 		event := chunk.BifrostResponsesStreamResponse
 		switch event.Type {
-		case schemas.ResponsesStreamResponseTypeFileSearchCallCompleted:
+		case streamFileSearchCompleted:
 			if event.ItemID != nil {
 				observeFileSearchCall(state, *event.ItemID)
 			}

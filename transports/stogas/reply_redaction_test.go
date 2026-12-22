@@ -951,9 +951,6 @@ func TestReplyRedactionErrors(t *testing.T) {
 		"work": redaction.ErrWorkLimit, "nesting": redaction.ErrNestingLimit, "other": errors.New("broken"), "size": ErrProviderResponseTooLarge,
 	} {
 		failure := ReplyRedactionError(fmt.Errorf("wrapped: %w", err))
-		if failure.AllowFallbacks == nil || *failure.AllowFallbacks {
-			t.Errorf("%s: a reply that a provider served falls back to another", name)
-		}
 		got[name] = fmt.Sprintf("%d %s", *failure.StatusCode, *failure.Error.Code)
 	}
 	want := map[string]string{

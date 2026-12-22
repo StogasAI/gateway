@@ -1039,10 +1039,10 @@ func validateResponsesWebFetchTool(state *State, tool map[string]json.RawMessage
 }
 
 // validateResponsesFileSearchTool refuses what core would drop from a file_search tool on its way to
-// OpenAI: a key that core's type does not hold, at any depth, and a filter type that is empty.
-// Core's parse refuses values of the wrong kind and filters without their parts, and OpenAI checks
+// OpenAI: a key that core's type does not hold, at any depth. Core's parse refuses values of the
+// wrong kind, an operator that it does not know and filters without their parts, and OpenAI checks
 // the values themselves, such as whether the vector stores are in the account and which rankers
-// and filter operators exist.
+// exist.
 func validateResponsesFileSearchTool(tool map[string]json.RawMessage, path string) error {
 	if err := rejectUnsupportedResponsesToolKeys(tool, path, "type", "vector_store_ids", "max_num_results", "ranking_options", "filters"); err != nil {
 		return err
@@ -1061,29 +1061,25 @@ func validateResponsesFileSearchTool(tool map[string]json.RawMessage, path strin
 }
 
 // validateFileSearchFilter refuses what core would drop from a filter: and and or hold only their
-// type and filters, and a comparison only its type, key and value. A comparison may leave out its
-// type for OpenAI's default, which core would also send for an empty type.
+// type and filters, and a comparison only its type, key and value.
 func validateFileSearchFilter(raw json.RawMessage, path string) error {
 	filter, _ := rawObject(raw)
 	if filter == nil {
 		return nil
 	}
-	switch kind, _ := rawStringValue(filter["type"]); {
-	case kind == "and" || kind == "or":
-		if err := rejectUnsupportedResponsesToolKeys(filter, path, "type", "filters"); err != nil {
+	if kind, _ := rawStringValue(filter["type"]); kind != "and" && kind != "or" {
+		return rejectUnsupportedResponsesToolKeys(filter, path, "type", "key", "value")
+	}
+	if err := rejectUnsupportedResponsesToolKeys(filter, path, "type", "filters"); err != nil {
+		return err
+	}
+	filters, _ := rawjson.Array(filter["filters"])
+	for index, nested := range filters {
+		if err := validateFileSearchFilter(nested, fmt.Sprintf("%s.filters[%d]", path, index)); err != nil {
 			return err
 		}
-		filters, _ := rawjson.Array(filter["filters"])
-		for index, nested := range filters {
-			if err := validateFileSearchFilter(nested, fmt.Sprintf("%s.filters[%d]", path, index)); err != nil {
-				return err
-			}
-		}
-		return nil
-	case kind == "" && filter["type"] != nil:
-		return invalidRequest(path + ".type must not be empty")
 	}
-	return rejectUnsupportedResponsesToolKeys(filter, path, "type", "key", "value")
+	return nil
 }
 
 func validateResponsesToolDescription(raw json.RawMessage, path string) error {
@@ -1261,8 +1257,7 @@ func messagesRequest(state *State) bool {
 }
 
 // effortSystemMessage reports a Messages request's system message that sets the effort of the
-// turns after it (output_config), as Claude Code sends one. Core sends the effort where the
-// hosting takes it and leaves it out elsewhere.
+// turns after it (output_config), as Claude Code sends one.
 func effortSystemMessage(state *State, item map[string]json.RawMessage) bool {
 	return messagesRequest(state) && rawString(item["role"]) == "system" && rawJSONValueSet(item["output_config"])
 }
@@ -1648,7 +1643,6 @@ type responsesInputValidation struct {
 	meaningful   bool
 	outputs      map[string]bool
 	pendingCalls int
-	systems      systemPlacement
 }
 
 // output records the client's output of the call callID, a call of kind.
@@ -1713,12 +1707,15 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 		}
 		itemType := rawString(item["type"])
 		role := rawString(item["role"])
-		isSystemMessage := (itemType == "" || itemType == "message") && (role == "system" || role == "developer")
 		if rawType, exists := item["type"]; exists {
 			value, ok := rawStringValue(rawType)
 			if !ok || !hasNonWhitespace(value) {
 				return invalidRequest(path + ".type must be a string")
 			}
+		}
+		if messagesRequest(state) && strings.HasSuffix(itemType, "_call") && itemType != "function_call" {
+			// A Messages request can mark a hosted tool's call or result as a cache breakpoint.
+			delete(item, "cache_control")
 		}
 		if validation.pendingCalls > 0 {
 			switch itemType {
@@ -1902,33 +1899,6 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			return invalidRequest(path + " is a content part, which goes in a message's content")
 		default:
 			return invalidRequest(path + ".type is not supported")
-		}
-		if checksSystemPlacement(state) {
-			side := placementUser
-			switch {
-			case isSystemMessage && effortSystemMessage(state, item) && emptyMessageContent(item["content"]):
-				// A message that only sets the effort can stand anywhere.
-				continue
-			case isSystemMessage:
-				side = placementSystem
-			case itemType == "web_search_call", itemType == "web_fetch_call", itemType == "file_search_call",
-				itemType == "code_interpreter_call", validation.hostedShells[rawString(item["call_id"])]:
-				// A call that the deployment does not read never reaches it, so it takes no place
-				// in the turns that the deployment gets.
-				reads, result := state.Resolution.ReadsHostedCallInput(itemRaw, validation.hostedShells[rawString(item["call_id"])])
-				if !reads {
-					continue
-				}
-				side = placementAssistant
-				if result {
-					side = placementServerResult
-				}
-			case itemType == "function_call", itemType == "reasoning", role == "assistant":
-				side = placementAssistant
-			}
-			if err := validation.systems.next(state, side, path); err != nil {
-				return err
-			}
 		}
 	}
 	for callID, kind := range validation.calls {

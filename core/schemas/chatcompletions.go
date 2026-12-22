@@ -51,7 +51,6 @@ type BifrostChatResponse struct {
 	Speed               *string                    `json:"speed,omitempty"`         // "fast" | "standard" — speed actually served (Anthropic fast mode); drives fast-mode billing
 	InferenceGeo        *string                    `json:"inference_geo,omitempty"` // "us" | "global" — inference geography served (Anthropic data residency); drives the 1.1x US multiplier
 	Diagnostics         *CacheDiagnostics          `json:"diagnostics,omitempty"`   // Anthropic cache diagnostics (cache-diagnosis-2026-04-07); first prompt-cache prefix divergence point
-	StopDetails         *ResponsesStopDetails      `json:"-"`                       // Anthropic refusal detail, kept because Chat has no wire field; its category decides whether a refusal before any output is billed
 	SystemFingerprint   string                     `json:"system_fingerprint"`
 	PromptFilterResults json.RawMessage            `json:"prompt_filter_results,omitempty"` // Azure content-filter annotations for the prompt, passed through untouched
 	Usage               *BifrostLLMUsage           `json:"usage"`
@@ -657,7 +656,7 @@ type ToolFunctionParameters struct {
 	Type                 string                      `json:"type"`                           // Type of the parameters
 	Description          *string                     `json:"description,omitempty"`          // Description of the parameters
 	Properties           *OrderedMap                 `json:"properties"`                     // Parameter properties - always include even if empty (required by JSON Schema and some providers like OpenAI)
-	Required             []string                    `json:"required,omitempty"`             // Required parameter names
+	Required             []string                    `json:"required,omitzero"`              // Required parameter names; nil is omitted, [] is kept for strict zero-argument tools
 	AdditionalProperties *AdditionalPropertiesStruct `json:"additionalProperties,omitempty"` // Whether to allow additional properties
 	Enum                 []string                    `json:"enum,omitempty"`                 // Enum values for the parameters
 
@@ -863,7 +862,7 @@ func (t *ToolFunctionParameters) hasDefinedSchemaFields() bool {
 	if t.Minimum != nil || t.Maximum != nil {
 		return true
 	}
-	return t.Title != nil || t.Default != nil || t.Nullable != nil || len(t.keywords) > 0
+	return t.Title != nil || t.Default != nil || t.Nullable != nil
 }
 
 type AdditionalPropertiesStruct struct {
@@ -1942,10 +1941,12 @@ type ChatAudioMessageAudio struct {
 // IMPORTANT: Only one of TextCompletionResponseChoice, NonStreamResponseChoice or StreamResponseChoice
 // should be non-nil at a time.
 type BifrostResponseChoice struct {
-	Index                int              `json:"index"`
-	FinishReason         *string          `json:"finish_reason"`
-	LogProbs             *BifrostLogProbs `json:"logprobs"`
-	ContentFilterResults json.RawMessage  `json:"content_filter_results,omitempty"` // Azure content-filter annotations for this choice, passed through untouched
+	Index                int                   `json:"index"`
+	FinishReason         *string               `json:"finish_reason"`
+	LogProbs             *BifrostLogProbs      `json:"logprobs"`
+	ContentFilterResults json.RawMessage       `json:"content_filter_results,omitempty"` // Azure content-filter annotations for this choice, passed through untouched
+	StopSequence         *string               `json:"stop_sequence,omitempty"`          // Matched custom stop sequence; finish_reason is "stop"
+	StopDetails          *ResponsesStopDetails `json:"stop_details,omitempty"`           // Refusal detail when the provider reports one (Anthropic stop_details)
 
 	*TextCompletionResponseChoice
 	*ChatNonStreamResponseChoice
@@ -1973,6 +1974,7 @@ const (
 	BifrostServiceTierPriority    BifrostServiceTier = "priority"
 	BifrostServiceTierUltrafast   BifrostServiceTier = "ultrafast"
 	BifrostServiceTierProvisioned BifrostServiceTier = "provisioned"
+	BifrostServiceTierDeferred    BifrostServiceTier = "deferred"
 	// BifrostServiceTierFast is OpenAI Fast mode, the Priority tier renamed on
 	// 2026-07-30. OpenAI accepts "priority" and "fast" interchangeably and bills
 	// both at the same rates, so the two values share the priority pricing columns.
@@ -2017,7 +2019,7 @@ type TextCompletionResponseChoice struct {
 // ChatNonStreamResponseChoice represents a choice in the non-stream response
 type ChatNonStreamResponseChoice struct {
 	Message    *ChatMessage `json:"message"`
-	StopString *string      `json:"stop,omitempty"`
+	StopString *string      `json:"stop,omitempty"` // Deprecated: use BifrostResponseChoice.StopSequence; removed in the next release
 }
 
 // ChatStreamResponseChoice represents a choice in the stream response
@@ -2278,7 +2280,6 @@ func (u *BifrostLLMUsage) NormalizeReasoningTokens() {
 	if u.CompletionTokensDetails.ReasoningTokens == 0 {
 		u.CompletionTokensDetails.ReasoningTokens = u.ReasoningTokens
 	}
-	u.CompletionTokensDetails.ReasoningTokensReported = true
 	u.ReasoningTokens = 0
 }
 
@@ -2389,47 +2390,6 @@ type ChatCompletionTokensDetails struct {
 	// Parts of AudioTokens that Azure Voice Live handled with Azure Speech, which it bills at their own rates.
 	StandardSpeechAudioTokens int `json:"standard_speech_audio_tokens,omitempty"`
 	CustomSpeechAudioTokens   int `json:"custom_speech_audio_tokens,omitempty"`
-
-	// ReasoningTokensReported is true when the provider reported reasoning_tokens, so that a
-	// reported 0 differs from a provider that does not split reasoning out of completion tokens.
-	ReasoningTokensReported bool `json:"-"`
-}
-
-// UnmarshalJSON records whether the payload carried reasoning_tokens, which the int field alone
-// cannot tell from an absent count.
-func (d *ChatCompletionTokensDetails) UnmarshalJSON(data []byte) error {
-	type Alias ChatCompletionTokensDetails
-	var temp Alias
-	if err := Unmarshal(data, &temp); err != nil {
-		return err
-	}
-	var reported struct {
-		ReasoningTokens json.RawMessage `json:"reasoning_tokens"`
-	}
-	if err := Unmarshal(data, &reported); err != nil {
-		return err
-	}
-	*d = ChatCompletionTokensDetails(temp)
-	d.ReasoningTokensReported = reportedJSONValue(reported.ReasoningTokens)
-	return nil
-}
-
-// MarshalJSON keeps a reported reasoning_tokens of 0, which omitempty would drop.
-func (d ChatCompletionTokensDetails) MarshalJSON() ([]byte, error) {
-	type Alias ChatCompletionTokensDetails
-	if !d.ReasoningTokensReported || d.ReasoningTokens != 0 {
-		return Marshal(Alias(d))
-	}
-	return Marshal(struct {
-		Alias
-		ReasoningTokens int `json:"reasoning_tokens"`
-	}{Alias: Alias(d)})
-}
-
-// reportedJSONValue reports whether a field held a value: present and not null.
-func reportedJSONValue(raw json.RawMessage) bool {
-	raw = bytes.TrimSpace(raw)
-	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
 }
 
 // BifrostCost splits a request's cost into an input side, an output side, and an
@@ -2448,7 +2408,7 @@ type BifrostCost struct {
 	OutputCostDetails     *OutputCostDetails     `json:"output_cost_details,omitempty"`
 	AdditionalCost        float64                `json:"additional_cost,omitempty"`
 	AdditionalCostDetails *AdditionalCostDetails `json:"additional_cost_details,omitempty"`
-	TotalCost             float64                `json:"total_cost,omitempty"`
+	TotalCost             float64                `json:"total_cost"`
 }
 
 // MergeBifrostLLMUsage returns a usage value containing the sum of base and add.
@@ -2522,8 +2482,6 @@ func MergeBifrostLLMUsage(base, add *BifrostLLMUsage) *BifrostLLMUsage {
 
 			StandardSpeechAudioTokens: baseDetails.StandardSpeechAudioTokens + addDetails.StandardSpeechAudioTokens,
 			CustomSpeechAudioTokens:   baseDetails.CustomSpeechAudioTokens + addDetails.CustomSpeechAudioTokens,
-
-			ReasoningTokensReported: baseDetails.ReasoningTokensReported || addDetails.ReasoningTokensReported,
 		}
 		merged.CompletionTokensDetails.CitationTokens = sumOptionalInts(baseDetails.CitationTokens, addDetails.CitationTokens)
 		merged.CompletionTokensDetails.NumSearchQueries = sumOptionalInts(baseDetails.NumSearchQueries, addDetails.NumSearchQueries)

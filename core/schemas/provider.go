@@ -14,16 +14,14 @@ import (
 )
 
 const (
-	DefaultMaxRetries               = 0
-	DefaultRetryBackoffInitial      = 500 * time.Millisecond
-	DefaultRetryBackoffMax          = 5 * time.Second
-	DefaultRequestTimeoutInSeconds  = 300
-	DefaultMaxConnDurationInSeconds = 300 // 5 minutes — forces connection recycling to prevent stale connections from NAT/LB silent drops
-	DefaultBufferSize               = 5000
-	DefaultConcurrency              = 1000
-	// Keep provider output coupled to its consumer. Stream chunks can be large,
-	// so a count-based queue of hundreds of chunks is not a safe memory bound.
-	DefaultStreamBufferSize           = 1
+	DefaultMaxRetries                 = 0
+	DefaultRetryBackoffInitial        = 500 * time.Millisecond
+	DefaultRetryBackoffMax            = 5 * time.Second
+	DefaultRequestTimeoutInSeconds    = 300
+	DefaultMaxConnDurationInSeconds   = 300 // 5 minutes — forces connection recycling to prevent stale connections from NAT/LB silent drops
+	DefaultBufferSize                 = 5000
+	DefaultConcurrency                = 1000
+	DefaultStreamBufferSize           = 256
 	DefaultStreamIdleTimeoutInSeconds = 120 // Idle timeout per stream chunk — if no data for this many seconds, bifrost closes the connection
 	DefaultKeepAliveTimeoutInSeconds  = 30  // Idle keep-alive for pooled connections — how long an idle connection is kept for reuse before being closed
 	DefaultMaxConnsPerHost            = 5000
@@ -66,13 +64,9 @@ const (
 //   - Duration string: "500ms", "5s", "1m" — parsed via time.ParseDuration (preferred)
 //   - Integer: treated as milliseconds (legacy format, e.g. 500 means 500ms)
 type NetworkConfig struct {
-	// Transport is an in-process request transform for provider-specific wire protocols.
-	// It is runtime-only and is never serialized.
+	// Transport sends the provider's requests in place of the context transport, which it can
+	// wrap. It exists only in the process and is never serialized.
 	Transport fasthttp.RoundTripper `json:"-"`
-	// MaxResponseBodySize bounds buffered provider responses. Streamed responses
-	// are read incrementally by the context-aware transport.
-	// It is runtime-only and zero keeps fasthttp's default behavior.
-	MaxResponseBodySize int `json:"-"`
 	// BaseURL is supported for OpenAI, Anthropic, Cohere, Mistral, and Ollama providers (required for Ollama).
 	// Bedrock uses only its host, as the bedrock-runtime host for all inference.
 	BaseURL                        string               `json:"base_url,omitempty"`                       // Base URL for the provider (optional)
@@ -90,9 +84,6 @@ type NetworkConfig struct {
 	HTTP2PingIntervalInSeconds     int                  `json:"http2_ping_interval_in_seconds,omitempty"` // Seconds of stream idle before an HTTP/2 keepalive PING (0 = disabled; only when enforce_http2)
 	BetaHeaderOverrides            map[string]bool      `json:"beta_header_overrides,omitempty"`          // Override default beta header support per provider (keys are prefixes like "redact-thinking-")
 	AllowPrivateNetwork            bool                 `json:"allow_private_network,omitempty"`          // Allow connections to RFC 1918 private IPs (for k8s pods, LAN deployments). Link-local (169.254.x.x) is always blocked.
-	RequireTLS13                   bool                 `json:"require_tls_13,omitempty"`                 // Require TLS 1.3 with a post-quantum hybrid key exchange or, where the provider has none, P-384.
-	RequirePostQuantumTLS          bool                 `json:"require_post_quantum_tls,omitempty"`       // Require TLS 1.3 with a post-quantum hybrid key exchange and no classical fallback.
-	SingleAttempt                  bool                 `json:"single_attempt,omitempty"`                 // Make exactly one provider call per request: no retries, no walk to another key and no encrypted-reasoning strip. The caller makes every retry itself.
 }
 
 // UnmarshalJSON customizes JSON unmarshaling for NetworkConfig.
@@ -119,9 +110,6 @@ func (nc *NetworkConfig) UnmarshalJSON(data []byte) error {
 		HTTP2PingIntervalInSeconds     int                  `json:"http2_ping_interval_in_seconds,omitempty"`
 		BetaHeaderOverrides            map[string]bool      `json:"beta_header_overrides,omitempty"`
 		AllowPrivateNetwork            bool                 `json:"allow_private_network,omitempty"`
-		RequireTLS13                   bool                 `json:"require_tls_13,omitempty"`
-		RequirePostQuantumTLS          bool                 `json:"require_post_quantum_tls,omitempty"`
-		SingleAttempt                  bool                 `json:"single_attempt,omitempty"`
 	}
 
 	var alias NetworkConfigAlias
@@ -143,9 +131,6 @@ func (nc *NetworkConfig) UnmarshalJSON(data []byte) error {
 	nc.HTTP2PingIntervalInSeconds = alias.HTTP2PingIntervalInSeconds
 	nc.BetaHeaderOverrides = alias.BetaHeaderOverrides
 	nc.AllowPrivateNetwork = alias.AllowPrivateNetwork
-	nc.RequireTLS13 = alias.RequireTLS13
-	nc.RequirePostQuantumTLS = alias.RequirePostQuantumTLS
-	nc.SingleAttempt = alias.SingleAttempt
 
 	// Parse RetryBackoffInitial: string → ParseDuration, integer → milliseconds (legacy)
 	if len(alias.RetryBackoffInitial) > 0 && string(alias.RetryBackoffInitial) != "null" {
@@ -235,9 +220,6 @@ func (nc NetworkConfig) MarshalJSON() ([]byte, error) {
 		HTTP2PingIntervalInSeconds     int               `json:"http2_ping_interval_in_seconds,omitempty"`
 		BetaHeaderOverrides            map[string]bool   `json:"beta_header_overrides,omitempty"`
 		AllowPrivateNetwork            bool              `json:"allow_private_network,omitempty"`
-		RequireTLS13                   bool              `json:"require_tls_13,omitempty"`
-		RequirePostQuantumTLS          bool              `json:"require_post_quantum_tls,omitempty"`
-		SingleAttempt                  bool              `json:"single_attempt,omitempty"`
 	}
 
 	alias := NetworkConfigAlias{
@@ -256,9 +238,6 @@ func (nc NetworkConfig) MarshalJSON() ([]byte, error) {
 		HTTP2PingIntervalInSeconds: nc.HTTP2PingIntervalInSeconds,
 		BetaHeaderOverrides:        nc.BetaHeaderOverrides,
 		AllowPrivateNetwork:        nc.AllowPrivateNetwork,
-		RequireTLS13:               nc.RequireTLS13,
-		RequirePostQuantumTLS:      nc.RequirePostQuantumTLS,
-		SingleAttempt:              nc.SingleAttempt,
 	}
 	if nc.CACertPEM != nil {
 		alias.CACertPEM = SecretVarAsString(nc.CACertPEM)
@@ -683,18 +662,19 @@ type ProviderConfig struct {
 	NetworkConfig            NetworkConfig            `json:"network_config"`              // Network configuration
 	ConcurrencyAndBufferSize ConcurrencyAndBufferSize `json:"concurrency_and_buffer_size"` // Concurrency settings
 	// Logger instance, can be provided by the user or bifrost default logger is used if not provided
-	Logger                  Logger                 `json:"-"`
-	ProxyConfig             *ProxyConfig           `json:"proxy_config,omitempty"`              // Proxy configuration
-	SendBackRawRequest      bool                   `json:"send_back_raw_request"`               // Send raw request back in the bifrost response (default: false)
-	SendBackRawResponse     bool                   `json:"send_back_raw_response"`              // Send raw response back in the bifrost response (default: false)
-	StoreRawRequestResponse bool                   `json:"store_raw_request_response"`          // Capture raw request/response for internal logging only; strip from API responses returned to clients (default: false)
-	RawRequestResponseMode  RawRequestResponseMode `json:"raw_request_response_mode,omitempty"` // Which requests the raw toggles above apply to: "all" (default) or "errors_only"
-	IgnoreProviderCost      bool                   `json:"ignore_provider_cost"`                // Ignore provider-reported usage.cost and price the request from Bifrost's catalog and overrides (default: false)
-	CustomProviderConfig    *CustomProviderConfig  `json:"custom_provider_config,omitempty"`
-	OpenAIConfig            *OpenAIConfig          `json:"openai_config,omitempty"`
-	PromptCache             *PromptCacheConfig     `json:"prompt_cache,omitempty"`
-	InjectedTools           []InjectedTool         `json:"injected_tools,omitempty"`
-	Passthrough             *PassthroughPolicy     `json:"passthrough,omitempty"` // Routes the HTTP passthrough endpoints may forward; nil forwards every route
+	Logger                  Logger                  `json:"-"`
+	ProxyConfig             *ProxyConfig            `json:"proxy_config,omitempty"`              // Proxy configuration
+	SendBackRawRequest      bool                    `json:"send_back_raw_request"`               // Send raw request back in the bifrost response (default: false)
+	SendBackRawResponse     bool                    `json:"send_back_raw_response"`              // Send raw response back in the bifrost response (default: false)
+	StoreRawRequestResponse bool                    `json:"store_raw_request_response"`          // Capture raw request/response for internal logging only; strip from API responses returned to clients (default: false)
+	RawRequestResponseMode  RawRequestResponseMode  `json:"raw_request_response_mode,omitempty"` // Which requests the raw toggles above apply to: "all" (default) or "errors_only"
+	IgnoreProviderCost      bool                    `json:"ignore_provider_cost"`                // Ignore provider-reported usage.cost and price the request from Bifrost's catalog and overrides (default: false)
+	CustomProviderConfig    *CustomProviderConfig   `json:"custom_provider_config,omitempty"`
+	OpenAIConfig            *OpenAIConfig           `json:"openai_config,omitempty"`
+	PromptCache             *PromptCacheConfig      `json:"prompt_cache,omitempty"`
+	InjectedTools           []InjectedTool          `json:"injected_tools,omitempty"`
+	Passthrough             *PassthroughPolicy      `json:"passthrough,omitempty"`          // Routes the HTTP passthrough endpoints may forward; nil forwards every route
+	OnClientDisconnect      *ClientDisconnectPolicy `json:"on_client_disconnect,omitempty"` // Whether upstream calls keep running after the client disconnects; nil cancels
 }
 
 // PromptCacheConfig opts a provider into synthesizing prompt-cache breakpoints for
@@ -759,9 +739,9 @@ type InjectedTool struct {
 // InjectedToolNameWebSearch is the injected tool name that replaces native web search.
 const InjectedToolNameWebSearch = "web_search"
 
-// OpenAIConfig holds OpenAI Responses API configuration, honoured by the OpenAI and Fireworks providers.
+// OpenAIConfig holds OpenAI Responses API configuration, honoured by the OpenAI, Fireworks, Bedrock, Bedrock Mantle and Vertex providers.
 type OpenAIConfig struct {
-	DisableStore bool `json:"disable_store"` // When true, forces store=false on outgoing OpenAI and Fireworks Responses requests (default: false)
+	DisableStore bool `json:"disable_store"` // When true, forces store=false on outgoing OpenAI-compatible Responses requests (default: false)
 }
 
 func (config *ProviderConfig) CheckAndSetDefaults() {

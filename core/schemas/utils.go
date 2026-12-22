@@ -1249,7 +1249,7 @@ func DeepCopyToolFunctionParameters(original *ToolFunctionParameters) *ToolFunct
 		copyParams.Description = &copyParamDesc
 	}
 	if original.Required != nil {
-		copyParams.Required = append([]string(nil), original.Required...)
+		copyParams.Required = append(make([]string, 0, len(original.Required)), original.Required...)
 	}
 	if original.Properties != nil {
 		copyParams.Properties = deepCopyOrderedMap(original.Properties)
@@ -1540,17 +1540,12 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 			}
 			if original.ResponsesToolMessage.Error.ResponsesToolMessageErrorStruct != nil {
 				copyErrorStruct := *original.ResponsesToolMessage.Error.ResponsesToolMessageErrorStruct
+				copyErrorStruct.Code = append(json.RawMessage(nil), copyErrorStruct.Code...)
 				if copyErrorStruct.Message != nil {
 					copyMessage := *copyErrorStruct.Message
 					copyErrorStruct.Message = &copyMessage
 				}
-				if copyErrorStruct.Param != nil {
-					copyParam := *copyErrorStruct.Param
-					copyErrorStruct.Param = &copyParam
-				}
-				copyErrorStruct.Code = append(json.RawMessage(nil), copyErrorStruct.Code...)
 				copyErrorStruct.Content = append(json.RawMessage(nil), copyErrorStruct.Content...)
-				copyErrorStruct.ModerationDetails = append(json.RawMessage(nil), copyErrorStruct.ModerationDetails...)
 				copyError.ResponsesToolMessageErrorStruct = &copyErrorStruct
 			}
 			copy.ResponsesToolMessage.Error = &copyError
@@ -1695,13 +1690,8 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 		// Deep copy ResponsesComputerToolCall.
 		if original.ResponsesToolMessage.ResponsesComputerToolCall != nil {
 			copyToolCall := *original.ResponsesToolMessage.ResponsesComputerToolCall
-			if checks := original.ResponsesToolMessage.ResponsesComputerToolCall.PendingSafetyChecks; checks != nil {
-				copyToolCall.PendingSafetyChecks = make([]ResponsesComputerToolCallPendingSafetyCheck, len(checks))
-				for i, check := range checks {
-					copyToolCall.PendingSafetyChecks[i] = ResponsesComputerToolCallPendingSafetyCheck{
-						ID: check.ID, Code: cloneStringPtr(check.Code), Message: cloneStringPtr(check.Message),
-					}
-				}
+			if original.ResponsesToolMessage.ResponsesComputerToolCall.PendingSafetyChecks != nil {
+				copyToolCall.PendingSafetyChecks = append([]ResponsesComputerToolCallPendingSafetyCheck(nil), original.ResponsesToolMessage.ResponsesComputerToolCall.PendingSafetyChecks...)
 			}
 			if actions := original.ResponsesToolMessage.ResponsesComputerToolCall.Actions; actions != nil {
 				copyToolCall.Actions = make([]ResponsesComputerToolCallAction, len(actions))
@@ -1787,7 +1777,6 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 				copySize := *original.ResponsesToolMessage.ResponsesImageGenerationCall.Size
 				copyToolCall.Size = &copySize
 			}
-			copyToolCall.SvgUsage = append(json.RawMessage(nil), copyToolCall.SvgUsage...)
 			copy.ResponsesToolMessage.ResponsesImageGenerationCall = &copyToolCall
 		}
 
@@ -2160,10 +2149,15 @@ func deepCopyResponsesMessageContentBlock(original ResponsesMessageContentBlock)
 	if original.AudioFormat != nil {
 		copyAudioFormat := *original.AudioFormat
 		if original.AudioFormat.SampleRate != nil {
-			copySampleRate := *original.AudioFormat.SampleRate
-			copyAudioFormat.SampleRate = &copySampleRate
+			copyAudioFormat.SampleRate = new(*original.AudioFormat.SampleRate)
 		}
 		copy.AudioFormat = &copyAudioFormat
+	}
+	if original.VideoID != nil {
+		copy.VideoID = new(*original.VideoID)
+	}
+	if original.Execution != nil {
+		copy.Execution = new(*original.Execution)
 	}
 
 	// Deep copy ResponsesOutputMessageContentText
@@ -2354,6 +2348,11 @@ func IsNovaModel(model string) bool {
 	return strings.Contains(model, "nova")
 }
 
+// IsAmazonErgoModel checks if the model is Amazon Ergo, with or without a region prefix.
+func IsAmazonErgoModel(model string) bool {
+	return strings.Contains(strings.ToLower(model), "amazon.ergo")
+}
+
 func IsNova2Model(model string) bool {
 	return strings.Contains(model, "nova-2") && (strings.Contains(model, "lite") || strings.Contains(model, "sonic"))
 }
@@ -2380,14 +2379,37 @@ func IsDeepSeekModel(model string) bool {
 // "kimina-prover", and this predicate gates a lossy schema rewrite, so a false
 // positive quietly degrades a model that was fine.
 func IsMoonshotModel(model string) bool {
-	for _, segment := range strings.FieldsFunc(strings.ToLower(model), func(r rune) bool {
-		return r == '/' || r == '.' || r == ':'
-	}) {
-		if segment == "moonshotai" || strings.HasPrefix(segment, "kimi-") {
+	for start := 0; start < len(model); {
+		for start < len(model) && (model[start] == '/' || model[start] == '.' || model[start] == ':') {
+			start++
+		}
+		if start >= len(model) {
+			break
+		}
+		end := start
+		for end < len(model) && model[end] != '/' && model[end] != '.' && model[end] != ':' {
+			end++
+		}
+		segment := model[start:end]
+		if (len(segment) == len("moonshotai") && strings.EqualFold(segment, "moonshotai")) ||
+			(len(segment) >= len("kimi-") && strings.EqualFold(segment[:len("kimi-")], "kimi-")) {
 			return true
 		}
+		start = end
 	}
 	return false
+}
+
+// IsGPT63AstraModel reports whether the model is OpenAI's gpt-6.3-astra (dated snapshots and
+// provider-prefixed names included). It is the name-based fallback for the Responses features
+// that model introduced (flat input_audio, video_read, persistent reasoning) until the
+// datasheet row says otherwise.
+func IsGPT63AstraModel(model string) bool {
+	const needle = "gpt-6.3-astra"
+	if len(model) < len(needle) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(model), needle)
 }
 
 // IsGPT56Model reports whether the model belongs to the gpt-5.6 family, which is the

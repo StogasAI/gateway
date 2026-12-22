@@ -70,6 +70,7 @@ func TestChatReplyReturnsTheThinkingThatStartsIt(t *testing.T) {
 
 	// A stream returns the same reasoning.
 	state := NewAnthropicStreamState()
+	var thinking chatStreamThinking
 	reasoning := ""
 	streamed := map[int]*schemas.ChatReasoningDetails{}
 	for _, event := range laterThinkingStream() {
@@ -77,7 +78,7 @@ func TestChatReplyReturnsTheThinkingThatStartsIt(t *testing.T) {
 		if bifrostErr != nil {
 			t.Fatalf("%s: %+v", event.Type, bifrostErr)
 		}
-		if chunk == nil {
+		if chunk = thinking.fit(event, chunk); chunk == nil {
 			continue
 		}
 		delta := chunk.Choices[0].ChatStreamResponseChoice.Delta

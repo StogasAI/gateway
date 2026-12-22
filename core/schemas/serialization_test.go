@@ -1072,7 +1072,7 @@ func TestResponsesToolFileSearchFilter_MarshalJSON_Deterministic(t *testing.T) {
 			Type: "eq",
 			ResponsesToolFileSearchComparisonFilter: &ResponsesToolFileSearchComparisonFilter{
 				Key:   "status",
-				Value: json.RawMessage(`"active"`),
+				Value: "active",
 			},
 		},
 		{
@@ -1083,7 +1083,7 @@ func TestResponsesToolFileSearchFilter_MarshalJSON_Deterministic(t *testing.T) {
 						Type: "eq",
 						ResponsesToolFileSearchComparisonFilter: &ResponsesToolFileSearchComparisonFilter{
 							Key:   "type",
-							Value: json.RawMessage(`"document"`),
+							Value: "document",
 						},
 					},
 				},
@@ -1103,38 +1103,6 @@ func TestResponsesToolFileSearchFilter_MarshalJSON_Deterministic(t *testing.T) {
 					"iteration %d: marshal produced different bytes", i)
 			}
 		})
-	}
-}
-
-// TestResponsesToolFileSearchRoundTrip checks that a file search tool reaches the provider as the
-// client sent it: a comparison filter without a type, an operator that core does not list, an
-// integer that a float64 would round, and hybrid search weights that the client left out.
-func TestResponsesToolFileSearchRoundTrip(t *testing.T) {
-	for _, tool := range []string{
-		`{"type":"file_search","vector_store_ids":["vs_1"],"filters":{"key":"tenant","value":9007199254740993}}`,
-		`{"type":"file_search","vector_store_ids":["vs_1"],"filters":{"type":"or","filters":[{"type":"in","key":"id","value":[1,"b"]},{"type":"contains","key":"tags","value":"x"}]}}`,
-		`{"type":"file_search","vector_store_ids":["vs_1"],"max_num_results":2,"ranking_options":{"ranker":"auto","hybrid_search":{"embedding_weight":0.7}}}`,
-	} {
-		var parsed ResponsesTool
-		require.NoError(t, Unmarshal([]byte(tool), &parsed))
-		marshaled, err := Marshal(parsed)
-		require.NoError(t, err)
-		assert.JSONEq(t, tool, string(marshaled))
-	}
-}
-
-// TestResponsesFileSearchCallResultsRoundTrip checks that a file search call keeps null results
-// apart from an empty list.
-func TestResponsesFileSearchCallResultsRoundTrip(t *testing.T) {
-	for _, item := range []string{
-		`{"id":"fs_1","type":"file_search_call","status":"completed","queries":["q"],"results":null}`,
-		`{"id":"fs_1","type":"file_search_call","status":"completed","queries":["q"],"results":[]}`,
-	} {
-		var parsed ResponsesMessage
-		require.NoError(t, Unmarshal([]byte(item), &parsed))
-		marshaled, err := Marshal(parsed)
-		require.NoError(t, err)
-		assert.JSONEq(t, item, string(marshaled))
 	}
 }
 
@@ -1180,8 +1148,8 @@ func TestResponsesToolMCPApprovalSetting_MarshalJSON_Deterministic(t *testing.T)
 	}
 }
 
-// TestNetworkConfig_TLSFieldsRoundTrip verifies that TLS policy fields round-trip correctly
-// through JSON marshaling (used by config.json).
+// TestNetworkConfig_TLSFieldsRoundTrip verifies that insecure_skip_verify and ca_cert_pem
+// round-trip correctly through JSON marshaling (used by config.json).
 func TestNetworkConfig_TLSFieldsRoundTrip(t *testing.T) {
 	nc := NetworkConfig{
 		BaseURL:                        "https://example.com",
@@ -1189,9 +1157,6 @@ func TestNetworkConfig_TLSFieldsRoundTrip(t *testing.T) {
 		MaxRetries:                     3,
 		InsecureSkipVerify:             true,
 		CACertPEM:                      NewSecretVar("-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----"),
-		RequireTLS13:                   true,
-		RequirePostQuantumTLS:          true,
-		SingleAttempt:                  true,
 	}
 
 	data, err := json.Marshal(nc)
@@ -1203,13 +1168,8 @@ func TestNetworkConfig_TLSFieldsRoundTrip(t *testing.T) {
 
 	assert.Equal(t, nc.InsecureSkipVerify, decoded.InsecureSkipVerify, "insecure_skip_verify should round-trip")
 	assert.Equal(t, nc.CACertPEM.GetValue(), decoded.CACertPEM.GetValue(), "ca_cert_pem should round-trip")
-	assert.True(t, decoded.RequireTLS13, "require_tls_13 should round-trip")
-	assert.True(t, decoded.RequirePostQuantumTLS, "require_post_quantum_tls should round-trip")
-	assert.True(t, decoded.SingleAttempt, "single_attempt should round-trip")
 	assert.Contains(t, string(data), `"insecure_skip_verify":true`)
 	assert.Contains(t, string(data), `"ca_cert_pem"`)
-	assert.Contains(t, string(data), `"require_tls_13":true`)
-	assert.Contains(t, string(data), `"require_post_quantum_tls":true`)
 }
 
 // TestNetworkConfig_StreamIdleTimeoutRoundTrip verifies that stream_idle_timeout_in_seconds
@@ -1391,9 +1351,6 @@ func TestResponsesTool_UnmarshalJSON_NormalizesVersionedToolTypes(t *testing.T) 
 		// unrecognized types pass through unchanged
 		{name: "function unchanged", input: `{"type":"function","name":"foo","strict":true}`, wantType: ResponsesToolTypeFunction},
 		{name: "custom unchanged", input: `{"type":"custom","name":"bar"}`, wantType: ResponsesToolTypeCustom},
-		{name: "local_shell unchanged", input: `{"type":"local_shell"}`, wantType: ResponsesToolTypeLocalShell},
-		{name: "shell unchanged", input: `{"type":"shell","environment":{"type":"local"}}`, wantType: ResponsesToolTypeShell},
-		{name: "apply_patch unchanged", input: `{"type":"apply_patch"}`, wantType: ResponsesToolTypeApplyPatch},
 	}
 
 	for _, tt := range tests {
@@ -1418,12 +1375,6 @@ func TestResponsesTool_UnmarshalJSON_NormalizesVersionedToolTypes(t *testing.T) 
 			if tt.wantAdvisor {
 				require.NotNil(t, tool.ResponsesToolAdvisor, "ResponsesToolAdvisor should be populated")
 				assert.Equal(t, tt.wantModel, tool.ResponsesToolAdvisor.Model)
-			}
-			switch tt.wantType {
-			case ResponsesToolTypeLocalShell:
-				assert.NotNil(t, tool.ResponsesToolLocalShell, "ResponsesToolLocalShell should be populated")
-			case ResponsesToolTypeShell:
-				assert.NotNil(t, tool.ResponsesToolShell, "ResponsesToolShell should be populated")
 			}
 			if tt.wantToolSearch {
 				assert.NotNil(t, tool.ResponsesToolToolSearch, "ResponsesToolToolSearch should be populated")
@@ -1739,6 +1690,70 @@ func TestSonic_ToolFunctionParameters_DeepCopy_KeyOrderIndependent(t *testing.T)
 
 	assert.NotEqual(t, original.keyOrder.keys[0], copied.keyOrder.keys[0], "copy must not share JSONKeyOrder.keys backing array")
 	assert.Equal(t, "$defs", copied.keyOrder.keys[0])
+}
+
+func TestSonic_ToolFunctionParameters_DeepCopy_PreservesExplicitEmptyRequired(t *testing.T) {
+	copied := DeepCopyToolFunctionParameters(&ToolFunctionParameters{Type: "object", Required: []string{}})
+
+	require.NotNil(t, copied)
+	assert.NotNil(t, copied.Required, "an explicit empty required must stay distinct from an absent one")
+	assert.Empty(t, copied.Required)
+}
+
+// --- ToolFunctionParameters required: nil vs [] ---
+// Strict zero-argument tools need required: [] on the wire, so an explicit empty
+// slice is emitted while a nil one stays omitted.
+
+func TestSonic_ToolFunctionParameters_ProgrammaticEmptyRequiredKeepsSchemaOrder(t *testing.T) {
+	params := ToolFunctionParameters{
+		Type:                 "object",
+		Required:             []string{},
+		AdditionalProperties: &AdditionalPropertiesStruct{AdditionalPropertiesBool: Ptr(false)},
+	}
+
+	out, err := MarshalSorted(params)
+	require.NoError(t, err)
+	assert.Equal(t, `{"type":"object","properties":{},"required":[],"additionalProperties":false}`, string(out))
+}
+
+func TestSonic_ToolFunctionParameters_NilRequiredStaysOmitted(t *testing.T) {
+	var params ToolFunctionParameters
+	require.NoError(t, Unmarshal([]byte(`{"type":"object","properties":{}}`), &params))
+	require.Nil(t, params.Required)
+
+	out, err := MarshalSorted(params)
+	require.NoError(t, err)
+	assert.Equal(t, `{"type":"object","properties":{}}`, string(out))
+}
+
+func TestSonic_ToolFunctionParameters_NormalizedPreservesEmptyRequired(t *testing.T) {
+	var params ToolFunctionParameters
+	require.NoError(t, Unmarshal([]byte(`{"additionalProperties":false,"required":[],"properties":{},"type":"object"}`), &params))
+
+	out, err := MarshalSorted(params.Normalized())
+	require.NoError(t, err)
+	assert.Equal(t, `{"type":"object","properties":{},"required":[],"additionalProperties":false}`, string(out))
+}
+
+// An explicit raw {} must not swallow a required list set after decoding, which
+// is what the Anthropic, Bedrock and Gemini converters do.
+func TestSonic_ToolFunctionParameters_ExplicitEmptyObjectKeepsLaterRequired(t *testing.T) {
+	var params ToolFunctionParameters
+	require.NoError(t, Unmarshal([]byte(`{}`), &params))
+	params.Required = []string{"x"}
+
+	out, err := MarshalSorted(params)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), `"required":["x"]`)
+}
+
+func TestSonic_ToolFunctionParameters_ExplicitEmptyObjectStaysEmpty(t *testing.T) {
+	var params ToolFunctionParameters
+	require.NoError(t, Unmarshal([]byte(`{}`), &params))
+
+	out, err := MarshalSorted(params)
+	require.NoError(t, err)
+	assert.Equal(t, `{}`, string(out))
 }
 
 // --- ChatPromptTokensDetails / ResponsesResponseInputTokens cached_tokens ---

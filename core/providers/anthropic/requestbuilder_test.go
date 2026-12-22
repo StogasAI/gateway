@@ -25,37 +25,6 @@ func makeSimpleInput(text string) []schemas.ResponsesMessage {
 	}
 }
 
-func TestBuildAnthropicRequestBodiesUsePreparedBytesUnchanged(t *testing.T) {
-	prepared := []byte(`{"model":"claude-wire","messages":[{"role":"user","content":"private"}]}`)
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	chatRequest := &schemas.BifrostChatRequest{Provider: schemas.Azure, Model: "request-model"}
-	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, schemas.ChatCompletionStreamRequest)
-	providerUtils.SetPreparedRequestBody(ctx, schemas.ChatCompletionStreamRequest, chatRequest.Provider, chatRequest.Model, prepared)
-
-	chatBody, chatErr := BuildAnthropicChatRequestBody(ctx, chatRequest, AnthropicRequestBuildConfig{
-		Provider: schemas.Azure, Model: "different-config-model", IsStreaming: true,
-	})
-	if chatErr != nil {
-		t.Fatalf("BuildAnthropicChatRequestBody returned error: %v", chatErr)
-	}
-	if string(chatBody) != string(prepared) {
-		t.Fatalf("prepared chat body changed: got %q want %q", chatBody, prepared)
-	}
-
-	responsesRequest := &schemas.BifrostResponsesRequest{Provider: schemas.Azure, Model: "request-model"}
-	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, schemas.ResponsesStreamRequest)
-	providerUtils.SetPreparedRequestBody(ctx, schemas.ResponsesStreamRequest, responsesRequest.Provider, responsesRequest.Model, prepared)
-	responsesBody, responsesErr := BuildAnthropicResponsesRequestBody(ctx, responsesRequest, AnthropicRequestBuildConfig{
-		Provider: schemas.Azure, Model: "different-config-model", IsStreaming: true,
-	})
-	if responsesErr != nil {
-		t.Fatalf("BuildAnthropicResponsesRequestBody returned error: %v", responsesErr)
-	}
-	if string(responsesBody) != string(prepared) {
-		t.Fatalf("prepared Responses body changed: got %q want %q", responsesBody, prepared)
-	}
-}
-
 func TestSafeguardsRequestBuilders(t *testing.T) {
 	const beta = "dangerous-tool-use-2026-09-03"
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Bedrock, schemas.BedrockMantle, schemas.Vertex, schemas.Azure} {
@@ -89,6 +58,9 @@ func TestSafeguardsRequestBuilders(t *testing.T) {
 						if !slices.Contains(betas, beta) {
 							t.Errorf("missing required beta: %v", betas)
 						}
+						if sent, _ := ctx.Value(schemas.BifrostContextKeySafeguardsSent).(bool); !sent {
+							t.Error("safeguards went upstream but the context does not record it")
+						}
 						if provider == schemas.Bedrock {
 							if !strings.Contains(providerUtils.GetJSONField(out, "anthropic_beta").Raw, beta) {
 								t.Errorf("missing body beta: %s", out)
@@ -98,6 +70,41 @@ func TestSafeguardsRequestBuilders(t *testing.T) {
 						}
 					})
 				}
+			}
+		}
+	}
+}
+
+// TestSafeguardsSentFlagNotSetWhenStripped checks a model outside the auto-mode set gets no
+// safeguards on the wire and the context records none went upstream.
+func TestSafeguardsSentFlagNotSetWhenStripped(t *testing.T) {
+	const model = "claude-haiku-4-5"
+	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Bedrock, schemas.BedrockMantle, schemas.Vertex, schemas.Azure} {
+		for _, raw := range []bool{false, true} {
+			for _, chat := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/raw=%v/chat=%v", provider, raw, chat), func(t *testing.T) {
+					ctx := schemas.NewBifrostContext(context.Background(), time.Time{})
+					ctx.SetValue(schemas.BifrostContextKeyUseRawRequestBody, raw)
+					extra := map[string]interface{}{"safeguards": json.RawMessage(`[{"type":"dangerous_tool_use"}]`)}
+					body := []byte(`{"model":"` + model + `","max_tokens":32,"messages":[{"role":"user","content":"hi"}],"safeguards":[{"type":"dangerous_tool_use"}]}`)
+					cfg := AnthropicRequestBuildConfig{Provider: provider, Model: model}
+					var out []byte
+					var err *schemas.BifrostError
+					if chat {
+						out, err = BuildAnthropicChatRequestBody(ctx, &schemas.BifrostChatRequest{Provider: provider, Model: model, RawRequestBody: body, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}}, Params: &schemas.ChatParameters{ExtraParams: extra}}, cfg)
+					} else {
+						out, err = BuildAnthropicResponsesRequestBody(ctx, &schemas.BifrostResponsesRequest{Provider: provider, Model: model, RawRequestBody: body, Input: makeSimpleInput("hi"), Params: &schemas.ResponsesParameters{ExtraParams: extra}}, cfg)
+					}
+					if err != nil {
+						t.Fatalf("build: %v", err)
+					}
+					if providerUtils.JSONFieldExists(out, "safeguards") {
+						t.Fatalf("safeguards must be stripped for %s: %s", model, out)
+					}
+					if ctx.Value(schemas.BifrostContextKeySafeguardsSent) != nil {
+						t.Error("context records safeguards sent, but the body carries none")
+					}
+				})
 			}
 		}
 	}
@@ -1495,9 +1502,7 @@ func installMaxOutputRow(t *testing.T, model string, ceiling int) {
 // A routing rule or fallback can retarget a request sized for a 128K model onto a
 // smaller one; upstream rejects max_tokens above the target's ceiling with a 400
 // ("max_tokens: 128000 > 64000, which is the maximum allowed number of output
-// tokens for claude-haiku-4-5-20251001"), so the raw-body path clamps to the row.
-// The typed converters send max_tokens as given: the caller checks output limits
-// against its own model catalog, which can be newer than this table.
+// tokens for claude-haiku-4-5-20251001"), so every builder path clamps to the row.
 func TestMaxTokensClampedToModelCeiling(t *testing.T) {
 	const haiku = "claude-haiku-4-5-20251001"
 	installMaxOutputRow(t, haiku, 64000)
@@ -1528,13 +1533,9 @@ func TestMaxTokensClampedToModelCeiling(t *testing.T) {
 					return ctx
 				}
 				name := fmt.Sprintf("%s/raw=%v/chat=%v", provider, raw, chat)
-				clamped := int64(64000)
-				if !raw {
-					clamped = 128000
-				}
 				t.Run(name+"/above_ceiling_clamped", func(t *testing.T) {
-					if got := build(t, newCtx(), provider, haiku, chat, 128000); got != clamped {
-						t.Errorf("max_tokens = %d, want %d", got, clamped)
+					if got := build(t, newCtx(), provider, haiku, chat, 128000); got != 64000 {
+						t.Errorf("max_tokens = %d, want 64000", got)
 					}
 				})
 				t.Run(name+"/below_ceiling_kept", func(t *testing.T) {
@@ -1549,16 +1550,16 @@ func TestMaxTokensClampedToModelCeiling(t *testing.T) {
 				})
 				// No datasheet row: the static Claude table still knows Haiku 4.5 caps at 64K.
 				t.Run(name+"/no_row_uses_claude_table", func(t *testing.T) {
-					if got := build(t, newCtx(), provider, "claude-haiku-4-5", chat, 128000); got != clamped {
-						t.Errorf("max_tokens = %d, want %d", got, clamped)
+					if got := build(t, newCtx(), provider, "claude-haiku-4-5", chat, 128000); got != 64000 {
+						t.Errorf("max_tokens = %d, want 64000", got)
 					}
 				})
 				// output-300k is Message Batches only, and these builders serve synchronous Messages.
 				t.Run(name+"/output_300k_beta_still_clamped", func(t *testing.T) {
 					ctx := newCtx()
 					ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, map[string][]string{AnthropicBetaHeader: {"output-300k-2026-03-24"}})
-					if got := build(t, ctx, provider, haiku, chat, 128000); got != clamped {
-						t.Errorf("max_tokens = %d, want %d", got, clamped)
+					if got := build(t, ctx, provider, haiku, chat, 128000); got != 64000 {
+						t.Errorf("max_tokens = %d, want 64000", got)
 					}
 				})
 			}
@@ -1607,10 +1608,10 @@ func TestClaudeCodeBodyRetargetedToHaiku(t *testing.T) {
 // name, which no datasheet row carries, so ToAnthropicChatRequest decides on the
 // name fallbacks; the builder's re-strip runs under cfg.Provider, where a row can
 // apply. For Haiku 5.5 the fallbacks did not know the model: the converter built
-// enabled thinking with a budget and dropped the effort. With a row the re-strip
-// turned the thinking back into adaptive, so the upstream ran at its default effort;
-// without one, budget_tokens went out as well, which Haiku 5.5 rejects. Pinned both
-// ways. The caller's temperature and absent thinking display go out as sent.
+// enabled thinking with a budget, dropped the effort and kept temperature. With a
+// row the re-strip turned the thinking back into adaptive, so the upstream ran at
+// its default effort and rejected temperature; without one, budget_tokens went out
+// as well, which Haiku 5.5 also rejects. Pinned both ways.
 func TestBuildAnthropicChatRequestBody_Haiku55OnCustomProvider(t *testing.T) {
 	const model = "claude-haiku-5-5"
 	yes, no := true, false
@@ -1642,14 +1643,14 @@ func TestBuildAnthropicChatRequestBody_Haiku55OnCustomProvider(t *testing.T) {
 				if err != nil {
 					t.Fatalf("effort %q: build: %v", effort, err)
 				}
-				if got := providerUtils.GetJSONField(out, "thinking").Raw; got != `{"type":"adaptive"}` {
-					t.Errorf("effort %q: thinking = %s, want adaptive without a display; body: %s", effort, got, out)
+				if got := providerUtils.GetJSONField(out, "thinking").Raw; got != `{"type":"adaptive","display":"summarized"}` {
+					t.Errorf("effort %q: thinking = %s, want adaptive with summarized display; body: %s", effort, got, out)
 				}
 				if got := providerUtils.GetJSONField(out, "output_config.effort").String(); got != effort {
 					t.Errorf("effort %q: output_config.effort = %q; body: %s", effort, got, out)
 				}
-				if got := providerUtils.GetJSONField(out, "temperature").Raw; got != "0" {
-					t.Errorf("effort %q: temperature = %q, want the caller's 0; body: %s", effort, got, out)
+				if providerUtils.JSONFieldExists(out, "temperature") {
+					t.Errorf("effort %q: temperature forwarded to a model that rejects it; body: %s", effort, out)
 				}
 			}
 		})
@@ -1659,8 +1660,7 @@ func TestBuildAnthropicChatRequestBody_Haiku55OnCustomProvider(t *testing.T) {
 // Enabled thinking needs budget_tokens < max_tokens. When the clamp lowers
 // max_tokens (128000 -> 64000 on Haiku 4.5) below the caller's explicit budget,
 // the budget is refit from effort (default "high") like an unfitting adaptive
-// budget; a pair the caller sent invalid without any clamp is left as sent. Only
-// the raw-body path clamps, so the typed converters send every pair as given.
+// budget; a pair the caller sent invalid without any clamp is left as sent.
 func TestClampedMaxTokensRefitsThinkingBudget(t *testing.T) {
 	const haiku = "claude-haiku-4-5-20251001"
 	installMaxOutputRow(t, haiku, 64000)
@@ -1708,25 +1708,19 @@ func TestClampedMaxTokensRefitsThinkingBudget(t *testing.T) {
 	for _, raw := range []bool{false, true} {
 		for _, chat := range []bool{false, true} {
 			name := fmt.Sprintf("raw=%v/chat=%v", raw, chat)
-			expect := func(clamped sent, budget int64) sent {
-				if raw {
-					return clamped
-				}
-				return sent{128000, budget}
-			}
 			t.Run(name+"/budget_above_clamped_max_refit_from_default_effort", func(t *testing.T) {
-				if got, want := build(t, raw, chat, 128000, 80000, ""), expect(sent{64000, highBudget}, 80000); got != want {
-					t.Errorf("sent max_tokens=%d budget=%d, want %d/%d", got.maxTokens, got.budget, want.maxTokens, want.budget)
+				if got := build(t, raw, chat, 128000, 80000, ""); got != (sent{64000, highBudget}) {
+					t.Errorf("sent max_tokens=%d budget=%d, want 64000/%d", got.maxTokens, got.budget, highBudget)
 				}
 			})
 			t.Run(name+"/budget_above_clamped_max_refit_from_effort", func(t *testing.T) {
-				if got, want := build(t, raw, chat, 128000, 80000, "low"), expect(sent{64000, lowBudget}, 80000); got != want {
-					t.Errorf("sent max_tokens=%d budget=%d, want %d/%d", got.maxTokens, got.budget, want.maxTokens, want.budget)
+				if got := build(t, raw, chat, 128000, 80000, "low"); got != (sent{64000, lowBudget}) {
+					t.Errorf("sent max_tokens=%d budget=%d, want 64000/%d", got.maxTokens, got.budget, lowBudget)
 				}
 			})
 			t.Run(name+"/budget_still_fitting_clamped_max_kept", func(t *testing.T) {
-				if got, want := build(t, raw, chat, 128000, 30000, ""), expect(sent{64000, 30000}, 30000); got != want {
-					t.Errorf("sent max_tokens=%d budget=%d, want %d/%d", got.maxTokens, got.budget, want.maxTokens, want.budget)
+				if got := build(t, raw, chat, 128000, 30000, ""); got != (sent{64000, 30000}) {
+					t.Errorf("sent max_tokens=%d budget=%d, want 64000/30000", got.maxTokens, got.budget)
 				}
 			})
 			t.Run(name+"/unclamped_pair_left_as_sent", func(t *testing.T) {
@@ -1844,6 +1838,130 @@ func TestBuildAnthropicRequestBody_DefaultEagerInputStreaming(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Anthropic rejects the fine-grained-tool-streaming beta beside a computer_toolset_20260801
+// entry with a 400, and accepts eager_input_streaming there without it. So a request that
+// carries the toolset keeps the flag on its tools and gets no derived beta. The same request
+// without the toolset still gets the beta.
+func TestComputerToolset_NoFineGrainedBetaDerived(t *testing.T) {
+	const (
+		toolset    = `{"type":"computer_toolset_20260801"}`
+		browser    = `{"type":"browser_toolset_20260801"}`
+		eagerTool  = `{"name":"Eager","input_schema":{"type":"object"},"eager_input_streaming":true}`
+		toolChange = `{"type":"tool_addition","tool":{"type":"tool_definition","definition":`
+	)
+	rawBody := func(model, tools, system string) []byte {
+		messages := `{"role":"user","content":"take a screenshot"}`
+		if system != "" {
+			messages += `,{"role":"system","content":[` + system + `]}`
+		}
+		return []byte(`{"model":"` + model + `","max_tokens":1024,"tools":[` + tools + `],"messages":[` + messages + `]}`)
+	}
+	hosts := []struct {
+		name     string
+		provider schemas.ModelProvider
+		model    string
+	}{
+		{"bedrock opus 5.5", schemas.Bedrock, "us.anthropic.claude-opus-5-5"},
+		{"bedrock sonnet 5.5", schemas.Bedrock, "global.anthropic.claude-sonnet-5-5"},
+		{"vertex opus 5.5", schemas.Vertex, "claude-opus-5-5"},
+		{"anthropic opus 5.5", schemas.Anthropic, "claude-opus-5-5"},
+	}
+	type testCase struct {
+		name     string
+		provider schemas.ModelProvider
+		model    string
+		raw      []byte
+		chat     bool
+		toolset  bool
+		browser  bool
+		wantBeta bool
+	}
+	var cases []testCase
+	for _, h := range hosts {
+		cases = append(cases,
+			testCase{name: h.name + "/responses/toolset", provider: h.provider, model: h.model, toolset: true},
+			testCase{name: h.name + "/responses/no toolset", provider: h.provider, model: h.model, wantBeta: true},
+			testCase{name: h.name + "/messages/toolset", provider: h.provider, model: h.model, raw: rawBody(h.model, toolset+`,`+eagerTool, ""), toolset: true},
+			testCase{name: h.name + "/messages/no toolset", provider: h.provider, model: h.model, raw: rawBody(h.model, eagerTool, ""), wantBeta: true},
+		)
+	}
+	const opus = "claude-opus-5-5"
+	cases = append(cases,
+		testCase{name: "chat completions/toolset", provider: schemas.Anthropic, model: opus, chat: true, toolset: true},
+		testCase{name: "chat completions/no toolset", provider: schemas.Anthropic, model: opus, chat: true, wantBeta: true},
+		testCase{name: "inline definition beside the toolset", provider: schemas.Anthropic, model: opus,
+			raw: rawBody(opus, toolset, toolChange+eagerTool+`}}`), toolset: true},
+		testCase{name: "toolset defined by value", provider: schemas.Anthropic, model: opus,
+			raw: rawBody(opus, eagerTool, toolChange+toolset+`}}`), toolset: true},
+		testCase{name: "browser toolset/messages", provider: schemas.Anthropic, model: opus,
+			raw: rawBody(opus, browser+`,`+eagerTool, ""), toolset: true, browser: true},
+		testCase{name: "browser toolset/bedrock messages", provider: schemas.Bedrock, model: "us.anthropic.claude-opus-5-5",
+			raw: rawBody("us.anthropic.claude-opus-5-5", browser+`,`+eagerTool, ""), toolset: true, browser: true},
+	)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := schemas.NewBifrostContext(context.Background(), time.Time{})
+			cfg := AnthropicRequestBuildConfig{Provider: tc.provider, IsStreaming: true}
+			if tc.provider != schemas.Anthropic {
+				cfg.Model = tc.model
+			}
+			toolsetType := AnthropicToolTypeComputerToolset20260801
+			if tc.browser {
+				toolsetType = AnthropicToolTypeBrowserToolset20260801
+			}
+			var body []byte
+			var bErr *schemas.BifrostError
+			if tc.chat {
+				tools := []schemas.ChatTool{{
+					Type:                schemas.ChatToolTypeFunction,
+					Function:            &schemas.ChatToolFunction{Name: "Eager", Parameters: &schemas.ToolFunctionParameters{Type: "object"}},
+					EagerInputStreaming: schemas.Ptr(true),
+				}}
+				if tc.toolset {
+					tools = append(tools, schemas.ChatTool{Type: schemas.ChatToolType(toolsetType)})
+				}
+				body, bErr = BuildAnthropicChatRequestBody(ctx, &schemas.BifrostChatRequest{
+					Provider: tc.provider, Model: tc.model,
+					Input:  []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("take a screenshot")}}},
+					Params: &schemas.ChatParameters{Tools: tools},
+				}, cfg)
+			} else {
+				request := &schemas.BifrostResponsesRequest{Provider: tc.provider, Model: tc.model, Input: makeSimpleInput("take a screenshot")}
+				if tc.raw != nil {
+					ctx.SetValue(schemas.BifrostContextKeyUseRawRequestBody, true)
+					request.RawRequestBody = tc.raw
+				} else {
+					request.Params = &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{
+						responsesToolFromJSON(t, `{"type":"function","name":"Eager","parameters":{"type":"object"},"eager_input_streaming":true}`),
+					}}
+					if tc.toolset {
+						request.Params.Tools = append(request.Params.Tools, responsesToolFromJSON(t, `{"type":"computer"}`))
+					}
+				}
+				body, bErr = BuildAnthropicResponsesRequestBody(ctx, request, cfg)
+			}
+			if bErr != nil {
+				t.Fatalf("building request body: %v", bErr.Error.Message)
+			}
+
+			if got := strings.Contains(string(body), string(toolsetType)); got != tc.toolset {
+				t.Fatalf("toolset in body = %v, want %v: %s", got, tc.toolset, body)
+			}
+			if !strings.Contains(string(body), `"eager_input_streaming":true`) {
+				t.Errorf("the tool lost eager_input_streaming: %s", body)
+			}
+			betas := FilterBetaHeadersForProvider(MergeBetaHeaders(ctx, nil), tc.provider)
+			for _, b := range providerUtils.GetJSONField(body, "anthropic_beta").Array() {
+				betas = append(betas, b.String())
+			}
+			if got := slices.Contains(betas, AnthropicEagerInputStreamingBetaHeader); got != tc.wantBeta {
+				t.Errorf("betas %v, fine-grained beta present = %v, want %v", betas, got, tc.wantBeta)
+			}
+		})
 	}
 }
 
@@ -2153,17 +2271,15 @@ func TestEnabledBudgetThinkingIsForwardedVerbatim(t *testing.T) {
 //
 // The raw path still forwards all three, so the divergence is real and visible
 // in TestSonnet55StockVersusPatchedSurface; it is not this change's to resolve.
-// Stogas keeps the caller's sampling fields on the typed path, where upstream
-// strips them for adaptive-only models (patches.md, retained core patches).
-func TestSamplingIsKeptForAdaptiveOnlyModels(t *testing.T) {
+func TestSamplingStaysStrippedForAdaptiveOnlyModels(t *testing.T) {
 	temp, topP, topK := 0.7, 0.9, 40
 	for _, model := range sonnet55Spellings {
 		t.Run(model, func(t *testing.T) {
 			for _, streaming := range []bool{false, true} {
-				// Typed path: kept, as the provider receives it on the raw path.
+				// Typed path: stripped, exactly as stock builds it.
 				assertWire(t, surfaceProbe{
 					model: model, temp: &temp, topP: &topP, topK: &topK, streaming: streaming,
-				}, wSampleAll)
+				}, wAbsent)
 				// Raw path: forwarded, also exactly as stock builds it.
 				assertWire(t, surfaceProbe{
 					model: model, temp: &temp, topP: &topP, topK: &topK, streaming: streaming, raw: true,
@@ -2172,12 +2288,12 @@ func TestSamplingIsKeptForAdaptiveOnlyModels(t *testing.T) {
 		})
 	}
 
-	t.Run("thinking is still restored alongside kept sampling", func(t *testing.T) {
-		// The two halves are independent: sampling is kept while the
+	t.Run("thinking is still restored alongside stripped sampling", func(t *testing.T) {
+		// The two halves are independent: sampling stays stripped while the
 		// caller's thinking mode is still recovered.
 		assertWire(t, surfaceProbe{
 			model: "claude-sonnet-5-5", thinking: betweenTools(), temp: &temp, topP: &topP, topK: &topK,
-		}, `thinking={"type":"between_tools"} effort=- temperature=0.7 top_p=0.9 top_k=40`)
+		}, `thinking={"type":"between_tools"} effort=- temperature=- top_p=- top_k=-`)
 	})
 }
 
@@ -2195,8 +2311,9 @@ func TestExplicitNeutralReasoningChangesWin(t *testing.T) {
 				model: "claude-sonnet-5-5", thinking: enabledWithBudget(),
 				mutateNeutral: func(p *schemas.ResponsesParameters) {
 					p.Reasoning = &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("low")}
-				}},
-			`thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-`,
+				},
+			},
+			`thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-`,
 		},
 		{
 			// An effort ADDED downstream must survive. The restore clears an
@@ -2456,16 +2573,31 @@ func TestAdaptiveAndDisabledKeepUpstreamBehaviour(t *testing.T) {
 		p    surfaceProbe
 		want string
 	}{
-		{"adaptive typed", surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "adaptive"}},
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-`},
-		{"adaptive raw", surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "adaptive"}, raw: true},
-			`thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`},
-		{"disabled typed", surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "disabled"}},
-			`thinking=- effort=- temperature=- top_p=- top_k=-`},
-		{"disabled raw", surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "disabled"}, raw: true},
-			`thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`},
-		{"no thinking typed", surfaceProbe{model: "claude-sonnet-5-5"},
-			`thinking=- effort=- temperature=- top_p=- top_k=-`},
+		{
+			"adaptive typed",
+			surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "adaptive"}},
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-`,
+		},
+		{
+			"adaptive raw",
+			surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "adaptive"}, raw: true},
+			`thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`,
+		},
+		{
+			"disabled typed",
+			surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "disabled"}},
+			`thinking=- effort=- temperature=- top_p=- top_k=-`,
+		},
+		{
+			"disabled raw",
+			surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "disabled"}, raw: true},
+			`thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`,
+		},
+		{
+			"no thinking typed",
+			surfaceProbe{model: "claude-sonnet-5-5"},
+			`thinking=- effort=- temperature=- top_p=- top_k=-`,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { assertWire(t, c.p, c.want) })
@@ -2495,9 +2627,10 @@ const (
 	wAbsent    = `thinking=- effort=- temperature=- top_p=- top_k=-`
 	wEnabled   = `thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=- top_p=- top_k=-`
 	wAdaptBare = `thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`
-	wAdaptLow  = `thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-`
-	wAdaptHigh = `thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-`
+	wAdaptLow  = `thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-`
+	wAdaptHigh = `thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-`
 	wSampleAll = `thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40`
+	wSampleTyp = `thinking=- effort=- temperature=0.7 top_p=- top_k=40`
 )
 
 // Every model that does not document the preserved surface keeps the pre-patch
@@ -2509,7 +2642,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-sonnet-5",
 			betweenTools:  [2]string{wDisabled, wDisabled},
 			enabledBudget: [2]string{wAdaptLow, wAdaptBare},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wAbsent, wSampleAll},
 			adaptive:      [2]string{wAdaptHigh, wAdaptBare},
 			disabled:      [2]string{wDisabled, wDisabled},
 			countBetween:  wDisabled,
@@ -2518,7 +2651,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-sonnet-4-6",
 			betweenTools:  [2]string{wDisabled, wDisabled},
 			enabledBudget: [2]string{wEnabled, wEnabled},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wSampleTyp, wSampleAll},
 			adaptive:      [2]string{`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-`, wAdaptBare},
 			disabled:      [2]string{wDisabled, wDisabled},
 			countBetween:  wDisabled,
@@ -2527,7 +2660,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-opus-4-6",
 			betweenTools:  [2]string{wDisabled, wDisabled},
 			enabledBudget: [2]string{wEnabled, wEnabled},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wSampleTyp, wSampleAll},
 			adaptive:      [2]string{`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-`, wAdaptBare},
 			disabled:      [2]string{wDisabled, wDisabled},
 			countBetween:  wDisabled,
@@ -2536,7 +2669,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-opus-5",
 			betweenTools:  [2]string{wDisabled, wDisabled},
 			enabledBudget: [2]string{wAdaptLow, wAdaptBare},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wAbsent, wSampleAll},
 			adaptive:      [2]string{wAdaptHigh, wAdaptBare},
 			disabled:      [2]string{wDisabled, wDisabled},
 			countBetween:  wDisabled,
@@ -2547,7 +2680,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-fable-5",
 			betweenTools:  [2]string{wAbsent, wAdaptBare},
 			enabledBudget: [2]string{wAdaptLow, wAdaptBare},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wAbsent, wSampleAll},
 			adaptive:      [2]string{wAdaptHigh, wAdaptBare},
 			disabled:      [2]string{wAbsent, wAdaptBare},
 			countBetween:  wAbsent,
@@ -2558,7 +2691,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-mythos-preview",
 			betweenTools:  [2]string{wAbsent, wAdaptBare},
 			enabledBudget: [2]string{wAdaptLow, wEnabled},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wAbsent, wSampleAll},
 			adaptive:      [2]string{wAdaptHigh, wAdaptBare},
 			disabled:      [2]string{wAbsent, wAdaptBare},
 			countBetween:  wAbsent,
@@ -2574,7 +2707,7 @@ func TestOtherModelsAreByteUnchanged(t *testing.T) {
 			model:         "claude-3-5-sonnet",
 			betweenTools:  [2]string{wDisabled, wDisabled},
 			enabledBudget: [2]string{wEnabled, wEnabled},
-			sampling:      [2]string{wSampleAll, wSampleAll},
+			sampling:      [2]string{wSampleTyp, wSampleAll},
 			adaptive:      [2]string{`thinking={"type":"enabled","budget_tokens":1024} effort=- temperature=- top_p=- top_k=-`, wAbsent},
 			disabled:      [2]string{wDisabled, wDisabled},
 			countBetween:  wDisabled,
@@ -2650,7 +2783,7 @@ func TestNoWitnessMeansNoRestore(t *testing.T) {
 				TopP:        schemas.Ptr(0.9),
 				ExtraParams: map[string]interface{}{"top_k": 40},
 			},
-			`thinking={"type":"adaptive"} effort=- temperature=0.7 top_p=0.9 top_k=40`,
+			`thinking={"type":"adaptive","display":"summarized"} effort=- temperature=- top_p=- top_k=-`,
 		},
 	}
 	for _, c := range cases {
@@ -2670,11 +2803,11 @@ func TestNoWitnessMeansNoRestore(t *testing.T) {
 // upstream omits the parameter, or a temperature the second caller never sent.
 func TestWitnessDoesNotLeakAcrossRequests(t *testing.T) {
 	temp := 0.7
-	// This caller's temperature is kept (see
-	// TestSamplingIsKeptForAdaptiveOnlyModels); what must not leak is the
-	// thinking mode or sampling this caller sent.
+	// Sampling is stripped for this family either way (see
+	// TestSamplingStaysStrippedForAdaptiveOnlyModels); what must not leak is the
+	// thinking mode this caller sent.
 	assertWire(t, surfaceProbe{model: "claude-sonnet-5-5", thinking: enabledWithBudget(), temp: &temp},
-		`thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=0.7 top_p=- top_k=-`)
+		wEnabled)
 	// Measured stock for this second shape, and the shape a leak would corrupt:
 	// Sonnet 5.5 is always-on, so an explicit "disabled" leaves thinking absent,
 	// and this caller sent no sampling scalars at all.
@@ -2859,7 +2992,7 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 		{
 			"between_tools with caller effort typed, bare spelling",
 			surfaceProbe{model: "sonnet-5-5", thinking: betweenTools(), effort: &low},
-			`thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
 			`thinking={"type":"between_tools"} effort="low" temperature=- top_p=- top_k=-` + noBeta, true,
 		},
 		{
@@ -2886,19 +3019,19 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 		{
 			"enabled+budget typed",
 			surfaceProbe{model: "claude-sonnet-5-5", thinking: enabledWithBudget()},
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
 			`thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=- top_p=- top_k=-` + beta, true,
 		},
 		{
 			"enabled+budget streaming",
 			surfaceProbe{model: "claude-sonnet-5-5", thinking: enabledWithBudget(), streaming: true},
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
 			`thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=- top_p=- top_k=-` + beta, true,
 		},
 		{
 			"enabled+budget count",
 			surfaceProbe{model: "claude-sonnet-5-5", thinking: enabledWithBudget(), count: true},
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
 			`thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=- top_p=- top_k=-` + beta, true,
 		},
 		{
@@ -2912,7 +3045,7 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 			// restored budget, and the beta token still tracks the body.
 			"enabled+budget with caller effort typed",
 			surfaceProbe{model: "claude-sonnet-5-5", thinking: enabledWithBudget(), effort: &low},
-			`thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
 			`thinking={"type":"enabled","budget_tokens":4096} effort="low" temperature=- top_p=- top_k=-` + beta, true,
 		},
 		{
@@ -2924,20 +3057,22 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 
 		// -- sampling scalars ----------------------------------------------
 		{
-			// Stogas keeps sampling on the typed path, so it matches the raw
-			// rows below (patches.md, retained core patches).
+			// Unchanged by this patch: sampling stays stripped on the typed path,
+			// because this family is adaptive-only and upstream records the
+			// provider rejecting the three. The raw rows below show the
+			// divergence that remains, which this change does not resolve.
 			"sampling tuple typed",
 			sampling("claude-sonnet-5-5", false, false, ""),
-			`thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40` + noBeta,
-			`thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40` + noBeta, false,
+			absent + noBeta,
+			absent + noBeta, false,
 		},
 		{
 			// count_tokens deletes temperature for every model on both paths.
 			// This change keeps that, so the row pins the deletion.
 			"sampling tuple count",
 			sampling("claude-sonnet-5-5", false, true, ""),
-			`thinking=- effort=- temperature=- top_p=0.9 top_k=40` + noBeta,
-			`thinking=- effort=- temperature=- top_p=0.9 top_k=40` + noBeta, false,
+			absent + noBeta,
+			absent + noBeta, false,
 		},
 		{
 			// The loss point is the neutral hop, not the egress read: a
@@ -2945,8 +3080,8 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 			// neutral request leaves the egress nothing to forward.
 			"sampling tuple typed after neutral normalization",
 			sampling("claude-sonnet-5-5", false, false, "named"),
-			`thinking=- effort=- temperature=- top_p=- top_k=40` + noBeta,
-			`thinking=- effort=- temperature=- top_p=- top_k=40` + noBeta, false,
+			absent + noBeta,
+			absent + noBeta, false,
 		},
 		{
 			"sampling tuple raw",
@@ -2965,8 +3100,8 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 		{
 			"adaptive typed",
 			surfaceProbe{model: "claude-sonnet-5-5", thinking: &AnthropicThinking{Type: "adaptive"}},
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
-			`thinking={"type":"adaptive"} effort="high" temperature=- top_p=- top_k=-` + noBeta, false,
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="high" temperature=- top_p=- top_k=-` + noBeta, false,
 		},
 		{
 			// Sonnet 5.5 is always-on since PR #7665, so an explicit "disabled"
@@ -2987,8 +3122,8 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 		{
 			"neighbour model enabled+budget typed",
 			surfaceProbe{model: "claude-sonnet-5", thinking: enabledWithBudget()},
-			`thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
-			`thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-` + noBeta, false,
+			`thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-` + noBeta,
+			`thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-` + noBeta, false,
 		},
 		{
 			"neighbour model between_tools typed",
@@ -3005,8 +3140,7 @@ func TestSonnet55StockVersusPatchedSurface(t *testing.T) {
 		{
 			"neighbour model sampling tuple typed",
 			sampling("claude-sonnet-5", false, false, ""),
-			`thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40` + noBeta,
-			`thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40` + noBeta, false,
+			absent + noBeta, absent + noBeta, false,
 		},
 		{
 			"neighbour model sampling tuple raw",
@@ -3107,8 +3241,8 @@ func TestNeutralResponsesInboundIsByteUnchanged(t *testing.T) {
 	}
 	const (
 		nAbsent   = `thinking=- effort=- temperature=- top_p=- top_k=-`
-		nAdaptive = `thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`
-		nAdaptLow = `thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-`
+		nAdaptive = `thinking={"type":"adaptive","display":"summarized"} effort=- temperature=- top_p=- top_k=-`
+		nAdaptLow = `thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-`
 		nDisabled = `thinking={"type":"disabled"} effort=- temperature=- top_p=- top_k=-`
 		nBetween  = `thinking={"type":"between_tools"} effort=- temperature=- top_p=- top_k=-`
 	)
@@ -3122,20 +3256,20 @@ func TestNeutralResponsesInboundIsByteUnchanged(t *testing.T) {
 	}{
 		{"temperature", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) { p.Temperature = &temp })
-		}, `thinking=- effort=- temperature=0.7 top_p=- top_k=-`, nil},
+		}, nAbsent, nil},
 		{"top_p", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) { p.TopP = &topP })
-		}, `thinking=- effort=- temperature=- top_p=0.9 top_k=-`, nil},
+		}, nAbsent, nil},
 		{"top_k", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) { p.ExtraParams["top_k"] = topK })
-		}, `thinking=- effort=- temperature=- top_p=- top_k=40`, nil},
+		}, nAbsent, nil},
 		{"all-three", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) {
 				p.Temperature = &temp
 				p.TopP = &topP
 				p.ExtraParams["top_k"] = topK
 			})
-		}, `thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40`, nil},
+		}, nAbsent, nil},
 		{"reasoning-effort-low", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) {
 				p.Reasoning = &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("low")}
@@ -3158,7 +3292,7 @@ func TestNeutralResponsesInboundIsByteUnchanged(t *testing.T) {
 				p.TopP = &topP
 				p.ExtraParams["top_k"] = topK
 			})
-		}, `thinking={"type":"adaptive"} effort=- temperature=0.7 top_p=0.9 top_k=40`, nil},
+		}, nAdaptive, nil},
 		{"reasoning-type-between-tools", func() *schemas.ResponsesParameters {
 			return mk(func(p *schemas.ResponsesParameters) {
 				p.Reasoning = &schemas.ResponsesParametersReasoning{Type: schemas.Ptr("between_tools")}
@@ -3177,11 +3311,6 @@ func TestNeutralResponsesInboundIsByteUnchanged(t *testing.T) {
 						model: model, params: c.params(),
 						streaming: mode == "streaming", count: mode == "count",
 					}.wire(t)
-					want := want
-					if mode == "count" {
-						// count_tokens deletes temperature for every model.
-						want = strings.Replace(want, "temperature=0.7", "temperature=-", 1)
-					}
 					if got != want {
 						t.Errorf("%s %s/%s:\n got  %s\n want %s", model, c.name, mode, got, want)
 					}
@@ -3211,8 +3340,8 @@ func TestNeutralChatInboundIsByteUnchanged(t *testing.T) {
 	}
 	const (
 		cAbsent   = `thinking=- effort=- temperature=- top_p=- top_k=-`
-		cAdaptive = `thinking={"type":"adaptive"} effort=- temperature=- top_p=- top_k=-`
-		cAdaptLow = `thinking={"type":"adaptive"} effort="low" temperature=- top_p=- top_k=-`
+		cAdaptive = `thinking={"type":"adaptive","display":"summarized"} effort=- temperature=- top_p=- top_k=-`
+		cAdaptLow = `thinking={"type":"adaptive","display":"summarized"} effort="low" temperature=- top_p=- top_k=-`
 		cDisabled = `thinking={"type":"disabled"} effort=- temperature=- top_p=- top_k=-`
 		cBetween  = `thinking={"type":"between_tools"} effort=- temperature=- top_p=- top_k=-`
 	)
@@ -3253,7 +3382,7 @@ func TestNeutralChatInboundIsByteUnchanged(t *testing.T) {
 				p.TopP = &topP
 				p.TopK = &topK
 			})
-		}, `thinking=- effort=- temperature=0.7 top_p=0.9 top_k=40`, nil},
+		}, cAbsent, nil},
 		{"reasoning-budget", func() *schemas.ChatParameters {
 			return mk(func(p *schemas.ChatParameters) {
 				p.Reasoning = &schemas.ChatReasoning{MaxTokens: schemas.Ptr(4096)}
@@ -3484,7 +3613,7 @@ func TestLargeDeepToolContextSurvivesThePreservedBuild(t *testing.T) {
 	// independent facts: the caller's thinking is forwarded WHILE the deep tool
 	// context is intact, which is the only combination a real agent request has.
 	// Sampling stays stripped for this family even though the caller sent it.
-	if got, want := projectAnthropicWire(body), `thinking={"type":"enabled","budget_tokens":4096} effort=- temperature=0.7 top_p=0.9 top_k=40`; got != want {
+	if got, want := projectAnthropicWire(body), wEnabled; got != want {
 		t.Errorf("preserved surface on the large request:\n got  %s\n want %s", got, want)
 	}
 }
@@ -3706,19 +3835,17 @@ func TestClampedRawThinkingDropsAnUnfittableBudget(t *testing.T) {
 func TestClampedMaxTokensRefitsTheRestoredBudget(t *testing.T) {
 	const model = "claude-sonnet-5-5"
 
-	// Stogas sends max_tokens as given (patches.md, retained core patches), so a
-	// lower output ceiling neither lowers it nor refits the caller's budget.
-	t.Run("a lower output ceiling changes neither max_tokens nor the budget", func(t *testing.T) {
+	t.Run("a lowered max_tokens refits the budget", func(t *testing.T) {
 		installMaxOutputRow(t, model, 4096)
-		body, _ := surfaceProbe{
+		got := surfaceProbe{
 			model: model, thinking: &AnthropicThinking{Type: "enabled", BudgetTokens: schemas.Ptr(8192)},
 			maxTokens: 16000,
-		}.build(t)
-		if got := providerUtils.GetJSONField(body, "max_tokens").Int(); got != 16000 {
-			t.Fatalf("max_tokens = %d, want 16000 as given", got)
+		}.wire(t)
+		if strings.Contains(got, `"budget_tokens":8192`) {
+			t.Fatalf("restored a budget the clamped max_tokens cannot cover: %s", got)
 		}
-		if got := projectAnthropicWire(body); !strings.Contains(got, `{"type":"enabled","budget_tokens":8192}`) {
-			t.Fatalf("the caller's budget changed: %s", got)
+		if !strings.Contains(got, `"type":"enabled"`) {
+			t.Fatalf("thinking should survive a refit that has room: %s", got)
 		}
 	})
 
@@ -4142,6 +4269,43 @@ func TestMoveCachePrefixKeysLast(t *testing.T) {
 			}
 			if json.Valid([]byte(tc.in)) && !json.Valid(got) {
 				t.Fatalf("produced invalid JSON: %s", got)
+			}
+		})
+	}
+}
+
+func BenchmarkBuildAnthropicResponsesRequestBody_EagerTools(b *testing.B) {
+	for _, toolset := range []bool{false, true} {
+		name := "no toolset"
+		if toolset {
+			name = "computer toolset"
+		}
+		b.Run(name, func(b *testing.B) {
+			var tools []schemas.ResponsesTool
+			for _, raw := range []string{
+				`{"type":"function","name":"Read","parameters":{"type":"object"},"eager_input_streaming":true}`,
+				`{"type":"function","name":"Write","parameters":{"type":"object"},"eager_input_streaming":true}`,
+				`{"type":"computer"}`,
+			} {
+				var tool schemas.ResponsesTool
+				if err := json.Unmarshal([]byte(raw), &tool); err != nil {
+					b.Fatal(err)
+				}
+				if tool.Type != schemas.ResponsesToolTypeComputer || toolset {
+					tools = append(tools, tool)
+				}
+			}
+			request := &schemas.BifrostResponsesRequest{
+				Provider: schemas.Anthropic, Model: "claude-opus-5-5", Input: makeSimpleInput("take a screenshot"),
+				Params: &schemas.ResponsesParameters{Tools: tools},
+			}
+			cfg := AnthropicRequestBuildConfig{Provider: schemas.Anthropic, IsStreaming: true}
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				ctx := schemas.NewBifrostContext(context.Background(), time.Time{})
+				if _, bErr := BuildAnthropicResponsesRequestBody(ctx, request, cfg); bErr != nil {
+					b.Fatal(bErr.Error.Message)
+				}
 			}
 		})
 	}

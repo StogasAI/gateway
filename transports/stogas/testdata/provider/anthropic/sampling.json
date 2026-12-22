@@ -1,0 +1,782 @@
+{
+	"shows": "Claude Haiku 4.5 and Sonnet 4.6 refuse temperature beside top_p, even at their defaults, and take top_k beside temperature. While they think they refuse a temperature other than 1, a top_p under 0.95 and any top_k.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "claude-haiku-4-5 temperature",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiG4No5T5e5KK4kf3PZXV",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 temperature and top_k",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5,
+					"top_k": 40
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiG4NpQpNiu6RvDtCGhBz",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 temperature and top_p",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` and `top_p` cannot both be specified for this model. Please use only one."
+					},
+					"request_id": "req_011CiG4NqbkdMG9S6WybjBDD"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 temperature and top_p at their defaults",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 1,
+					"top_p": 0.99
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` and `top_p` cannot both be specified for this model. Please use only one."
+					},
+					"request_id": "req_011CiG4Nr1ZXAGzYVSs5FQZd"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 thinking and temperature 0.5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` may only be set to 1 when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4NrSrPeCV2HYeSKggE"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 thinking and temperature 1",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"temperature": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiG4NrzbRpJvv1R6fFuoU",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "The user is asking me to simply say \"OK\". This is a straightforward request. I should comply.",
+							"signature": "EowDCswBCCQYAipAfAccCUQaXgx21daHHimmzHvtmUp5iSOunf4Ou4I5n0Z4QGyXkWm9OTmPbq8zz+TehO8hQVCFG+951ErU0Y8wtTIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1ISTVlDUk9fTU9ERUxfTUFSR0FZWiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTmaARsKGWNsYXVkZS1oYWlrdS00LTUtMjAyNTEwMDGoAbDep9kGEgwklvPWgSHfSeu2+b4aDHd78NvPmqtUjLj7LiIwZ58wVH4L4I/oJhgDxBwaLyV2kIBUMhXAbCv9VtkMs+BzieFvYL11qEK8vfybHVUeKm2qOcfFJfJRrSjfD6mma0E/DlKdZjsf46OMZ5mxPps2g1YqvAbRTHjFGtY0Fi94SuyiExaHezB0jap/RVPHBnAvzjgvyaKVT3ZPL6vmWJYdurZ7xw14pyNBDo1BhC1eEsfmhlMVbr6mV5A7OhaIGAE="
+						},
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 39,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 35,
+						"output_tokens_details": {
+							"thinking_tokens": 27
+						},
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 thinking and top_p 0.97",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_p": 0.97
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiG4NuMDwGBLZe5V3TFSb",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "The user is asking me to say \"OK\". This is a simple, straightforward request. I should comply.",
+							"signature": "Eo0DCswBCCQYAipAi7dNo49XM0/hmjjGj9OtqJUdO2r/DfBIzr+9G3EChDo3hCVm8PEC6kARlKjqm3tfHiQnezEoV0gC+kSPqpSmqDIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1ISTVlDUk9fTU9ERUxfTUFSR0FZWiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTmaARsKGWNsYXVkZS1oYWlrdS00LTUtMjAyNTEwMDGoAbHep9kGEgxEbVViRW6P+0e8huEaDDmtaoSpgznUORkWKSIwMn7zRAm5lFM0jzxrQfSugzQLBlTYfkJHhKJTCIII9SXU3xGsr5bLO4zX5dRblrdaKm54O4a0hjLjxRmgyMGY07/ooUXT9n3vqm/nKkUZcs6LGAO3WTCNPbgTw3snfbKavakLA0XAxCeiDfuHBpALaptoj7QPjKAT41JfuAewTdvQ/vJz/0Qqo26M3MfRmB8rc1dGUwwAAnajath7lc0mPRgB"
+						},
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 39,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 36,
+						"output_tokens_details": {
+							"thinking_tokens": 28
+						},
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 thinking and top_p 0.9",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`top_p` must be greater than or equal to 0.95 or unset when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4Nwkb22TSn2U7DC29f"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 thinking and top_k",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_k": 40
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`top_k` must be unset when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4NxBdg4t727y6gzV8r"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 temperature",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"id": "msg_011CiG4NxnMWq4hUAXmowMfZ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 temperature and top_k",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5,
+					"top_k": 40
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"id": "msg_011CiG4P2WqNebyArxhJ1Q7U",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 10,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 temperature and top_p",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` and `top_p` cannot both be specified for this model. Please use only one."
+					},
+					"request_id": "req_011CiG4P5qkpJgRTx9ookkEE"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 temperature and top_p at their defaults",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 1,
+					"top_p": 0.99
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` and `top_p` cannot both be specified for this model. Please use only one."
+					},
+					"request_id": "req_011CiG4P6GZ9viCTPPV5ETjZ"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 thinking and temperature 0.5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`temperature` may only be set to 1 when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4P6iqXfcb2CM1eHjau"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 thinking and temperature 1",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"temperature": 1
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"id": "msg_011CiG4P7MHy55HPenaM4Zwc",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "OK",
+							"signature": "EqECCrwBCCQYAipAAAq97Z7w0iHzCauFJfIhNTWk0J1jZ7NceNkbPH1bTatoY62qmeL5Yr1wCPPoe3BxxIkHnYP08n4JQeFo6r4FejIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdSEk1ZQ1JPX01PREVMX0NPUlNBQ1okZDU0NGNmNjEtNTJiOS00MTA2LTljMjEtNGYwMDk2ODYwMWU5mgETChFjbGF1ZGUtc29ubmV0LTQtNqgBtN6n2QYSDGCe8n7OIqYEu1v6qhoMCD4bFEyWzg9k8ZXdIjC6Cccjm34D0BS1O8Yr0GChyWh77uJ75E+Ee3/24fW5P86bCPTyXjaAafka7I6cuRoqEicc7cNeLmikN4xRLiJ7EtehmhgB"
+						},
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 39,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 14,
+						"output_tokens_details": {
+							"thinking_tokens": 7
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 thinking and top_p 0.97",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_p": 0.97
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"id": "msg_011CiG4PB9VZKcq6k7JBKtqk",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "OK",
+							"signature": "EqECCrwBCCQYAipAAAq97Z7w0iHzCauFJfIhNTWk0J1jZ7NceNkbPH1bTatoY62qmeL5Yr1wCPPoe3BxxIkHnYP08n4JQeFo6r4FejIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdSEk1ZQ1JPX01PREVMX0NPUlNBQ1okZDU0NGNmNjEtNTJiOS00MTA2LTljMjEtNGYwMDk2ODYwMWU5mgETChFjbGF1ZGUtc29ubmV0LTQtNqgBtd6n2QYSDP2SlVofc8EUTzwzNhoMO1oBcaote8PEnoAUIjBOU0yY5BNmnN/RSNtX8W6w7SykD7TSNMEn95XHtXbi82qU0k5ffW7HA931yt66IvwqEhZZ/GHpn2B26516bwdwbNRoWhgB"
+						},
+						{
+							"type": "text",
+							"text": "OK."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 39,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 14,
+						"output_tokens_details": {
+							"thinking_tokens": 7
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 thinking and top_p 0.9",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`top_p` must be greater than or equal to 0.95 or unset when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4PEzv82JYKqYEhsnuX"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 thinking and top_k",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"max_tokens": 1200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"thinking": {
+						"type": "enabled",
+						"budget_tokens": 1024
+					},
+					"top_k": 40
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "`top_k` must be unset when thinking is enabled. Please consult our documentation at https://platform.claude.com/docs/en/build-with-claude/extended-thinking"
+					},
+					"request_id": "req_011CiG4PFYAa2j9SVMygdUdb"
+				}
+			}
+		}
+	]
+}

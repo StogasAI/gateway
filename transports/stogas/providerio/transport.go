@@ -10,15 +10,32 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	"github.com/maximhq/bifrost/core/providers/utils"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/valyala/fasthttp"
 )
 
-var ErrTooLarge = errors.New("provider response exceeds size limit")
+// ErrTooLarge ends the read of an answer over the transport's limit.
+var ErrTooLarge = outcome.ErrLargeAnswer
+
+type statusKey struct{}
+
+// RecordStatus has the transport keep the HTTP status of the answer to each call of ctx, which core
+// reports only for a refused call. A call that ctx makes again starts without one.
+func RecordStatus(ctx interface{ SetValue(key, value any) }) {
+	ctx.SetValue(statusKey{}, new(atomic.Int32))
+}
+
+// Status is the HTTP status of the answer to the last call of ctx, or 0 when none came.
+func Status(ctx context.Context) int {
+	if status, ok := ctx.Value(statusKey{}).(*atomic.Int32); ok {
+		return int(status.Load())
+	}
+	return 0
+}
 
 // Brotli allows a 24-bit history and three groups of 256 Huffman tables. The
 // pinned decoder uses at most 1,528 four-byte entries per table. Include old
@@ -46,12 +63,20 @@ func (t *transport) RoundTrip(hc *fasthttp.HostClient, request *fasthttp.Request
 	upstream.SkipBody = response.SkipBody
 	upstream.StreamBody = true
 	request.Header.Del(fasthttp.HeaderUserAgent)
+	status, recorded := ctx.Value(statusKey{}).(*atomic.Int32)
+	if recorded {
+		status.Store(0)
+	}
 	retry, err := t.inner.RoundTrip(hc, request, upstream)
 	if err != nil {
 		fasthttp.ReleaseResponse(upstream)
 		return retry, err
 	}
-	body, err := newResponseBody(ctx, upstream, t.maximum, !t.encrypted, hc.ReadTimeout)
+	if recorded {
+		// A status has three digits, whatever number a server writes.
+		status.Store(int32(min(max(upstream.StatusCode(), 100), 999)))
+	}
+	body, err := newResponseBody(ctx, upstream, t.maximum, !t.encrypted)
 	if err != nil {
 		// newResponseBody owns upstream on both success and failure.
 		return false, err
@@ -84,7 +109,8 @@ type responseBody struct {
 	canceled   chan struct{}
 }
 
-func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum int64, countStructure bool, timeout time.Duration) (_ *responseBody, err error) {
+// newResponseBody reads a reply until ctx ends, which bounds every wait for the provider.
+func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum int64, countStructure bool) (_ *responseBody, err error) {
 	raw := response.BodyStream()
 	if raw == nil {
 		fasthttp.ReleaseResponse(response)
@@ -104,9 +130,6 @@ func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum i
 	var source io.Reader = raw
 	if strict, ok := raw.(interface{ ReadStrict([]byte) (int, error) }); ok {
 		source = strictReader{strict.ReadStrict}
-	}
-	if socket, ok := raw.(interface{ SetReadDeadline(time.Time) error }); ok && timeout > 0 {
-		source = &deadlineReader{source: source, setDeadline: socket.SetReadDeadline, timeout: timeout, ctx: ctx}
 	}
 	stage := &reader{source: source, budget: budget, limit: maximum}
 	body.reader = stage
@@ -183,27 +206,9 @@ func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum i
 	return body, nil
 }
 
-type deadlineReader struct {
-	source      io.Reader
-	setDeadline func(time.Time) error
-	timeout     time.Duration
-	ctx         context.Context
-}
-
 type strictReader struct{ read func([]byte) (int, error) }
 
 func (r strictReader) Read(p []byte) (int, error) { return r.read(p) }
-
-func (r *deadlineReader) Read(p []byte) (int, error) {
-	deadline := time.Now().Add(r.timeout)
-	if limit, ok := r.ctx.Deadline(); ok && limit.Before(deadline) {
-		deadline = limit
-	}
-	if err := r.setDeadline(deadline); err != nil {
-		return 0, err
-	}
-	return r.source.Read(p)
-}
 
 func (b *responseBody) Read(p []byte) (int, error) {
 	b.readMu.Lock()

@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -105,11 +106,16 @@ func TestHostedToolResultURLsFollowDomainFiltersHoweverTheHostIsSpelled(t *testi
 	}
 	searchAction := func(kind string) func(*State, string) bool {
 		return func(state *State, target string) bool {
-			action := &schemas.ResponsesWebSearchToolCallAction{Type: kind, URL: &target}
+			sent := map[string]string{"type": kind, "url": target}
 			if kind == "find_in_page" {
-				action.Pattern = schemas.Ptr("term")
+				sent["pattern"] = "term"
 			}
-			return validProviderWebSearchAction(state, &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: action})
+			encoded, _ := json.Marshal(sent)
+			var action schemas.ResponsesToolMessageActionStruct
+			if err := json.Unmarshal(encoded, &action); err != nil {
+				t.Fatal(err)
+			}
+			return validProviderWebSearchAction(state, &action)
 		}
 	}
 	citation := func(state *State, target string) bool {

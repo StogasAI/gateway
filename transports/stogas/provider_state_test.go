@@ -71,9 +71,9 @@ func TestCustomerRequestBodyKeepsProviderState(t *testing.T) {
 			}
 			var body []byte
 			if request.ChatRequest != nil {
-				body = preparedProviderBody(t, ctx, request.ChatRequest)
+				body = preparedProviderBody(t, ctx)
 			} else {
-				body = preparedProviderBody(t, ctx, request.ResponsesRequest)
+				body = preparedProviderBody(t, ctx)
 			}
 			var wire struct {
 				Store    *bool             `json:"store"`

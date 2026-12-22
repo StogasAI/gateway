@@ -83,13 +83,15 @@ type recordedMessage struct {
 // takes is the route's own, which is shorter than Anthropic's.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	// The route sends these on: the checks of every route refuse the first in their own words, and
-	// the others depend on the model, which Anthropic or routing refuses.
+	// the others depend on the model, which Anthropic or routing refuses, or which gets the effort of
+	// a message as the request's. System messages before the conversation become its system prompt.
 	later := []string{
 		"an output format of another type", "any with a thinking budget",
 		"any on a model that takes no forced tool", "web fetch that only code may call",
+		"on an older model", "an effort on an older model", "before the conversation",
 	}
 	checked := 0
-	for _, id := range []string{"anthropic/messages-refusals", "anthropic/tool-choice"} {
+	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
 		for _, recorded := range recordedMessages(t, id) {
 			_, _, err := messagesToResponses(recorded.Request.Body, messagesFields(t, string(recorded.Request.Body)))
 			if recorded.Response.Status == http.StatusOK || slices.Contains(later, recorded.Name) {
@@ -262,6 +264,29 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 			t.Errorf("%s: %+v, err = %v, want %+v", test.name, reasoning, err, test.want)
 		}
 	}
+	// Adaptive thinking without an effort runs at the model's own, and as a budget on a model from
+	// before it.
+	for _, test := range []struct {
+		deployment Deployment
+		want       schemas.ResponsesParametersReasoning
+	}{
+		{Deployment{ModelID: "claude-opus-5-5", Reasoning: "required", ReasoningEfforts: efforts}, schemas.ResponsesParametersReasoning{}},
+		{Deployment{ModelID: "claude-sonnet-4-6", Reasoning: "optional", ReasoningMaxTokens: budgets, ReasoningEfforts: efforts}, schemas.ResponsesParametersReasoning{}},
+		{Deployment{ModelID: "claude-opus-4-5", Reasoning: "optional", ReasoningMaxTokens: budgets, ReasoningEfforts: efforts},
+			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high")}},
+		{Deployment{ModelID: "claude-haiku-4-5", Reasoning: "optional", ReasoningMaxTokens: budgets},
+			schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(25804)}},
+	} {
+		var reasoning schemas.ResponsesParametersReasoning
+		if err := normalizeMessagesReasoning(&reasoning, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
+			t.Errorf("adaptive thinking on %s: %s, err = %v, want %s", test.deployment.ModelID, encodeReasoning(reasoning), err, encodeReasoning(test.want))
+		}
+	}
+}
+
+func encodeReasoning(reasoning schemas.ResponsesParametersReasoning) string {
+	encoded, _ := json.Marshal(reasoning)
+	return string(encoded)
 }
 
 // An mcp_toolset and its server become one remote MCP tool of the Responses form, which Claude runs
@@ -367,5 +392,37 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	documentHold, textHold := hold(documents), hold(body(`{"type":"text","text":"`+text+`"}`))
 	if difference := documentHold - textHold; difference*100 > textHold || -difference*100 > textHold {
 		t.Fatalf("the documents hold %d tokens, and the same text in text blocks %d", documentHold, textHold)
+	}
+}
+
+// System messages in a row stand as one: any of them with content puts them all under Anthropic's
+// rule for its place, which a server tool result that ends the assistant's turn meets as a user
+// message does.
+func TestMessagesSystemTurnsStandAsOne(t *testing.T) {
+	const (
+		user, assistant = `{"role":"user","content":"hi"}`, `{"role":"assistant","content":"hello"}`
+		served          = `{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"q"}},{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[]}]}`
+		system, effort  = `{"role":"system","content":"be brief"}`, `{"role":"system","content":[],"output_config":{"effort":"low"}}`
+	)
+	follow, precede := "role 'system' must follow a 'user' message", "role 'system' must precede an 'assistant' message"
+	for _, test := range []struct {
+		messages []string
+		want     string
+	}{
+		{[]string{user, system, system, assistant, user}, ""},
+		{[]string{user, system, effort}, ""},
+		{[]string{user, assistant, effort, user, effort}, ""},
+		{[]string{user, served, system}, ""},
+		{[]string{user, served, system, assistant, user}, ""},
+		{[]string{system, user}, ""},
+		{[]string{user, assistant, effort, system}, "messages.3: " + follow},
+		{[]string{user, effort, system, user}, "messages.2: " + precede},
+		{[]string{user, served, system, user}, "messages.2: " + precede},
+	} {
+		body := `{"model":"m","max_tokens":1,"messages":[` + strings.Join(test.messages, ",") + `]}`
+		_, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		if (err == nil) != (test.want == "") || err != nil && !strings.HasPrefix(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", body, err, test.want)
+		}
 	}
 }

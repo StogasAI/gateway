@@ -12,6 +12,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/providers/openai"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -196,214 +197,6 @@ func makeResponsesTextFormat(schemaName string) *schemas.ResponsesTextConfig {
 	}
 }
 
-func TestAnthropicResponsesCompletionStatusTranslation(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		stopReason     AnthropicStopReason
-		wantStatus     string
-		wantIncomplete bool
-	}{
-		{name: "end turn", stopReason: AnthropicStopReasonEndTurn, wantStatus: schemas.ResponsesResponseStatusCompleted},
-		{name: "max tokens", stopReason: AnthropicStopReasonMaxTokens, wantStatus: schemas.ResponsesResponseStatusIncomplete, wantIncomplete: true},
-		{name: "context window", stopReason: AnthropicStopReasonModelContextWindowExceeded, wantStatus: schemas.ResponsesResponseStatusIncomplete, wantIncomplete: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			response := (&AnthropicMessageResponse{
-				ID: "msg_status", Type: "message", Role: string(AnthropicMessageRoleAssistant),
-				Model: "claude-sonnet-4-6", StopReason: tc.stopReason, Usage: &AnthropicUsage{},
-			}).ToBifrostResponsesResponse(schemas.NewBifrostContext(nil, time.Time{}))
-			if response.Object != "response" || response.Status == nil || *response.Status != tc.wantStatus {
-				t.Fatalf("translated object/status = %q/%v, want response/%s", response.Object, response.Status, tc.wantStatus)
-			}
-			if got := response.IncompleteDetails != nil; got != tc.wantIncomplete {
-				t.Fatalf("incomplete_details present = %t, want %t: %#v", got, tc.wantIncomplete, response.IncompleteDetails)
-			}
-			if tc.wantIncomplete && response.IncompleteDetails.Reason != schemas.ResponsesResponseIncompleteReasonMaxOutputTokens {
-				t.Fatalf("incomplete reason = %q", response.IncompleteDetails.Reason)
-			}
-		})
-	}
-}
-
-func TestAnthropicResponsesStreamUsesIncompleteTerminalForTokenLimit(t *testing.T) {
-	state := AcquireAnthropicResponsesStreamState()
-	defer ReleaseAnthropicResponsesStreamState(state)
-	ctx := context.Background()
-	stopReason := AnthropicStopReasonMaxTokens
-	events := []*AnthropicStreamEvent{
-		{
-			Type: AnthropicStreamEventTypeMessageStart,
-			Message: &AnthropicMessageResponse{
-				ID: "msg_incomplete", Model: "claude-sonnet-4-6",
-			},
-		},
-		{
-			Type:  AnthropicStreamEventTypeMessageDelta,
-			Delta: &AnthropicStreamDelta{StopReason: &stopReason},
-		},
-		{Type: AnthropicStreamEventTypeMessageStop},
-	}
-
-	var converted []*schemas.BifrostResponsesStreamResponse
-	sequence := 0
-	for _, event := range events {
-		responses, bifrostErr, _ := event.ToBifrostResponsesStream(ctx, sequence, state)
-		if bifrostErr != nil {
-			t.Fatalf("convert %s: %v", event.Type, bifrostErr)
-		}
-		converted = append(converted, responses...)
-		sequence += len(responses)
-	}
-	if len(converted) != 3 {
-		t.Fatalf("converted event count = %d, want 3", len(converted))
-	}
-	for index, event := range converted[:2] {
-		if event.Response == nil || event.Response.Object != "response" || event.Response.Status == nil ||
-			*event.Response.Status != schemas.ResponsesResponseStatusInProgress {
-			t.Fatalf("start event %d lacks in-progress response identity: %#v", index, event.Response)
-		}
-	}
-	terminal := converted[2]
-	if terminal.Type != schemas.ResponsesStreamResponseTypeIncomplete || terminal.Response == nil ||
-		terminal.Response.Status == nil || *terminal.Response.Status != schemas.ResponsesResponseStatusIncomplete ||
-		terminal.Response.IncompleteDetails == nil ||
-		terminal.Response.IncompleteDetails.Reason != schemas.ResponsesResponseIncompleteReasonMaxOutputTokens {
-		t.Fatalf("terminal event was not translated as incomplete: %#v", terminal)
-	}
-}
-
-func TestAnthropicResponsesPingIsOnlyPreservedForAnthropicWireClients(t *testing.T) {
-	event := &AnthropicStreamEvent{Type: AnthropicStreamEventTypePing}
-	state := AcquireAnthropicResponsesStreamState()
-	defer ReleaseAnthropicResponsesStreamState(state)
-
-	converted, bifrostErr, _ := event.ToBifrostResponsesStream(context.Background(), 0, state)
-	if bifrostErr != nil || len(converted) != 0 {
-		t.Fatalf("translated Responses ping = %#v, %v; want filtered", converted, bifrostErr)
-	}
-	ctx := context.WithValue(context.Background(), schemas.BifrostContextKeyIntegrationType, "anthropic")
-	converted, bifrostErr, _ = event.ToBifrostResponsesStream(ctx, 0, state)
-	if bifrostErr != nil || len(converted) != 1 || converted[0].Type != schemas.ResponsesStreamResponseTypePing {
-		t.Fatalf("Anthropic-wire ping = %#v, %v; want one preserved ping", converted, bifrostErr)
-	}
-}
-
-func TestAnthropicResponsesIncompleteReverseTranslationUsesMaxTokens(t *testing.T) {
-	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
-	defer cancel()
-	events := ToAnthropicResponsesStreamResponse(ctx, &schemas.BifrostResponsesStreamResponse{
-		Type: schemas.ResponsesStreamResponseTypeIncomplete,
-		Response: &schemas.BifrostResponsesResponse{
-			Status: schemas.Ptr(schemas.ResponsesResponseStatusIncomplete),
-			IncompleteDetails: &schemas.ResponsesResponseIncompleteDetails{
-				Reason: schemas.ResponsesResponseIncompleteReasonMaxOutputTokens,
-			},
-		},
-	})
-	if len(events) != 2 || events[0].Type != AnthropicStreamEventTypeMessageDelta ||
-		events[0].Delta == nil || events[0].Delta.StopReason == nil ||
-		*events[0].Delta.StopReason != AnthropicStopReasonMaxTokens ||
-		events[1].Type != AnthropicStreamEventTypeMessageStop {
-		t.Fatalf("incomplete reverse translation = %#v", events)
-	}
-}
-
-func TestToBifrostResponsesStreamStructuredOutputUsesCompleteTextLifecycle(t *testing.T) {
-	state := AcquireAnthropicResponsesStreamState()
-	defer ReleaseAnthropicResponsesStreamState(state)
-	state.StructuredOutputToolName = "bf_so_schema"
-
-	index := 0
-	toolID := "toolu_structured"
-	toolName := state.StructuredOutputToolName
-	payload := `{"answer":"safe"}`
-	events := []*AnthropicStreamEvent{
-		{
-			Type: AnthropicStreamEventTypeMessageStart,
-			Message: &AnthropicMessageResponse{
-				ID: "msg_structured", Model: "claude-sonnet-4-6",
-			},
-		},
-		{
-			Type: AnthropicStreamEventTypeContentBlockStart, Index: &index,
-			ContentBlock: &AnthropicContentBlock{
-				Type: AnthropicContentBlockTypeToolUse, ID: &toolID, Name: &toolName,
-			},
-		},
-		{
-			Type: AnthropicStreamEventTypeContentBlockDelta, Index: &index,
-			Delta: &AnthropicStreamDelta{Type: AnthropicStreamDeltaTypeInputJSON, PartialJSON: &payload},
-		},
-		{Type: AnthropicStreamEventTypeContentBlockStop, Index: &index},
-		{Type: AnthropicStreamEventTypeMessageStop},
-	}
-
-	var responses []*schemas.BifrostResponsesStreamResponse
-	sequence := 0
-	for _, event := range events {
-		converted, bifrostErr, _ := event.ToBifrostResponsesStream(context.Background(), sequence, state)
-		if bifrostErr != nil {
-			t.Fatalf("convert %s: %v", event.Type, bifrostErr)
-		}
-		responses = append(responses, converted...)
-		sequence += len(converted)
-	}
-
-	wantLifecycle := []schemas.ResponsesStreamResponseType{
-		schemas.ResponsesStreamResponseTypeOutputItemAdded,
-		schemas.ResponsesStreamResponseTypeContentPartAdded,
-		schemas.ResponsesStreamResponseTypeOutputTextDelta,
-		schemas.ResponsesStreamResponseTypeOutputTextDone,
-		schemas.ResponsesStreamResponseTypeContentPartDone,
-		schemas.ResponsesStreamResponseTypeOutputItemDone,
-	}
-	var lifecycle []*schemas.BifrostResponsesStreamResponse
-	var terminal *schemas.BifrostResponsesStreamResponse
-	for _, response := range responses {
-		switch response.Type {
-		case schemas.ResponsesStreamResponseTypeOutputItemAdded,
-			schemas.ResponsesStreamResponseTypeContentPartAdded,
-			schemas.ResponsesStreamResponseTypeOutputTextDelta,
-			schemas.ResponsesStreamResponseTypeOutputTextDone,
-			schemas.ResponsesStreamResponseTypeContentPartDone,
-			schemas.ResponsesStreamResponseTypeOutputItemDone:
-			lifecycle = append(lifecycle, response)
-		case schemas.ResponsesStreamResponseTypeCompleted:
-			terminal = response
-		}
-	}
-	if len(lifecycle) != len(wantLifecycle) {
-		t.Fatalf("structured output lifecycle length = %d, want %d", len(lifecycle), len(wantLifecycle))
-	}
-	for index, want := range wantLifecycle {
-		if lifecycle[index].Type != want {
-			t.Fatalf("lifecycle[%d] = %s, want %s", index, lifecycle[index].Type, want)
-		}
-		if lifecycle[index].SequenceNumber != lifecycle[0].SequenceNumber+index {
-			t.Fatalf("lifecycle[%d] sequence = %d, want %d", index, lifecycle[index].SequenceNumber, lifecycle[0].SequenceNumber+index)
-		}
-	}
-	if lifecycle[0].Item == nil || lifecycle[0].Item.Status == nil || *lifecycle[0].Item.Status != "in_progress" ||
-		lifecycle[0].Item.Content == nil || len(lifecycle[0].Item.Content.ContentBlocks) != 0 {
-		t.Fatalf("structured output added item is not empty and in progress: %#v", lifecycle[0].Item)
-	}
-	if lifecycle[2].Delta == nil || *lifecycle[2].Delta != payload || lifecycle[3].Text == nil || *lifecycle[3].Text != payload {
-		t.Fatalf("structured output text events lost payload %q", payload)
-	}
-	done := lifecycle[len(lifecycle)-1].Item
-	if done == nil || done.Status == nil || *done.Status != "completed" || done.Content == nil ||
-		len(done.Content.ContentBlocks) != 1 || done.Content.ContentBlocks[0].Text == nil ||
-		*done.Content.ContentBlocks[0].Text != payload {
-		t.Fatalf("structured output done item is incomplete: %#v", done)
-	}
-	if terminal == nil || terminal.Response == nil || len(terminal.Response.Output) != 1 ||
-		terminal.Response.Output[0].Content == nil || len(terminal.Response.Output[0].Content.ContentBlocks) != 1 ||
-		terminal.Response.Output[0].Content.ContentBlocks[0].Text == nil ||
-		*terminal.Response.Output[0].Content.ContentBlocks[0].Text != payload {
-		t.Fatalf("terminal response lost structured output: %#v", terminal)
-	}
-}
-
 // TestAnthropicContainerRoundTrip covers issue #5707: the "container" request
 // param (string id for container reuse, or object with skills[]) must survive
 // the /v1/messages ingress-to-egress round trip. Both forms were silently
@@ -566,41 +359,136 @@ func TestToAnthropicResponsesRequest_StructuredOutput_Fable51_NoForcedToolChoice
 	}
 }
 
-// TestToAnthropicResponsesRequest_StructuredOutput_NativeOutputConfig is the negative-case
-// control: Anthropic and Microsoft Foundry support output_config.format natively, so no
-// synthetic tool should be added.
-func TestToAnthropicResponsesRequest_StructuredOutput_NativeOutputConfig(t *testing.T) {
-	for _, provider := range nativeStructuredOutputProviders {
-		t.Run(string(provider), func(t *testing.T) {
-			req := &schemas.BifrostResponsesRequest{
-				Provider: provider,
-				Model:    "claude-opus-4-6",
-				Input: []schemas.ResponsesMessage{
-					{
-						Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
-						Content: &schemas.ResponsesMessageContent{
-							ContentStr: schemas.Ptr("Hello"),
-						},
-					},
+// TestToAnthropicResponsesRequest_StructuredOutput_NativeOutputConfig_Anthropic is the
+// negative-case control: Anthropic itself supports output_config.format natively, so no
+// synthetic tool should be added. This is the branch that Azure incorrectly took before
+// being added to toolConversionProviders.
+func TestToAnthropicResponsesRequest_StructuredOutput_NativeOutputConfig_Anthropic(t *testing.T) {
+	req := &schemas.BifrostResponsesRequest{
+		Provider: schemas.Anthropic,
+		Model:    "claude-opus-4-6",
+		Input: []schemas.ResponsesMessage{
+			{
+				Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+				Content: &schemas.ResponsesMessageContent{
+					ContentStr: schemas.Ptr("Hello"),
 				},
-				Params: &schemas.ResponsesParameters{
-					Text: makeResponsesTextFormat("my_schema"),
-				},
-			}
+			},
+		},
+		Params: &schemas.ResponsesParameters{
+			Text: makeResponsesTextFormat("my_schema"),
+		},
+	}
 
-			ctx := schemas.NewBifrostContext(nil, time.Time{})
-			result, err := ToAnthropicResponsesRequest(ctx, req)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
+	ctx := schemas.NewBifrostContext(nil, time.Time{})
+	result, err := ToAnthropicResponsesRequest(ctx, req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
-			if result.OutputConfig == nil || result.OutputConfig.Format == nil {
-				t.Fatalf("expected OutputConfig.Format to be set natively for %s", provider)
-			}
-			for _, tool := range result.Tools {
-				if tool.Name == "bf_so_my_schema" {
-					t.Errorf("did not expect a synthetic tool for %s, got %q", provider, tool.Name)
+	if result.OutputConfig == nil || result.OutputConfig.Format == nil {
+		t.Fatal("expected OutputConfig.Format to be set natively for Anthropic")
+	}
+
+	for _, tool := range result.Tools {
+		if tool.Name == "bf_so_my_schema" {
+			t.Errorf("did not expect a synthetic tool for Anthropic, got %q", tool.Name)
+		}
+	}
+}
+
+// TestBuildAnthropicResponsesRequestBody_VertexNativeStructuredOutput is the Responses counterpart.
+// Claude rejects an assistant prefill and a message document with citations alongside native structured
+// outputs, so an opted-in Vertex request whose converted messages carry either keeps the synthetic tool,
+// built exactly as it is without the opt-in. A cited document inside a tool result is accepted natively.
+// Anthropic direct gets the schema beside citations, and refuses the pair itself.
+func TestBuildAnthropicResponsesRequestBody_VertexNativeStructuredOutput(t *testing.T) {
+	citedBlock := schemas.ResponsesMessageContentBlock{
+		Type:                                  schemas.ResponsesInputMessageContentBlockTypeFile,
+		ResponsesInputMessageContentBlockFile: &schemas.ResponsesInputMessageContentBlockFile{FileData: schemas.Ptr("Budget: $4.2M."), Filename: schemas.Ptr("budget.txt"), FileType: schemas.Ptr("text/plain")},
+		Citations:                             &schemas.Citations{Enabled: new(true)},
+	}
+	cited := schemas.ResponsesMessage{
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{citedBlock}},
+	}
+	plain := schemas.ResponsesMessage{
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Hello")},
+	}
+	prefill := schemas.ResponsesMessage{
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
+		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("{")},
+	}
+	emptyUser := schemas.ResponsesMessage{
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("")},
+	}
+	emptyAssistant := schemas.ResponsesMessage{
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
+		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("")},
+	}
+	call := schemas.ResponsesMessage{
+		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("call_1"), Name: schemas.Ptr("read_budget"), Arguments: schemas.Ptr("{}")},
+	}
+	citedOutput := schemas.ResponsesMessage{
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("call_1"), Output: &schemas.ResponsesToolMessageOutputStruct{
+			ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{citedBlock},
+		}},
+	}
+	for _, tc := range []struct {
+		name      string
+		provider  schemas.ModelProvider
+		model     string
+		optIn     bool
+		input     []schemas.ResponsesMessage
+		noPrefill bool
+		forceTool bool
+		want      string
+	}{
+		{name: "vertex opt-in", provider: schemas.Vertex, model: "claude-sonnet-5-5", optIn: true, input: []schemas.ResponsesMessage{plain}, want: "native"},
+		{name: "vertex opt-in with citations keeps the tool", provider: schemas.Vertex, model: "claude-sonnet-5-5", optIn: true, input: []schemas.ResponsesMessage{cited}, want: "tool"},
+		{name: "vertex opt-in on opus 4.1 keeps the tool", provider: schemas.Vertex, model: "claude-opus-4-1", optIn: true, input: []schemas.ResponsesMessage{plain}, want: "tool"},
+		{name: "vertex opt-in with an assistant prefill keeps the tool", provider: schemas.Vertex, model: "claude-sonnet-4-5", optIn: true, input: []schemas.ResponsesMessage{plain, prefill}, want: "tool"},
+		{name: "vertex opt-in with a prefill the model trims goes native", provider: schemas.Vertex, model: "claude-sonnet-5-5", optIn: true, input: []schemas.ResponsesMessage{plain, prefill}, noPrefill: true, want: "native"},
+		{name: "vertex opt-in re-send after a schema rejection keeps the tool", provider: schemas.Vertex, model: "claude-sonnet-5-5", optIn: true, input: []schemas.ResponsesMessage{plain}, forceTool: true, want: "tool"},
+		{name: "vertex opt-in with a prefill before an empty user turn keeps the tool", provider: schemas.Vertex, model: "claude-sonnet-4-5", optIn: true, input: []schemas.ResponsesMessage{plain, prefill, emptyUser}, want: "tool"},
+		{name: "vertex opt-in with an empty assistant turn goes native", provider: schemas.Vertex, model: "claude-sonnet-4-5", optIn: true, input: []schemas.ResponsesMessage{plain, emptyAssistant}, want: "native"},
+		{name: "vertex opt-in with citations in a tool output goes native", provider: schemas.Vertex, model: "claude-sonnet-5-5", optIn: true, input: []schemas.ResponsesMessage{plain, call, citedOutput}, want: "native"},
+		{name: "vertex without the opt-in", provider: schemas.Vertex, model: "claude-sonnet-5-5", input: []schemas.ResponsesMessage{plain}, want: "tool"},
+		{name: "vertex without the opt-in with citations", provider: schemas.Vertex, model: "claude-sonnet-5-5", input: []schemas.ResponsesMessage{cited}, want: "tool"},
+		{name: "anthropic", provider: schemas.Anthropic, model: "claude-sonnet-5-5", input: []schemas.ResponsesMessage{plain}, want: "native"},
+		{name: "anthropic with citations sends the schema", provider: schemas.Anthropic, model: "claude-sonnet-5-5", input: []schemas.ResponsesMessage{cited}, want: "native"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := func(optIn bool) []byte {
+				req := &schemas.BifrostResponsesRequest{
+					Provider: tc.provider,
+					Model:    tc.model,
+					Input:    tc.input,
+					Params:   &schemas.ResponsesParameters{Text: makeResponsesTextFormat("my_schema")},
 				}
+				ctx := schemas.NewBifrostContext(context.Background(), time.Time{})
+				if tc.noPrefill {
+					ctx.SetValue(schemas.BifrostContextKeySupportsAssistantPrefill, false)
+				}
+				if tc.forceTool {
+					ctx.SetValue(schemas.BifrostContextKeyStructuredOutputGrammarRetry, schemas.StructuredOutputForceTool)
+				}
+				body, bifrostErr := BuildAnthropicResponsesRequestBody(ctx, req, AnthropicRequestBuildConfig{
+					Provider: tc.provider, Model: tc.model, NativeStructuredOutput: optIn,
+				})
+				if bifrostErr != nil {
+					t.Fatalf("build failed: %s", bifrostErr.GetErrorString())
+				}
+				return body
+			}
+			body := build(tc.optIn)
+			requireStructuredOutputShape(t, body, "bf_so_my_schema", tc.want)
+			if off := build(false); tc.optIn && tc.want == "tool" && string(off) != string(body) {
+				t.Errorf("an opted-in request that keeps the tool must be built as it is without the opt-in\nopt-in:  %s\nopt-out: %s", body, off)
 			}
 		})
 	}
@@ -1555,12 +1443,26 @@ func TestToAnthropicResponsesRequest_PerMessageEffortSurvivesTextFallbacks(t *te
 
 	t.Run("unsupported surface emits no override on the hoist", func(t *testing.T) {
 		t.Parallel()
-		msgs, wire, _ := convert(t, schemas.Vertex, `[
+		var input []schemas.ResponsesMessage
+		if err := schemas.Unmarshal([]byte(`[
 			{"type":"message","role":"system","content":"Be terse.","output_config":{"effort":"low"}},
 			{"type":"message","role":"user","content":"Say hello."}
-		]`)
+		]`), &input); err != nil {
+			t.Fatalf("decode neutral input: %v", err)
+		}
+		// Bedrock rejects per-message effort on Opus 5 ("Extra inputs are not permitted").
+		out, err := ToAnthropicResponsesRequest(effortTestCtx(t), &schemas.BifrostResponsesRequest{
+			Provider: schemas.Bedrock,
+			Model:    "global.anthropic.claude-opus-5",
+			Input:    input,
+			Params:   &schemas.ResponsesParameters{MaxOutputTokens: schemas.Ptr(128)},
+		})
+		if err != nil {
+			t.Fatalf("ToAnthropicResponsesRequest: %v", err)
+		}
+		msgs, wire := jsonArrayOfObjects(t, out.Messages)
 		if len(msgs) != 1 || msgs[0]["role"] != "user" {
-			t.Fatalf("Vertex must receive only the user turn: %s", wire)
+			t.Fatalf("Bedrock Opus 5 must receive only the user turn: %s", wire)
 		}
 	})
 }
@@ -1586,6 +1488,106 @@ func TestAnthropicRoundTrip_PerMessageEffortDroppedWhenModelLacksSupport(t *test
 	}
 	if out.OutputConfig == nil || out.OutputConfig.Effort == nil || *out.OutputConfig.Effort != "high" {
 		t.Errorf("top-level output_config.effort = %v, want high (unchanged)", out.OutputConfig)
+	}
+}
+
+// TestBuildAnthropicResponsesRequestBody_PerMessageEffortInEffect drives the typed builder
+// (Anthropic, Vertex, Foundry, Mantle and Bedrock InvokeModel all build through it) with what
+// Pi sends: the top level pinned to "low" for caching and the active level in a trailing
+// effort-only message. A pair that takes per-message effort gets the marker and the pinned top
+// level untouched; any other pair runs the reply at the marker's level, not at "low".
+func TestBuildAnthropicResponsesRequestBody_PerMessageEffortInEffect(t *testing.T) {
+	t.Parallel()
+	pi := func(model, topLevel, thinking string) string {
+		top := ""
+		if topLevel != "" {
+			top = `"output_config":{"effort":"` + topLevel + `"},`
+		}
+		return `{"model":"` + model + `","max_tokens":1024,"thinking":` + thinking + `,` + top +
+			`"messages":[{"role":"user","content":"Review this diff."},{"role":"system","content":[],"output_config":{"effort":"xhigh"}}]}`
+	}
+	const adaptive = `{"type":"adaptive"}`
+	for _, tc := range []struct {
+		name       string
+		provider   schemas.ModelProvider
+		model      string
+		body       string
+		wantTop    string
+		wantMarker bool
+	}{
+		{"anthropic opus 5.5 forwards the marker", schemas.Anthropic, "claude-opus-5-5", pi("claude-opus-5-5", "low", adaptive), "low", true},
+		{"anthropic haiku 5.5 forwards the marker", schemas.Anthropic, "claude-haiku-5-5", pi("claude-haiku-5-5", "low", adaptive), "low", true},
+		{"vertex opus 5.5 forwards the marker", schemas.Vertex, "claude-opus-5-5", pi("claude-opus-5-5", "low", adaptive), "low", true},
+		{"azure sonnet 5.5 forwards the marker", schemas.Azure, "claude-sonnet-5-5", pi("claude-sonnet-5-5", "low", adaptive), "low", true},
+		{"bedrock invoke opus 5.5 forwards the marker", schemas.Bedrock, "global.anthropic.claude-opus-5-5", pi("global.anthropic.claude-opus-5-5", "low", adaptive), "low", true},
+		{"bedrock invoke opus 5 runs at the marker's level", schemas.Bedrock, "global.anthropic.claude-opus-5", pi("global.anthropic.claude-opus-5", "low", adaptive), "xhigh", false},
+		{"mantle opus 5 runs at the marker's level", schemas.BedrockMantle, "anthropic.claude-opus-5", pi("anthropic.claude-opus-5", "low", adaptive), "xhigh", false},
+		{"anthropic fable 5 runs at the marker's level", schemas.Anthropic, "claude-fable-5", pi("claude-fable-5", "low", adaptive), "xhigh", false},
+		// Opus 4.6 has no xhigh: the moved level snaps onto its ladder (ties round up), never past it.
+		{"anthropic opus 4.6 snaps the marker's level onto its ladder", schemas.Anthropic, "claude-opus-4-6", pi("claude-opus-4-6", "low", adaptive), "max", false},
+		// The caller sent no top-level effort, so the native-surface restore clears the
+		// converter's default; the marker's level must survive that.
+		{"no top-level effort still runs at the marker's level", schemas.Anthropic, "claude-fable-5", pi("claude-fable-5", "", adaptive), "xhigh", false},
+		{"thinking disabled keeps the request-level effort", schemas.Bedrock, "global.anthropic.claude-opus-5", pi("global.anthropic.claude-opus-5", "low", `{"type":"disabled"}`), "low", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := effortTestCtx(t)
+			req := decodeAnthropicMessagesBody(t, tc.body).ToBifrostResponsesRequest(ctx)
+			req.Provider = tc.provider
+			req.Model = tc.model
+			out, bifrostErr := BuildAnthropicResponsesRequestBody(ctx, req, AnthropicRequestBuildConfig{Provider: tc.provider})
+			if bifrostErr != nil {
+				t.Fatalf("BuildAnthropicResponsesRequestBody: %v", bifrostErr.Error)
+			}
+			if got := providerUtils.GetJSONField(out, "output_config.effort").String(); got != tc.wantTop {
+				t.Errorf("top-level output_config.effort = %q, want %q; body=%s", got, tc.wantTop, out)
+			}
+			msgs := providerUtils.GetJSONField(out, "messages").Array()
+			hasMarker := len(msgs) == 2 && msgs[1].Get("output_config.effort").String() == "xhigh"
+			if hasMarker != tc.wantMarker || (!tc.wantMarker && len(msgs) != 1) {
+				t.Errorf("messages = %s, want marker forwarded = %v", providerUtils.GetJSONField(out, "messages").Raw, tc.wantMarker)
+			}
+		})
+	}
+}
+
+// BenchmarkHoistPerMessageEffort measures what the typed builder's hoist costs per request:
+// every Claude request without markers, and Pi's markers on a host that forwards them
+// natively and on one where the level is moved to the top level.
+func BenchmarkHoistPerMessageEffort(b *testing.B) {
+	history := func(turns int, markers bool) []schemas.ResponsesMessage {
+		var input []schemas.ResponsesMessage
+		for i := range turns {
+			if markers {
+				input = append(input, schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeMessage), Role: new(schemas.ResponsesInputMessageRoleSystem), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{}}, OutputConfig: &schemas.ResponsesMessageOutputConfig{Effort: new("high")}})
+			}
+			input = append(input,
+				schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeMessage), Role: new(schemas.ResponsesInputMessageRoleAssistant), Content: &schemas.ResponsesMessageContent{ContentStr: new(fmt.Sprintf("reply %d", i))}},
+				schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeMessage), Role: new(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: new(fmt.Sprintf("turn %d", i))}},
+			)
+		}
+		return input
+	}
+	for _, tc := range []struct {
+		name     string
+		provider schemas.ModelProvider
+		model    string
+		markers  bool
+	}{
+		{"no_marker_bedrock_sonnet_4_6", schemas.Bedrock, "global.anthropic.claude-sonnet-4-6", false},
+		{"pi_markers_vertex_sonnet_5_5_native", schemas.Vertex, "claude-sonnet-5-5", true},
+		{"pi_markers_bedrock_sonnet_5_5_hoisted", schemas.Bedrock, "global.anthropic.claude-sonnet-5-5", true},
+	} {
+		for _, turns := range []int{100, 1000} {
+			input := history(turns, tc.markers)
+			b.Run(fmt.Sprintf("%s_%d_items", tc.name, len(input)), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					hoistPerMessageEffort(&AnthropicMessageRequest{}, input, tc.provider, tc.model)
+				}
+			})
+		}
 	}
 }
 
@@ -2263,14 +2265,13 @@ func TestConvertBifrostMessages_UnsupportedToolCallTurnOrder(t *testing.T) {
 			},
 		}
 		msgs := convert(t, []schemas.ResponsesMessage{user, functionCall, applyPatchCall})
-		if len(msgs) != 2 {
-			t.Fatalf("expected user + one assistant turn, got %+v", msgs)
+		if len(msgs) != 3 {
+			t.Fatalf("expected user + tool_use + call text, got %+v", msgs)
 		}
-		b := msgs[1].Content.ContentBlocks
-		if len(b) != 2 || b[0].Type != AnthropicContentBlockTypeToolUse {
-			t.Fatalf("expected the tool_use first, got %+v", b)
+		if b := msgs[1].Content.ContentBlocks; len(b) != 1 || b[0].Type != AnthropicContentBlockTypeToolUse {
+			t.Fatalf("expected the tool_use turn first, got %+v", b)
 		}
-		if b[1].Text == nil || !strings.Contains(*b[1].Text, "apply_patch_call") {
+		if b := msgs[2].Content.ContentBlocks; len(b) != 1 || b[0].Text == nil || !strings.Contains(*b[0].Text, "apply_patch_call") {
 			t.Fatalf("expected the apply_patch text after the tool_use, got %+v", b)
 		}
 	})
@@ -2305,12 +2306,14 @@ func TestConvertBifrostMessages_UnsupportedToolCallTurnOrder(t *testing.T) {
 			} {
 				t.Run(name, func(t *testing.T) {
 					msgs := convert(t, append([]schemas.ResponsesMessage{user, functionCall, applyPatchCall}, outputs...))
-					if len(msgs) != 3 {
-						t.Fatalf("expected user, the call turn and the result turn; got %+v", msgs)
+					if len(msgs) != 5 {
+						t.Fatalf("expected user, tool_use, call text, tool_result, output text; got %+v", msgs)
 					}
-					b := msgs[2].Content.ContentBlocks
-					if msgs[2].Role != AnthropicMessageRoleUser || len(b) != 2 || b[0].Type != AnthropicContentBlockTypeToolResult || b[1].Type != AnthropicContentBlockTypeText {
-						t.Fatalf("expected the tool_result before the tool output text, got %+v", msgs[2])
+					if b := msgs[3].Content.ContentBlocks; len(b) != 1 || b[0].Type != AnthropicContentBlockTypeToolResult {
+						t.Fatalf("expected the tool_result before the tool output text, got %+v", msgs[3])
+					}
+					if b := msgs[4].Content.ContentBlocks; msgs[4].Role != AnthropicMessageRoleUser || len(b) != 1 || b[0].Type != AnthropicContentBlockTypeText {
+						t.Fatalf("expected the tool output text as the last user turn, got %+v", msgs[4])
 					}
 				})
 			}
@@ -4285,8 +4288,7 @@ func TestToAnthropicResponsesRequest_AgentMessageBecomesUserTurn(t *testing.T) {
 }
 
 // An agent_message between parallel tool outputs must not split them: Anthropic wants every
-// tool_result of a tool_use turn in the next user message, ahead of any text. The agent text
-// follows them in that message, because one turn goes upstream as one message.
+// tool_result of a tool_use turn in the next user message, ahead of any text.
 func TestToAnthropicResponsesRequest_AgentMessageWaitsBehindParallelToolResults(t *testing.T) {
 	call := func(id string) schemas.ResponsesMessage {
 		return schemas.ResponsesMessage{Type: new(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{
@@ -4310,8 +4312,8 @@ func TestToAnthropicResponsesRequest_AgentMessageWaitsBehindParallelToolResults(
 		t.Fatalf("unexpected error: %v", err)
 	}
 	wire, _ := sonic.Marshal(req.Messages)
-	if len(req.Messages) != 3 {
-		t.Fatalf("want user, tool_use turn, both results with the agent text; got %d messages: %s", len(req.Messages), wire)
+	if len(req.Messages) != 4 {
+		t.Fatalf("want user, tool_use turn, both results, agent text; got %d messages: %s", len(req.Messages), wire)
 	}
 	var results []string
 	for _, block := range req.Messages[2].Content.ContentBlocks {
@@ -4322,9 +4324,8 @@ func TestToAnthropicResponsesRequest_AgentMessageWaitsBehindParallelToolResults(
 	if !slices.Equal(results, []string{"call_a", "call_b"}) {
 		t.Fatalf("both results must follow the tool_use turn together, got %v: %s", results, wire)
 	}
-	last := req.Messages[2]
-	blocks := last.Content.ContentBlocks
-	if last.Role != AnthropicMessageRoleUser || len(blocks) != 3 || blocks[2].Text == nil || *blocks[2].Text != reply {
+	last := req.Messages[3]
+	if last.Role != AnthropicMessageRoleUser || len(last.Content.ContentBlocks) != 1 || last.Content.ContentBlocks[0].Text == nil || *last.Content.ContentBlocks[0].Text != reply {
 		t.Fatalf("the agent text must come after the results: %s", wire)
 	}
 }
@@ -4533,7 +4534,7 @@ func TestSearchToolVersionDefaultsAndOpenAIWire(t *testing.T) {
 
 // The neutral /v1/responses route reaches the same model gates as chat: on Haiku
 // 5.5 reasoning.effort becomes adaptive thinking plus output_config.effort, and
-// temperature/top_p go out as sent, so the provider's 400 reaches the caller.
+// temperature/top_p are dropped rather than forwarded into a 400.
 func TestToAnthropicResponsesRequest_Haiku55_EffortAndSampling(t *testing.T) {
 	temp, topP := 0.0, 0.9
 	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -4560,8 +4561,8 @@ func TestToAnthropicResponsesRequest_Haiku55_EffortAndSampling(t *testing.T) {
 	if out.OutputConfig == nil || out.OutputConfig.Effort == nil || *out.OutputConfig.Effort != "xhigh" {
 		t.Errorf("output_config = %+v, want effort \"xhigh\"", out.OutputConfig)
 	}
-	if out.Temperature == nil || *out.Temperature != temp || out.TopP == nil || *out.TopP != topP {
-		t.Errorf("sampling not kept: temperature=%v top_p=%v", out.Temperature, out.TopP)
+	if out.Temperature != nil || out.TopP != nil {
+		t.Errorf("sampling forwarded: temperature=%v top_p=%v", out.Temperature, out.TopP)
 	}
 }
 
@@ -4595,6 +4596,9 @@ func TestToAnthropicResponsesRequest_CustomProviderUsesBaseProviderRow(t *testin
 	}
 	if out.OutputConfig == nil || out.OutputConfig.Effort == nil || *out.OutputConfig.Effort != "medium" {
 		t.Errorf("output_config = %+v, want effort \"medium\"", out.OutputConfig)
+	}
+	if out.Temperature != nil {
+		t.Errorf("temperature forwarded: %v", *out.Temperature)
 	}
 }
 
@@ -5077,9 +5081,52 @@ func reasoningFieldValue(t *testing.T, field reflect.StructField, variant int) r
 		return reflect.ValueOf(new(fmt.Sprintf("%s-%d", field.Name, variant)))
 	case reflect.TypeOf((*int)(nil)):
 		return reflect.ValueOf(new(variant))
+	case reflect.TypeOf((*schemas.ResponsesReasoningExperimental)(nil)):
+		return reflect.ValueOf(&schemas.ResponsesReasoningExperimental{})
 	case reflect.TypeOf((*schemas.ReasoningBlockBinding)(nil)):
 		return reflect.ValueOf(&schemas.ReasoningBlockBinding{PrefixMismatchBehavior: new(fmt.Sprintf("binding-%d", variant))})
 	}
 	t.Fatalf("cannot fill %s (%s): add it here, to copyResponsesReasoning and to neutralReasoningUnchanged", field.Name, field.Type)
 	return reflect.Value{}
+}
+
+// TestToAnthropicResponsesRequest_PreservesExplicitEmptyRequired checks that an
+// explicit required: [] reaches Anthropic on the /v1/responses route.
+func TestToAnthropicResponsesRequest_PreservesExplicitEmptyRequired(t *testing.T) {
+	var params schemas.ToolFunctionParameters
+	if err := schemas.Unmarshal([]byte(`{"type":"object","properties":{},"required":[],"additionalProperties":false}`), &params); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
+	defer cancel()
+	result, err := ToAnthropicResponsesRequest(ctx, &schemas.BifrostResponsesRequest{
+		Provider: schemas.Anthropic,
+		Model:    "claude-sonnet-4-20250514",
+		Input: []schemas.ResponsesMessage{{
+			Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
+			Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
+			Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr("Take a screenshot.")},
+		}},
+		Params: &schemas.ResponsesParameters{
+			Tools: []schemas.ResponsesTool{{
+				Type:                  schemas.ResponsesToolTypeFunction,
+				Name:                  schemas.Ptr("take_screenshot"),
+				ResponsesToolFunction: &schemas.ResponsesToolFunction{Parameters: &params, Strict: schemas.Ptr(true)},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Tools) != 1 {
+		t.Fatalf("tools = %d, want 1", len(result.Tools))
+	}
+	out, err := schemas.MarshalSorted(result.Tools[0].InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"required":[]`) {
+		t.Fatalf("input_schema lost required: []: %s", out)
+	}
 }

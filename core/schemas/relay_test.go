@@ -2,6 +2,8 @@ package schemas
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -454,7 +456,7 @@ func TestRelayRedactedMasksLiteralCredentialHeaders(t *testing.T) {
 	assert.Equal(t, "acme", tenant.GetValue(), "a plain header stays readable")
 }
 
-// RelayBodyOverridePath refuses an empty segment and a negative index, and has no length limit on a key.
+// The config and Helm schemas must refuse what RelayBodyOverridePath refuses, or a key passes one and fails the other.
 func TestRelayBodyOverrideSchemasMatchValidator(t *testing.T) {
 	cases := map[string]bool{
 		strings.Repeat("a", 128) + ".depth": true,
@@ -471,8 +473,82 @@ func TestRelayBodyOverrideSchemasMatchValidator(t *testing.T) {
 		_, err := RelayBodyOverridePath(key)
 		assert.Equal(t, want, err == nil, key)
 	}
+
+	for _, file := range []string{"../../transports/config.schema.json", "../../helm-charts/bifrost/values.schema.json"} {
+		raw, err := os.ReadFile(file)
+		require.NoError(t, err)
+		var doc any
+		require.NoError(t, json.Unmarshal(raw, &doc))
+		rules := bodyOverrideNameRules(doc)
+		require.NotEmpty(t, rules, file)
+		for _, rule := range rules {
+			for key, want := range cases {
+				assert.Equal(t, want, rule.accepts(key), "%s: %s", file, key)
+			}
+		}
+	}
 }
 
+// bodyOverrideNameRule is one propertyNames allOf: patterns a key must match, and patterns it must not.
+type bodyOverrideNameRule struct {
+	match, not []*regexp.Regexp
+}
+
+func (r bodyOverrideNameRule) accepts(key string) bool {
+	for _, p := range r.match {
+		if !p.MatchString(key) {
+			return false
+		}
+	}
+	for _, p := range r.not {
+		if p.MatchString(key) {
+			return false
+		}
+	}
+	return true
+}
+
+// bodyOverrideNameRules returns each propertyNames allOf that carries the 128-character limit.
+func bodyOverrideNameRules(node any) []bodyOverrideNameRule {
+	var found []bodyOverrideNameRule
+	switch v := node.(type) {
+	case []any:
+		for _, item := range v {
+			found = append(found, bodyOverrideNameRules(item)...)
+		}
+	case map[string]any:
+		if names, ok := v["propertyNames"].(map[string]any); ok {
+			if all, ok := names["allOf"].([]any); ok {
+				var rule bodyOverrideNameRule
+				limited := false
+				for _, item := range all {
+					entry, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					if p, ok := entry["pattern"].(string); ok {
+						rule.match = append(rule.match, regexp.MustCompile(p))
+						limited = limited || strings.Contains(p, "[A-Za-z0-9_-]+")
+					}
+					if not, ok := entry["not"].(map[string]any); ok {
+						if p, ok := not["pattern"].(string); ok {
+							rule.not = append(rule.not, regexp.MustCompile(p))
+						}
+					}
+				}
+				if limited {
+					found = append(found, rule)
+				}
+			}
+		}
+		for _, item := range v {
+			found = append(found, bodyOverrideNameRules(item)...)
+		}
+	}
+	return found
+}
+
+// A poll header needs a value: a blank one would make the job's status route match every call.
 func TestRelayJobRefusesABlankPollHeader(t *testing.T) {
 	job := &RelayJobConfig{IDPath: "id", StatusPath: "status", Succeeded: []string{"done"},
 		Poll: RelayJobPoll{Path: "/jobs/{{job.id}}", Headers: map[string]string{"X-Op": " "}}}

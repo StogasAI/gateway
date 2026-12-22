@@ -39,13 +39,12 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		return nil
 	}
 
-	// Canonical model for capability gating only; wire model (openaiReq.Model) is untouched.
-	capModel := schemas.ResolveCanonicalModelForProvider(ctx, bifrostReq.Provider, bifrostReq.Model)
+	capModel := schemas.ResolveCanonicalModel(ctx, bifrostReq.Model)
 	caps := schemas.ResolveModelCaps(schemas.ResolveBaseProvider(ctx, bifrostReq.Provider), capModel)
 
 	openaiReq := &OpenAIChatRequest{
 		Model:    bifrostReq.Model,
-		Messages: convertBifrostMessagesToOpenAIMessages(bifrostReq.Input, caps.SupportsMultimodalToolOutput(false)),
+		Messages: ConvertBifrostMessagesToOpenAIMessages(bifrostReq.Input),
 		Provider: bifrostReq.Provider,
 	}
 
@@ -70,6 +69,16 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 	}
 
+	// A tool message takes text only on OpenAI's wire, so its media became a note there. Some open
+	// models read the media itself.
+	if caps.SupportsMultimodalToolOutput(false) {
+		for i, message := range bifrostReq.Input {
+			if message.Role == schemas.ChatMessageRoleTool {
+				openaiReq.Messages[i].Content = message.Content
+			}
+		}
+	}
+
 	if !caps.SupportsDeveloperRole(true) {
 		for i := range openaiReq.Messages {
 			if openaiReq.Messages[i].Role == schemas.ChatMessageRoleDeveloper {
@@ -85,9 +94,11 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 	if bifrostReq.Params != nil {
 		openaiReq.ChatParameters = *bifrostReq.Params
 		openaiReq.ServiceTier = serviceTierForModel(caps, openaiReq.ServiceTier)
-		// The output limit goes as given. OpenAI and Azure OpenAI accept Chat
-		// limits below 16, which only Responses refuses; raising the limit would
-		// let the model write and bill more than the caller allowed.
+		if openaiReq.ChatParameters.MaxCompletionTokens != nil && *openaiReq.ChatParameters.MaxCompletionTokens < MinMaxCompletionTokens {
+			openaiReq.ChatParameters.MaxCompletionTokens = schemas.Ptr(MinMaxCompletionTokens)
+		}
+		// Drop user field if it exceeds OpenAI's 64 character limit
+		openaiReq.ChatParameters.User = SanitizeUserField(openaiReq.ChatParameters.User)
 		// Fable 5.1+ rejects forced tool use outright. Drop the choice so the model
 		// answers under the default "auto" rather than the provider returning a 400.
 		if openaiReq.ChatParameters.ToolChoice.IsForced() &&
@@ -172,7 +183,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 
 	switch bifrostReq.Provider {
 	case schemas.OpenAI, schemas.Azure:
-		openaiReq.normalizeReasoningEffort(ctx, caps)
+		openaiReq.normalizeReasoningEffort(caps)
 		openaiReq.stripUnsupportedSamplingParams(caps)
 		// URL-sourced documents are NOT inlined here. Chat Completions rejects file_url, so they
 		// still have to be resolved before the request goes out - but that is a network fetch that
@@ -180,13 +191,13 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		// ResolveChatFileURLs after conversion, where the error can propagate; see its doc comment.
 		return openaiReq
 	case schemas.BedrockMantle, schemas.Bedrock:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		if !isGPTOSS(capModel) {
 			openaiReq.stripUnsupportedSamplingParams(caps)
 		}
 		return openaiReq
 	case schemas.DeepSeek:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// DeepSeek's chat-completions endpoint still uses the legacy max_tokens
 		// field and ignores max_completion_tokens.
 		if openaiReq.MaxCompletionTokens != nil {
@@ -201,36 +212,36 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		openaiReq.downgradeJSONSchemaToJSONObject()
 		return openaiReq
 	case schemas.Groq, schemas.Cerebras, schemas.VLLM:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.renameAssistantReasoningToAlias()
 		return openaiReq
 	case schemas.XAI:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.applyXAICompatibility(caps)
 		return openaiReq
 	case schemas.Gemini:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// Removing extra parameters that are not supported by Gemini
 		openaiReq.ServiceTier = nil
 		return openaiReq
 	case schemas.Mistral:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.applyMistralCompatibility(caps)
 		return openaiReq
 	case schemas.MiniMax:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.applyMiniMaxCompatibility(capModel)
 		return openaiReq
 	case schemas.BytePlus:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.applyBytePlusCompatibility()
 		return openaiReq
 	case schemas.Baseten:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.applyBasetenCompatibility()
 		return openaiReq
 	case schemas.OpencodeGo, schemas.OpencodeZen:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// OpenCode's chat-completions endpoints still use the legacy max_tokens
 		// field and ignore max_completion_tokens.
 		if openaiReq.MaxCompletionTokens != nil {
@@ -239,7 +250,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 		return openaiReq
 	case schemas.Databricks:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// Llama, gpt-oss and Qwen endpoints reject max_completion_tokens with a 400
 		// ("unknown field"). Every chat endpoint checked on a live workspace accepts
 		// max_tokens, on both Model Serving and the Unity AI Gateway.
@@ -249,7 +260,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 		return openaiReq
 	case schemas.Ollama:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// Ollama's chat-completions endpoints still use the legacy max_tokens
 		// field and ignore max_completion_tokens.
 		if openaiReq.MaxCompletionTokens != nil {
@@ -258,7 +269,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 		return openaiReq
 	case schemas.Vertex:
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		// A custom container's OpenAI contract is independent of the model name.
 		// Publisher-specific Mistral/MaaS rewrites do not apply to these endpoints.
 		if schemas.GetVertexEndpoint(ctx) != nil {
@@ -286,7 +297,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 		// Fireworks supports predicted outputs; save before the filter strips them.
 		prediction := openaiReq.ChatParameters.Prediction
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		openaiReq.ChatParameters.Prediction = prediction
 		return openaiReq
 	default:
@@ -302,7 +313,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 			}
 			return openaiReq
 		}
-		openaiReq.filterOpenAISpecificParameters(ctx, caps)
+		openaiReq.filterOpenAISpecificParameters(caps)
 		return openaiReq
 	}
 }
@@ -330,10 +341,10 @@ func serviceTierForModel(caps schemas.ModelCaps, tier *schemas.BifrostServiceTie
 }
 
 // Filter OpenAI Specific Parameters
-func (req *OpenAIChatRequest) filterOpenAISpecificParameters(ctx *schemas.BifrostContext, caps schemas.ModelCaps) {
+func (req *OpenAIChatRequest) filterOpenAISpecificParameters(caps schemas.ModelCaps) {
 	// Handle reasoning parameter: OpenAI uses effort-based reasoning
 	// Priority: effort (native) > max_tokens (estimated)
-	req.normalizeReasoningEffort(ctx, caps)
+	req.normalizeReasoningEffort(caps)
 
 	// OpenAI-native passthrough params. Compat providers reject them, so the
 	// fallback strips; a datasheet row can opt an individual model back in.
@@ -357,7 +368,7 @@ func (req *OpenAIChatRequest) filterOpenAISpecificParameters(ctx *schemas.Bifros
 	}
 }
 
-func (req *OpenAIChatRequest) normalizeReasoningEffort(ctx *schemas.BifrostContext, caps schemas.ModelCaps) {
+func (req *OpenAIChatRequest) normalizeReasoningEffort(caps schemas.ModelCaps) {
 	if req.ChatParameters.Reasoning != nil {
 		reasoningCopy := *req.ChatParameters.Reasoning
 		req.ChatParameters.Reasoning = &reasoningCopy
@@ -370,7 +381,7 @@ func (req *OpenAIChatRequest) normalizeReasoningEffort(ctx *schemas.BifrostConte
 		} else if req.ChatParameters.Reasoning.MaxTokens != nil {
 			// Estimate effort from max_tokens
 			maxTokens := *req.ChatParameters.Reasoning.MaxTokens
-			maxCompletionTokens := utils.GetRequestMaxOutputTokensOrDefault(ctx, req.Provider, req.Model, DefaultCompletionMaxTokens)
+			maxCompletionTokens := utils.GetMaxOutputTokensOrDefault(req.Provider, req.Model, DefaultCompletionMaxTokens)
 			if req.ChatParameters.MaxCompletionTokens != nil {
 				maxCompletionTokens = *req.ChatParameters.MaxCompletionTokens
 			}

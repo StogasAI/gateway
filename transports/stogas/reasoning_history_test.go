@@ -76,14 +76,8 @@ func providerBodyOf(t *testing.T, input catalog.RequestInput) (map[string]json.R
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	var prepared []byte
-	if request.ChatRequest != nil {
-		prepared = preparedProviderBody(t, ctx, request.ChatRequest)
-	} else {
-		prepared = preparedProviderBody(t, ctx, request.ResponsesRequest)
-	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(prepared, &fields); err != nil {
+	if err := json.Unmarshal(preparedProviderBody(t, ctx), &fields); err != nil {
 		t.Fatal(err)
 	}
 	return fields, ctx, state

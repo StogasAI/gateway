@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
@@ -167,31 +169,42 @@ func ValidatePreparedCredential(credential *billing.PreparedCredential, provider
 	return nil
 }
 
-// azureDirectKey is the key that calls the deployment of a hold's binding, with the credential
-// that signs in for it.
-func azureDirectKey(authorization *billing.Authorization, resolution *catalog.ResolvedRequest) (schemas.Key, azureByokCredential, error) {
+// newAzureAccount is the account that calls the deployment of a hold's binding, and names that
+// deployment as the model of the request's body.
+func newAzureAccount(authorization *billing.Authorization, resolution *catalog.ResolvedRequest, tokens azureTokenSource) (providerAccount, error) {
 	if authorization == nil || resolution == nil || resolution.Provider != schemas.Azure || authorization.AzureBinding == nil {
-		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
+		return providerAccount{}, billing.ErrByok
 	}
 	credential, err := parseAzureByokCredential(authorization.UpstreamByokSecret)
 	if err != nil {
-		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
+		return providerAccount{}, billing.ErrByok
 	}
 	binding := servingBinding(*authorization.AzureBinding, resolution.Deployment)
-	if !validAzureBinding(binding, resolution.Deployment) {
-		return schemas.Key{}, azureByokCredential{}, billing.ErrByok
+	if !validAzureBinding(binding, resolution.Deployment) || resolution.SetWireModel(binding.DeploymentName) != nil {
+		return providerAccount{}, billing.ErrByok
 	}
-	// Core sends an API key in the header that the model's API reads. An application's requests
-	// carry a token instead, which the caller's signer adds (applyUpstreamCredentials).
-	return schemas.Key{
-		ID:             authorization.UpstreamByok,
-		Name:           authorization.UpstreamByok,
+	// Core sends an API key in the header that the model's API reads.
+	account := providerAccount{key: schemas.Key{
 		Value:          literalSecret(credential.APIKey),
-		Models:         schemas.WhiteList{binding.DeploymentName},
 		AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(binding.Endpoint)},
-		Weight:         1,
-		Enabled:        schemas.Ptr(true),
-	}, credential, nil
+	}}
+	if credential.APIKey != "" {
+		return account, nil
+	}
+	// Core's own sign-in keeps every application for the life of the process, so core never gets a
+	// client secret.
+	if tokens == nil {
+		return providerAccount{}, billing.ErrGatewayUnavailable
+	}
+	application := azureauth.Credential{
+		TenantID:       credential.TenantID,
+		ClientID:       credential.ClientID,
+		Secret:         credential.ClientSecret,
+		Scope:          azureDataScope,
+		OrganizationID: authorization.OrganizationID,
+	}
+	account.signIn = bearerSignIn(func(ctx context.Context) (string, error) { return tokens.Token(ctx, application) })
+	return account, nil
 }
 
 func parseAzureByokCredential(raw string) (azureByokCredential, error) {

@@ -3,18 +3,16 @@ package stogas
 import (
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/bridge"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // A bridged request reaches its deployment on the other one of Chat Completions and Responses,
 // whose provider replies on that interface. Its client gets the reply on the interface that it
-// called, which Bifrost converts. The converted reply must then pass the checks of a provider's
+// called, which package bridge converts. The converted reply must then pass the checks of a provider's
 // reply on the client's interface, which read the request as the client sent it. Those checks run
 // on a state of their own: the request's state keeps the provider's reply, from which the gateway
 // bills and logs.
-//
-// Bifrost names why a reply converted to Responses ended in its stop reason too, which a Responses
-// reply carries only from Anthropic's interface. Its status and incomplete details say the same.
 //
 // The translation to Chat Completions flattens namespace tools into function tools, so a converted
 // call to one gets its namespace and name back before the checks.
@@ -47,7 +45,7 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		if response.ResponsesResponse == nil {
 			return nil, ErrProviderResponseMalformed
 		}
-		converted := response.ResponsesResponse.ToBifrostChatResponse()
+		converted := bridge.ChatReply(response.ResponsesResponse)
 		if err := validateProviderChatResponse(convertedChecks(state), converted, false); err != nil {
 			return nil, err
 		}
@@ -58,12 +56,11 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		chat.Choices[0].ChatNonStreamResponseChoice.Message == nil {
 		return nil, ErrProviderResponseMalformed
 	}
-	converted := chat.ToBifrostResponsesResponse()
+	converted := bridge.ResponsesReply(chat)
 	// A finish reason that Responses has no status for leaves the status unset.
 	if converted.Status == nil {
 		return nil, ErrProviderResponseMalformed
 	}
-	converted.StopReason = nil
 	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
 	if err := validateProviderResponsesResponse(convertedChecks(state), converted); err != nil {
 		return nil, err
@@ -76,14 +73,14 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 type BridgedStream struct {
 	state  *State
 	checks *State
-	// toResponses converts a Chat Completions stream for a Responses client. Bifrost gives the
-	// event that ends the response at the finish reason, and the stream holds it until the provider
-	// has given the usage, which it then carries.
-	toResponses schemas.ChatToResponsesStreamState
+	// toResponses converts a Chat Completions stream for a Responses client. It gives the event that
+	// ends the response at the finish reason, and the stream holds that event until the provider has
+	// given the usage, which it then carries.
+	toResponses bridge.ResponsesStream
 	usage       *schemas.BifrostLLMUsage
 	terminal    *schemas.BifrostResponsesStreamResponse
 	// toChat converts a Responses stream for a Chat Completions client.
-	toChat schemas.ResponsesToChatStreamState
+	toChat bridge.ChatStream
 	ended  bool
 }
 
@@ -118,7 +115,7 @@ func (s *BridgedStream) chatChunks(event *schemas.BifrostResponsesStreamResponse
 	if event == nil {
 		return nil, ErrProviderResponseMalformed
 	}
-	chunk := event.ToBifrostChatResponse(&s.toChat)
+	chunk := s.toChat.Chunk(event)
 	chunks := []*schemas.BifrostChatResponse{chunk}
 	switch choice := chunk.Choices[0]; {
 	case choice.FinishReason != nil:
@@ -152,7 +149,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 	if chunk.Usage != nil {
 		s.usage = chunk.Usage
 	}
-	events := chunk.ToBifrostResponsesStreamResponse(&s.toResponses)
+	events := s.toResponses.Events(chunk)
 	for index, event := range events {
 		switch event.Type {
 		case schemas.ResponsesStreamResponseTypeError:
@@ -166,7 +163,6 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 	}
 	if s.terminal != nil && s.state.chatStreamFinished && s.state.chatStreamUsageEnded {
 		s.ended = true
-		s.terminal.Response.StopReason = nil
 		if s.usage != nil {
 			s.terminal.Response.Usage = s.usage.ToResponsesResponseUsage()
 		}

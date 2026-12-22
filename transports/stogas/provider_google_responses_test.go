@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
-	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // googleMuse names the catalog deployment of each Muse model that the recordings of Meta's
@@ -93,7 +93,7 @@ func museSent(t *testing.T, path, client string) ([]byte, *schemas.BifrostRespon
 	if request.ResponsesRequest == nil {
 		t.Fatal("the gateway sends a Muse deployment no Responses request")
 	}
-	return preparedProviderBody(t, ctx, request.ResponsesRequest), request.ResponsesRequest
+	return preparedProviderBody(t, ctx), request.ResponsesRequest
 }
 
 // museSendsAsTaken checks that the gateway sends a client's form of a recorded request as Google
@@ -127,13 +127,14 @@ func museCalls(reply *schemas.BifrostResponsesResponse) []string {
 }
 
 // museRefusal is a recorded refusal as the client gets it: its status and Google's message.
-func museRefusal(t *testing.T, recorded providerExchange) (string, string) {
+func museRefusal(t *testing.T, recorded providerExchange) (outcome.Outcome, string) {
 	t.Helper()
-	refusal := openaiprovider.ParseOpenAIError(recorded.errorReply(t))
-	if refusal == nil || refusal.Error == nil {
-		t.Fatalf("%s: no error in %s", recorded.Name, recorded.Response.Body)
+	t.Helper()
+	if recorded.Response.Status == http.StatusOK {
+		t.Fatalf("%s is no refusal", recorded.Name)
 	}
-	return billing.NormalizeUpstreamStatus(refusal), refusal.Error.Message
+	refusal := recorded.refusal()
+	return outcome.Of(refusal), refusal.Error.Message
 }
 
 // TestMuseReasonsAtTheEffortsThatGoogleTakes prepares a request at each effort for each Muse model
@@ -446,7 +447,7 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			}
 			museSendsAsTaken(t, exchange(t, recorded, muse.model+" max_output_tokens of 16"))
 			under := exchange(t, recorded, muse.model+" max_output_tokens of 15")
-			if status, message := museRefusal(t, under); status != "invalid_request" || !strings.Contains(message, ">= 16") {
+			if status, message := museRefusal(t, under); status != outcome.InvalidRequest || !strings.Contains(message, ">= 16") {
 				t.Fatalf("Google refused a limit of 15 as %s with %q", status, message)
 			}
 			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, under)); err == nil || err.Error() != "max_output_tokens must be at least 16" {
@@ -457,8 +458,8 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 				museSendsAsTaken(t, above)
 			}
 			// The context window holds the input and the output, so Google refuses a limit as large
-			// as the window. The gateway sends one within the deployment's limit as it is, and one
-			// above it as no limit.
+			// as the window, and names the window only for Ember. The gateway sends one within the
+			// deployment's limit as it is, and one above it as no limit.
 			window := exchange(t, recorded, muse.model+" max_output_tokens at the context window")
 			state, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, window))
 			if err != nil {
@@ -471,8 +472,12 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 				return
 			}
 			museSendsAsTaken(t, window)
-			if status, _ := museRefusal(t, window); status != "invalid_request" {
-				t.Fatalf("Google's refusal of a limit as large as the window reaches the client as %s", status)
+			want := outcome.InvalidRequest
+			if strings.HasPrefix(muse.model, "muse-ember-") {
+				want = outcome.ContextLengthExceeded
+			}
+			if status, _ := museRefusal(t, window); status != want {
+				t.Fatalf("Google's refusal of a limit as large as the window reads as %s, want %s", status, want)
 			}
 		})
 	}
@@ -589,7 +594,7 @@ func TestMuseTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 				museSendsAsTaken(t, recorded)
 			case strings.HasSuffix(name, " url"):
 				museSendsAsTaken(t, recorded)
-				if status, message := museRefusal(t, recorded); status != "invalid_request" || message == "" {
+				if status, message := museRefusal(t, recorded); status != outcome.InvalidRequest || message == "" {
 					t.Fatalf("Google's refusal reaches the client as %s with %q", status, message)
 				}
 			case refused == nil:
@@ -690,7 +695,7 @@ func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 		})
 	}
 	t.Run("logprobs refusal", func(t *testing.T) {
-		if status, message := museRefusal(t, exchange(t, recorded, "muse-ember-1.1 logprobs")); status != "invalid_request" || !strings.Contains(message, "logprobs is not supported with reasoning") {
+		if status, message := museRefusal(t, exchange(t, recorded, "muse-ember-1.1 logprobs")); status != outcome.InvalidRequest || !strings.Contains(message, "logprobs is not supported with reasoning") {
 			t.Fatalf("Google's refusal reaches the client as %s with %q", status, message)
 		}
 	})

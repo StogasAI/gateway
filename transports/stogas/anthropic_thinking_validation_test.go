@@ -3,6 +3,7 @@ package stogas
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,23 +142,17 @@ func TestClaudeProgressUpdatesReachChatClients(t *testing.T) {
 	// A streaming client joins the deltas of each detail and call by index. The hidden reasoning
 	// streams as a signature alone, so its detail has no text.
 	streaming := resolvedChatValidationState(t, request+`,"stream":true}`)
-	streamState := anthropic.NewAnthropicStreamState()
 	type detail struct{ text, signature *string }
 	var details []detail
 	var calls []string
 	streamed := ""
-	for _, event := range anthropicStreamEvents(t, claudeProgressUpdateBlocks, "tool_use") {
-		chunk, bifrostErr, _ := event.ToBifrostChatCompletionStream(ctx, "", streamState)
-		if bifrostErr != nil {
-			t.Fatalf("convert %s: %v", event.Type, bifrostErr.Error)
+	for _, streamChunk := range claudeStreamChunks(t, testCallContext(t, nil), anthropicStreamLines(t, claudeProgressUpdateBlocks, "tool_use"), false) {
+		if err := streaming.Adapter.IngestChunk(streaming, streamChunk); err != nil {
+			t.Fatalf("ingest: %v", err)
 		}
-		if chunk == nil {
+		chunk := streamChunk.BifrostChatResponse
+		if chunk == nil || len(chunk.Choices) == 0 {
 			continue
-		}
-		// The provider's stream loop names the message on every chunk.
-		chunk.ID, chunk.Model = "msg_01updates", "claude-fable-5-1"
-		if err := streaming.Adapter.IngestChunk(streaming, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
-			t.Fatalf("ingest %s: %v", event.Type, err)
 		}
 		delta := chunk.Choices[0].ChatStreamResponseChoice.Delta
 		if delta == nil {
@@ -258,6 +253,19 @@ func TestClaudeProgressUpdatesReachResponsesClients(t *testing.T) {
 // anthropicStreamEvents streams the content blocks of a reply as Anthropic does.
 func anthropicStreamEvents(t *testing.T, blocks, stopReason string) []anthropic.AnthropicStreamEvent {
 	t.Helper()
+	lines := anthropicStreamLines(t, blocks, stopReason)
+	events := make([]anthropic.AnthropicStreamEvent, len(lines))
+	for index, line := range lines {
+		if err := json.Unmarshal(line, &events[index]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return events
+}
+
+// anthropicStreamLines is anthropicStreamEvents as Anthropic writes them.
+func anthropicStreamLines(t *testing.T, blocks, stopReason string) []json.RawMessage {
+	t.Helper()
 	var content []map[string]json.RawMessage
 	if err := json.Unmarshal([]byte("["+blocks+"]"), &content); err != nil {
 		t.Fatal(err)
@@ -292,33 +300,81 @@ func anthropicStreamEvents(t *testing.T, blocks, stopReason string) []anthropic.
 		lines = append(lines, `{"type":"content_block_stop","index":`+strconv.Itoa(index)+`}`)
 	}
 	lines = append(lines, `{"type":"message_delta","delta":{"stop_reason":"`+stopReason+`","stop_sequence":null},"usage":{"output_tokens":60}}`, `{"type":"message_stop"}`)
-	events := make([]anthropic.AnthropicStreamEvent, len(lines))
+	events := make([]json.RawMessage, len(lines))
 	for index, line := range lines {
-		if err := json.Unmarshal([]byte(line), &events[index]); err != nil {
-			t.Fatal(err)
-		}
+		events[index] = json.RawMessage(line)
 	}
 	return events
 }
 
-// A request can ask what a reply shows of Claude's thinking without an effort. A model that
-// thinks without being asked keeps that default and gets the display; a model that does not gets
-// no thinking setting. Before, the Chat request turned reasoning off, and both lost the display.
+// What a request says of Claude's thinking without an effort leaves the thinking itself alone. A
+// model that thinks without being asked shows it in the display that the request asks for: a Chat
+// client gets it summarized unless it asks otherwise, and a Responses client only when it asks. A
+// model that does not think by default gets no thinking setting, and neither does a hidden display,
+// which is every such model's own default.
 func TestClaudeDisplayWithoutAnEffortKeepsTheDefaultThinking(t *testing.T) {
-	for _, test := range []struct{ model, display, want string }{
-		{"anthropic-claude-fable-5-1", "updates", `{"type":"adaptive","display":"updates"}`},
-		{"anthropic-claude-opus-5", "summarized", `{"type":"adaptive","display":"summarized"}`},
-		{"anthropic-claude-haiku-5-5", "omitted", `{"type":"adaptive","display":"omitted"}`},
-		{"anthropic-claude-opus-4-8", "summarized", ""},
+	const summarized, updates = `{"type":"adaptive","display":"summarized"}`, `{"type":"adaptive","display":"updates"}`
+	for _, test := range []struct{ model, display, chat, responses string }{
+		{"anthropic-claude-fable-5-1", "updates", updates, updates},
+		{"anthropic-claude-fable-5-1", "", summarized, ""},
+		{"anthropic-claude-opus-5", "summarized", summarized, summarized},
+		{"anthropic-claude-haiku-5-5", "omitted", "", ""},
+		{"anthropic-claude-haiku-5-5", "", summarized, ""},
+		{"anthropic-claude-opus-4-8", "summarized", "", ""},
+		{"anthropic-claude-opus-4-8", "", "", ""},
 	} {
-		summary := map[string]string{"updates": "updates", "summarized": "auto", "omitted": "none"}[test.display]
-		for path, request := range map[string]string{
-			"/v1/chat/completions": `{"model":"` + test.model + `","reasoning":{"display":"` + test.display + `"},"messages":[{"role":"user","content":"hi"}]}`,
-			"/v1/responses":        `{"model":"` + test.model + `","reasoning":{"summary":"` + summary + `"},"input":"hi"}`,
+		chat, responses := "", ""
+		if test.display != "" {
+			summary := map[string]string{"updates": "updates", "summarized": "auto", "omitted": "none"}[test.display]
+			chat, responses = `"reasoning":{"display":"`+test.display+`"},`, `"reasoning":{"summary":"`+summary+`"},`
+		}
+		for _, sent := range []struct{ path, request, want string }{
+			{"/v1/chat/completions", chat + `"messages":[{"role":"user","content":"hi"}]`, test.chat},
+			{"/v1/responses", responses + `"input":"hi"`, test.responses},
 		} {
-			body, _, _ := providerBody(t, path, request)
-			if got := string(body["thinking"]); got != test.want || body["output_config"] != nil {
-				t.Errorf("%s %s display %s: thinking = %s, output_config = %s, want %s", path, test.model, test.display, got, body["output_config"], test.want)
+			body, _, _ := providerBody(t, sent.path, `{"model":"`+test.model+`",`+sent.request+`}`)
+			if got := string(body["thinking"]); got != sent.want && (sent.want == "" || !sameJSON(t, []byte(got), []byte(sent.want))) || body["output_config"] != nil {
+				t.Errorf("%s %s display %q: thinking = %s, output_config = %s, want %s", sent.path, test.model, test.display, got, body["output_config"], sent.want)
+			}
+		}
+	}
+}
+
+// A Messages request's thinking reaches every hosting as the client sent it, without the display
+// that Chat and Responses requests get when they name none.
+func TestMessagesThinkingReachesEveryClaudeHostingAsSent(t *testing.T) {
+	hostings := maps.Clone(claudeCodeDeployments)
+	hostings["claude-haiku-5-5"] = []string{"anthropic-claude-haiku-5-5"}
+	hostings["claude-fable-5-1"] = []string{"anthropic-claude-fable-5-1", "aws-claude-fable-5-1", "aws-claude-fable-5-1-anthropic-hosted",
+		"google-cloud-claude-fable-5-1", "google-cloud-claude-fable-5-1-anthropic-hosted"}
+	for _, test := range []struct{ model, thinking, beta string }{
+		{"claude-fable-5-1", ``, ""},
+		{"claude-fable-5-1", `{"type":"adaptive"}`, ""},
+		{"claude-fable-5-1", `{"type":"adaptive","display":"titles"}`, "thinking-display-titles-2026-12-01"},
+		{"claude-opus-5-5", ``, ""},
+		{"claude-opus-5-5", `{"type":"adaptive"}`, ""},
+		{"claude-opus-5-5", `{"type":"adaptive","display":"omitted"}`, ""},
+		{"claude-opus-5-5", `{"type":"adaptive","display":"summarized"}`, ""},
+		{"claude-opus-5-5", `{"type":"adaptive","display":"titles"}`, "thinking-display-titles-2026-12-01"},
+		{"claude-haiku-5-5", `{"type":"disabled"}`, ""},
+		{"claude-sonnet-4-6", `{"type":"enabled","budget_tokens":2048}`, ""},
+		{"claude-sonnet-4-6", `{"type":"enabled","budget_tokens":2048,"display":"omitted"}`, ""},
+	} {
+		for _, deploymentID := range hostings[test.model] {
+			body := `{"max_tokens":4096,"messages":[{"role":"user","content":"hi"}]`
+			if test.thinking != "" {
+				body += `,"thinking":` + test.thinking
+			}
+			hosting, notes, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: test.thinking, AnthropicBeta: test.beta, Body: json.RawMessage(body + `}`)}, deploymentID)
+			got := ""
+			if hosting["thinking"] != nil {
+				got = encodeJSON(t, hosting["thinking"])
+			}
+			if got != test.thinking && (got == "" || test.thinking == "" || !sameJSON(t, []byte(got), []byte(test.thinking))) || hosting["output_config"] != nil {
+				t.Errorf("%s: thinking = %s with %v, want %s", deploymentID, got, hosting["output_config"], test.thinking)
+			}
+			if test.beta != "" && !strings.Contains(strings.Join(notes, "\n"), test.beta) {
+				t.Errorf("%s: the call lost beta %s: %v", deploymentID, test.beta, notes)
 			}
 		}
 	}

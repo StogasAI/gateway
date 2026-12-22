@@ -43,6 +43,7 @@ type BedrockProvider struct {
 	customProviderConfig  *schemas.CustomProviderConfig // Custom provider config
 	sendBackRawRequest    bool                          // Whether to include raw request in BifrostResponse
 	sendBackRawResponse   bool                          // Whether to include raw response in BifrostResponse
+	disableStore          bool                          // Whether to force store=false on OpenAI-compatible requests
 }
 
 // bedrockChatResponsePool provides a pool for Bedrock response objects.
@@ -155,6 +156,7 @@ func NewBedrockProvider(config *schemas.ProviderConfig, logger schemas.Logger) (
 		customProviderConfig:  config.CustomProviderConfig,
 		sendBackRawRequest:    config.SendBackRawRequest,
 		sendBackRawResponse:   config.SendBackRawResponse,
+		disableStore:          config.OpenAIConfig != nil && config.OpenAIConfig.DisableStore,
 	}, nil
 }
 
@@ -339,15 +341,13 @@ func (progress *converseStreamProgress) observe(message eventstream.Message, eve
 	}
 }
 
-// incompleteError reports a stream Bedrock ended before messageStop. It bills
-// the usage Bedrock reported before the stream ended.
-func (progress *converseStreamProgress) incompleteError(usage *schemas.BifrostLLMUsage) *schemas.BifrostError {
-	streamError := providerUtils.NewBifrostUpstreamConnectionError(
+// incompleteError reports a stream Bedrock ended before messageStop. It is the
+// provider failing the turn, so it carries no billed usage.
+func (progress *converseStreamProgress) incompleteError() *schemas.BifrostError {
+	return providerUtils.NewBifrostUpstreamConnectionError(
 		fmt.Sprintf("Bedrock Converse stream ended before messageStop (events: %d, last event: %q)", progress.eventCount, progress.lastEventType),
 		io.ErrUnexpectedEOF,
 	)
-	streamError.ExtraFields.BilledUsage = usage
-	return streamError
 }
 
 // newBedrockStreamException builds a BifrostError from an AWS EventStream
@@ -730,9 +730,6 @@ func signWithCredentials(ctx context.Context, req *http.Request, creds aws.Crede
 // warm call fetches nothing.
 func ResolveAWSCredentials(ctx *schemas.BifrostContext, keyCfg *schemas.BedrockKeyConfig, region string) (aws.Credentials, *schemas.BifrostError) {
 	provider, err := awsauth.CredentialsProvider(ctx, awsAuthConfig(keyCfg), region)
-	if errors.Is(err, schemas.ErrHostCloudCredentials) {
-		return aws.Credentials{}, providerUtils.NewConfigurationError(err.Error())
-	}
 	if err != nil {
 		return aws.Credentials{}, providerUtils.NewBifrostOperationError("failed to load aws config", err)
 	}
@@ -754,26 +751,6 @@ func ResolveAWSCredentials(ctx *schemas.BifrostContext, keyCfg *schemas.BedrockK
 		return aws.Credentials{}, providerUtils.NewBifrostOperationError("failed to retrieve aws credentials", err)
 	}
 	return creds, nil
-}
-
-const bedrockAWSSignedCredentialsRequired = "bedrock access_key and secret_key are required for AWS-signed operations when value is set"
-
-// prepareBedrockAWSSignedKey prevents a Bedrock bearer API key from silently
-// selecting the host AWS credential chain for operations that require SigV4.
-// An empty value selects IAM authentication and may intentionally use the
-// default credential chain. A key that combines bearer and AWS authentication
-// must provide a complete, resolved static credential pair.
-func prepareBedrockAWSSignedKey(key *schemas.Key) *schemas.BifrostError {
-	if key.BedrockKeyConfig == nil {
-		key.BedrockKeyConfig = &schemas.BedrockKeyConfig{}
-	}
-
-	apiKeyConfigured := key.Value.GetValue() != "" || key.Value.GetRawRef() != ""
-	if apiKeyConfigured && (key.BedrockKeyConfig.AccessKey.GetValue() == "" || key.BedrockKeyConfig.SecretKey.GetValue() == "") {
-		return providerUtils.NewConfigurationError(bedrockAWSSignedCredentialsRequired)
-	}
-
-	return nil
 }
 
 // awsAuthConfig maps a Bedrock key's AWS credential fields onto awsauth.Config.
@@ -1589,6 +1566,7 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 			}
 		}()
 		var finishReason *string
+		var stopSequence *string // matched sequence from messageStop's additionalModelResponseFields
 		var progress converseStreamProgress
 		dsml := NewDSMLStreamFilter(ctx, request.Model)
 		chunkIndex := 0
@@ -1669,7 +1647,7 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 					if !progress.messageStopped {
 						normalizeUsage()
 						ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
-						streamErr := providerUtils.EnrichError(ctx, progress.incompleteError(usage), jsonData, progress.lastPayload, provider.sendBackRawRequest, provider.sendBackRawResponse, time.Since(startTime))
+						streamErr := providerUtils.EnrichError(ctx, progress.incompleteError(), jsonData, progress.lastPayload, provider.sendBackRawRequest, provider.sendBackRawResponse, time.Since(startTime))
 						providerUtils.ProcessAndSendBifrostError(ctx, postHookRunner, streamErr, responseChan, provider.logger, postHookSpanFinalizer)
 						return
 					}
@@ -1768,7 +1746,10 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 				}
 
 				if streamEvent.StopReason != nil {
-					finishReason = schemas.Ptr(bedrockChatFinishReason(*streamEvent.StopReason))
+					finishReason = schemas.Ptr(anthropic.ConvertAnthropicFinishReasonToBifrost(anthropic.AnthropicStopReason(*streamEvent.StopReason)))
+					if bedrockStopReasonIsLossy(*streamEvent.StopReason) {
+						stopSequence = bedrockMatchedStopSequence(streamEvent.AdditionalModelResponseFields)
+					}
 
 					// Override finish reason for structured output
 					// When structured output is used, tool_use stop reason should appear as "stop" to the client
@@ -1878,6 +1859,7 @@ func (provider *BedrockProvider) ChatCompletionStream(ctx *schemas.BifrostContex
 
 		// Send final chunk with accumulated usage
 		response := providerUtils.CreateBifrostChatCompletionChunkResponse(id, usage, finishReason, chunkIndex, request.Model, 0)
+		response.Choices[0].StopSequence = stopSequence
 		if sendRaw {
 			held.Attach(&response.ExtraFields, true)
 		}
@@ -2168,7 +2150,7 @@ func (provider *BedrockProvider) ResponsesStream(ctx *schemas.BifrostContext, po
 					if !progress.messageStopped {
 						normalizeUsage()
 						ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
-						streamErr := providerUtils.EnrichError(ctx, progress.incompleteError(billedUsage), jsonData, progress.lastPayload, provider.sendBackRawRequest, provider.sendBackRawResponse, time.Since(startTime))
+						streamErr := providerUtils.EnrichError(ctx, progress.incompleteError(), jsonData, progress.lastPayload, provider.sendBackRawRequest, provider.sendBackRawResponse, time.Since(startTime))
 						providerUtils.ProcessAndSendBifrostError(ctx, postHookRunner, streamErr, responseChan, provider.logger, postHookSpanFinalizer)
 						return
 					}
@@ -2968,10 +2950,6 @@ func (provider *BedrockProvider) FileUpload(ctx *schemas.BifrostContext, key sch
 		s3Prefix = bucketPrefix + s3Prefix
 	}
 
-	if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-		return nil, authErr
-	}
-
 	region := DefaultBedrockRegion
 	if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 		region = key.BedrockKeyConfig.Region.GetValue()
@@ -3109,9 +3087,6 @@ func (provider *BedrockProvider) FileList(ctx *schemas.BifrostContext, keys []sc
 			HasMore: false,
 		}, nil
 	}
-	if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-		return nil, authErr
-	}
 
 	region := DefaultBedrockRegion
 	if key.BedrockKeyConfig != nil {
@@ -3238,11 +3213,6 @@ func (provider *BedrockProvider) FileRetrieve(ctx *schemas.BifrostContext, keys 
 
 	var keyErrs s3KeyErrors
 	for _, key := range keys {
-		if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-			keyErrs.local = authErr
-			continue
-		}
-
 		region := DefaultBedrockRegion
 		if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 			region = key.BedrockKeyConfig.Region.GetValue()
@@ -3344,11 +3314,6 @@ func (provider *BedrockProvider) FileDelete(ctx *schemas.BifrostContext, keys []
 
 	var keyErrs s3KeyErrors
 	for _, key := range keys {
-		if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-			keyErrs.local = authErr
-			continue
-		}
-
 		region := DefaultBedrockRegion
 		if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 			region = key.BedrockKeyConfig.Region.GetValue()
@@ -3433,11 +3398,6 @@ func (provider *BedrockProvider) FileContent(ctx *schemas.BifrostContext, keys [
 
 	var keyErrs s3KeyErrors
 	for _, key := range keys {
-		if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-			keyErrs.local = authErr
-			continue
-		}
-
 		region := DefaultBedrockRegion
 		if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 			region = key.BedrockKeyConfig.Region.GetValue()
@@ -3515,9 +3475,6 @@ func (provider *BedrockProvider) BatchCreate(ctx *schemas.BifrostContext, key sc
 	if err := providerUtils.CheckOperationAllowed(schemas.Bedrock, provider.customProviderConfig, schemas.BatchCreateRequest); err != nil {
 		provider.logger.Error("batch create is not allowed for Bedrock provider", "error", err)
 		return nil, err
-	}
-	if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-		return nil, authErr
 	}
 
 	// Resolve the batch service role
@@ -3770,9 +3727,6 @@ func (provider *BedrockProvider) BatchList(ctx *schemas.BifrostContext, keys []s
 			HasMore: false,
 		}, nil
 	}
-	if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-		return nil, authErr
-	}
 
 	region := DefaultBedrockRegion
 	if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
@@ -3979,11 +3933,6 @@ func (provider *BedrockProvider) BatchRetrieve(ctx *schemas.BifrostContext, keys
 
 	var lastErr *schemas.BifrostError
 	for _, key := range keys {
-		if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-			lastErr = authErr
-			continue
-		}
-
 		region := DefaultBedrockRegion
 		if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 			region = key.BedrockKeyConfig.Region.GetValue()
@@ -4132,11 +4081,6 @@ func (provider *BedrockProvider) BatchCancel(ctx *schemas.BifrostContext, keys [
 
 	var lastErr *schemas.BifrostError
 	for _, key := range keys {
-		if authErr := prepareBedrockAWSSignedKey(&key); authErr != nil {
-			lastErr = authErr
-			continue
-		}
-
 		region := DefaultBedrockRegion
 		if key.BedrockKeyConfig.Region != nil && key.BedrockKeyConfig.Region.GetValue() != "" {
 			region = key.BedrockKeyConfig.Region.GetValue()
@@ -4380,7 +4324,8 @@ func (provider *BedrockProvider) getModelPathAndRegion(ctx *schemas.BifrostConte
 // search) is counted with that same native Anthropic body under "invokeModel",
 // so the count matches what the model will be billed for and the Converse
 // converter never sees features it cannot express. Everything else keeps the
-// Converse shape.
+// Converse shape. Fields CountTokens refuses but the inference APIs accept are
+// dropped (dropCountTokensRefusedFields).
 func (provider *BedrockProvider) buildCountTokensBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest) ([]byte, error) {
 	countTokensReq := &BedrockCountTokensRequest{}
 	if responsesUsesAnthropicInvokePath(ctx, request) {
@@ -4392,6 +4337,9 @@ func (provider *BedrockProvider) buildCountTokensBody(ctx *schemas.BifrostContex
 		if bifrostErr != nil {
 			return nil, fmt.Errorf("build InvokeModel body for count-tokens: %s", bifrostErr.Error.Message)
 		}
+		if body, err = dropCountTokensRefusedFields(body, "output_config"); err != nil {
+			return nil, err
+		}
 		countTokensReq.Input.InvokeModel = &BedrockCountTokensInvokeModelInput{Body: body}
 		return providerUtils.MarshalSorted(countTokensReq)
 	}
@@ -4400,7 +4348,11 @@ func (provider *BedrockProvider) buildCountTokensBody(ctx *schemas.BifrostContex
 		return nil, err
 	}
 	countTokensReq.Input.Converse = converseReq
-	return providerUtils.MarshalSorted(countTokensReq)
+	body, err := providerUtils.MarshalSorted(countTokensReq)
+	if err != nil {
+		return nil, err
+	}
+	return dropCountTokensRefusedFields(body, "input.converse.additionalModelRequestFields.output_config")
 }
 
 func (provider *BedrockProvider) CountTokens(ctx *schemas.BifrostContext, key schemas.Key, request *schemas.BifrostResponsesRequest) (*schemas.BifrostCountTokensResponse, *schemas.BifrostError) {
@@ -4418,8 +4370,14 @@ func (provider *BedrockProvider) CountTokens(ctx *schemas.BifrostContext, key sc
 		return nil, providerUtils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
 	}
 
-	// Format the path with proper model identifier
-	path, _ := provider.getModelPathAndRegion(ctx, "count-tokens", request.Model, key)
+	// AWS counts only under a foundation-model id and refuses every inference profile
+	// ("doesn't support counting tokens"), so a cross-region id is counted as the model it
+	// routes to. An ARN hides its model, so it keeps its own path.
+	countModel := request.Model
+	if resolveBedrockARN(ctx, key) == "" {
+		countModel = bedrockFoundationModelID(request.Model)
+	}
+	path, _ := provider.getModelPathAndRegion(ctx, "count-tokens", countModel, key)
 
 	// Send the request
 	responseBody, latency, providerResponseHeaders, bifrostErr := provider.completeRequest(ctx, jsonData, path, key, request.Model)

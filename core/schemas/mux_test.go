@@ -321,8 +321,8 @@ func TestToResponsesMessages_BlockTextBeforeToolCallsMatchesStringShape(t *testi
 		t.Fatalf("expected text message + function_call, got %d", len(out))
 	}
 	msg := out[0]
-	if msg.Status != nil {
-		t.Fatalf("expected no status on a history item, got %q", *msg.Status)
+	if msg.Status == nil || *msg.Status != "completed" {
+		t.Fatalf("expected status completed on the text message, got %#v", msg.Status)
 	}
 	if msg.Content == nil || len(msg.Content.ContentBlocks) != 1 {
 		t.Fatalf("expected one content block, got %#v", msg.Content)
@@ -387,7 +387,7 @@ func TestToChatMessages_RoundTripKeepsReasoningTextAndCallsOnOneTurn(t *testing.
 
 // TestToResponsesMessages_AssistantTextBlocksMatchStringContent pins that
 // assistant text sent as content blocks converts like string content: an
-// output_text block with annotations and logprobs, and no status, which describes a reply.
+// output_text block with annotations and logprobs, and a completed status.
 func TestToResponsesMessages_AssistantTextBlocksMatchStringContent(t *testing.T) {
 	text := "Let me list the files first."
 	toolCalls := []ChatAssistantMessageToolCall{
@@ -414,8 +414,8 @@ func TestToResponsesMessages_AssistantTextBlocksMatchStringContent(t *testing.T)
 				t.Fatalf("expected a text message first, got %#v", out)
 			}
 			msg := out[0]
-			if msg.Status != nil {
-				t.Errorf("status = %q, want none", *msg.Status)
+			if msg.Status == nil || *msg.Status != "completed" {
+				t.Errorf("status = %v, want completed", msg.Status)
 			}
 			block := msg.Content.ContentBlocks[0]
 			if block.Type != ResponsesOutputMessageContentTypeText {
@@ -588,6 +588,35 @@ func TestToResponsesMessages_EmitsReasoningMessageBeforeTextContent(t *testing.T
 	}
 	if out[1].Type == nil || *out[1].Type != ResponsesMessageTypeMessage {
 		t.Fatalf("expected second message to be a regular assistant message, got %#v", out[1].Type)
+	}
+}
+
+// TestToChatRequest_PerMessageEffortForFallback: chat has no per-message effort, so the
+// effort-only system item must not reach a chat provider as an empty system message, and the
+// reply runs at the level in effect rather than the request-level one.
+func TestToChatRequest_PerMessageEffortForFallback(t *testing.T) {
+	var input []ResponsesMessage
+	if err := json.Unmarshal([]byte(`[
+		{"type":"message","role":"user","content":"Review this diff."},
+		{"type":"message","role":"system","content":[],"output_config":{"effort":"high"}}
+	]`), &input); err != nil {
+		t.Fatal(err)
+	}
+	req := &BifrostResponsesRequest{
+		Input:  input,
+		Params: &ResponsesParameters{Reasoning: &ResponsesParametersReasoning{Effort: Ptr("low")}},
+	}
+
+	chatReq := req.ToChatRequest()
+	if len(chatReq.Input) != 1 || chatReq.Input[0].Role != ChatMessageRoleUser {
+		raw, _ := json.Marshal(chatReq.Input)
+		t.Fatalf("expected only the user message, got %s", raw)
+	}
+	if chatReq.Params == nil || chatReq.Params.Reasoning == nil || chatReq.Params.Reasoning.Effort == nil || *chatReq.Params.Reasoning.Effort != "high" {
+		t.Fatalf("reasoning effort = %+v, want high", chatReq.Params)
+	}
+	if *req.Params.Reasoning.Effort != "low" || len(req.Input) != 2 {
+		t.Fatal("caller's request was modified")
 	}
 }
 
@@ -937,31 +966,27 @@ func TestToBifrostResponsesStreamResponse_MissingDeltaKeyWithFinishReasonStillCo
 }
 
 func TestToBifrostResponsesResponse_MapsLengthToIncomplete(t *testing.T) {
-	// Anthropic's full context window passes through Chat Completions under its own name.
-	for _, length := range []string{string(BifrostFinishReasonLength), "model_context_window_exceeded"} {
-		t.Run(length, func(t *testing.T) {
-			resp := (&BifrostChatResponse{
-				Choices: []BifrostResponseChoice{
-					{FinishReason: &length},
-				},
-			}).ToBifrostResponsesResponse()
+	length := string(BifrostFinishReasonLength)
+	resp := (&BifrostChatResponse{
+		Choices: []BifrostResponseChoice{
+			{FinishReason: &length},
+		},
+	}).ToBifrostResponsesResponse()
 
-			if resp == nil || resp.Status == nil {
-				t.Fatal("expected status to be set")
-			}
-			if *resp.Status != "incomplete" {
-				t.Fatalf("expected status %q, got %q", "incomplete", *resp.Status)
-			}
-			if resp.IncompleteDetails == nil {
-				t.Fatal("expected incomplete_details to be set")
-			}
-			if resp.IncompleteDetails.Reason != "max_output_tokens" {
-				t.Fatalf("expected incomplete_details.reason %q, got %q", "max_output_tokens", resp.IncompleteDetails.Reason)
-			}
-			if resp.StopReason == nil || *resp.StopReason != length {
-				t.Fatalf("expected stop_reason %q, got %v", length, resp.StopReason)
-			}
-		})
+	if resp == nil || resp.Status == nil {
+		t.Fatal("expected status to be set")
+	}
+	if *resp.Status != "incomplete" {
+		t.Fatalf("expected status %q, got %q", "incomplete", *resp.Status)
+	}
+	if resp.IncompleteDetails == nil {
+		t.Fatal("expected incomplete_details to be set")
+	}
+	if resp.IncompleteDetails.Reason != "max_output_tokens" {
+		t.Fatalf("expected incomplete_details.reason %q, got %q", "max_output_tokens", resp.IncompleteDetails.Reason)
+	}
+	if resp.StopReason == nil || *resp.StopReason != length {
+		t.Fatalf("expected stop_reason %q, got %v", length, resp.StopReason)
 	}
 }
 
@@ -987,29 +1012,24 @@ func TestToBifrostResponsesResponse_MapsToolCallsToCompleted(t *testing.T) {
 	}
 }
 
-// A Responses reply has no alternatives, so the first choice is the reply. Converted requests
-// never ask for more than one.
-func TestToBifrostResponsesResponse_TakesFirstChoice(t *testing.T) {
+func TestToBifrostResponsesResponse_PrioritizesLengthAcrossChoices(t *testing.T) {
 	stop := string(BifrostFinishReasonStop)
 	length := string(BifrostFinishReasonLength)
-	message := func(text string) *ChatNonStreamResponseChoice {
-		return &ChatNonStreamResponseChoice{Message: &ChatMessage{
-			Role: ChatMessageRoleAssistant, Content: &ChatMessageContent{ContentStr: Ptr(text)},
-		}}
-	}
 	resp := (&BifrostChatResponse{
-		ID: "chatcmpl-1",
 		Choices: []BifrostResponseChoice{
-			{Index: 0, FinishReason: &stop, ChatNonStreamResponseChoice: message("first")},
-			{Index: 1, FinishReason: &length, ChatNonStreamResponseChoice: message("second")},
+			{FinishReason: &stop},
+			{FinishReason: &length},
 		},
 	}).ToBifrostResponsesResponse()
 
-	if resp == nil || resp.Status == nil || *resp.Status != ResponsesResponseStatusCompleted {
-		t.Fatalf("status = %v, want completed", resp.Status)
+	if resp == nil || resp.Status == nil {
+		t.Fatal("expected status to be set")
 	}
-	if len(resp.Output) != 1 || *resp.Output[0].Content.ContentBlocks[0].Text != "first" {
-		t.Fatalf("output = %+v, want only the first choice's message", resp.Output)
+	if *resp.Status != "incomplete" {
+		t.Fatalf("expected status %q, got %q", "incomplete", *resp.Status)
+	}
+	if resp.IncompleteDetails == nil || resp.IncompleteDetails.Reason != "max_output_tokens" {
+		t.Fatal("expected max_output_tokens incomplete_details")
 	}
 }
 
@@ -1036,8 +1056,7 @@ func TestToBifrostResponsesResponse_UnknownFinishReasonLeavesStatusUnset(t *test
 }
 
 func TestToBifrostResponsesResponse_MapsContentFilterToIncomplete(t *testing.T) {
-	// Anthropic's refusal is a classifier stopping the reply.
-	for _, finish := range []string{"content_filter", "guardrail_intervened", "refusal"} {
+	for _, finish := range []string{"content_filter", "guardrail_intervened"} {
 		t.Run(finish, func(t *testing.T) {
 			fr := finish
 			resp := (&BifrostChatResponse{
@@ -1307,8 +1326,9 @@ func TestToBifrostResponsesStreamResponse_ToolCallsOnlyInCompletedOutput(t *test
 }
 
 // TestToBifrostResponsesStreamResponse_ContentAfterToolStartNotEmittedPastDone pins the
-// /v1/responses side of text -> tool_call -> text: no item takes a delta after its
-// output_item.done, and the trailing delta.content reaches the message.
+// /v1/responses side of text -> tool_call -> text: once the tool call closes the text
+// item (output_item.done), a trailing delta.content must not emit an output_text.delta
+// on that finished item, and must not leak into the completed output text.
 func TestToBifrostResponsesStreamResponse_ContentAfterToolStartNotEmittedPastDone(t *testing.T) {
 	state := AcquireChatToResponsesStreamState()
 	defer ReleaseChatToResponsesStreamState(state)
@@ -1347,26 +1367,29 @@ func TestToBifrostResponsesStreamResponse_ContentAfterToolStartNotEmittedPastDon
 		switch evt.Type {
 		case ResponsesStreamResponseTypeOutputItemDone:
 			doneIndices[*evt.OutputIndex] = true
-		case ResponsesStreamResponseTypeOutputTextDelta, ResponsesStreamResponseTypeFunctionCallArgumentsDelta:
+		case ResponsesStreamResponseTypeOutputTextDelta:
 			if doneIndices[*evt.OutputIndex] {
-				t.Fatalf("%s %q emitted for output_index %d after its output_item.done", evt.Type, *evt.Delta, *evt.OutputIndex)
+				t.Fatalf("output_text.delta %q emitted for output_index %d after its output_item.done", *evt.Delta, *evt.OutputIndex)
 			}
 		case ResponsesStreamResponseTypeCompleted:
 			completed = evt
 		}
 	}
 
-	// The newline that arrived between the call's deltas joins the message, which the call
-	// follows, as in a unary reply.
-	if completed == nil || completed.Response == nil || len(completed.Response.Output) != 2 {
-		t.Fatalf("expected response.completed with two items, got %+v", completed)
+	if completed == nil || completed.Response == nil {
+		t.Fatal("expected response.completed event")
 	}
-	output := completed.Response.Output
-	if got := *output[0].Content.ContentBlocks[0].Text; got != text+newline {
-		t.Fatalf("message text = %q, want %q", got, text+newline)
-	}
-	if output[1].Arguments == nil || *output[1].Arguments != `{"command":"echo hi"}` {
-		t.Fatalf("function_call arguments = %v, want %q", output[1].Arguments, `{"command":"echo hi"}`)
+	for _, item := range completed.Response.Output {
+		if item.Type != nil && *item.Type == ResponsesMessageTypeMessage {
+			if got := *item.Content.ContentBlocks[0].Text; got != text {
+				t.Fatalf("completed text = %q, want %q", got, text)
+			}
+		}
+		if item.Type != nil && *item.Type == ResponsesMessageTypeFunctionCall {
+			if item.Arguments == nil || *item.Arguments != `{"command":"echo hi"}` {
+				t.Fatalf("function_call arguments = %v, want %q", item.Arguments, `{"command":"echo hi"}`)
+			}
+		}
 	}
 }
 
@@ -1835,7 +1858,7 @@ func TestToBifrostResponsesStreamResponse_ReasoningOpensThinkingBlock(t *testing
 					textOutputIndex = *e.OutputIndex
 				}
 			}
-		case ResponsesStreamResponseTypeReasoningTextDelta:
+		case ResponsesStreamResponseTypeReasoningSummaryTextDelta:
 			if firstReasoningDeltaIdx == -1 {
 				firstReasoningDeltaIdx = i
 			}
@@ -2054,7 +2077,7 @@ func TestResponsesChatBridgeCarriesServedTier(t *testing.T) {
 	chunk := (&BifrostResponsesStreamResponse{
 		Type:     ResponsesStreamResponseTypeCompleted,
 		Response: &BifrostResponsesResponse{Status: Ptr(ResponsesResponseStatusCompleted), ServiceTier: &tier, Speed: &speed, InferenceGeo: &geo},
-	}).ToBifrostChatResponse(&ResponsesToChatStreamState{})
+	}).ToBifrostChatResponse()
 	if chunk.ServiceTier == nil || *chunk.ServiceTier != tier {
 		t.Fatalf("responses stream->chat chunk dropped service_tier: %v", chunk.ServiceTier)
 	}
@@ -2125,7 +2148,7 @@ func TestResponsesStreamToBifrostChatResponse_MapsIncompleteContentFilter(t *tes
 		},
 	}
 
-	resp := chunk.ToBifrostChatResponse(&ResponsesToChatStreamState{})
+	resp := chunk.ToBifrostChatResponse()
 	if resp == nil || len(resp.Choices) == 0 {
 		t.Fatal("expected at least one choice")
 	}
@@ -2452,6 +2475,88 @@ func TestReasoningItemIDSurvivesChatRoundTrip(t *testing.T) {
 		t.Fatalf("replay minted a new id instead of reusing the original: %#v", replayed[0].ID)
 	}
 
+	t.Run("no recorded id still mints a fresh rs_ id", func(t *testing.T) {
+		cm := &ChatMessage{
+			Role: ChatMessageRoleAssistant,
+			ChatAssistantMessage: &ChatAssistantMessage{
+				ReasoningDetails: []ChatReasoningDetails{{Index: 0, Type: BifrostReasoningDetailsTypeEncrypted, Data: &encrypted}},
+			},
+		}
+		out := cm.ToResponsesMessages()
+		if len(out) == 0 || out[0].ID == nil || !strings.HasPrefix(*out[0].ID, "rs_") || len(*out[0].ID) <= len("rs_") {
+			t.Fatalf("expected a freshly minted rs_ id, got %#v", out)
+		}
+	})
+
+	t.Run("the encrypted detail's id wins when several reasoning items merge", func(t *testing.T) {
+		cm := &ChatMessage{
+			Role: ChatMessageRoleAssistant,
+			ChatAssistantMessage: &ChatAssistantMessage{
+				ReasoningDetails: []ChatReasoningDetails{
+					{ID: Ptr("rs_summary_only"), Index: 0, Type: BifrostReasoningDetailsTypeSummary, Summary: Ptr("s")},
+					{ID: Ptr("rs_with_token"), Index: 1, Type: BifrostReasoningDetailsTypeEncrypted, Data: &encrypted},
+				},
+			},
+		}
+		out := cm.ToResponsesMessages()
+		if len(out) == 0 || out[0].ID == nil || *out[0].ID != "rs_with_token" {
+			t.Fatalf("expected the id paired with the encrypted token, got %#v", out[0].ID)
+		}
+	})
+}
+
+// The id sent with a reasoning item must be the one its encrypted token was issued with. When the
+// token's own detail carries no id, borrowing another detail's id would pair the token with an id it
+// was never issued with (OpenAI rejects that), so a fresh id is minted instead.
+func TestReasoningIDIsTakenFromTheEncryptedDetailThatIsEmitted(t *testing.T) {
+	tokenA, tokenB := "token-A", "token-B"
+	replay := func(details ...ChatReasoningDetails) ResponsesMessage {
+		t.Helper()
+		out := (&ChatMessage{Role: ChatMessageRoleAssistant, ChatAssistantMessage: &ChatAssistantMessage{ReasoningDetails: details}}).ToResponsesMessages()
+		if len(out) == 0 || out[0].Type == nil || *out[0].Type != ResponsesMessageTypeReasoning {
+			t.Fatalf("expected a reasoning item first, got %#v", out)
+		}
+		return out[0]
+	}
+
+	t.Run("an encrypted detail without an id does not borrow a neighbour's id", func(t *testing.T) {
+		item := replay(
+			ChatReasoningDetails{ID: Ptr("rs_summary_only"), Index: 0, Type: BifrostReasoningDetailsTypeSummary, Summary: Ptr("s")},
+			ChatReasoningDetails{Index: 1, Type: BifrostReasoningDetailsTypeEncrypted, Data: &tokenA},
+		)
+		if item.ResponsesReasoning == nil || item.ResponsesReasoning.EncryptedContent == nil || *item.ResponsesReasoning.EncryptedContent != tokenA {
+			t.Fatalf("the encrypted token must still be replayed, got %#v", item.ResponsesReasoning)
+		}
+		if item.ID == nil || *item.ID == "rs_summary_only" {
+			t.Fatalf("the token was paired with an unrelated id: %#v", item.ID)
+		}
+		if !strings.HasPrefix(*item.ID, "rs_") || len(*item.ID) <= len("rs_") {
+			t.Fatalf("expected a freshly minted rs_ id, got %q", *item.ID)
+		}
+	})
+
+	t.Run("with two encrypted details the one whose token is emitted decides the id", func(t *testing.T) {
+		item := replay(
+			ChatReasoningDetails{ID: Ptr("rs_a"), Index: 0, Type: BifrostReasoningDetailsTypeEncrypted, Data: &tokenA},
+			ChatReasoningDetails{ID: Ptr("rs_b"), Index: 1, Type: BifrostReasoningDetailsTypeEncrypted, Data: &tokenB},
+		)
+		if item.ResponsesReasoning == nil || item.ResponsesReasoning.EncryptedContent == nil || *item.ResponsesReasoning.EncryptedContent != tokenB {
+			t.Fatalf("expected the last token to be emitted, got %#v", item.ResponsesReasoning)
+		}
+		if item.ID == nil || *item.ID != "rs_b" {
+			t.Fatalf("expected the id paired with the emitted token (rs_b), got %#v", item.ID)
+		}
+	})
+
+	t.Run("with no token to pair, the first recorded id is kept", func(t *testing.T) {
+		item := replay(
+			ChatReasoningDetails{ID: Ptr("rs_summary_only"), Index: 0, Type: BifrostReasoningDetailsTypeSummary, Summary: Ptr("s")},
+			ChatReasoningDetails{ID: Ptr("rs_later"), Index: 1, Type: BifrostReasoningDetailsTypeSummary, Summary: Ptr("t")},
+		)
+		if item.ID == nil || *item.ID != "rs_summary_only" {
+			t.Fatalf("expected the first recorded id, got %#v", item.ID)
+		}
+	})
 }
 
 // reasoning.summary sent on a chat request must reach the Responses request the
@@ -2840,6 +2945,72 @@ func TestToBifrostChatResponse_EmptyOutputTextLogProbsStayNull(t *testing.T) {
 	}
 }
 
+// Each choice built from an output message carries only that message's logprobs, even
+// when items with no chat message of their own (reasoning) sit between them.
+func TestToBifrostChatResponse_LogProbsFollowTheirMessage(t *testing.T) {
+	hi := []ResponsesOutputMessageContentTextLogProb{{Bytes: []int{72, 105}, LogProb: -0.1, Token: "Hi", TopLogProbs: []LogProb{}}}
+	bye := []ResponsesOutputMessageContentTextLogProb{{Bytes: []int{66, 121, 101}, LogProb: -0.2, Token: "Bye", TopLogProbs: []LogProb{}}}
+	output := append(responsesTextOutputWithLogProbs("Hi", hi), ResponsesMessage{
+		Type:               Ptr(ResponsesMessageTypeReasoning),
+		ResponsesReasoning: &ResponsesReasoning{Summary: []ResponsesReasoningSummary{}},
+	})
+	output = append(output, responsesTextOutputWithLogProbs("Bye", bye)...)
+
+	chatResp := (&BifrostResponsesResponse{Status: Ptr(ResponsesResponseStatusCompleted), Output: output}).ToBifrostChatResponse()
+	if chatResp == nil || len(chatResp.Choices) != 2 {
+		t.Fatalf("expected two choices, got %+v", chatResp)
+	}
+	for i, want := range []struct{ text, token string }{{"Hi", "Hi"}, {"Bye", "Bye"}} {
+		choice := chatResp.Choices[i]
+		if got := choice.Message.Content.ContentStr; got == nil || *got != want.text {
+			t.Fatalf("choices[%d] text = %v, want %q", i, got, want.text)
+		}
+		if choice.LogProbs == nil || len(choice.LogProbs.Content) != 1 || choice.LogProbs.Content[0].Token != want.token {
+			t.Fatalf("choices[%d] logprobs = %+v, want only token %q", i, choice.LogProbs, want.token)
+		}
+	}
+}
+
+// A standalone tool call ahead of the text gets no logprobs, and a call after the text
+// merges into that text's choice without taking a later message's logprobs.
+func TestToBifrostChatResponse_LogProbsSurviveInterleavedToolCalls(t *testing.T) {
+	call := func(id string) ResponsesMessage {
+		return ResponsesMessage{
+			Type:                 Ptr(ResponsesMessageTypeFunctionCall),
+			ResponsesToolMessage: &ResponsesToolMessage{CallID: Ptr(id), Name: Ptr("get_weather"), Arguments: Ptr("{}")},
+		}
+	}
+	hi := []ResponsesOutputMessageContentTextLogProb{{Bytes: []int{72, 105}, LogProb: -0.1, Token: "Hi", TopLogProbs: []LogProb{}}}
+	bye := []ResponsesOutputMessageContentTextLogProb{{Bytes: []int{66, 121, 101}, LogProb: -0.2, Token: "Bye", TopLogProbs: []LogProb{}}}
+	output := []ResponsesMessage{call("call_1")}
+	output = append(output, responsesTextOutputWithLogProbs("Hi", hi)...)
+	output = append(output, call("call_2"))
+	output = append(output, responsesTextOutputWithLogProbs("Bye", bye)...)
+
+	chatResp := (&BifrostResponsesResponse{Status: Ptr(ResponsesResponseStatusCompleted), Output: output}).ToBifrostChatResponse()
+	if chatResp == nil || len(chatResp.Choices) != 3 {
+		t.Fatalf("expected three choices (call_1, Hi+call_2, Bye), got %+v", chatResp)
+	}
+	if lp := chatResp.Choices[0].LogProbs; lp != nil {
+		t.Fatalf("standalone tool-call choice must carry no logprobs, got %+v", lp)
+	}
+	for i, want := range []struct{ text, token, call string }{{"Hi", "Hi", "call_2"}, {"Bye", "Bye", ""}} {
+		choice := chatResp.Choices[i+1]
+		if got := choice.Message.Content.ContentStr; got == nil || *got != want.text {
+			t.Fatalf("choices[%d] text = %v, want %q", i+1, got, want.text)
+		}
+		if want.call != "" {
+			calls := choice.Message.ChatAssistantMessage.ToolCalls
+			if len(calls) != 1 || calls[0].ID == nil || *calls[0].ID != want.call {
+				t.Fatalf("choices[%d] tool calls = %+v, want %s merged", i+1, calls, want.call)
+			}
+		}
+		if choice.LogProbs == nil || len(choice.LogProbs.Content) != 1 || choice.LogProbs.Content[0].Token != want.token {
+			t.Fatalf("choices[%d] logprobs = %+v, want only token %q", i+1, choice.LogProbs, want.token)
+		}
+	}
+}
+
 func TestResponsesStreamToBifrostChatResponse_MapsOutputTextDeltaLogProbs(t *testing.T) {
 	chunk := &BifrostResponsesStreamResponse{
 		Type:  ResponsesStreamResponseTypeOutputTextDelta,
@@ -2849,7 +3020,7 @@ func TestResponsesStreamToBifrostChatResponse_MapsOutputTextDeltaLogProbs(t *tes
 		},
 	}
 
-	resp := chunk.ToBifrostChatResponse(&ResponsesToChatStreamState{})
+	resp := chunk.ToBifrostChatResponse()
 	if resp == nil || len(resp.Choices) != 1 {
 		t.Fatalf("expected one choice, got %+v", resp)
 	}
@@ -2859,11 +3030,10 @@ func TestResponsesStreamToBifrostChatResponse_MapsOutputTextDeltaLogProbs(t *tes
 	}
 
 	chunk.LogProbs = []ResponsesOutputMessageContentTextLogProb{}
-	if resp := chunk.ToBifrostChatResponse(&ResponsesToChatStreamState{}); resp.Choices[0].LogProbs != nil {
+	if resp := chunk.ToBifrostChatResponse(); resp.Choices[0].LogProbs != nil {
 		t.Fatalf("expected nil logprobs for an empty delta list, got %+v", resp.Choices[0].LogProbs)
 	}
 }
-
 func customToolCallItem() ResponsesMessage {
 	return ResponsesMessage{
 		ID:     Ptr("ctc_1"),
@@ -2909,36 +3079,23 @@ func TestResponsesToChatResponse_CustomToolCall(t *testing.T) {
 	requireCustomChatToolCall(t, calls[0], "print(1)")
 }
 
-// The stream's events convert on one state: the call starts with its name and an empty input,
-// the input follows in deltas, and a done event sends only what the deltas left out.
 func TestResponsesStreamToChat_CustomToolCall(t *testing.T) {
-	var state ResponsesToChatStreamState
 	item := customToolCallItem()
 	item.ResponsesCustomToolCall = &ResponsesCustomToolCall{}
-	added := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: Ptr(0), Item: &item}).ToBifrostChatResponse(&state)
+	added := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: Ptr(0), Item: &item}).ToBifrostChatResponse()
 	calls := added.Choices[0].Delta.ToolCalls
 	if len(calls) != 1 {
 		t.Fatalf("added: tool calls = %d, want 1", len(calls))
 	}
 	requireCustomChatToolCall(t, calls[0], "")
 
-	delta := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: Ptr(0), ItemID: Ptr("ctc_1"), Delta: Ptr("pri")}).ToBifrostChatResponse(&state)
+	delta := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: Ptr(0), ItemID: Ptr("ctc_1"), Delta: Ptr("pri")}).ToBifrostChatResponse()
 	calls = delta.Choices[0].Delta.ToolCalls
-	if len(calls) != 1 || calls[0].Custom == nil || calls[0].Custom.Input != "pri" || calls[0].Custom.Name != nil || calls[0].Type != nil {
+	if len(calls) != 1 || calls[0].Custom == nil || calls[0].Custom.Input != "pri" || calls[0].Custom.Name != nil {
 		t.Fatalf("delta: tool calls = %+v, want one custom input delta", calls)
 	}
 
-	done := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCustomToolCallInputDone, OutputIndex: Ptr(0), ItemID: Ptr("ctc_1"), Input: Ptr("print(1)")}).ToBifrostChatResponse(&state)
-	calls = done.Choices[0].Delta.ToolCalls
-	if len(calls) != 1 || calls[0].Custom == nil || calls[0].Custom.Input != "nt(1)" {
-		t.Fatalf("done: tool calls = %+v, want the rest of the input", calls)
-	}
-	finished := customToolCallItem()
-	if again := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeOutputItemDone, OutputIndex: Ptr(0), Item: &finished}).ToBifrostChatResponse(&state); len(again.Choices[0].Delta.ToolCalls) != 0 {
-		t.Fatalf("item done: tool calls = %+v, want none", again.Choices[0].Delta.ToolCalls)
-	}
-
-	completed := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCompleted, Response: &BifrostResponsesResponse{Output: []ResponsesMessage{customToolCallItem()}}}).ToBifrostChatResponse(&state)
+	completed := (&BifrostResponsesStreamResponse{Type: ResponsesStreamResponseTypeCompleted, Response: &BifrostResponsesResponse{Output: []ResponsesMessage{customToolCallItem()}}}).ToBifrostChatResponse()
 	if fr := completed.Choices[0].FinishReason; fr == nil || *fr != string(BifrostFinishReasonToolCalls) {
 		t.Fatalf("finish_reason = %v, want tool_calls", fr)
 	}
@@ -2954,9 +3111,6 @@ func TestChatToResponsesRequest_CustomToolCallHistory(t *testing.T) {
 		}}}},
 		{Role: ChatMessageRoleTool, ChatToolMessage: &ChatToolMessage{ToolCallID: Ptr("call_1")}, Content: &ChatMessageContent{ContentStr: Ptr("1")}},
 	}}
-	if gap := req.ResponsesGap(); gap != nil {
-		t.Fatalf("gap = %+v", gap)
-	}
 	input := req.ToResponsesRequest().Input
 	if len(input) != 3 {
 		t.Fatalf("input items = %d, want 3", len(input))
@@ -2971,6 +3125,23 @@ func TestChatToResponsesRequest_CustomToolCallHistory(t *testing.T) {
 	}
 }
 
+// A chat response carrying a custom call converts to a custom_tool_call output item.
+func TestChatToResponsesResponse_CustomToolCall(t *testing.T) {
+	chat := &BifrostChatResponse{Choices: []BifrostResponseChoice{{
+		FinishReason: Ptr("tool_calls"),
+		ChatNonStreamResponseChoice: &ChatNonStreamResponseChoice{Message: &ChatMessage{
+			Role: ChatMessageRoleAssistant,
+			ChatAssistantMessage: &ChatAssistantMessage{ToolCalls: []ChatAssistantMessageToolCall{{
+				ID: Ptr("call_1"), Type: Ptr("custom"), Custom: &ChatAssistantMessageToolCallCustom{Name: Ptr("code_exec"), Input: "print(1)"},
+			}}},
+		}},
+	}}}
+	output := chat.ToBifrostResponsesResponse().Output
+	if len(output) != 1 || *output[0].Type != ResponsesMessageTypeCustomToolCall || output[0].ResponsesCustomToolCall.Input != "print(1)" {
+		t.Fatalf("output = %+v", output)
+	}
+}
+
 func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
 	choice := &ChatToolChoice{ChatToolChoiceStruct: &ChatToolChoiceStruct{
 		Type: ChatToolChoiceTypeAllowedTools,
@@ -2978,7 +3149,7 @@ func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
 			{Type: "custom", Custom: &ChatToolChoiceCustom{Name: "exec"}},
 		}},
 	}}
-	rtc := responsesToolChoice(choice)
+	rtc := choice.ToResponsesToolChoice()
 	if got := rtc.ResponsesToolChoiceStruct.Tools[0].Name; got == nil || *got != "exec" {
 		t.Fatalf("responses entry name = %v", got)
 	}
@@ -2986,4 +3157,120 @@ func TestToolChoiceAllowedTools_CustomEntryNameSurvivesResponses(t *testing.T) {
 	if back.Type != "custom" || back.Custom == nil || back.Custom.Name != "exec" || back.Function.Name != "" {
 		t.Fatalf("chat entry = %+v", back)
 	}
+}
+
+// TestToChatMessages_ConvertsFlatInputAudio pins that a Responses request falling back to a
+// chat-shaped provider carries a flat audio_url block as chat input_audio, and that a file_id-only
+// block (no bytes to inline) and a raw PCM block (chat has no field for its sample rate) do not
+// become input_audio.
+func TestToChatMessages_ConvertsFlatInputAudio(t *testing.T) {
+	messages := []ResponsesMessage{{
+		Role: Ptr(ResponsesInputMessageRoleUser),
+		Content: &ResponsesMessageContent{ContentBlocks: []ResponsesMessageContentBlock{
+			{Type: ResponsesInputMessageContentBlockTypeText, Text: Ptr("transcribe")},
+			{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:audio/mpeg;base64,SUQz")},
+			{Type: ResponsesInputMessageContentBlockTypeAudio, FileID: Ptr("file-abc123")},
+			{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:audio/pcm;base64,AAAA"), AudioFormat: &ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: Ptr(24000)}},
+		}},
+	}}
+
+	chatMessages := ToChatMessages(messages, nil)
+	if len(chatMessages) != 1 || chatMessages[0].Content == nil || len(chatMessages[0].Content.ContentBlocks) != 4 {
+		t.Fatalf("expected one message with 4 blocks, got %+v", chatMessages)
+	}
+	audio := chatMessages[0].Content.ContentBlocks[1]
+	if audio.Type != ChatContentBlockTypeInputAudio || audio.InputAudio == nil {
+		t.Fatalf("expected an input_audio block, got %+v", audio)
+	}
+	if audio.InputAudio.Data != "SUQz" || audio.InputAudio.Format == nil || *audio.InputAudio.Format != "mp3" {
+		t.Fatalf("audio_url not inlined: data=%q format=%v", audio.InputAudio.Data, audio.InputAudio.Format)
+	}
+	if chatMessages[0].Content.ContentBlocks[2].InputAudio != nil {
+		t.Fatalf("file_id-only audio must not become an empty input_audio")
+	}
+	if pcm := chatMessages[0].Content.ContentBlocks[3].InputAudio; pcm != nil {
+		t.Fatalf("raw pcm audio must not become input_audio without its sample rate, got format %v", pcm.Format)
+	}
+}
+
+// The matched stop sequence and refusal detail must survive every chat <-> responses hop,
+// streamed or not, so neither API loses why the model stopped.
+func TestStopSequenceAndStopDetails_SurviveChatResponsesConversion(t *testing.T) {
+	details := &ResponsesStopDetails{Type: "refusal", Category: Ptr("cyber")}
+	assertStop := func(t *testing.T, where string, seq *string, got *ResponsesStopDetails) {
+		t.Helper()
+		if seq == nil || *seq != "5" {
+			t.Fatalf("%s: stop_sequence = %v, want 5", where, seq)
+		}
+		if !reflect.DeepEqual(got, details) {
+			t.Fatalf("%s: stop_details = %+v, want %+v", where, got, details)
+		}
+	}
+
+	t.Run("chat to responses", func(t *testing.T) {
+		chat := &BifrostChatResponse{
+			Choices: []BifrostResponseChoice{{
+				FinishReason:                Ptr("stop"),
+				StopSequence:                Ptr("5"),
+				StopDetails:                 details,
+				ChatNonStreamResponseChoice: &ChatNonStreamResponseChoice{Message: &ChatMessage{Role: ChatMessageRoleAssistant, Content: &ChatMessageContent{ContentStr: Ptr("1 2 3 4 ")}}},
+			}},
+		}
+		resp := chat.ToBifrostResponsesResponse()
+		assertStop(t, "responses", resp.StopSequence, resp.StopDetails)
+	})
+
+	t.Run("responses to chat", func(t *testing.T) {
+		chat := (&BifrostResponsesResponse{
+			Status:       Ptr(ResponsesResponseStatusCompleted),
+			StopReason:   Ptr("stop"),
+			StopSequence: Ptr("5"),
+			StopDetails:  details,
+			Output:       responsesTextOutput("1 2 3 4 "),
+		}).ToBifrostChatResponse()
+		if len(chat.Choices) == 0 {
+			t.Fatal("expected a choice")
+		}
+		assertStop(t, "chat choice", chat.Choices[0].StopSequence, chat.Choices[0].StopDetails)
+	})
+
+	t.Run("chat stream to responses stream", func(t *testing.T) {
+		state := AcquireChatToResponsesStreamState()
+		defer ReleaseChatToResponsesStreamState(state)
+		text := "1 2 3 4 "
+		content := &BifrostChatResponse{ID: "c", Model: "m", Choices: []BifrostResponseChoice{
+			{ChatStreamResponseChoice: &ChatStreamResponseChoice{Delta: &ChatStreamResponseChoiceDelta{Content: &text}}},
+		}}
+		terminal := &BifrostChatResponse{ID: "c", Model: "m", Choices: []BifrostResponseChoice{{
+			FinishReason:             Ptr("stop"),
+			StopSequence:             Ptr("5"),
+			StopDetails:              details,
+			ChatStreamResponseChoice: &ChatStreamResponseChoice{Delta: &ChatStreamResponseChoiceDelta{}},
+		}}}
+		var completed *BifrostResponsesStreamResponse
+		for _, evt := range append(content.ToBifrostResponsesStreamResponse(state), terminal.ToBifrostResponsesStreamResponse(state)...) {
+			if evt != nil && evt.Type == ResponsesStreamResponseTypeCompleted {
+				completed = evt
+			}
+		}
+		if completed == nil || completed.Response == nil {
+			t.Fatal("expected a response.completed event")
+		}
+		assertStop(t, "response.completed", completed.Response.StopSequence, completed.Response.StopDetails)
+	})
+
+	t.Run("responses stream to chat stream", func(t *testing.T) {
+		chunk := (&BifrostResponsesStreamResponse{
+			Type: ResponsesStreamResponseTypeCompleted,
+			Response: &BifrostResponsesResponse{
+				StopReason:   Ptr("stop"),
+				StopSequence: Ptr("5"),
+				StopDetails:  details,
+			},
+		}).ToBifrostChatResponse()
+		if chunk == nil || len(chunk.Choices) == 0 {
+			t.Fatal("expected a terminal chat chunk")
+		}
+		assertStop(t, "terminal chunk", chunk.Choices[0].StopSequence, chunk.Choices[0].StopDetails)
+	})
 }

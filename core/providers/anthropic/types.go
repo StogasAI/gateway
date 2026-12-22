@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -230,7 +229,7 @@ type ProviderFeatureSupport struct {
 	FallbackCredit         bool // fallback_credit_token request field + stop_details credit fields — fallback-credit-2026-06-01. Documented on the Claude API, Amazon Bedrock, Google Cloud and Microsoft Foundry, i.e. the inverse of ServerSideFallback.
 	Safeguards             bool // Opaque Claude auto-mode classifier payloads; supported models require the dangerous-tool-use beta.
 	MidConvToolChanges     bool // tool_addition/tool_removal blocks — mid-conversation-tool-changes-2026-07-01 (+ inline-tools-2026-09-15). Model gate enforced upstream; Bedrock carries them on InvokeModel only.
-	MidConvOutputConfig    bool // per-message output_config.effort on role:"system" messages — mid-conversation-output-config-2026-07-01. Claude API direct only; model-gated by DefaultSupportsMidConversationOutputConfig.
+	MidConvOutputConfig    bool // per-message output_config.effort on role:"system" messages — mid-conversation-output-config-2026-07-01. Model-gated by DefaultSupportsMidConversationOutputConfig; Bedrock carries it on InvokeModel only.
 	ThinkingDisplayUpdates bool // thinking.display:"updates" — thinking-display-updates-2026-08-18. Surface-level; SupportsThinkingDisplayUpdates adds the per-model gate.
 	ThinkingBinding        bool // thinking.block_binding — thinking-binding-controls-2026-08-01. Claude API, Foundry, Vertex, Bedrock and Bedrock Mantle (verified); stripped elsewhere.
 }
@@ -263,7 +262,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	},
 	// Google Vertex AI — cite: A (overview table) and V-platform.
 	// Notably NOT supported: MCP (MCP-excl), Skills/container.skills,
-	// InferenceGeo, AdvisorTool, StructuredOutputs,
+	// InferenceGeo, TaskBudgets, AdvisorTool, StructuredOutputs,
 	// PromptCachingScope (per A overview "Automatic prompt caching" row =
 	//     claudeApi + azureAiBeta only; not yet rolled out to Vertex),
 	// FilesAPI, WebFetch, CodeExecution, AdvancedToolUse, RedactThinking.
@@ -289,13 +288,13 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		Context1M:              true,
 		EagerInputStreaming:    true, // fine-grained-tool-streaming GA per A
 		FallbackCredit:         true, // fallback credit is documented on Google Cloud
-		TaskBudgets:            true, // task-budgets-2026-03-13 — beta on Claude Models on Google Cloud (Google managed) per https://platform.claude.com/docs/en/build-with-claude/task-budgets
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Vertex (verified live with the beta forwarded; without it display:"updates" 400s).
 		FastMode:               true, // speed:"fast" GA on Vertex for the models DefaultSupportsFastMode lists (Fable 5.2); global/us/eu locations only, Vertex 400s elsewhere (cite: V-fast)
 		FastModeHeaderless:     true, // V-fast: "No anthropic-beta header is required"
 		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01 — accepted on rawPredict for Claude 5 (verified live 2026-11-10).
 		Safeguards:             true, // Claude Code auto-mode classifier — Vertex shares Anthropic's native request shape via BuildAnthropicResponsesRequestBody, so this is model-gated the same way as Anthropic direct's own model list (Sonnet 5 / Opus 4.7+ / Fable) via SupportsSafeguards.
 		ThinkingBinding:        true, // thinking-binding-controls-2026-08-01 — accepted on rawPredict (verified live: "error" returns the binding 400, "drop_block" drops only the bound-elsewhere block).
+		MidConvOutputConfig:    true, // mid-conversation-output-config-2026-07-01 — accepted on rawPredict (verified live 2026-12-09: Opus 5.5 and Sonnet 5.5 take it, a bad level 400s on messages.N.output_config.effort).
 	},
 	// AWS Bedrock — cite: A + B-header (definitive beta-header list).
 	// Notably NOT supported per docs: MCP, Skills, FilesAPI, WebFetch,
@@ -329,6 +328,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Converse (verified live, beta in additionalModelRequestFields.anthropic_beta); InvokeModel carries the same body field.
 		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01 — InvokeModel only; responsesUsesAnthropicInvokePath routes requests carrying the blocks there.
 		ThinkingBinding:        true, // thinking-binding-controls-2026-08-01 — honored on InvokeModel and Converse (verified live: "error" returns the binding 400, "drop_block" drops only the bound-elsewhere block; Converse returns no input_transformations).
+		MidConvOutputConfig:    true, // mid-conversation-output-config-2026-07-01 — InvokeModel only, beta in the body (verified live 2026-12-09); Converse runs the reply at the effort in effect instead. A stray header is accepted on both APIs.
 	},
 	// Bedrock Mantle — same AWS-hosted Claude models as Bedrock, reached through
 	// the native Anthropic Messages surface (/anthropic/v1/messages) instead of
@@ -374,10 +374,14 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Mantle (verified live with the beta forwarded).
 		Safeguards:             true,
 		ThinkingBinding:        true, // thinking-binding-controls-2026-08-01 — accepted on Mantle (verified live: "error" returns the binding 400, "drop_block" drops only the bound-elsewhere block).
+		MidConvOutputConfig:    true, // mid-conversation-output-config-2026-07-01 — verified live 2026-12-09 on Opus 5.5; Opus 5 rejects the field ("Extra inputs are not permitted") but accepts the header.
 	},
 	// Microsoft Azure AI Foundry — cite: A (most features azureAiBeta) +
 	// Az-platform ("supports most of Claude's features"). Excluded per
 	// Az-platform: Admin API, Models API, Message Batch API (not in scope).
+	// TaskBudgets: not documented for Azure on the task-budgets feature page
+	//     or the A overview matrix; flipped to false to match Bedrock/Vertex
+	//     fail-closed treatment (override via BetaHeaderOverrides if needed).
 	schemas.Azure: {
 		WebSearch: true, WebSearchDynamic: true, WebFetch: true, CodeExecution: true,
 		ComputerUse: true, Bash: true, Memory: true, TextEditor: true, ToolSearch: true,
@@ -386,8 +390,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		InterleavedThinking: true, Skills: true, ContainerBasic: true, Context1M: true,
 		RedactThinking:      true,
 		EagerInputStreaming: true,
-		TaskBudgets:         true, // task-budgets-2026-03-13 — beta on Microsoft Foundry per https://platform.claude.com/docs/en/build-with-claude/task-budgets
-		// FastMode, InferenceGeo, AdvisorTool — not documented on Az-platform; leave off.
+		// FastMode, InferenceGeo, AdvisorTool, TaskBudgets — not documented on Az-platform; leave off.
 		ServiceTier:    true,
 		FallbackCredit: true, // fallback credit is documented on Microsoft Foundry
 		Safeguards:     true, // Claude Code auto-mode classifier — Azure shares Anthropic's native request shape via BuildAnthropicResponsesRequestBody, model-gated via SupportsSafeguards (Sonnet 5 / Opus 4.7+ / Fable), same as Vertex above.
@@ -395,6 +398,7 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 		ThinkingDisplayUpdates: true, // thinking-display-updates-2026-08-18 — accepted on Foundry (verified live with the beta forwarded).
 		MidConvToolChanges:     true, // mid-conversation-tool-changes-2026-07-01.
 		ThinkingBinding:        true, // thinking-binding-controls-2026-08-01 — accepted on Foundry (verified live with the beta forwarded; the field alone 400s).
+		MidConvOutputConfig:    true, // mid-conversation-output-config-2026-07-01 — accepted on Foundry (verified live 2026-12-09 on Sonnet 5.5).
 	},
 	schemas.DeepSeek: {
 		WebSearch:              true,
@@ -465,6 +469,35 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	// through the capability datasheet.
 	schemas.VLLM: {},
 	schemas.SGL:  {},
+	// Databricks Anthropic Messages API (/ai-gateway/anthropic/v1/messages and
+	// /serving-endpoints/anthropic/v1/messages). Databricks documents no feature list, so every
+	// cell is from a live probe of both surfaces on 2026-12-10:
+	//   - On: web_search (20250305 and 20260209), bash, text_editor, memory, computer_20251124,
+	//     input_examples (with or without tool-examples-*), eager_input_streaming, strict tools and
+	//     output_config.format, compaction, context_management edits, thinking.display "updates",
+	//     and the context-1m, interleaved-thinking and fine-grained-tool-streaming betas all
+	//     answered 200. Betas Databricks does not know are a 400, so the unknown-beta drop matters.
+	//   - ToolSearch off: a request that makes Claude run a search answers 502 (7 tries, three
+	//     models, both surfaces, with and without the beta).
+	//   - Off with a 400: web_fetch, code_execution, skills, advisor, fast mode, service_tier,
+	//     cache_control.scope, redact-thinking, files-api, advanced-tool-use-*, cache-diagnosis.
+	//     MCP is a 403 while the workspace preview is off.
+	//   - Off, unverified: task budgets (400 on Sonnet 4.6), server-side fallback, fallback
+	//     credit, mid-conversation tool changes and output config, thinking binding, safeguards
+	//     and inference_geo. Their beta headers are accepted, but no request using them was run.
+	schemas.Databricks: {
+		WebSearch: true, WebSearchDynamic: true,
+		ComputerUse: true, Bash: true, Memory: true, TextEditor: true,
+		InputExamples:          true,
+		StructuredOutputs:      true,
+		Compaction:             true,
+		ContextEditing:         true,
+		ContextManagementField: true,
+		InterleavedThinking:    true,
+		Context1M:              true,
+		EagerInputStreaming:    true,
+		ThinkingDisplayUpdates: true,
+	},
 	// GitHub documents no feature list, so the cells are what the first-party
 	// VS Code Copilot Chat client sends. Tool search works with no beta header or
 	// advanced-tool-use-2025-11-20, but tool-search-tool-2025-10-19 is a 400.
@@ -1323,7 +1356,6 @@ const (
 	AnthropicContentBlockTypeContainerUpload                   AnthropicContentBlockType = "container_upload"
 	AnthropicContentBlockTypeAdvisorToolResult                 AnthropicContentBlockType = "advisor_tool_result"
 	AnthropicContentBlockTypeMCPToolUse                        AnthropicContentBlockType = "mcp_tool_use"
-	AnthropicContentBlockTypeMCPToolListing                    AnthropicContentBlockType = "mcp_tool_listing" // every tool that an MCP server lists, which the connector writes at the start of a reply under mcp-client-2026-09-15 and takes back
 	AnthropicContentBlockTypeMCPToolResult                     AnthropicContentBlockType = "mcp_tool_result"
 	AnthropicContentBlockTypeThinking                          AnthropicContentBlockType = "thinking"
 	AnthropicContentBlockTypeRedactedThinking                  AnthropicContentBlockType = "redacted_thinking"
@@ -1334,15 +1366,13 @@ const (
 
 	// code_execution inner result-content discriminators (the "content" object on
 	// a *_code_execution_tool_result block; ContentObj.Type carries these).
-	AnthropicContentBlockTypeCodeExecutionResult                     AnthropicContentBlockType = "code_execution_result"           // legacy Python (code_execution)
-	AnthropicContentBlockTypeEncryptedCodeExecutionResult            AnthropicContentBlockType = "encrypted_code_execution_result" // code_execution with encrypted stdout
-	AnthropicContentBlockTypeBashCodeExecutionResult                 AnthropicContentBlockType = "bash_code_execution_result"      // bash_code_execution
-	AnthropicContentBlockTypeTextEditorCodeExecutionViewResult       AnthropicContentBlockType = "text_editor_code_execution_view_result"
-	AnthropicContentBlockTypeTextEditorCodeExecutionCreateResult     AnthropicContentBlockType = "text_editor_code_execution_create_result"
-	AnthropicContentBlockTypeTextEditorCodeExecutionStrReplaceResult AnthropicContentBlockType = "text_editor_code_execution_str_replace_result"
-	AnthropicContentBlockTypeCodeExecutionToolResultError            AnthropicContentBlockType = "code_execution_tool_result_error"      // legacy Python error
-	AnthropicContentBlockTypeBashCodeExecutionToolResultError        AnthropicContentBlockType = "bash_code_execution_tool_result_error" // bash error
-	AnthropicContentBlockTypeTextEditorCodeExecutionResultError      AnthropicContentBlockType = "text_editor_code_execution_tool_result_error"
+	AnthropicContentBlockTypeCodeExecutionResult                AnthropicContentBlockType = "code_execution_result"                 // legacy Python (code_execution)
+	AnthropicContentBlockTypeEncryptedCodeExecutionResult       AnthropicContentBlockType = "encrypted_code_execution_result"       // code_execution with encrypted stdout
+	AnthropicContentBlockTypeBashCodeExecutionResult            AnthropicContentBlockType = "bash_code_execution_result"            // bash_code_execution
+	AnthropicContentBlockTypeTextEditorCodeExecutionResult      AnthropicContentBlockType = "text_editor_code_execution_result"     // text_editor_code_execution
+	AnthropicContentBlockTypeCodeExecutionToolResultError       AnthropicContentBlockType = "code_execution_tool_result_error"      // legacy Python error
+	AnthropicContentBlockTypeBashCodeExecutionToolResultError   AnthropicContentBlockType = "bash_code_execution_tool_result_error" // bash error
+	AnthropicContentBlockTypeTextEditorCodeExecutionResultError AnthropicContentBlockType = "text_editor_code_execution_tool_result_error"
 	// code_execution file-output blocks (inside a result's "content" array; carry file_id).
 	AnthropicContentBlockTypeCodeExecutionOutput     AnthropicContentBlockType = "code_execution_output"      // legacy Python output file
 	AnthropicContentBlockTypeBashCodeExecutionOutput AnthropicContentBlockType = "bash_code_execution_output" // bash output file
@@ -1358,7 +1388,6 @@ const (
 	AnthropicToolCallerTypeDirect                AnthropicToolCallerType = "direct"
 	AnthropicToolCallerTypeCodeExecution20250825 AnthropicToolCallerType = "code_execution_20250825"
 	AnthropicToolCallerTypeCodeExecution20260120 AnthropicToolCallerType = "code_execution_20260120"
-	AnthropicToolCallerTypeCodeExecution20260521 AnthropicToolCallerType = "code_execution_20260521"
 )
 
 // AnthropicToolCaller represents the "caller" union on tool-use and
@@ -1824,11 +1853,12 @@ type AnthropicToolWebSearchUserLocation struct {
 }
 
 type AnthropicToolWebSearch struct {
-	MaxUses           *int                                `json:"max_uses,omitempty"`
-	AllowedDomains    []string                            `json:"allowed_domains,omitempty"`
-	BlockedDomains    []string                            `json:"blocked_domains,omitempty"`
-	UserLocation      *AnthropicToolWebSearchUserLocation `json:"user_location,omitempty"`
-	ResponseInclusion *string                             `json:"response_inclusion,omitempty"` // web_search_20260318+ only — "full" | "excluded"
+	MaxUses        *int                                `json:"max_uses,omitempty"`
+	AllowedDomains []string                            `json:"allowed_domains,omitempty"`
+	BlockedDomains []string                            `json:"blocked_domains,omitempty"`
+	UserLocation   *AnthropicToolWebSearchUserLocation `json:"user_location,omitempty"`
+
+	ResponseInclusion *string `json:"response_inclusion,omitempty"` // web_search_20260318+ only — "full" | "excluded"
 }
 
 type AnthropicToolWebFetch struct {
@@ -1983,29 +2013,14 @@ func (t *AnthropicTool) UnmarshalJSON(data []byte) error {
 	// The embedded variant structs share these JSON tags, so the decoder drops
 	// them. Re-read and route them into the active variant by tool type.
 	var shared struct {
-		MaxUses           *int     `json:"max_uses"`
-		AllowedDomains    []string `json:"allowed_domains"`
-		BlockedDomains    []string `json:"blocked_domains"`
-		ResponseInclusion *string  `json:"response_inclusion"`
+		MaxUses        *int     `json:"max_uses"`
+		AllowedDomains []string `json:"allowed_domains"`
+		BlockedDomains []string `json:"blocked_domains"`
 	}
 	if err := sonic.Unmarshal(data, &shared); err != nil {
 		return err
 	}
 	t.applySharedServerToolFields(shared.MaxUses, shared.AllowedDomains, shared.BlockedDomains)
-	if shared.ResponseInclusion != nil && t.Type != nil {
-		switch typeStr := string(*t.Type); {
-		case strings.HasPrefix(typeStr, "web_search"):
-			if t.AnthropicToolWebSearch == nil {
-				t.AnthropicToolWebSearch = &AnthropicToolWebSearch{}
-			}
-			t.AnthropicToolWebSearch.ResponseInclusion = shared.ResponseInclusion
-		case strings.HasPrefix(typeStr, "web_fetch"):
-			if t.AnthropicToolWebFetch == nil {
-				t.AnthropicToolWebFetch = &AnthropicToolWebFetch{}
-			}
-			t.AnthropicToolWebFetch.ResponseInclusion = shared.ResponseInclusion
-		}
-	}
 	return nil
 }
 
@@ -2111,6 +2126,7 @@ const (
 	AnthropicStopReasonRefusal                    AnthropicStopReason = "refusal"
 	AnthropicStopReasonModelContextWindowExceeded AnthropicStopReason = "model_context_window_exceeded"
 	AnthropicStopReasonCompaction                 AnthropicStopReason = "compaction"
+	AnthropicStopReasonSchemaEnforcementFailed    AnthropicStopReason = "schema_enforcement_failed"
 )
 
 // MarshalJSON preserves Anthropic's required-null response contract for stop_reason.
@@ -2202,71 +2218,6 @@ type AnthropicUsage struct {
 	absentPromptCounters uint8 // prompt counters to render as absent, not zero; see MarshalJSON in streamdeltausage.go
 }
 
-// billableAnthropicUsage returns the token totals that Anthropic charges. Its
-// top-level counters hold the sum of the passes that are not compaction, and it
-// bills each compaction pass on top of them, so the total is the top-level
-// counters plus the compaction iterations. Advisor and fallback iterations can
-// bill at another model's rate, and pricing reads them from the iterations.
-//
-// Usage is untrusted provider data and these conversion methods cannot return an
-// error. A negative compaction field adds nothing, and overflow saturates so
-// downstream settlement can apply its own bound.
-//
-// Source: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold#understanding-usage
-func billableAnthropicUsage(u *AnthropicUsage) *AnthropicUsage {
-	if u == nil || len(u.Iterations) == 0 {
-		return u
-	}
-	total := *u
-	total.Iterations = nil
-	if u.OutputTokensDetails != nil {
-		details := *u.OutputTokensDetails
-		total.OutputTokensDetails = &details
-	}
-	if u.ServerToolUse != nil {
-		serverToolUse := *u.ServerToolUse
-		total.ServerToolUse = &serverToolUse
-	}
-	for i := range u.Iterations {
-		iteration := &u.Iterations[i]
-		if iteration.Type == nil || *iteration.Type != AnthropicUsageIterationTypeCompaction {
-			continue
-		}
-		total.InputTokens = addAnthropicUsageCount(total.InputTokens, iteration.InputTokens)
-		total.CacheCreationInputTokens = addAnthropicUsageCount(total.CacheCreationInputTokens, iteration.CacheCreationInputTokens)
-		total.CacheReadInputTokens = addAnthropicUsageCount(total.CacheReadInputTokens, iteration.CacheReadInputTokens)
-		total.CacheCreation.Ephemeral5mInputTokens = addAnthropicUsageCount(total.CacheCreation.Ephemeral5mInputTokens, iteration.CacheCreation.Ephemeral5mInputTokens)
-		total.CacheCreation.Ephemeral1hInputTokens = addAnthropicUsageCount(total.CacheCreation.Ephemeral1hInputTokens, iteration.CacheCreation.Ephemeral1hInputTokens)
-		total.OutputTokens = addAnthropicUsageCount(total.OutputTokens, iteration.OutputTokens)
-		if iteration.OutputTokensDetails != nil && iteration.OutputTokensDetails.ThinkingTokens > 0 {
-			if total.OutputTokensDetails == nil {
-				total.OutputTokensDetails = &AnthropicOutputTokensDetails{}
-			}
-			total.OutputTokensDetails.ThinkingTokens = max(total.OutputTokensDetails.ThinkingTokens, iteration.OutputTokensDetails.ThinkingTokens)
-		}
-		if iteration.ServerToolUse != nil {
-			if total.ServerToolUse == nil {
-				total.ServerToolUse = &AnthropicServerToolUseUsage{}
-			}
-			total.ServerToolUse.WebSearchRequests = max(total.ServerToolUse.WebSearchRequests, iteration.ServerToolUse.WebSearchRequests)
-		}
-	}
-	return &total
-}
-
-func addAnthropicUsageCount(left int, right int) int {
-	if left < 0 {
-		left = 0
-	}
-	if right <= 0 {
-		return left
-	}
-	if right > math.MaxInt-left {
-		return math.MaxInt
-	}
-	return left + right
-}
-
 // AnthropicOutputTokensDetails breaks down output_tokens for extended-thinking responses.
 //
 // ThinkingTokens is a SUBSET of AnthropicUsage.OutputTokens, never additive: Anthropic
@@ -2304,7 +2255,71 @@ func anthropicCacheCreationTotal(u *AnthropicUsage) int {
 	if u.CacheCreationInputTokens != 0 {
 		return u.CacheCreationInputTokens
 	}
-	return addAnthropicUsageCount(u.CacheCreation.Ephemeral5mInputTokens, u.CacheCreation.Ephemeral1hInputTokens)
+	return u.CacheCreation.Ephemeral5mInputTokens + u.CacheCreation.Ephemeral1hInputTokens
+}
+
+// billableAnthropicUsage returns the usage Anthropic actually charges for billing.
+// Top-level input/output/cache fields mirror the reply (message) pass only; the
+// compaction pass is listed separately under usage.iterations. When iterations
+// are present, fold compaction iteration token counts into the top-level fields.
+// Server-side fallback iterations are not added — top-level already mirrors the
+// billed serving attempt and declining attempts must not be summed. When
+// iterations are absent, top-level fields are already complete.
+func billableAnthropicUsage(u *AnthropicUsage) *AnthropicUsage {
+	if u == nil {
+		return nil
+	}
+	if len(u.Iterations) == 0 {
+		return u
+	}
+	out := *u
+	out.Type = nil
+	out.Model = nil
+	out.Iterations = nil
+	if u.OutputTokensDetails != nil {
+		details := *u.OutputTokensDetails
+		out.OutputTokensDetails = &details
+	}
+	if u.ServerToolUse != nil {
+		serverToolUse := *u.ServerToolUse
+		out.ServerToolUse = &serverToolUse
+	}
+	for i := range u.Iterations {
+		it := &u.Iterations[i]
+		if it.Type == nil || *it.Type != AnthropicUsageIterationTypeCompaction {
+			continue
+		}
+		addAnthropicUsageTokenFields(&out, it)
+	}
+	return &out
+}
+
+func addAnthropicUsageTokenFields(dst, src *AnthropicUsage) {
+	if dst == nil || src == nil {
+		return
+	}
+	dst.InputTokens += src.InputTokens
+	dst.OutputTokens += src.OutputTokens
+	dst.CacheReadInputTokens += src.CacheReadInputTokens
+	dst.CacheCreationInputTokens += src.CacheCreationInputTokens
+	dst.CacheCreation.Ephemeral5mInputTokens += src.CacheCreation.Ephemeral5mInputTokens
+	dst.CacheCreation.Ephemeral1hInputTokens += src.CacheCreation.Ephemeral1hInputTokens
+	if src.OutputTokensDetails != nil && src.OutputTokensDetails.ThinkingTokens > 0 {
+		if dst.OutputTokensDetails == nil {
+			dst.OutputTokensDetails = &AnthropicOutputTokensDetails{}
+		}
+		if src.OutputTokensDetails.ThinkingTokens > dst.OutputTokensDetails.ThinkingTokens {
+			dst.OutputTokensDetails.ThinkingTokens = src.OutputTokensDetails.ThinkingTokens
+		}
+	}
+	if src.ServerToolUse != nil {
+		if dst.ServerToolUse == nil {
+			dst.ServerToolUse = &AnthropicServerToolUseUsage{}
+		}
+		if src.ServerToolUse.WebSearchRequests > dst.ServerToolUse.WebSearchRequests {
+			dst.ServerToolUse.WebSearchRequests = src.ServerToolUse.WebSearchRequests
+		}
+	}
 }
 
 // ServerSideFallbackModel returns the model named by the fallback_message entry in
@@ -2373,27 +2388,6 @@ type AnthropicStreamEvent struct {
 	// verdicts on a stream event (opaque, undocumented shape; the gateway
 	// compatibility guide requires forwarding it unchanged).
 	SafeguardResults json.RawMessage `json:"safeguard_results,omitempty"`
-}
-
-// knownAnthropicStreamEvent reports whether core reads events of this type, and of this delta
-// type for a content block delta.
-func knownAnthropicStreamEvent(event *AnthropicStreamEvent) bool {
-	switch event.Type {
-	case AnthropicStreamEventTypeMessageStart, AnthropicStreamEventTypeMessageStop, AnthropicStreamEventTypeContentBlockStart,
-		AnthropicStreamEventTypeContentBlockStop, AnthropicStreamEventTypeMessageDelta, AnthropicStreamEventTypePing,
-		AnthropicStreamEventTypeSafeguardsUpdate, AnthropicStreamEventTypeError:
-		return true
-	case AnthropicStreamEventTypeContentBlockDelta:
-		if event.Delta == nil {
-			return false
-		}
-		switch event.Delta.Type {
-		case AnthropicStreamDeltaTypeText, AnthropicStreamDeltaTypeInputJSON, AnthropicStreamDeltaTypeThinking,
-			AnthropicStreamDeltaTypeSignature, AnthropicStreamDeltaTypeCitations, AnthropicStreamDeltaTypeCompaction:
-			return true
-		}
-	}
-	return false
 }
 
 type AnthropicStreamDeltaType string
@@ -2476,11 +2470,6 @@ type AnthropicError struct {
 	Error *struct {
 		Type    string `json:"type"`    // Error type
 		Message string `json:"message"` // Error message
-		// Details.ErrorCode tells some errors apart that share a type, such as the monthly spend
-		// cap's enforced_spend_limit_reached under rate_limit_error.
-		Details *struct {
-			ErrorCode string `json:"error_code"`
-		} `json:"details,omitempty"`
 	} `json:"error,omitempty"` // Error details
 }
 

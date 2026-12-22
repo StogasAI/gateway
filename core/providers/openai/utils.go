@@ -333,12 +333,6 @@ func ConvertOpenAIMessagesToBifrostMessages(messages []OpenAIMessage) []schemas.
 // unknown message parameters never see it.
 // The caller's messages are never mutated: shared pointers are cloned before edit.
 func ConvertBifrostMessagesToOpenAIMessages(messages []schemas.ChatMessage) []OpenAIMessage {
-	return convertBifrostMessagesToOpenAIMessages(messages, false)
-}
-
-// convertBifrostMessagesToOpenAIMessages names a tool message's media in text, unless toolMedia
-// says that the model reads media there (ModelCaps.SupportsMultimodalToolOutput).
-func convertBifrostMessagesToOpenAIMessages(messages []schemas.ChatMessage, toolMedia bool) []OpenAIMessage {
 	openaiMessages := make([]OpenAIMessage, len(messages))
 	for i, message := range messages {
 		openaiMessages[i] = OpenAIMessage{
@@ -347,8 +341,8 @@ func convertBifrostMessagesToOpenAIMessages(messages []schemas.ChatMessage, tool
 			Content:         message.Content,
 			ChatToolMessage: message.ChatToolMessage,
 		}
-		// A tool message takes text only on the OpenAI wire, unless the model reads media there.
-		if message.Role == schemas.ChatMessageRoleTool && !toolMedia {
+		// A tool message takes text only on the OpenAI wire.
+		if message.Role == schemas.ChatMessageRoleTool {
 			openaiMessages[i].Content = schemas.FlattenToolResultMedia(message.Content, nil)
 		}
 		// Strip provider reasoning signatures (e.g. Gemini thoughtSignatures embedded in
@@ -405,8 +399,19 @@ func convertBifrostMessagesToOpenAIMessages(messages []schemas.ChatMessage, tool
 	return openaiMessages
 }
 
+// MaxUserFieldLength for OpenAI enforces a 64 character maximum on the user field
+const MaxUserFieldLength = 64
+
 // MaxToolCallIDLength is OpenAI's 64 character maximum on tool call IDs (call_id / input[].id).
 const MaxToolCallIDLength = 64
+
+// SanitizeUserField returns nil if user exceeds MaxUserFieldLength, otherwise returns the original value
+func SanitizeUserField(user *string) *string {
+	if user != nil && len(*user) > MaxUserFieldLength {
+		return nil
+	}
+	return user
+}
 
 // toolChoiceAnySupported is the name-based fallback for
 // ModelCaps.ToolChoiceAnySupported, used when the datasheet says nothing. It

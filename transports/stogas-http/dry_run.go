@@ -139,22 +139,10 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	if prepared := run.state.PreparedCredential; prepared != nil {
 		prepared.Secret = ""
 	}
-	request, err := run.prepareBody(pair, resolution)
-	if err != nil {
+	if _, err := run.prepareBody(pair, resolution); err != nil {
 		return call, err
 	}
-	var body []byte
-	var ok bool
-	switch {
-	case request.ChatRequest != nil:
-		body, ok = providerutils.CheckAndGetPreparedRequestBody(pair.ctx, request.ChatRequest)
-	case request.ResponsesRequest != nil:
-		body, ok = providerutils.CheckAndGetPreparedRequestBody(pair.ctx, request.ResponsesRequest)
-	}
-	if !ok {
-		return call, catalog.ErrUnsupportedRequest
-	}
-	call.Body = body
+	call.Body, _ = providerutils.PreparedRequestBody(pair.ctx)
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}

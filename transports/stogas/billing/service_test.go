@@ -20,6 +20,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/money"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -626,7 +627,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	}
 	for range MaxReportOnlyRefusals {
 		event.ReportOnlyRefusals = append(event.ReportOnlyRefusals, ReportOnlyRefusal{
-			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", maxErrorCodeBytes),
+			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", outcome.MaxCodeBytes),
 		})
 	}
 	// A log lists at most customerkey.MaxRequestKeys roots, needed and missing together.
@@ -671,7 +672,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			CatalogChainHash: NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: NullableString("sha256:" + strings.Repeat("e", 64)),
 			// The catalog's IDs have at most 128 characters.
 			Deployment: NullableString(strings.Repeat("d", 128)),
-			Provider:   NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", maxErrorCodeBytes)),
+			Provider:   NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", outcome.MaxCodeBytes)),
 			StartMS: count, LatencyMS: count,
 			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
 			ProviderModel: NullableString(quotes(maxProviderModelBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
@@ -872,7 +873,7 @@ func TestMetersDistinguishFreeUnpricedAndAggregateCounts(t *testing.T) {
 
 func TestRequestUsagePreservesExactMetersAndPluginPresence(t *testing.T) {
 	for _, bytes := range []string{"0", "7", "18446744073709551615"} {
-		event, err := NewRequestEvent(EventInput{Meters: EventMeters{MeterInputTextBytes: {Quantity: bytes}, MeterOutputTextBytes: {Quantity: "0"}}, CacheReadSavingsUSD: stringPtr("0"), ProviderAttempts: []ProviderAttemptInput{{Provider: "openai"}}})
+		event, err := NewRequestEvent(EventInput{Meters: EventMeters{MeterInputTextBytes: {Quantity: bytes}, MeterOutputTextBytes: {Quantity: "0"}}, CacheReadSavingsUSD: new("0"), ProviderAttempts: []ProviderAttemptInput{{Provider: "openai"}}})
 		if err != nil {
 			t.Fatal(err)
 		}

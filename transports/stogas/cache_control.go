@@ -4,8 +4,21 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
+
+// contentCacheControlExists reports whether the request marks some content of its conversation with
+// Claude's cache_control.
+func contentCacheControlExists(route catalog.Route, raw map[string]json.RawMessage) bool {
+	switch route {
+	case catalog.RouteChat:
+		return rawChatCacheControlExists(raw["messages"])
+	case catalog.RouteResponses:
+		return rawResponsesCacheControlExists(raw["input"])
+	}
+	return false
+}
 
 func rawChatCacheControlExists(raw json.RawMessage) bool {
 	if len(raw) == 0 {

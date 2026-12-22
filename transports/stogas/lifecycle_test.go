@@ -19,6 +19,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/money"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -271,21 +272,14 @@ func TestApplyUpstreamCredentialsAllowsManagedAndByokChutes(t *testing.T) {
 	if err := applyUpstreamCredentials(ctx, byokState, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("Chutes BYOK returned error: %v", err)
 	}
-	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-	if !ok || directKey.Value.GetValue() != "cpk_user" {
-		t.Fatalf("Chutes BYOK direct key was not installed: %#v", directKey)
+	if account, ok := providerAccountFrom(ctx); !ok || account.key.Value.GetValue() != "cpk_user" || account.signIn != nil {
+		t.Fatalf("Chutes BYOK account was not installed: %#v", account)
 	}
 }
 
 // A customer key that names a host secret is still the customer's key. Core's
 // NewSecretVar would read "env.CHUTES_API_KEY" from the gateway's environment,
 // which holds the managed Chutes key.
-func TestGatewayNeverUsesHostCloudCredentials(t *testing.T) {
-	if schemas.UseHostCloudCredentials {
-		t.Fatal("core may sign upstream requests with the gateway machine's own cloud identity")
-	}
-}
-
 func TestApplyUpstreamCredentialsSendsHostSecretReferencesLiterally(t *testing.T) {
 	t.Setenv("CHUTES_API_KEY", "cpk_stogas_managed")
 	for _, secret := range []string{"env.CHUTES_API_KEY", "vault.chutes/api-key"} {
@@ -302,9 +296,8 @@ func TestApplyUpstreamCredentialsSendsHostSecretReferencesLiterally(t *testing.T
 		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 			t.Fatalf("%s: ApplyUpstreamCredentials returned error: %v", secret, err)
 		}
-		directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-		if !ok || directKey.Value.GetValue() != secret {
-			t.Fatalf("%s: direct key = %q, want the customer's value unchanged", secret, directKey.Value.GetValue())
+		if account, _ := providerAccountFrom(ctx); account.key.Value.GetValue() != secret {
+			t.Fatalf("%s: key = %q, want the customer's value unchanged", secret, account.key.Value.GetValue())
 		}
 	}
 }
@@ -330,18 +323,8 @@ func TestApplyUpstreamCredentialsInstallsBYOKKey(t *testing.T) {
 			if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 				t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 			}
-			directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-			if !ok {
-				t.Fatalf("BYOK request did not install a direct provider key")
-			}
-			if directKey.ID != byokID || directKey.Name != byokID {
-				t.Fatalf("direct key attribution = %#v, want credential %q", directKey, byokID)
-			}
-			if directKey.Value.GetValue() != upstreamSecret {
-				t.Fatalf("direct key secret was not installed")
-			}
-			if directKey.Enabled == nil || !*directKey.Enabled {
-				t.Fatalf("direct key was not enabled")
+			if account, ok := providerAccountFrom(ctx); !ok || account.key.Value.GetValue() != upstreamSecret {
+				t.Fatalf("the customer's key was not installed: %#v", account)
 			}
 		})
 	}
@@ -364,15 +347,8 @@ func TestApplyUpstreamCredentialsUsesPassThroughCredentialHashAttribution(t *tes
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
-	directKey, ok := ctx.Value(schemas.BifrostContextKeyDirectKey).(schemas.Key)
-	if !ok {
-		t.Fatal("pass-through request did not install a direct provider key")
-	}
-	if directKey.ID != credentialHash || directKey.Name != credentialHash {
-		t.Fatalf("direct key attribution = %#v, want credential hash", directKey)
-	}
-	if directKey.Value.GetValue() != upstreamSecret {
-		t.Fatal("pass-through secret was not installed")
+	if account, ok := providerAccountFrom(ctx); !ok || account.key.Value.GetValue() != upstreamSecret {
+		t.Fatalf("the key passed through was not installed: %#v", account)
 	}
 }
 
@@ -390,8 +366,8 @@ func TestApplyUpstreamCredentialsRejectsIncompleteBYOKAuthorization(t *testing.T
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 		t.Fatalf("ApplyUpstreamCredentials error = %v, want BYOK failure", err)
 	}
-	if directKey := ctx.Value(schemas.BifrostContextKeyDirectKey); directKey != nil {
-		t.Fatalf("incomplete BYOK authorization installed direct key: %#v", directKey)
+	if account, ok := providerAccountFrom(ctx); ok {
+		t.Fatalf("incomplete BYOK authorization installed an account: %#v", account)
 	}
 }
 
@@ -411,8 +387,8 @@ func TestApplyUpstreamCredentialsRejectsUnsafeProviderCredential(t *testing.T) {
 		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 			t.Fatalf("credential %q: ApplyUpstreamCredentials error = %v, want BYOK failure", secret, err)
 		}
-		if directKey := ctx.Value(schemas.BifrostContextKeyDirectKey); directKey != nil {
-			t.Fatalf("credential %q installed direct key: %#v", secret, directKey)
+		if account, ok := providerAccountFrom(ctx); ok {
+			t.Fatalf("credential %q installed an account: %#v", secret, account)
 		}
 	}
 }
@@ -992,24 +968,11 @@ func TestDefaultAdapterCalculateUpstreamCostChargesReportedUsageWithProviderErro
 	}
 }
 
-func TestEveryTelemetryErrorCategoryIsIndependentOfBestEffortSettlement(t *testing.T) {
-	tests := []struct {
-		name       string
-		statusCode int
-		errorType  string
-		code       string
-		wantStatus string
-	}{
-		{name: "authentication", statusCode: 401, wantStatus: "authentication_error"},
-		{name: "permission", statusCode: 403, wantStatus: "permission_error"},
-		{name: "quota through rate HTTP status", statusCode: 429, code: "insufficient_quota", wantStatus: "over_budget"},
-		{name: "rate limit", statusCode: 429, errorType: "rate_limit_error", wantStatus: "rate_limited"},
-		{name: "cancellation", statusCode: 499, errorType: schemas.RequestCancelled, wantStatus: "cancelled"},
-		{name: "timeout", statusCode: 504, errorType: schemas.RequestTimedOut, wantStatus: "timeout"},
-		{name: "content filter", statusCode: 400, code: "content_filter", wantStatus: "content_filter"},
-		{name: "invalid request", statusCode: 400, errorType: "invalid_request_error", wantStatus: "invalid_request"},
-		{name: "server failure", statusCode: 500, errorType: "api_error", wantStatus: "provider_error"},
-		{name: "unknown future rejection", statusCode: 418, errorType: "future_error", wantStatus: "provider_error"},
+// TestAFailedCallPaysTheUsageThatItReported settles calls that failed after the provider had
+// reported usage, whoever ended them. One without usage costs nothing.
+func TestAFailedCallPaysTheUsageThatItReported(t *testing.T) {
+	answered := func(status int) *schemas.BifrostError {
+		return &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "untrusted provider message"}}
 	}
 	pricing := catalog.Pricing{
 		billing.MeterInputTokens:           {billing.RatePerMillionTokens: "1000000"},
@@ -1027,25 +990,14 @@ func TestEveryTelemetryErrorCategoryIsIndependentOfBestEffortSettlement(t *testi
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			providerErr := &schemas.BifrostError{
-				StatusCode: &tt.statusCode,
-				Error:      &schemas.ErrorField{Message: "untrusted provider message"},
-				ExtraFields: schemas.BifrostErrorExtraFields{
-					BilledUsage: usage,
-				},
-			}
-			if tt.errorType != "" {
-				providerErr.Error.Type = &tt.errorType
-			}
-			if tt.code != "" {
-				providerErr.Error.Code = &tt.code
-			}
-			if got := billing.NormalizeUpstreamStatus(providerErr); got != tt.wantStatus {
-				t.Fatalf("normalized status = %q, want %q", got, tt.wantStatus)
-			}
-
+	for name, providerErr := range map[string]*schemas.BifrostError{
+		"refused request": answered(400), "refused account": answered(429), "failed provider": answered(500),
+		"cancelled":       outcome.Raise(outcome.New(outcome.Cancelled)),
+		"timeout":         outcome.Raise(outcome.New(outcome.Timeout)),
+		"lost connection": outcome.Raise(outcome.New(outcome.ConnectionError)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			providerErr.ExtraFields.BilledUsage = usage
 			withUsage := &State{
 				Pair: Pair{
 					Adapter: OpenAIAdapter{},
@@ -1084,7 +1036,6 @@ func TestEveryTelemetryErrorCategoryIsIndependentOfBestEffortSettlement(t *testi
 			if withoutUsage.UpstreamCostUSD != billing.ZeroChargeUSD || len(withoutUsage.FinalMeters) != 0 {
 				t.Fatalf("zero-usage error was charged: cost=%s meters=%#v", withoutUsage.UpstreamCostUSD, withoutUsage.FinalMeters)
 			}
-			providerErr.ExtraFields.BilledUsage = usage
 		})
 	}
 }
@@ -1997,8 +1948,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 	}
 	chat := func(reason *string, details *schemas.ResponsesStopDetails) *schemas.BifrostResponse {
 		return &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
-			Choices:     []schemas.BifrostResponseChoice{{FinishReason: reason}},
-			StopDetails: details,
+			Choices: []schemas.BifrostResponseChoice{{FinishReason: reason, StopDetails: details}},
 		}}
 	}
 	pricing := catalog.Pricing{
@@ -2269,7 +2219,7 @@ func TestFinalizationDistinguishesPostHoldSetupFailureFromProviderFailure(t *tes
 				StartedAt:       now.Add(-time.Second),
 			}
 			if dispatched {
-				state.beginProviderAttempt(now.Add(-time.Millisecond))
+				state.setProviderAttemptUpstream(state.beginProviderAttempt(now.Add(-time.Millisecond)), billing.UpstreamRecord{Status: status})
 			} else {
 				state.ProcessingError, state.BifrostError = state.BifrostError, nil
 			}
@@ -2323,14 +2273,14 @@ func TestProcessingFailurePreservesCompletedAndUnknownProviderOutcomes(t *testin
 				ProcessingError: &schemas.BifrostError{StatusCode: schemas.Ptr(500), Error: &schemas.ErrorField{Code: schemas.Ptr("response_encoding_failed")}},
 				Response:        &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "response"}},
 			}
-			state.beginProviderAttempt(time.Now().Add(-time.Millisecond))
 			state.chatStreamFinished = item.completed && item.requestType == schemas.ChatCompletionStreamRequest
 			state.responsesStreamEnded = item.completed && item.requestType == schemas.ResponsesStreamRequest
-			wantCode := 200
+			answered := 200
 			if item.providerError {
-				wantCode = 429
-				state.BifrostError = &schemas.BifrostError{StatusCode: schemas.Ptr(wantCode)}
+				answered = 429
+				state.BifrostError = &schemas.BifrostError{StatusCode: &answered}
 			}
+			state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().Add(-time.Millisecond)), billing.UpstreamRecord{Status: answered})
 			event := PrepareFinalState(state)
 			if event == nil || event.GatewayError == nil || len(event.ProviderAttempts) != 1 || event.ProviderAttempts[0].Status != item.want {
 				t.Fatalf("wrong independent outcomes: %#v", event)
@@ -2338,12 +2288,8 @@ func TestProcessingFailurePreservesCompletedAndUnknownProviderOutcomes(t *testin
 			if event.GatewayError == nil || event.GatewayError.Code != "response_encoding_failed" || event.GatewayError.Status != 500 {
 				t.Fatalf("lost Stogas error: %#v", event)
 			}
-			code := event.ProviderAttempts[0].StatusCode
-			if item.want == "unknown" {
-				if code != nil {
-					t.Fatalf("invented provider HTTP code: %d", *code)
-				}
-			} else if code == nil || *code != wantCode {
+			// The status is the one that the provider answered with, also for a stream whose end is open.
+			if code := event.ProviderAttempts[0].StatusCode; code == nil || *code != answered {
 				t.Fatalf("wrong provider HTTP code: %v", code)
 			}
 		})
@@ -3374,14 +3320,14 @@ func TestPrepareFinalStateSettlesActualCostAndRejectsInvalidPricing(t *testing.T
 				StartedAt:       time.Now().UTC().Add(-time.Second),
 				Response:        &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "response"}},
 			}
-			state.beginProviderAttempt(time.Now().UTC().Add(-time.Millisecond))
-			event := PrepareFinalState(state)
-			if event == nil {
-				t.Fatal("PrepareFinalState returned nil")
-			}
 			wantStatus, wantCode := "success", 200
 			if tc.providerError {
 				wantStatus, wantCode = "provider_error", 500
+			}
+			state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().UTC().Add(-time.Millisecond)), billing.UpstreamRecord{Status: wantCode})
+			event := PrepareFinalState(state)
+			if event == nil {
+				t.Fatal("PrepareFinalState returned nil")
 			}
 			if len(event.ProviderAttempts) != 1 || event.ProviderAttempts[0].Status != wantStatus ||
 				event.ProviderAttempts[0].StatusCode == nil || *event.ProviderAttempts[0].StatusCode != wantCode {

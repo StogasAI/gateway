@@ -18,22 +18,16 @@ func streamErrorStatus(errType string) int {
 		return fasthttp.StatusBadRequest
 	case "authentication_error":
 		return fasthttp.StatusUnauthorized
-	case "billing_error":
-		return fasthttp.StatusPaymentRequired
 	case "permission_error":
 		return fasthttp.StatusForbidden
 	case "not_found_error":
 		return fasthttp.StatusNotFound
-	case "conflict_error":
-		return fasthttp.StatusConflict
 	case "request_too_large":
 		return fasthttp.StatusRequestEntityTooLarge
 	case "rate_limit_error":
 		return fasthttp.StatusTooManyRequests
 	case "api_error":
 		return fasthttp.StatusInternalServerError
-	case "timeout_error":
-		return fasthttp.StatusGatewayTimeout
 	case "overloaded_error":
 		// Anthropic's own non-standard overload status, already in the transient set.
 		return 529
@@ -235,9 +229,22 @@ func ParseAnthropicError(resp *fasthttp.Response) *schemas.BifrostError {
 		}
 		bifrostErr.Error.Type = &errorResp.Error.Type
 		bifrostErr.Error.Message = errorResp.Error.Message
-		if details := errorResp.Error.Details; details != nil && details.ErrorCode != "" {
-			bifrostErr.Error.Code = &details.ErrorCode
-		}
+		bifrostErr.Error.Code = upstreamErrorCode(bifrostErr.ExtraFields.RawResponse)
 	}
 	return bifrostErr
+}
+
+// upstreamErrorCode returns the optional error.code an Anthropic-compatible provider may add to
+// the envelope, read from the body HandleProviderAPIError has already decoded into RawResponse,
+// so the body is not decoded twice and the envelope struct has no field that a non-string code
+// could fail to decode into. Only a non-empty string is a code: absent, null, "", a number or an
+// object give nil, so clients never see "code":"".
+func upstreamErrorCode(rawResponse interface{}) *string {
+	body, _ := rawResponse.(map[string]interface{})
+	envelope, _ := body["error"].(map[string]interface{})
+	code, _ := envelope["code"].(string)
+	if code == "" {
+		return nil
+	}
+	return schemas.Ptr(code)
 }

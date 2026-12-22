@@ -53,7 +53,7 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			var payload map[string]json.RawMessage
-			body := preparedProviderBody(t, ctx, request.ResponsesRequest)
+			body := preparedProviderBody(t, ctx)
 			if err := json.Unmarshal(body, &payload); err != nil {
 				t.Fatalf("decode prepared body: %v", err)
 			}
@@ -81,7 +81,7 @@ func TestRecordedRepliesKeepTheirImageSetting(t *testing.T) {
 			} else {
 				reply = recorded.responsesReply(t)
 			}
-			encoded, err := json.Marshal(reply.WithDefaults())
+			encoded, err := json.Marshal(reply)
 			if err != nil {
 				t.Fatal(err)
 			}

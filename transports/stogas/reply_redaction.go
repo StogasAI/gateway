@@ -9,6 +9,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/tidwall/sjson"
@@ -269,7 +270,10 @@ func readMessagesDelta(chunk *schemas.BifrostStreamChunk) (delta *messagesDelta,
 	case "content_block_stop":
 		return nil, key, claude.Index, nil
 	case "content_block_delta":
+	case "message_start", "message_delta", "message_stop", "content_block_start", "ping", "error":
+		return nil, key, stopped, nil
 	default:
+		event.ExtraFields.RawResponse = nil
 		return nil, key, stopped, nil
 	}
 	key.block = claude.Index
@@ -282,6 +286,9 @@ func readMessagesDelta(chunk *schemas.BifrostStreamChunk) (delta *messagesDelta,
 		path, text, key.kind = "delta.partial_json", claude.Delta.PartialJSON, messagesToolInputBlock
 	case "compaction_delta":
 		path, text, key.kind = "delta.content", claude.Delta.Content, messagesCompactionBlock
+	case "thinking_delta", "signature_delta", "citations_delta":
+	default:
+		event.ExtraFields.RawResponse = nil
 	}
 	if text == nil || *text == "" {
 		return nil, key, stopped, nil
@@ -653,22 +660,18 @@ func (r *ReplyRedaction) record() {
 // ReplyRedactionError is the failure of a request whose reply its redaction could not change
 // or refused. The provider served the request, so its usage is billed.
 func ReplyRedactionError(err error) *schemas.BifrostError {
-	status, errorType, code, message := http.StatusInternalServerError, "internal_error", "response_encoding_failed", "Failed to encode response"
 	var refused *redaction.RefusedError
 	switch {
 	case errors.As(err, &refused):
-		status, errorType, code, message = http.StatusBadRequest, "invalid_request_error", "redaction_refused", "Policy refuses a response that matches "+refused.Placeholder()
+		return outcome.Raise(&outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{
+			Status: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Code: "redaction_refused",
+			Message: "Policy refuses a response that matches " + refused.Placeholder(),
+		}})
 	case errors.Is(err, ErrProviderResponseTooLarge):
 		return UpstreamProtocolError(err)
 	case errors.Is(err, redaction.ErrWorkLimit), errors.Is(err, redaction.ErrNestingLimit):
-		status, errorType, code, message = http.StatusBadGateway, "upstream_protocol_error", "upstream_response_too_large", "The response has too much text for the policy's redactions to scan"
+		return outcome.Raise(outcome.New(outcome.InvalidResponse).Saying(outcome.ErrLargeAnswer.Answer.Code,
+			"The response has too much text for the policy's redactions to scan."))
 	}
-	allowFallbacks := false
-	return &schemas.BifrostError{
-		IsBifrostError: true,
-		StatusCode:     &status,
-		Type:           &errorType,
-		AllowFallbacks: &allowFallbacks,
-		Error:          &schemas.ErrorField{Type: &errorType, Code: &code, Message: message},
-	}
+	return outcome.Raise(outcome.Internal("response_encoding_failed"))
 }

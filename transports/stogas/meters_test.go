@@ -122,6 +122,25 @@ func TestMeterTotalsDoNotDoubleCountCacheDurationsOrUnknownUsage(t *testing.T) {
 	}
 }
 
+// Claude states at the end of a stream that it did not think.
+func TestAStreamOfClaudeWithoutThinkingReportsZeroReasoningTokens(t *testing.T) {
+	events := exchange(t, providerCapture(t, "anthropic/service-tiers"), "auto streamed").Response.Events
+	for _, responses := range []bool{false, true} {
+		state := &State{}
+		for _, chunk := range claudeStreamChunks(t, testCallContext(t, nil), events, responses) {
+			switch event := chunk.BifrostResponsesStreamResponse; {
+			case event == nil:
+				setSignalsFromUsage(state, chunk.BifrostChatResponse.Usage)
+			case event.Response != nil:
+				setSignalsFromUsage(state, event.Response.Usage.ToBifrostLLMUsage())
+			}
+		}
+		if meter, ok := metersForState(state)[billing.MeterReasoningTokens]; !ok || meter.Quantity != "0" {
+			t.Errorf("responses=%t: reasoning tokens = %+v, reported %t", responses, meter, ok)
+		}
+	}
+}
+
 func TestReasoningMeterIsZeroOnlyWhenTheProviderReportsIt(t *testing.T) {
 	chat := func(payload string) *schemas.BifrostLLMUsage {
 		var usage schemas.BifrostLLMUsage
@@ -150,19 +169,19 @@ func TestReasoningMeterIsZeroOnlyWhenTheProviderReportsIt(t *testing.T) {
 		snapshots []*schemas.BifrostLLMUsage
 		want      string // "" means the meter is absent.
 	}{
-		"reported zero":              {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":0}}`)}, "0"},
-		"reported count":             {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":4}}`)}, "4"},
-		"top-level count":            {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"reasoning_tokens":4}`)}, "4"},
-		"top-level default zero":     {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"reasoning_tokens":0}`)}, ""},
-		"no details":                 {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `}`)}, ""},
-		"details without reasoning":  {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"audio_tokens":0}}`)}, ""},
-		"null count":                 {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":null}}`)}, ""},
-		"count above completion":     {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":9}}`)}, ""},
-		"Responses reported zero":    {[]*schemas.BifrostLLMUsage{responses(`{"input_tokens":4,"output_tokens":6,"total_tokens":10,"output_tokens_details":{"reasoning_tokens":0}}`)}, "0"},
-		"Responses without details":  {[]*schemas.BifrostLLMUsage{responses(`{"input_tokens":4,"output_tokens":6,"total_tokens":10}`)}, ""},
-		"Claude reported zero":       {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6,"output_tokens_details":{"thinking_tokens":0}}`)}, "0"},
-		"Claude reported count":      {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6,"output_tokens_details":{"thinking_tokens":5}}`)}, "5"},
-		"Claude without a breakdown": {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6}`)}, ""},
+		"reported zero":                             {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":0}}`)}, "0"},
+		"reported count":                            {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":4}}`)}, "4"},
+		"top-level count":                           {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"reasoning_tokens":4}`)}, "4"},
+		"top-level default zero":                    {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"reasoning_tokens":0}`)}, ""},
+		"no details":                                {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `}`)}, ""},
+		"null details":                              {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":null}`)}, ""},
+		"count above completion":                    {[]*schemas.BifrostLLMUsage{chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":9}}`)}, ""},
+		"Responses reported zero":                   {[]*schemas.BifrostLLMUsage{responses(`{"input_tokens":4,"output_tokens":6,"total_tokens":10,"output_tokens_details":{"reasoning_tokens":0}}`)}, "0"},
+		"Responses without details":                 {[]*schemas.BifrostLLMUsage{responses(`{"input_tokens":4,"output_tokens":6,"total_tokens":10}`)}, ""},
+		"Claude reported zero":                      {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6,"output_tokens_details":{"thinking_tokens":0}}`)}, "0"},
+		"Claude reported count":                     {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6,"output_tokens_details":{"thinking_tokens":5}}`)}, "5"},
+		"Claude without a breakdown":                {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6}`)}, ""},
+		"Claude with web searches and no breakdown": {[]*schemas.BifrostLLMUsage{claude(`{"input_tokens":4,"output_tokens":6,"server_tool_use":{"web_search_requests":1}}`)}, ""},
 		"a later report is kept": {[]*schemas.BifrostLLMUsage{
 			chat(`{` + counts + `}`),
 			chat(`{` + counts + `,"completion_tokens_details":{"reasoning_tokens":0}}`),

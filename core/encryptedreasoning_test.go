@@ -3,6 +3,7 @@ package bifrost
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -138,92 +139,6 @@ func TestExecuteRequestWithRetries_StripsEncryptedContentAndRetries(t *testing.T
 	}
 	if secondAttemptInput[1].ID != nil {
 		t.Errorf("expected the reasoning item id to be cleared with its ciphertext, got %q", *secondAttemptInput[1].ID)
-	}
-}
-
-// TestExecuteRequestWithRetries_SingleAttemptNeverStrips pins the gateway's setting: with
-// SingleAttempt, core makes one call and returns the refusal unchanged, because the caller
-// owns every retry and never sends a body other than the one it prepared.
-func TestExecuteRequestWithRetries_SingleAttemptNeverStrips(t *testing.T) {
-	config := createTestConfig(0, time.Millisecond, time.Millisecond)
-	config.NetworkConfig.SingleAttempt = true
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyTracer, &schemas.NoOpTracer{})
-	logger := NewDefaultLogger(schemas.LogLevelError)
-
-	const ciphertext = "gAAAAABqc9R3ciphertext.eyJlbmRwb2ludF9zbHVnIjoieCJ9"
-	req := newEncryptedReasoningRequest(ciphertext)
-
-	callCount := 0
-	handler := func(_ schemas.Key) (string, *schemas.BifrostError) {
-		callCount++
-		return "", encryptedContentError()
-	}
-
-	_, err := executeRequestWithRetries(ctx, config, handler, nil,
-		schemas.ResponsesRequest, schemas.OpenAI, "gpt-5.6-sol", req, logger)
-
-	if err == nil || err.StatusCode == nil || *err.StatusCode != 400 {
-		t.Fatalf("expected the provider's 400, got %+v", err)
-	}
-	if callCount != 1 {
-		t.Fatalf("expected exactly 1 attempt, got %d", callCount)
-	}
-	reasoning := req.ResponsesRequest.Input[1].ResponsesReasoning
-	if reasoning == nil || reasoning.EncryptedContent == nil || *reasoning.EncryptedContent != ciphertext {
-		t.Fatalf("expected the request's encrypted content to stay unchanged, got %+v", reasoning)
-	}
-}
-
-// TestExecuteRequestWithRetries_SingleAttemptNeverResendsAsTool: with SingleAttempt, a
-// structured-output schema that the provider rejected is not sent again as a tool.
-func TestExecuteRequestWithRetries_SingleAttemptNeverResendsAsTool(t *testing.T) {
-	config := createTestConfig(0, time.Millisecond, time.Millisecond)
-	config.NetworkConfig.SingleAttempt = true
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyTracer, &schemas.NoOpTracer{})
-
-	callCount := 0
-	handler := func(_ schemas.Key) (string, *schemas.BifrostError) {
-		callCount++
-		ctx.SetValue(schemas.BifrostContextKeyStructuredOutputGrammarRetry, schemas.StructuredOutputGrammarRejected)
-		return "", grammarLimitError()
-	}
-
-	_, err := executeRequestWithRetries(ctx, config, handler, nil, schemas.ChatCompletionRequest, schemas.Bedrock,
-		"us.anthropic.claude-sonnet-4-5-20250929-v1:0", grammarLimitRequest(schemas.ChatCompletionRequest), NewDefaultLogger(schemas.LogLevelError))
-
-	if err == nil || err.StatusCode == nil || *err.StatusCode != 400 || callCount != 1 {
-		t.Fatalf("expected the provider's 400 after 1 attempt, got %+v after %d", err, callCount)
-	}
-}
-
-// TestExecuteRequestWithRetries_SingleAttemptNeverDropsBlocks: with SingleAttempt, a thinking
-// block bound to a different conversation returns Anthropic's 400 after one call and is not
-// sent again with thinking.block_binding "drop_block".
-func TestExecuteRequestWithRetries_SingleAttemptNeverDropsBlocks(t *testing.T) {
-	config := createTestConfig(0, time.Millisecond, time.Millisecond)
-	config.NetworkConfig.SingleAttempt = true
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyTracer, &schemas.NoOpTracer{})
-	req := &schemas.BifrostRequest{ChatRequest: &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: "claude-sonnet-5-5",
-		Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: new("next")}}}}}
-
-	callCount := 0
-	handler := func(_ schemas.Key) (string, *schemas.BifrostError) {
-		callCount++
-		return "", &schemas.BifrostError{StatusCode: schemas.Ptr(400), Error: &schemas.ErrorField{Type: schemas.Ptr("invalid_request_error"),
-			Message: "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}}
-	}
-
-	_, err := executeRequestWithRetries(ctx, config, handler, nil, schemas.ChatCompletionRequest, schemas.Anthropic,
-		"claude-sonnet-5-5", req, NewDefaultLogger(schemas.LogLevelError))
-
-	if err == nil || err.StatusCode == nil || *err.StatusCode != 400 || callCount != 1 {
-		t.Fatalf("expected the provider's 400 after 1 attempt, got %+v after %d", err, callCount)
-	}
-	if flag, _ := ctx.Value(schemas.BifrostContextKeyThinkingDropBlockRetry).(bool); flag {
-		t.Fatal("the drop_block flag was set")
 	}
 }
 
@@ -1891,15 +1806,15 @@ func TestResponsesFallbackHealsEncryptedContentRefusal(t *testing.T) {
 		refusalBody, encryptedContent string
 	}{
 		{
-			// gpt-5.6-sol pinned to Azure with a Bedrock Mantle fallback, while
-			// the client replays reasoning every turn.
+			// The logged incident: gpt-5.6-sol pinned to azure with a
+			// bedrock_mantle fallback, Claude Code replaying reasoning every turn.
 			name:             "azure primary falls back to mantle",
 			primaryProvider:  schemas.Azure,
 			fallbackProvider: schemas.OpenAI,
 			primaryModel:     "gpt-5.6-sol",
 			fallbackModel:    "openai.gpt-5.6-sol",
-			primaryKeyID:     "azure-primary",
-			fallbackKeyID:    "mantle-fallback",
+			primaryKeyID:     "azure-hrt",
+			fallbackKeyID:    "AWS Bedrock Mantle us-east-2",
 			rateLimitBody:    azureRateLimitBody,
 			refusalBody:      mantleRefusalBody,
 			// Azure-minted: Fernet-shaped, carrying none of the `rsn_`/`smry_`
@@ -1914,8 +1829,8 @@ func TestResponsesFallbackHealsEncryptedContentRefusal(t *testing.T) {
 			fallbackProvider: schemas.Azure,
 			primaryModel:     "openai.gpt-5.6-sol",
 			fallbackModel:    "gpt-5.6-sol",
-			primaryKeyID:     "mantle-primary",
-			fallbackKeyID:    "azure-fallback",
+			primaryKeyID:     "AWS Bedrock Mantle us-east-2",
+			fallbackKeyID:    "azure-hrt",
 			rateLimitBody:    mantleRateLimitBody,
 			refusalBody:      azureRefusalBody,
 			// Mantle-minted: prefixed exactly as Mantle stamps a reasoning body,
@@ -2259,6 +2174,38 @@ func TestStripUnverifiableReasoning_ChatShape(t *testing.T) {
 			t.Errorf("expected the reasoning text to survive, got %+v", d[0].Text)
 		}
 	})
+}
+
+// The Gemini chat converter also replays a tool call's signature from
+// extra_content.google.thought_signature, so the strip has to remove it there too.
+func TestStripUnverifiableReasoning_ChatToolCallExtraContent(t *testing.T) {
+	original := json.RawMessage(`{"google":{"thought_signature":"c2ln","other":true}}`)
+	toolCalls := []schemas.ChatAssistantMessageToolCall{
+		{ID: schemas.Ptr("call_1"), ExtraContent: original},
+		{ID: schemas.Ptr("call_2")},
+	}
+	req := &schemas.BifrostRequest{ChatRequest: &schemas.BifrostChatRequest{
+		Provider: schemas.Gemini,
+		Model:    "gemini-3.6-flash",
+		Input: []schemas.ChatMessage{{
+			Role:                 schemas.ChatMessageRoleAssistant,
+			ChatAssistantMessage: &schemas.ChatAssistantMessage{ToolCalls: toolCalls},
+		}},
+	}}
+
+	if !stripUnverifiableReasoning(nil, req) {
+		t.Fatal("expected the strip to report a change")
+	}
+	got := req.ChatRequest.Input[0].ChatAssistantMessage.ToolCalls[0].ExtraContent
+	if string(got) != `{"google":{"other":true}}` {
+		t.Errorf("expected only thought_signature to be removed, got %s", got)
+	}
+	if string(toolCalls[0].ExtraContent) != `{"google":{"thought_signature":"c2ln","other":true}}` {
+		t.Errorf("expected the caller's extra_content to be untouched, got %s", toolCalls[0].ExtraContent)
+	}
+	if stripUnverifiableReasoning(nil, req) {
+		t.Error("expected no change on a second pass")
+	}
 }
 
 // TestStripUnverifiableReasoning_ResponsesContentBlockSignature covers the second half

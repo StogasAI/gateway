@@ -66,10 +66,11 @@ func TestChutesChatWireUsesVerifiedOpenAICompatibleFields(t *testing.T) {
 	}
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	encoded, bifrostErr := prepareChutesChatBody(ctx, request.ChatRequest, false)
-	if bifrostErr != nil {
-		t.Fatalf("marshal Chutes wire request: %v", bifrostErr)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
+	if err := PrepareProviderRequest(ctx, state, request); err != nil {
+		t.Fatalf("PrepareProviderRequest returned error: %v", err)
 	}
+	encoded := preparedProviderBody(t, ctx)
 	var body map[string]json.RawMessage
 	if err := sonic.Unmarshal(encoded, &body); err != nil {
 		t.Fatalf("decode Chutes wire request: %v", err)
@@ -886,5 +887,26 @@ func assertRawNumber(t *testing.T, body map[string]json.RawMessage, name string,
 	var got float64
 	if err := sonic.Unmarshal(body[name], &got); err != nil || got != want {
 		t.Fatalf("%s = %s, want %v", name, body[name], want)
+	}
+}
+
+func TestChutesUnknownHostingAcceptsTheOperatorsModelName(t *testing.T) {
+	unknown := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
+		Hosting:  catalog.HostingUnknown,
+		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
+	}}}
+	if err := validateActualResponseModel(unknown, "glm-5.2-fast-preview"); err != nil {
+		t.Fatalf("operator's own model name was refused: %v", err)
+	}
+	observeActualResponseModel(unknown, "glm-5.2-fast-preview")
+	if err := validateActualResponseModel(unknown, "qwen3.8-max"); err != ErrProviderExecutionMismatch {
+		t.Fatalf("reply that changes model mid-reply = %v, want ErrProviderExecutionMismatch", err)
+	}
+
+	known := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
+		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
+	}}}
+	if err := validateActualResponseModel(known, "glm-5.2-fast-preview"); err != ErrProviderExecutionMismatch {
+		t.Fatalf("a known hosting accepted another model name: %v", err)
 	}
 }

@@ -114,7 +114,7 @@ func testLists(t *testing.T) *storedLists {
 
 func TestNetworkListsGiveEachAddressItsFacts(t *testing.T) {
 	lists := testLists(t)
-	n := startNetworkLists(t.Context(), lists, nil)
+	n := startNetworkLists(t.Context(), lists)
 	defer n.close()
 	for address, want := range map[string]policy.Client{
 		// A gap between ranges and the space after the last range have no facts.
@@ -188,7 +188,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		}
 		lists := testLists(t)
 		lists.store("tor", "sha256-bad", gzipLines(t, "exit"))
-		n := startNetworkLists(t.Context(), lists, nil)
+		n := startNetworkLists(t.Context(), lists)
 		defer n.close()
 		address := netip.MustParseAddr("198.51.100.7")
 		if got := n.client(address); n.ready() || got.TorExit || got.Country != "US" {
@@ -275,7 +275,7 @@ func TestNetworkListsKeepTheirLastVersion(t *testing.T) {
 		if got := n.client(address); got.Country != "BR" {
 			t.Fatalf("a failed check dropped the lists: %+v", got)
 		}
-		started := startNetworkLists(t.Context(), lists, nil)
+		started := startNetworkLists(t.Context(), lists)
 		defer started.close()
 		if started.ready() {
 			t.Fatal("lists loaded without an index")
@@ -299,7 +299,7 @@ func TestNetworkListsCheckHourlyAndEveryMinuteWhileAListIsMissing(t *testing.T) 
 		lists.mu.Lock()
 		delete(lists.sources, "sanctioned")
 		lists.mu.Unlock()
-		n := startNetworkLists(t.Context(), lists, nil)
+		n := startNetworkLists(t.Context(), lists)
 		defer n.close()
 		address := netip.MustParseAddr("203.0.113.1")
 		if _, loaded := n.sanctioned(address); loaded || !n.diagnostics().CheckedAt.IsZero() {

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
@@ -79,12 +78,8 @@ func TestEveryRouteServesEachInterfaceItAccepts(t *testing.T) {
 					if err := PrepareProviderRequest(ctx, state, call); err != nil {
 						t.Fatalf("%s: %v", deploymentID, err)
 					}
-					var getter providerutils.RequestBodyGetter = call.ChatRequest
-					if call.ResponsesRequest != nil {
-						getter = call.ResponsesRequest
-					}
 					var wire map[string]json.RawMessage
-					if err := json.Unmarshal(preparedProviderBody(t, ctx, getter), &wire); err != nil {
+					if err := json.Unmarshal(preparedProviderBody(t, ctx), &wire); err != nil {
 						t.Fatal(err)
 					}
 					if _, ok := wire[wireField[route.Interface]]; !ok {

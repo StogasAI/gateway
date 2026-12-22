@@ -302,9 +302,8 @@ func TestFailureClass_CoversAllModels(t *testing.T) {
 
 // Each failure class through the real retry and fallback loops, on a provider with two keys and a
 // fallback: a transient error stays on its key, a rate limit rotates within the budget, a permanent
-// per-key refusal walks the pool with one granted attempt per key, a caller fault is not retried,
-// and all of them move to the fallback. A provider timeout is neither retried nor sent to the
-// fallback, because the provider may still run the request. A caller's cancel and a request
+// per-key refusal walks the pool with one granted attempt per key, a caller fault and a provider
+// timeout are not retried, and all of them move to the fallback. A caller's cancel and a request
 // deadline end the request without a fallback (plan row LB-27).
 func TestScenarioFailureClassLadder(t *testing.T) {
 	type outcome struct {
@@ -336,7 +335,7 @@ func TestScenarioFailureClassLadder(t *testing.T) {
 		// The three below end the attempt on Bifrost's side, before the provider answers. The retry loop
 		// stops on them, and labels the attempt: a provider timeout and a request deadline are timeouts,
 		// a caller's cancel is cancelled (see TestScenarioTimedOutAttemptCarriesItsClass for the fields).
-		{name: "provider timeout", reply: scenarioReply{stall: 3 * time.Second}, timeout: true, want: outcome{trail: 1, class: schemas.FailureClassTimeout}},
+		{name: "provider timeout", reply: scenarioReply{stall: 3 * time.Second}, timeout: true, want: outcome{trail: 1, class: schemas.FailureClassTimeout, fallback: true}},
 		{name: "caller cancel", reply: scenarioReply{stall: 3 * time.Second}, cancel: true, want: outcome{trail: 1, class: schemas.FailureClassCancelled}},
 		{name: "request deadline", reply: scenarioReply{stall: 3 * time.Second}, deadline: true, want: outcome{trail: 1, class: schemas.FailureClassTimeout}},
 	}
@@ -399,13 +398,13 @@ func TestScenarioFailureClassLadder(t *testing.T) {
 				return
 			}
 			if err == nil {
-				t.Fatal("a cancelled or timed-out request was served")
+				t.Fatal("a cancelled or expired request was served")
 			}
 			requireHits(t, u, map[string]int{"sk-b1": 0})
 			if tc.cancel {
 				requireStatus(t, err, 499, schemas.RequestCancelled)
 			}
-			if tc.timeout || tc.deadline {
+			if tc.deadline {
 				requireStatus(t, err, http.StatusGatewayTimeout, schemas.RequestTimedOut)
 			}
 		})

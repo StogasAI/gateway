@@ -147,7 +147,9 @@ func NormalizeStogasErrorCode(code string, status int) string {
 		// proves so itself, and the provider account errors keep the code that the reply shows.
 		"upstream_access_denied", "upstream_authentication_failed", "upstream_capacity_unavailable",
 		"upstream_configuration_error", "upstream_protocol_error", "upstream_quota_exceeded",
-		"upstream_rate_limit_error", "upstream_unreachable", "upstream_verification_failed":
+		"upstream_rate_limit_error", "upstream_unreachable", "upstream_verification_failed",
+		// A reply with more text than its policies' redactions may scan.
+		"upstream_response_too_large":
 		return code
 	}
 

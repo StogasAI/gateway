@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -297,43 +298,66 @@ func TestAnthropicMessageErrorDetailsMarshal(t *testing.T) {
 	}
 }
 
-// Anthropic's monthly spend cap shares rate_limit_error with a rate limit, and only its
-// error_code tells them apart, so the parser keeps it as the error's code.
-func TestParseAnthropicErrorKeepsTheErrorCode(t *testing.T) {
-	for _, test := range []struct {
-		body string
-		code string
+func TestParseAnthropicErrorPreservesCode(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		wantCode   *string
 	}{
-		{`{"type":"error","error":{"type":"rate_limit_error","message":"You have reached your API usage limits: your organization has crossed its monthly API usage threshold, set based on your organization's API tier. You will regain access on 2026-12-01 at 00:00 UTC.","details":{"error_code":"enforced_spend_limit_reached"}},"request_id":"req_1"}`, "enforced_spend_limit_reached"},
-		{`{"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute rate limit"},"request_id":"req_2"}`, ""},
+		{"code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":"invalid_provider"}}`, schemas.Ptr("invalid_provider")},
+		{"spaced code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code" : "invalid_provider" }}`, schemas.Ptr("invalid_provider")},
+		{"escaped code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":"invalid\u005fprovider"}}`, schemas.Ptr("invalid_provider")},
+		{"absent", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider"}}`, nil},
+		{"null", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":null}}`, nil},
+		{"empty string", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":""}}`, nil},
+		{"number", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":429}}`, nil},
+		{"object", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":{"reason":"quota"}}}`, nil},
 	} {
-		resp := fasthttp.AcquireResponse()
-		resp.SetStatusCode(fasthttp.StatusTooManyRequests)
-		resp.Header.SetContentType("application/json")
-		resp.SetBodyString(test.body)
-		err := ParseAnthropicError(resp)
-		fasthttp.ReleaseResponse(resp)
-		if err.Error == nil || err.Error.Type == nil || *err.Error.Type != "rate_limit_error" {
-			t.Fatalf("type = %+v, want rate_limit_error", err.Error)
-		}
-		got := ""
-		if err.Error.Code != nil {
-			got = *err.Error.Code
-		}
-		if got != test.code {
-			t.Errorf("code = %q, want %q", got, test.code)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var resp fasthttp.Response
+			resp.SetStatusCode(400)
+			resp.Header.SetContentType("application/json")
+			resp.Header.Set("Retry-After", "2")
+			resp.SetBodyString(tc.body)
+			got := ParseAnthropicError(&resp)
+			if got == nil || got.StatusCode == nil || *got.StatusCode != 400 || got.Error == nil {
+				t.Fatalf("expected HTTP 400 provider error, got %+v", got)
+			}
+			if got.IsBifrostError || got.Error.Type == nil || *got.Error.Type != "invalid_request_error" || got.Error.Message != "unknown provider" {
+				t.Fatalf("error details changed: %+v", got)
+			}
+			if (got.Error.Code == nil) != (tc.wantCode == nil) || (tc.wantCode != nil && *got.Error.Code != *tc.wantCode) {
+				t.Fatalf("code = %s, want %s", formatStringPtr(got.Error.Code), formatStringPtr(tc.wantCode))
+			}
+			if got.ExtraFields.RetryAfter != 2000 {
+				t.Fatalf("retry hint = %d, want 2000", got.ExtraFields.RetryAfter)
+			}
+		})
 	}
 }
 
-// A stream error event carries the status that Anthropic documents for its type, so a
-// billing error before the first token rotates to another key instead of retrying a
-// transient 502 on the same one.
-func TestStreamErrorStatusGivesEachErrorTypeItsStatus(t *testing.T) {
-	for errType := range anthropicErrorTypes {
-		status := streamErrorStatus(errType)
-		if got := anthropicErrorTypeForStatus(status); got != errType {
-			t.Errorf("streamErrorStatus(%q) = %d, whose type is %q", errType, status, got)
-		}
+// formatStringPtr renders an optional string for test failure messages: <nil> or the quoted value.
+func formatStringPtr(s *string) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return strconv.Quote(*s)
+}
+
+func BenchmarkParseAnthropicError(b *testing.B) {
+	for _, tc := range []struct{ name, body string }{
+		{"without_code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider"}}`},
+		{"with_code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":"invalid_provider"}}`},
+		{"numeric_code", `{"type":"error","error":{"type":"invalid_request_error","message":"unknown provider","code":429}}`},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var resp fasthttp.Response
+			resp.SetStatusCode(400)
+			resp.SetBodyString(tc.body)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				ParseAnthropicError(&resp)
+			}
+		})
 	}
 }

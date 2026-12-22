@@ -496,53 +496,6 @@ type OpenAIMessage struct {
 	*OpenAIChatAssistantMessage
 }
 
-// MarshalJSON flattens the role-specific message fields while removing the
-// stream-only index from assistant tool-call history.
-func (m OpenAIMessage) MarshalJSON() ([]byte, error) {
-	type wireMessage struct {
-		Name           *string                     `json:"name,omitempty"`
-		Role           schemas.ChatMessageRole     `json:"role,omitempty"`
-		Content        *schemas.ChatMessageContent `json:"content,omitempty"`
-		ToolCallID     *string                     `json:"tool_call_id,omitempty"`
-		Refusal        *string                     `json:"refusal,omitempty"`
-		Reasoning      *string                     `json:"reasoning_content,omitempty"`
-		ReasoningAlias *string                     `json:"reasoning,omitempty"`
-		// Set only for OpenRouter, by ToOpenAIChatRequest.
-		ReasoningDetails []schemas.ChatReasoningDetails           `json:"reasoning_details,omitempty"`
-		Annotations      []schemas.ChatAssistantMessageAnnotation `json:"annotations,omitempty"`
-		ToolCalls        []openAIChatAssistantToolCall            `json:"tool_calls,omitempty"`
-	}
-	wire := wireMessage{Name: m.Name, Role: m.Role, Content: m.Content}
-	if m.ChatToolMessage != nil {
-		wire.ToolCallID = m.ChatToolMessage.ToolCallID
-	}
-	if m.OpenAIChatAssistantMessage != nil {
-		wire.Refusal = m.OpenAIChatAssistantMessage.Refusal
-		wire.Reasoning = m.OpenAIChatAssistantMessage.Reasoning
-		wire.ReasoningAlias = m.OpenAIChatAssistantMessage.ReasoningAlias
-		wire.ReasoningDetails = m.OpenAIChatAssistantMessage.ReasoningDetails
-		wire.Annotations = m.OpenAIChatAssistantMessage.Annotations
-		wire.ToolCalls = make([]openAIChatAssistantToolCall, 0, len(m.OpenAIChatAssistantMessage.ToolCalls))
-		for _, call := range m.OpenAIChatAssistantMessage.ToolCalls {
-			wireCall := openAIChatAssistantToolCall{
-				Type:         call.Type,
-				ID:           call.ID,
-				Custom:       call.Custom,
-				ExtraContent: json.RawMessage(call.ExtraContent),
-				CacheControl: call.CacheControl,
-
-				ThoughtSignature: call.ThoughtSignature,
-			}
-			// A custom call carries no function object.
-			if call.Custom == nil {
-				wireCall.Function = &call.Function
-			}
-			wire.ToolCalls = append(wire.ToolCalls, wireCall)
-		}
-	}
-	return sonic.Marshal(wire)
-}
-
 // OpenAIChatAssistantMessage represents an OpenAI chat assistant message
 type OpenAIChatAssistantMessage struct {
 	Refusal   *string `json:"refusal,omitempty"`
@@ -560,17 +513,6 @@ type OpenAIChatAssistantMessage struct {
 
 	Annotations []schemas.ChatAssistantMessageAnnotation `json:"annotations,omitempty"`
 	ToolCalls   []schemas.ChatAssistantMessageToolCall   `json:"tool_calls,omitempty"`
-}
-
-type openAIChatAssistantToolCall struct {
-	Type         *string                                       `json:"type,omitempty"`
-	ID           *string                                       `json:"id,omitempty"`
-	Function     *schemas.ChatAssistantMessageToolCallFunction `json:"function,omitempty"`
-	Custom       *schemas.ChatAssistantMessageToolCallCustom   `json:"custom,omitempty"`
-	ExtraContent json.RawMessage                               `json:"extra_content,omitempty"`
-	CacheControl *schemas.CacheControl                         `json:"cache_control,omitempty"`
-
-	ThoughtSignature *string `json:"thoughtSignature,omitempty"`
 }
 
 // MarshalJSON implements custom JSON marshalling for OpenAIChatRequest.
@@ -1667,12 +1609,23 @@ func (resp *OpenAIResponsesRequest) MarshalJSON() ([]byte, error) {
 			Context:         resp.Reasoning.Context,
 			Mode:            resp.Reasoning.Mode,
 			MaxTokens:       nil, // Always set to nil
+			Experimental:    resp.Reasoning.Experimental,
 		}
 	}
 
 	data, err := providerUtils.MarshalSorted(aux)
-	if err != nil || resp.Provider != schemas.BytePlus || resp.Reasoning == nil {
+	if err != nil || resp.Reasoning == nil {
 		return data, err
+	}
+	// Persistent reasoning requires reasoning.effort to be left unset, and Effort has no
+	// omitempty, so an unset effort is removed from the encoded body rather than sent as null.
+	if resp.Reasoning.Experimental != nil && resp.Reasoning.Effort == nil {
+		if data, err = providerUtils.DeleteJSONField(data, "reasoning.effort"); err != nil {
+			return nil, err
+		}
+	}
+	if resp.Provider != schemas.BytePlus {
+		return data, nil
 	}
 	// Ark's Responses decoder rejects reasoning.summary as an unknown field, even when it is null,
 	// and Summary has no omitempty, so the key is removed from the encoded body instead.

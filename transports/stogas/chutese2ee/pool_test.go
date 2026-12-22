@@ -164,8 +164,8 @@ func TestDiscoveryDiagnosticsNameWhatTheGatewayCannotUse(t *testing.T) {
 		reason    string
 	}{
 		{answer: whole, instances: 1},
-		{answer: mixed, instances: 1, class: "protocol", reason: "invalid Chutes E2EE response: an instance has no ML-KEM-768 key"},
-		{answer: map[string]any{"instances": "none"}, class: "protocol", reason: "invalid Chutes E2EE response: json: cannot unmarshal string"},
+		{answer: mixed, instances: 1, class: "protocol", reason: "upstream_protocol_error: an instance has no ML-KEM-768 key"},
+		{answer: map[string]any{"instances": "none"}, class: "protocol", reason: "upstream_protocol_error: json: cannot unmarshal string"},
 		{answer: discoveryResponse{ExpiresIn: 60}, class: "capacity"},
 		{answer: whole, instances: 1},
 	} {

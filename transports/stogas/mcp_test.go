@@ -1231,7 +1231,9 @@ func claudeResponsesConversation(t *testing.T, capture map[string]providerExchan
 				message["content"] = claudeReplySentBackByResponses(message["content"].([]any))
 			}
 		}
-		if differences := claudeMCPDifferences(sent, decodedJSON(t, fields)); len(differences) > 0 {
+		hosting := decodedJSON(t, fields)
+		hosting["messages"] = joinedClaudeTurns(hosting["messages"].([]any))
+		if differences := claudeMCPDifferences(sent, hosting); len(differences) > 0 {
 			t.Fatalf("%s:\n%s", name, strings.Join(differences, "\n"))
 		}
 		output, err := claudeMCPReply(t, ctx, state, recorded)
@@ -1259,7 +1261,7 @@ func claudeResponsesConversation(t *testing.T, capture map[string]providerExchan
 		}
 	}
 	fields, _, _ := providerBody(t, "/v1/responses", request())
-	messages := decodedJSON(t, fields)["messages"].([]any)
+	messages := joinedClaudeTurns(decodedJSON(t, fields)["messages"].([]any))
 	last := messages[len(messages)-2].(map[string]any)
 	var differences []string
 	jsonDifferences("content", claudeReplySentBackByResponses(reply), last["content"], &differences)
@@ -1267,6 +1269,23 @@ func claudeResponsesConversation(t *testing.T, capture map[string]providerExchan
 		t.Fatalf("the last reply came back as a %s message:\n%s", last["role"], strings.Join(differences, "\n"))
 	}
 	return outputs
+}
+
+// joinedClaudeTurns gives the turns that Claude reads in a request's messages: it joins consecutive
+// messages of one role into one turn, and core writes the calls of a reply and its text as two.
+func joinedClaudeTurns(messages []any) []any {
+	var turns []any
+	for _, message := range messages {
+		message := message.(map[string]any)
+		if len(turns) > 0 {
+			if turn := turns[len(turns)-1].(map[string]any); turn["role"] == message["role"] {
+				turn["content"] = append(turn["content"].([]any), message["content"].([]any)...)
+				continue
+			}
+		}
+		turns = append(turns, message)
+	}
+	return turns
 }
 
 // claudeReplySentBackByResponses gives the blocks of a reply as a Responses conversation sends them

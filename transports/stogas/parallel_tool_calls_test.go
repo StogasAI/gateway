@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/bytedance/sonic"
-	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
@@ -225,39 +224,9 @@ func chatStreamThroughCore(t *testing.T, model string, events []json.RawMessage)
 		w.Write(body.Bytes())
 	}))
 	t.Cleanup(server.Close)
-	key := schemas.Key{
-		ID: "test", Name: "test", Value: *schemas.NewSecretVar("test-key"),
-		Models: schemas.WhiteList{"*"}, Weight: 1, Enabled: schemas.Ptr(true),
+	stream, failure := testProviders(t, schemas.OpenAI, server.URL).Stream(testCallContext(t, nil), testCall(schemas.OpenAI, model, false, true))
+	if failure != nil {
+		t.Fatalf("stream: %+v", failure.Error)
 	}
-	client, err := bifrost.Init(t.Context(), schemas.BifrostConfig{
-		Account: &account{
-			keys:            map[schemas.ModelProvider]schemas.Key{schemas.OpenAI: key},
-			providerConfigs: map[schemas.ModelProvider]schemas.ProviderConfig{schemas.OpenAI: newProviderConfig(server.URL, true, false)},
-		},
-		InitialPoolSize: 1,
-		Logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Shutdown)
-	ctx, cancel := schemas.NewBifrostContextWithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	stream, streamErr := client.ChatCompletionStreamRequest(ctx, &schemas.BifrostChatRequest{
-		Provider: schemas.OpenAI, Model: model,
-		Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hello")}}},
-	})
-	if streamErr != nil {
-		t.Fatalf("stream: %v", streamErr.Error)
-	}
-	var chunks []*schemas.BifrostStreamChunk
-	for chunk := range stream {
-		if chunk.BifrostError != nil {
-			t.Fatalf("stream error: %v", chunk.BifrostError.Error)
-		}
-		if chunk.BifrostChatResponse != nil {
-			chunks = append(chunks, chunk)
-		}
-	}
-	return chunks
+	return slices.DeleteFunc(streamChunks(t, stream), func(chunk *schemas.BifrostStreamChunk) bool { return chunk.BifrostChatResponse == nil })
 }
