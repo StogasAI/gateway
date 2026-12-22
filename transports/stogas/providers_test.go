@@ -288,6 +288,7 @@ func TestTheOutputIdleLimitEndsAStreamBeforeItsFirstOutput(t *testing.T) {
 		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
 	for _, answers := range []bool{false, true} {
 		t.Run(fmt.Sprintf("answers=%t", answers), func(t *testing.T) {
+			late := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				_, _ = io.WriteString(w, start)
@@ -297,19 +298,27 @@ func TestTheOutputIdleLimitEndsAStreamBeforeItsFirstOutput(t *testing.T) {
 				w.(http.Flusher).Flush()
 				select {
 				case <-request.Context().Done():
-				case <-time.After(300 * time.Millisecond):
+				case <-late:
+					_, _ = io.WriteString(w, end)
 				}
-				_, _ = io.WriteString(w, end)
 			}))
 			t.Cleanup(server.Close)
 			ctx := testCallContext(t, testCallState(schemas.Anthropic, schemas.ChatCompletionStreamRequest))
-			abort := providerutils.NewAttemptAbort(100 * time.Millisecond)
+			// Only the silent stream waits for its limit. The other one's passes when the test says so,
+			// so a busy machine has all the time that it needs for the first output.
+			limit := 2 * time.Second
+			if answers {
+				limit = time.Hour
+			}
+			abort := providerutils.NewAttemptAbort(limit)
 			ctx.SetValue(schemas.BifrostContextKeyStreamAttemptAbort, abort)
 			stream, failure := testProviders(t, schemas.Anthropic, server.URL).Stream(ctx, testCall(schemas.Anthropic, "claude-haiku-5-5", false, true))
 			if answers {
 				if failure != nil {
 					t.Fatalf("a stream that answered in time failed: %+v", failure.Error)
 				}
+				abort.Expire()
+				close(late)
 				streamChunks(t, stream)
 				return
 			}
