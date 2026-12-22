@@ -51,7 +51,7 @@ func TestProviderOwnsContextAcceptanceAfterRedaction(t *testing.T) {
 				resolved, err := ResolveRequest(RequestInput{
 					Body: encoded, Method: "POST", Path: path, RedactionPolicy: matcher,
 					CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checked++; return nil },
-					ReserveBody:    func(bytes int) error { reservedBody = bytes; return nil },
+					ReserveBody:    func(body, _ int) error { reservedBody = body; return nil },
 				})
 				if err != nil || resolved == nil || checked != 1 {
 					t.Fatalf("context estimate must not reject or reroute: %v, checks=%d", err, checked)
@@ -114,9 +114,9 @@ func TestExpandedBodyMemoryDenialDoesNotRestartSelection(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				Body: encoded, Method: "POST", Path: path, Policy: config, RedactionPolicy: matcher,
 				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
-				ReserveBody: func(bytes int) error {
+				ReserveBody: func(body, beside int) error {
 					reservations++
-					if bytes <= len(encoded) {
+					if body+beside <= len(encoded) {
 						t.Fatal("admission used the original body size")
 					}
 					return capacity

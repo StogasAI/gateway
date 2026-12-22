@@ -184,7 +184,7 @@ func localErrorResponse(err error) errorResponse {
 		response.payload["error"].(map[string]any)["provider"] = unsent.provider
 		return response
 	case errors.Is(err, errRequestMemoryShare):
-		return billingErrorResponse(stogasbilling.RateLimited(time.Second))
+		return billingErrorResponse(stogasbilling.RateLimited(memoryWait()))
 	case errors.Is(err, errRequestMemoryCapacity):
 		return failureResponse(nil, streamMemoryCapacityError())
 	case errors.As(err, &refusal), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):

@@ -155,7 +155,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 		// Two sockets, the two stalled requests and nothing more.
-		memory: &requestMemoryAdmission{budget: 2*connectionRetainedBytes + 2*requestRetainedBytes},
+		memory: &requestMemoryAdmission{budget: budgetToStart(2*connectionRetainedBytes + 2*requestRetainedBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
 	if err := gateway.routes(); err != nil {
@@ -233,7 +233,7 @@ func TestMemoryPressureEndsTheSlowestUpload(t *testing.T) {
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 		// Two sockets, three requests and two bodies: a third body needs the
 		// memory of one stalled upload.
-		memory: &requestMemoryAdmission{budget: 2*connectionRetainedBytes + 3*requestRetainedBytes + 2*minimumRequestWeightBytes},
+		memory: &requestMemoryAdmission{budget: budgetToStart(2*connectionRetainedBytes + 3*requestRetainedBytes + 2*minimumRequestWeightBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
 	if err := gateway.routes(); err != nil {
@@ -407,10 +407,10 @@ func readFinalResponse(t *testing.T, client net.Conn) int {
 
 func TestMemoryPressureEndsHTTP1Upload(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		gateway := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{budget: requestRetainedBytes + minimumRequestWeightBytes}}
+		gateway := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{budget: budgetToStart(requestRetainedBytes + minimumRequestWeightBytes)}}
 		gateway.memory.reclaim = gateway.reclaimIdleMemory
 		client := stalledHTTP1Upload(t, gateway)
-		if !gateway.memory.reserve(requestLifetimeMemory, minimumRequestWeightBytes) {
+		if !gateway.memory.reserveWithin(requestLifetimeMemory, minimumRequestWeightBytes, gateway.memory.startBudgetBytes()) {
 			t.Fatal("pressure did not end the stalled upload")
 		}
 		defer gateway.memory.release(requestLifetimeMemory, minimumRequestWeightBytes)
@@ -455,7 +455,7 @@ func (l *pipeListener) Addr() net.Addr { return &net.TCPAddr{} }
 
 func TestHTTP1ResponseEndCannotWaitForever(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		gateway := &Server{memory: &requestMemoryAdmission{budget: requestRetainedBytes}}
+		gateway := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(requestRetainedBytes)}}
 		listener := &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 		// net/http writes this response after the handler returns.
 		server := &http.Server{Handler: requestHandler(gateway.publicRequests(func(ctx *requestContext) {

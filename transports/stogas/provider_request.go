@@ -144,6 +144,12 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	}
 	body = padProviderBody(state, body)
 	providerutils.SetPreparedRequestBody(ctx, body)
+	// Core sends these bytes, and reads only parameters such as the service tier beside them.
+	if chat := request.ChatRequest; chat != nil {
+		chat.Input, chat.Params.Tools = nil, nil
+	} else {
+		request.ResponsesRequest.Input, request.ResponsesRequest.Params.Tools = nil, nil
+	}
 	// A Responses request that its provider takes on Chat Completions runs its hosted tools there.
 	for _, tool := range resolution.HostedTools() {
 		settings.HostedTools = append(settings.HostedTools, string(tool))

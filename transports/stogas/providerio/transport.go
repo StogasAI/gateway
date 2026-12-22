@@ -1,6 +1,7 @@
 package providerio
 
 import (
+	"bytes"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
@@ -42,6 +43,19 @@ func Status(ctx context.Context) int {
 // and new allocations during growth, plus its context and lookup buffers.
 const BrotliDecoderReservation = 2*((1<<24)+(3*256*1528*4)) + (64 << 10)
 
+// TakeBody returns the body of a call and leaves no other copy of it behind. Core copies the body that
+// the gateway prepared into a buffer of fasthttp, which would hold it until the reply starts or, for
+// a reply that is no stream, until it ends, and which then goes to a pool that all requests share.
+func TakeBody(ctx context.Context, request *fasthttp.Request) []byte {
+	body := request.Body()
+	if prepared, ok := utils.PreparedRequestBody(ctx); ok && bytes.Equal(prepared, body) {
+		body = prepared
+	}
+	request.SwapBody(nil)
+	request.SetBodyRaw(body)
+	return body
+}
+
 type transport struct {
 	inner     fasthttp.RoundTripper
 	maximum   int64
@@ -76,7 +90,7 @@ func (t *transport) RoundTrip(hc *fasthttp.HostClient, request *fasthttp.Request
 		// A status has three digits, whatever number a server writes.
 		status.Store(int32(min(max(upstream.StatusCode(), 100), 999)))
 	}
-	body, err := newResponseBody(ctx, upstream, t.maximum, !t.encrypted)
+	body, err := newResponseBody(ctx, upstream, t.maximum, response.StreamBody, t.encrypted)
 	if err != nil {
 		// newResponseBody owns upstream on both success and failure.
 		return false, err
@@ -109,8 +123,10 @@ type responseBody struct {
 	canceled   chan struct{}
 }
 
-// newResponseBody reads a reply until ctx ends, which bounds every wait for the provider.
-func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum int64, countStructure bool) (_ *responseBody, err error) {
+// newResponseBody reads a reply until ctx ends, which bounds every wait for the provider. A consumer
+// that reads the reply as a stream leaves each event behind. A reply without events, such as an
+// error, is all one event.
+func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum int64, stream, opaque bool) (_ *responseBody, err error) {
 	raw := response.BodyStream()
 	if raw == nil {
 		fasthttp.ReleaseResponse(response)
@@ -131,8 +147,7 @@ func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum i
 	if strict, ok := raw.(interface{ ReadStrict([]byte) (int, error) }); ok {
 		source = strictReader{strict.ReadStrict}
 	}
-	stage := &reader{source: source, budget: budget, limit: maximum}
-	body.reader = stage
+	stage := &reader{source: source, limit: maximum}
 	encoding := strings.TrimSpace(string(response.Header.Peek("Content-Encoding")))
 	if response.SkipBody || response.StatusCode() == fasthttp.StatusNoContent || response.StatusCode() == fasthttp.StatusNotModified {
 		encoding = ""
@@ -194,11 +209,14 @@ func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum i
 			next = decoder
 			body.cleanup = append(body.cleanup, decoder.Close)
 		}
-		stage = &reader{source: next, budget: budget, limit: maximum}
-		body.reader = stage
+		stage = &reader{source: next, limit: maximum}
 		decoded = true
 	}
-	stage.countStructure = countStructure
+	stage.budget, stage.opaque = budget, opaque
+	if stream {
+		stage.events = new(eventWindow)
+	}
+	body.reader = stage
 	if decoded {
 		response.Header.Del("Content-Encoding")
 		response.Header.SetContentLength(-1)

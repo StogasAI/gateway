@@ -1,6 +1,9 @@
 package chutese2ee
 
 import (
+	"bytes"
+	"compress/gzip"
+	"context"
 	"crypto/mlkem"
 	"crypto/rand"
 	"encoding/base64"
@@ -20,18 +23,23 @@ func TestRequestAndUnaryResponseCryptoInteroperability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := []byte(`{"model":"example","messages":[{"role":"user","content":"private"}]}`)
+	payload := []byte(`{"model":"example","stream":true,"messages":[{"role":"user","content":"private"}]}`)
+	request, err := readPlainRequest(payload)
+	if err != nil || request.model != "example" || !request.stream {
+		t.Fatalf("request = %+v, %v", request, err)
+	}
 	encrypted, err := encryptRequest(
 		base64.StdEncoding.EncodeToString(instanceKey.EncapsulationKey().Bytes()),
-		payload,
+		request,
 	)
 	if err != nil {
 		t.Fatalf("encrypt request: %v", err)
 	}
 
 	requestObject := decryptRequestForTest(t, instanceKey, encrypted.Body)
-	if got := string(requestObject["model"]); got != `"example"` {
-		t.Fatalf("decrypted model = %s", got)
+	if len(requestObject) != 4 || string(requestObject["model"]) != `"example"` ||
+		string(requestObject["stream"]) != "true" || string(requestObject["messages"]) != `[{"role":"user","content":"private"}]` {
+		t.Fatalf("decrypted request = %s", requestObject)
 	}
 	var responsePublicKey string
 	if err := json.Unmarshal(requestObject["e2e_response_pk"], &responsePublicKey); err != nil {
@@ -40,7 +48,7 @@ func TestRequestAndUnaryResponseCryptoInteroperability(t *testing.T) {
 
 	upstreamResponse := []byte(`{"id":"chatcmpl-private","choices":[]}`)
 	responseBody := encryptUnaryResponseForTest(t, responsePublicKey, upstreamResponse)
-	decrypted, err := decryptResponse(encrypted.ResponseKey, responseBody)
+	decrypted, err := decryptResponse(t.Context(), encrypted.ResponseKey, responseBody)
 	if err != nil {
 		t.Fatalf("decrypt response: %v", err)
 	}
@@ -50,18 +58,16 @@ func TestRequestAndUnaryResponseCryptoInteroperability(t *testing.T) {
 }
 
 func TestRequestCryptoRejectsReservedFieldAndNonObject(t *testing.T) {
-	instanceKey, err := mlkem.GenerateKey768()
-	if err != nil {
-		t.Fatal(err)
-	}
-	publicKey := base64.StdEncoding.EncodeToString(instanceKey.EncapsulationKey().Bytes())
 	for _, body := range []string{
 		`[]`,
 		`null`,
-		`{"e2e_response_pk":"attacker"}`,
+		`{}`,
+		`{"model":" "}`,
+		`{"model":"example","e2e_response_pk":"attacker"}`,
+		`{"model":"example","e2e_response_\u0070k":"attacker"}`,
 	} {
-		if _, err := encryptRequest(publicKey, []byte(body)); !errors.Is(err, ErrInvalidE2EERequest) {
-			t.Fatalf("encryptRequest(%s) error = %v", body, err)
+		if _, err := readPlainRequest([]byte(body)); !errors.Is(err, ErrInvalidE2EERequest) {
+			t.Fatalf("readPlainRequest(%s) error = %v", body, err)
 		}
 	}
 }
@@ -77,15 +83,12 @@ func TestUnaryResponseRejectsTamperingAndDecompressionBomb(t *testing.T) {
 		[]byte(`{"ok":true}`),
 	)
 	body[len(body)-1] ^= 1
-	if _, err := decryptResponse(responseKey, body); !errors.Is(err, ErrInvalidE2EEResponse) {
+	if _, err := decryptResponse(t.Context(), responseKey, body); !errors.Is(err, ErrInvalidE2EEResponse) {
 		t.Fatalf("tampered response error = %v", err)
 	}
 
-	compressed, err := gzipBytes(make([]byte, 1025))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := gunzipBounded(compressed, 1024); err == nil {
+	compressed := gzipForTest(t, make([]byte, 1025))
+	if _, err := gunzipBounded(t.Context(), compressed, 1024); err == nil {
 		t.Fatal("expected bounded decompression to reject oversized plaintext")
 	}
 }
@@ -401,7 +404,7 @@ func decryptRequestObjectForTest(key *mlkem.DecapsulationKey768, body []byte) (m
 	if err != nil {
 		return nil, err
 	}
-	plaintext, err := gunzipBounded(compressed, maxDecryptedResponse)
+	plaintext, err := gunzipBounded(context.Background(), compressed, maxDecryptedResponse)
 	if err != nil {
 		return nil, err
 	}
@@ -410,6 +413,19 @@ func decryptRequestObjectForTest(key *mlkem.DecapsulationKey768, body []byte) (m
 		return nil, err
 	}
 	return object, nil
+}
+
+func gzipForTest(t *testing.T, plaintext []byte) []byte {
+	t.Helper()
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(plaintext); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return compressed.Bytes()
 }
 
 func encryptUnaryResponseForTest(t *testing.T, publicKeyBase64 string, plaintext []byte) []byte {
@@ -435,10 +451,7 @@ func encryptUnaryResponseForTest(t *testing.T, publicKeyBase64 string, plaintext
 	if _, err := rand.Read(nonce); err != nil {
 		t.Fatal(err)
 	}
-	compressed, err := gzipBytes(plaintext)
-	if err != nil {
-		t.Fatal(err)
-	}
+	compressed := gzipForTest(t, plaintext)
 	body := append([]byte(nil), kemCiphertext...)
 	body = append(body, nonce...)
 	return aead.Seal(body, nonce, compressed, nil)

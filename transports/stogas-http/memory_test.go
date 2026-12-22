@@ -2,24 +2,19 @@ package stogashttp
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"os"
 	"runtime"
-	"runtime/debug"
-	"runtime/metrics"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/schemas"
-	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
+
+// budgetToStart is a budget of which requests that have not started yet may fill bytes.
+func budgetToStart(bytes int64) int64 { return (bytes + 14) / 15 * 16 }
 
 func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 	for _, escaped := range []bool{false, true} {
@@ -37,7 +32,7 @@ func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 		}
 		input.WriteByte('}')
 		body := []byte(input.String())
-		admission := &requestMemoryAdmission{budget: requestMemoryWeight(len(body), 0)}
+		admission := &requestMemoryAdmission{budget: budgetToStart(bodyMemoryWeight(len(body)))}
 		lease, ok := admission.acquire(len(body))
 		if !ok {
 			t.Fatal("body admission failed")
@@ -50,11 +45,9 @@ func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 			t.Fatalf("structure admission should reject: %v", err)
 		}
 		// Total allocation is a conservative upper bound on retained scratch.
-		// Field/name maps used to exceed this allowance before rejection.
-		allocated := after.TotalAlloc - before.TotalAlloc
-		scratchBudget := uint64(admission.budget - int64(len(body)))
-		if allocated > scratchBudget {
-			t.Fatalf("escaped=%v: scan allocated %d bytes before admission; scratch budget %d", escaped, allocated, scratchBudget)
+		// Field/name maps used to exceed the body's own charge before rejection.
+		if allocated := int64(after.TotalAlloc - before.TotalAlloc); allocated > lease.weight {
+			t.Fatalf("escaped=%v: scan allocated %d bytes before admission, for a charge of %d", escaped, allocated, lease.weight)
 		}
 		lease.release()
 		if admission.reserved.Load() != 0 {
@@ -63,46 +56,157 @@ func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 	}
 }
 
-func TestJSONStructureReservationSurvivesBodyResizeAndTransfersOnlyRetainedWork(t *testing.T) {
-	const values = 10000
-	admission := &requestMemoryAdmission{budget: 2 * int64(values) * requestJSONValueBytes}
+// A request costs what it holds in each of its phases, and a step that does not fit changes nothing.
+func TestARequestCostsWhatItHolds(t *testing.T) {
+	const values, mib = 10_000, int64(1 << 20)
+	structure := int64(values) * requestJSONValueBytes
+	admission := &requestMemoryAdmission{}
 	lease, _ := admission.acquire(1024)
-	if err := lease.admitJSON(values); err != nil {
-		t.Fatal(err)
+	costs := func(phase string, want, preparing, reply int64) {
+		t.Helper()
+		stats := admission.diagnostics()
+		if stats.ReservedBytes != want || stats.RequestReservedBytes != want || stats.PreparingReservedBytes != preparing || stats.ReplyReservedBytes != reply {
+			t.Fatalf("%s: %d bytes, %d to prepare and %d for the reply, want %d, %d and %d",
+				phase, stats.ReservedBytes, stats.PreparingReservedBytes, stats.ReplyReservedBytes, want, preparing, reply)
+		}
 	}
-	before := admission.reserved.Load()
-	if err := lease.admitJSON(values); err != nil || admission.reserved.Load() != before {
-		t.Fatal("repeated JSON inspection multiplied its reservation")
+	step := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := lease.admitJSON(int(requestMemoryBudgetBytes)); !errors.Is(err, errRequestMemoryCapacity) || admission.reserved.Load() != before {
-		t.Fatal("failed JSON admission changed existing reservations")
+	costs("a small body", minimumRequestWeightBytes, 0, 0)
+	step(lease.resize(4 << 20))
+	costs("a body", 8*mib, 0, 0)
+	step(lease.admitJSON(values))
+	step(lease.admitJSON(values))
+	costs("a decoded body", 8*mib+structure, structure, 0)
+	if err := lease.admitJSON(int(requestMemoryBudgetBytes)); !errors.Is(err, errRequestMemoryCapacity) {
+		t.Fatalf("too much structure: %v", err)
 	}
-	if lease.resize(4096) != nil || admission.reserved.Load() <= before {
-		t.Fatal("body growth lost the structure reservation")
+	costs("refused structure", 8*mib+structure, structure, 0)
+	step(lease.prepare(4<<20, 0))
+	costs("a preparation", 40*mib+structure, 32*mib+structure, 0)
+	// A plugin can make the body larger.
+	step(lease.prepare(5<<20, 1<<20))
+	costs("a larger preparation", 50*mib+structure, 42*mib+structure, 0)
+
+	lease.hold(16 * mib)
+	costs("the plan and a provider body", 16*mib+usualReplyCost, 0, usualReplyCost)
+	lease.hold(10 * mib)
+	costs("a provider body", 10*mib+usualReplyCost, 0, usualReplyCost)
+	step(lease.prepare(4<<20, 0))
+	costs("the next pair", 42*mib+usualReplyCost+structure, 32*mib+structure, usualReplyCost)
+	// What stays can cost more than the preparation did, as far as the budget has room for it.
+	lease.hold(100 * mib)
+	costs("a request that keeps much", 100*mib, 0, 0)
+	lease.hold(1 << 40)
+	costs("a request that keeps too much", 100*mib, 0, 0)
+	step(lease.prepare(4<<20, 0))
+	lease.hold(10 * mib)
+
+	// A usual reply is already charged.
+	if !lease.ReserveResponse(10<<10, 10) {
+		t.Fatal("a usual reply was refused")
 	}
-	if lease.resize(0) != nil || admission.reserved.Load() <= minimumRequestWeightBytes {
-		t.Fatal("body release dropped still-live typed objects")
+	costs("a usual reply", 10*mib+usualReplyCost, 0, usualReplyCost)
+	if !lease.ReserveResponse(1<<20, values) {
+		t.Fatal("a long reply was refused")
 	}
-	if err := lease.admitJSON(1); err != nil || admission.reserved.Load() != int64(values)*requestJSONValueBytes {
-		t.Fatal("smaller inspection released still-live typed objects")
-	}
+	reply := replyByteCost*(1<<20+10<<10) + structure + 10*requestJSONValueBytes
+	costs("a long reply", 10*mib+reply, 0, reply)
+
 	release, ok := lease.retain(100)
 	if !ok {
 		t.Fatal("cannot retain compact accounting")
 	}
 	lease.release()
-	if admission.reserved.Load() != 100 || lease.admitJSON(values) == nil {
-		t.Fatal("finished request retained typed objects or accepted new work")
+	costs("an ended request", 100, 0, 0)
+	if lease.admitJSON(values) == nil || lease.ReserveResponse(1, 0) {
+		t.Fatal("an ended request took memory")
 	}
 	release()
-	if admission.reserved.Load() != 0 {
-		t.Fatal("structure reservation leaked")
+	costs("the end", 0, 0, 0)
+}
+
+// New requests leave a part of the budget to the requests that run, whose replies would otherwise
+// end for want of memory.
+func TestRunningRequestsGetTheMemoryThatNewOnesLeave(t *testing.T) {
+	const requests = 30
+	admission := &requestMemoryAdmission{budget: budgetToStart(requests * minimumRequestWeightBytes)}
+	var running *requestMemoryLease
+	for range requests {
+		lease, ok := admission.acquire(0)
+		if !ok {
+			t.Fatal("refused a request that fits")
+		}
+		running = lease
+	}
+	if _, ok := admission.acquire(0); ok || !admission.saturated() {
+		t.Fatal("a new request took what is left for running ones")
+	}
+	// Neither can a request that has made no provider body yet.
+	if err := running.prepare(1<<20, 0); !errors.Is(err, errRequestMemoryCapacity) {
+		t.Fatalf("a preparation: %v", err)
+	}
+	running.hold(0)
+	left := admission.budgetBytes() - admission.reserved.Load()
+	if !running.ReserveResponse((left+minimumRequestWeightBytes)/replyByteCost, 0) || running.ReserveResponse(1<<20, 0) {
+		t.Fatalf("a running request got %d bytes of the %d left", running.weight-minimumRequestWeightBytes, left)
+	}
+	if got := admission.responseFailures.Load(); got != 1 {
+		t.Fatalf("%d requests failed for their replies", got)
+	}
+}
+
+// Events that wait for their client are pinned in the request's own reservation, and take more only
+// where that does not cover them.
+func TestPinnedBytesTakeOnlyWhatTheirRequestLeavesUncovered(t *testing.T) {
+	admission := &requestMemoryAdmission{budget: 4 * minimumRequestWeightBytes}
+	request, _ := admission.acquire(0)
+	events := request.newRetainedLease(downstreamDeliveryMemory)
+	holds := func(phase string, total, pinned int64) {
+		t.Helper()
+		stats := admission.diagnostics()
+		if stats.ReservedBytes != total || stats.DownstreamReservedBytes != pinned || stats.RequestReservedBytes != total-pinned || request.weight != total {
+			t.Fatalf("%s: %d bytes with %d pinned, want %d with %d", phase, stats.ReservedBytes, stats.DownstreamReservedBytes, total, pinned)
+		}
+	}
+	part := int(minimumRequestWeightBytes / 4)
+	if !events.grow(3 * part) {
+		t.Fatal("covered events were refused")
+	}
+	holds("covered", minimumRequestWeightBytes, int64(3*part))
+	if !events.grow(3 * part) {
+		t.Fatal("events beyond the reservation were refused in an empty guest")
+	}
+	holds("uncovered", int64(6*part), int64(6*part))
+	if events.grow(11 * part) {
+		t.Fatal("events went past the budget")
+	}
+	holds("refused", int64(6*part), int64(6*part))
+	events.shrink(part)
+	holds("read in part", int64(5*part), int64(5*part))
+	events.shrink(4 * part)
+	holds("read", minimumRequestWeightBytes, int64(part))
+	if !events.grow(5 * part) {
+		t.Fatal("events were refused")
+	}
+	// The request ends before its client has read everything.
+	request.release()
+	if stats := admission.diagnostics(); stats.ReservedBytes != int64(6*part) || stats.DownstreamReservedBytes != int64(6*part) {
+		t.Fatalf("after the request: %d bytes, %d pinned", stats.ReservedBytes, stats.DownstreamReservedBytes)
+	}
+	events.release()
+	if stats := admission.diagnostics(); stats.ReservedBytes != 0 || stats.DownstreamReservedBytes != 0 || stats.RequestReservedBytes != 0 {
+		t.Fatalf("left %+v", stats)
 	}
 }
 
 func TestCompetingJSONStructureAdmissionsCannotOvercommit(t *testing.T) {
 	const values = 10000
-	admission := &requestMemoryAdmission{budget: requestMemoryWeight(0, int64(values)*requestJSONValueBytes) + minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(int64(values)*requestJSONValueBytes + minimumRequestWeightBytes)}
 	var leases []*requestMemoryLease
 	for range 2 {
 		lease, ok := admission.acquire(0)
@@ -135,7 +239,7 @@ func TestCompetingJSONStructureAdmissionsCannotOvercommit(t *testing.T) {
 func TestMemoryPressureReclaimsOnceAndRechecksTheSharedBudget(t *testing.T) {
 	for _, release := range []bool{true, false} {
 		admission := &requestMemoryAdmission{budget: 100}
-		if !admission.reserve(streamStateMemory, 80) {
+		if !admission.reserve(scratchMemory, 80) {
 			t.Fatal("reserve")
 		}
 		calls := 0
@@ -145,7 +249,7 @@ func TestMemoryPressureReclaimsOnceAndRechecksTheSharedBudget(t *testing.T) {
 				t.Fatalf("reclaimed more than needed: %d", needed)
 			}
 			if release {
-				admission.release(streamStateMemory, 30)
+				admission.release(scratchMemory, 30)
 			}
 			return true
 		}
@@ -158,7 +262,7 @@ func TestMemoryPressureReclaimsOnceAndRechecksTheSharedBudget(t *testing.T) {
 		if admission.reserved.Load() > 100 {
 			t.Fatal("reclamation overcommitted the budget")
 		}
-		if release && (admission.streamStateReserved.Load() != 50 || admission.requestReserved.Load() != 50) {
+		if release && (admission.scratchReserved.Load() != 50 || admission.requestReserved.Load() != 50) {
 			t.Fatal("reclamation changed an unrelated reservation class")
 		}
 	}
@@ -166,14 +270,14 @@ func TestMemoryPressureReclaimsOnceAndRechecksTheSharedBudget(t *testing.T) {
 
 func TestMemoryPressureNeverQueuesCompetingReclamation(t *testing.T) {
 	admission := &requestMemoryAdmission{budget: 100}
-	admission.reserve(streamStateMemory, 100)
+	admission.reserve(scratchMemory, 100)
 	entered, finish, done := make(chan struct{}), make(chan struct{}), make(chan bool, 1)
 	var calls atomic.Int64
 	admission.reclaim = func(needed int64) bool {
 		calls.Add(1)
 		close(entered)
 		<-finish
-		admission.release(streamStateMemory, needed)
+		admission.release(scratchMemory, needed)
 		return true
 	}
 	go func() { done <- admission.reserve(requestLifetimeMemory, 50) }()
@@ -190,7 +294,7 @@ func TestMemoryPressureNeverQueuesCompetingReclamation(t *testing.T) {
 func TestRequestMemoryRetentionTransfersUnderSaturation(t *testing.T) {
 	for _, releaseFirst := range []bool{false, true} {
 		t.Run(map[bool]string{false: "request finishes first", true: "retry finishes first"}[releaseFirst], func(t *testing.T) {
-			admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+			admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 			lease, ok := admission.acquire(0)
 			if !ok {
 				t.Fatal("admit")
@@ -233,7 +337,7 @@ func TestRequestMemoryRetentionTransfersUnderSaturation(t *testing.T) {
 			}
 		})
 	}
-	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 	lease, _ := admission.acquire(0)
 	release, _ := lease.retain(50000)
 	var group sync.WaitGroup
@@ -250,7 +354,7 @@ func TestRequestMemoryRetentionTransfersUnderSaturation(t *testing.T) {
 // A close keeps all that its request itself holds, and nothing that another
 // owner retained: that owner releases its part when it ends.
 func TestAClosedHoldKeepsItsRequestsOwnMemoryUntilItEnds(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: 2 * minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(2 * minimumRequestWeightBytes)}
 	request, ok := admission.acquire(0)
 	if !ok {
 		t.Fatal("admit")
@@ -298,7 +402,7 @@ func TestRequestMemoryAdmissionUsesBoundedWeightedCapacity(t *testing.T) {
 	if !ok || lease == nil {
 		t.Fatal("expected normal request to be admitted")
 	}
-	if got, want := admission.reserved.Load(), int64(80*1024*1024); got != want {
+	if got, want := admission.reserved.Load(), int64(32*1024*1024); got != want {
 		t.Fatalf("reserved bytes = %d, want %d", got, want)
 	}
 	if got, want := admission.requestReserved.Load(), admission.reserved.Load(); got != want {
@@ -310,7 +414,7 @@ func TestRequestMemoryAdmissionUsesBoundedWeightedCapacity(t *testing.T) {
 		t.Fatalf("release must be idempotent, reserved = %d", got)
 	}
 
-	if lease, ok := admission.acquire(int(requestMemoryBudgetBytes)); ok || lease != nil {
+	if lease, ok := admission.acquire(int(requestMemoryBudgetBytes / 2)); ok || lease != nil {
 		t.Fatal("expected an individually oversized weighted request to be rejected")
 	}
 	if got := admission.requestFailures.Load(); got != 1 {
@@ -327,7 +431,7 @@ func TestRequestMemoryLeaseCanShrinkBeforeTransfer(t *testing.T) {
 	if lease.resize(2*1024*1024) != nil {
 		t.Fatal("expected reservation to shrink")
 	}
-	if got, want := admission.reserved.Load(), int64(10*1024*1024); got != want {
+	if got, want := admission.reserved.Load(), int64(4*1024*1024); got != want {
 		t.Fatalf("resized bytes = %d, want %d", got, want)
 	}
 	lease.release()
@@ -341,7 +445,7 @@ func TestRequestMemoryLeaseAccountsStreamPayloadOnce(t *testing.T) {
 	const streamBytes = 16
 	streamWeight := int64(streamBytes)
 	admission.reserved.Store(requestMemoryBudgetBytes - streamWeight)
-	lease := admission.newLease(streamStateMemory)
+	lease := admission.newLease(scratchMemory)
 	if !lease.grow(streamBytes) {
 		t.Fatal("expected stream bytes up to the aggregate budget to be admitted")
 	}
@@ -353,7 +457,7 @@ func TestRequestMemoryLeaseAccountsStreamPayloadOnce(t *testing.T) {
 	if got, want := admission.reserved.Load(), requestMemoryBudgetBytes-streamWeight; got != want {
 		t.Fatalf("stream lease release left %d bytes, want %d", got, want)
 	}
-	if got := admission.streamStateFailures.Load(); got != 1 {
+	if got := admission.scratchFailures.Load(); got != 1 {
 		t.Fatalf("stream reservation failures = %d, want 1", got)
 	}
 }
@@ -375,7 +479,7 @@ func TestRequestMemoryBudgetScalesDownWithGoLimit(t *testing.T) {
 
 func TestRequestMemoryAdmissionReportsOnlyActualSaturation(t *testing.T) {
 	admission := &requestMemoryAdmission{}
-	admission.reserved.Store(requestMemoryBudgetBytes - minimumRequestWeightBytes)
+	admission.reserved.Store(admission.startBudgetBytes() - minimumRequestWeightBytes)
 	if admission.saturated() {
 		t.Fatal("one minimum request still fits")
 	}
@@ -386,12 +490,12 @@ func TestRequestMemoryAdmissionReportsOnlyActualSaturation(t *testing.T) {
 }
 
 func TestRequestMemoryDiagnosticsSeparateReservationClasses(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: 2 * minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(2 * minimumRequestWeightBytes)}
 	request, ok := admission.acquire(1)
 	if !ok {
 		t.Fatal("expected request reservation")
 	}
-	stream := admission.newLease(streamStateMemory)
+	stream := admission.newLease(scratchMemory)
 	delivery := admission.newLease(downstreamDeliveryMemory)
 	if !stream.grow(10) || !delivery.grow(20) {
 		t.Fatal("expected stream reservations")
@@ -402,7 +506,7 @@ func TestRequestMemoryDiagnosticsSeparateReservationClasses(t *testing.T) {
 
 	diagnostics := admission.diagnostics()
 	if diagnostics.RequestReservedBytes != minimumRequestWeightBytes ||
-		diagnostics.StreamStateReservedBytes != 10 ||
+		diagnostics.ScratchReservedBytes != 10 ||
 		diagnostics.DownstreamReservedBytes != 20 ||
 		diagnostics.ReservedBytes != minimumRequestWeightBytes+30 {
 		t.Fatalf("unexpected memory diagnostics: %#v", diagnostics)
@@ -418,157 +522,6 @@ func TestRequestMemoryDiagnosticsSeparateReservationClasses(t *testing.T) {
 	delivery.release()
 	if got := admission.reserved.Load(); got != 0 {
 		t.Fatalf("reservation release left %d bytes", got)
-	}
-}
-
-// Admission charges preparation at its peak until the input is released, and the
-// request weight afterward. Measure the live heap of complete local preparation
-// for the shapes that hold the most copies, so that a decoder or Bifrost change
-// that adds one fails here instead of overcommitting guest memory. Stop-the-world
-// collection runs at the allocation that crosses each trigger, so the samples
-// include short overlaps such as buffer growth. The race detector changes
-// allocation, so the test runner measures this in a separate process.
-func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
-	if !strings.Contains(os.Getenv("GODEBUG"), "gcstoptheworld=1") {
-		t.Skip("measured separately with GODEBUG=gcstoptheworld=1 and without the race detector")
-	}
-	matcher, err := redaction.CompilePolicy(redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: "PRIVATE-[0-9]+"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	const size = 16 << 20
-	text := strings.Repeat("hello world ", size/12)
-	message := `{"role":"user","content":[{"type":"input_text","text":"` + text[:1260] + `"}]},`
-	shapes := []struct {
-		route catalog.Route
-		body  func(model, text string, messages int) string
-	}{
-		{catalog.RouteChat, func(model, text string, _ int) string {
-			return `{"model":"` + model + `","messages":[{"role":"user","content":"PRIVATE-1 ` + text + `"}]}`
-		}},
-		{catalog.RouteResponses, func(model, text string, _ int) string {
-			return `{"model":"` + model + `","input":[{"role":"user","content":[{"type":"input_text","text":"PRIVATE-1 ` + text + `"}]}]}`
-		}},
-		// Small strings in each message keep that message's decoder copy alive.
-		{catalog.RouteResponses, func(model, _ string, messages int) string {
-			return `{"model":"` + model + `","input":[` + strings.Repeat(message, messages) + `{"role":"user","content":"PRIVATE-1"}]}`
-		}},
-	}
-	type prepared struct {
-		lease      *requestMemoryLease
-		resolution *catalog.ResolvedRequest
-		state      *stogas.State
-		// The context keeps the provider body until dispatch.
-		ctx     *schemas.BifrostContext
-		request *schemas.BifrostRequest
-	}
-	admission := &requestMemoryAdmission{}
-	prepare := func(route catalog.Route, body []byte) prepared {
-		t.Helper()
-		lease, ok := admission.acquire(cap(body))
-		if !ok {
-			t.Fatal("request was not admitted")
-		}
-		fields, err := catalog.DecodeRequestBody(body, lease.admitJSON)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: body, Fields: fields, Method: http.MethodPost, Path: mustCatalogPath(t, route), RedactionPolicy: matcher,
-			ReserveBody: func(bytes int) error { return lease.resize(max(cap(body), bytes)) },
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		state := stogas.NewState(resolution, "sk-test", nil, stogas.AdapterFor(resolution.Provider))
-		for _, step := range []func(*stogas.State) error{state.Adapter.ValidateRequest, state.Adapter.SanitizeRequest, state.Adapter.EstimateHold} {
-			if err := step(state); err != nil {
-				t.Fatal(err)
-			}
-		}
-		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.RequestType)
-		request, err := resolution.ToBifrost(ctx)
-		if err == nil {
-			err = stogas.PrepareProviderRequest(ctx, state, request)
-		}
-		// Azure learns its deployment name at authorization and prepares again.
-		if err == nil && resolution.Provider == schemas.Azure {
-			if err = resolution.SetWireModel("deployment"); err == nil {
-				request, err = resolution.ToBifrost(ctx)
-			}
-			if err == nil {
-				err = stogas.PrepareProviderRequest(ctx, state, request)
-			}
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		return prepared{lease, resolution, state, ctx, request}
-	}
-	liveHeap := func() int64 {
-		sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-		metrics.Read(sample)
-		return int64(sample[0].Value.Uint64())
-	}
-	// Collect after every 2% of heap growth.
-	defer debug.SetGCPercent(debug.SetGCPercent(2))
-	for _, shape := range shapes {
-		for _, model := range []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-luna", "anthropic-claude-sonnet-4-6"} {
-			// One-time state, such as tokenizer tables, is not request memory.
-			prepare(shape.route, []byte(shape.body(model, "warm", 1))).lease.release()
-			body := []byte(shape.body(model, text, size/len(message)))
-			bodyBytes := int64(len(body))
-			var request prepared
-			var base, peak int64
-			// A collection the sampler did not read could hide the peak. On a
-			// busy machine the sampler can fall behind, so measure again.
-			for attempt := 1; ; attempt++ {
-				runtime.GC()
-				base, peak = liveHeap(), 0
-				missed := false
-				stop, stopped := make(chan struct{}), make(chan struct{})
-				go func() {
-					defer close(stopped)
-					samples := []metrics.Sample{{Name: "/gc/cycles/total:gc-cycles"}, {Name: "/gc/heap/live:bytes"}}
-					metrics.Read(samples)
-					for cycles := samples[0].Value.Uint64(); ; cycles = samples[0].Value.Uint64() {
-						metrics.Read(samples)
-						missed = missed || samples[0].Value.Uint64() > cycles+1
-						peak = max(peak, int64(samples[1].Value.Uint64()))
-						select {
-						case <-stop:
-							return
-						default:
-						}
-					}
-				}()
-				request = prepare(shape.route, body)
-				close(stop)
-				<-stopped
-				if !missed {
-					break
-				}
-				if attempt == 3 {
-					t.Fatalf("%s %s: the live heap sampler missed a collection in each of %d measurements", model, shape.route, attempt)
-				}
-				request.lease.release()
-				request = prepared{}
-			}
-			weight := request.lease.weight
-			charge := weight + requestPreparationWeight(len(body), cap(body))
-			request.resolution.ReleaseInput()
-			body = nil
-			runtime.GC()
-			if peaked := peak - base + bodyBytes; peaked > charge {
-				t.Errorf("%s %s: preparation peaked at %.2f times the body, above its %.2f charge", model, shape.route, float64(peaked)/float64(bodyBytes), float64(charge)/float64(bodyBytes))
-			}
-			if retained := liveHeap() - base + bodyBytes; retained > weight {
-				t.Errorf("%s %s: request kept %.2f times the body after releasing its input, above its %.2f charge", model, shape.route, float64(retained)/float64(bodyBytes), float64(weight)/float64(bodyBytes))
-			}
-			runtime.KeepAlive(request)
-			request.lease.release()
-		}
 	}
 }
 

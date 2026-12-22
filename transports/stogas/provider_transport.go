@@ -81,6 +81,7 @@ type providerTransport struct{ clients providerio.Clients }
 
 func (t *providerTransport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request, response *fasthttp.Response) (retry bool, err error) {
 	ctx := utils.RequestContext(request)
+	providerio.TakeBody(ctx, request)
 	if call, ok := ctx.Value(signedCallKey{}).(signedCall); ok {
 		if call.apply(request) != nil {
 			// The gateway could not sign the call, which says nothing about the way to the provider.

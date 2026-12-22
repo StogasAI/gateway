@@ -71,7 +71,7 @@ func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID 
 
 // startRun resolves the request's pairs and binds the first one that
 // prepares. It returns nil after it has written the response.
-func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation *requestMemoryLease) *providerRun {
+func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun {
 	lease := ctx.memory
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
@@ -123,15 +123,15 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		}
 		return nil
 	}
-	if !s.admitPreparation(ctx, shareOrganization(credential, keyConfig), preparation) {
+	if !s.admitPreparation(ctx, shareOrganization(credential, keyConfig)) {
 		credential.EncryptionKeys.Clear()
 		return nil
 	}
 	ticket := ctx.share
 	run := &providerRun{
 		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ticket,
-		policyMemory: s.memory.newLease(requestLifetimeMemory), preparation: preparation,
-		bodyBytes: len(ctx.body), startedAt: startedAt,
+		policyMemory: s.memory.newLease(requestLifetimeMemory),
+		bodyBytes:    len(ctx.body), startedAt: startedAt,
 	}
 	if err := run.accountPolicyMemory(); err != nil {
 		run.releasePlan()
@@ -153,7 +153,6 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 	// roots are the ones the request needs. The checks before the plan find
 	// the pairs that leave it for a root that the request did not send.
 	var roots, lacking []string
-	bodyCapacity := cap(ctx.body)
 	seed := orderSeed(fields, ctx.request.Header, func() string {
 		// A failure to make the ID fails the request when its context is made.
 		id, _ := inferenceRequestID(ctx)
@@ -192,7 +191,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 			}
 			return compiled, nil
 		},
-		ReserveBody: func(bytes int) error { return lease.resize(max(bodyCapacity, bytes)) },
+		ReserveBody: func(body, beside int) error { return lease.prepare(max(run.bodyBytes, body), beside) },
 		Pause:       ticket.pause,
 		ReadPDF: func(read func(context.Context)) error {
 			// A client that leaves ends the reader of its file.
@@ -290,7 +289,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		return nil
 	}
 	ctx.requestType = string(first.RequestType)
-	run.plan = first
+	run.plan, run.planBytes = first, max(cap(ctx.body), first.PlanBytes())
 	run.request, run.state, run.cancel, err = newRequestContext(ctx, startedAt, first, credential, s.nodeID())
 	if err != nil {
 		run.finishPreprocessing()

@@ -187,12 +187,8 @@ func (r *ResolvedRequest) translateToChat() error {
 	if err != nil {
 		return err
 	}
-	body, err := sonic.Marshal(fields)
+	request, err := typedChat(fields)
 	if err != nil {
-		return ErrInvalidJSON
-	}
-	request := &openaiprovider.OpenAIChatRequest{}
-	if err := request.UnmarshalJSON(body); err != nil {
 		return ErrInvalidJSON
 	}
 	extraParams, err := filterRequestExtraParams(fields, r.Provider, RouteChat)
@@ -276,12 +272,8 @@ func (r *ResolvedRequest) translateToResponses() error {
 	if err != nil {
 		return err
 	}
-	body, err := sonic.Marshal(fields)
+	request, err := typedResponses(fields)
 	if err != nil {
-		return ErrInvalidJSON
-	}
-	request := &openaiprovider.OpenAIResponsesRequest{}
-	if err := sonic.Unmarshal(body, request); err != nil {
 		return ErrInvalidJSON
 	}
 	extraParams, err := filterRequestExtraParams(fields, r.Provider, RouteResponses)

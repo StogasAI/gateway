@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -204,10 +205,12 @@ type RequestInput struct {
 	AnthropicBeta []string
 	Body          []byte
 	// Fields, when supplied, must come from DecodeRequestBody for this Body. The Messages route
-	// replaces them with the request's Responses form.
+	// replaces both with the request's Responses form.
 	Fields map[string]json.RawMessage
-	Method string
-	Path   string
+	// bodyBytes is the size of the body that the client sent.
+	bodyBytes int
+	Method    string
+	Path      string
 	// Arrival is how the request reached the gateway and proved its key.
 	Arrival             policy.Arrival
 	Policy              *policy.Config
@@ -277,9 +280,10 @@ type RequestInput struct {
 	// request may try, with plan set. Only that check covers the whole plan;
 	// planning that fails earlier never makes it.
 	CheckRoots func(pairs []PlannedPair, plan bool) error
-	// ReserveBody accounts for the transformed JSON before typed decoding and
-	// tokenization. The transport keeps this reservation until the request ends.
-	ReserveBody func(int) error
+	// ReserveBody accounts for a body of so many bytes before it is decoded, and for the bytes that
+	// stand beside it, such as the text of a file that it holds and the values that a redaction
+	// keeps for the reply. Each call replaces the last one's amounts.
+	ReserveBody func(body, beside int) error
 	// Pause lets other requests run between two steps of the preparation, where it holds no lock.
 	// Its error, such as that the caller left, ends the request. Nil never pauses.
 	Pause func() error
@@ -549,7 +553,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.ExportConfig, r.ScreeningConfig = variant.exports, variant.screenings
 	r.retainPolicyDecision(config)
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
-	r.policyBodyBytes = len(input.Body)
+	r.policyBodyBytes = input.bodyBytes
 	r.Messages, r.messagesContext, r.AnthropicBeta = input.messages, input.messagesContext, input.AnthropicBeta
 	r.StandardOnly = input.standardOnly
 	r.ResponseHealing = input.responseHealing
@@ -589,6 +593,7 @@ func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 	input.state = stateAt(input.now)
 	input.policyBudget = policy.NewCELBudget()
 	input.clock = &plugins.Clock{}
+	input.bodyBytes = len(input.Body)
 
 	route, ok, methodOK := routeForInput(input)
 	if !ok {
@@ -620,11 +625,13 @@ func resolveMessagesRequests(input RequestInput) (*ResolvedRequest, error) {
 			return nil, err
 		}
 	}
-	responses, values, err := messagesToResponses(input.Body, fields)
+	responses, values, err := messagesToResponses(fields)
 	if err != nil {
 		return nil, err
 	}
-	input.Fields, input.messages, input.messagesContext = responses, true, values
+	// Nothing reads the client's form again, so the plan keeps one copy of the request.
+	input.Body, input.Fields = nil, responses
+	input.messages, input.messagesContext = true, values
 	input.standardOnly = rawStringValue(fields["service_tier"]) == "standard_only"
 	return resolveResponsesRequests(input, RouteResponses)
 }
@@ -668,10 +675,9 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Provider = r.CoreProvider()
 		body.Model = r.Model
 		body.Fallbacks = nil
-		if params := body.Params; params != nil && params.PromptCacheKey != nil && !r.takesPromptCacheKey() {
-			withoutKey := *params
-			withoutKey.PromptCacheKey = nil
-			body.Params = &withoutKey
+		body.Params = new(*body.Params) // Not the typed request's own, which a second conversion reads.
+		if !r.takesPromptCacheKey() {
+			body.Params.PromptCacheKey = nil
 		}
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ChatRequest: body}, nil
 	case r.responses != nil:
@@ -687,15 +693,12 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Provider = r.CoreProvider()
 		body.Model = r.Model
 		body.Fallbacks = nil
-		if params := body.Params; params != nil && params.PromptCacheKey != nil && !r.takesPromptCacheKey() {
-			withoutKey := *params
-			withoutKey.PromptCacheKey = nil
-			body.Params = &withoutKey
+		body.Params = new(*body.Params) // As for Chat Completions.
+		if !r.takesPromptCacheKey() {
+			body.Params.PromptCacheKey = nil
 		}
-		if params := body.Params; r.StandardOnly && params != nil && params.ServiceTier != nil && *params.ServiceTier == schemas.BifrostServiceTierAuto {
-			standard := *params
-			standard.ServiceTier = new(schemas.BifrostServiceTierDefault)
-			body.Params = &standard
+		if tier := body.Params.ServiceTier; r.StandardOnly && tier != nil && *tier == schemas.BifrostServiceTierAuto {
+			body.Params.ServiceTier = new(schemas.BifrostServiceTierDefault)
 		}
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ResponsesRequest: body}, nil
 	default:
@@ -1064,47 +1067,100 @@ func (r *ResolvedRequest) RawBody() map[string]json.RawMessage {
 	return r.pricing.RawBody
 }
 
-// ReleaseInput drops preprocessing representations after the final provider body
-// has been prepared. Dispatch owns its converted request; settlement and response
-// validation retain independent parameter bytes, never the input attachment JSON.
-// Call only after all admission and provider preparation has finished.
+// ReleaseInput drops the request's input once its provider body is final. What reads the reply and
+// settles the request keeps copies of the other fields, which no longer refer to the client's body.
+// The plan keeps that body for the pairs that may follow (ReleasePlan).
 func (r *ResolvedRequest) ReleaseInput() {
 	if r == nil {
 		return
 	}
 	r.chat, r.responses = nil, nil
-	retained := make(map[string]json.RawMessage, len(r.pricing.RawBody))
-	for key, value := range r.pricing.RawBody {
-		if key != "messages" && key != "input" {
-			retained[strings.Clone(key)] = bytes.Clone(value)
-		}
+	r.pricing = r.pricing.withoutInput()
+	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
+	// call reads them and lets go of the input.
+	if r.tools.waiting != nil && UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+		r.tools.waiting()
+	} else {
+		r.tools.waiting = nil
 	}
-	r.pricing.RawBody = retained
-	if r.wireBody != nil {
-		wire := make(map[string]json.RawMessage, len(r.wireBody))
-		for key, value := range r.wireBody {
-			if key != "messages" && key != "input" {
-				wire[strings.Clone(key)] = bytes.Clone(value)
-			}
-		}
-		r.wireBody = wire
-	}
-	for _, tools := range [][]map[string]json.RawMessage{r.pricing.RawTools, r.pricing.LoadedTools} {
-		for i, tool := range tools {
-			retained := make(map[string]json.RawMessage, len(tool))
-			for key, value := range tool {
-				retained[strings.Clone(key)] = bytes.Clone(value)
-			}
-			tools[i] = retained
-		}
-	}
-	for i, kind := range r.pricing.ToolTypes {
-		r.pricing.ToolTypes[i] = strings.Clone(kind)
-	}
-	r.pricing.SearchContextSize = strings.Clone(r.pricing.SearchContextSize)
 	if r.wire != nil {
+		r.wireBody = cloneParameters(r.wireBody)
 		r.wire = r.wireView()
 	}
+}
+
+// KeptJSON is the size of the JSON that the request keeps after ReleaseInput, and the number of the
+// values that it keeps apart: the fields of the client's request and of the one that its provider
+// takes, without the input, with each tool's own fields, and the typed parameters that the provider's
+// call keeps, without the tools.
+func (r *ResolvedRequest) KeptJSON() (bytes, values int) {
+	split := func(tools []map[string]json.RawMessage) {
+		for _, tool := range tools {
+			values += 1 + len(tool)
+		}
+	}
+	sent := r.pricing.RawBody
+	bytes, values = fieldsBytes(sent), len(sent)
+	split(r.pricing.RawTools)
+	for _, tool := range r.pricing.LoadedTools {
+		bytes += fieldsBytes(tool)
+	}
+	split(r.pricing.LoadedTools)
+	if r.wire != nil {
+		sent = r.wireBody
+		bytes, values = bytes+fieldsBytes(sent), values+len(sent)
+		split(r.wire.RawTools())
+	}
+	for name, value := range sent {
+		if name != "tools" {
+			bytes, values = bytes+len(value), values+rawjson.Values(value)
+		}
+	}
+	return bytes, values
+}
+
+// RestoredBytes is the memory of the values that go back into the request's reply.
+func (r *ResolvedRequest) RestoredBytes() int { return r.restored.Bytes() }
+
+// PlanBytes is the memory of the JSON that the request's plan keeps for the pairs that may follow.
+// The fields of a Messages request are not parts of its body, but have buffers of their own, which
+// can be longer than what they hold.
+func (r *ResolvedRequest) PlanBytes() (bytes int) {
+	if r != nil && r.plan != nil {
+		for _, value := range r.plan.variants.fields {
+			bytes += cap(value)
+		}
+	}
+	return bytes
+}
+
+// withoutInput is the context of the same request in memory of its own, without the input.
+func (c requestPricingContext) withoutInput() requestPricingContext {
+	kept := requestPricingContextForRaw(c.Route, cloneParameters(c.RawBody))
+	if len(c.LoadedTools) == 0 {
+		return kept
+	}
+	for _, tool := range c.LoadedTools {
+		kept.LoadedTools = append(kept.LoadedTools, cloneFields(tool))
+	}
+	kept.listToolTypes()
+	return kept
+}
+
+// cloneParameters copies a request's fields except the one that holds its input.
+func cloneParameters(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	parameters := maps.Clone(fields)
+	delete(parameters, "messages")
+	delete(parameters, "input")
+	return cloneFields(parameters)
+}
+
+func cloneFields(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	clone := make(map[string]json.RawMessage, len(fields))
+	for name, value := range fields {
+		clone[strings.Clone(name)] = bytes.Clone(value)
+	}
+	return clone
 }
 
 func (r *ResolvedRequest) RawTools() []map[string]json.RawMessage {
@@ -1529,7 +1585,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: len(input.Body), clock: input.clock,
+		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,
@@ -1556,7 +1612,6 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 			requestType = schemas.ChatCompletionStreamRequest
 		}
 		resolution, err := resolveOpenAIRequest(
-			variant.body,
 			candidateRaw,
 			route,
 			requestType,
@@ -1646,7 +1701,6 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 			requestType = schemas.ResponsesStreamRequest
 		}
 		resolution, err := resolveOpenAIRequest(
-			variant.body,
 			candidateRaw,
 			route,
 			requestType,
@@ -1955,7 +2009,6 @@ func selectsAccessProgram(raw json.RawMessage) bool {
 }
 
 func resolveOpenAIRequest(
-	body []byte,
 	rawData map[string]json.RawMessage,
 	route Route,
 	requestType schemas.RequestType,
@@ -2137,25 +2190,51 @@ func requestPricingContextForRaw(route Route, rawData map[string]json.RawMessage
 			pricing.SearchContextSize = rawjson.NormalizedStringField(options, "search_context_size")
 		}
 	}
-	if rawTools, ok := rawData["tools"]; ok && sonic.Unmarshal(rawTools, &pricing.RawTools) != nil {
-		pricing.RawTools, pricing.ToolsParseFailed = nil, true
+	if tools := rawData["tools"]; len(tools) > 0 && !rawJSONNull(tools) {
+		pricing.RawTools, pricing.ToolsParseFailed = splitTools(tools)
 	}
-	if route != RouteResponses {
-		for _, tool := range pricing.RawTools {
+	if route == RouteResponses {
+		pricing.LoadedTools = ResponsesLoadedTools(rawData["input"])
+	}
+	pricing.listToolTypes()
+	return pricing
+}
+
+// splitTools splits a tools field into its tools, which borrow it, and reports whether it failed.
+func splitTools(raw json.RawMessage) ([]map[string]json.RawMessage, bool) {
+	entries, err := rawjson.Array(raw)
+	if err != nil {
+		return nil, true
+	}
+	tools := make([]map[string]json.RawMessage, len(entries))
+	for i, entry := range entries {
+		if rawJSONNull(entry) {
+			continue
+		}
+		if tools[i], err = rawjson.Object(entry); err != nil {
+			return nil, true
+		}
+	}
+	return tools, false
+}
+
+// listToolTypes names the types of the tools that the model may call.
+func (c *requestPricingContext) listToolTypes() {
+	c.ToolTypes = nil
+	if c.Route != RouteResponses {
+		for _, tool := range c.RawTools {
 			if kind := rawjson.NormalizedStringField(tool, "type"); kind != "" {
-				pricing.ToolTypes = append(pricing.ToolTypes, kind)
+				c.ToolTypes = append(c.ToolTypes, kind)
 			}
 		}
-		return pricing
+		return
 	}
-	pricing.LoadedTools = ResponsesLoadedTools(rawData["input"])
 	// The model calls a namespace's tools, not the namespace.
-	for _, entry := range ResponsesToolList(slices.Concat(pricing.RawTools, pricing.LoadedTools)) {
+	for _, entry := range ResponsesToolList(slices.Concat(c.RawTools, c.LoadedTools)) {
 		if kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"])); kind != "" {
-			pricing.ToolTypes = append(pricing.ToolTypes, string(kind))
+			c.ToolTypes = append(c.ToolTypes, string(kind))
 		}
 	}
-	return pricing
 }
 
 // effectiveOutputTokenLimit is the most that one deployment writes for the request: the client's

@@ -17,7 +17,7 @@ func replyGrowth(memory *requestMemoryLease) func(int) error {
 		if total > maxInferenceStreamResponseBytes {
 			return stogas.ErrProviderResponseTooLarge
 		}
-		if !memory.grow(total - charged) {
+		if !memory.ReserveResponse(int64(total-charged), 0) {
 			return errReplyMemory
 		}
 		charged = total

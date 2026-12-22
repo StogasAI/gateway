@@ -197,7 +197,7 @@ func readAdmittedBody(reader io.Reader, maxBytes int, lease *requestMemoryLease,
 		// Unknown-length uploads can end partway through a doubled buffer. Copy
 		// only when it reduces the lifetime reservation, and only if both copies
 		// fit now. Compaction must never reject an otherwise valid upload.
-		if requestMemoryWeight(len(body), 0) < requestMemoryWeight(cap(body), 0) && lease.resize(retained+cap(body)+len(body)) == nil {
+		if bodyMemoryWeight(len(body)) < bodyMemoryWeight(cap(body)) && lease.resize(retained+cap(body)+len(body)) == nil {
 			compact := make([]byte, len(body))
 			copyBody(compact, body)
 			clearBody(body)

@@ -5,6 +5,8 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -40,15 +42,20 @@ func TestMemoryShareLevelIsMaxMinFair(t *testing.T) {
 	}
 }
 
+// holdFloor takes as much memory as an organization may hold however many others do.
+func holdFloor(admission *requestMemoryAdmission) (*requestMemoryLease, bool) {
+	return admission.acquire(int(memoryShareFloor / heldByteCost))
+}
+
 // One organization fills three quarters of the budget and is refused beyond
 // them, while another organization still starts requests, until the first
 // holds less again. A refused request releases its lease, as the gateway's
 // handlers do.
 func TestMemoryShareLeavesRoomForOtherOrganizations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		admission := &requestMemoryAdmission{budget: 16 * minimumRequestWeightBytes}
+		admission := &requestMemoryAdmission{budget: budgetToStart(16 * memoryShareFloor)}
 		start := func(org string) (*requestMemoryLease, bool) {
-			lease, ok := admission.acquire(0)
+			lease, ok := holdFloor(admission)
 			if !ok {
 				return nil, false
 			}
@@ -82,7 +89,7 @@ func TestMemoryShareLeavesRoomForOtherOrganizations(t *testing.T) {
 		}
 		diagnostics := admission.diagnostics().Share
 		if diagnostics.Organizations != 2 || diagnostics.TopOrganization != "heavy" ||
-			diagnostics.TopOrganizationBytes != 12*minimumRequestWeightBytes || diagnostics.Refused != 1 ||
+			diagnostics.TopOrganizationBytes != 12*memoryShareFloor || diagnostics.Refused != 1 ||
 			diagnostics.LastRefusedAt == nil || diagnostics.LevelBytes == 0 {
 			t.Fatalf("diagnostics %+v", diagnostics)
 		}
@@ -113,13 +120,13 @@ func TestMemoryShareLeavesRoomForOtherOrganizations(t *testing.T) {
 	})
 }
 
-// However many organizations hold memory, the first small request of each fits
+// However many organizations hold memory, an agent's request of each fits
 // until the guest is full.
-func TestMemoryShareAlwaysFitsASmallRequest(t *testing.T) {
+func TestMemoryShareAlwaysFitsAnAgentsRequest(t *testing.T) {
 	const requests = 16
-	admission := &requestMemoryAdmission{budget: requests * minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(requests * memoryShareFloor)}
 	for index := range requests {
-		lease, ok := admission.acquire(0)
+		lease, ok := holdFloor(admission)
 		if !ok || !admission.admitOrganization(fmt.Sprint(index), lease) {
 			t.Fatalf("refused organization %d", index)
 		}
@@ -131,8 +138,8 @@ func TestMemoryShareAlwaysFitsASmallRequest(t *testing.T) {
 }
 
 // What a request holds counts for its organization through every change of its
-// lease: its body, structure and response, the stream state and delivery bytes
-// pinned in it, and what others retain until they end.
+// lease: its body, preparation and reply, the delivery bytes pinned in it, and
+// what others retain until they end.
 func TestMemoryShareCountsWhatTheRequestHolds(t *testing.T) {
 	admission := &requestMemoryAdmission{budget: requestMemoryBudgetBytes}
 	lease, _ := admission.acquire(0)
@@ -152,11 +159,19 @@ func TestMemoryShareCountsWhatTheRequestHolds(t *testing.T) {
 		t.Fatal("admit")
 	}
 	held(lease.weight)
-	if lease.admitJSON(10_000) != nil || !lease.ReserveResponse(1<<20, 1_000) || lease.resize(2<<20) != nil || lease.resize(512) != nil {
-		t.Fatal("grow")
+	for _, step := range []func() error{
+		func() error { return lease.resize(2 << 20) },
+		func() error { return lease.admitJSON(10_000) },
+		func() error { return lease.prepare(2<<20, 0) },
+		func() error { lease.hold(1 << 20); return nil },
+		func() error { lease.ReserveResponse(1<<20, 1_000); return nil },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+		held(lease.weight)
 	}
-	held(lease.weight)
-	stream := lease.newRetainedLease(streamStateMemory)
+	stream := lease.newRetainedLease(downstreamDeliveryMemory)
 	if !stream.grow(4096) {
 		t.Fatal("pin")
 	}
@@ -210,7 +225,7 @@ func TestMemoryShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 					lease.release()
 					continue
 				}
-				stream := lease.newRetainedLease(streamStateMemory)
+				stream := lease.newRetainedLease(downstreamDeliveryMemory)
 				stream.grow(random.IntN(1 << 12))
 				retained, _ := lease.retain(1 + random.IntN(1<<10))
 				ends := []func(){lease.release, stream.release}
@@ -237,7 +252,7 @@ func TestMemoryShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 // upload starts or grows, and the uploads of another organization go on.
 func TestUploadsCountForTheirOrganization(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 128}, memory: &requestMemoryAdmission{budget: 16 * minimumRequestWeightBytes}}
+		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 128}, memory: &requestMemoryAdmission{budget: budgetToStart(16 * memoryShareFloor)}}
 		type upload struct {
 			ctx  *requestContext
 			body *io.PipeWriter
@@ -266,11 +281,12 @@ func TestUploadsCountForTheirOrganization(t *testing.T) {
 				t.Fatalf("%s: arrived: %t, answer %d %s", name, arrived, response.Code, response.Body)
 			}
 		}
-		var heavy []upload
-		for range 12 {
-			heavy = append(heavy, start("heavy"))
-		}
-		if share := server.memory.diagnostics().Share; share.TopOrganization != "heavy" || share.TopOrganizationBytes != 12*minimumRequestWeightBytes {
+		// The organization has room for two small uploads beside its other requests.
+		shared := server.memory.sharedBytes()
+		others, _ := server.memory.acquire(int((shared - 2*minimumRequestWeightBytes) / heldByteCost))
+		server.memory.admitOrganization("heavy", others)
+		heavy := []upload{start("heavy"), start("heavy")}
+		if share := server.memory.diagnostics().Share; share.TopOrganization != "heavy" || share.TopOrganizationBytes != shared {
 			t.Fatalf("diagnostics %+v", share)
 		}
 		refused("a new upload", start("heavy"))
@@ -282,12 +298,13 @@ func TestUploadsCountForTheirOrganization(t *testing.T) {
 		if _, err := light.body.Write(part); err != nil {
 			t.Fatal(err)
 		}
-		for _, u := range append(heavy[1:], light) {
+		for _, u := range []upload{heavy[1], light} {
 			u.body.Close()
 			if !<-u.ends {
 				t.Fatalf("answer %d %s", testResponse(u.ctx).Code, testResponse(u.ctx).Body)
 			}
 		}
+		others.release()
 		if server.memory.reserved.Load() != 0 || len(server.memory.share.owners) != 0 || server.memory.share.refused != 2 {
 			t.Fatalf("left %d bytes and %d organizations after %d refusals", server.memory.reserved.Load(), len(server.memory.share.owners), server.memory.share.refused)
 		}
@@ -304,31 +321,31 @@ func TestPreparationIsChargedOnceTheRequestHasItsPlace(t *testing.T) {
 		ctx := newTestRequest(t)
 		ctx.memory.release()
 		testRequestBody(ctx, strings.Repeat("a", 1<<20))
-		body, work := requestMemoryWeight(cap(ctx.body), 0), requestPreparationWeight(len(ctx.body), cap(ctx.body))
+		body, prepared := heldByteCost*int64(cap(ctx.body)), heldByteCost*int64(cap(ctx.body))+(preparationByteCost-heldByteCost)*int64(len(ctx.body))
 		ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 		other, _ := shareRequest(smallRequest)
 		held, err := server.share.enter(other, "other")
 		if err != nil {
 			t.Fatal(err)
 		}
-		preparation := server.memory.newLease(requestLifetimeMemory)
 		admitted := make(chan bool, 1)
-		go func() { admitted <- server.admitPreparation(ctx, "a", preparation) }()
+		go func() { admitted <- server.admitPreparation(ctx, "a") }()
 		synctest.Wait()
 		if got := server.memory.reserved.Load(); got != body || server.share.diagnostics().Waiting != 1 {
 			t.Fatalf("a waiting request holds %d bytes, want %d", got, body)
 		}
 		held.leave()
-		if !<-admitted || server.memory.reserved.Load() != body+work || server.memory.share.owners["a"].held.Load() != body+work {
-			t.Fatalf("a preparation holds %d bytes, want %d", server.memory.reserved.Load(), body+work)
+		if !<-admitted || server.memory.reserved.Load() != prepared || server.memory.share.owners["a"].held.Load() != prepared {
+			t.Fatalf("a preparation holds %d bytes, want %d", server.memory.reserved.Load(), prepared)
 		}
-		preparation.release()
 		ctx.share.leave()
-		server.memory.budget = body + work - 1
+		if err := ctx.memory.resize(cap(ctx.body)); err != nil {
+			t.Fatal(err)
+		}
+		server.memory.budget = budgetToStart(prepared) - 16
 		// Nobody else holds memory, so the guest and not the organization's part ends it.
-		preparation = server.memory.newLease(requestLifetimeMemory)
 		ctx.share, ctx.memory.owner = nil, nil
-		if server.admitPreparation(ctx, "", preparation) {
+		if server.admitPreparation(ctx, "") {
 			t.Fatal("a preparation started without its memory")
 		}
 		if response := testResponse(ctx); response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), `"gateway_capacity_exceeded"`) || server.memory.reserved.Load() != body {
@@ -340,18 +357,20 @@ func TestPreparationIsChargedOnceTheRequestHasItsPlace(t *testing.T) {
 // An organization over its part gets the answer of the local buckets, and the
 // refusal and the gateway's own capacity refusals show in diagnostics.
 func TestMemoryShareRefusalIsARateLimitAnswer(t *testing.T) {
-	server := &Server{memory: &requestMemoryAdmission{budget: 4 * minimumRequestWeightBytes}}
-	for range 3 {
-		lease, _ := server.memory.acquire(0)
-		server.memory.admitOrganization("a", lease)
-	}
+	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(4 * memoryShareFloor)}}
+	lease, _ := server.memory.acquire(int(server.memory.sharedBytes() / heldByteCost))
+	server.memory.admitOrganization("a", lease)
 	ctx := newTestRequest(t)
 	ctx.memory, _ = server.memory.acquire(0)
 	if server.enterShare(ctx, "a") || ctx.share != nil {
 		t.Fatal("admitted an organization over its part")
 	}
-	response := testResponse(ctx)
-	if after := response.Header().Get("Retry-After"); response.Code != 429 || after != "1" && after != "2" || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
+	// Both refusals ask for a wait in which the answers of other requests end.
+	waits := func(response *httptest.ResponseRecorder) bool {
+		seconds, err := strconv.Atoi(response.Header().Get("Retry-After"))
+		return err == nil && seconds >= 5 && seconds <= 21
+	}
+	if response := testResponse(ctx); response.Code != 429 || !waits(response) || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
 		t.Fatalf("answer %d %q %s", response.Code, response.Header().Get("Retry-After"), response.Body.String())
 	}
 	if !server.enterShare(ctx, "b") {
@@ -359,8 +378,8 @@ func TestMemoryShareRefusalIsARateLimitAnswer(t *testing.T) {
 	}
 	full := newTestRequest(t)
 	server.writeLocalError(full, errRequestMemoryCapacity)
-	if response := testResponse(full); response.Code != 503 || !strings.Contains(response.Body.String(), `"gateway_capacity_exceeded"`) {
-		t.Fatalf("answer %d %s", response.Code, response.Body.String())
+	if response := testResponse(full); response.Code != 503 || !waits(response) || !strings.Contains(response.Body.String(), `"gateway_capacity_exceeded"`) {
+		t.Fatalf("answer %d %q %s", response.Code, response.Header().Get("Retry-After"), response.Body.String())
 	}
 	diagnostics := server.memory.diagnostics()
 	if diagnostics.Share.Refused != 1 || diagnostics.Share.TopOrganization != "a" ||

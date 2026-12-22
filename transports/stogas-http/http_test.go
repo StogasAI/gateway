@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/maximhq/bifrost/transports/stogas/money"
 	"io"
 	"slices"
 	"strings"
@@ -18,6 +17,11 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/money"
+
+	"net/http"
+	"net/http/httptest"
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/google/uuid"
@@ -31,8 +35,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"net/http"
-	"net/http/httptest"
 )
 
 func TestNewRequestContextAlwaysGeneratesRequestID(t *testing.T) {
@@ -276,7 +278,7 @@ func TestPrivateReadinessProbeFailsClosedForIncompleteConfidentialRuntime(t *tes
 }
 
 func TestTransientMemoryPressureShedsWorkWithoutFailingReadiness(t *testing.T) {
-	server := &Server{memory: &requestMemoryAdmission{budget: minimumRequestWeightBytes}}
+	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}}
 	lease, ok := server.memory.acquire(0)
 	if !ok {
 		t.Fatal("initial memory reservation failed")
@@ -304,7 +306,7 @@ func TestTransientMemoryPressureShedsWorkWithoutFailingReadiness(t *testing.T) {
 // smallest request cannot fit, and opens again as soon as one fits.
 func TestReadinessClosesOnlyWhenDatabaseWaitsFillMemory(t *testing.T) {
 	const requests = 4
-	server := &Server{memory: &requestMemoryAdmission{budget: requests * minimumRequestWeightBytes}}
+	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(requests * minimumRequestWeightBytes)}}
 	leases := make([]*requestMemoryLease, requests)
 	for i := range leases {
 		lease, ok := server.memory.acquire(0)
@@ -353,7 +355,7 @@ func TestReadinessClosesOnlyWhenDatabaseWaitsFillMemory(t *testing.T) {
 func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testing.T) {
 	for _, path := range []string{"/v1/chat/completions", policyValidationPath, policySimulationPath} {
 		t.Run(path, func(t *testing.T) {
-			server := &Server{memory: &requestMemoryAdmission{budget: minimumRequestWeightBytes}}
+			server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}}
 			ctx := newTestRequest(t)
 			ctx.memory.release()
 			ctx.request.Method = http.MethodPost
@@ -366,21 +368,18 @@ func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testi
 			ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 			t.Cleanup(ctx.memory.release)
 			// No runtime/database is installed: reaching configuration fetch
-			// instead of admission would fail this test. A request that counts
-			// for somebody is refused for its part of the memory.
-			status, code := http.StatusServiceUnavailable, "gateway_capacity_exceeded"
+			// instead of admission would fail this test.
 			ctx.credential = &apiCredential{Raw: "authenticated-fixture"}
 			switch path {
 			case policyValidationPath:
 				server.validatePolicy(ctx)
 			case policySimulationPath:
-				status, code = http.StatusTooManyRequests, "rate_limit_exceeded"
 				ctx.credential = &apiCredential{Token: &billing.TokenCredential{}}
 				server.simulatePolicy(ctx)
 			default:
 				server.inference(ctx)
 			}
-			if testResponse(ctx).Code != status || !strings.Contains(testResponse(ctx).Body.String(), code) {
+			if testResponse(ctx).Code != http.StatusServiceUnavailable || !strings.Contains(testResponse(ctx).Body.String(), "gateway_capacity_exceeded") {
 				t.Fatalf("dense JSON bypassed admission: %d, %s", testResponse(ctx).Code, testResponse(ctx).Body.String())
 			}
 			ctx.memory.release()
@@ -498,7 +497,7 @@ func TestLiveOutlastsEveryReadinessFailure(t *testing.T) {
 	}{
 		{name: "serving", setup: func(*testing.T, *Server) {}, ready: true},
 		{name: "memory pressure", ready: true, setup: func(t *testing.T, server *Server) {
-			server.memory = &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+			server.memory = &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 			lease, ok := server.memory.acquire(0)
 			if !ok {
 				t.Fatal("initial memory reservation failed")
@@ -1833,7 +1832,7 @@ func TestInferenceStreamResponseLimitIsExactAndOverflowSafe(t *testing.T) {
 }
 
 func TestWriteSSEStreamUsesExistingReservationAtSaturation(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 	lease, ok := admission.acquire(32 << 10)
 	if !ok || !lease.ReserveResponse(4096, 20) {
 		t.Fatal("admit request and provider response")
@@ -1863,7 +1862,7 @@ func TestWriteSSEStreamUsesExistingReservationAtSaturation(t *testing.T) {
 }
 
 func TestWriteSSEStreamKeepsMemoryReservedUntilBodyDrain(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 	lease, ok := admission.acquire(0)
 	if !ok {
 		t.Fatal("admit")
@@ -2524,7 +2523,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBodyStreamClose(t *testing.T) {
 // A failure on the gateway's side ends the client's stream at once, and the provider's stream goes
 // on until its final usage bills what the provider produced.
 func TestWriteSSEStreamReadsUsageAfterTheGatewayFailsTheStream(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 	lease, ok := admission.acquire(0)
 	if !ok {
 		t.Fatal("admit")
@@ -2937,7 +2936,7 @@ func TestSilentStreamKeepaliveDoesNotCountAsOutput(t *testing.T) {
 		if string(keepalive) != ": STOGAS PROCESSING\n\n" {
 			t.Fatalf("keepalive = %q", keepalive)
 		}
-		if got := server.memory.diagnostics().StreamStateReservedBytes; got != 0 {
+		if got := server.memory.diagnostics().DownstreamReservedBytes; got != 0 {
 			t.Fatalf("keepalive counted as model output: %d", got)
 		}
 		close(provider)

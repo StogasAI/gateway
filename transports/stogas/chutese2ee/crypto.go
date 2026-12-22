@@ -2,17 +2,21 @@ package chutese2ee
 
 import (
 	"bytes"
-	"compress/gzip"
+	"context"
 	"crypto/cipher"
 	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
-	"crypto/sha256"
+	"github.com/klauspost/compress/gzip"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"golang.org/x/crypto/chacha20poly1305"
 	"golang.org/x/crypto/hkdf"
 )
@@ -24,42 +28,39 @@ const (
 	nonceSize       = chacha20poly1305.NonceSize
 )
 
+// responseKeyField names the key that an instance encrypts its reply to.
+const responseKeyField = "e2e_response_pk"
+
+// plainRequest is a request before its encryption.
+type plainRequest struct {
+	body   []byte
+	model  string
+	stream bool
+}
+
+func readPlainRequest(body []byte) (plainRequest, error) {
+	fields, err := rawjson.Object(body)
+	if err != nil {
+		return plainRequest{}, fmt.Errorf("%w: body must be a JSON object", ErrInvalidE2EERequest)
+	}
+	if _, exists := fields[responseKeyField]; exists {
+		return plainRequest{}, fmt.Errorf("%w: reserved response key field", ErrInvalidE2EERequest)
+	}
+	model, _ := rawjson.String(fields["model"])
+	if strings.TrimSpace(model) == "" {
+		return plainRequest{}, fmt.Errorf("%w: body has no model", ErrInvalidE2EERequest)
+	}
+	return plainRequest{body: body, model: model, stream: string(fields["stream"]) == "true"}, nil
+}
+
 type encryptedRequest struct {
 	Body        []byte
 	ResponseKey *mlkem.DecapsulationKey768
 }
 
-func encryptRequest(publicKeyBase64 string, payload []byte) (*encryptedRequest, error) {
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &object); err != nil || object == nil {
-		return nil, fmt.Errorf("%w: body must be a JSON object", ErrInvalidE2EERequest)
-	}
-	if _, exists := object["e2e_response_pk"]; exists {
-		return nil, fmt.Errorf("%w: reserved response key field", ErrInvalidE2EERequest)
-	}
-
-	responseKey, err := mlkem.GenerateKey768()
-	if err != nil {
-		return nil, fmt.Errorf("generate response key: %w", err)
-	}
-	responsePublicKey := base64.StdEncoding.EncodeToString(responseKey.EncapsulationKey().Bytes())
-	encodedResponsePublicKey, err := json.Marshal(responsePublicKey)
-	if err != nil {
-		return nil, fmt.Errorf("encode response key: %w", err)
-	}
-	object["e2e_response_pk"] = encodedResponsePublicKey
-	plaintext, err := json.Marshal(object)
-	if err != nil {
-		return nil, fmt.Errorf("encode encrypted request: %w", err)
-	}
-	defer clear(plaintext)
-
-	compressed, err := gzipBytes(plaintext)
-	if err != nil {
-		return nil, fmt.Errorf("compress encrypted request: %w", err)
-	}
-	defer clear(compressed)
-
+// encryptRequest encrypts request for the instance with a public key. The body is compressed and
+// encrypted in one buffer, so that a large one is not copied again.
+func encryptRequest(publicKeyBase64 string, request plainRequest) (*encryptedRequest, error) {
 	publicKeyBytes, err := base64.StdEncoding.Strict().DecodeString(publicKeyBase64)
 	if err != nil || len(publicKeyBytes) != mlkem.EncapsulationKeySize768 {
 		return nil, fmt.Errorf("%w: invalid instance public key", ErrInvalidE2EERequest)
@@ -67,6 +68,10 @@ func encryptRequest(publicKeyBase64 string, payload []byte) (*encryptedRequest, 
 	publicKey, err := mlkem.NewEncapsulationKey768(publicKeyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid instance public key", ErrInvalidE2EERequest)
+	}
+	responseKey, err := mlkem.GenerateKey768()
+	if err != nil {
+		return nil, fmt.Errorf("generate response key: %w", err)
 	}
 	sharedKey, kemCiphertext := publicKey.Encapsulate()
 	defer clear(sharedKey)
@@ -85,14 +90,38 @@ func encryptRequest(publicKeyBase64 string, payload []byte) (*encryptedRequest, 
 		return nil, fmt.Errorf("generate request nonce: %w", err)
 	}
 
-	body := make([]byte, 0, len(kemCiphertext)+len(nonce)+len(compressed)+aead.Overhead())
-	body = append(body, kemCiphertext...)
-	body = append(body, nonce...)
-	body = aead.Seal(body, nonce, compressed, nil)
-	return &encryptedRequest{Body: body, ResponseKey: responseKey}, nil
+	var buffer bytes.Buffer
+	buffer.Write(kemCiphertext)
+	buffer.Write(nonce)
+	header := buffer.Len()
+	if err := compressRequest(&buffer, request, responseKey.EncapsulationKey().Bytes()); err != nil {
+		return nil, fmt.Errorf("compress encrypted request: %w", err)
+	}
+	body := buffer.Bytes()
+	return &encryptedRequest{Body: aead.Seal(body[:header], nonce, body[header:], nil), ResponseKey: responseKey}, nil
 }
 
-func decryptResponse(responseKey *mlkem.DecapsulationKey768, body []byte) ([]byte, error) {
+// compressRequest writes the request's object with the key for the reply as its first field. The
+// stateless level compresses a small request in a tenth of the time of any other level and without
+// their megabyte of tables, and a large one in half the default's time for a fifth more bytes.
+func compressRequest(writer io.Writer, request plainRequest, responseKey []byte) error {
+	compressor, err := gzip.NewWriterLevel(writer, gzip.StatelessCompression)
+	if err != nil {
+		return err
+	}
+	fields := request.body[bytes.IndexByte(request.body, '{')+1:]
+	for _, part := range [...][]byte{
+		[]byte(`{"` + responseKeyField + `":"` + base64.StdEncoding.EncodeToString(responseKey) + `",`), fields,
+	} {
+		if _, err := compressor.Write(part); err != nil {
+			return err
+		}
+	}
+	return compressor.Close()
+}
+
+// decryptResponse returns the reply in body, for which it charges the budget of ctx.
+func decryptResponse(ctx context.Context, responseKey *mlkem.DecapsulationKey768, body []byte) ([]byte, error) {
 	minimum := mlkem.CiphertextSize768 + nonceSize + chacha20poly1305.Overhead
 	if responseKey == nil || len(body) < minimum {
 		return nil, ErrInvalidE2EEResponse
@@ -119,7 +148,10 @@ func decryptResponse(responseKey *mlkem.DecapsulationKey768, body []byte) ([]byt
 		return nil, fmt.Errorf("%w: response authentication failed", ErrInvalidE2EEResponse)
 	}
 	defer clear(compressed)
-	plaintext, err := gunzipBounded(compressed, maxDecryptedResponse)
+	plaintext, err := gunzipBounded(ctx, compressed, maxDecryptedResponse)
+	if errors.Is(err, providerio.ErrCapacity) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid compressed response", ErrInvalidE2EEResponse)
 	}
@@ -170,32 +202,16 @@ func deriveKey(sharedKey, kemCiphertext []byte, info string) ([]byte, error) {
 	return key, nil
 }
 
-func gzipBytes(plaintext []byte) ([]byte, error) {
-	var buffer bytes.Buffer
-	writer := gzip.NewWriter(&buffer)
-	if _, err := writer.Write(plaintext); err != nil {
-		_ = writer.Close()
-		return nil, err
-	}
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
-}
-
-func gunzipBounded(compressed []byte, maximum int64) ([]byte, error) {
+func gunzipBounded(ctx context.Context, compressed []byte, maximum int64) ([]byte, error) {
 	reader, err := gzip.NewReader(bytes.NewReader(compressed))
 	if err != nil {
 		return nil, err
 	}
 	defer reader.Close()
-	plaintext, err := io.ReadAll(io.LimitReader(reader, maximum+1))
+	plaintext, err := io.ReadAll(providerio.Admitted(ctx, reader, maximum))
 	if err != nil {
-		return nil, err
-	}
-	if int64(len(plaintext)) > maximum {
 		clear(plaintext)
-		return nil, errors.New("decompressed body is too large")
+		return nil, err
 	}
 	return plaintext, nil
 }

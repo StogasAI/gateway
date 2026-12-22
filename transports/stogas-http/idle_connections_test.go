@@ -16,7 +16,7 @@ import (
 )
 
 func TestMemoryPressureClosesOldestSocketWithoutRequest(t *testing.T) {
-	memory := &requestMemoryAdmission{budget: 3 * connectionRetainedBytes}
+	memory := &requestMemoryAdmission{budget: budgetToStart(3 * connectionRetainedBytes)}
 	var idle idleConnections
 	open := func() (*ingressTLSConn, net.Conn) {
 		client, server := net.Pipe()
@@ -71,7 +71,7 @@ func TestStalledSocketsCannotKeepClientsOut(t *testing.T) {
 		secure:      &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 		ipAdmission: newIPAdmission(),
 		// Room for two sockets and one request.
-		memory: &requestMemoryAdmission{budget: 2*connectionRetainedBytes + requestRetainedBytes},
+		memory: &requestMemoryAdmission{budget: budgetToStart(2*connectionRetainedBytes + requestRetainedBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
 	if err := gateway.routes(); err != nil {

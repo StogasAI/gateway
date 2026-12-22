@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -656,7 +657,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		{name: "a refusal with a wait after a call", failures: []failure{{status: 401}, {pair: 1, local: billingFailure{waitRefusal{billing.ErrRateLimit, 300 * time.Millisecond}}}},
 			status: 429, code: "rate_limit_exceeded", retryAfter: []string{"1", "2"}, gateway: true, alone: true},
 		{name: "gateway capacity after a call", failures: []failure{{status: 401}, {pair: -1, local: errRequestMemoryCapacity}},
-			status: 503, code: "gateway_capacity_exceeded", retryAfter: []string{"1", "2"}, gateway: true, alone: true},
+			status: 503, code: "gateway_capacity_exceeded", retryAfter: strings.Fields("5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21"), gateway: true, alone: true},
 		{name: "a refusal before a call keeps its place", failures: []failure{{local: billingFailure{billing.ErrInsufficientBalance}}, {pair: 1, status: 401}},
 			status: 402, code: "insufficient_balance", gateway: true},
 		{name: "the caller left", failures: []failure{{local: billingFailure{waitRefusal{billing.ErrRateLimit, time.Second}}}, {pair: 1, status: 401}, {pair: -1, local: context.Canceled}},

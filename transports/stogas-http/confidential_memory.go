@@ -6,16 +6,16 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// Keep cold, retained state from consuming the space needed to admit a maximum
-// configured request through preparation, or afterward with a byte-weighted
-// maximum response. Additional response structure and codec scratch still
-// require admission. Request work can use the full shared budget; this is a
+// Keep cold, retained state from consuming the space needed to prepare a maximum
+// configured request. Once its provider body is ready, such a request holds less
+// than half of that, which leaves room for a maximum response. Codec scratch still
+// requires admission. Request work can use the full shared budget; this is a
 // watermark, not a separate memory pool.
 func (a *requestMemoryAdmission) protectRequestMemory(maxBodyBytes int) error {
-	headroom := requestMemoryWeight(maxBodyBytes, catalog.MaxRequestJSONValues*requestJSONValueBytes) + max(requestPreparationWeight(maxBodyBytes, maxBodyBytes), maxInferenceStreamResponseBytes*requestBodyReservationFactor)
+	headroom := preparationByteCost*int64(maxBodyBytes) + catalog.MaxRequestJSONValues*requestJSONValueBytes
 	// Fail at startup if even one complete session cannot coexist with this
 	// request. Silently clamping would remove the protection on smaller guests.
-	if headroom+encryptedSessionRetainedBytes+connectionRetainedBytes+quoteRetainedBytes > a.budgetBytes() {
+	if headroom+encryptedSessionRetainedBytes+connectionRetainedBytes+quoteRetainedBytes > a.startBudgetBytes() {
 		return errors.New("confidential memory budget cannot fit the maximum request, response and session setup; increase GOMEMLIMIT or reduce max-request-body-mib")
 	}
 	a.confidentialHeadroom = headroom
@@ -70,7 +70,7 @@ func (a *requestMemoryAdmission) confidentialReservation(bytes int) func() (func
 			return nil, false
 		}
 		lease := a.newLease(confidentialStateMemory)
-		if !lease.growWithin(bytes, a.budgetBytes()-a.confidentialHeadroom) {
+		if !lease.growWithin(bytes, a.startBudgetBytes()-a.confidentialHeadroom) {
 			return nil, false
 		}
 		return lease.release, true

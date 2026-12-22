@@ -1,7 +1,7 @@
 package stogashttp
 
 import (
-	"math"
+	"math/rand/v2"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -12,19 +12,27 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
+// What a request takes of the budget. TestRequestPreparationFitsItsMemoryCharges measures the live
+// memory that these cover.
 const (
 	requestMemoryBudgetBytes = DefaultPayloadMemoryBudgetBytes
-	// Admission accounting, not a count of copies: once its input is released, a
-	// request kept at most four times its body in October 15 measurements.
-	requestBodyReservationFactor = int64(5)
-	// Until then it also holds the received body, its re-encoded JSON, Bifrost's
-	// decoder copies and the provider body; complete local preparation peaked at
-	// 9.05 times the body. TestRequestPreparationFitsItsMemoryCharges checks both.
-	requestPreparationReservationFactor = int64(10)
-	minimumRequestWeightBytes           = int64(512 * 1024)
-	// Wire bytes alone miss dense arrays of empty or short values. Charge each
-	// JSON value at the largest fixed input-item size before typed decoding.
-	// This is admission accounting, not a bound on every Go allocation or RSS.
+	// heldByteCost is the cost of a byte that a request holds, such as its body or its provider
+	// body. Go lets its heap grow to twice what lives there before it collects, and the budget is
+	// all of Go's memory, so a byte that stays costs two.
+	heldByteCost = int64(2)
+	// preparationByteCost is the cost of a byte of a body while a provider body is made of it. The
+	// body, its decoded forms and the provider body then take up to ten times the body for a
+	// moment. Few requests prepare at once, so this is their peak and not twice of it.
+	preparationByteCost = int64(10)
+	// replyByteCost is the cost of a byte of a reply, whose text and decoded form are both held.
+	replyByteCost             = int64(5)
+	minimumRequestWeightBytes = int64(512 * 1024)
+	// usualReplyCost is the cost of a stream of a thousand tokens (providerio.Budget). A request
+	// keeps it from its preparation, so that few replies need more once they run.
+	usualReplyCost = int64(384 * 1024)
+	// Bytes alone miss dense arrays of empty or short values, so each JSON value that is decoded
+	// costs the size of the largest fixed input item. That covers every form of it that a
+	// preparation holds at once.
 	requestJSONValueBytes = int64(max(
 		unsafe.Sizeof(openaiprovider.OpenAIMessage{}),
 		unsafe.Sizeof(schemas.ChatMessage{}),
@@ -38,7 +46,8 @@ type memoryReservationClass uint8
 
 const (
 	requestLifetimeMemory memoryReservationClass = iota
-	streamStateMemory
+	// scratchMemory is for the decoders of compressed replies and for snapshots of the diagnostics.
+	scratchMemory
 	downstreamDeliveryMemory
 	confidentialStateMemory
 )
@@ -54,9 +63,12 @@ type requestMemoryAdmission struct {
 	peakReserved atomic.Int64
 
 	requestReserved      atomic.Int64
-	streamStateReserved  atomic.Int64
+	scratchReserved      atomic.Int64
 	downstreamReserved   atomic.Int64
 	confidentialReserved atomic.Int64
+	// What requests hold for their preparations and for their replies, as part of the classes above.
+	preparingReserved atomic.Int64
+	replyReserved     atomic.Int64
 	// What requests hold while they wait only for the database: for their
 	// logs to settle, or for closes of holds that the database may have made
 	// without answering. It is part of the classes above.
@@ -64,7 +76,7 @@ type requestMemoryAdmission struct {
 
 	requestFailures      atomic.Uint64
 	responseFailures     atomic.Uint64
-	streamStateFailures  atomic.Uint64
+	scratchFailures      atomic.Uint64
 	downstreamFailures   atomic.Uint64
 	confidentialFailures atomic.Uint64
 
@@ -77,43 +89,77 @@ type requestMemoryAdmission struct {
 }
 
 type requestMemoryLease struct {
-	admission      *requestMemoryAdmission
-	parent         *requestMemoryLease
-	class          memoryReservationClass
-	mu             sync.Mutex
-	released       atomic.Bool
-	transferred    bool
-	weight         int64
-	retained       int64
-	bodyBytes      int
-	structure      int64
-	response       int64
+	admission *requestMemoryAdmission
+	parent    *requestMemoryLease
+	class     memoryReservationClass
+	mu        sync.Mutex
+	released  atomic.Bool
+	// transferred is set once another owner than the handler that took it ends a request's lease.
+	transferred bool
+	weight      int64
+	retained    int64
+	// holding is what weight stands for in a request's own lease. The weight of any other lease only
+	// grows and shrinks.
+	holding        requestHolding
 	responseFailed atomic.Bool
 	// owner is the organization whose request the lease serves, once the
 	// request names one. Only a request's own lease has one.
 	owner *memoryOwner
 }
 
+// requestHolding is what a request costs, by what it needs the memory for.
+type requestHolding struct {
+	// held is the cost of what stays while the request waits: for its body to arrive, for its place,
+	// or for its provider and client.
+	held int64
+	// preparing is what decoding its body and making a provider body of it cost on top.
+	preparing int64
+	// awaited is the cost kept for a reply, and reply the cost of what has come of it.
+	awaited, reply int64
+	// values is the cost of the JSON values of its body, which each preparation decodes.
+	values int64
+	// prepared is set once a provider body was ready.
+	prepared bool
+}
+
+// forReply is what the request costs for its reply.
+func (h requestHolding) forReply() int64 { return max(h.awaited, h.reply) }
+
+func (h requestHolding) weight() int64 {
+	return max(minimumRequestWeightBytes, h.held+h.preparing+h.forReply())
+}
+
 type requestMemoryDiagnostics struct {
-	BudgetBytes                         int64  `json:"budgetBytes"`
-	ConfidentialHeadroomBytes           int64  `json:"confidentialHeadroomBytes"`
-	ConfidentialReservedBytes           int64  `json:"confidentialReservedBytes"`
-	ConfidentialReservationFailures     uint64 `json:"confidentialReservationFailures"`
-	DatabaseWaitReservedBytes           int64  `json:"databaseWaitReservedBytes"`
-	DownstreamReservationFailures       uint64 `json:"downstreamReservationFailures"`
-	DownstreamReservedBytes             int64  `json:"downstreamReservedBytes"`
-	MinimumRequestReservationBytes      int64  `json:"minimumRequestReservationBytes"`
-	PeakReservedBytes                   int64  `json:"peakReservedBytes"`
-	ProviderResponseCapacityFailures    uint64 `json:"providerResponseCapacityFailures"`
-	RequestBodyReservationFactor        int64  `json:"requestBodyReservationFactor"`
-	RequestPreparationReservationFactor int64  `json:"requestPreparationReservationFactor"`
-	JSONValueReservationBytes           int64  `json:"jsonValueReservationBytes"`
-	RequestReservationFailures          uint64 `json:"requestReservationFailures"`
-	RequestReservedBytes                int64  `json:"requestReservedBytes"`
-	ReservedBytes                       int64  `json:"reservedBytes"`
-	Saturated                           bool   `json:"saturated"`
-	StreamStateReservationFailures      uint64 `json:"streamStateReservationFailures"`
-	StreamStateReservedBytes            int64  `json:"streamStateReservedBytes"`
+	BudgetBytes int64 `json:"budgetBytes"`
+	// StartBudgetBytes is the part of the budget that requests may fill before their provider calls.
+	StartBudgetBytes                 int64  `json:"startBudgetBytes"`
+	ConfidentialHeadroomBytes        int64  `json:"confidentialHeadroomBytes"`
+	ConfidentialReservedBytes        int64  `json:"confidentialReservedBytes"`
+	ConfidentialReservationFailures  uint64 `json:"confidentialReservationFailures"`
+	DatabaseWaitReservedBytes        int64  `json:"databaseWaitReservedBytes"`
+	DownstreamReservationFailures    uint64 `json:"downstreamReservationFailures"`
+	DownstreamReservedBytes          int64  `json:"downstreamReservedBytes"`
+	PeakReservedBytes                int64  `json:"peakReservedBytes"`
+	ProviderResponseCapacityFailures uint64 `json:"providerResponseCapacityFailures"`
+	RequestReservationFailures       uint64 `json:"requestReservationFailures"`
+	RequestReservedBytes             int64  `json:"requestReservedBytes"`
+	ReservedBytes                    int64  `json:"reservedBytes"`
+	Saturated                        bool   `json:"saturated"`
+	ScratchReservationFailures       uint64 `json:"scratchReservationFailures"`
+	ScratchReservedBytes             int64  `json:"scratchReservedBytes"`
+
+	// What requests hold for their preparations and for their replies. The rest of
+	// RequestReservedBytes is what they hold while they wait, or their minimum. With Go's own live
+	// bytes beside ReservedBytes, they show which cost below does not fit the traffic.
+	PreparingReservedBytes int64 `json:"preparingReservedBytes"`
+	ReplyReservedBytes     int64 `json:"replyReservedBytes"`
+
+	// The costs of a request's bytes and JSON values, and the least that a request costs.
+	HeldByteCost                   int64 `json:"heldByteCost"`
+	PreparationByteCost            int64 `json:"preparationByteCost"`
+	ReplyByteCost                  int64 `json:"replyByteCost"`
+	JSONValueCost                  int64 `json:"jsonValueCost"`
+	MinimumRequestReservationBytes int64 `json:"minimumRequestReservationBytes"`
 
 	// CapacityRefusals counts the requests refused because the budget was
 	// full, and LastCapacityRefusedAt is the latest. Refusals that keep coming
@@ -124,29 +170,9 @@ type requestMemoryDiagnostics struct {
 	Share                 memoryShareDiagnostics `json:"share"`
 }
 
-func requestMemoryWeight(bodyBytes int, structure int64) int64 {
-	if bodyBytes <= 0 {
-		bodyBytes = 0
-	}
-	if structure < 0 || int64(bodyBytes) > math.MaxInt64/requestBodyReservationFactor || structure > math.MaxInt64-int64(bodyBytes)*requestBodyReservationFactor {
-		return math.MaxInt64
-	}
-	weight := int64(bodyBytes)*requestBodyReservationFactor + structure
-	if weight < minimumRequestWeightBytes {
-		return minimumRequestWeightBytes
-	}
-	return weight
-}
-
-// requestPreparationWeight tops the request charge up to the preparation peak.
-func requestPreparationWeight(bodyBytes, capacity int) int64 {
-	if bodyBytes <= 0 {
-		return 0
-	}
-	if int64(bodyBytes) > math.MaxInt64/requestPreparationReservationFactor {
-		return math.MaxInt64
-	}
-	return max(0, int64(bodyBytes)*requestPreparationReservationFactor-requestMemoryWeight(capacity, 0))
+// bodyMemoryWeight is what a request costs while all that it holds is a body in a buffer of bytes.
+func bodyMemoryWeight(bytes int) int64 {
+	return requestHolding{held: heldByteCost * int64(bytes)}.weight()
 }
 
 func newRequestMemoryAdmission() *requestMemoryAdmission {
@@ -164,12 +190,19 @@ func (a *requestMemoryAdmission) budgetBytes() int64 {
 	return a.budget
 }
 
+// startBudgetBytes is the part of the budget that requests may fill before their provider calls. The
+// rest is for the replies and the later pairs of the requests that run, because a reply that ends
+// for want of memory is lost and paid for, while a request that has not started is only sent again.
+func (a *requestMemoryAdmission) startBudgetBytes() int64 { return a.budgetBytes() / 16 * 15 }
+
+// acquire charges a new request for a body in a buffer of bodyBytes.
 func (a *requestMemoryAdmission) acquire(bodyBytes int) (*requestMemoryLease, bool) {
-	weight := requestMemoryWeight(bodyBytes, 0)
-	if !a.reserve(requestLifetimeMemory, weight) {
+	weight := bodyMemoryWeight(bodyBytes)
+	if !a.reserveWithin(requestLifetimeMemory, weight, a.startBudgetBytes()) {
 		return nil, false
 	}
-	return &requestMemoryLease{admission: a, class: requestLifetimeMemory, weight: weight, bodyBytes: bodyBytes}, true
+	return &requestMemoryLease{admission: a, class: requestLifetimeMemory, weight: weight,
+		holding: requestHolding{held: heldByteCost * int64(bodyBytes)}}, true
 }
 
 func (a *requestMemoryAdmission) newLease(class memoryReservationClass) *requestMemoryLease {
@@ -179,9 +212,9 @@ func (a *requestMemoryAdmission) newLease(class memoryReservationClass) *request
 	return &requestMemoryLease{admission: a, class: class}
 }
 
-// A response is already covered by the request's provider reservation. Pin its
-// retained state or delivery bytes so those owners can outlive the producer
-// without acquiring the same memory again when admission is full.
+// newRetainedLease returns a lease that pins its bytes in the request's own. A pin takes only what
+// the request's weight leaves uncovered, because the charge of a reply covers most of its events,
+// and it outlives the request when a slow client still reads.
 func (l *requestMemoryLease) newRetainedLease(class memoryReservationClass) *requestMemoryLease {
 	if l == nil {
 		return nil
@@ -249,8 +282,8 @@ func (a *requestMemoryAdmission) reservedCounter(class memoryReservationClass) *
 	switch class {
 	case requestLifetimeMemory:
 		return &a.requestReserved
-	case streamStateMemory:
-		return &a.streamStateReserved
+	case scratchMemory:
+		return &a.scratchReserved
 	case downstreamDeliveryMemory:
 		return &a.downstreamReserved
 	case confidentialStateMemory:
@@ -264,8 +297,8 @@ func (a *requestMemoryAdmission) failureCounter(class memoryReservationClass) *a
 	switch class {
 	case requestLifetimeMemory:
 		return &a.requestFailures
-	case streamStateMemory:
-		return &a.streamStateFailures
+	case scratchMemory:
+		return &a.scratchFailures
 	case downstreamDeliveryMemory:
 		return &a.downstreamFailures
 	case confidentialStateMemory:
@@ -275,8 +308,9 @@ func (a *requestMemoryAdmission) failureCounter(class memoryReservationClass) *a
 	}
 }
 
-// resize charges a body of bodyBytes. Only a larger body can be refused.
-func (l *requestMemoryLease) resize(bodyBytes int) error {
+// update changes what a request holds and charges the difference. Only more can be refused, and a
+// refusal changes nothing.
+func (l *requestMemoryLease) update(change func(*requestHolding)) error {
 	if l == nil || l.admission == nil {
 		return errRequestMemoryCapacity
 	}
@@ -285,87 +319,74 @@ func (l *requestMemoryLease) resize(bodyBytes int) error {
 	if l.released.Load() {
 		return errRequestMemoryCapacity
 	}
-	weight := max(requestMemoryWeight(bodyBytes, l.structure+l.response), l.retained)
-	if delta := weight - l.weight; delta > 0 {
-		if err := l.admit(delta); err != nil {
+	holding := l.holding
+	change(&holding)
+	weight := max(holding.weight(), l.retained)
+	if added := weight - l.weight; added > 0 {
+		if err := l.admit(added, holding.prepared); err != nil {
 			return err
 		}
-	} else if delta < 0 {
-		l.give(l.class, -delta)
+	} else {
+		l.give(l.class, -added)
 	}
+	l.become(holding)
 	l.weight = weight
-	l.bodyBytes = bodyBytes
 	return nil
 }
 
-// The structure charge follows the original request lease through inference,
-// including cancellation and provider draining; body resizing cannot release it.
+// become replaces the lease's holding. Callers hold l.mu.
+func (l *requestMemoryLease) become(holding requestHolding) {
+	l.admission.preparingReserved.Add(holding.preparing - l.holding.preparing)
+	l.admission.replyReserved.Add(holding.forReply() - l.holding.forReply())
+	l.holding = holding
+}
+
+// resize charges a body in buffers of bytes that arrives or waits.
+func (l *requestMemoryLease) resize(bytes int) error {
+	return l.update(func(h *requestHolding) { h.held, h.preparing = heldByteCost*int64(bytes), 0 })
+}
+
+// admitJSON charges the JSON values of the body before any step decodes them.
 func (l *requestMemoryLease) admitJSON(values int) error {
-	if l == nil || l.admission == nil || values < 0 {
-		return errRequestMemoryCapacity
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.released.Load() {
-		return errRequestMemoryCapacity
-	}
-	structure := int64(math.MaxInt64)
-	if int64(values) <= math.MaxInt64/requestJSONValueBytes {
-		structure = int64(values) * requestJSONValueBytes
-	}
-	structure = max(l.structure, structure)
-	if structure > math.MaxInt64-l.response {
-		return errRequestMemoryCapacity
-	}
-	weight := max(requestMemoryWeight(l.bodyBytes, structure+l.response), l.retained)
-	if err := l.admit(weight - l.weight); err != nil {
-		return err
-	}
-	l.structure, l.weight = structure, weight
-	return nil
+	return l.update(func(h *requestHolding) {
+		h.values = int64(values) * requestJSONValueBytes
+		h.preparing = h.values
+	})
 }
 
-// growInput reserves bytes that the request needs before its provider call.
-func (l *requestMemoryLease) growInput(bytes int64) error {
-	if l == nil {
-		return nil
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.released.Load() {
-		return errRequestMemoryCapacity
-	}
-	if err := l.admit(bytes); err != nil {
-		return err
-	}
-	l.weight += bytes
-	return nil
+// prepare charges the preparation of a provider body from a request body, and the bytes that stand
+// beside it meanwhile. A later pair's is on top of what the request still holds of the earlier ones.
+func (l *requestMemoryLease) prepare(body, beside int) error {
+	return l.update(func(h *requestHolding) {
+		h.preparing = h.values + (preparationByteCost-heldByteCost)*int64(body) + heldByteCost*int64(beside)
+	})
 }
 
-func (l *requestMemoryLease) ReserveResponse(bytes, values int64) (ok bool) {
-	defer func() {
-		if !ok {
-			l.recordResponseCapacityFailure()
-		}
-	}()
-	if l == nil || l.admission == nil || bytes < 0 || values < 0 ||
-		bytes > requestMemoryBudgetBytes/requestBodyReservationFactor || values > requestMemoryBudgetBytes/requestJSONValueBytes {
+// hold ends a preparation. From then on the request costs what it keeps and what its reply takes,
+// and nothing but a full guest refuses it more. The preparation's charge covers both. A request that
+// is almost only tools can keep more than that, and a full guest leaves it with that charge.
+func (l *requestMemoryLease) hold(cost int64) {
+	ended := func(covered bool) error {
+		return l.update(func(h *requestHolding) {
+			charged := h.held + h.preparing + h.awaited
+			if h.held = cost; covered {
+				h.held = min(cost, charged)
+			}
+			h.awaited = min(usualReplyCost, max(0, charged-h.held))
+			h.preparing, h.prepared = 0, true
+		})
+	}
+	if ended(false) != nil {
+		_ = ended(true)
+	}
+}
+
+// ReserveResponse charges bytes of the reply and JSON values that are decoded at once.
+func (l *requestMemoryLease) ReserveResponse(bytes, values int64) bool {
+	if l.update(func(h *requestHolding) { h.reply += bytes*replyByteCost + values*requestJSONValueBytes }) != nil {
+		l.recordResponseCapacityFailure()
 		return false
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.released.Load() {
-		return false
-	}
-	response := l.response + bytes*requestBodyReservationFactor + values*requestJSONValueBytes
-	if response < l.response || response > math.MaxInt64-l.structure {
-		return false
-	}
-	weight := max(requestMemoryWeight(l.bodyBytes, l.structure+response), l.retained)
-	if !l.take(weight-l.weight, l.admission.budgetBytes()) {
-		return false
-	}
-	l.response, l.weight = response, weight
 	return true
 }
 
@@ -378,7 +399,7 @@ func (l *requestMemoryLease) ReserveTemporary(bytes int64) (release func(), ok b
 	if l == nil || l.admission == nil || bytes < 0 || bytes > l.admission.budgetBytes() {
 		return nil, false
 	}
-	lease := l.admission.newLease(streamStateMemory)
+	lease := l.admission.newLease(scratchMemory)
 	if !lease.grow(int(bytes)) {
 		return nil, false
 	}
@@ -393,8 +414,7 @@ func (l *requestMemoryLease) recordResponseCapacityFailure() {
 	}
 }
 
-// grow reserves one byte for each retained or queued stream payload byte.
-// Request parsing uses its separate reservation factor in resize.
+// grow charges a lease that is no request's own for bytes more, or pins them in its request's.
 func (l *requestMemoryLease) grow(bytes int) bool {
 	if l == nil {
 		return true
@@ -449,13 +469,18 @@ func (l *requestMemoryLease) shrink(bytes int) {
 
 func (l *requestMemoryLease) release() { l.reclaim() }
 
-// admit takes bytes that a request needs before its provider call, unless its
-// organization holds its part of the budget already. Callers hold l.mu.
-func (l *requestMemoryLease) admit(bytes int64) error {
-	if !l.admission.fitsPart(l.owner, bytes) {
-		return errRequestMemoryShare
+// admit takes bytes more for a request. Until its first provider body is ready, it gets nothing
+// beyond its organization's part, nor what the budget keeps for the requests that run. Callers hold
+// l.mu.
+func (l *requestMemoryLease) admit(bytes int64, runs bool) error {
+	budget := l.admission.budgetBytes()
+	if !runs {
+		if !l.admission.fitsPart(l.owner, bytes) {
+			return errRequestMemoryShare
+		}
+		budget = l.admission.startBudgetBytes()
 	}
-	if !l.take(bytes, l.admission.budgetBytes()) {
+	if !l.take(bytes, budget) {
 		return errRequestMemoryCapacity
 	}
 	return nil
@@ -522,6 +547,7 @@ func (l *requestMemoryLease) reclaim() int64 {
 	}
 	freed := l.weight - l.retained
 	l.weight = l.retained
+	l.become(requestHolding{})
 	if l.parent != nil {
 		l.parent.unpin(l.class, freed)
 		return 0
@@ -534,8 +560,14 @@ func (l *requestMemoryLease) reclaim() int64 {
 func (l *requestMemoryLease) pin(class memoryReservationClass, bytes int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.released.Load() || bytes > l.weight-l.retained {
+	if l.released.Load() {
 		return false
+	}
+	if uncovered := l.retained + bytes - l.weight; uncovered > 0 {
+		if !l.take(uncovered, l.admission.budgetBytes()) {
+			return false
+		}
+		l.weight += uncovered
 	}
 	l.retained += bytes
 	l.admission.reservedCounter(l.class).Add(-bytes)
@@ -554,6 +586,10 @@ func (l *requestMemoryLease) unpin(class memoryReservationClass, bytes int64) {
 	} else {
 		l.admission.reservedCounter(class).Add(-bytes)
 		l.admission.reservedCounter(l.class).Add(bytes)
+		if unpinned := l.weight - max(l.holding.weight(), l.retained); unpinned > 0 {
+			l.weight -= unpinned
+			l.give(l.class, unpinned)
+		}
 	}
 }
 
@@ -643,17 +679,21 @@ func (a *requestMemoryAdmission) waitsForDatabase() bool {
 	if a == nil {
 		return false
 	}
-	return a.databaseWaitReserved.Load() > a.budgetBytes()-minimumRequestWeightBytes
+	return a.databaseWaitReserved.Load() > a.startBudgetBytes()-minimumRequestWeightBytes
 }
 
-// saturated reports only when the admission budget cannot fit the smallest
-// request reservation. It does not add a separate speculative headroom rule.
+// saturated reports only that the smallest request no longer fits.
 func (a *requestMemoryAdmission) saturated() bool {
 	if a == nil {
 		return false
 	}
-	return a.reserved.Load() > a.budgetBytes()-minimumRequestWeightBytes
+	return a.reserved.Load() > a.startBudgetBytes()-minimumRequestWeightBytes
 }
+
+// memoryWait is how long the client of a request that found no memory should wait. Memory frees when
+// the answers of other requests end, which most do within 20 seconds. Without the spread, the clients
+// of a full gateway would come back together, before any of it is free, and give up.
+func memoryWait() time.Duration { return 5*time.Second + rand.N(15*time.Second) }
 
 // refusedCapacity records a request refused because the budget was full.
 func (a *requestMemoryAdmission) refusedCapacity() {
@@ -664,42 +704,35 @@ func (a *requestMemoryAdmission) refusedCapacity() {
 }
 
 func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
-	if a == nil {
-		return requestMemoryDiagnostics{
-			BudgetBytes:                         requestMemoryBudgetBytes,
-			MinimumRequestReservationBytes:      minimumRequestWeightBytes,
-			RequestBodyReservationFactor:        requestBodyReservationFactor,
-			RequestPreparationReservationFactor: requestPreparationReservationFactor,
-			JSONValueReservationBytes:           requestJSONValueBytes,
-		}
+	out := requestMemoryDiagnostics{
+		BudgetBytes: a.budgetBytes(), StartBudgetBytes: a.startBudgetBytes(),
+		HeldByteCost: heldByteCost, PreparationByteCost: preparationByteCost, ReplyByteCost: replyByteCost,
+		JSONValueCost: requestJSONValueBytes, MinimumRequestReservationBytes: minimumRequestWeightBytes,
 	}
-	var lastCapacityRefusal *time.Time
+	if a == nil {
+		return out
+	}
 	if at := a.lastCapacityRefusal.Load(); at != 0 {
 		refused := time.Unix(0, at).UTC()
-		lastCapacityRefusal = &refused
+		out.LastCapacityRefusedAt = &refused
 	}
-	return requestMemoryDiagnostics{
-		BudgetBytes:                         a.budgetBytes(),
-		CapacityRefusals:                    a.capacityRefusals.Load(),
-		LastCapacityRefusedAt:               lastCapacityRefusal,
-		Share:                               a.shareDiagnostics(),
-		ConfidentialHeadroomBytes:           a.confidentialHeadroom,
-		ConfidentialReservedBytes:           a.confidentialReserved.Load(),
-		ConfidentialReservationFailures:     a.confidentialFailures.Load(),
-		DatabaseWaitReservedBytes:           a.databaseWaitReserved.Load(),
-		DownstreamReservationFailures:       a.downstreamFailures.Load(),
-		DownstreamReservedBytes:             a.downstreamReserved.Load(),
-		MinimumRequestReservationBytes:      minimumRequestWeightBytes,
-		PeakReservedBytes:                   a.peakReserved.Load(),
-		ProviderResponseCapacityFailures:    a.responseFailures.Load(),
-		RequestBodyReservationFactor:        requestBodyReservationFactor,
-		RequestPreparationReservationFactor: requestPreparationReservationFactor,
-		JSONValueReservationBytes:           requestJSONValueBytes,
-		RequestReservationFailures:          a.requestFailures.Load(),
-		RequestReservedBytes:                a.requestReserved.Load(),
-		ReservedBytes:                       a.reserved.Load(),
-		Saturated:                           a.saturated(),
-		StreamStateReservationFailures:      a.streamStateFailures.Load(),
-		StreamStateReservedBytes:            a.streamStateReserved.Load(),
-	}
+	out.CapacityRefusals = a.capacityRefusals.Load()
+	out.Share = a.shareDiagnostics()
+	out.ConfidentialHeadroomBytes = a.confidentialHeadroom
+	out.ConfidentialReservedBytes = a.confidentialReserved.Load()
+	out.ConfidentialReservationFailures = a.confidentialFailures.Load()
+	out.DatabaseWaitReservedBytes = a.databaseWaitReserved.Load()
+	out.DownstreamReservationFailures = a.downstreamFailures.Load()
+	out.DownstreamReservedBytes = a.downstreamReserved.Load()
+	out.PeakReservedBytes = a.peakReserved.Load()
+	out.PreparingReservedBytes = a.preparingReserved.Load()
+	out.ProviderResponseCapacityFailures = a.responseFailures.Load()
+	out.ReplyReservedBytes = a.replyReserved.Load()
+	out.RequestReservationFailures = a.requestFailures.Load()
+	out.RequestReservedBytes = a.requestReserved.Load()
+	out.ReservedBytes = a.reserved.Load()
+	out.Saturated = a.saturated()
+	out.ScratchReservationFailures = a.scratchFailures.Load()
+	out.ScratchReservedBytes = a.scratchReserved.Load()
+	return out
 }

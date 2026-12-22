@@ -82,7 +82,7 @@ func TestProviderResponseAdmissionBeforeBufferingAndDecompression(t *testing.T) 
 				defer provider.Close()
 				client := &fasthttp.Client{Transport: providerio.NewTransport(2<<20, false), StreamResponseBody: streaming, MaxConnsPerHost: 1}
 				defer client.CloseIdleConnections()
-				for index, limit := range []int64{minimumRequestWeightBytes, 128 << 20, minimumRequestWeightBytes} {
+				for index, limit := range []int64{budgetToStart(minimumRequestWeightBytes), 128 << 20, budgetToStart(minimumRequestWeightBytes)} {
 					admission := &requestMemoryAdmission{budget: limit}
 					lease, ok := admission.acquire(0)
 					if !ok {
@@ -129,7 +129,7 @@ func TestProviderResponseAdmissionBeforeBufferingAndDecompression(t *testing.T) 
 					}
 					fasthttp.ReleaseRequest(request)
 					fasthttp.ReleaseResponse(response)
-					if admission.streamStateReserved.Load() != 0 {
+					if admission.scratchReserved.Load() != 0 {
 						t.Fatal("closed response retained decoder scratch")
 					}
 					if admission.peakReserved.Load() > limit {
@@ -147,6 +147,45 @@ func TestProviderResponseAdmissionBeforeBufferingAndDecompression(t *testing.T) 
 					t.Fatalf("provider call replay: %d", calls.Load())
 				}
 			})
+		}
+	}
+}
+
+// The gateway holds the last events of a stream, and all of a reply that is no stream.
+func TestALongStreamNeedsLessMemoryThanAWholeReply(t *testing.T) {
+	event := "data: {\"delta\":\"" + strings.Repeat("a", 200) + "\"}\n\n"
+	const events = 20_000
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for range events {
+			_, _ = io.WriteString(w, event)
+		}
+	}))
+	defer provider.Close()
+	for _, streaming := range []bool{true, false} {
+		client := &fasthttp.Client{Transport: providerio.NewTransport(16<<20, false), StreamResponseBody: streaming}
+		admission := &requestMemoryAdmission{budget: 4 << 20}
+		lease, _ := admission.acquire(0)
+		lease.hold(0)
+		request, response := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
+		request.SetRequestURI(provider.URL)
+		err := utils.DoStreamingRequest(providerio.WithBudget(t.Context(), lease), client, request, response)
+		if streaming {
+			var read int64
+			if err == nil {
+				read, err = io.Copy(io.Discard, response.BodyStream())
+			}
+			if err != nil || read != events*int64(len(event)) {
+				t.Errorf("read %d bytes of a stream: %v", read, err)
+			}
+		} else if !errors.Is(err, providerio.ErrCapacity) {
+			t.Errorf("a whole reply: %v", err)
+		}
+		fasthttp.ReleaseRequest(request)
+		fasthttp.ReleaseResponse(response)
+		client.CloseIdleConnections()
+		if lease.release(); admission.reserved.Load() != 0 {
+			t.Error("the request kept memory")
 		}
 	}
 }
@@ -206,7 +245,7 @@ func TestProviderResponseCancellationJoinsBlockedRead(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer provider.Close()
-	admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 	lease, _ := admission.acquire(0)
 	defer lease.release()
 	ctx, cancel := context.WithCancel(providerio.WithBudget(t.Context(), lease))
@@ -257,7 +296,7 @@ func TestProviderResponseRejectsTruncatedHTTPWithoutReplay(t *testing.T) {
 				}
 			}))
 			defer provider.Close()
-			admission := &requestMemoryAdmission{budget: minimumRequestWeightBytes}
+			admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
 			lease, _ := admission.acquire(0)
 			defer lease.release()
 			client := &fasthttp.Client{Transport: providerio.NewTransport(1<<20, false)}
@@ -287,7 +326,7 @@ func TestUploadRetainsOnlyNecessaryCapacity(t *testing.T) {
 		if err != nil || string(body) != input || cap(body) != len(input) {
 			t.Fatalf("hint=%d: body=%d/%d, error=%v", sizeHint, len(body), cap(body), err)
 		}
-		if got := admission.reserved.Load(); got != int64(len(input))*requestBodyReservationFactor {
+		if got := admission.reserved.Load(); got != bodyMemoryWeight(len(input)) {
 			t.Fatalf("hint=%d: retained reservation=%d", sizeHint, got)
 		}
 		lease.release()

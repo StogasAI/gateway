@@ -33,7 +33,7 @@ func TestGatewayTLSNegotiatesHTTP2AndDrainsActiveResponse(t *testing.T) {
 		secure:   &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 		requests: newRequestDrain(),
 		// Room for exactly one socket and its request.
-		memory: &requestMemoryAdmission{budget: connectionRetainedBytes + requestRetainedBytes},
+		memory: &requestMemoryAdmission{budget: budgetToStart(connectionRetainedBytes + requestRetainedBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
 	if err := gateway.routes(); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -467,6 +468,12 @@ func invokeLiveChutesForTest(t *testing.T, transport *Transport, apiKey, model s
 	if err != nil {
 		t.Fatal(err)
 	}
+	// White space costs no tokens, and makes the body span several blocks of its compression.
+	blanks := make([]byte, 200<<10)
+	for i := range blanks {
+		blanks[i] = " \t\r\n"[rand.IntN(4)]
+	}
+	payload = append(append(payload[:len(payload)-1], blanks...), '}')
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
 	defer fasthttp.ReleaseRequest(request)

@@ -46,16 +46,13 @@ func TestColdStateCannotConsumeRequestAdmissionHeadroom(t *testing.T) {
 	if err := request.admitJSON(catalog.MaxRequestJSONValues); err != nil {
 		t.Fatal("idle state prevented structural admission", err)
 	}
-	preparation := memory.newLease(requestLifetimeMemory)
-	if !preparation.grow(int(requestPreparationWeight(bodyBytes, bodyBytes))) {
-		t.Fatal("idle state prevented request preparation")
+	if err := request.prepare(bodyBytes, 0); err != nil {
+		t.Fatal("idle state prevented request preparation", err)
 	}
-	preparation.release()
-	response := memory.newLease(downstreamDeliveryMemory)
-	if !response.grow(maxInferenceStreamResponseBytes) {
+	request.hold(2 * heldByteCost * bodyBytes)
+	if !request.ReserveResponse(maxInferenceStreamResponseBytes, 0) {
 		t.Fatal("idle state prevented a bounded response")
 	}
-	response.release()
 	request.release()
 	if release, ok := memory.confidentialReservation(encryptedSessionRetainedBytes)(); ok {
 		release()
@@ -69,8 +66,8 @@ func TestConfidentialMemoryConfigurationCanFitOneCompleteSession(t *testing.T) {
 	if err := memory.protectRequestMemory(bodyBytes); err != nil {
 		t.Fatal(err)
 	}
-	minimumBudget := memory.confidentialHeadroom + encryptedSessionRetainedBytes + connectionRetainedBytes + quoteRetainedBytes
-	for _, budget := range []int64{minimumBudget - 1, minimumBudget} {
+	minimumBudget := budgetToStart(memory.confidentialHeadroom + encryptedSessionRetainedBytes + connectionRetainedBytes + quoteRetainedBytes)
+	for _, budget := range []int64{minimumBudget - 16, minimumBudget} {
 		admission := &requestMemoryAdmission{budget: budget}
 		err := admission.protectRequestMemory(bodyBytes)
 		if (err != nil) != (budget < minimumBudget) {
@@ -89,22 +86,19 @@ func TestConfidentialMemoryConfigurationCanFitOneCompleteSession(t *testing.T) {
 				t.Fatal("valid configuration refused maximum request")
 			}
 			defer request.release()
-			preparation := admission.newLease(requestLifetimeMemory)
-			if !preparation.grow(int(requestPreparationWeight(bodyBytes, bodyBytes))) {
+			if request.prepare(bodyBytes, 0) != nil {
 				t.Fatal("valid configuration refused maximum request preparation")
 			}
-			preparation.release()
-			response := admission.newLease(downstreamDeliveryMemory)
-			if !response.grow(maxInferenceStreamResponseBytes) {
+			request.hold(2 * heldByteCost * bodyBytes)
+			if !request.ReserveResponse(maxInferenceStreamResponseBytes, 0) {
 				t.Fatal("valid configuration refused bounded response")
 			}
-			defer response.release()
 		}
 	}
 }
 
 func TestConfidentialReservationsFollowConnectionAndSetupOwners(t *testing.T) {
-	memory := &requestMemoryAdmission{budget: connectionRetainedBytes + quoteRetainedBytes}
+	memory := &requestMemoryAdmission{budget: budgetToStart(connectionRetainedBytes + quoteRetainedBytes)}
 	socketRelease, ok := memory.confidentialReservation(connectionRetainedBytes)()
 	if !ok {
 		t.Fatal("socket admission failed")
@@ -113,12 +107,12 @@ func TestConfidentialReservationsFollowConnectionAndSetupOwners(t *testing.T) {
 	if !ok {
 		t.Fatal("quote admission failed")
 	}
-	if release, ok := memory.confidentialReservation(1)(); ok || release != nil {
+	if release, ok := memory.confidentialReservation(15)(); ok || release != nil {
 		t.Fatal("overcommitted confidential state")
 	}
 	stats := memory.diagnostics()
 	if stats.ConfidentialReservedBytes != connectionRetainedBytes+quoteRetainedBytes || stats.ConfidentialReservationFailures != 1 ||
-		stats.StreamStateReservedBytes != 0 || stats.RequestReservedBytes != 0 || stats.ReservedBytes != stats.ConfidentialReservedBytes {
+		stats.ScratchReservedBytes != 0 || stats.RequestReservedBytes != 0 || stats.ReservedBytes != stats.ConfidentialReservedBytes {
 		t.Fatalf("confidential owners mixed with inference reservations: %+v", stats)
 	}
 	quoteRelease()

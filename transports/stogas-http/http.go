@@ -111,8 +111,8 @@ func (s *Server) diagnostics(ctx *requestContext) {
 	// and encoding. Under pressure, keep a small scalar snapshot available.
 	details := s == nil || s.memory == nil
 	if s != nil && s.memory != nil {
-		lease := s.memory.newLease(streamStateMemory)
-		if lease.grow(maximumDiagnosticResponseBytes * int(requestBodyReservationFactor)) {
+		lease := s.memory.newLease(scratchMemory)
+		if lease.grow(maximumDiagnosticResponseBytes * int(replyByteCost)) {
 			details = true
 			defer lease.release()
 		}
@@ -256,16 +256,11 @@ func (s *Server) inference(ctx *requestContext) {
 		}
 	}
 	ctx.memory = lease
-	// Preparation charges its peak from its start until the run releases its
-	// input. A request that fails first keeps that charge until finalization
-	// releases its state.
-	preparation := s.memory.newLease(requestLifetimeMemory)
 	requestComplete := true
 	defer func() {
 		if requestComplete {
 			clearBody(ctx.body)
 			ctx.body = nil
-			preparation.release()
 			lease.release()
 		}
 	}()
@@ -297,14 +292,13 @@ func (s *Server) inference(ctx *requestContext) {
 		ctx.body = nil
 		go func() {
 			defer lease.release()
-			defer preparation.release()
 			defer s.requests.end()
 			finalize()
 			clearBody(body)
 		}()
 	}()
 
-	run := s.startRun(ctx, requestStartedAt, preparation)
+	run := s.startRun(ctx, requestStartedAt)
 	if run == nil {
 		return
 	}
@@ -440,16 +434,14 @@ func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, ca
 	ctx.finalize = func() {
 		run.cancel()
 		run.state.SetResponsePadding(ctx.paddedBytes)
-		s.finalizeState(call, run.state, ctx.memory, run.preparation)
+		s.finalizeState(call, run.state, ctx.memory)
 	}
 }
 
-// finalizeState settles a request that has ended. What its leases hold until
-// then waits only for the database.
-func (s *Server) finalizeState(call *schemas.BifrostContext, state *stogas.State, leases ...*requestMemoryLease) {
-	for _, lease := range leases {
-		defer lease.awaitDatabase()()
-	}
+// finalizeState settles a request that has ended. What it holds until then
+// waits only for the database.
+func (s *Server) finalizeState(call *schemas.BifrostContext, state *stogas.State, memory *requestMemoryLease) {
+	defer memory.awaitDatabase()()
 	stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), state)
 }
 
@@ -560,8 +552,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	if deliveryStopped {
 		ctx.finishClientWait()
 	}
-	responseMemory := memory.newRetainedLease(streamStateMemory)
 	deliveryMemory := memory.newRetainedLease(downstreamDeliveryMemory)
+	heldMemory := memory.newRetainedLease(downstreamDeliveryMemory)
 	reader := newSSEStreamReader(deliveryMemory)
 	if deliveryStopped {
 		_ = reader.Close()
@@ -583,7 +575,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	go func() {
 		defer completion()
 		defer streamProof.Close()
-		defer responseMemory.release()
+		defer heldMemory.release()
 		defer func() { s.finalizeState(call, state, memory) }()
 		// The record states what padding added and how long an interval held the first token,
 		// which are known when the last write ends. That write has the deadline of every write,
@@ -839,12 +831,6 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					ingestTail()
 					return
 				}
-				if !responseMemory.grow(len(frame)) {
-					clear(frame)
-					failStream(streamMemoryCapacityError())
-					ingestTail()
-					return
-				}
 				responseBytes += len(frame)
 				if terminal && index == len(events)-1 && !sendDone && streamProof != nil {
 					// The terminal event leaves with the signed record, so the record takes
@@ -891,8 +877,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		}
 		// holdChunk keeps a provider chunk of a reply that a redaction changes with the chunks
 		// that the client gets for it. The chunk counts toward the response limit and the
-		// request's memory while it is held, as its frames do afterwards. A reply that a
-		// redaction can refuse is checked here, before the client gets any of it.
+		// request's memory while it is held. A reply that a redaction can refuse is checked here,
+		// before the client gets any of it.
 		holdChunk := func(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk) *schemas.BifrostError {
 			bytes := 0
 			for _, event := range clientStreamEvents(state, chunks, includeChatUsage) {
@@ -909,7 +895,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				if inferenceStreamResponseLimitExceeded(responseBytes+heldBytes, size) {
 					return stogas.UpstreamProtocolError(stogas.ErrProviderResponseTooLarge)
 				}
-				if !responseMemory.grow(size) {
+				if !heldMemory.grow(size * int(replyByteCost)) {
 					return streamMemoryCapacityError()
 				}
 				heldBytes += size
@@ -936,9 +922,9 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 			held = held[ready:]
 			for index, chunk := range flushed {
 				deliver(chunk.provider, chunk.client, terminal && index == len(flushed)-1)
-				// The frames are charged now, and the stream goes on without the chunk.
+				// The frames count now, and the stream goes on without the chunk.
 				flushed[index] = heldChunk{}
-				responseMemory.shrink(chunk.bytes)
+				heldMemory.shrink(chunk.bytes * int(replyByteCost))
 				heldBytes -= chunk.bytes
 			}
 		}
@@ -995,7 +981,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				return true
 			}
 			if !replyChecked {
-				reply, replyChecked = stogas.NewReplyRedaction(state, replyGrowth(responseMemory)), true
+				reply, replyChecked = stogas.NewReplyRedaction(state, replyGrowth(memory)), true
 			}
 			if reply == nil {
 				deliver(chunk, chunks, terminal)
@@ -1227,7 +1213,9 @@ func clientRequestedChatStreamUsage(state *stogas.State) bool {
 	return json.Unmarshal(optionsRaw, &options) == nil && options.IncludeUsage != nil && *options.IncludeUsage
 }
 
-func streamMemoryCapacityError() *schemas.BifrostError { return outcome.Raise(providerio.ErrCapacity) }
+func streamMemoryCapacityError() *schemas.BifrostError {
+	return outcome.Raise(providerio.ErrCapacity.After(memoryWait()))
+}
 
 func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State, failure *schemas.BifrostError) *schemas.BifrostError {
 	if memory == nil || !memory.responseFailed.Load() {

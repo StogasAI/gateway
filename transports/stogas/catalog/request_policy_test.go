@@ -1175,7 +1175,7 @@ func TestLocalPairFailuresUseTheirSlots(t *testing.T) {
 	open := policyConfig(3)
 	open.Routing.Retries = 2
 	configs := []*policy.Config{strict, open, open}
-	input := func(reserve func(int) error) RequestInput {
+	input := func(reserve func(int, int) error) RequestInput {
 		return RequestInput{
 			Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"héllo"}]}`),
 			Method: "POST", Path: "/v1/chat/completions",
@@ -1201,7 +1201,7 @@ func TestLocalPairFailuresUseTheirSlots(t *testing.T) {
 
 	// Every pair needs the same memory, so a failed reservation stops the walk.
 	capacity, reserved := errors.New("memory unavailable"), 0
-	if _, err := ResolveRequest(input(func(int) error { reserved++; return capacity })); !errors.Is(err, capacity) || reserved != 1 {
+	if _, err := ResolveRequest(input(func(int, int) error { reserved++; return capacity })); !errors.Is(err, capacity) || reserved != 1 {
 		t.Fatalf("reservations=%d error=%v", reserved, err)
 	}
 }

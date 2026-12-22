@@ -36,7 +36,7 @@ func decompressRequestBody(encoded []byte, encoding string, maximum int, lease *
 		decoded = reader
 	case "br":
 		scratch := lease.admission.newLease(requestLifetimeMemory)
-		if !scratch.grow(providerio.BrotliDecoderReservation) {
+		if !scratch.growWithin(providerio.BrotliDecoderReservation, lease.admission.startBudgetBytes()) {
 			return nil, errRequestMemoryCapacity
 		}
 		defer scratch.release()

@@ -12,6 +12,8 @@ import (
 	"strconv"
 
 	"github.com/bytedance/sonic"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
+	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -54,6 +56,57 @@ func DecodeRequestBody(body []byte, admit func(int) error) (map[string]json.RawM
 		rawData[field.name] = rawjson.Plain(field.value)
 	}
 	return rawData, nil
+}
+
+// typedChat, typedResponses and typedMessages decode a request's fields into core's types, and its
+// input and tools apart from the rest. A decoded string refers to the whole JSON that it was decoded
+// from, and the provider's call keeps the rest until it ends.
+func typedChat(fields map[string]json.RawMessage) (*openaiprovider.OpenAIChatRequest, error) {
+	request := &openaiprovider.OpenAIChatRequest{}
+	return request, decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "tools": &request.Tools})
+}
+
+func typedResponses(fields map[string]json.RawMessage) (*openaiprovider.OpenAIResponsesRequest, error) {
+	request := &openaiprovider.OpenAIResponsesRequest{}
+	var input any = &request.Input
+	if bytes.HasPrefix(bytes.TrimSpace(fields["input"]), []byte("[")) {
+		// Core's decoder tries a string first, which copies the input once more.
+		input = &request.Input.OpenAIResponsesRequestInputArray
+	}
+	return request, decodeApart(fields, func(rest []byte) error { return sonic.Unmarshal(rest, request) }, map[string]any{"input": input, "tools": &request.Tools})
+}
+
+func typedMessages(fields map[string]json.RawMessage) (*anthropicprovider.AnthropicMessageRequest, error) {
+	request := &anthropicprovider.AnthropicMessageRequest{}
+	return request, decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "system": &request.System, "tools": &request.Tools})
+}
+
+// decodeApart decodes the fields that apart names each into its value, after decode has read the
+// others together.
+func decodeApart(fields map[string]json.RawMessage, decode func([]byte) error, apart map[string]any) error {
+	rest := maps.Clone(fields)
+	for name := range apart {
+		delete(rest, name)
+	}
+	encoded, err := sonic.Marshal(rest)
+	if err == nil {
+		err = decode(encoded)
+	}
+	for name, value := range apart {
+		if raw := fields[name]; err == nil && rawJSONValueSet(raw) {
+			err = sonic.Unmarshal(raw, value)
+		}
+	}
+	return err
+}
+
+// fieldsBytes is the size of a request body with these fields.
+func fieldsBytes(fields map[string]json.RawMessage) int {
+	size := len("{}")
+	for name, value := range fields {
+		size += len(name) + len(value) + len(`"":,`)
+	}
+	return size
 }
 
 func requestJSONError(err error) error {
@@ -104,7 +157,8 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 	}
 	values := 0
 	var fields []requestJSONField
-	var name string
+	// name is the last member name of the request itself, in a buffer that all of them share.
+	var name []byte
 	start := -1
 	for {
 		// An empty container at the boundary is valid; its child values are not.
@@ -115,8 +169,18 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		}
 		depth := decoder.StackDepth()
 		container, index := decoder.StackIndex(depth)
-		if request && depth == 2 && container == '[' && (name == "messages" || name == "input") && index >= maxRequestMessages && decoder.PeekKind() != ']' {
+		if request && depth == 2 && container == '[' && (string(name) == "messages" || string(name) == "input") && index >= maxRequestMessages && decoder.PeekKind() != ']' {
 			return 0, nil, errRequestMessageLimit
+		}
+		if request && depth == 1 && container == '{' && index%2 == 0 && decoder.PeekKind() == '"' {
+			quoted, err := decoder.ReadValue()
+			if err == nil {
+				name, err = jsontext.AppendUnquote(name[:0], quoted)
+			}
+			if err != nil {
+				return 0, nil, err
+			}
+			continue
 		}
 		if captureFields && depth == 1 && container == '{' && index%2 == 1 {
 			start = int(decoder.InputOffset())
@@ -125,14 +189,11 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		if err != nil {
 			return 0, nil, err
 		}
-		if request && depth == 1 && container == '{' && index%2 == 0 && token.Kind() == '"' {
-			name = token.String()
-		}
 		if start >= 0 && decoder.StackDepth() == 1 {
 			end := int(decoder.InputOffset())
 			// ReadToken has already validated the separator and the entire value.
 			value := bytes.TrimLeft(body[start:end:end], ": \r\n\t")
-			fields = append(fields, requestJSONField{name, value})
+			fields = append(fields, requestJSONField{string(name), value})
 			start = -1
 		}
 		if kind := token.Kind(); kind != '}' && kind != ']' && !(kind == '"' && container == '{' && index%2 == 0) {

@@ -672,14 +672,11 @@ func (s *Server) enterShare(ctx *requestContext, owner string) bool {
 // admitPreparation charges the memory of a request's first preparation once the
 // request has its place, so one that waits for its place holds its body alone.
 // It reports false after it has written the response.
-func (s *Server) admitPreparation(ctx *requestContext, organization string, preparation *requestMemoryLease) bool {
+func (s *Server) admitPreparation(ctx *requestContext, organization string) bool {
 	if !s.enterShare(ctx, organization) {
 		return false
 	}
-	var err error = errRequestMemoryShare
-	if s.memory.admitOrganization(organization, preparation) {
-		err = preparation.growInput(requestPreparationWeight(len(ctx.body), cap(ctx.body)))
-	}
+	err := ctx.memory.prepare(len(ctx.body), 0)
 	if err != nil {
 		ctx.share.leave()
 		s.writeLocalError(ctx, err)

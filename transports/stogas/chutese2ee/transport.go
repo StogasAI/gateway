@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -351,13 +350,8 @@ func (t *Transport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request,
 		originalPath != "/v1/chat/completions" || string(request.Header.Method()) != http.MethodPost {
 		return false, errConfiguration
 	}
-	payload := append([]byte(nil), request.Body()...)
-	defer clear(payload)
-	var metadata struct {
-		Model  string `json:"model"`
-		Stream bool   `json:"stream"`
-	}
-	if err := json.Unmarshal(payload, &metadata); err != nil || strings.TrimSpace(metadata.Model) == "" {
+	plain, err := readPlainRequest(providerio.TakeBody(ctx, request))
+	if err != nil {
 		return false, errConfiguration
 	}
 	chuteID := call.target.ChuteID
@@ -377,7 +371,7 @@ func (t *Transport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request,
 			releaseCredential()
 		}
 	}()
-	credential.diagnostics.registerModel(chuteID, metadata.Model)
+	credential.diagnostics.registerModel(chuteID, plain.model)
 	observeRetry, _ := ctx.Value(retryObserverKey{}).(func(string, time.Time, time.Time))
 	mayRetry := func() bool { return call.retryAllowed == nil || call.retryAllowed() }
 	// refused is the failure of the last invocation, whose instance did not run it.
@@ -393,7 +387,7 @@ func (t *Transport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request,
 			}
 			return false, ticketFailure(err, credential == t.managedCredential)
 		}
-		encrypted, err := encryptRequest(ticket.PublicKey, payload)
+		encrypted, err := encryptRequest(ticket.PublicKey, plain)
 		if err != nil {
 			credential.diagnostics.recordProtocolFailure(chuteID)
 			return false, ErrInvalidE2EEResponse
@@ -412,12 +406,12 @@ func (t *Transport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request,
 			}
 			response.Reset()
 		}
-		configureInvokeRequest(request, credential, ticket, encrypted.Body, metadata.Stream, originalPath)
+		configureInvokeRequest(request, credential, ticket, encrypted.Body, plain.stream, originalPath)
 		setInvocationMetadata(ctx, &ticket)
 		dispatched = true
 		recordDispatch(ctx, true)
 		streaming := false
-		if metadata.Stream {
+		if plain.stream {
 			streaming, err = t.roundTripStream(ctx, credential, request, response, ticket, encrypted, releaseCredential)
 		} else {
 			err = t.roundTripUnary(ctx, credential, request, response, ticket, encrypted)
@@ -535,14 +529,13 @@ func (t *Transport) roundTripUnary(ctx context.Context, credential *credentialSt
 	if status != http.StatusOK {
 		return nil
 	}
-	plaintext, err := decryptResponse(encrypted.ResponseKey, response.Body())
+	plaintext, err := decryptResponse(ctx, encrypted.ResponseKey, response.Body())
+	if errors.Is(err, providerio.ErrCapacity) {
+		return err
+	}
 	if err != nil {
 		credential.diagnostics.recordProtocolFailure(ticket.ChuteID)
 		return ErrInvalidE2EEResponse
-	}
-	if err := providerio.AdmitDecrypted(ctx, plaintext); err != nil {
-		clear(plaintext)
-		return err
 	}
 	response.SetBodyRaw(plaintext)
 	response.Header.SetContentType("application/json")
@@ -590,7 +583,7 @@ func (t *Transport) roundTripStream(
 	decrypted := newStreamReader(owned, encrypted.ResponseKey, func() {
 		credential.diagnostics.recordProtocolFailure(ticket.ChuteID)
 	})
-	decrypted.admit = func(data []byte) error { return providerio.AdmitDecrypted(ctx, data) }
+	decrypted.admit = providerio.AdmitEvents(ctx)
 	decrypted.observeUsage, _ = ctx.Value(usageObserverKey{}).(func())
 	response.SetBodyStream(decrypted, -1)
 	return true, nil

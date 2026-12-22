@@ -69,7 +69,7 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 			_ = control.SetWriteDeadline(time.Time{})
 			defer func() { _ = control.SetWriteDeadline(time.Now().Add(downstreamWriteIdleTimeout)) }()
 		}
-		if !s.memory.reserve(requestLifetimeMemory, requestRetainedBytes) {
+		if !s.memory.reserveWithin(requestLifetimeMemory, requestRetainedBytes, s.memory.startBudgetBytes()) {
 			closeUnreadRequest(ctx)
 			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return

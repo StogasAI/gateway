@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -28,7 +27,6 @@ import (
 type requestBodyVariant struct {
 	exports    *exportconfig.Config
 	screenings *screeningconfig.Config
-	body       []byte
 	fields     map[string]json.RawMessage
 	chat       *openaiprovider.OpenAIChatRequest
 	responses  *openaiprovider.OpenAIResponsesRequest
@@ -62,7 +60,7 @@ type requestVariants struct {
 	fields        map[string]json.RawMessage
 	route         Route
 	selections    []routingSelection
-	reserveBody   func(int) error
+	reserveBody   func(body, beside int) error
 	// pause and readPDF are RequestInput.Pause and RequestInput.ReadPDF.
 	pause   func() error
 	readPDF func(func(context.Context)) error
@@ -517,7 +515,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			Route: route, Messages: input.messages, messagesContext: input.messagesContext, AnthropicBeta: input.AnthropicBeta,
 			StandardOnly: input.standardOnly,
 			policyModel:  model, Provider: selection.provider, Deployment: *selection.deployment,
-			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
+			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: input.bodyBytes,
 			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
 			providerState: variants.providerState.on(*selection.deployment),
 		}
@@ -799,6 +797,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		return nil, err
 	}
 	// The fallback count and order cannot differ between candidates, so any one carries them.
+	input.OrderSeed = nil // The order is drawn, and the seed reads the client's body.
 	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered)}
 	if config := candidates.filtered[0].policy; config != nil {
 		plan.slots, plan.order = 1+config.Routing.Fallbacks, config.Routing.FallbackOrder
@@ -1059,8 +1058,8 @@ func (v *requestVariants) step() error {
 
 // reserve marks a failed reservation so the plan stops instead of preparing
 // another pair.
-func (v *requestVariants) reserve(bytes int) error {
-	if err := v.reserveBody(bytes); err != nil {
+func (v *requestVariants) reserve(body, beside int) error {
+	if err := v.reserveBody(body, beside); err != nil {
 		return capacityError{err}
 	}
 	return nil
@@ -1157,7 +1156,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	fields := copyRawRequestData(v.fields)
 	var reserveExpansion func(int) error
 	if v.reserveBody != nil {
-		reserveExpansion = func(bytes int) error { return v.reserve(v.inputBytes + bytes) }
+		reserveExpansion = func(bytes int) error { return v.reserve(v.inputBytes, bytes) }
 	}
 	asciiOnly := value.Config != nil && value.Config.Input != nil && value.Config.Input.ASCIIOnly
 	// check names the setting that reads all input text, as routing named it.
@@ -1242,17 +1241,14 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := v.step(); err != nil {
 		return nil, err
 	}
-	body, err := sonic.Marshal(fields)
-	if err != nil {
-		return nil, ErrInvalidJSON
-	}
+	size, restored := fieldsBytes(fields), redactor.Restorer()
 	if v.reserveBody != nil {
-		if err := v.reserve(len(body)); err != nil {
+		if err := v.reserve(size, restored.Bytes()); err != nil {
 			return nil, err
 		}
 	}
-	variant := &requestBodyVariant{exports: exports, screenings: screenings, body: body, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes()}
-	variant.restored = redactor.Restorer()
+	variant := &requestBodyVariant{exports: exports, screenings: screenings, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes()}
+	variant.restored = restored
 	if compiled.ReadsResponse() {
 		variant.redaction = compiled
 	}
@@ -1280,31 +1276,24 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		variant.estimate = withMediaHold(requestTokenEstimator(fields, fileTexts, v.route, v.selections), files)
 	}
 	if v.route == RouteChat {
-		variant.chat = &openaiprovider.OpenAIChatRequest{}
-		err = variant.chat.UnmarshalJSON(body)
-		if relabeled {
+		if variant.chat, err = typedChat(fields); err == nil && relabeled {
 			variant.chat.ChatParameters.Metadata = metadata
 		}
-	} else {
-		variant.responses = &openaiprovider.OpenAIResponsesRequest{}
-		if err = sonic.Unmarshal(body, variant.responses); err == nil {
-			claudeBlocksFromOpenRouter(fields["input"], variant.responses.Input.OpenAIResponsesRequestInputArray)
-		}
+	} else if variant.responses, err = typedResponses(fields); err == nil {
+		claudeBlocksFromOpenRouter(fields["input"], variant.responses.Input.OpenAIResponsesRequestInputArray)
 		if relabeled {
 			variant.responses.ResponsesParameters.Metadata = metadata
 		}
 	}
 	if err != nil {
 		// The body is valid JSON, so a value has a type that the request does not take.
-		return nil, invalidTypedField(fields, len(body), func(part map[string]json.RawMessage) bool {
-			encoded, err := sonic.Marshal(part)
-			if err != nil {
-				return false
-			}
+		return nil, invalidTypedField(fields, size, func(part map[string]json.RawMessage) bool {
 			if v.route == RouteChat {
-				return new(openaiprovider.OpenAIChatRequest).UnmarshalJSON(encoded) == nil
+				_, err := typedChat(part)
+				return err == nil
 			}
-			return sonic.Unmarshal(encoded, new(openaiprovider.OpenAIResponsesRequest)) == nil
+			_, err := typedResponses(part)
+			return err == nil
 		})
 	}
 	return variant, nil

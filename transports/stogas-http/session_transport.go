@@ -27,7 +27,7 @@ const sessionSetupBudget = 15 * time.Second
 const unreadUploadDrainTimeout = 5 * time.Second
 
 // Part of the existing request reservation, retained through the final encrypted write.
-const sessionAdapterRetainedBytes = 2*channel.MaxRecordBytes + (2*int(requestBodyReservationFactor)+1)*serverReadBufferSize
+const sessionAdapterRetainedBytes = 2*channel.MaxRecordBytes + (2*int(replyByteCost)+1)*serverReadBufferSize
 
 type sessionRequestMetadata struct {
 	Method  string            `json:"method"`

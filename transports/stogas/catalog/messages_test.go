@@ -93,7 +93,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	checked := 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
 		for _, recorded := range recordedMessages(t, id) {
-			_, _, err := messagesToResponses(recorded.Request.Body, messagesFields(t, string(recorded.Request.Body)))
+			_, _, err := messagesToResponses(messagesFields(t, string(recorded.Request.Body)))
 			if recorded.Response.Status == http.StatusOK || slices.Contains(later, recorded.Name) {
 				if err != nil {
 					t.Errorf("%s: %v", recorded.Name, err)
@@ -143,7 +143,7 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`,
 			"messages.0.content.0.mcp_tool_result.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
 	} {
-		_, _, err := messagesToResponses([]byte(test.body), messagesFields(t, test.body))
+		_, _, err := messagesToResponses(messagesFields(t, test.body))
 		var refusal APIError
 		if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest || !strings.HasPrefix(refusal.Message, test.want) {
 			t.Errorf("%s: %v, want %q", test.name, err, test.want)
@@ -171,7 +171,7 @@ func TestMessagesToolChoice(t *testing.T) {
 		{`null`, ``, ``},
 	} {
 		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],` + tools + `,"tool_choice":` + test.choice + `}`
-		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		responses, _, err := messagesToResponses(messagesFields(t, body))
 		if err != nil {
 			t.Errorf("%s: %v", test.choice, err)
 			continue
@@ -182,7 +182,7 @@ func TestMessagesToolChoice(t *testing.T) {
 	}
 	// A function of the client's own that is named as a web tool stays a function.
 	body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"web_search","input_schema":{"type":"object"}}],"tool_choice":{"type":"tool","name":"web_search"}}`
-	if responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body)); err != nil || string(responses["tool_choice"]) != `{"type":"function","name":"web_search"}` {
+	if responses, _, err := messagesToResponses(messagesFields(t, body)); err != nil || string(responses["tool_choice"]) != `{"type":"function","name":"web_search"}` {
 		t.Errorf("a function named web_search: tool_choice = %s, err = %v", responses["tool_choice"], err)
 	}
 }
@@ -204,7 +204,7 @@ func TestMessagesReasoningKeepsClaudeCodesControls(t *testing.T) {
 			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), Summary: omitted}},
 	} {
 		body := `{"model":"m","max_tokens":32000,"messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
-		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		responses, _, err := messagesToResponses(messagesFields(t, body))
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
@@ -229,14 +229,14 @@ func TestMessagesSpeedChoosesTheTier(t *testing.T) {
 		{`,"service_tier":"auto"`, ``},
 	} {
 		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}]` + test.fields + `}`
-		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		responses, _, err := messagesToResponses(messagesFields(t, body))
 		if err != nil || string(responses["service_tier"]) != test.want {
 			t.Errorf("%s: service_tier = %s, err = %v, want %s", test.fields, responses["service_tier"], err, test.want)
 		}
 	}
 	for _, fields := range []string{`"speed":"turbo"`, `"service_tier":"priority"`} {
 		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],` + fields + `}`
-		if _, _, err := messagesToResponses([]byte(body), messagesFields(t, body)); err == nil {
+		if _, _, err := messagesToResponses(messagesFields(t, body)); err == nil {
 			t.Errorf("%s was taken", fields)
 		}
 	}
@@ -309,7 +309,7 @@ func TestMessagesMCPToolsetsBecomeRemoteMCPTools(t *testing.T) {
 		body := `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}],` +
 			`"mcp_servers":[{"type":"url","url":"https://mcp.example.com/mcp","name":"wiki","authorization_token":"server-token"}],` +
 			`"tools":[{"name":"lookup","input_schema":{"type":"object"}},` + test.toolset + `]}`
-		responses, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		responses, _, err := messagesToResponses(messagesFields(t, body))
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
@@ -346,7 +346,7 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + content + `]}]}]}`
 	}
 	documents := body(`{"type":"document","title":"q3.txt","source":{"type":"text","media_type":"text/plain","data":"` + text + `"}}`)
-	responses, _, err := messagesToResponses([]byte(documents), messagesFields(t, documents))
+	responses, _, err := messagesToResponses(messagesFields(t, documents))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestMessagesSystemTurnsStandAsOne(t *testing.T) {
 		{[]string{user, served, system, user}, "messages.2: " + precede},
 	} {
 		body := `{"model":"m","max_tokens":1,"messages":[` + strings.Join(test.messages, ",") + `]}`
-		_, _, err := messagesToResponses([]byte(body), messagesFields(t, body))
+		_, _, err := messagesToResponses(messagesFields(t, body))
 		if (err == nil) != (test.want == "") || err != nil && !strings.HasPrefix(err.Error(), test.want) {
 			t.Errorf("%s: %v, want %q", body, err, test.want)
 		}

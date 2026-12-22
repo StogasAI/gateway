@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -61,7 +62,7 @@ func readWaitingCalls(input json.RawMessage) waitingCalls {
 		call, result := anthropicprovider.ServerCallBlocks(&item)
 		id := ""
 		if item.ID != nil {
-			id = *item.ID
+			id = strings.Clone(*item.ID) // Not the item, which can hold the pages of a search.
 		}
 		switch {
 		case role != "" && role != schemas.ResponsesInputMessageRoleAssistant:

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -53,7 +54,7 @@ type providerRun struct {
 	keyConfig           *billing.KeyConfigSnapshot
 	policyMemory        *requestMemoryLease
 	policyBytes         int64
-	preparation         *requestMemoryLease
+	planBytes           int // the request that the plan keeps for later pairs
 	prepared            *billing.PreparedCredential
 	bodyBytes           int
 	startedAt           time.Time
@@ -86,6 +87,8 @@ type providerPair struct {
 	request *schemas.BifrostRequest
 	number  int  // its place among the run's pairs
 	ownKey  bool // it calls with the customer's own credential
+	// kept is the cost of what its reply needs of the request.
+	kept int64
 	// exports are the destinations of its export: its own, and those of every
 	// earlier pair whose call reached a provider.
 	exports *exportconfig.Config
@@ -137,6 +140,7 @@ func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 	}
 	previous, r.pair, r.retries = r.pair, next, 0
 	r.retire(previous)
+	r.hold()
 	return nil
 }
 
@@ -203,9 +207,35 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 			return err
 		}
 	}
-	resolution.ReleaseInput()
 	pair.request = request
+	pair.releaseInput(resolution)
 	return nil
+}
+
+// releaseInput drops the input of a pair whose preparation ended.
+func (p *providerPair) releaseInput(resolution *catalog.ResolvedRequest) {
+	resolution.ReleaseInput()
+	bytes, values := resolution.KeptJSON()
+	p.kept = heldByteCost*int64(bytes+resolution.RestoredBytes()) + requestJSONValueBytes*int64(values)
+}
+
+// hold charges the request for what it keeps while it waits for a provider, its client or its
+// settlement: the plan's copy of it while another pair may follow, and for each pair the provider
+// body and what the reply needs.
+func (r *providerRun) hold() {
+	var cost int64
+	if r.plan != nil {
+		cost = heldByteCost * int64(r.planBytes)
+	}
+	pairs := []*providerPair{r.pair, r.held, r.called, r.attempted}
+	for i, pair := range pairs {
+		if pair == nil || slices.Contains(pairs[:i], pair) {
+			continue
+		}
+		body, _ := providerutils.PreparedRequestBody(pair.ctx)
+		cost += pair.kept + heldByteCost*int64(cap(body))
+	}
+	r.client.memory.hold(cost)
 }
 
 // screeningFailure is a pair that a screening service of its policies refused, or left without the
@@ -320,7 +350,12 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 			return false
 		}
 		r.finishPreprocessing = r.server.beginWork(r.share, r.bodyBytes)
-		resolution, err := r.plan.NextPair(failure, cause)
+		// No call sends the failed pair's body again.
+		providerutils.SetPreparedRequestBody(r.attempted.ctx, nil)
+		var resolution *catalog.ResolvedRequest
+		if err = r.client.memory.prepare(r.bodyBytes, 0); err == nil {
+			resolution, err = r.plan.NextPair(failure, cause)
+		}
 		if err == nil {
 			err = r.accountPolicyMemory()
 		}
@@ -626,8 +661,9 @@ func (r *providerRun) pause(wait, idle time.Duration, stops bool) (started, limi
 // because its provider bills us for that work and reports no usage that we
 // could bill.
 func startProviderCall[T any](r *providerRun, wait time.Duration, call providerCall[T]) <-chan providerResult[T] {
-	if !r.plan.HasNextPair() {
+	if r.plan != nil && !r.plan.HasNextPair() {
 		r.releasePlan()
+		r.hold()
 	}
 	stops := r.pair.ownKey
 	var limited time.Duration
@@ -770,7 +806,6 @@ func (r *providerRun) releasePlan() {
 	r.prepared.Clear()
 	r.prepared = nil
 	r.policyMemory.release()
-	r.preparation.release()
 }
 
 // retire releases a pair that no reference keeps.
@@ -792,6 +827,7 @@ func (r *providerRun) commit() {
 	for _, p := range previous {
 		r.retire(p)
 	}
+	r.hold()
 }
 
 // end binds the pair whose outcome the request reports: the last logged call,
@@ -809,7 +845,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 	}
 	if final.request == nil {
 		// Its preparation failed before it released the input.
-		final.Resolution.ReleaseInput()
+		final.releaseInput(final.Resolution)
 	}
 	previous := [...]*providerPair{r.pair, r.held, r.called, r.attempted}
 	r.pair, r.held, r.called, r.attempted = final, final, final, final
@@ -817,6 +853,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 		r.retire(p)
 	}
 	r.state.Pair = final.Pair
+	r.hold()
 	if r.last != nil {
 		return r.last, r.lastCtx
 	}

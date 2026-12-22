@@ -38,10 +38,17 @@ type memoryShare struct {
 	lastRefusedAt time.Time
 }
 
-// memoryShareLevelEvery is how long a computed level holds. An organization at
-// the default local rate of 480 requests a second starts 24 MiB of minimum
-// requests in that time.
-const memoryShareLevelEvery = 100 * time.Millisecond
+const (
+	// memoryShareLevelEvery is how long a computed level holds. An organization
+	// at the default local rate of 480 requests a second starts 24 MiB of minimum
+	// requests in that time.
+	memoryShareLevelEvery = 100 * time.Millisecond
+	// memoryShareFloor is what an organization may always hold while the guest
+	// has room, however many others hold memory. It prepares an agent's request
+	// of 600 KB. With a higher one, organizations with several agents fill the
+	// guest and leave those with one agent as little room as any other.
+	memoryShareFloor = int64(8 << 20)
+)
 
 // memoryOwner is an organization whose requests hold request memory.
 type memoryOwner struct {
@@ -130,11 +137,10 @@ func (a *requestMemoryAdmission) shareLevel(now time.Time) int64 {
 		}
 	}
 	// What no organization holds, such as the state of idle connections, comes
-	// off the shared part first and leaves at least a quarter of the budget. One
-	// small request is within every organization's part, however many hold memory.
+	// off the shared part first and leaves at least a quarter of the budget.
 	shared := a.sharedBytes()
 	capacity := max(a.budgetBytes()-shared, shared-max(0, a.reserved.Load()-total))
-	s.level = max(minimumRequestWeightBytes, fairLevel(held, capacity))
+	s.level = max(memoryShareFloor, fairLevel(held, capacity))
 	s.levelAt, s.held = now, held
 	return s.level
 }

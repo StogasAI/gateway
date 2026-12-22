@@ -13,7 +13,7 @@ const (
 	// maxBracketBackslashes is how many backslashes the escape of a bracket has in a document that
 	// stands in a string of another, and so on, maxNestedDocuments deep.
 	maxBracketBackslashes = 1 << (maxNestedDocuments - 1)
-	// restoredValueBytes is what one value costs beside its own bytes: an entry in each map.
+	// restoredValueBytes is what one value takes beside its own bytes: an entry in each map.
 	restoredValueBytes = 192
 )
 
@@ -35,6 +35,16 @@ type Restorer struct {
 	// escapes is set when a value holds a quote, a backslash or a control character, which JSON
 	// escapes.
 	escapes bool
+	// bytes is the memory that the values take.
+	bytes int
+}
+
+// Bytes is the memory that the values take.
+func (r *Restorer) Bytes() int {
+	if r == nil {
+		return 0
+	}
+	return r.bytes
 }
 
 type restoredValue struct {
@@ -57,9 +67,11 @@ func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 	numbered, known := restorer.placeholders[restoredValue{entity, string(value)}]
 	if !known {
 		// The value is kept beside the request text that held it.
-		if err := r.reserveGrowth(len(value) + restoredValueBytes); err != nil {
+		size := len(value) + restoredValueBytes
+		if err := r.reserveGrowth(size); err != nil {
 			return "", err
 		}
+		restorer.bytes += size
 		restorer.counts[entity]++
 		base := placeholder(entity)
 		numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(restorer.counts[entity]), 10) + ">"

@@ -233,7 +233,7 @@ func TestCompressedBodyWaitsForItsPlace(t *testing.T) {
 			t.Fatalf("before its place: body of %d bytes, %d bytes of memory, diagnostics %+v", len(ctx.body), server.memory.reserved.Load(), got)
 		}
 		held.leave()
-		if !<-read || len(ctx.body) < largeRequest || server.memory.reserved.Load() < requestMemoryWeight(largeRequest, 0) {
+		if !<-read || len(ctx.body) < largeRequest || server.memory.reserved.Load() < bodyMemoryWeight(largeRequest) {
 			t.Fatalf("body of %d bytes, %d bytes of memory: %s", len(ctx.body), server.memory.reserved.Load(), testResponse(ctx).Body)
 		}
 		if working := share.orgs["a"].working; working[shareClass(smallRequest)] != 0 || working[shareClass(largeRequest)] != 1 {

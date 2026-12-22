@@ -51,6 +51,19 @@ func TestMembersAreFoundAtAnyDepth(t *testing.T) {
 	}
 }
 
+func TestValuesCountsWhatEachContainerHolds(t *testing.T) {
+	for source, want := range map[string]int{
+		``: 0, ` `: 0, `null`: 1, ` -2.5e+3 `: 1, `[]`: 1, `{}`: 1,
+		`"a\\\"b\\\\"`: 1, `"[1,{\"a\":2}]"`: 1, `["a:b","{","]"]`: 4,
+		`[1,-2, true ,"x",null]`:                    6,
+		`{"a":{"b":[{}, [ ]]},"c\"d" : "","e":[0]}`: 8,
+	} {
+		if got := Values([]byte(source)); got != want {
+			t.Errorf("%s holds %d values, want %d", source, got, want)
+		}
+	}
+}
+
 func TestPlainSpellsNamesAsThemselves(t *testing.T) {
 	for source, want := range map[string]string{
 		`{"t\u0079pe":"\u006D\u0063p\u005f\u0063all"}`:   `{"type":"mcp_call"}`,

@@ -605,7 +605,8 @@ func MessagesThinking(ctx *schemas.BifrostContext) *anthropicprovider.AnthropicT
 // messagesToResponses checks a Messages request and returns its Responses form, with the values
 // that write the client's own thinking, effort and tools back into each hosting's body: those that
 // core's conversion keeps on its context, and the thinking parameter.
-func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
+// They hold nothing of the client's body.
+func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
 	if err := checkMessagesObject(fields, "", messagesBody); err != nil {
 		return nil, nil, err
 	}
@@ -624,11 +625,11 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	if rawJSONValueSet(fields["speed"]) && speed != "standard" && speed != "fast" {
 		return nil, nil, messagesError("speed", "Input should be 'fast' or 'standard', got '"+speed+"'")
 	}
-	var request anthropicprovider.AnthropicMessageRequest
-	if err := sonic.Unmarshal(body, &request); err != nil {
+	request, err := typedMessages(fields)
+	if err != nil {
 		return nil, nil, messagesError("", "Input should be a valid Messages request")
 	}
-	servers, err := messagesMCPServers(&request)
+	servers, err := messagesMCPServers(request)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -674,11 +675,11 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 	responses := make(map[string]json.RawMessage, len(fields)+4)
 	for _, name := range messagesPassedFields {
 		if raw := fields[name]; rawJSONValueSet(raw) {
-			responses[name] = raw
+			responses[name] = bytes.Clone(raw)
 		}
 	}
 	if raw := fields["max_tokens"]; rawJSONValueSet(raw) {
-		responses["max_output_tokens"] = raw
+		responses["max_output_tokens"] = bytes.Clone(raw)
 	}
 	// speed chooses the tier as service_tier does on the other routes, so standard keeps a request
 	// off the Fast deployment that its model names, whose price is higher.
@@ -686,7 +687,7 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 		responses["service_tier"] = json.RawMessage(strconv.Quote(speed))
 	}
 	if output, err := rawjson.Object(fields["output_config"]); err == nil && rawJSONValueSet(output["task_budget"]) {
-		responses["task_budget"] = output["task_budget"]
+		responses["task_budget"] = bytes.Clone(output["task_budget"])
 	}
 	input, err := sonic.Marshal(messagesReasoningItems(converted.Input))
 	if err != nil {
@@ -768,7 +769,7 @@ func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.Anthropic
 			return err
 		}
 	default:
-		responses["tool_choice"] = choice["type"]
+		responses["tool_choice"] = bytes.Clone(choice["type"])
 	}
 	if disabled := choice["disable_parallel_tool_use"]; rawJSONValueSet(disabled) {
 		responses["parallel_tool_calls"] = strconv.AppendBool(nil, !rawJSONTrue(disabled))

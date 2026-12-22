@@ -855,7 +855,7 @@ func (*sessionDeadlineRecorder) SetWriteDeadline(time.Time) error { return nil }
 
 func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		memory := &requestMemoryAdmission{budget: minimumRequestWeightBytes + 2*encryptedSessionRetainedBytes + quoteRetainedBytes}
+		memory := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes + 2*encryptedSessionRetainedBytes + quoteRetainedBytes)}
 		reporter := new(sessionTestAttester)
 		batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
 		if err != nil {

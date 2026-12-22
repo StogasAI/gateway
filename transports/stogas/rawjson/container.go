@@ -120,6 +120,38 @@ func Members(source []byte, name string) []json.RawMessage {
 	}
 }
 
+// Values counts the values that the source holds at any depth, containers among them and names not.
+func Values(source []byte) int {
+	values := 0
+	scalar := false
+	for at := 0; at < len(source); at++ {
+		switch source[at] {
+		case '"':
+			values++
+			for at++; at < len(source) && source[at] != '"'; at++ {
+				if source[at] == '\\' {
+					at++
+				}
+			}
+			scalar = false
+		case '{', '[':
+			values++
+			scalar = false
+		case ':':
+			values-- // The string before it was a name.
+			scalar = false
+		case '}', ']', ',', ' ', '\n', '\r', '\t':
+			scalar = false
+		default:
+			if !scalar {
+				values++
+			}
+			scalar = true
+		}
+	}
+	return values
+}
+
 // escaped reports whether a backslash escapes the character at a place of a JSON string.
 func escaped(source []byte, at int) bool {
 	return (at-len(bytes.TrimRight(source[:at], `\`)))%2 == 1

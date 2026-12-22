@@ -149,7 +149,7 @@ func TestJSONDecodeDiagnosticsIncludeRejectedRequests(t *testing.T) {
 		ctx.credential = &apiCredential{Raw: "private-credential"}
 		// Invalid JSON fails decoding; valid JSON proceeds to the unavailable
 		// billing service. Both must close the decoding observation exactly once.
-		if server.startRun(ctx, time.Now(), nil) != nil {
+		if server.startRun(ctx, time.Now()) != nil {
 			t.Fatal("request unexpectedly prepared without a runtime")
 		}
 		stats := server.privateDiagnosticsSnapshot(true).Requests
