@@ -14,7 +14,8 @@
 			"narSha256": "07gdd29zzn5haqwpa4l6vi40snx83gpgs1v9v7f2mvdsfhr101ng"
 		},
 		"linux": {
-			"version": "6.18.68"
+			"version": "6.18.70",
+			"sha256": "92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c"
 		},
 		"ntpdRs": {
 			"version": "1.9.0",

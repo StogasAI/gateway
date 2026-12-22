@@ -1,0 +1,39 @@
+From: sungbyeongchan <tjdqudcks0424@naver.com>
+Subject: virtio_ring: use shadow flags when detaching split descriptors
+
+Upstream commit e498eb93f961db1a1dfdabd373500f0d4019c9a4, which fixes
+CVE-2026-143299, for Linux 6.18. There, the shadow flags of a buffer's last
+descriptor still say NEXT when the driver mapped the buffer itself, as
+virtio_net does with its receive buffers. So this also clears NEXT for each
+last descriptor, which upstream's commit 03f05c4eeb7b does in another way.
+
+--- a/drivers/virtio/virtio_ring.c
++++ b/drivers/virtio/virtio_ring.c
+@@ -637,9 +637,7 @@ static inline int virtqueue_add_split(st
+ 	}
+ 	/* Last one doesn't continue. */
+ 	desc[prev].flags &= cpu_to_virtio16(_vq->vdev, ~VRING_DESC_F_NEXT);
+-	if (!indirect && vring_need_unmap_buffer(vq, &extra[prev]))
+-		vq->split.desc_extra[prev & (vq->split.vring.num - 1)].flags &=
+-			~VRING_DESC_F_NEXT;
++	extra[prev].flags &= ~VRING_DESC_F_NEXT;
+ 
+ 	if (indirect) {
+ 		/* Now that the indirect table is filled in, map it. */
+@@ -753,7 +751,6 @@ static void detach_buf_split(struct vrin
+ {
+ 	struct vring_desc_extra *extra;
+ 	unsigned int i, j;
+-	__virtio16 nextflag = cpu_to_virtio16(vq->vq.vdev, VRING_DESC_F_NEXT);
+ 
+ 	/* Clear data ptr. */
+ 	vq->split.desc_state[head].data = NULL;
+@@ -763,7 +760,7 @@ static void detach_buf_split(struct vrin
+ 	/* Put back on free list: unmap first-level descriptors and find end */
+ 	i = head;
+ 
+-	while (vq->split.vring.desc[i].flags & nextflag) {
++	while (extra[i].flags & VRING_DESC_F_NEXT) {
+ 		vring_unmap_one_split(vq, &extra[i]);
+ 		i = vq->split.desc_extra[i].next;
+ 		vq->vq.num_free++;

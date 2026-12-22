@@ -117,11 +117,11 @@ const built = {
 	licenses: {
 		gcc: { COPYING3: 'GPL-3.0', 'COPYING.RUNTIME': 'GCC Runtime Library Exception' },
 		glibc: { 'COPYING.LIB': 'LGPL-2.1', LICENSES: 'glibc notices' },
-		'linux-libre': { COPYING: 'Linux COPYING', 'LICENSES/preferred/GPL-2.0': 'GPL-2.0' },
+		linux: { COPYING: 'Linux COPYING', 'LICENSES/preferred/GPL-2.0': 'GPL-2.0' },
 		rust: { 'Apache-2.0.txt': 'Apache License 2.0', 'Unicode-3.0.txt': 'UNICODE LICENSE V3' },
 		stdlib: { LICENSE: 'Go BSD' }
 	},
-	'gpl-source': ['glibc-2.41.tar.xz', 'linux-libre-6.18.67.tar.xz'],
+	'gpl-source': ['glibc-2.41.tar.xz', 'linux-6.18.67.tar.xz'],
 	programs: {
 		init: {
 			sha512: hex('1', 128),

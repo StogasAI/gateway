@@ -425,7 +425,7 @@
                 (texts unpacked files)))
             ;; The GNU GPL and LGPL require the source of the kernel and the C
             ;; library beside the image: the archives that Guix built them from,
-            ;; as one file. The kernel's archive holds our patch, applied.
+            ;; as one file. The kernel's archive holds our patches, applied.
             (define gpl-source
               (let ((sources (string-append work "/gpl-source"))
                     (tar (lambda arguments
@@ -440,7 +440,7 @@
                       (copy-file archive
                                  (string-append sources "/" name
                                                 (substring file (string-contains file ".tar")))))))
-                 '((#$(string-append "linux-libre-" (package-version stogas-linux))
+                 '((#$(string-append "linux-" (package-version stogas-linux))
                     #$(package-source stogas-linux))
                    (#$(string-append "glibc-" (package-version %gcc-libc))
                     #$(package-source %gcc-libc))))
@@ -482,7 +482,7 @@
                                      '("COPYING3" "COPYING.RUNTIME")))
                      ("glibc" ,@(texts #$(documentation %gcc-libc "glibc")
                                        '("COPYING.LIB" "LICENSES")))
-                     ("linux-libre" ,@kernel-licenses)
+                     ("linux" ,@kernel-licenses)
                      ;; The standard library offers the Apache License beside
                      ;; the MIT License, except for its Unicode tables.
                      ("rust" ,@(texts #$(documentation stogas-rust "rust")

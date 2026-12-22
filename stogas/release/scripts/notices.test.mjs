@@ -20,7 +20,7 @@ test('the notices hold the license texts of each component that the image holds'
 		text
 			.replaceAll('\n', ' ')
 			.includes(
-				`gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41 and linux-libre 6.18.67.`
+				`gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41 and linux 6.18.67.`
 			)
 	);
 	assert.match(text, /^digest 0\.10\.7 {2,}MIT OR Apache-2\.0$/m);
@@ -34,11 +34,11 @@ test('the notices hold the license texts of each component that the image holds'
 		'Apache License\n  2.0': 'digest 0.10.7, libc 0.2.191, rust 1.98.1, wasi 0.14.7+wasi-0.2.4',
 		'BSD\nGoogle': 'github.com/google/uuid v1.6.0',
 		'GCC Runtime Library Exception': 'gcc 14.3.0, gcc 16.2.0',
-		'GPL-2.0': 'linux-libre 6.18.67',
+		'GPL-2.0': 'linux 6.18.67',
 		'GPL-3.0': 'gcc 14.3.0, gcc 16.2.0',
 		'Go BSD': 'golang.org/x/sys v0.50.0, stdlib 1.27.5',
 		'LGPL-2.1': 'glibc 2.41',
-		'Linux COPYING': 'linux-libre 6.18.67',
+		'Linux COPYING': 'linux 6.18.67',
 		'MIT\nBartłomiej Kamiński': 'generic-array 0.14.7',
 		'MIT\nRustCrypto': 'digest 0.10.7',
 		'MIT\nlibc': 'libc 0.2.191',

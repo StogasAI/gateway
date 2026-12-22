@@ -184,12 +184,11 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	});
 
 	const kernel = manifest.build.kernel_version;
-	// Guix builds GNU Linux-libre, which is Linux without its non-free firmware. Grype and Trivy
-	// read an operating-system component as the Linux distribution and look up no vulnerabilities
-	// for it, so the kernel is a library, as Syft lists kernels.
+	// Grype and Trivy read an operating-system component as the Linux distribution and look up no
+	// vulnerabilities for it, so the kernel is a library, as Syft lists kernels.
 	const linux = add(
-		component('library', 'linux-libre', kernel, `pkg:generic/linux-libre@${kernel}`, {
-			manufacturer: 'Free Software Foundation Latin America',
+		component('library', 'linux', kernel, `pkg:generic/linux@${kernel}`, {
+			manufacturer: { name: 'The Linux Kernel Organization', url: ['https://www.kernel.org'] },
 			sha512: manifest.build.linux_bz_image_sha512,
 			license: 'GPL-2.0-only WITH Linux-syscall-note',
 			cpe: cpe('o:linux:linux_kernel', kernel)

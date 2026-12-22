@@ -113,19 +113,28 @@
                       (sort (hash-map->list (lambda (path _) path) sources)
                             string<?)))))))
 
+;; Guix builds the kernel, and its source is kernel.org's own release, so that
+;; a fix does not wait for a Guix commit with GNU Linux-libre's version of it.
+;; Linux-libre removes firmware that this kernel does not build.
 (define stogas-linux
-  (let ((base (specification->package
-               (string-append "linux-libre@" (pin "linux" "version"))))
-        (config (release-file "guix/linux.config")))
+  (let* ((version (pin "linux" "version"))
+         (base (specification->package
+                (string-append "linux-libre@" (version-major+minor version))))
+         (config (release-file "guix/linux.config")))
     (package
       (inherit base)
       (name "stogas-linux")
-      ;; Guix's kernel patches add a boot logo and an ARM export that this x86
-      ;; kernel does not build, so only ours apply.
+      (version version)
       (source
        (origin
-         (inherit (package-source base))
-         (patches (list (patch-file "linux-snp-ap-init.patch")))))
+         (method url-fetch)
+         (uri (string-append "mirror://kernel.org/linux/kernel/v"
+                             (version-major version) ".x/linux-" version
+                             ".tar.xz"))
+         (sha256 (base16-string->bytevector (pin "linux" "sha256")))
+         (patches (map patch-file '("linux-snp-ap-init.patch"
+                                    "linux-virtio-shadow-flags.patch")))
+         (patch-flags '("-p1" "--fuzz=0"))))
       (arguments
        (substitute-keyword-arguments (package-arguments base)
          ((#:imported-modules modules %default-gnu-imported-modules)
@@ -147,8 +156,8 @@
                 #$install-compiled-sources)))))
       (synopsis "Linux kernel for the Stogas SEV-SNP gateway guest")
       (description
-       "Linux-libre configured from @code{allnoconfig} with only the options
-that the diskless SEV-SNP gateway guest uses."))))
+       "Linux configured from @code{allnoconfig} with only the options that the
+diskless SEV-SNP gateway guest uses."))))
 
 ;;; Rust tools build offline from the crates their reviewed Cargo.lock names.
 

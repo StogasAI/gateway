@@ -23,7 +23,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 			[gateway]: [
 				ntpd,
 				pdftext,
-				'pkg:generic/linux-libre@6.18.67',
+				'pkg:generic/linux@6.18.67',
 				`${gateway}#transports/cmd/stogas-gateway`,
 				`${gateway}#transports/cmd/stogas-gateway-init`
 			],
@@ -78,7 +78,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 				'pkg:generic/gcc@14.3.0',
 				'pkg:generic/gcc@16.2.0',
 				'pkg:generic/glibc@2.41',
-				'pkg:generic/linux-libre@6.18.67',
+				'pkg:generic/linux@6.18.67',
 				'pkg:generic/rust@1.98.1',
 				`${gateway}#core`,
 				'pkg:golang/example.com/old@v2.0.0%2Bincompatible',
@@ -104,7 +104,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		{ alg: 'SHA-256', content: hex('6') }
 	]);
 	assert.equal(components[ntpProto].hashes, undefined);
-	assert.deepEqual(components['pkg:generic/linux-libre@6.18.67'].hashes, [
+	assert.deepEqual(components['pkg:generic/linux@6.18.67'].hashes, [
 		{ alg: 'SHA-512', content: hex('b', 128) }
 	]);
 	assert.deepEqual(components['pkg:golang/github.com/google/uuid@v1.6.0'].hashes, [
@@ -118,7 +118,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		license('pkg:golang/github.com/maximhq/mcp-go@v0.0.0-20261201222051-03f9d89f8289'),
 		'MIT'
 	);
-	assert.equal(license('pkg:generic/linux-libre@6.18.67'), 'GPL-2.0-only WITH Linux-syscall-note');
+	assert.equal(license('pkg:generic/linux@6.18.67'), 'GPL-2.0-only WITH Linux-syscall-note');
 	assert.ok(
 		result.components.every(({ licenses }) => licenses?.[0].acknowledgement === 'declared')
 	);
