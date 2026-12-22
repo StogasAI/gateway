@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // toolResultRequest is a tool loop whose result holds text, a PDF and an image, as each
@@ -196,25 +195,13 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 // A tool result's attachment gets the policy checks of one in a user message: text extraction
 // turns a text file into text that redaction reads, and an image under redaction is refused.
 func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
-	compose := func(document string) *policy.Config {
-		t.Helper()
-		source, err := policy.CompileSource([]byte(document))
-		if err != nil {
-			t.Fatal(err)
-		}
-		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return config
-	}
 	request := func(part string) []byte {
 		return []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":"Read it."},` +
 			`{"type":"function_call","call_id":"call_1","name":"get_evidence","arguments":"{}"},` +
 			`{"type":"function_call_output","call_id":"call_1","output":[` + part + `]}]}`)
 	}
 	note := `{"type":"input_file","filename":"note.txt","file_data":"data:text/plain;base64,aGVsbG8="}`
-	redaction := compose(`{"plugins":{"textExtraction":{"text":"always"},"redaction":{"customPattern":"hello"}}}`)
+	redaction := organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"always"},"redaction":{"customPattern":"hello"}}}`)
 
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: redaction, Body: request(note)})
 	if err != nil {
@@ -234,7 +221,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 	}
 	// Redaction reads the text parts of a tool output and leaves the image's bytes alone.
 	resolved, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Policy: compose(`{"plugins":{"redaction":{"customPattern":"hello"}},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
+		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"plugins":{"redaction":{"customPattern":"hello"}},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
 		Body: request(`{"type":"input_text","text":"hello there"}`),
 	})
 	if err != nil {
@@ -244,7 +231,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 		t.Fatalf("text in a tool output passed redaction: %s", raw)
 	}
 	if _, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Policy: compose(`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
+		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
 		Body: request(`{"type":"input_image","image_url":"` + image + `"}`),
 	}); err == nil || !strings.Contains(err.Error(), "input[2].output[0]") {
 		t.Fatalf("input.mediaTypes did not refuse an image in a tool output: %v", err)

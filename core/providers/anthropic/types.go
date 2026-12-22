@@ -2418,6 +2418,8 @@ type AnthropicStreamDelta struct {
 	Container *AnthropicResponseContainer `json:"container,omitempty"`
 	// SafeguardResults carries Claude Code's auto-mode verdicts on the final message_delta.
 	SafeguardResults json.RawMessage `json:"safeguard_results,omitempty"`
+	// EncryptedContent of a compaction_delta carries a task budget across the compaction.
+	EncryptedContent *string `json:"encrypted_content,omitempty"`
 }
 
 // ==================== MODEL TYPES ====================

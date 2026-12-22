@@ -414,25 +414,40 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 		{name: "chat", validate: validateResolvedChat, format: `{"model":%q,"messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16,"context_management":%s}`},
 		{name: "responses", validate: validateResolvedResponses, format: `{"model":%q,"input":"hi","max_output_tokens":16,"context_management":%s}`},
 	} {
+		// A Chat Completions reply cannot return the summary, whatever the edit says.
+		refused := func(payload string) bool {
+			return route.name == "chat" && strings.Contains(payload, `{"type":"compact_20260112"`)
+		}
+		const refusal = "compact_20260112 requires the Responses or Messages API"
 		for _, tc := range valid {
 			t.Run(route.name+"/valid/"+tc.name, func(t *testing.T) {
-				if err := route.validate(t, fmt.Sprintf(route.format, tc.model, tc.payload)); err != nil {
+				err := route.validate(t, fmt.Sprintf(route.format, tc.model, tc.payload))
+				if refused(tc.payload) {
+					if err == nil || !strings.Contains(err.Error(), refusal) {
+						t.Fatalf("expected %q, got %v", refusal, err)
+					}
+					return
+				}
+				if err != nil {
 					t.Fatalf("valid context management was rejected: %v", err)
 				}
 			})
 		}
 		for _, tc := range invalid {
 			t.Run(route.name+"/invalid/"+tc.name, func(t *testing.T) {
-				model := tc.model
+				model, want := tc.model, tc.want
 				if model == "" {
 					model = "anthropic-claude-opus-5"
+				}
+				if refused(tc.payload) {
+					want = refusal
 				}
 				err := route.validate(t, fmt.Sprintf(route.format, model, tc.payload))
 				if err == nil {
 					t.Fatal("invalid context management was accepted")
 				}
-				if tc.want != "" && !strings.Contains(err.Error(), tc.want) && !strings.Contains(err.Error(), "has an invalid type or value") {
-					t.Fatalf("expected %q, got %v", tc.want, err)
+				if want != "" && !strings.Contains(err.Error(), want) && !strings.Contains(err.Error(), "has an invalid type or value") {
+					t.Fatalf("expected %q, got %v", want, err)
 				}
 			})
 		}
@@ -3637,7 +3652,7 @@ func TestClaudesOwnParametersReachTheProviderRequest(t *testing.T) {
 		{
 			name: "chat",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
+			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"clear_tool_uses_20250919","exclude_tools":["preserve"]}]}}`,
 		},
 		{
 			name: "responses",

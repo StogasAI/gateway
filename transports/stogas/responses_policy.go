@@ -114,6 +114,11 @@ func validateCommonResponsesPolicy(state *State) error {
 	if state.Labels, err = parseLabels(raw["labels"]); err != nil {
 		return err
 	}
+	for _, format := range state.Resolution.UpdatedFormats() {
+		if _, err := validateResponsesTextFormat(format.Raw, format.Path); err != nil {
+			return err
+		}
+	}
 	if err := validateResponsesTextConfig(state, raw["text"]); err != nil {
 		return err
 	}
@@ -209,29 +214,34 @@ func validateResponsesTextConfig(state *State, raw json.RawMessage) error {
 			return invalidRequest("text.verbosity must be a string")
 		}
 	}
-	formatRaw, exists := text["format"]
-	if !exists || !rawJSONValueSet(formatRaw) {
+	if !rawJSONValueSet(text["format"]) {
 		return nil
 	}
-	format, ok := rawObject(formatRaw)
+	formatType, err := validateResponsesTextFormat(text["format"], "text.format")
+	if err == nil && responsesUsesAnthropicWire(state) && formatType != "json_schema" {
+		err = invalidRequest("text.format.type must be json_schema for Anthropic-format deployments")
+	}
+	return err
+}
+
+// validateResponsesTextFormat checks a format of the reply and returns its type.
+func validateResponsesTextFormat(raw json.RawMessage, path string) (string, error) {
+	format, ok := rawObject(raw)
 	if !ok {
-		return invalidRequest("text.format must be an object")
+		return "", invalidRequest(path + " must be an object")
 	}
 	formatType, ok := rawStringValue(format["type"])
 	if !ok {
-		return invalidRequest("text.format.type must be a string")
-	}
-	if responsesUsesAnthropicWire(state) && formatType != "json_schema" {
-		return invalidRequest("text.format.type must be json_schema for Anthropic-format deployments")
+		return "", invalidRequest(path + ".type must be a string")
 	}
 	switch formatType {
 	case "text", "json_object":
 		if !onlyRawKeys(format, "type") {
-			return invalidRequest("text.format type " + formatType + " supports only type")
+			return "", invalidRequest(path + " type " + formatType + " supports only type")
 		}
 	case "json_schema":
-		if err := rejectUnknownRawKeys(format, "text.format", "type", "name", "description", "schema", "strict"); err != nil {
-			return err
+		if err := rejectUnknownRawKeys(format, path, "type", "name", "description", "schema", "strict"); err != nil {
+			return "", err
 		}
 		definition := make(map[string]json.RawMessage, len(format)-1)
 		for name, value := range format {
@@ -239,13 +249,13 @@ func validateResponsesTextConfig(state *State, raw json.RawMessage) error {
 				definition[name] = value
 			}
 		}
-		if err := validateStructuredOutputDefinitionMap(definition, "text.format"); err != nil {
-			return err
+		if err := validateStructuredOutputDefinitionMap(definition, path); err != nil {
+			return "", err
 		}
 	default:
-		return invalidRequest("text.format.type must be text, json_object, or json_schema")
+		return "", invalidRequest(path + ".type must be text, json_object, or json_schema")
 	}
-	return nil
+	return formatType, nil
 }
 
 func validateJSONBool(raw map[string]json.RawMessage, name string) error {
@@ -2044,6 +2054,23 @@ func validateResponsesMessageContent(state *State, raw json.RawMessage, path str
 				return false, invalidRequest(blockPath + ".refusal must be a string")
 			}
 			meaningful = meaningful || hasNonWhitespace(text)
+		case "compaction":
+			// Claude's summary, which it reads in place of everything before it. It takes one back
+			// only beside the edit that writes them (capture anthropic/compaction-block), and no
+			// other model takes the edit.
+			if err := rejectUnsupportedInputKeys(block, blockPath, "type", "summary", "encrypted_content", "cache_control", "prompt_cache_breakpoint"); err != nil {
+				return false, err
+			}
+			if role != "assistant" && role != "user" {
+				return false, invalidRequest(blockPath + ".type compaction requires an assistant or user message")
+			}
+			if state == nil || !anthropicContextManagementUsesCompaction(state.Resolution.RawBody()["context_management"]) {
+				return false, invalidRequest(blockPath + ".type compaction requires context_management with the edit compact_20260112")
+			}
+			if text, ok := rawStringValue(block["summary"]); !ok || text == "" {
+				return false, invalidRequest(blockPath + ".summary must be a non-empty string")
+			}
+			meaningful = true
 		case "input_file", "input_image", "input_audio":
 			if role != "user" {
 				return false, invalidRequest(blockPath + " attachments require a user message or a tool result")

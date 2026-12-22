@@ -8,21 +8,13 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const germanReply = "Ich arbeite an einem kleinen Webdienst, der Bestellungen in einer Datenbank speichert. Wenn zwei Kunden gleichzeitig bestellen, verschwindet manchmal eine der Bestellungen."
 
 func classifiedState(t *testing.T, path, classifiers, body string) *State {
 	t.Helper()
-	source, err := policy.CompileSource([]byte(`{"plugins":{"classification":` + classifiers + `}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := organizationPolicy(t, `{"plugins":{"classification":`+classifiers+`}}`)
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
 		Body:                 []byte(body),

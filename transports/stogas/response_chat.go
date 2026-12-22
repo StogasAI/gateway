@@ -349,7 +349,7 @@ func validateProviderChatLogProbs(logProbs *schemas.BifrostLogProbs) error {
 // it was writing with its unfinished arguments, as OpenAI sends it (capture
 // openai/tool-call-cut-at-output-limit), and may hold no call although the request required one.
 func validateProviderChatToolCompletion(state *State, finishReason string) error {
-	if !validProviderFinishReason(state, finishReason) {
+	if !validProviderFinishReason(finishReason) {
 		return ErrProviderResponseMalformed
 	}
 	cut := finishReason == string(schemas.BifrostFinishReasonLength) || finishReason == "content_filter"
@@ -387,20 +387,15 @@ func providerChatToolCallRequired(state *State) bool {
 	return selected
 }
 
-func validProviderFinishReason(state *State, value string) bool {
+func validProviderFinishReason(value string) bool {
 	switch value {
 	case string(schemas.BifrostFinishReasonStop),
 		string(schemas.BifrostFinishReasonLength),
 		string(schemas.BifrostFinishReasonToolCalls),
 		"content_filter":
 		return true
-	case "compaction":
-		return state != nil && state.Resolution != nil &&
-			stateUsesClaudeWire(state) &&
-			anthropicContextManagementUsesCompaction(state.Resolution.WireView().RawBody()["context_management"])
-	default:
-		return false
 	}
+	return false
 }
 
 func providerChatToolNameAllowed(state *State, kind schemas.ResponsesToolType, name string) bool {

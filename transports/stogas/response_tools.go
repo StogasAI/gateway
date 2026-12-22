@@ -297,6 +297,9 @@ func sanitizeProviderResponsesEcho(state *State, response *schemas.BifrostRespon
 				trusted.Reasoning = &schemas.ResponsesParametersReasoning{Effort: &effort}
 			}
 		}
+		if trusted.Reasoning, trusted.Text, err = state.Resolution.OwnSettings(trusted.Reasoning, trusted.Text); err != nil {
+			return ErrProviderResponseMalformed
+		}
 	}
 	response.Background = schemas.Ptr(false)
 	response.Store = schemas.Ptr(state != nil && state.Resolution.ProviderState().Store)
@@ -785,8 +788,9 @@ func validateProviderResponsesTerminalItem(state *State, item *schemas.Responses
 		}
 		return nil
 	}
-	// A compaction has no status, and its own check has read all that it holds.
-	if *item.Type == schemas.ResponsesMessageTypeCompaction {
+	// A compaction and the settings after it have no status, and their own check has read all that
+	// they hold.
+	if *item.Type == schemas.ResponsesMessageTypeCompaction || *item.Type == schemas.ResponsesMessageTypeConfigurationUpdate {
 		return nil
 	}
 	// Reasoning status is optional in OpenAI's Responses wire contract.
@@ -1364,6 +1368,12 @@ func validateProviderResponsesItem(state *State, item *schemas.ResponsesMessage)
 			item.Content != nil || item.ResponsesToolMessage != nil || item.ResponsesReasoning == nil ||
 			len(item.ResponsesReasoning.Summary) != 0 || item.ResponsesReasoning.EncryptedContent == nil ||
 			!validProviderText(*item.ResponsesReasoning.EncryptedContent, maxProviderResponseBodySize, false) {
+			return providerResponsesItem{}, ErrProviderResponseMalformed
+		}
+	case schemas.ResponsesMessageTypeConfigurationUpdate:
+		// OpenAI's automatic compaction repeats the settings of the conversation after each of its
+		// items (capture openai/configuration-update).
+		if state == nil || !state.asksCompaction || item.Status != nil || item.ResponsesToolMessage != nil {
 			return providerResponsesItem{}, ErrProviderResponseMalformed
 		}
 	default:
@@ -2711,7 +2721,8 @@ func validateProviderResponsesContentBlock(state *State, block *schemas.Response
 	case schemas.ResponsesOutputMessageContentTypeCompaction:
 		if state == nil || state.Resolution == nil ||
 			!anthropicContextManagementUsesCompaction(state.Resolution.WireView().RawBody()["context_management"]) ||
-			block.Text != nil || block.Signature != nil || block.EncryptedContent != nil ||
+			block.Text != nil || block.Signature != nil ||
+			!validOptionalProviderText(block.EncryptedContent, maxProviderResponseBodySize, false) ||
 			block.ResponsesOutputMessageContentText != nil || block.ResponsesOutputMessageContentRefusal != nil ||
 			block.ResponsesOutputMessageContentCompaction == nil ||
 			!validProviderText(block.ResponsesOutputMessageContentCompaction.Summary, maxProviderResponseBodySize, false) {

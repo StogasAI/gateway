@@ -2447,7 +2447,8 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 										Summary:     *chunk.Delta.Content,
 										ToolChanges: state.CompactionToolChanges[outputIndex],
 									},
-									CacheControl: cacheControl,
+									CacheControl:     cacheControl,
+									EncryptedContent: chunk.Delta.EncryptedContent,
 								},
 							},
 						},
@@ -8261,6 +8262,7 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 									Summary:     summaryText,
 									ToolChanges: convertAnthropicToolChangesToBifrost(block.ToolChanges),
 								},
+								EncryptedContent: block.EncryptedContent,
 							},
 						},
 					},
@@ -11402,7 +11404,8 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 	case schemas.ResponsesOutputMessageContentTypeCompaction:
 		if block.ResponsesOutputMessageContentCompaction != nil {
 			return &AnthropicContentBlock{
-				Type: AnthropicContentBlockTypeCompaction,
+				Type:             AnthropicContentBlockTypeCompaction,
+				EncryptedContent: block.EncryptedContent,
 				Content: &AnthropicContent{
 					ContentStr: &block.ResponsesOutputMessageContentCompaction.Summary,
 				},

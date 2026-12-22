@@ -184,10 +184,15 @@ func (p *Policy) ChangesRequest() bool {
 	return false
 }
 
+// ReadsRequest reports whether the policy reads any part of the request.
+func (p *Policy) ReadsRequest() bool { return p.reads(partUnknown) }
+
 // ReadsResponse reports whether the policy reads the response.
-func (p *Policy) ReadsResponse() bool {
+func (p *Policy) ReadsResponse() bool { return p.reads(PartResponse) }
+
+func (p *Policy) reads(part Part) bool {
 	for action := range actionCount {
-		if p.at(PartResponse, action) != nil {
+		if p.at(part, action) != nil {
 			return true
 		}
 	}

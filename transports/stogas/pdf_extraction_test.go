@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // A PDF stays a file where the deployment reads it and nothing must read its text. Where
@@ -22,14 +21,7 @@ func TestPDFBecomesTextWhereAPolicyNeedsItsText(t *testing.T) {
 		`{"type":"input_file","filename":"invoice.pdf","file_data":"data:application/pdf;base64,` + base64.StdEncoding.EncodeToString(invoice) + `"}]}]}`)
 	sent := func(document string) string {
 		t.Helper()
-		source, err := policy.CompileSource([]byte(document))
-		if err != nil {
-			t.Fatal(err)
-		}
-		config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		config := organizationPolicy(t, document)
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: config, Body: body})
 		if err != nil {
 			t.Fatal(err)

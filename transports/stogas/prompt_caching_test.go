@@ -14,21 +14,13 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // underPromptCaching resolves a request under a policy that sets the prompt caching mode, holds it
 // and returns the body that its provider gets.
 func underPromptCaching(t *testing.T, mode, provider, path, body string) (*State, map[string]json.RawMessage) {
 	t.Helper()
-	source, err := policy.CompileSource([]byte(`{"plugins":{"promptCaching":"` + mode + `"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := organizationPolicy(t, `{"plugins":{"promptCaching":"`+mode+`"}}`)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{provider: {0}},
 		Method:               "POST",
@@ -240,14 +232,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 		{"a request with four marks", marked, 4, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, err := policy.CompileSource([]byte(`{"plugins":{"promptCaching":"12h"}}`))
-			if err != nil {
-				t.Fatal(err)
-			}
-			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			config := organizationPolicy(t, `{"plugins":{"promptCaching":"12h"}}`)
 			body := `{"model":"` + model + `","max_tokens":16,` + tc.body + `}`
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body), Policy: config})
 			if err != nil || resolution.Deployment.ID != model {

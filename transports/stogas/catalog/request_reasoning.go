@@ -33,12 +33,8 @@ func normalizeReasoningEffort(
 	deployment Deployment,
 	outputTokenLimit int,
 ) (normalizedReasoning, error) {
-	if requested != "none" && reasoningEffortIndex(requested) < 0 {
-		return normalizedReasoning{}, APIError{
-			StatusCode: http.StatusBadRequest,
-			Type:       ErrorTypeInvalidRequest,
-			Message:    "reasoning effort must be one of: none, minimal, low, medium, high, xhigh, max",
-		}
+	if err := checkReasoningEffort(requested, "reasoning effort"); err != nil {
+		return normalizedReasoning{}, err
 	}
 	optional := deployment.Reasoning == "optional"
 	requested = cmp.Or(deployment.ReasoningEffortAliases[requested], requested)
@@ -70,6 +66,15 @@ func normalizeReasoningEffort(
 	}
 	// The model always reasons and has no setting for how much.
 	return normalizedReasoning{}, nil
+}
+
+// checkReasoningEffort refuses an effort that is not on the portable scale.
+func checkReasoningEffort(effort, name string) error {
+	if effort == "none" || reasoningEffortIndex(effort) >= 0 {
+		return nil
+	}
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest,
+		Message: name + " must be one of: none, " + strings.Join(policy.ReasoningEfforts, ", ")}
 }
 
 // reasoningBudget is the effort's share of the output token limit above the deployment minimum, in

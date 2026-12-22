@@ -146,7 +146,7 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
+			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
 		},
 		{
 			path: "/v1/responses",
@@ -191,27 +191,12 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 			if !ok || cacheControl["type"] != "ephemeral" || cacheControl["ttl"] != "1h" {
 				t.Fatalf("Azure Claude cache_control was not preserved: %s", body)
 			}
-			contextManagement, ok := wire["context_management"].(map[string]any)
-			edits, editsOK := contextManagement["edits"].([]any)
-			if !ok || !editsOK || len(edits) != 3 {
-				t.Fatalf("Azure Claude context_management was not preserved: %s", body)
+			var sent, received struct {
+				ContextManagement json.RawMessage `json:"context_management"`
 			}
-			clearThinking, thinkingOK := edits[0].(map[string]any)
-			thinkingKeep, keepOK := clearThinking["keep"].(map[string]any)
-			clearTools, toolsOK := edits[1].(map[string]any)
-			clearAtLeast, clearAtLeastOK := clearTools["clear_at_least"].(map[string]any)
-			compact, compactOK := edits[2].(map[string]any)
-			compactTrigger, compactTriggerOK := compact["trigger"].(map[string]any)
-			if !thinkingOK || !keepOK || clearThinking["type"] != "clear_thinking_20251015" ||
-				thinkingKeep["type"] != "thinking_turns" || thinkingKeep["value"] != float64(2) ||
-				!toolsOK || !clearAtLeastOK || clearTools["type"] != "clear_tool_uses_20250919" ||
-				clearAtLeast["type"] != "input_tokens" || clearAtLeast["value"] != float64(5000) ||
-				!compactOK || !compactTriggerOK || compact["type"] != "compact_20260112" ||
-				compact["pause_after_compaction"] != true || compactTrigger["value"] != float64(50000) {
+			if json.Unmarshal([]byte(tc.body), &sent) != nil || json.Unmarshal(body, &received) != nil ||
+				!sameJSON(t, sent.ContextManagement, received.ContextManagement) {
 				t.Fatalf("Azure Claude context_management changed on provider wire: %s", body)
-			}
-			if _, obsolete := clearTools["clear_at_last"]; obsolete {
-				t.Fatalf("Azure Claude wire used obsolete clear_at_last: %s", body)
 			}
 			for _, field := range []string{"max_completion_tokens", "max_output_tokens", "prompt_cache_key", "service_tier", "store", "task_budget"} {
 				if _, exists := wire[field]; exists {

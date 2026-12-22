@@ -112,7 +112,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		if bifrostErr == nil && !anthropicWire {
 			body, bifrostErr = keepDefaultStrict(body, resolution.RawTools())
 		}
-		settings = billing.ResponsesRequestSettings(responses.Params)
+		settings = billing.ResponsesRequestSettings(resolution.SettingsInEffect(responses))
 		offered.Record(&settings)
 	default:
 		return catalog.ErrUnsupportedRequest

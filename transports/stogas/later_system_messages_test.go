@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -172,7 +173,8 @@ func TestMessagesKeepsLaterSystemMessages(t *testing.T) {
 
 // A system message of a Messages request can set the effort of the turns after it. A deployment
 // that takes one gets it, as the nearest effort that it has, and any other gets the effort that is
-// in effect for the reply as the effort of the request, so the reply reasons as the client asked.
+// in effect for the reply as the effort of the request, so the reply reasons as the client asked. The
+// request record names the effort in effect.
 func TestMessagesEffortOfOneMessage(t *testing.T) {
 	const messages = `"max_tokens":4096,"messages":[{"role":"user","content":"first"},{"role":"system","content":[],"output_config":{"effort":"%"}},` +
 		`{"role":"assistant","content":"answer"},{"role":"user","content":"continue"}]`
@@ -184,7 +186,10 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 		{"anthropic-claude-fable-5", `"output_config":{"effort":"high"},`, "low", "", "low"},
 		{"anthropic-claude-sonnet-4-6", ``, "xhigh", "", "high"},
 	} {
-		body, _, _ := providerBody(t, "/v1/messages", `{"model":"`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
+		body, _, state := providerBody(t, "/v1/messages", `{"model":"`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
+		if recorded := state.RequestSettings.ReasoningEffort; recorded != cmp.Or(test.message, test.request) {
+			t.Errorf("%s: the record names the effort %q instead of the one in effect", test.deployment, recorded)
+		}
 		var sent struct {
 			OutputConfig struct {
 				Effort string `json:"effort"`

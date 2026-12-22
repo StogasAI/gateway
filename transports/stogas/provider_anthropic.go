@@ -134,6 +134,11 @@ func validateAnthropicContextManagement(state *State) error {
 				return err
 			}
 		case string(anthropicprovider.ContextManagementEditTypeCompact):
+			// A Chat Completions reply has no field for the summary, so its client would pay for a
+			// new one with every request.
+			if state.Resolution.Route == catalog.RouteChat {
+				return invalidRequest("context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back")
+			}
 			if err := validateAnthropicCompactEdit(edit); err != nil {
 				return err
 			}

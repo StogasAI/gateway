@@ -257,6 +257,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		// reasoning item's does. A reply to a trigger holds nothing else.
 		"openai/context-compaction: compaction above the threshold streamed": {3, 6, 6},
 		"openai/context-compaction: compaction trigger streamed":             {4, never, never},
+		// The settings that follow a compaction are no output of the model.
+		"openai/configuration-update: automatic compaction streamed": {3, 8, 8},
 		// The listing of an MCP server's tools ends before the model calls a tool.
 		"openai/mcp-deferred: deferred server stream":                             {5, 6, 6},
 		"azure/mcp-deferred: deferred server stream":                              {5, 6, 6},

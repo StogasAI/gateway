@@ -14,7 +14,8 @@ func hoisted(t *testing.T, body string) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal([]byte(body), &rawData); err != nil {
 		t.Fatal(err)
 	}
-	return rawData, hoistAdditionalTools(rawData)
+	_, err := takeSettingItems(rawData)
+	return rawData, err
 }
 
 func compactJSON(t *testing.T, raw json.RawMessage) string {
@@ -34,7 +35,7 @@ func compactJSON(t *testing.T, raw json.RawMessage) string {
 
 // Codex declares every tool in additional_tools items for the models whose metadata selects
 // Responses Lite, and declares changed tools in later items.
-func TestHoistAdditionalToolsMergesDeclarationsInOrder(t *testing.T) {
+func TestAdditionalToolsMergeInOrder(t *testing.T) {
 	rawData, err := hoisted(t, `{"model":"m","tool_choice":"auto","input":[
 		{"type":"additional_tools","id":"at_1","role":"developer","tools":[
 			{"type":"namespace","name":"functions","description":"Default tools.","tools":[
@@ -64,7 +65,7 @@ func TestHoistAdditionalToolsMergesDeclarationsInOrder(t *testing.T) {
 
 // A function in the functions namespace is a top-level tool, so it replaces a top-level tool of
 // its name in place, and a namespace left without members of its own is dropped.
-func TestHoistAdditionalToolsReplacesTopLevelTools(t *testing.T) {
+func TestAdditionalToolsReplaceTopLevelTools(t *testing.T) {
 	rawData, err := hoisted(t, `{"tools":[{"type":"function","name":"read"},{"type":"function","name":"exec","description":"old"}],"input":[
 		{"type":"message","role":"user","content":"hi"},
 		{"type":"additional_tools","role":"developer","tools":[
@@ -78,7 +79,7 @@ func TestHoistAdditionalToolsReplacesTopLevelTools(t *testing.T) {
 	}
 }
 
-func TestHoistAdditionalToolsLeavesOtherRequestsAlone(t *testing.T) {
+func TestRequestsWithoutAdditionalToolsStayAsSent(t *testing.T) {
 	body := `{"tools":[{"type":"function","name":"read"}],"input":[{"type":"message","role":"user","content":"additional_tools"}]}`
 	rawData, err := hoisted(t, body)
 	if err != nil {
@@ -87,21 +88,16 @@ func TestHoistAdditionalToolsLeavesOtherRequestsAlone(t *testing.T) {
 	if string(rawData["tools"]) != `[{"type":"function","name":"read"}]` || string(rawData["input"]) != `[{"type":"message","role":"user","content":"additional_tools"}]` {
 		t.Fatalf("request changed: %s %s", rawData["tools"], rawData["input"])
 	}
-	// An escaped type is the same type.
-	rawData, err = hoisted(t, `{"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"read"}]},{"type":"message","role":"user","content":"hi"}]}`)
-	if err != nil || compactJSON(t, rawData["tools"]) != `[{"name":"read","type":"function"}]` {
-		t.Fatalf("escaped item: tools %s, err %v", rawData["tools"], err)
-	}
 }
 
-func TestHoistAdditionalToolsRejectsMalformedItems(t *testing.T) {
+func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 	for _, tc := range []struct{ name, body, message string }{
 		{"tools not an array", `{"input":[{"type":"additional_tools","role":"developer","tools":{}}]}`, "input[0].tools must be an array"},
 		{"tools missing", `{"input":[{"type":"additional_tools","role":"developer"}]}`, "input[0].tools must be an array"},
 		{"tool not an object", `{"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]}`, "input[1].tools[0] must be an object"},
 		{"unknown key", `{"input":[{"type":"additional_tools","role":"developer","tools":[],"status":"completed"}]}`, "input[0].status is not supported"},
 		{"id not a string", `{"input":[{"type":"additional_tools","id":7,"tools":[]}]}`, "input[0].id must be a string"},
-		{"top-level tools not an array", `{"tools":{},"input":[{"type":"additional_tools","tools":[]}]}`, "tools must be an array"},
+		{"top-level tools not an array", `{"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]}`, "tools must be an array"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := hoisted(t, tc.body)

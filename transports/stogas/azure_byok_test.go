@@ -14,7 +14,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func azureTestCredential(t *testing.T) string {
@@ -256,14 +255,7 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 // hold takes only a live deployment that keeps data there.
 func TestAzureResourceGeographyNarrowsStorage(t *testing.T) {
 	document, _ := json.Marshal(map[string]any{"routing": map[string]string{"filter": `"europe" in deployment.dataHandling.storageWithin`}})
-	source, err := policy.CompileSource(document)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := organizationPolicy(t, string(document))
 	for _, place := range []string{"DE", "US"} {
 		binding := azureTestBinding()
 		binding.StorageLocation = place

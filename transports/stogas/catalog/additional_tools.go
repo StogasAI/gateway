@@ -5,47 +5,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// hoistAdditionalTools moves the tools of each additional_tools input item into the top-level
-// tools, the form that every check, policy, hold and provider reads. Codex declares its tools in
-// such an item instead of in tools for the models whose metadata selects OpenAI's Responses Lite,
-// such as GPT-6.1 Sol, and adds another item when its tools change during a conversation. Tools
+// addDeclaredTools adds the tools of a Responses request's additional_tools input items to the
+// top-level tools, the form that every check, policy, hold and provider reads. Codex declares its
+// tools in such an item instead of in tools for the models whose metadata selects OpenAI's Responses
+// Lite, such as GPT-6.1 Sol, and adds another item when its tools change during a conversation. Tools
 // merge as Bifrost core merges them (core/responsestools.go): a later declaration of a function or
 // custom tool replaces the earlier one in its place, a namespace declared again gains the new
 // members, and the members of the functions namespace are top-level tools. A namespace whose
 // members all replaced earlier tools is left out, since it declares nothing of its own.
-func hoistAdditionalTools(rawData map[string]json.RawMessage) error {
-	raw := rawData["input"]
-	if !bytes.Contains(raw, []byte("additional_tools")) {
-		return nil
-	}
-	items, err := rawjson.Array(raw)
-	if err != nil {
-		return nil
-	}
-	kept := make([]json.RawMessage, 0, len(items))
-	var declared []json.RawMessage
-	for index, itemRaw := range items {
-		item, err := rawjson.Object(itemRaw)
-		if err != nil || rawStringValue(item["type"]) != "additional_tools" {
-			kept = append(kept, itemRaw)
-			continue
-		}
-		tools, err := additionalToolsOf(item, fmt.Sprintf("input[%d]", index))
-		if err != nil {
-			return err
-		}
-		declared = append(declared, tools...)
-	}
-	if len(kept) == len(items) {
+func addDeclaredTools(rawData map[string]json.RawMessage, declared []json.RawMessage) error {
+	if len(declared) == 0 {
 		return nil
 	}
 	var top []json.RawMessage
 	if rawTools, ok := rawData["tools"]; ok && !rawJSONNull(rawTools) {
+		var err error
 		if top, err = rawjson.Array(rawTools); err != nil {
 			return invalidInputItem("tools", "tools must be an array")
 		}
@@ -54,7 +34,6 @@ func hoistAdditionalTools(rawData map[string]json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	rawData["input"] = joinRawArray(kept)
 	if len(merged) > 0 {
 		rawData["tools"] = joinRawArray(merged)
 	}
@@ -64,19 +43,8 @@ func hoistAdditionalTools(rawData map[string]json.RawMessage) error {
 // additionalToolsOf checks an additional_tools item and returns its tools. Its role, which
 // OpenAI requires to be developer, selects nothing once the tools are top-level ones.
 func additionalToolsOf(item map[string]json.RawMessage, path string) ([]json.RawMessage, error) {
-	for key, value := range item {
-		if rawJSONNull(value) {
-			continue
-		}
-		switch key {
-		case "type", "tools":
-		case "id", "role":
-			if !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)) {
-				return nil, invalidInputItem(path+"."+key, path+"."+key+" must be a string")
-			}
-		default:
-			return nil, invalidInputItem(path+"."+key, path+"."+key+" is not supported")
-		}
+	if err := checkInputItem(item, path, []string{"type", "id", "role"}, "tools"); err != nil {
+		return nil, err
 	}
 	tools, err := rawjson.Array(item["tools"])
 	if err != nil {
@@ -89,6 +57,21 @@ func additionalToolsOf(item map[string]json.RawMessage, path string) ([]json.Raw
 		}
 	}
 	return tools, nil
+}
+
+// checkInputItem refuses an input item with members other than its strings and its others. Null is
+// no value.
+func checkInputItem(item map[string]json.RawMessage, path string, strings []string, others ...string) error {
+	for name, value := range item {
+		switch {
+		case rawJSONNull(value) || slices.Contains(others, name):
+		case !slices.Contains(strings, name):
+			return invalidInputItem(path+"."+name, path+"."+name+" is not supported")
+		case !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)):
+			return invalidInputItem(path+"."+name, path+"."+name+" must be a string")
+		}
+	}
+	return nil
 }
 
 func invalidInputItem(param, message string) error {

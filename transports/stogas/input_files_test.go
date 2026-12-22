@@ -416,14 +416,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var config *policy.Config
 			if tc.mode != "" {
-				source, err := policy.CompileSource([]byte(`{"plugins":{"textExtraction":{"text":"` + tc.mode + `"}}}`))
-				if err != nil {
-					t.Fatal(err)
-				}
-				config, err = policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-				if err != nil {
-					t.Fatal(err)
-				}
+				config = organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"`+tc.mode+`"}}}`)
 			}
 			// A file that stays a file remains opaque: the gateway checks its type, and the
 			// provider parses it and applies its size limits.
@@ -522,14 +515,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		{"the provider decides on text in another encoding", openai, "responses", `{}`, `"file_data":"data:text/x-zig;base64,Y2Fm6Q==","filename":"main.zig"`, `"file_data":"data:text/plain;base64,Y2Fm6Q=="`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, err := policy.CompileSource([]byte(tc.policy))
-			if err != nil {
-				t.Fatal(err)
-			}
-			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			config := organizationPolicy(t, tc.policy)
 			block, field := `{"type":"file","file":{`+tc.file+`}}`, "messages"
 			if tc.route == "responses" {
 				block, field = `{"type":"input_file",`+tc.file+`}`, "input"
@@ -584,14 +570,7 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 		{"a media type that stays a file in an extracted family", "openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"always","text/csv":"auto"}}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source, err := policy.CompileSource([]byte(tc.policy))
-			if err != nil {
-				t.Fatal(err)
-			}
-			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			config := organizationPolicy(t, tc.policy)
 			file := `"file_data":"data:` + tc.mime + `;base64,aGVsbG8=","filename":"note"`
 			block, field := `{"type":"file","file":{`+file+`}}`, "messages"
 			if tc.route == "responses" {

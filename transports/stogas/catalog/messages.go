@@ -114,6 +114,8 @@ var (
 		"document":          messagesDocument,
 		"thinking":          {"type": messagesString, "thinking": messagesString, "signature": messagesString},
 		"redacted_thinking": {"type": messagesString, "data": messagesString},
+		"compaction": {"type": messagesString, "content": messagesString, "encrypted_content": messagesString,
+			"cache_control": messagesCacheControl},
 		"tool_use": {"type": messagesString, "id": messagesString, "name": messagesString, "input": messagesAny,
 			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"tool_result": {"type": messagesString, "tool_use_id": messagesString, "is_error": messagesBool,
@@ -633,10 +635,19 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	if err != nil {
 		return nil, nil, err
 	}
+	compacts := request.ContextManagement != nil && slices.ContainsFunc(request.ContextManagement.Edits,
+		func(edit anthropicprovider.ContextManagementEdit) bool {
+			return edit.Type == anthropicprovider.ContextManagementEditTypeCompact
+		})
 	for m, message := range request.Messages {
 		for b, block := range message.Content.ContentBlocks {
 			path := "messages." + strconv.Itoa(m) + ".content." + strconv.Itoa(b)
+			compaction := block.Type == anthropicprovider.AnthropicContentBlockTypeCompaction
 			switch {
+			case compaction && !compacts:
+				return nil, nil, messagesError(path, "`compaction` blocks require a `compact_20260112` strategy in `context_management.edits`.")
+			case compaction && block.Content != nil && block.Content.ContentStr != nil && *block.Content.ContentStr == "":
+				return nil, nil, messagesError(path+".compaction.content", "content cannot be empty")
 			case block.Type == anthropicprovider.AnthropicContentBlockTypeThinking && (block.Signature == nil || *block.Signature == ""):
 				return nil, nil, messagesError(path+".thinking.signature", "Field required")
 			case block.Type == anthropicprovider.AnthropicContentBlockTypeRedactedThinking && (block.Data == nil || *block.Data == ""):

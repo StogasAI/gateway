@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // The tests read a catalog that they own, so a change to the real catalog cannot change what
@@ -15,4 +16,18 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Exit(m.Run())
+}
+
+// organizationPolicy is the policy of an organization that has only this one.
+func organizationPolicy(t testing.TB, document string) *policy.Config {
+	t.Helper()
+	source, err := policy.CompileSource([]byte(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
 }

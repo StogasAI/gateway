@@ -96,11 +96,12 @@ func estimateInputContent(stats inputHoldStats, limit int) (int, error) {
 // routing candidates. Candidate-specific framing and input ceilings are cheap
 // additions; a small candidate's ceiling must not cap a later larger candidate.
 //
-// fileTexts are the texts of the text files that stay files, which the provider reads as prompt
-// text.
-func requestTokenEstimator(rawData map[string]json.RawMessage, fileTexts []string, route Route, selections []routingSelection) func(Deployment) (int, error) {
+// beside are the texts and messages that the provider reads beside those of the body: the texts of
+// the text files that stay files, and the configuration updates that stay in the input.
+func requestTokenEstimator(rawData map[string]json.RawMessage, beside inputHoldStats, route Route, selections []routingSelection) func(Deployment) (int, error) {
 	stats := requestInputHoldStats(rawData, route)
-	stats.TextFields = append(stats.TextFields, fileTexts...)
+	stats.TextFields = append(stats.TextFields, beside.TextFields...)
+	stats.Messages += beside.Messages
 	maxInput := 0
 	for _, selection := range selections {
 		limit := selection.deployment.MaxInputTokens

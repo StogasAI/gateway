@@ -320,6 +320,8 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 		schemas.ResponsesMessageTypeToolSearchOutput, schemas.ResponsesMessageTypeCompaction:
 		// OpenAI's compaction is encrypted, so no client can read what the model wrote there.
 		return otherOutput
+	case schemas.ResponsesMessageTypeConfigurationUpdate:
+		return noOutput
 	default:
 		// The checks let no other item through than a tool call and the result alone of a call that
 		// waited in Claude's last reply.

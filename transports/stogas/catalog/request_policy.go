@@ -41,6 +41,8 @@ type requestBodyVariant struct {
 	// language and hidden are what the policy's classifiers found in the input.
 	language string
 	hidden   int
+	// stay are the settings of the request's configuration updates that stay in its input.
+	stay updatedSettings
 }
 
 type requestPolicyResult struct {
@@ -80,6 +82,8 @@ type requestVariants struct {
 	tools hostedToolUse
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
+	// updates are the configuration updates of a Responses request.
+	updates *configurationUpdates
 	// tier is the tier that the request's service_tier names (ResolvedRequest.RequestedTier).
 	tier string
 	// facts are what policies read about the request's tools and messages.
@@ -1167,9 +1171,9 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	options := inputfiles.Options{Reserve: reserveExpansion, ReadPDF: v.readPDF, PDFTime: &v.pdfTime}
 	options.Extract = extraction.Extracts
 	// A text file, Office file or PDF that the deployment reads stays a file, unless the policy
-	// always extracts it or the check must read it. fileTexts are the texts of the text files
-	// that stay, for the token hold.
-	var fileTexts []string
+	// always extracts it or the check must read it. beside are the texts of the text files that
+	// stay, for the token hold.
+	var beside inputHoldStats
 	if check == "" {
 		options.File = func(path string) (string, bool) {
 			for _, attachment := range v.files {
@@ -1185,8 +1189,13 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 			}
 			return "", false
 		}
-		options.Text = func(text string) { fileTexts = append(fileTexts, text) }
+		options.Text = func(text string) { beside.TextFields = append(beside.TextFields, text) }
 	}
+	stay := v.updates.stay(selection, fields, check != "" || compiled.ReadsRequest() || exports != nil || screenings != nil || len(classifiers) > 0)
+	if err := v.updates.refusal(stay); err != nil {
+		return nil, err
+	}
+	v.updates.hold(stay, &beside)
 	if types := value.Config.MediaTypes(); types != nil {
 		options.Check = func(path, url string, mediaType inputfiles.MediaType) error {
 			return mediaTypeRefusal(types, path, checkedMediaType(selection.provider, *selection.deployment, url, mediaType), nil)
@@ -1247,7 +1256,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 			return nil, err
 		}
 	}
-	variant := &requestBodyVariant{exports: exports, screenings: screenings, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes()}
+	variant := &requestBodyVariant{exports: exports, screenings: screenings, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes(), stay: stay}
 	variant.restored = restored
 	if compiled.ReadsResponse() {
 		variant.redaction = compiled
@@ -1273,7 +1282,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	case files.Uncounted != "" || v.providerState.Held != "":
 		variant.estimate = func(deployment Deployment) (int, error) { return deployment.MaxInputTokens, nil }
 	default:
-		variant.estimate = withMediaHold(requestTokenEstimator(fields, fileTexts, v.route, v.selections), files)
+		variant.estimate = withMediaHold(requestTokenEstimator(fields, beside, v.route, v.selections), files)
 	}
 	if v.route == RouteChat {
 		if variant.chat, err = typedChat(fields); err == nil && relabeled {

@@ -685,11 +685,11 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	return item, true, true
 }
 
-// emptyAssistantMessage reports whether an item is an assistant message whose text and refusals
-// hold no visible character. OpenAI's reply holds one after an image, and OpenAI takes it back
-// (capture openai/image-generation), where a reasoning item can need it as the item that follows.
-// Claude refuses a text block without a visible character, and the message holds nothing for any
-// model to read.
+// emptyAssistantMessage reports whether an item is an assistant message without a compaction whose
+// text and refusals hold no visible character. OpenAI's reply holds one after an image, and OpenAI
+// takes it back (capture openai/image-generation), where a reasoning item can need it as the item
+// that follows. Claude refuses a text block without a visible character, and the message holds
+// nothing for any model to read.
 func emptyAssistantMessage(item *schemas.ResponsesMessage) bool {
 	if item.Role == nil || *item.Role != schemas.ResponsesInputMessageRoleAssistant || item.Content == nil ||
 		item.Type != nil && *item.Type != schemas.ResponsesMessageTypeMessage {
@@ -700,7 +700,8 @@ func emptyAssistantMessage(item *schemas.ResponsesMessage) bool {
 	}
 	for _, block := range item.Content.ContentBlocks {
 		if block.Text != nil && strings.TrimSpace(*block.Text) != "" ||
-			block.ResponsesOutputMessageContentRefusal != nil && strings.TrimSpace(block.Refusal) != "" {
+			block.ResponsesOutputMessageContentRefusal != nil && strings.TrimSpace(block.Refusal) != "" ||
+			block.ResponsesOutputMessageContentCompaction != nil {
 			return false
 		}
 	}

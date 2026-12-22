@@ -9,19 +9,11 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
 	t.Helper()
-	compiled, err := policy.CompileSource([]byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: compiled}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := organizationPolicy(t, source)
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
 		Body:                 []byte(`{"model":"openai-gpt-5.6-sol","input":"hello"}`),

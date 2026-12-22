@@ -385,6 +385,10 @@ type ResolvedRequest struct {
 	// clock adds up the time that the request's plugins take, which every pair shares.
 	clock     *plugins.Clock
 	responses *openaiprovider.OpenAIResponsesRequest
+	// updates are the configuration updates of a Responses request, and ownSettings the settings that
+	// its provider gets at the top where it gets the updates in the input.
+	updates     *configurationUpdates
+	ownSettings *ownSettings
 	// wireBody is the body of a bridged request on the interface that its provider takes, and wire
 	// is the request as its provider gets it. Translate makes both.
 	wireBody map[string]json.RawMessage
@@ -694,6 +698,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Model = r.Model
 		body.Fallbacks = nil
 		body.Params = new(*body.Params) // As for Chat Completions.
+		body.Params.Reasoning, body.Params.Text = r.ownSettings.replace(body.Params.Reasoning, body.Params.Text)
 		if !r.takesPromptCacheKey() {
 			body.Params.PromptCacheKey = nil
 		}
@@ -1072,8 +1077,8 @@ func (r *ResolvedRequest) ReleaseInput() {
 	if r == nil {
 		return
 	}
-	r.chat, r.responses = nil, nil
-	r.pricing = r.pricing.withoutInput()
+	r.chat, r.responses, r.ownSettings = nil, nil, nil
+	r.pricing, r.updates = r.pricing.withoutInput(), r.updates.withoutItems()
 	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
 	// call reads them and lets go of the input.
 	if r.tools.waiting != nil && UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
@@ -1089,8 +1094,8 @@ func (r *ResolvedRequest) ReleaseInput() {
 
 // KeptJSON is the size of the JSON that the request keeps after ReleaseInput, and the number of the
 // values that it keeps apart: the fields of the client's request and of the one that its provider
-// takes, without the input, with each tool's own fields, and the typed parameters that the provider's
-// call keeps, without the tools.
+// takes, without the input, with each tool's own fields, the format that a configuration update
+// replaced, and the typed parameters that the provider's call keeps, without the tools.
 func (r *ResolvedRequest) KeptJSON() (bytes, values int) {
 	split := func(tools []map[string]json.RawMessage) {
 		for _, tool := range tools {
@@ -1113,6 +1118,9 @@ func (r *ResolvedRequest) KeptJSON() (bytes, values int) {
 		if name != "tools" {
 			bytes, values = bytes+len(value), values+rawjson.Values(value)
 		}
+	}
+	if r.updates != nil {
+		bytes, values = bytes+len(r.updates.ownFormat), values+rawjson.Values(r.updates.ownFormat)
 	}
 	return bytes, values
 }
@@ -1470,8 +1478,9 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	// Tools declared in input items are tools before the defaults that only a request without
 	// tools may drop, such as tool_choice none.
+	var updateItems []configurationUpdate
 	if route == RouteResponses {
-		if err := hoistAdditionalTools(rawData); err != nil {
+		if updateItems, err = takeSettingItems(rawData); err != nil {
 			return nil, err
 		}
 	}
@@ -1506,6 +1515,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		}
 		tokenFields = []string{"max_completion_tokens", "max_tokens"}
 	} else if err := validateRawReasoningParameters(rawData, responsesRawReasoningFields, false, true); err != nil {
+		return nil, err
+	}
+	updates, err := applyConfigurationUpdates(rawData, updateItems)
+	if err != nil {
 		return nil, err
 	}
 	base, err := requestRoutingFields(rawData)
@@ -1581,12 +1594,16 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	selections, withoutUpdates, err := updates.filter(selections, rawData, providerState)
+	if err != nil {
+		return nil, err
+	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState,
-		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut), tier: base.variant.tier,
+		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState, updates: updates,
+		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
 }
@@ -1721,6 +1738,9 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		default:
 			err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
 		}
+		if err == nil && variants.updates != nil {
+			err = variants.updates.place(resolution, &request, variant.stay)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1849,7 +1869,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
 		}
-		if err == nil && compactionField != "" && !servesCompaction(selection.provider, *selection.deployment, route) {
+		if err == nil && compactionField != "" && !runsOpenAIResponses(selection.provider, *selection.deployment, route) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments", Param: compactionField}
 		}
 		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
@@ -1952,10 +1972,12 @@ func openAIOnlyTool(rawTools, rawInput json.RawMessage) (string, string) {
 // route: OpenAI's models on the Responses APIs of OpenAI and Azure, which compact a conversation
 // without stored state (captures openai/context-compaction and azure/context-compaction).
 func (r *ResolvedRequest) ServesCompaction() bool {
-	return r != nil && servesCompaction(r.Provider, r.Deployment, r.Route)
+	return r != nil && runsOpenAIResponses(r.Provider, r.Deployment, r.Route)
 }
 
-func servesCompaction(provider schemas.ModelProvider, deployment Deployment, route Route) bool {
+// runsOpenAIResponses reports whether a deployment serves the route as one of OpenAI's models on the
+// Responses API of OpenAI or Azure.
+func runsOpenAIResponses(provider schemas.ModelProvider, deployment Deployment, route Route) bool {
 	return route == RouteResponses && !deployment.bridges(route) &&
 		(provider == schemas.OpenAI || provider == schemas.Azure && deployment.Upstream.ModelFormat == "OpenAI")
 }
