@@ -230,6 +230,9 @@ func TestRegistrationRejectsInconsistentCompletionAndUntrustedNames(t *testing.T
 	for name, response := range map[string]RegistrationResponse{
 		"different node":   {Status: "pending", NodeID: node + "a"},
 		"unknown status":   {Status: "approved", NodeID: node},
+		"unnamed status":   {Status: "approved"},
+		"unnamed proof":    {Status: "pending", Inclusion: json.RawMessage(`{}`)},
+		"ready unnamed":    {Status: "ready", Inclusion: json.RawMessage(`{}`), Provisioning: sealed},
 		"pending proof":    {Status: "pending", NodeID: node, Inclusion: json.RawMessage(`{}`)},
 		"pending secrets":  {Status: "pending", NodeID: node, Provisioning: sealed},
 		"ready no proof":   {Status: "ready", NodeID: node, Provisioning: sealed},
@@ -247,6 +250,24 @@ func TestRegistrationRejectsInconsistentCompletionAndUntrustedNames(t *testing.T
 				t.Fatal("accepted inconsistent completion")
 			}
 		})
+	}
+}
+
+func TestRegistrationWaitsWhileControlCannotVerifyTheBoot(t *testing.T) {
+	request, node := registrationFixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"status":"pending"}`))
+	}))
+	defer server.Close()
+	client := Client{BaseURL: server.URL, AllowInsecureLocal: true}
+	// A boot that could not appraise itself does not know its node either.
+	for _, expected := range []string{node, ""} {
+		pending, err := client.RegisterBoot(t.Context(), request, expected)
+		if err != nil || pending.NodeID != expected || pending.RetryAfter != 5*time.Second {
+			t.Fatalf("expected node %q: %+v, %v", expected, pending, err)
+		}
 	}
 }
 

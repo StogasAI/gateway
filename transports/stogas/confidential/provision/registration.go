@@ -146,7 +146,7 @@ func (c Client) RegistrationChallenge(ctx context.Context, instanceID string) (*
 // offline verification of inclusion and the decrypted certificate before the
 // runtime can open public admission. No provider credentials are sent. The
 // expected node is empty only until a boot that could not appraise itself
-// learns it from the first reply.
+// learns it from the first reply that names one.
 func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expectedNodeID string) (*RegistrationResponse, error) {
 	if !instanceUUID(request.InstanceID) || !json.Valid(request.Boot) {
 		return nil, errors.New("invalid registration identity")
@@ -162,7 +162,10 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 	if err != nil {
 		return nil, err
 	}
-	if response.NodeID == "" || expectedNodeID != "" && response.NodeID != expectedNodeID {
+	// Control cannot verify a boot while new evidence is being published, so it names no node yet.
+	if response.Status == "pending" && response.NodeID == "" {
+		response.NodeID = expectedNodeID
+	} else if response.NodeID == "" || expectedNodeID != "" && response.NodeID != expectedNodeID {
 		return nil, errors.New("registration returned another node")
 	}
 	switch response.Status {
