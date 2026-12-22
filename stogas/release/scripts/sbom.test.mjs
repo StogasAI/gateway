@@ -11,6 +11,7 @@ const ntpd = `pkg:cargo/ntpd@1.9.0${vcs('pendulum-project/ntpd-rs', pins.ntpdRs.
 const ntpProto = `pkg:cargo/ntp-proto@1.9.0${vcs('pendulum-project/ntpd-rs', pins.ntpdRs.commit)}`;
 const pdftext = `pkg:cargo/stogas-pdftext@0.0.0${vcs('StogasAI/gateway', release.commit)}`;
 const verifier = vcs('StogasAI/stogas', pins.stogasVerifier.commit);
+const stogas = { name: 'Stogas LLC', url: ['https://stogas.ai'] };
 
 test('the bill of materials lists what each program in the image links', (t) => {
 	const result = bom(...fixture(t), release);
@@ -125,7 +126,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		{ name: 'Bartłomiej Kamiński', email: 'fizyk20@gmail.com' }
 	]);
 	assert.deepEqual(components[ntpProto].manufacturer, { name: 'Tweede golf' });
-	assert.deepEqual(components[pdftext].manufacturer, { name: 'Stogas LLC' });
+	assert.deepEqual(components[pdftext].manufacturer, stogas);
 	assert.deepEqual(components['pkg:cargo/wasi@0.14.7%2Bwasi-0.2.4'].manufacturer, {
 		name: 'bytecodealliance',
 		url: ['https://github.com/bytecodealliance']
@@ -138,7 +139,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		name: 'example.com',
 		url: ['https://example.com']
 	});
-	assert.deepEqual(components[`${gateway}#core`].manufacturer, { name: 'Stogas LLC' });
+	assert.deepEqual(components[`${gateway}#core`].manufacturer, stogas);
 
 	// Each crate links to the repository that its Cargo.toml or the build names.
 	assert.deepEqual(components['pkg:cargo/generic-array@0.14.7'].externalReferences, [
@@ -165,12 +166,12 @@ test('the bill of materials lists what each program in the image links', (t) => 
 			components: [{ type: 'application', name: 'Stogas Gateway release tools', version: 'v1.2.3' }]
 		},
 		authors: [{ name: 'Stogas LLC' }],
-		manufacturer: { name: 'Stogas LLC' },
-		supplier: { name: 'Stogas LLC' },
+		manufacturer: stogas,
+		supplier: stogas,
 		component: {
 			type: 'application',
 			'bom-ref': gateway,
-			manufacturer: { name: 'Stogas LLC' },
+			manufacturer: stogas,
 			name: 'stogas-gateway',
 			version: 'v1.2.3',
 			hashes: [{ alg: 'SHA-256', content: hex('a') }],

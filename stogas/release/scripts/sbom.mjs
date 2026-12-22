@@ -8,8 +8,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// The company's full name, which the file names as its author and as the gateway's producer.
-export const STOGAS = 'Stogas LLC';
+// The company, which the file names as its author and as the gateway's producer.
+export const STOGAS = { name: 'Stogas LLC', url: ['https://stogas.ai'] };
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 
 // The programs in the image, by their path in the initramfs. Each is a Go program, or the Rust
@@ -62,7 +62,7 @@ function component(type, name, version, purl, fields = {}) {
 	return {
 		type,
 		'bom-ref': purl,
-		// A producer is a name, or the entity that holder() gives.
+		// A producer is a name, or an entity with a website.
 		...(manufacturer && {
 			manufacturer: typeof manufacturer === 'string' ? { name: manufacturer } : manufacturer
 		}),
@@ -380,9 +380,9 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 			},
 			// The file's author. CycloneDX names an organization here, and tools that check for
 			// an author read `authors`.
-			authors: [{ name: STOGAS }],
-			manufacturer: { name: STOGAS },
-			supplier: { name: STOGAS },
+			authors: [{ name: STOGAS.name }],
+			manufacturer: STOGAS,
+			supplier: STOGAS,
 			component: root,
 			// Anyone may reuse the file itself.
 			licenses: [{ license: { id: 'CC0-1.0' } }]

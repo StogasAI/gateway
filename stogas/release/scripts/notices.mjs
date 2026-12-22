@@ -66,7 +66,7 @@ export function notices(sourceRoot, resultRoot, release) {
 	};
 	const apache = normalized(built.licenses.rust['Apache-2.0.txt']);
 	const components = bom(sourceRoot, resultRoot, release)
-		.components.filter(({ manufacturer }) => manufacturer?.name !== STOGAS)
+		.components.filter(({ manufacturer }) => manufacturer?.name !== STOGAS.name)
 		.map(({ name, version, purl, licenses }) => ({
 			name: `${name} ${version}`,
 			license: licenses?.[0].expression ?? '',
