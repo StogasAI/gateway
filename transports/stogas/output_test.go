@@ -223,9 +223,10 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"chutes/stream-usage: deepseek-ai/DeepSeek-V4-Pro-0813":                                     {0, 0, 18},
 
 		// Gemini sends no chunk before its first text or thought.
-		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                 {0, 0, 0},
-		"google-cloud/generate-content-data-store: a data store in a stream":                      {0, 0, 0},
-		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream": {0, 0, 0},
+		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                          {0, 0, 0},
+		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream": {0, 0, 0},
+		"google-cloud/generate-content-data-store: a data store in a stream":                               {0, 0, 0},
+		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":          {0, 0, 0},
 		// A thought summary comes before the answer. The output limit cut the reply with session_id
 		// while the model was still thinking.
 		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream":   {0, 0, 1},
