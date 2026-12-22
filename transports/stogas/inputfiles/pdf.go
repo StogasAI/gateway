@@ -53,9 +53,6 @@ const (
 	pdfSeconds = 20
 )
 
-// PDFMaxTime is the longest that one file takes to read, on the clock.
-const PDFMaxTime = 2 * PDFTime
-
 // PDFTime is the processor time that the PDFs of one request have together (Options.PDFTime).
 const PDFTime = pdfSeconds * time.Second
 
@@ -69,7 +66,7 @@ const (
 	errPDFScanned    = readError("is a PDF without text, such as a scan")
 )
 
-// ErrPDFBusy refuses a PDF that found no room for a reader in time (Options.ReadPDF).
+// ErrPDFBusy wraps the reason why no reader took a PDF (Options.ReadPDF).
 var ErrPDFBusy = errors.New("PDF text extraction is busy")
 
 // ErrPDFUnavailable is a failure of the reader itself, not of the file.

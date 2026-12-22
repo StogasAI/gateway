@@ -1199,9 +1199,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	case StopsPlan(err):
 		return nil, err
 	// Another pair would wait for the same readers, or miss the same reader.
-	case errors.Is(err, inputfiles.ErrPDFBusy):
-		return nil, capacityError{APIError{Code: "gateway_capacity_exceeded", StatusCode: http.StatusServiceUnavailable, Type: "service_unavailable", Message: "PDF text extraction is busy. Try again."}}
-	case errors.Is(err, inputfiles.ErrPDFUnavailable):
+	case errors.Is(err, inputfiles.ErrPDFBusy), errors.Is(err, inputfiles.ErrPDFUnavailable):
 		return nil, capacityError{err}
 	case err != nil:
 		public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error()}

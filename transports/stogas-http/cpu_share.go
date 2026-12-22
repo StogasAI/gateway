@@ -2,7 +2,6 @@ package stogashttp
 
 import (
 	"context"
-	"errors"
 	"math"
 	"math/bits"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 )
 
 // cpuShare decides which requests prepare at once. One large request keeps a
@@ -32,9 +30,9 @@ import (
 //     admission control orders tenants and Kubernetes API Priority and Fairness
 //     orders flows. No organization has a quota, and one that is alone takes
 //     every place.
-//   - Within an organization, smaller requests come first and then older ones,
-//     so a batch of large prompts does not hold up the small requests of the
-//     same organization.
+//   - Within an organization, and between organizations that hardly worked
+//     lately, smaller requests come first and then older ones, so a batch of
+//     large prompts does not hold up the small requests beside it.
 //
 // A request whose organization runs none of its size or smaller starts at once,
 // beside the places. So the requests of an organization wait for nobody while
@@ -56,6 +54,8 @@ type cpuShare struct {
 	orgs    map[string]*orgShare
 	// queued are the organizations that have waiting requests.
 	queued map[string]*orgShare
+	// epoch is when a second of work counted as one second (worth).
+	epoch time.Time
 	// working counts the requests that have a place, and reading those of them
 	// whose PDF is being read. waiting and readersWaiting count the requests
 	// that wait for a place and for a PDF reader.
@@ -73,18 +73,21 @@ const shareClasses = 8
 
 type orgShare struct {
 	name string
-	// use orders the organizations: recent work in seconds, halved every
+	// use orders the organizations: their recent work, which halves every
 	// shareHalfLife. minute is the same work halved every minute, which tells an
-	// operator who keeps the guest busy.
+	// operator who keeps the guest busy. Both are seconds as worth counts them.
 	use, minute float64
-	at          time.Time
 	// mean is the smoothed work of one preparation of each class, which tells
 	// how long the ones that wait will take.
 	mean [shareClasses]float64
-	// working counts the requests of each class that have a place.
+	// working counts the requests of each class that have a place, and reading
+	// those of them whose PDF is being read.
 	working [shareClasses]int
+	reading int
 	// queue holds the waiting requests, the one that comes first in front.
 	queue []*shareTicket
+	// returns is when the client of the last refused request comes back.
+	returns time.Time
 }
 
 // shareTicket is one request's place among the requests that prepare. Only the
@@ -116,22 +119,18 @@ const (
 	// that has been busy until their recent work is equal, which takes about
 	// this long, so a longer memory would hold up the busy one for as long.
 	shareHalfLife = time.Second
-	// shareMaxWait is how long a request waits to start. Common proxies wait 60
-	// seconds for the first byte of a response, and most of them belong to the
-	// provider.
-	shareMaxWait = 20 * time.Second
-	// shareReaderWait is how long a PDF waits for a reader: as long as a file
-	// that is being read may take, so an organization whose PDF comes next gets
-	// a reader however slow the files of the others are.
-	shareReaderWait = inputfiles.PDFMaxTime
+	// shareMaxWait is how long a request waits to start, and a PDF for a reader.
+	// Someone usually waits for the answer, for which the provider needs seconds
+	// of its own.
+	shareMaxWait = 5 * time.Second
+	// shareMaxReturn is the longest wait that a refusal asks for. Common SDKs
+	// follow one of up to a minute.
+	shareMaxReturn = 30 * time.Second
 )
-
-// errCPUShare refuses a request that cannot start within shareMaxWait.
-var errCPUShare = errors.New("gateway CPU is shared between organizations")
 
 func newCPUShare() *cpuShare {
 	procs := runtime.GOMAXPROCS(0)
-	return &cpuShare{orgs: make(map[string]*orgShare), queued: make(map[string]*orgShare),
+	return &cpuShare{orgs: make(map[string]*orgShare), queued: make(map[string]*orgShare), epoch: time.Now(),
 		places: max(1, procs*3/4), beside: procs, readers: max(1, procs/2)}
 }
 
@@ -149,7 +148,7 @@ func (c *cpuShare) enter(ctx *requestContext, org string) (*shareTicket, error) 
 	t := &shareTicket{share: c, ctx: ctx, org: org, class: shareClass(len(ctx.body)), arrived: now, fresh: true}
 	c.mu.Lock()
 	c.sweep(now)
-	o := c.org(org, now)
+	o := c.org(org)
 	// A request whose organization has more work ahead of it than every place
 	// does in shareMaxWait is refused now rather than when its wait ends, so it
 	// holds no body while it waits.
@@ -158,9 +157,8 @@ func (c *cpuShare) enter(ctx *requestContext, org string) (*shareTicket, error) 
 		ahead += o.mean[other.class]
 	}
 	if ahead >= shareMaxWait.Seconds()*float64(c.places) {
-		c.refuse(org, now)
-		c.mu.Unlock()
-		return nil, errCPUShare
+		defer c.mu.Unlock()
+		return nil, c.refuse(o, t, now)
 	}
 	if err := t.wait(o, shareMaxWait); err != nil {
 		return nil, err
@@ -177,7 +175,7 @@ func (t *shareTicket) resume() error {
 	}
 	t.share.mu.Lock()
 	t.fresh = true
-	return t.wait(t.share.org(t.org, time.Now()), 0)
+	return t.wait(t.share.org(t.org), 0)
 }
 
 // pause ends the request's turn once it has lasted shareTurn and another
@@ -197,9 +195,9 @@ func (t *shareTicket) pause() error {
 	}
 	c.mu.Lock()
 	now := time.Now()
-	o := c.org(t.org, now)
+	o := c.org(t.org)
 	t.charged(o, now)
-	if c.working <= c.places && !c.preceded(o, t) {
+	if c.working <= c.places && !c.preceded(o, t, now) {
 		c.mu.Unlock()
 		return nil
 	}
@@ -218,11 +216,11 @@ func (t *shareTicket) read(do func()) error {
 	c := t.share
 	c.mu.Lock()
 	now := time.Now()
-	o := c.org(t.org, now)
+	o := c.org(t.org)
 	t.charged(o, now)
 	t.free(o)
 	t.reads = true
-	err := t.wait(o, shareReaderWait)
+	err := t.wait(o, shareMaxWait)
 	t.reads = false
 	if err != nil {
 		return err
@@ -231,7 +229,8 @@ func (t *shareTicket) read(do func()) error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		now := time.Now()
-		t.charged(c.org(t.org, now), now)
+		t.charged(o, now)
+		o.reading--
 		c.reading--
 		c.release(now)
 	}()
@@ -248,7 +247,7 @@ func (t *shareTicket) leave() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
-	o := c.org(t.org, now)
+	o := c.org(t.org)
 	t.charged(o, now)
 	t.free(o)
 	// A quarter of each new value keeps the mean close to the last few.
@@ -282,12 +281,11 @@ func (t *shareTicket) resize(bytes int) {
 	c := t.share
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	now := time.Now()
-	o := c.org(t.org, now)
+	o := c.org(t.org)
 	o.working[t.class]--
 	t.class = shareClass(bytes)
 	o.working[t.class]++
-	c.release(now)
+	c.release(time.Now())
 }
 
 // run does work of an organization that several requests wait for, such as
@@ -295,7 +293,7 @@ func (t *shareTicket) resize(bytes int) {
 func (c *cpuShare) run(org string, do func()) error {
 	t, err := c.enter(&requestContext{request: new(http.Request)}, org)
 	if err != nil {
-		return billing.RateLimited(time.Second)
+		return err
 	}
 	defer t.leave()
 	do()
@@ -306,8 +304,10 @@ func (c *cpuShare) run(org string, do func()) error {
 // Callers hold share.mu.
 func (t *shareTicket) charged(o *orgShare, now time.Time) {
 	work := max(0, now.Sub(t.since))
+	use, minute := t.share.worth(now)
+	o.use += work.Seconds() * use
+	o.minute += work.Seconds() * minute
 	t.work += work
-	o.add(work)
 	t.since = now
 }
 
@@ -350,7 +350,6 @@ func (t *shareTicket) wait(o *orgShare, limit time.Duration) error {
 		t.since = time.Now()
 		return nil
 	case <-timeout:
-		err = errCPUShare
 	case <-t.ctx.request.Context().Done():
 		err = context.Canceled
 	case <-t.ctx.responseWait.done():
@@ -365,11 +364,11 @@ func (t *shareTicket) wait(o *orgShare, limit time.Duration) error {
 	}
 	c.remove(o, t)
 	if t.fresh {
-		c.stats.WaitMicros += uint64(now.Sub(t.since).Microseconds())
+		c.stats.addWait(now.Sub(t.since))
 	}
-	if err == errCPUShare {
+	if err == nil {
 		c.stats.TimedOut++
-		c.refuse(t.org, now)
+		err = c.refuse(o, t, now)
 	}
 	c.release(now)
 	return err
@@ -378,44 +377,53 @@ func (t *shareTicket) wait(o *orgShare, limit time.Duration) error {
 // release gives free places to the waiting requests that come first. Every
 // change of the queues or of the places in use ends with it. Callers hold mu.
 func (c *cpuShare) release(now time.Time) {
-	for {
-		var next *orgShare
+	turn := c.turn(now)
+	for c.working < c.places+c.beside {
+		var next *shareTicket
+		var from *orgShare
 		var least float64
 		for _, o := range c.queued {
-			t := c.first(o)
-			if t == nil || c.working >= c.places && !(t.fresh && c.working < c.places+c.beside && o.runs(t.class) == 0) {
+			weight := o.weight(turn)
+			if next != nil && weight > least {
 				continue
 			}
-			if weight := o.weight(now); next == nil || weight < least || weight == least && o.name < next.name {
-				next, least = o, weight
+			t := c.first(o)
+			if t == nil || c.working >= c.places && !(t.fresh && o.runs(t.class) == 0) {
+				continue
+			}
+			if next == nil || weight < least || t.before(next) {
+				next, from, least = t, o, weight
 			}
 		}
 		if next == nil {
-			c.contended.Store(len(c.queued) > 0 || c.working > c.places)
-			return
+			break
 		}
-		t := c.first(next)
-		c.remove(next, t)
-		next.working[t.class]++
+		c.remove(from, next)
+		from.working[next.class]++
 		c.working++
-		if t.reads {
+		if next.reads {
+			from.reading++
 			c.reading++
 		}
-		if t.fresh {
-			c.stats.WaitMicros += uint64(max(0, now.Sub(t.since).Microseconds()))
+		if next.fresh {
+			c.stats.addWait(now.Sub(next.since))
 		}
-		t.holds = true
-		if t.ready != nil {
-			close(t.ready)
+		next.holds = true
+		if next.ready != nil {
+			close(next.ready)
 		}
 	}
+	c.contended.Store(len(c.queued) > 0 || c.working > c.places)
 }
 
 // first is the waiting request of o that comes first. One that waits for a PDF
-// reader lets the others pass while every reader is busy.
+// reader lets the others pass while it cannot have one. The last free reader is
+// for an organization that has none, so the slow files of one organization do
+// not hold up those of every other.
 func (c *cpuShare) first(o *orgShare) *shareTicket {
+	reader := c.reading < c.readers-1 || c.reading < c.readers && o.reading == 0
 	for _, t := range o.queue {
-		if !t.reads || c.reading < c.readers {
+		if !t.reads || reader {
 			return t
 		}
 	}
@@ -425,18 +433,22 @@ func (c *cpuShare) first(o *orgShare) *shareTicket {
 // preceded reports whether a waiting request comes before t, a running request
 // of o, whose turn is over: one of an organization with less recent work, or an
 // earlier one of its own.
-func (c *cpuShare) preceded(o *orgShare, t *shareTicket) bool {
-	own := o.weight(o.at) - shareTurn.Seconds()
+func (c *cpuShare) preceded(o *orgShare, t *shareTicket, now time.Time) bool {
+	turn := c.turn(now)
+	own := o.weight(turn) - turn
 	for _, other := range c.queued {
-		next := c.first(other)
-		if next != nil && (other == o && next.before(t) || other != o && other.weight(o.at) < own) {
+		if other != o && other.weight(turn) >= own {
+			continue
+		}
+		if next := c.first(other); next != nil && (other != o || next.before(t)) {
 			return true
 		}
 	}
 	return false
 }
 
-// before orders the requests of one organization.
+// before orders the requests of one organization, and those of organizations
+// that did equal work.
 func (t *shareTicket) before(other *shareTicket) bool {
 	return t.class < other.class || t.class == other.class && t.arrived.Before(other.arrived)
 }
@@ -468,20 +480,32 @@ func (c *cpuShare) waits(t *shareTicket) *int {
 	return &c.waiting
 }
 
-func (c *cpuShare) refuse(org string, now time.Time) {
+// refuse returns the refusal of t, a request that cannot start in time. Its
+// client comes back when the queue has had time to halve, and later for each
+// refusal before it: by the time that its request takes of the organization's
+// part of the places. So the requests that a full queue refused come back one
+// after the other, instead of together to be refused again.
+func (c *cpuShare) refuse(o *orgShare, t *shareTicket, now time.Time) error {
 	c.stats.Refused++
-	top, part := c.topOrganization(now)
-	c.stats.LastRefused = &cpuShareRefusal{At: now.UTC(), Organization: org, TopOrganization: top, TopShare: part}
+	top, part := c.topOrganization()
+	c.stats.LastRefused = &cpuShareRefusal{At: now.UTC(), Organization: o.name, TopOrganization: top, TopShare: part}
+	if first := now.Add(shareMaxWait / 2); o.returns.Before(first) {
+		o.returns = first
+	}
+	work := o.mean[t.class] * float64(max(1, len(c.queued))) / float64(c.places)
+	o.returns = o.returns.Add(time.Duration(work * float64(time.Second)))
+	if last := now.Add(shareMaxReturn); o.returns.After(last) {
+		o.returns = last
+	}
+	return billingFailure{billing.RateLimited(o.returns.Sub(now))}
 }
 
-// org returns the organization with its work as of now.
-func (c *cpuShare) org(name string, now time.Time) *orgShare {
+func (c *cpuShare) org(name string) *orgShare {
 	o := c.orgs[name]
 	if o == nil {
-		o = &orgShare{name: name, at: now}
+		o = &orgShare{name: name}
 		c.orgs[name] = o
 	}
-	o.decay(now)
 	return o
 }
 
@@ -491,31 +515,47 @@ func (c *cpuShare) sweep(now time.Time) {
 		return
 	}
 	c.swept = now
+	_, minute := c.worth(now)
 	for name, o := range c.orgs {
-		if o.decay(now); o.runs(shareClasses-1) == 0 && len(o.queue) == 0 && o.minute < 0.001 {
+		if o.runs(shareClasses-1) == 0 && len(o.queue) == 0 && o.minute < 0.001*minute {
 			delete(c.orgs, name)
 		}
 	}
 }
 
-func (o *orgShare) decay(now time.Time) {
-	if elapsed := now.Sub(o.at).Seconds(); elapsed > 0 {
-		o.use *= math.Exp2(-elapsed / shareHalfLife.Seconds())
-		o.minute *= math.Exp2(-elapsed / 60)
-		o.at = now
+// worth returns what a second of work done now counts for in the use and in the
+// minute of an organization. Later work counts for more, instead of all earlier
+// work for less, so an organization's numbers change only when it works. The
+// share compares the numbers of every waiting organization at each change.
+func (c *cpuShare) worth(now time.Time) (use, minute float64) {
+	age := now.Sub(c.epoch).Seconds()
+	use, minute = math.Exp2(age/shareHalfLife.Seconds()), math.Exp2(age/60)
+	// Start again long before the numbers outgrow a float.
+	if use > 1e100 {
+		for _, o := range c.orgs {
+			o.use /= use
+			o.minute /= minute
+		}
+		c.epoch, use, minute = now, 1, 1
 	}
+	return use, minute
 }
 
-func (o *orgShare) add(work time.Duration) {
-	o.use += work.Seconds()
-	o.minute += work.Seconds()
+// turn is what a turn done now adds to the use of an organization.
+func (c *cpuShare) turn(now time.Time) float64 {
+	use, _ := c.worth(now)
+	return shareTurn.Seconds() * use
 }
 
 // weight orders the organizations: their recent work, with a turn for each
-// request that runs, whose work is not known yet.
-func (o *orgShare) weight(now time.Time) float64 {
-	o.decay(now)
-	return o.use + float64(o.runs(shareClasses-1))*shareTurn.Seconds()
+// request that runs, whose work is not known yet. Less than a turn counts as
+// none, so the requests decide between organizations that hardly work.
+func (o *orgShare) weight(turn float64) float64 {
+	weight := o.use + float64(o.runs(shareClasses-1))*turn
+	if weight < turn {
+		return 0
+	}
+	return weight
 }
 
 // runs counts the requests of o that have a place, up to class in size.
@@ -529,19 +569,28 @@ func (o *orgShare) runs(class int) int {
 
 type cpuShareCounts struct {
 	// Waited counts the preparations that waited to start, and WaitMicros adds
-	// up their waits.
-	Waited     uint64 `json:"waited"`
-	WaitMicros uint64 `json:"waitMicros"`
+	// up their waits. WaitMicrosBuckets counts every preparation by its wait, in
+	// the buckets of requestWorkDiagnostics.
+	Waited            uint64     `json:"waited"`
+	WaitMicros        uint64     `json:"waitMicros"`
+	WaitMicrosBuckets [65]uint64 `json:"waitMicrosBuckets"`
 	// Turns counts how often a request gave its place to another.
 	Turns uint64 `json:"turns"`
 	// Refused counts the requests that could not start within shareMaxWait, or
-	// whose PDF found no reader within shareReaderWait. TimedOut counts those of
-	// them that waited that long. The others were refused at once.
+	// whose PDF found no reader in that time. TimedOut counts those of them that
+	// waited that long. The others were refused at once.
 	Refused  uint64 `json:"refused"`
 	TimedOut uint64 `json:"timedOut"`
 	// LastRefused is the latest refusal. Refusals that keep coming mean that the
 	// guest is short of CPU for longer than one burst, which the monitor warns on.
 	LastRefused *cpuShareRefusal `json:"lastRefused,omitempty"`
+}
+
+// addWait records how long a preparation waited to start or to give up.
+func (s *cpuShareCounts) addWait(wait time.Duration) {
+	micros := uint64(max(0, wait.Microseconds()))
+	s.WaitMicros += micros
+	s.WaitMicrosBuckets[bits.Len64(micros)]++
 }
 
 // cpuShareRefusal says whose request was refused, and which organization kept
@@ -576,17 +625,16 @@ func (c *cpuShare) diagnostics() cpuShareDiagnostics {
 	defer c.mu.Unlock()
 	out := cpuShareDiagnostics{cpuShareCounts: c.stats, Places: c.places, Working: c.working, Waiting: c.waiting,
 		Reading: c.reading, ReadersWaiting: c.readersWaiting}
-	out.TopOrganization, out.TopShare = c.topOrganization(time.Now())
+	out.TopOrganization, out.TopShare = c.topOrganization()
 	return out
 }
 
 // topOrganization returns the organization with the most work in the last
 // minutes and its part of all organizations' work.
-func (c *cpuShare) topOrganization(now time.Time) (string, float64) {
+func (c *cpuShare) topOrganization() (string, float64) {
 	var total, most float64
 	var top string
 	for name, o := range c.orgs {
-		o.decay(now)
 		total += o.minute
 		if o.minute > most || o.minute == most && name < top {
 			most, top = o.minute, name
@@ -615,9 +663,6 @@ func (s *Server) enterShare(ctx *requestContext, owner string) bool {
 	}
 	if err == nil {
 		return true
-	}
-	if errors.Is(err, errCPUShare) {
-		err = billingFailure{billing.RateLimited(time.Second)}
 	}
 	ctx.share.leave()
 	s.writeLocalError(ctx, err)

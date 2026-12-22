@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +22,9 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const (
@@ -118,6 +123,32 @@ func TestCPUShareOrder(t *testing.T) {
 		}
 		if got := share.diagnostics(); got.Working != 2 || got.Waiting != 0 || got.Refused != 0 || got.TopOrganization != "busy" || got.TopShare != 1 {
 			t.Fatalf("diagnostics %+v", got)
+		}
+	})
+}
+
+// Organizations that did less than a turn of work lately come in the order of their requests, the
+// smaller and then the older ones first, so none waits longer for its name or for a small request that
+// it just sent.
+func TestCPUShareOrdersOrganizationsThatHardlyWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share := newShareTest(t)
+		share.places, share.beside = 1, 0
+		share.work("z", smallRequest, shareTurn/2, shareTurn)
+		share.work("busy", smallRequest, 2*shareTurn, shareTurn)
+		running := share.start("held", smallRequest)
+		var order events
+		for _, arrives := range []struct {
+			org  string
+			size string
+		}{{"busy", "small"}, {"z", "large"}, {"m", "large"}, {"a", "large"}, {"b", "small"}} {
+			share.queue(&order, arrives.org+" "+arrives.size, arrives.org, map[string]int{"small": smallRequest, "large": largeRequest}[arrives.size])
+			time.Sleep(time.Microsecond)
+		}
+		running.leave()
+		synctest.Wait()
+		if want := []string{"b small", "z large", "m large", "a large", "busy small"}; !slices.Equal(order.list(), want) {
+			t.Fatalf("order %q, want %q", order.list(), want)
 		}
 	})
 }
@@ -303,6 +334,16 @@ func TestCPUShareBesideABusyOrganization(t *testing.T) {
 	})
 }
 
+// retryAfter is the wait that a refusal of the share asks for.
+func retryAfter(t *testing.T, err error) time.Duration {
+	t.Helper()
+	var refusal interface{ RetryAfter() time.Duration }
+	if !errors.Is(err, billing.ErrRateLimit) || !errors.As(err, &refusal) {
+		t.Fatalf("not a refusal of the share: %v", err)
+	}
+	return refusal.RetryAfter()
+}
+
 // A request waits at most shareMaxWait to start, is refused at once where its organization has more
 // work ahead of it than every place does in that time, and leaves the queue with its caller. Small
 // requests pass the large ones, so they are not refused for them.
@@ -323,33 +364,31 @@ func TestCPUShareBoundsTheWait(t *testing.T) {
 			synctest.Wait()
 			return leave
 		}
-		// Each large request took a second, so 40 of them fill two places for 20 seconds.
-		for range 40 {
+		// Each large request took a second, so ten of them fill two places for five seconds.
+		for range 10 {
 			enter(largeRequest)
 		}
 		leave := enter(smallRequest)
-		if got := share.diagnostics(); got.Waiting != 41 || got.Refused != 0 {
+		if got := share.diagnostics(); got.Waiting != 11 || got.Refused != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
 		enter(largeRequest)
-		if err := <-ends; !errors.Is(err, errCPUShare) {
-			t.Fatalf("a request that cannot start in time: %v", err)
+		if after := retryAfter(t, <-ends); after != 3*time.Second {
+			t.Fatalf("a request that cannot start in time comes back after %s", after)
 		}
 		leave()
 		if err := <-ends; !errors.Is(err, context.Canceled) {
 			t.Fatalf("a caller that left: %v", err)
 		}
-		if got := share.diagnostics(); got.Waiting != 40 || got.Refused != 1 || got.TimedOut != 0 {
+		if got := share.diagnostics(); got.Waiting != 10 || got.Refused != 1 || got.TimedOut != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
 		time.Sleep(shareMaxWait)
-		for range 40 {
-			if err := <-ends; !errors.Is(err, errCPUShare) {
-				t.Fatalf("a wait past its limit: %v", err)
-			}
+		for range 10 {
+			retryAfter(t, <-ends)
 		}
 		got := share.diagnostics()
-		if got.Waiting != 0 || got.Working != 2 || got.Refused != 41 || got.TimedOut != 40 || got.WaitMicros != 40*20_000_000 ||
+		if got.Waiting != 0 || got.Working != 2 || got.Refused != 11 || got.TimedOut != 10 || got.WaitMicros != 10*5_000_000 || got.WaitMicrosBuckets[23] != 10 ||
 			got.LastRefused == nil || got.LastRefused.Organization != "busy" || got.LastRefused.TopOrganization != "busy" {
 			t.Fatalf("diagnostics %+v", got)
 		}
@@ -357,6 +396,58 @@ func TestCPUShareBoundsTheWait(t *testing.T) {
 			ticket.leave()
 		}
 	})
+}
+
+// The requests that a full queue refused together come back one after the other, as fast as the places
+// serve them, after the queue had time to halve and within half a minute. Another organization that
+// waits takes half of the places, so they come back half as fast.
+func TestCPUShareSpreadsTheReturnOfRefusedRequests(t *testing.T) {
+	for others, step := range map[int]time.Duration{0: 500 * time.Millisecond, 1: time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			share := newShareTest(t)
+			share.places, share.beside = 2, 0
+			share.work("busy", largeRequest, time.Second, time.Second)
+			var held []*shareTicket
+			for range share.places {
+				held = append(held, share.start("busy", largeRequest))
+			}
+			var callers []context.CancelFunc
+			enter := func(org string) {
+				ctx, leave := shareRequest(largeRequest)
+				callers = append(callers, leave)
+				go func() { _, _ = share.enter(ctx, org) }()
+				synctest.Wait()
+			}
+			for range others {
+				enter("other")
+			}
+			for range 10 {
+				enter("busy")
+			}
+			refused := func() time.Duration {
+				ctx, _ := shareRequest(largeRequest)
+				_, err := share.enter(ctx, "busy")
+				return retryAfter(t, err)
+			}
+			for i := range 100 {
+				if got, want := refused(), min(shareMaxWait/2+time.Duration(i+1)*step, shareMaxReturn); got != want {
+					t.Fatalf("beside %d organizations, refusal %d comes back after %s, want %s", others, i, got, want)
+				}
+			}
+			// The time that passes brings the next ones closer.
+			time.Sleep(4 * time.Second)
+			if got := refused(); got != shareMaxReturn-4*time.Second+step {
+				t.Fatalf("beside %d organizations, after a while: %s", others, got)
+			}
+			for _, leave := range callers {
+				leave()
+			}
+			synctest.Wait()
+			for _, ticket := range held {
+				ticket.leave()
+			}
+		})
+	}
 }
 
 // A later preparation of an admitted request waits for as long as its caller and its time limit do,
@@ -404,11 +495,13 @@ func TestCPUShareResumes(t *testing.T) {
 	})
 }
 
-// Two PDFs are read at once, each in its request's place. The others wait without a place, in the
-// order of their organizations, and one that comes next gets a reader however slow the others are.
+// Each PDF is read in its request's place, and the others wait without one. The last free reader is for
+// an organization that has none, so slow files of one organization never hold up every other's.
 func TestCPUShareReadsPDFs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		share := newShareTest(t)
+		share.places, share.readers = 4, 3
+		const slow = 20 * time.Second
 		var order events
 		var group sync.WaitGroup
 		read := func(name, org string, takes time.Duration) {
@@ -419,39 +512,85 @@ func TestCPUShareReadsPDFs(t *testing.T) {
 					order.add(name)
 					time.Sleep(takes)
 				}); err != nil {
-					order.add(name + " busy")
+					retryAfter(t, err)
+					order.add(name + " refused")
 				} else if !ticket.holds {
 					t.Errorf("%s lost its place", name)
 				}
 			})
 			synctest.Wait()
 		}
-		read("slow 1", "busy", shareReaderWait)
-		read("slow 2", "busy", shareReaderWait)
-		time.Sleep(time.Second)
-		read("slow 3", "busy", shareReaderWait)
-		read("slow 4", "busy", shareReaderWait)
-		read("slow 5", "busy", shareReaderWait)
-		read("light", "light", 500*time.Millisecond)
-		if got := share.diagnostics(); got.Working != 2 || got.Reading != 2 || got.ReadersWaiting != 4 || got.Waiting != 0 {
+		began := time.Now()
+		read("slow 1", "busy", slow)
+		read("slow 2", "busy", slow)
+		read("slow 3", "busy", slow)
+		read("light 1", "light", time.Second)
+		read("light 2", "light", time.Second)
+		if got := share.diagnostics(); got.Working != 3 || got.Reading != 3 || got.ReadersWaiting != 2 || got.Waiting != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
-		// Other preparations take the place that the waiting PDFs leave.
+		// Another preparation takes the place that the waiting PDFs leave.
 		var others events
-		for i := range 3 {
-			share.queue(&others, fmt.Sprint(i), "busy", largeRequest)
+		share.queue(&others, "other", "busy", largeRequest)
+		if len(others.list()) != 1 {
+			t.Fatal("no preparation ran beside the readers")
 		}
-		if len(others.list()) != 3 {
-			t.Fatalf("%d preparations ran beside the readers", len(others.list()))
+		time.Sleep(2 * time.Second)
+		if got, want := order.list(), []string{"slow 1", "slow 2", "light 1", "light 2"}; !slices.Equal(got, want) {
+			t.Fatalf("order %q, want %q", got, want)
+		}
+		time.Sleep(shareMaxWait)
+		if got := order.list(); len(got) != 5 || got[4] != "slow 3 refused" {
+			t.Fatalf("order %q", got)
 		}
 		group.Wait()
-		if got := order.list(); len(got) != 6 || got[2] != "light" && got[3] != "light" || !slices.Contains(got, "slow 5 busy") {
-			t.Fatalf("order %q", order.list())
+		if took := time.Since(began); took != slow {
+			t.Fatalf("the readers took %s", took)
 		}
 		if got := share.diagnostics(); got.Working != 0 || got.Reading != 0 || got.ReadersWaiting != 0 || got.Refused != 1 || got.TimedOut != 1 {
 			t.Fatalf("diagnostics %+v", got)
 		}
+		// A guest with one reader gives it to whoever comes.
+		share.readers = 1
+		read("alone", "busy", time.Second)
+		group.Wait()
+		if got := order.list(); len(got) != 6 || got[5] != "alone" {
+			t.Fatalf("order %q", got)
+		}
 	})
+}
+
+// A PDF that finds no reader in time refuses its request as the share refuses any other. Another
+// pair of the plan would only wait for the same readers.
+func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
+	catalogtest.UseFallback(t)
+	invoice, err := os.ReadFile("../stogas/inputfiles/testdata/pdf/invoice.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := policy.CompileRouting("", []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}, {By: "random()"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	share := newShareTest(t)
+	waits := 0
+	_, err = catalog.ResolveRequest(catalog.RequestInput{
+		Method: http.MethodPost, Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_file","filename":"a.pdf","file_data":"data:application/pdf;base64,` +
+			base64.StdEncoding.EncodeToString(invoice) + `"}]}]}`),
+		Policy: &policy.Config{
+			Plugins: &policy.Plugins{TextExtraction: policy.TextExtraction{"pdf": policy.TextExtractionAlways}},
+			Routing: policy.Routing{Fallbacks: 2, Query: order},
+		},
+		ReadPDF: func(func(context.Context)) error {
+			waits++
+			return share.refuse(share.org("org_a"), &shareTicket{}, time.Now())
+		},
+	})
+	response := localErrorResponse(err)
+	if waits != 1 || response.status != http.StatusTooManyRequests || response.code() != "rate_limit_exceeded" || response.retryAfter == "" || response.final {
+		t.Fatalf("%d waits for a reader, %d %s with Retry-After %q: %v", waits, response.status, response.code(), response.retryAfter, err)
+	}
 }
 
 // Requests of random sizes that pause, read PDFs, come back for later pairs, leave and time out keep
@@ -482,7 +621,7 @@ func TestCPUShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 				group.Go(func() {
 					failed := func(err error) {
 						switch {
-						case errors.Is(err, errCPUShare):
+						case errors.Is(err, billing.ErrRateLimit):
 							refused.Add(1)
 						case errors.Is(err, context.Canceled) && leaves:
 							left.Add(1)
@@ -576,7 +715,7 @@ func TestCPUShareRefusalIsARateLimitAnswer(t *testing.T) {
 		}
 		response := testResponse(ctx)
 		// The writer rounds the wait up and spreads callers over a second.
-		if after := response.Header().Get("Retry-After"); response.Code != 429 || after != "1" && after != "2" || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
+		if after := response.Header().Get("Retry-After"); response.Code != 429 || after != "3" && after != "4" || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
 			t.Fatalf("answer %d %q %s", response.Code, after, response.Body.String())
 		}
 		gone := newTestRequest(t)
@@ -731,7 +870,6 @@ func BenchmarkCPUShare(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				_ = ticket.pause()
 				ticket.leave()
 			}
 		})

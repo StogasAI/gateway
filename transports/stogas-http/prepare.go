@@ -16,7 +16,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -197,11 +196,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time, preparation 
 		Pause:       ticket.pause,
 		ReadPDF: func(read func(context.Context)) error {
 			// A client that leaves ends the reader of its file.
-			err := ticket.read(func() { read(ctx.request.Context()) })
-			if errors.Is(err, errCPUShare) {
-				return inputfiles.ErrPDFBusy
-			}
-			return err
+			return ticket.read(func() { read(ctx.request.Context()) })
 		},
 		CompileRequestPolicy: func(raw []byte) (*policy.Request, error) {
 			compiled, err := policy.CompileRequest(raw, keyConfig.Claims.OrganizationID, credential.EncryptionKeys)
