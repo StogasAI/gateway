@@ -172,14 +172,15 @@ func TestEachCallIsAnAttemptWithItsOwnTimeAndProviderIDs(t *testing.T) {
 // A call that the gateway stops ends as a cancellation, because that is how the provider's client sees
 // it. The attempt records why the gateway stopped it.
 func TestAStoppedCallRecordsWhyTheGatewayStoppedIt(t *testing.T) {
+	state := testCallState(schemas.OpenAI, schemas.ChatCompletionRequest)
+	ctx := testCallContext(t, state)
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		_, _ = io.Copy(io.Discard, request.Body)
+		// The attempt has started, so it lasts at least this long.
+		time.AfterFunc(20*time.Millisecond, ctx.Cancel)
 		<-request.Context().Done()
 	}))
 	t.Cleanup(server.Close)
-	state := testCallState(schemas.OpenAI, schemas.ChatCompletionRequest)
-	ctx := testCallContext(t, state)
-	time.AfterFunc(20*time.Millisecond, ctx.Cancel)
 	_, failure := testProviders(t, schemas.OpenAI, server.URL).Call(ctx, testCall(schemas.OpenAI, "gpt-5", false, false))
 	if outcome.Of(failure) != outcome.Cancelled {
 		t.Fatalf("the stopped call ended as %+v", failure)
