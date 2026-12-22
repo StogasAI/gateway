@@ -1,5 +1,5 @@
 deployments:
-  modelId: glm-5.3-flash-uncensored
+  modelId: glm-5.3-flash-uncensored-dealignai
   routeIds: [chutes-chat-completions-tee]
   upstream:
     model: dealignai/GLM-5.3-Flash-UNCENSORED-TEE

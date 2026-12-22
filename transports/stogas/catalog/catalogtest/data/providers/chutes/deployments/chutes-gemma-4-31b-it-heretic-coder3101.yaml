@@ -1,5 +1,5 @@
 deployments:
-  modelId: gemma-4-31b-it-heretic
+  modelId: gemma-4-31b-it-heretic-coder3101
   routeIds: [chutes-chat-completions-tee]
   upstream:
     model: coder3101/gemma-4-31B-it-heretic-TEE

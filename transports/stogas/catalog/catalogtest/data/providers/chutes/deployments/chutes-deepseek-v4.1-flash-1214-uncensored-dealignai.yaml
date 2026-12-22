@@ -1,5 +1,5 @@
 deployments:
-  modelId: deepseek-v4.1-flash-1214-uncensored
+  modelId: deepseek-v4.1-flash-1214-uncensored-dealignai
   routeIds: [chutes-chat-completions-tee]
   upstream:
     model: dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-TEE

@@ -13,4 +13,4 @@ models:
   weightsUrl: https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED
   refusalsRemoved: true
   releaseDate: 2026-12-14
-  succeeds: deepseek-v4.1-flash-1017-uncensored
+  succeeds: deepseek-v4.1-flash-1017-uncensored-dealignai

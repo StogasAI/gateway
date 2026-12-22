@@ -1,5 +1,5 @@
 deployments:
-  modelId: qwen3.8-27b-uncensored
+  modelId: qwen3.8-27b-uncensored-orcarouter
   routeIds: [chutes-chat-completions-tee]
   upstream:
     model: orcarouter/Qwen3.8-27B-Uncensored-TEE

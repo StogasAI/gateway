@@ -83,7 +83,7 @@ type chutesReasoningControl struct {
 
 func chutesReasoningWireControl(deploymentID string, requested string) (chutesReasoningControl, bool) {
 	switch deploymentID {
-	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored":
+	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored-orcarouter":
 		if requested == "none" {
 			thinking := false
 			return chutesReasoningControl{Thinking: &thinking}, true
@@ -113,7 +113,7 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 			return chutesReasoningControl{Effort: requested}, true
 		}
 		return chutesReasoningControl{}, false
-	case "chutes-kimi-k3", "chutes-glm-5.3-flash-uncensored":
+	case "chutes-kimi-k3", "chutes-glm-5.3-flash-uncensored-dealignai":
 		if requested != "low" && requested != "high" && requested != "max" {
 			return chutesReasoningControl{}, false
 		}
@@ -127,9 +127,9 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 		return chutesReasoningControl{Effort: requested, Thinking: &thinking}, true
 	case "chutes-deepseek-v4-pro-0813-unknown-hosted",
 		"chutes-deepseek-v4.1-flash-1017-unknown-hosted",
-		"chutes-deepseek-v4.1-flash-1017-uncensored",
+		"chutes-deepseek-v4.1-flash-1017-uncensored-dealignai",
 		"chutes-deepseek-v4.1-flash-1214",
-		"chutes-deepseek-v4.1-flash-1214-uncensored":
+		"chutes-deepseek-v4.1-flash-1214-uncensored-dealignai":
 		// Chutes passes both to DeepSeek's chat template, which reasons less at low than at high and
 		// not at all with the switch off (captures chutes/deepseek-reasoning-efforts,
 		// chutes/tee-reasoning-controls and chutes/deepseek-1214-uncensored-reasoning).
@@ -145,14 +145,14 @@ func chutesReasoningWireControl(deploymentID string, requested string) (chutesRe
 
 func chutesReasoningEnabledWireControl(deploymentID string, enabled bool) (chutesReasoningControl, bool) {
 	switch deploymentID {
-	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored":
+	case "chutes-qwen3.8-27b", "chutes-qwen3.8-27b-uncensored-orcarouter":
 		if enabled {
 			return chutesReasoningControl{}, false
 		}
 		return chutesReasoningControl{Thinking: &enabled}, true
 	case "chutes-gemma-4-26b-a4b",
 		"chutes-gemma-4-31b",
-		"chutes-gemma-4-31b-it-heretic",
+		"chutes-gemma-4-31b-it-heretic-coder3101",
 		"chutes-glm-5.1",
 		"chutes-qwen3.5-27b",
 		"chutes-qwen3.6-27b":
