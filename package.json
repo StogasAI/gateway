@@ -30,6 +30,6 @@
 		"@bjorn3/browser_wasi_shim": "0.4.2"
 	},
 	"devDependencies": {
-		"prettier": "3.9.10"
+		"prettier": "3.10.3"
 	}
 }
