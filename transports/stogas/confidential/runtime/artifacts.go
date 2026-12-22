@@ -1,12 +1,15 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"strconv"
@@ -48,9 +51,9 @@ func newEvidenceClient() *http.Client {
 	}}
 }
 
-// Artifacts downloads the files that the evidence origins hold under their SHA-256 digests. It
-// tries each origin in turn and returns only bytes of the stated size and digest, so an origin
-// can withhold a file but never change one.
+// Artifacts downloads the files that the evidence origins hold under their digests. It tries each
+// origin in turn and returns only bytes of the stated size and digest, so an origin can withhold a
+// file but never change one.
 type Artifacts struct {
 	client  *http.Client
 	origins []string
@@ -66,18 +69,19 @@ func NewArtifacts(environment, localOrigin string) *Artifacts {
 	return &Artifacts{client: newEvidenceClient(), origins: origins}
 }
 
-// CatalogFile downloads a catalog's root or one of its parts.
+// CatalogFile downloads a catalog's root or one of its parts by its SHA-512, which ties the file to
+// the signature over the evidence that approves the catalog.
 func (a *Artifacts) CatalogFile(ctx context.Context, digest string, size, limit int64) ([]byte, error) {
-	return a.download(ctx, "/catalog/blobs/sha256/", digest, ".json", size, limit)
+	return a.download(ctx, sha512.New(), "/catalog/blobs/sha512/", digest, ".json", size, limit)
 }
 
 // NetworkList downloads one version of a network list as gzip text. The generation that named the
-// version and its digest make the name of its file.
+// version and its SHA-256 make the name of its file.
 func (a *Artifacts) NetworkList(ctx context.Context, version int64, digest string, size, limit int64) ([]byte, error) {
 	if version < 1 {
 		return nil, errors.New("invalid network list version")
 	}
-	return a.download(ctx, "/network-lists/blobs/"+strconv.FormatInt(version, 10)+"-", digest, ".gz", size, limit)
+	return a.download(ctx, sha256.New(), "/network-lists/blobs/"+strconv.FormatInt(version, 10)+"-", digest, ".gz", size, limit)
 }
 
 // NetworkListIndex downloads the file that names the current version of each network list, from
@@ -89,21 +93,21 @@ func (a *Artifacts) NetworkListIndex(ctx context.Context, limit int64) ([]byte, 
 	}
 	var failures []error
 	for _, origin := range a.origins {
-		bytes, err := a.fetch(ctx, origin+"/network-lists/latest.json", limit)
+		index, err := a.fetch(ctx, origin+"/network-lists/latest.json", limit)
 		if err == nil {
-			return bytes, nil
+			return index, nil
 		}
 		failures = append(failures, err)
 	}
 	return nil, errors.Join(failures...)
 }
 
-func (a *Artifacts) download(ctx context.Context, prefix, digest, suffix string, size, limit int64) ([]byte, error) {
+func (a *Artifacts) download(ctx context.Context, hasher hash.Hash, prefix, digest, suffix string, size, limit int64) ([]byte, error) {
 	if size < 1 || size > limit {
 		return nil, errors.New("invalid artifact size")
 	}
 	decoded, err := hex.DecodeString(digest)
-	if err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != digest {
+	if err != nil || len(decoded) != hasher.Size() || hex.EncodeToString(decoded) != digest {
 		return nil, errors.New("invalid artifact digest")
 	}
 	if len(a.origins) == 0 {
@@ -111,17 +115,18 @@ func (a *Artifacts) download(ctx context.Context, prefix, digest, suffix string,
 	}
 	var failures []error
 	for _, origin := range a.origins {
-		bytes, err := a.fetch(ctx, origin+prefix+digest+suffix, size)
+		data, err := a.fetch(ctx, origin+prefix+digest+suffix, size)
 		if err != nil {
 			failures = append(failures, err)
 			continue
 		}
-		sum := sha256.Sum256(bytes)
-		if int64(len(bytes)) != size || hex.EncodeToString(sum[:]) != digest {
+		hasher.Reset()
+		hasher.Write(data)
+		if int64(len(data)) != size || !bytes.Equal(hasher.Sum(nil), decoded) {
 			failures = append(failures, errors.New("artifact digest differs"))
 			continue
 		}
-		return bytes, nil
+		return data, nil
 	}
 	return nil, errors.Join(failures...)
 }
@@ -141,14 +146,14 @@ func (a *Artifacts) fetch(parent context.Context, url string, limit int64) ([]by
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("artifact delivery failed with HTTP %d", response.StatusCode)
 	}
-	bytes, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(bytes)) > limit {
+	if int64(len(data)) > limit {
 		return nil, errors.New("artifact exceeds its size")
 	}
-	return bytes, nil
+	return data, nil
 }
 
 func (a *Artifacts) close() {

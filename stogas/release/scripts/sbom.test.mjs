@@ -94,15 +94,18 @@ test('the bill of materials lists what each program in the image links', (t) => 
 		result.dependencies.length - 1 + result.compositions[1].dependencies.length
 	);
 
-	// A program's hash is the hash of its file in the image, and a crate's the hash of its archive.
-	assert.deepEqual(components[ntpd].hashes, [{ alg: 'SHA-256', content: hex('3') }]);
+	// A program has the hash of its file in the image, and a crate the one of its archive.
+	assert.deepEqual(components[ntpd].hashes, [{ alg: 'SHA-512', content: hex('3', 128) }]);
+	assert.deepEqual(components[`${gateway}#transports/cmd/stogas-gateway`].hashes, [
+		{ alg: 'SHA-512', content: hex('2', 128) }
+	]);
 	assert.equal(components[ntpd].type, 'application');
 	assert.deepEqual(components['pkg:cargo/digest@0.10.7'].hashes, [
 		{ alg: 'SHA-256', content: hex('6') }
 	]);
 	assert.equal(components[ntpProto].hashes, undefined);
 	assert.deepEqual(components['pkg:generic/linux-libre@6.18.67'].hashes, [
-		{ alg: 'SHA-256', content: hex('b') }
+		{ alg: 'SHA-512', content: hex('b', 128) }
 	]);
 	assert.deepEqual(components['pkg:golang/github.com/google/uuid@v1.6.0'].hashes, [
 		{ alg: 'SHA-256', content: '348bda24330eb231c0f27d630212d2833ac0cf2d4782bfa136b6f9edefbde05d' }
@@ -174,7 +177,10 @@ test('the bill of materials lists what each program in the image links', (t) => 
 			manufacturer: stogas,
 			name: 'stogas-gateway',
 			version: 'v1.2.3',
-			hashes: [{ alg: 'SHA-256', content: hex('a') }],
+			hashes: [
+				{ alg: 'SHA-256', content: hex('a') },
+				{ alg: 'SHA-512', content: hex('c', 128) }
+			],
 			licenses: [{ expression: 'Apache-2.0', acknowledgement: 'declared' }],
 			purl: gateway
 		},

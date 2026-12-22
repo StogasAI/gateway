@@ -32,7 +32,7 @@ func readTestCatalog() ([]byte, map[string][]byte, error) {
 	return ReadBuild(files)
 }
 
-// testFiles is the test catalog's root and every file that it names, by SHA-256 in hex.
+// testFiles is the test catalog's root and every file that it names, by SHA-512 in hex.
 func testFiles(tb testing.TB) ([]byte, map[string][]byte) {
 	tb.Helper()
 	root, files, err := readTestCatalog()
@@ -128,7 +128,7 @@ func testCatalogRelease(tb testing.TB) testRelease {
 	}
 	read := func(named any) map[string]any {
 		var file map[string]any
-		if err := json.Unmarshal(files[named.(map[string]any)["sha256"].(string)], &file); err != nil {
+		if err := json.Unmarshal(files[named.(map[string]any)["sha512"].(string)], &file); err != nil {
 			tb.Fatal(err)
 		}
 		return file
@@ -177,7 +177,7 @@ func (r testRelease) files(tb testing.TB) ([]byte, map[string][]byte) {
 		}
 		name := hexDigest(data)
 		file := named.(map[string]any)
-		file["sha256"], file["size"] = name, len(data)
+		file["sha512"], file["size"] = name, len(data)
 		files[name] = data
 	}
 	for index, part := range r.parts {
@@ -258,7 +258,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 	// the day that it retired.
 	held := make(map[string][]byte, len(after))
 	for _, file := range after {
-		held[file.SHA256] = files[file.SHA256]
+		held[file.SHA512] = files[file.SHA512]
 	}
 	if _, err := snapshotFromFiles(root, held, Identity{}, before); err == nil || !strings.Contains(err.Error(), "in effect but missing") {
 		t.Fatalf("a release without a part in effect loaded: %v", err)
@@ -275,7 +275,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 	if _, err := snap.parseModelSelection("azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
 		t.Fatalf("azure-gpt-6-luna: %v, want it retired on 2128-03-11", err)
 	}
-	if _, ok := snap.files[dated[0].SHA256]; ok || len(snap.files) != len(held) {
+	if _, ok := snap.files[dated[0].SHA512]; ok || len(snap.files) != len(held) {
 		t.Fatal("the release holds a file that it did not come with")
 	}
 }
@@ -351,7 +351,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 				}
 				held = make(map[string][]byte, len(inEffect))
 				for _, file := range inEffect {
-					held[file.SHA256] = files[file.SHA256]
+					held[file.SHA512] = files[file.SHA512]
 				}
 			}
 			snap, err := snapshotFromFiles(root, held, Identity{}, at)
@@ -398,7 +398,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	held := maps.Clone(files)
 	for _, part := range named.Parts {
 		if !part.Serves() {
-			delete(held, part.SHA256)
+			delete(held, part.SHA512)
 		}
 	}
 	if len(held) == len(files) {
@@ -588,9 +588,9 @@ func TestDeploymentsServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
 }
 
 func TestNamedFilesCheckWhatARootNames(t *testing.T) {
-	name := func(n int) string { return fmt.Sprintf("%064x", n) }
+	name := func(n int) string { return fmt.Sprintf("%0128x", n) }
 	part := func(n, size int, through string) string {
-		return `{"sha256":"` + name(n) + `","size":` + strconv.Itoa(size) + `,"through":` + through + `}`
+		return `{"sha512":"` + name(n) + `","size":` + strconv.Itoa(size) + `,"through":` + through + `}`
 	}
 	const chains = 4096
 	parts := func(count, size int) string {
@@ -604,7 +604,7 @@ func TestNamedFilesCheckWhatARootNames(t *testing.T) {
 		return []byte(`{"schema":"` + catalogSchema + `","parts":[` + parts + `],"chains":` + chains + `}`)
 	}
 	chainsFile := func(n, size int) string {
-		return `{"sha256":"` + name(n) + `","size":` + strconv.Itoa(size) + `}`
+		return `{"sha512":"` + name(n) + `","size":` + strconv.Itoa(size) + `}`
 	}
 	root := func(parts string) []byte { return rootWithChains(parts, chainsFile(chains, 1)) }
 	named, err := namedFiles(root(part(1, 1, "null") + "," + part(2, 3, `"2028-02-29"`)))
@@ -623,8 +623,9 @@ func TestNamedFilesCheckWhatARootNames(t *testing.T) {
 		"another schema":                      {[]byte(`{"schema":"stogas.catalog.v8","parts":[]}`), "unsupported"},
 		"no root":                             {nil, "size is outside"},
 		"a large root":                        {append(root(""), bytes.Repeat([]byte(" "), rootSizeLimit)...), "size is outside"},
-		"an uppercase digest":                 {root(`{"sha256":"` + strings.Repeat("A", 64) + `","size":1,"through":null}`), "invalid part"},
-		"a short digest":                      {root(`{"sha256":"` + strings.Repeat("a", 63) + `","size":1,"through":null}`), "invalid part"},
+		"an uppercase digest":                 {root(`{"sha512":"` + strings.Repeat("A", 128) + `","size":1,"through":null}`), "invalid part"},
+		"a short digest":                      {root(`{"sha512":"` + strings.Repeat("a", 127) + `","size":1,"through":null}`), "invalid part"},
+		"a digest of SHA-256's length":        {root(`{"sha512":"` + strings.Repeat("a", 64) + `","size":1,"through":null}`), "invalid part"},
 		"an empty part":                       {root(part(1, 0, "null")), "invalid part"},
 		"a large part":                        {root(part(1, mebibyte+1, "null")), "invalid part"},
 		"a repeated part":                     {root(part(1, 1, "null") + "," + part(1, 1, "null")), "invalid part"},
@@ -755,7 +756,7 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 	if _, err := snapshotFromFiles(root, files, Identity{}, time.Time{}); err != nil {
 		t.Fatalf("the rewritten test catalog was refused: %v", err)
 	}
-	chains := release.root["chains"].(map[string]any)["sha256"].(string)
+	chains := release.root["chains"].(map[string]any)["sha512"].(string)
 	withoutChains := maps.Clone(files)
 	delete(withoutChains, chains)
 	if _, err := snapshotFromFiles(root, withoutChains, Identity{}, time.Time{}); err == nil || !strings.Contains(err.Error(), "chain hashes is missing") {
@@ -769,7 +770,7 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 			}
 		},
 		"a file that the root does not name": func(files map[string][]byte) {
-			files[strings.Repeat("0", 64)] = []byte(`{}`)
+			files[strings.Repeat("0", 128)] = []byte(`{}`)
 		},
 	} {
 		changed := maps.Clone(files)
@@ -778,7 +779,7 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 			t.Fatalf("a release with %s loaded: %v", problem, err)
 		}
 	}
-	if _, err := snapshotFromFiles(root, files, Identity{Sequence: 1, Digest: "sha256:" + strings.Repeat("0", 64)}, time.Time{}); err == nil ||
+	if _, err := snapshotFromFiles(root, files, Identity{Sequence: 1, Digest: "sha512:" + strings.Repeat("0", 128)}, time.Time{}); err == nil ||
 		!strings.Contains(err.Error(), "does not match the signed release") {
 		t.Fatalf("a root under another digest loaded: %v", err)
 	}
@@ -788,7 +789,7 @@ func TestActiveCatalogServesTheRootWithItsRelease(t *testing.T) {
 	prior := active.Load()
 	t.Cleanup(func() { active.Store(prior) })
 	root, files := testFiles(t)
-	identity := Identity{Sequence: 7, Digest: "sha256:" + hexDigest(root)}
+	identity := Identity{Sequence: 7, Digest: "sha512:" + hexDigest(root)}
 	if err := InstallApproved(root, files, identity, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -817,7 +818,7 @@ func TestActiveCatalogServesTheRootWithItsRelease(t *testing.T) {
 			t.Fatalf("file %s is not served: %v", name, err)
 		}
 	}
-	if _, ok := ActiveFile(strings.Repeat("0", 64)); ok {
+	if _, ok := ActiveFile(strings.Repeat("0", 128)); ok {
 		t.Fatal("a file that the release did not come with was served")
 	}
 }

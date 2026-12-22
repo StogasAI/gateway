@@ -9,7 +9,7 @@ export const pins = JSON.parse(
 	readFileSync(fileURLToPath(new URL('../pins.lock.json', import.meta.url)))
 ).releaseSources;
 export const upstream = 'e'.repeat(40);
-export const hex = (digit) => digit.repeat(64);
+export const hex = (digit, length = 64) => digit.repeat(length);
 
 const crate = (name, version, license, { authors = [], path = false, repository } = {}) => ({
 	name,
@@ -124,11 +124,11 @@ const built = {
 	'gpl-source': ['glibc-2.41.tar.xz', 'linux-libre-6.18.67.tar.xz'],
 	programs: {
 		init: {
-			sha256: hex('1'),
+			sha512: hex('1', 128),
 			go: goProgram('init', 'stogas-gateway-init', ['\tdep\tgolang.org/x/sys\tv0.50.0\t'])
 		},
 		'stogas/gateway.init': {
-			sha256: hex('2'),
+			sha512: hex('2', 128),
 			go: goProgram('stogas/gateway.init', 'stogas-gateway', [
 				'\tdep\tgithub.com/google/uuid\tv1.6.0\t',
 				'\tdep\tgithub.com/mark3labs/mcp-go\tv1.5.0',
@@ -139,8 +139,8 @@ const built = {
 				'\tdep\texample.com/old\tv2.0.0+incompatible\t'
 			])
 		},
-		'stogas/ntp-daemon': { sha256: hex('3') },
-		'stogas/pdftext': { sha256: hex('4') }
+		'stogas/ntp-daemon': { sha512: hex('3', 128) },
+		'stogas/pdftext': { sha512: hex('4', 128) }
 	}
 };
 
@@ -199,8 +199,8 @@ export function fixture(t, change = (value) => value) {
 	write(
 		'result/release-manifest.json',
 		JSON.stringify({
-			artifacts: { 'gateway.igvm': { sha256: hex('a') } },
-			build: { kernel_version: '6.18.67', linux_bz_image_sha256: hex('b') }
+			artifacts: { 'gateway.igvm': { sha256: hex('a'), sha512: hex('c', 128) } },
+			build: { kernel_version: '6.18.67', linux_bz_image_sha512: hex('b', 128) }
 		})
 	);
 	write('result/bom.json', JSON.stringify(change(structuredClone(built))));

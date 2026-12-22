@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,12 +25,12 @@ import (
 func TestCatalogArtifactRecoveryValidatesBytesAndFixedPaths(t *testing.T) {
 	fixture := evidenceFixture(t)
 	payload := []byte(`{"catalog":"accepted"}`)
-	sum := sha256.Sum256(payload)
-	digest := "sha256:" + hex.EncodeToString(sum[:])
+	sum := sha512.Sum512(payload)
+	digest := "sha512:" + hex.EncodeToString(sum[:])
 	var primaryReads, replicaReads atomic.Int32
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		primaryReads.Add(1)
-		if r.URL.Path != "/catalog/blobs/sha256/"+digest[7:]+".json" {
+		if r.URL.Path != "/catalog/blobs/sha512/"+digest[7:]+".json" {
 			t.Error("wrong artifact path")
 		}
 		_, _ = w.Write([]byte(`{"catalog":"altered"}`))
@@ -41,27 +42,31 @@ func TestCatalogArtifactRecoveryValidatesBytesAndFixedPaths(t *testing.T) {
 	}))
 	defer replica.Close()
 	e := fixtureEvidence(t, fixture, primary.URL, replica.URL)
-	got, err := e.artifact(t.Context(), digest, int64(len(payload)), 100)
+	got, err := e.root(t.Context(), digest, int64(len(payload)))
 	if err != nil || string(got) != string(payload) || primaryReads.Load() != 1 || replicaReads.Load() != 1 {
 		t.Fatalf("replica recovery: %s %v", got, err)
 	}
-	for _, bad := range []string{"https://other.test", "sha256:../secret", "sha256:" + strings.ToUpper(digest[7:]), digest + "0"} {
-		if _, err := e.artifact(t.Context(), bad, int64(len(payload)), 100); err == nil {
+	weaker := sha256.Sum256(payload)
+	for _, bad := range []string{
+		"https://other.test", "sha512:../secret", "sha512:" + strings.ToUpper(digest[7:]), digest + "0", digest[7:],
+		"sha256:" + hex.EncodeToString(weaker[:]), "sha512:" + hex.EncodeToString(weaker[:]), "sha256:" + digest[7:],
+	} {
+		if _, err := e.root(t.Context(), bad, int64(len(payload))); err == nil {
 			t.Fatalf("accepted digest %q", bad)
 		}
 	}
 	if primaryReads.Load() != 1 || replicaReads.Load() != 1 {
 		t.Fatal("invalid digest caused network work")
 	}
-	if _, err := e.artifact(t.Context(), digest, int64(len(payload)-1), 100); err == nil {
+	if _, err := e.root(t.Context(), digest, int64(len(payload)-1)); err == nil {
 		t.Fatal("accepted oversized decoded artifact")
 	}
-	if _, err := e.artifact(t.Context(), digest, int64(len(payload)+1), 100); err == nil {
+	if _, err := e.root(t.Context(), digest, int64(len(payload)+1)); err == nil {
 		t.Fatal("accepted artifact shorter than its signed size")
 	}
 	reads := primaryReads.Load() + replicaReads.Load()
-	for _, size := range []int64{0, -1, 101} {
-		if _, err := e.artifact(t.Context(), digest, size, 100); err == nil {
+	for _, size := range []int64{0, -1, catalog.MaxRootBytes + 1} {
+		if _, err := e.root(t.Context(), digest, size); err == nil {
 			t.Fatal("accepted invalid approved size")
 		}
 	}
@@ -70,7 +75,7 @@ func TestCatalogArtifactRecoveryValidatesBytesAndFixedPaths(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := e.artifact(ctx, digest, int64(len(payload)), 100); err == nil {
+	if _, err := e.root(ctx, digest, int64(len(payload))); err == nil {
 		t.Fatal("ignored cancellation")
 	}
 }
@@ -112,8 +117,8 @@ func TestApprovedCatalogSelectionRespectsGatewayCompatibility(t *testing.T) {
 func TestRejectedCatalogIsNotDownloadedAgain(t *testing.T) {
 	fixture := evidenceFixture(t)
 	payload := []byte(`{"catalog":"not installable"}`)
-	sum := sha256.Sum256(payload)
-	digest := "sha256:" + hex.EncodeToString(sum[:])
+	sum := sha512.Sum512(payload)
+	digest := "sha512:" + hex.EncodeToString(sum[:])
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reads.Add(1)
@@ -144,7 +149,7 @@ func TestRefusedCatalogLeavesOlderApprovedCatalogInUse(t *testing.T) {
 	var reads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
-		data, ok := artifacts[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/catalog/blobs/sha256/"), ".json")]
+		data, ok := artifacts[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/catalog/blobs/sha512/"), ".json")]
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -158,11 +163,11 @@ func TestRefusedCatalogLeavesOlderApprovedCatalogInUse(t *testing.T) {
 	makeCatalog := func(sequence uint64, root []byte, served bool) approvedCatalog {
 		approved := approvedCatalog{ID: "catalog-" + strconv.FormatUint(sequence, 10)}
 		approved.Release.Sequence, approved.Release.MinimumGatewaySequence = sequence, 4
-		sum := sha256.Sum256(root)
+		sum := sha512.Sum512(root)
 		if served {
 			artifacts[hex.EncodeToString(sum[:])] = root
 		}
-		approved.Release.RootDigest, approved.Release.RootSizeBytes = "sha256:"+hex.EncodeToString(sum[:]), int64(len(root))
+		approved.Release.RootDigest, approved.Release.RootSizeBytes = "sha512:"+hex.EncodeToString(sum[:]), int64(len(root))
 		return approved
 	}
 	// The active catalog is process state; no other test approves these bytes as catalog 7.
@@ -192,7 +197,7 @@ func TestRefusedCatalogLeavesOlderApprovedCatalogInUse(t *testing.T) {
 	}
 }
 
-// testCatalog is the test catalog: its root and every file that it names, by SHA-256 in hex.
+// testCatalog is the test catalog: its root and every file that it names, by SHA-512 in hex.
 func testCatalog(t *testing.T) (root []byte, files map[string][]byte) {
 	t.Helper()
 	root, files, err := catalogtest.Files()
@@ -223,12 +228,12 @@ func changedCatalog(t *testing.T, author string, positions ...int) (root []byte,
 	}
 	for _, entry := range named {
 		file := entry.(map[string]any)
-		data := append(bytes.Clone(files[file["sha256"].(string)]), ' ')
-		delete(files, file["sha256"].(string))
-		sum := sha256.Sum256(data)
-		file["sha256"], file["size"] = hex.EncodeToString(sum[:]), len(data)
-		files[file["sha256"].(string)] = data
-		changed = append(changed, file["sha256"].(string))
+		data := append(bytes.Clone(files[file["sha512"].(string)]), ' ')
+		delete(files, file["sha512"].(string))
+		sum := sha512.Sum512(data)
+		file["sha512"], file["size"] = hex.EncodeToString(sum[:]), len(data)
+		files[file["sha512"].(string)] = data
+		changed = append(changed, file["sha512"].(string))
 	}
 	root, err := json.Marshal(listed)
 	if err != nil {
@@ -239,14 +244,14 @@ func changedCatalog(t *testing.T, author string, positions ...int) (root []byte,
 
 func TestNewCatalogDownloadsOnlyTheFilesThatChanged(t *testing.T) {
 	hexDigest := func(data []byte) string {
-		sum := sha256.Sum256(data)
+		sum := sha512.Sum512(data)
 		return hex.EncodeToString(sum[:])
 	}
 	artifacts := map[string][]byte{}
 	var mu sync.Mutex
 	var requested []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/catalog/blobs/sha256/"), ".json")
+		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/catalog/blobs/sha512/"), ".json")
 		mu.Lock()
 		defer mu.Unlock()
 		requested = append(requested, name)
@@ -259,7 +264,7 @@ func TestNewCatalogDownloadsOnlyTheFilesThatChanged(t *testing.T) {
 	e.summary.Gateways = []approvedGateway{gateway}
 	// The active catalog is process state; no other test approves these bytes as catalogs 20 to 22.
 	root, files := testCatalog(t)
-	if err := catalog.InstallApproved(root, files, catalog.Identity{Sequence: 20, Digest: "sha256:" + hexDigest(root)}, e.now()); err != nil {
+	if err := catalog.InstallApproved(root, files, catalog.Identity{Sequence: 20, Digest: "sha512:" + hexDigest(root)}, e.now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, release := range []struct {
@@ -275,7 +280,7 @@ func TestNewCatalogDownloadsOnlyTheFilesThatChanged(t *testing.T) {
 		maps.Copy(artifacts, files)
 		approved := approvedCatalog{ID: "catalog-" + strconv.FormatUint(release.sequence, 10)}
 		approved.Release.Sequence, approved.Release.MinimumGatewaySequence = release.sequence, 4
-		approved.Release.RootDigest, approved.Release.RootSizeBytes = "sha256:"+hexDigest(root), int64(len(root))
+		approved.Release.RootDigest, approved.Release.RootSizeBytes = "sha512:"+hexDigest(root), int64(len(root))
 		e.summary.Catalogs = []approvedCatalog{approved}
 		requested = nil
 		if err := e.updateCatalog(t.Context(), "gateway"); err != nil || !approved.active() {
@@ -292,9 +297,9 @@ func TestNewCatalogDownloadsOnlyTheFilesThatChanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, file := range inEffect {
-			held, ok := catalog.ActiveFile(file.SHA256)
-			if text, err := held.Text(); !ok || err != nil || !bytes.Equal(text, files[file.SHA256]) {
-				t.Fatalf("catalog %d does not hold its file %s: %v", release.sequence, file.SHA256, err)
+			held, ok := catalog.ActiveFile(file.SHA512)
+			if text, err := held.Text(); !ok || err != nil || !bytes.Equal(text, files[file.SHA512]) {
+				t.Fatalf("catalog %d does not hold its file %s: %v", release.sequence, file.SHA512, err)
 			}
 		}
 	}
@@ -312,7 +317,7 @@ func TestCatalogFailureNamesItsReadinessReason(t *testing.T) {
 	}
 	approved := approvedCatalog{ID: "catalog"}
 	approved.Release.Sequence, approved.Release.MinimumGatewaySequence = 9, 4
-	digest := "sha256:" + strings.Repeat("0", 64)
+	digest := "sha512:" + strings.Repeat("0", 128)
 	approved.Release.RootDigest, approved.Release.RootSizeBytes = digest, 1
 	e.summary.Catalogs = []approvedCatalog{approved}
 	if reason := catalogReason(e.updateCatalog(t.Context(), "gateway")); reason != errCatalogUnavailable.Error() {

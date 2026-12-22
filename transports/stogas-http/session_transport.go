@@ -222,14 +222,14 @@ func emptySessionBody(body io.Reader) bool {
 }
 
 // isCatalogReadPath reports whether a GET of the path reads the public catalog: the root, one part
-// by its SHA-256 or the model list. A session carries these so that a client that reaches the
+// by its SHA-512 or the model list. A session carries these so that a client that reaches the
 // gateway only through E2EE reads them from the verified gateway too.
 func isCatalogReadPath(path string) bool {
 	if path == "/v1/catalog" || path == "/v1/models" {
 		return true
 	}
 	digest, ok := strings.CutPrefix(path, catalogPartsPath)
-	if !ok || len(digest) != 64 {
+	if !ok || len(digest) != 128 {
 		return false
 	}
 	for _, character := range []byte(digest) {

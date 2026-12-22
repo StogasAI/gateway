@@ -20,15 +20,11 @@ function fixture(t) {
 test('source digests match the shared release identity', (t) => {
 	const root = fixture(t);
 	// The same value the verifier and catalog release tooling compute.
-	assert.equal(
-		sourceDigest(root),
-		'887904a1ae03e4449f05e05fb147314cf9c8c428d3eec00179e0d7f56fc3a853'
-	);
+	const digest =
+		'41d7b8c11761f825987c64c70ed21ce6babd9eeabc4d63a9a812d5e5d8a609347895c59545518c5ce87355451889dcadfcdfdffab462d95b6142e49e7b471ce1';
+	assert.equal(sourceDigest(root), digest);
 	chmodSync(join(root, 'a'), 0o644);
-	assert.notEqual(
-		sourceDigest(root),
-		'887904a1ae03e4449f05e05fb147314cf9c8c428d3eec00179e0d7f56fc3a853'
-	);
+	assert.notEqual(sourceDigest(root), digest);
 });
 
 test('source digests reject links', (t) => {

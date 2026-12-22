@@ -29,9 +29,9 @@ Everything that can change the image is in the tagged commit. Besides the files,
 4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
 6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `THIRD-PARTY-NOTICES` with `scripts/notices.mjs` from the result's `bom.json`, which is not a release file.
-7. Adds the hash and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
+7. Adds the hashes and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
 
-A source digest identifies a directory with SHA-256 instead of Git's SHA-1. It is the SHA-256 of the canonical JSON array with one `{"mode","path","sha256"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha256` is the file's SHA-256 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
+A source digest identifies a directory with SHA-512 instead of Git's SHA-1. It is the SHA-512 of the canonical JSON array with one `{"mode","path","sha512"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha512` is the file's SHA-512 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 
 Guix builds each package without network access, and every download must match its pinned hash. Guix substitute servers do not carry the custom packages (Go, Linux, the image builder, `igvmmeasure`, ntpd-rs, the verifier, and the PDF reader), so Guix builds them from source. Unmodified Guix packages such as GCC and Rust can come from the Guix substitute servers, which build them through the Guix full-source bootstrap. The pinned Guix commit is one that `ci.guix.gnu.org` built, so the build downloads Guix's own compiled modules too. To build all of them locally instead, run the Guix daemon with `--no-substitutes`.
 
@@ -81,14 +81,13 @@ Guix applies each patch with zero fuzz.
 
 ## Outputs
 
-| File                                                                                                  | Use                                                                                                           |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `gateway.igvm`, `release-manifest.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`, `gpl-source.tar` | Published in the GitHub release with a build attestation.                                                     |
-| `sbom.cdx.json`                                                                                       | Published with them as the bill of materials, named in the same attestation and attested again for the image. |
-| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                        | Local tests.                                                                                                  |
-| `kernel-config.txt`                                                                                   | Review of the full kernel configuration.                                                                      |
+| File                                                                                                                   | Use                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `gateway.igvm`, `release-manifest.json`, `sbom.cdx.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`, `gpl-source.tar` | Published in the GitHub release with the build proofs that name them. |
+| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                                         | Local tests.                                                          |
+| `kernel-config.txt`                                                                                                    | Review of the full kernel configuration.                              |
 
-The manifest records the hash and size of every other release file, the launch measurement and launch policies, the guest's vCPU count and memory size, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, the initramfs and the measurement tool, and the hashes of the inputs above.
+The manifest records the size, SHA-256 and SHA-512 of every other release file. Build proofs and GitHub name a file by its SHA-256. The SHA-512 is as strong as Stogas's signature, which covers each file through the manifest. The manifest also records the launch measurement and launch policies, the guest's vCPU count and memory size, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, the initramfs and the measurement tool, and the hashes of the inputs above.
 
 ## Bill of materials
 
@@ -101,11 +100,7 @@ The manifest records the hash and size of every other release file, the launch m
 
 A crate has the checksum of its archive, and a Go module its `go.sum` hash. A crate's license, authors and repository come from its `Cargo.toml`. The producer of a crate without authors, and of each Go module, is the account that holds its source on a code host such as GitHub, or else the domain of its repository or module path. Go modules declare no license, so `go-licenses.json` names each module's, and a test keeps it equal to the modules that `transports/go.mod` requires. The file lists the dependencies of the programs and the crates completely. Go records no dependencies between modules, and nothing records the code that the kernel and the toolchain libraries took from other projects, so their dependencies are `unknown`.
 
-GitHub attests the file for the image. To check it:
-
-```console
-gh attestation verify gateway.igvm --repo StogasAI/gateway --predicate-type https://cyclonedx.org/bom --source-ref refs/tags/<tag> --deny-self-hosted-runners
-```
+Both build proofs of a release name the file, and the file names the image by its hashes.
 
 ## License notices
 
@@ -130,5 +125,5 @@ To check a release:
 5. In the directory of the published files, check them against the manifest:
 
    ```console
-   jq -r '.artifacts | to_entries[] | "\(.value.sha256)  \(.key)"' release-manifest.json | sha256sum --check --ignore-missing
+   jq -r '.artifacts | to_entries[] | "\(.value.sha512)  \(.key)"' release-manifest.json | sha512sum --check --ignore-missing
    ```

@@ -97,8 +97,10 @@
                   (error "command failed" command))
                 (string-trim-right text)))
 
-            (define (sha256 file)
-              (car (string-split (output-of "sha256sum" file) #\space)))
+            (define (digest program file)
+              (car (string-split (output-of program file) #\space)))
+            (define (sha512 file)
+              (digest "sha512sum" file))
 
             ;; Canonical JSON sorts object keys.
             (define (canonical value)
@@ -272,7 +274,8 @@
                  (canonical
                   `(("artifacts"
                      ("gateway.igvm"
-                      ("sha256" . ,(sha256 igvm))
+                      ("sha256" . ,(digest "sha256sum" igvm))
+                      ("sha512" . ,(sha512 igvm))
                       ("size_bytes" . ,(stat:size (stat igvm)))))
                     ("build"
                      ("environment"
@@ -280,13 +283,13 @@
                       ("source_date_epoch" . "1")
                       ("tz" . "UTC")
                       ("umask" . "022"))
-                     ("go_vendor_tree_sha256"
-                      . #$(environment "STOGAS_RELEASE_VENDOR_SHA256"))
+                     ("go_vendor_tree_sha512"
+                      . #$(environment "STOGAS_RELEASE_VENDOR_SHA512"))
                      ("go_version" . ,(output-of "go" "version"))
                      ("guix_channel_commit" . #$%guix-commit)
-                     ("input_sha256"
+                     ("input_sha512"
                       ,@(map (match-lambda
-                               ((name . file) (cons name (sha256 file))))
+                               ((name . file) (cons name (sha512 file))))
                              `(("core/go.mod" . ,(string-append source "/core/go.mod"))
                                ("core/go.sum" . ,(string-append source "/core/go.sum"))
                                ("transports/go.mod"
@@ -301,11 +304,11 @@
                                ("stogas/release/snp-launch-policies.json"
                                 . ,launch-policies)))
                       ("verifier/source"
-                       . #$(environment "STOGAS_RELEASE_VERIFIER_SHA256")))
-                     ("initramfs_sha256" . ,(sha256 initramfs))
-                     ("kernel_config_sha256" . ,(sha256 kernel-config))
+                       . #$(environment "STOGAS_RELEASE_VERIFIER_SHA512")))
+                     ("initramfs_sha512" . ,(sha512 initramfs))
+                     ("kernel_config_sha512" . ,(sha512 kernel-config))
                      ("kernel_version" . #$(package-version stogas-linux))
-                     ("linux_bz_image_sha256" . ,(sha256 kernel)))
+                     ("linux_bz_image_sha512" . ,(sha512 kernel)))
                     ("minimum_catalog_sequence" . ,minimum-catalog-sequence)
                     ("schema" . "stogas.gateway.release.v1")
                     ("sequence" . #$(string->number
@@ -317,7 +320,7 @@
                      ("measurement_command"
                       . "igvmmeasure --check-kvm gateway.igvm measure")
                      ("measurement_tool" . "igvmmeasure")
-                     ("measurement_tool_sha256" . ,(sha256 igvmmeasure))
+                     ("measurement_tool_sha512" . ,(sha512 igvmmeasure))
                      ("measurement_tool_version"
                       . #$(package-version stogas-igvmmeasure))
                      ("memory_mib" . 16384)
@@ -327,7 +330,7 @@
                     ("source"
                      ("commit" . #$(environment "STOGAS_RELEASE_COMMIT"))
                      ("repository" . "https://github.com/StogasAI/gateway")
-                     ("sha256" . #$(environment "STOGAS_RELEASE_SOURCE_SHA256"))
+                     ("sha512" . #$(environment "STOGAS_RELEASE_SOURCE_SHA512"))
                      ("tag" . #$%tag))))
                  port)
                 (newline port)))
@@ -489,7 +492,7 @@
                      ,@(map (lambda (file)
                               (let ((path (string-append rootfs "/" file)))
                                 `(,file
-                                  ("sha256" . ,(sha256 path))
+                                  ("sha512" . ,(sha512 path))
                                   ,@(if (member file '("init" "stogas/gateway.init"))
                                         `(("go" . ,(output-of "go" "version" "-m" path)))
                                         '()))))

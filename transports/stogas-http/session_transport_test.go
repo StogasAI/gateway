@@ -746,8 +746,9 @@ func TestSessionHTTPMetadataAndOuterRoutingCannotGrantAuthority(t *testing.T) {
 		`{"method":"POST","path":"/v1/catalog","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog?x=1","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog/parts/","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("A", 64) + `","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 62) + `/x","headers":{}}`,
+		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("A", 128) + `","headers":{}}`,
+		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 126) + `/x","headers":{}}`,
+		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 64) + `","headers":{}}`,
 	} {
 		wire, decoder := f.request(t, []byte(metadata), nil)
 		result, _ := readSessionResponse(t, f.post(t, wire, true), decoder)
@@ -775,7 +776,7 @@ func TestSessionHTTPCarriesCatalogReadsWithoutContent(t *testing.T) {
 		paths = append(paths, ctx.request.Method+" "+ctx.request.URL.Path)
 		ctx.writer.WriteHeader(204)
 	}, true)
-	part := "/v1/catalog/parts/" + strings.Repeat("0a", 32)
+	part := "/v1/catalog/parts/" + strings.Repeat("0a", 64)
 	for _, path := range []string{"/v1/catalog", part, "/v1/models"} {
 		metadata := []byte(`{"method":"GET","path":"` + path + `","headers":{}}`)
 		wire, decoder := f.request(t, metadata, nil)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -105,7 +106,7 @@ func installFixtureCatalog() error {
 	}
 	return catalog.InstallApproved(root, files, catalog.Identity{
 		Sequence: 1,
-		Digest:   fmt.Sprintf("sha256:%x", sha256.Sum256(root)),
+		Digest:   fmt.Sprintf("sha512:%x", sha512.Sum512(root)),
 	}, time.Now())
 }
 

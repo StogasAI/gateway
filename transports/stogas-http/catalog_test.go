@@ -3,7 +3,7 @@ package stogashttp
 import (
 	"bytes"
 	"compress/gzip"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -28,7 +28,7 @@ func catalogRequest(t *testing.T, path string, headers map[string]string) *reque
 }
 
 func hexDigest(data []byte) string {
-	sum := sha256.Sum256(data)
+	sum := sha512.Sum512(data)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -54,18 +54,18 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 	if err != nil || len(files) < 2 {
 		t.Fatalf("the catalog names no parts: %v", err)
 	}
-	paths := []string{catalogPartsPath + strings.Repeat("0", 64), catalogPartsPath}
+	paths := []string{catalogPartsPath + strings.Repeat("0", 128), catalogPartsPath}
 	for _, file := range files {
-		ctx := catalogRequest(t, catalogPartsPath+file.SHA256, nil)
+		ctx := catalogRequest(t, catalogPartsPath+file.SHA512, nil)
 		server.catalogPart(ctx)
 		response := testResponse(ctx)
-		if response.Code != http.StatusOK || hexDigest(response.Body.Bytes()) != file.SHA256 || int64(response.Body.Len()) != file.Size {
-			t.Fatalf("file %s = %d with other bytes", file.SHA256, response.Code)
+		if response.Code != http.StatusOK || hexDigest(response.Body.Bytes()) != file.SHA512 || int64(response.Body.Len()) != file.Size {
+			t.Fatalf("file %s = %d with other bytes", file.SHA512, response.Code)
 		}
 		if response.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
-			t.Fatalf("file %s is not cacheable: %q", file.SHA256, response.Header().Get("Cache-Control"))
+			t.Fatalf("file %s is not cacheable: %q", file.SHA512, response.Header().Get("Cache-Control"))
 		}
-		paths = append(paths, catalogPartsPath+file.SHA256+".json")
+		paths = append(paths, catalogPartsPath+file.SHA512+".json")
 	}
 	for _, path := range paths {
 		ctx := catalogRequest(t, path, nil)

@@ -81,7 +81,7 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.identity.Sequence != 0 || !strings.HasPrefix(snap.identity.Digest, "sha256:") {
+	if snap.identity.Sequence != 0 || !strings.HasPrefix(snap.identity.Digest, "sha512:") {
 		t.Fatalf("unexpected fallback identity: %#v", snap.identity)
 	}
 	var listed struct {

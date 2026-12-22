@@ -1523,12 +1523,12 @@ func activeCatalogRecords(t *testing.T, kind string) json.RawMessage {
 	}
 	files := map[string][]byte{}
 	for _, file := range inEffect {
-		held, ok := catalog.ActiveFile(file.SHA256)
+		held, ok := catalog.ActiveFile(file.SHA512)
 		if !ok {
-			t.Fatalf("catalog file %s is unavailable", file.SHA256)
+			t.Fatalf("catalog file %s is unavailable", file.SHA512)
 		}
-		if files[file.SHA256], err = held.Text(); err != nil {
-			t.Fatalf("read catalog file %s: %v", file.SHA256, err)
+		if files[file.SHA512], err = held.Text(); err != nil {
+			t.Fatalf("read catalog file %s: %v", file.SHA512, err)
 		}
 	}
 	records, err := catalogtest.Records(files)

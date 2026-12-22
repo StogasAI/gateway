@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Adds the files beside the image to the release manifest that the Guix build wrote, so that the
-// manifest names every file of a release with its hash and size. No other list of them exists,
+// manifest names every file of a release with its hashes and size. No other list of them exists,
 // because the release workflow, GitLab's proof and Stogas take the names from the manifest.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest('hex');
 const FILES = ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES', 'gpl-source.tar', 'sbom.cdx.json'];
 
 export function nameFiles(release) {
@@ -15,7 +16,8 @@ export function nameFiles(release) {
 	for (const name of FILES) {
 		const bytes = readFileSync(join(release, name));
 		manifest.artifacts[name] = {
-			sha256: createHash('sha256').update(bytes).digest('hex'),
+			sha256: digest('sha256', bytes),
+			sha512: digest('sha512', bytes),
 			size_bytes: bytes.length
 		};
 	}

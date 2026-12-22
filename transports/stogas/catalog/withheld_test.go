@@ -1,8 +1,6 @@
 package catalog
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +20,7 @@ func TestGatewayRefusesACatalogThatServesAWithheldProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(root)
-	identity := Identity{Sequence: 2, Digest: "sha256:" + hex.EncodeToString(sum[:])}
+	identity := Identity{Sequence: 2, Digest: "sha512:" + hexDigest(root)}
 
 	// The test catalog serves Chutes.
 	err = WithholdProviders(ProviderChutes)

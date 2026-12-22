@@ -10,8 +10,10 @@ import { nameFiles } from './manifest.mjs';
 
 const tag = 'v1.2.3';
 const commit = 'c'.repeat(40);
+const digest = (algorithm, text) => createHash(algorithm).update(text).digest('hex');
 const named = (text) => ({
-	sha256: createHash('sha256').update(text).digest('hex'),
+	sha256: digest('sha256', text),
+	sha512: digest('sha512', text),
 	size_bytes: Buffer.byteLength(text)
 });
 // Each file holds its own name.
@@ -94,6 +96,14 @@ test('a release without one of its files fails', (t) => {
 	assert.throws(() => nameFiles(release), /NOTICE/);
 });
 
+// Change what the manifest says about one file, in the form that it has.
+function rename(release, fields) {
+	const path = join(release, 'release-manifest.json');
+	const manifest = JSON.parse(readFileSync(path));
+	Object.assign(manifest.artifacts.NOTICE, fields);
+	writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+}
+
 test('the release workflow refuses a payload that differs from its manifest', (t) => {
 	const changes = {
 		'a file that the manifest does not name': (release) =>
@@ -103,7 +113,9 @@ test('the release workflow refuses a payload that differs from its manifest', (t
 		'a manifest in another form': (release) => {
 			const path = join(release, 'release-manifest.json');
 			writeFileSync(path, JSON.stringify(JSON.parse(readFileSync(path)), null, 2));
-		}
+		},
+		'another SHA-256': (release) => rename(release, { sha256: digest('sha256', 'other') }),
+		'another SHA-512': (release) => rename(release, { sha512: digest('sha512', 'other') })
 	};
 	for (const [name, change] of Object.entries(changes)) {
 		const { accepted, release } = build(t);

@@ -58,7 +58,10 @@ function sameKeys(table, names, label) {
 }
 
 function component(type, name, version, purl, fields = {}) {
-	const { manufacturer, authors, hash, license, cpe: id, pedigree, repository } = fields;
+	const { manufacturer, authors, sha256, sha512, license, cpe: id, pedigree, repository } = fields;
+	const hashes = Object.entries({ 'SHA-256': sha256, 'SHA-512': sha512 })
+		.filter(([, content]) => content)
+		.map(([alg, content]) => ({ alg, content }));
 	return {
 		type,
 		'bom-ref': purl,
@@ -69,7 +72,7 @@ function component(type, name, version, purl, fields = {}) {
 		...(authors?.length && { authors }),
 		name,
 		version,
-		...(hash && { hashes: [{ alg: 'SHA-256', content: hash }] }),
+		...(hashes.length && { hashes }),
 		...(license && { licenses: [{ expression: license, acknowledgement: 'declared' }] }),
 		...(id && { cpe: id }),
 		purl,
@@ -172,9 +175,11 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	};
 
 	const gateway = `pkg:github/stogasai/gateway@${commit}`;
+	const { sha256, sha512 } = manifest.artifacts['gateway.igvm'];
 	const root = component('application', 'stogas-gateway', tag, gateway, {
 		manufacturer: STOGAS,
-		hash: manifest.artifacts['gateway.igvm'].sha256,
+		sha256,
+		sha512,
 		license: 'Apache-2.0'
 	});
 
@@ -185,7 +190,7 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	const linux = add(
 		component('library', 'linux-libre', kernel, `pkg:generic/linux-libre@${kernel}`, {
 			manufacturer: 'Free Software Foundation Latin America',
-			hash: manifest.build.linux_bz_image_sha256,
+			sha512: manifest.build.linux_bz_image_sha512,
 			license: 'GPL-2.0-only WITH Linux-syscall-note',
 			cpe: cpe('o:linux:linux_kernel', kernel)
 		})
@@ -193,7 +198,7 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	depend(gateway, linux);
 
 	// Each crate that a Rust build links, from Cargo's tree of the build, with the edges of the tree.
-	// The root crate of a program is the program, and PROGRAM is the program's hash.
+	// The root crate of a program is the program, and PROGRAM is the program's SHA-512.
 	function cargoBuild(name, program) {
 		const files = built.cargo[name];
 		const { repository, pin, producer } = CARGO[name];
@@ -250,11 +255,10 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 								? { authors }
 								: { manufacturer: holder(about.repository) }),
 						repository: path ? repository : about.repository,
-						hash: top
-							? program
-							: path
-								? undefined
-								: checksums.get(`${crate}@${version}@${CRATES_IO}`),
+						// Cargo.lock holds the SHA-256 of each crate's archive.
+						...(top
+							? { sha512: program }
+							: !path && { sha256: checksums.get(`${crate}@${version}@${CRATES_IO}`) }),
 						// Old crates separate alternatives with a slash.
 						license: about.license?.replace(/\s*\/\s*/g, ' OR ')
 					}
@@ -268,13 +272,10 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 		return { root: parents[0], versions };
 	}
 
-	// go.sum holds each module's hash as base64. CycloneDX takes hexadecimal.
+	// go.sum holds each module's SHA-256 as base64. CycloneDX takes hexadecimal.
 	const sums = new Map(
 		[...source('transports/go.sum').matchAll(/^(\S+) (\S+) h1:(\S+)$/gm)].map(
-			([, path, version, hash]) => [
-				`${path} ${version}`,
-				Buffer.from(hash, 'base64').toString('hex')
-			]
+			([, path, version, sum]) => [`${path} ${version}`, Buffer.from(sum, 'base64').toString('hex')]
 		)
 	);
 
@@ -311,17 +312,17 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 		}
 		if (!goLicenses[path])
 			throw new Error(`stogas/release/go-licenses.json names no license for ${path}`);
-		const hash = local ? undefined : sums.get(`${path} ${version}`);
-		if (!local && !hash) throw new Error(`transports/go.sum has no hash for ${path} ${version}`);
+		const sha256 = local ? undefined : sums.get(`${path} ${version}`);
+		if (!local && !sha256) throw new Error(`transports/go.sum has no hash for ${path} ${version}`);
 		return component('library', path, version, `pkg:golang/${path}@${purlVersion(version)}`, {
 			// A module's path starts with the domain, and on a code host the account, that holds it.
 			manufacturer: path.startsWith('github.com/StogasAI/') ? STOGAS : holder(`https://${path}`),
-			hash,
+			sha256,
 			license: goLicenses[path]
 		});
 	}
 
-	function goProgram(file, hash) {
+	function goProgram(file, sha512) {
 		const [header, ...lines] = built.programs[file].go.split('\n');
 		const fields = lines.map((line) => line.split('\t').slice(1));
 		const [, main] = fields.find(([kind]) => kind === 'path');
@@ -330,7 +331,7 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 		const ref = add(
 			component('application', name, tag, `${gateway}#transports${main.slice(module.length)}`, {
 				manufacturer: STOGAS,
-				hash,
+				sha512,
 				license: 'Apache-2.0'
 			}),
 			{ recorded: true }
@@ -347,9 +348,9 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	}
 
 	for (const [file, { go, links, cargo }] of Object.entries(PROGRAMS)) {
-		const { sha256 } = built.programs[file];
+		const { sha512 } = built.programs[file];
 		if (go) {
-			const ref = goProgram(file, sha256);
+			const ref = goProgram(file, sha512);
 			if (links) {
 				const library = cargoBuild(links);
 				const { gcc, glibc } = built['gateway-link'];
@@ -357,7 +358,7 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 			}
 			depend(gateway, ref);
 		} else {
-			const { root: ref, versions } = cargoBuild(cargo, sha256);
+			const { root: ref, versions } = cargoBuild(cargo, sha512);
 			depend(ref, add(toolchain.glibc(versions.glibc)), add(toolchain.gcc(versions.gcc)));
 			depend(gateway, ref);
 		}
@@ -367,8 +368,8 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	return {
 		bomFormat: 'CycloneDX',
 		specVersion: '1.6',
-		// GitHub attests no CycloneDX file without a serial number. One that names the release
-		// stays the same when the tag is built again.
+		// CycloneDX recommends a serial number. One that names the release stays the same when the
+		// tag is built again.
 		serialNumber: `urn:uuid:${urlUuid(`pkg:github/stogasai/gateway@${tag}`)}`,
 		version: 1,
 		metadata: {

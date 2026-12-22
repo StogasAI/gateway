@@ -3,8 +3,8 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync } 
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Every Stogas release identifies a directory by the SHA-256 of the canonical
-// JSON list of its files' paths, executable modes and SHA-256 digests, sorted
+// Every Stogas release identifies a directory by the SHA-512 of the canonical
+// JSON list of its files' paths, executable modes and SHA-512 digests, sorted
 // by path. Directories and timestamps are not part of the identity.
 export function sourceDigest(directory) {
 	const entries = [];
@@ -36,7 +36,7 @@ export function sourceDigest(directory) {
 				entries.push({
 					mode: stat.mode & 0o111 ? 0o755 : 0o644,
 					path: relative,
-					sha256: createHash('sha256').update(readFileSync(descriptor)).digest('hex')
+					sha512: createHash('sha512').update(readFileSync(descriptor)).digest('hex')
 				});
 			} finally {
 				closeSync(descriptor);
@@ -45,7 +45,7 @@ export function sourceDigest(directory) {
 	};
 	visit(resolve(directory), '');
 	entries.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-	return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+	return createHash('sha512').update(JSON.stringify(entries)).digest('hex');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

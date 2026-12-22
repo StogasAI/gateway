@@ -13,7 +13,7 @@ func TestCatalogDecodeRejectsAmbiguousMembers(t *testing.T) {
 		{&catalogRoot{}, `{"locations":{"world":{"name":"World","parentIds":[],"childIds":[]}}}`},
 		{&catalogRoot{}, `{"summaries":{"deployments":{"a":{"part":0,"notes":""}}}}`},
 		{&catalogRoot{}, `{"summaries":{"deployments":{"a":{"part":0,"stogasByok":true}}}}`},
-		{&catalogRoot{}, `{"chains":{"sha256":"","size":1,"through":null}}`},
+		{&catalogRoot{}, `{"chains":{"sha512":"","size":1,"through":null}}`},
 		{&catalogRoot{}, `{"summaries":{"providers":{"openai":{"aliases":[],"stogasByok":true,"stogasManaged":false,"name":"OpenAI","retirementDate":null,"region":"us"}}}}`},
 		{&catalogPart{}, `{"facts":{"pricing":[{"input_tokens":{"per_mill_tokens":"1","per_mill_tokens":"2"}}]}}`},
 		{&catalogPart{}, `{"facts":{"notes":[""]}}`},

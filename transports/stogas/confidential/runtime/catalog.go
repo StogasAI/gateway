@@ -96,7 +96,7 @@ func (e *currentEvidence) installCatalog(parent context.Context, approved approv
 	release := approved.Release
 	ctx, cancel := context.WithTimeout(parent, evidenceAcquisitionTimeout+transferTime(release.RootSizeBytes))
 	defer cancel()
-	root, err := e.artifact(ctx, release.RootDigest, release.RootSizeBytes, catalog.MaxRootBytes)
+	root, err := e.root(ctx, release.RootDigest, release.RootSizeBytes)
 	if err != nil {
 		return errors.Join(errCatalogUnavailable, err)
 	}
@@ -122,12 +122,12 @@ func (e *currentEvidence) files(parent context.Context, inEffect []catalog.File)
 	var missing []catalog.File
 	var size int64
 	for _, file := range inEffect {
-		if active, ok := catalog.ActiveFile(file.SHA256); ok {
+		if active, ok := catalog.ActiveFile(file.SHA512); ok {
 			data, err := active.Text()
 			if err != nil {
 				return nil, err
 			}
-			files[file.SHA256] = data
+			files[file.SHA512] = data
 			continue
 		}
 		missing = append(missing, file)
@@ -141,7 +141,7 @@ func (e *currentEvidence) files(parent context.Context, inEffect []catalog.File)
 	for index, file := range missing {
 		group.Go(func() error {
 			// Reading the root checked each size against its limit.
-			data, err := e.artifact(groupContext, "sha256:"+file.SHA256, file.Size, file.Size)
+			data, err := e.artifacts.CatalogFile(groupContext, file.SHA512, file.Size, file.Size)
 			downloaded[index] = data
 			return err
 		})
@@ -150,16 +150,16 @@ func (e *currentEvidence) files(parent context.Context, inEffect []catalog.File)
 		return nil, err
 	}
 	for index, file := range missing {
-		files[file.SHA256] = downloaded[index]
+		files[file.SHA512] = downloaded[index]
 	}
 	return files, nil
 }
 
-// artifact downloads a catalog file that evidence names as sha256:<digest>.
-func (e *currentEvidence) artifact(ctx context.Context, digest string, size, limit int64) ([]byte, error) {
-	hexDigest, ok := strings.CutPrefix(digest, "sha256:")
+// root downloads the root that evidence approves as sha512:<digest>.
+func (e *currentEvidence) root(ctx context.Context, digest string, size int64) ([]byte, error) {
+	name, ok := strings.CutPrefix(digest, "sha512:")
 	if !ok {
 		return nil, errors.New("invalid approved artifact digest")
 	}
-	return e.artifacts.CatalogFile(ctx, hexDigest, size, limit)
+	return e.artifacts.CatalogFile(ctx, name, size, catalog.MaxRootBytes)
 }

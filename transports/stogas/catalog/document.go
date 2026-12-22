@@ -30,7 +30,7 @@ func newDocument(text []byte) Document {
 	return Document{compressed: bytes.Clone(compressed.Bytes()), size: len(text), tag: hexDigest(text)}
 }
 
-// fileDocuments are the files of a release as it serves them, by SHA-256 in hex. The active
+// fileDocuments are the files of a release as it serves them, by SHA-512 in hex. The active
 // release has already compressed those that it shares with the new one.
 func fileDocuments(files map[string][]byte) map[string]Document {
 	documents := make(map[string]Document, len(files))
@@ -57,7 +57,7 @@ func (d Document) Size() int {
 	return d.size
 }
 
-// Tag is the SHA-256, in hex, of the document's text, which tells one version of it from another.
+// Tag is the SHA-512, in hex, of the document's text, which tells one version of it from another.
 func (d Document) Tag() string {
 	return d.tag
 }

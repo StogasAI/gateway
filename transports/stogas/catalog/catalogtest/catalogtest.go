@@ -6,7 +6,7 @@
 package catalogtest
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -23,7 +23,7 @@ import (
 //go:embed generated
 var generated embed.FS
 
-// Files returns the test catalog's root and every file that it names, by SHA-256 in hex.
+// Files returns the test catalog's root and every file that it names, by SHA-512 in hex.
 func Files() ([]byte, map[string][]byte, error) {
 	files, err := fs.Sub(generated, "generated")
 	if err != nil {
@@ -101,10 +101,10 @@ func UseFallbackOf(tb testing.TB, provider string) {
 
 // install makes a build the active catalog, as the first release that a gateway approves.
 func install(root []byte, files map[string][]byte) error {
-	sum := sha256.Sum256(root)
+	sum := sha512.Sum512(root)
 	return catalog.InstallApproved(root, files, catalog.Identity{
 		Sequence: 1,
-		Digest:   "sha256:" + hex.EncodeToString(sum[:]),
+		Digest:   "sha512:" + hex.EncodeToString(sum[:]),
 	}, time.Time{})
 }
 

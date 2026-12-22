@@ -12,7 +12,7 @@ func TestApprovedCatalogReplacesAtomicallyAndRetainsRequestSnapshot(t *testing.T
 	t.Cleanup(func() { active.Store(prior) })
 	root, files := testFiles(t)
 	root = bytes.Clone(root)
-	identity := Identity{Sequence: 10, Digest: "sha256:" + hexDigest(root)}
+	identity := Identity{Sequence: 10, Digest: "sha512:" + hexDigest(root)}
 	now := time.Now()
 	if err := InstallApproved(root, maps.Clone(files), identity, now); err != nil {
 		t.Fatal(err)

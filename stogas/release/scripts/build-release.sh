@@ -37,7 +37,7 @@ fi
 release_root="$snapshot/gateway/stogas/release"
 node "$release_root/scripts/verify-pins.mjs"
 digest() { node "$release_root/scripts/source-digest.mjs" "$1"; }
-STOGAS_RELEASE_SOURCE_SHA256="$(digest "$snapshot/gateway")"
+STOGAS_RELEASE_SOURCE_SHA512="$(digest "$snapshot/gateway")"
 
 unset STOGAS_VERIFIER_SOURCE
 if [ -n "${STOGAS_VERIFIER_SOURCE_ROOT:-}" ]; then
@@ -55,10 +55,10 @@ if [ -z "$verifier_source" ]; then
       -e '(@ (stogas release packages) stogas-verifier)'
   )"
 fi
-STOGAS_RELEASE_VERIFIER_SHA256="$(digest "$verifier_source")"
+STOGAS_RELEASE_VERIFIER_SHA512="$(digest "$verifier_source")"
 "$release_root/scripts/hydrate-go-vendor.sh" "$snapshot/gateway" "${STOGAS_VERIFIER_SOURCE:-}"
-STOGAS_RELEASE_VENDOR_SHA256="$(digest "$snapshot/gateway/transports/vendor")"
-export STOGAS_RELEASE_SOURCE_SHA256 STOGAS_RELEASE_VERIFIER_SHA256 STOGAS_RELEASE_VENDOR_SHA256
+STOGAS_RELEASE_VENDOR_SHA512="$(digest "$snapshot/gateway/transports/vendor")"
+export STOGAS_RELEASE_SOURCE_SHA512 STOGAS_RELEASE_VERIFIER_SHA512 STOGAS_RELEASE_VENDOR_SHA512
 
 derivation="$(
   stogas_guix build --derivations -L "$release_root/guix/modules" -f "$release_root/guix/release.scm"

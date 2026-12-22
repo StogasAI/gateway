@@ -157,7 +157,7 @@ func (s *Server) catalog(ctx *requestContext) {
 	s.writeDocument(ctx, root)
 }
 
-// catalogPartsPath serves each file that the active release came with, by its SHA-256 in hex.
+// catalogPartsPath serves each file that the active release came with, by its SHA-512 in hex.
 const catalogPartsPath = "/v1/catalog/parts/"
 
 func (s *Server) catalogPart(ctx *requestContext) {

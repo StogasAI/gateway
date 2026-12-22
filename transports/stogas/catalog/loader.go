@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/sha512"
 	"embed"
 	"encoding/hex"
 	"encoding/json/v2"
@@ -196,7 +197,7 @@ var callPricingMeters = map[string]bool{
 var fallbackFiles embed.FS
 
 // Fallback returns the build that the gateway embeds: its root and every file that it names, by
-// SHA-256 in hex.
+// SHA-512 in hex.
 func Fallback() ([]byte, map[string][]byte, error) {
 	files, err := fs.Sub(fallbackFiles, "fallback")
 	if err != nil {
@@ -205,7 +206,7 @@ func Fallback() ([]byte, map[string][]byte, error) {
 	return ReadBuild(files)
 }
 
-// ReadBuild reads a build's root and every file that it names, by SHA-256 in hex, from the files
+// ReadBuild reads a build's root and every file that it names, by SHA-512 in hex, from the files
 // that the catalog's build writes.
 func ReadBuild(build fs.FS) ([]byte, map[string][]byte, error) {
 	root, err := fs.ReadFile(build, "catalog.json")
@@ -218,7 +219,7 @@ func ReadBuild(build fs.FS) ([]byte, map[string][]byte, error) {
 	}
 	files := make(map[string][]byte, len(named.Parts)+1)
 	for _, file := range named.all() {
-		if files[file.SHA256], err = fs.ReadFile(build, "catalog.parts/"+file.SHA256+".json"); err != nil {
+		if files[file.SHA512], err = fs.ReadFile(build, "catalog.parts/"+file.SHA512+".json"); err != nil {
 			return nil, nil, fmt.Errorf("read catalog file: %w", err)
 		}
 	}
@@ -235,9 +236,9 @@ func loadSnapshot() (*snapshot, error) {
 	return snapshotFromFiles(root, files, Identity{}, time.Time{})
 }
 
-// File names a file of a release by the SHA-256, in hex, and size of its bytes.
+// File names a file of a release by the SHA-512, in hex, and size of its bytes.
 type File struct {
-	SHA256 string `json:"sha256"`
+	SHA512 string `json:"sha512"`
 	Size   int64  `json:"size"`
 }
 
@@ -282,12 +283,12 @@ func namedFiles(root []byte) (rootFiles, error) {
 	seen := make(map[string]bool, len(named.Parts)+1)
 	total := int64(len(root))
 	valid := func(file File, limit int64) bool {
-		decoded, err := hex.DecodeString(file.SHA256)
-		if err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != file.SHA256 ||
-			seen[file.SHA256] || file.Size < 1 || file.Size > limit {
+		decoded, err := hex.DecodeString(file.SHA512)
+		if err != nil || len(decoded) != sha512.Size || hex.EncodeToString(decoded) != file.SHA512 ||
+			seen[file.SHA512] || file.Size < 1 || file.Size > limit {
 			return false
 		}
-		seen[file.SHA256] = true
+		seen[file.SHA512] = true
 		total += file.Size
 		return true
 	}
@@ -335,25 +336,25 @@ func endedDay(at time.Time) string {
 }
 
 // snapshotFromFiles reads a release at an instant from its root and files, which holds some of
-// the files that the root names, by SHA-256 in hex, including each one in effect then. The
+// the files that the root names, by SHA-512 in hex, including each one in effect then. The
 // snapshot serves the files that it was given.
 func snapshotFromFiles(root []byte, files map[string][]byte, identity Identity, at time.Time) (*snapshot, error) {
 	named, err := namedFiles(root)
 	if err != nil {
 		return nil, err
 	}
-	if digest := "sha256:" + hexDigest(root); identity.Digest == "" {
+	if digest := "sha512:" + hexDigest(root); identity.Digest == "" {
 		identity.Digest = digest
 	} else if identity.Digest != digest {
 		return nil, errors.New("catalog root digest does not match the signed release")
 	}
 	given := 0
 	for _, file := range named.all() {
-		data, ok := files[file.SHA256]
+		data, ok := files[file.SHA512]
 		if !ok {
 			continue
 		}
-		if int64(len(data)) != file.Size || hexDigest(data) != file.SHA256 {
+		if int64(len(data)) != file.Size || hexDigest(data) != file.SHA512 {
 			return nil, errors.New("catalog file differs from the root")
 		}
 		given++
@@ -378,7 +379,7 @@ func snapshotFromFiles(root []byte, files map[string][]byte, identity Identity, 
 }
 
 func hexDigest(data []byte) string {
-	sum := sha256.Sum256(data)
+	sum := sha512.Sum512(data)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -429,7 +430,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 		if !file.inEffect(at) {
 			continue
 		}
-		data, ok := files[file.SHA256]
+		data, ok := files[file.SHA512]
 		if !ok {
 			return compiledCatalog{}, fmt.Errorf("catalog part %d is in effect but missing", index)
 		}
@@ -498,7 +499,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 			changed.Deployments = merged(changed.Deployments, deployments)
 		}
 	}
-	chains, err := readChains(files[named.Chains.SHA256], starts)
+	chains, err := readChains(files[named.Chains.SHA512], starts)
 	if err != nil {
 		return compiledCatalog{}, err
 	}
