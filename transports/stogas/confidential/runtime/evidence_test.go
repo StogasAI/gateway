@@ -42,6 +42,7 @@ type bootEvidenceFixture struct {
 // fixtureBoot is a real logged boot whose report commits the fixture's seeded keys.
 type fixtureBoot struct {
 	GatewayReleaseID string `json:"gateway_release_id"`
+	Platform         string `json:"platform"`
 	Report           string `json:"report"`
 	ReportData       struct {
 		Environment           string `json:"environment"`
