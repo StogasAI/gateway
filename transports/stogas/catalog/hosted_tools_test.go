@@ -326,8 +326,8 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 	// A parameter that rules out the only deployment that a credential reaches is named too.
 	limit := APIError{Code: "parameter_limit_exceeded", Message: "limit"}
 	variants := &requestVariants{ruledOut: []ruledOut{
-		{routingSelection{provider: ProviderAWS, deployment: Deployment{ID: "unreached"}}, errors.New("unreached")},
-		{routingSelection{provider: ProviderAWS, deployment: Deployment{ID: "reached"}}, limit},
+		{routingSelection{provider: ProviderAWS, deployment: &Deployment{ID: "unreached"}}, errors.New("unreached")},
+		{routingSelection{provider: ProviderAWS, deployment: &Deployment{ID: "reached"}}, limit},
 	}}
 	input := RequestInput{AvailableCredentials: map[string][]int{"aws": {0, 1}},
 		CredentialTarget: func(_ schemas.ModelProvider, index int, deployment Deployment) (string, bool) {

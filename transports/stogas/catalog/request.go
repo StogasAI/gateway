@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -437,15 +438,40 @@ func (r *ResolvedRequest) AccountOptions() []string {
 // EffectiveDataHandling is the deployment's data handling with the facts that the credential's
 // account options set, joined with that of each hosted tool that the request's content can reach.
 func (r *ResolvedRequest) EffectiveDataHandling() DataHandling {
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, r.tools.reached, r.keeps(),
-		r.providerState.Network != "" && r.tools.codeRuns || len(r.tools.newVersions) > 0)
+	use := r.contentUse()
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, use.tools, use.keeps, use.unknown)
 }
 
 // InferenceDataHandling is the data handling of the model call alone: the deployment's with the
 // facts that the credential's account options set and a reply or conversation that the provider
 // keeps, without any hosted tool, the container that one runs or the network that it reaches.
 func (r *ResolvedRequest) InferenceDataHandling() DataHandling {
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, nil, r.providerState.Keeps, false)
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, nil, r.contentUse().inferenceKeeps, false)
+}
+
+// contentUse is what a request makes a deployment do with its content besides running the model.
+// Together with the credential's facts it decides the request's data handling at a deployment.
+type contentUse struct {
+	// tools are the hosted tools that the content reaches.
+	tools []HostedTool
+	// keeps reports whether the provider keeps the content after the call, and inferenceKeeps
+	// whether the model call alone makes it do so.
+	keeps, inferenceKeeps bool
+	// unknown reports whether the content can reach a place that no record describes.
+	unknown bool
+}
+
+func (r *ResolvedRequest) contentUse() contentUse {
+	return contentUse{tools: r.tools.reached, keeps: r.keeps(), inferenceKeeps: r.providerState.Keeps,
+		unknown: r.providerState.Network != "" && r.tools.codeRuns || len(r.tools.newVersions) > 0}
+}
+
+// key returns the use as one string, which is empty for most requests.
+func (u contentUse) key() string {
+	if len(u.tools) == 0 && !u.keeps && !u.inferenceKeeps && !u.unknown {
+		return ""
+	}
+	return fmt.Sprint(u)
 }
 
 // keeps reports whether the provider keeps the request's content after the call: it stores the
@@ -1760,7 +1786,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 			}
 		}
 		if err == nil && validateReasoning != nil {
-			err = validateReasoning(selection.deployment, outputLimit)
+			err = validateReasoning(*selection.deployment, outputLimit)
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "logit_bias is not supported for the selected deployment", Param: "logit_bias"}
@@ -1771,7 +1797,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
 		}
-		if err == nil && compactionField != "" && !servesCompaction(selection.provider, selection.deployment, route) {
+		if err == nil && compactionField != "" && !servesCompaction(selection.provider, *selection.deployment, route) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments", Param: compactionField}
 		}
 		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
@@ -1800,7 +1826,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	kept = selections[:0]
 	limited := len(removed)
 	for _, selection := range selections {
-		if err := capabilityRefusal(raw, messages, required, selection.deployment); err != nil {
+		if err := capabilityRefusal(raw, messages, required, *selection.deployment); err != nil {
 			removed = append(removed, ruledOut{selection, err})
 			continue
 		}
@@ -1942,7 +1968,7 @@ func resolveOpenAIRequest(
 	estimateTokens func(Deployment) (int, error),
 ) (*ResolvedRequest, error) {
 	provider := selection.provider
-	deployment := selection.deployment
+	deployment := *selection.deployment
 	if deployment.snapshot == nil {
 		return nil, ErrRouteUnavailable
 	}

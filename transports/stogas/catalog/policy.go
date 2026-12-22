@@ -18,7 +18,7 @@ import (
 )
 
 type routingSelection struct {
-	deployment Deployment
+	deployment *Deployment
 	provider   schemas.ModelProvider
 	credential int
 }
@@ -96,14 +96,19 @@ type policyRequestData struct {
 	Transport      string      `json:"transport"`
 }
 
+// resolvedPolicyValues are the facts that policies read about one candidate. Most expressions of a
+// request take what an earlier candidate gave for the same records, so each value is made when an
+// expression first reads it.
 type resolvedPolicyValues struct {
-	now     time.Time
-	budget  *policy.CELBudget
-	names   *policy.Names
-	pricing Pricing
-	root    map[string]policyNode
-	fields  map[string]cachedPolicyValue
-	blends  map[policy.BlendedPrice]cachedPolicyValue
+	context policy.Context
+	// state is the catalog state that the facts come from.
+	state *snapshot
+	// candidate is the deployment and the credential that the facts are of, or nil for the facts of a
+	// model alone.
+	candidate *ResolvedRequest
+	nodes     map[string]policyNode
+	fields    map[string]cachedPolicyValue
+	blends    map[policy.BlendedPrice]cachedPolicyValue
 }
 
 type cachedPolicyValue struct {
@@ -159,11 +164,7 @@ func (q routingQuery) refusingFilter(snap *snapshot, modelID string) int {
 		return -1
 	}
 	return q.policy.Routing.Query.Refuses(func() policy.Values {
-		model := snap.graph.Models[modelID]
-		return &resolvedPolicyValues{now: q.now, budget: q.budget, names: snap.index.policyNames, root: map[string]policyNode{
-			"author": {id: model.AuthorID, fields: snap.graph.Authors[model.AuthorID]},
-			"model":  {id: modelID, fields: model},
-		}}
+		return &resolvedPolicyValues{context: snap.policyContext(q.now, q.budget, policy.Records{Model: modelID}), state: snap}
 	})
 }
 
@@ -257,20 +258,45 @@ func policyAllowsSelection(config *policy.Config, selection routingSelection) bo
 	if config == nil || !config.Routing.HasLists() {
 		return true
 	}
-	ids := candidatePolicyIDs(&ResolvedRequest{Deployment: selection.deployment})
-	return config.Routing.Admits(policyNames(selection.deployment), ids.author, ids.model, ids.deployment, ids.route, ids.provider)
+	deployment := selection.deployment
+	return config.Routing.Admits(deployment.snapshot.policyNames(), deployment.authorID(), deployment.ModelID, deployment.ID, deployment.RouteID, deployment.providerID())
 }
 
-// policyNames returns the names that policies give the records of the deployment's catalog.
-func policyNames(deployment Deployment) *policy.Names {
-	if deployment.snapshot == nil || deployment.snapshot.index == nil {
+// policyNames returns the names that policies give the records of the catalog.
+func (s *snapshot) policyNames() *policy.Names {
+	if s == nil || s.index == nil {
 		return nil
 	}
-	return deployment.snapshot.index.policyNames
+	return s.index.policyNames
 }
 
-// WorkLimitError is the refusal of a request whose policy used up its
-// expression allowance, with the policy that it names for a simulation.
+// policyContext returns the context in which a request evaluates the facts of these records.
+func (s *snapshot) policyContext(now time.Time, budget *policy.CELBudget, records policy.Records) policy.Context {
+	context := policy.Context{Time: now, Budget: budget, Names: s.policyNames(), Records: records}
+	if s != nil && s.policyResults != nil {
+		context.Results = s.policyResults()
+	}
+	return context
+}
+
+// authorID returns the ID of the author of the deployment's model.
+func (d *Deployment) authorID() string {
+	if d.snapshot == nil {
+		return ""
+	}
+	return d.snapshot.graph.Models[d.ModelID].AuthorID
+}
+
+// providerID returns the ID of the provider of the deployment's route.
+func (d *Deployment) providerID() string {
+	if d.snapshot == nil {
+		return ""
+	}
+	return d.snapshot.graph.Routes[d.RouteID].ProviderID
+}
+
+// WorkLimitError is the refusal of a request whose policies exceeded a work
+// limit, with the policy that it names for a simulation.
 type WorkLimitError struct {
 	APIError
 	Origin policy.Origin
@@ -281,29 +307,26 @@ type WorkLimitError struct {
 
 func (e *WorkLimitError) Unwrap() error { return e.APIError }
 
-// policyEvaluationError makes an evaluation failure of config a public
-// error. Each policy has its own expression allowance, so a work limit names
-// the one that used its up, which is the one to change. Filters and sort
-// expressions run once for each deployment that the request reaches, so a
-// request for several models is also told to name one, which reaches fewer.
-func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, selections []routingSelection) error {
+// policyEvaluationError makes an evaluation failure of config a public error.
+// A work limit names the policy to simplify, unless that is the policy of a
+// credential that config does not hold.
+func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair) error {
 	public := APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Code: "invalid_request", Message: err.Error()}
-	if !errors.Is(err, policy.ErrPolicyWorkLimit) {
+	var limit *policy.WorkLimitError
+	if !errors.As(err, &limit) {
 		return public
 	}
 	public.Code = "policy_work_limit_exceeded"
-	origin, scope, ok := config.WorkLimitOrigin(err)
-	if !ok {
-		public.Message = "The policies of this key and its credentials are too complex together. Simplify the credential policies, or assign fewer credentials that have their own."
+	origin, scope, named := config.WorkLimitOrigin(err)
+	switch {
+	case !named:
+		public.Message = "The policies of this key and its credentials exceeded their limit of 3,900,000 work units together. Simplify the credential policies, or assign fewer credentials that have their own."
 		return public
+	case limit.Total:
+		public.Message = fmt.Sprintf("The policies of this request exceeded their limit of 3,900,000 work units together. Simplify the %s policy, which used the most.", scope)
+	default:
+		public.Message = fmt.Sprintf("The %s policy exceeded its limit of 100,000 work units. Simplify its expressions.", scope)
 	}
-	advice := "Simplify its expressions."
-	if slices.ContainsFunc(selections, func(other routingSelection) bool {
-		return other.deployment.ModelID != selections[0].deployment.ModelID
-	}) {
-		advice = "Request one model, or simplify the policy's expressions."
-	}
-	public.Message = fmt.Sprintf("The %s policy is too complex for this request. %s", scope, advice)
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
 }
 
@@ -317,7 +340,7 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair, 
 // the rule to change.
 func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) (refusals, failures []billing.ReportOnlyRefusal) {
 	reported := *values
-	reported.budget = budget
+	reported.context.Budget = budget
 	// A policy that is saved at two scopes gives each of its rules twice, and
 	// both list with what the rule gave once.
 	type result struct {
@@ -347,7 +370,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 // nothing when it admits the candidate or does not apply, and whether an expression of its failed.
 func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, selection routingSelection, input RequestInput) (code string, failed bool) {
 	if rule.When != nil {
-		known, matched, _, err := rule.When.Evaluate(values, values.now)
+		known, matched, _, err := rule.When.Evaluate(values)
 		switch {
 		case policy.Unstarted(err):
 			return "", false
@@ -391,7 +414,7 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 
 // evaluationCode is the code of the refusal that an expression failure gives a request.
 func evaluationCode(err error) string {
-	return PublicError(policyEvaluationError(err, nil, nil, nil)).Code
+	return PublicError(policyEvaluationError(err, nil, nil)).Code
 }
 
 // reportOnlyRefused returns the report-only rules that would have refused the request. The first are
@@ -484,21 +507,19 @@ type routingCandidates struct {
 	trace    *routingTrace
 	// state is the catalog state that the request reads.
 	state *snapshot
-	// selections are the deployments that the request reaches, which a work limit refusal names.
-	selections []routingSelection
 	// seed is RequestInput.OrderSeed, which random() follows.
 	seed func() uint64
 }
 
 // policyFilterFailure returns the index of the first routing filter that
 // removes a candidate, or -1, and whether that filter read only stated facts.
-func policyFilterFailure(config *policy.Config, values *resolvedPolicyValues, pair *PlannedPair, selections []routingSelection) (int, bool, error) {
+func policyFilterFailure(config *policy.Config, values *resolvedPolicyValues, pair *PlannedPair) (int, bool, error) {
 	if config == nil || config.Routing.Query == nil {
 		return -1, true, nil
 	}
 	index, known, err := config.Routing.Query.FirstFailure(values)
 	if err != nil {
-		return index, known, policyEvaluationError(err, config, pair, selections)
+		return index, known, policyEvaluationError(err, config, pair)
 	}
 	return index, known, nil
 }
@@ -558,7 +579,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 	}
 	indexes, ties, err := query.Sort(candidates, r.seed)
 	if err != nil {
-		return nil, nil, policyEvaluationError(err, filtered[0].policy, nil, r.selections)
+		return nil, nil, policyEvaluationError(err, filtered[0].policy, nil)
 	}
 	groups := make([][]*ResolvedRequest, 0, len(filtered))
 	groupTies := make([]bool, 0, len(filtered))
@@ -611,37 +632,6 @@ func ambiguousError(groups [][]*ResolvedRequest) (APIError, []string) {
 	return base, ids
 }
 
-type policyIDs struct {
-	author     string
-	deployment string
-	model      string
-	provider   string
-	route      string
-}
-
-func candidatePolicyIDs(candidate *ResolvedRequest) policyIDs {
-	if candidate == nil || candidate.Deployment.snapshot == nil {
-		return policyIDs{}
-	}
-	snap := candidate.Deployment.snapshot
-	model, ok := snap.graph.Models[candidate.Deployment.ModelID]
-	if !ok {
-		return policyIDs{}
-	}
-	routeID := candidate.Deployment.RouteID
-	route, ok := snap.graph.Routes[routeID]
-	if !ok {
-		return policyIDs{}
-	}
-	return policyIDs{
-		author:     model.AuthorID,
-		deployment: candidate.Deployment.ID,
-		model:      candidate.Deployment.ModelID,
-		provider:   route.ProviderID,
-		route:      routeID,
-	}
-}
-
 // validatePolicyVocabulary rejects a value of a changed node that policies read but cannot name,
 // because a policy that compares a field with a value outside its vocabulary fails at save. A
 // deployment's values differ by route. Requests set the request fields.
@@ -666,10 +656,7 @@ func validatePolicyVocabulary(state *snapshot, changed compiledGraph, checks *va
 	for _, deploymentID := range slices.Sorted(maps.Keys(changed.Deployments)) {
 		for _, routeID := range sortedRouteIDs(changed.Deployments[deploymentID]) {
 			deployment, _ := state.deploymentFromCompiledAt(deploymentID, state.graph.Routes[routeID], time.Time{})
-			values, ok := newResolvedPolicyValues(&ResolvedRequest{Deployment: deployment})
-			if !ok {
-				return fmt.Errorf("deployment %s route %s is not readable by policies", deploymentID, routeID)
-			}
+			values := newResolvedPolicyValues(&ResolvedRequest{Deployment: deployment}, "")
 			if err := validateVocabulary("deployment "+deploymentID+" route "+routeID, values, paths["deployment"], checks); err != nil {
 				return err
 			}
@@ -680,7 +667,7 @@ func validatePolicyVocabulary(state *snapshot, changed compiledGraph, checks *va
 
 func validateNodeVocabulary[T any](root string, nodes map[string]T, paths []string, checks *valueChecks) error {
 	for _, id := range slices.Sorted(maps.Keys(nodes)) {
-		values := &resolvedPolicyValues{root: map[string]policyNode{root: {id: id, fields: nodes[id]}}}
+		values := &resolvedPolicyValues{nodes: map[string]policyNode{root: {id: id, fields: nodes[id]}}}
 		if err := validateVocabulary(root+" "+id, values, paths, checks); err != nil {
 			return err
 		}
@@ -705,77 +692,89 @@ func validateVocabulary(owner string, values *resolvedPolicyValues, paths []stri
 	return nil
 }
 
-func newResolvedPolicyValues(candidate *ResolvedRequest) (*resolvedPolicyValues, bool) {
-	ids := candidatePolicyIDs(candidate)
-	if candidate == nil || ids.author == "" || ids.model == "" || ids.deployment == "" || ids.route == "" || ids.provider == "" {
-		return nil, false
+// newResolvedPolicyValues returns the facts of a candidate. credential stands for the facts of its
+// credential (candidateFacts.key).
+func newResolvedPolicyValues(candidate *ResolvedRequest, credential string) *resolvedPolicyValues {
+	deployment := &candidate.Deployment
+	if use := candidate.contentUse().key(); use != "" {
+		credential += "\x00" + use
 	}
-	snap := candidate.Deployment.snapshot
-	author, authorOK := snap.graph.Authors[ids.author]
-	model, modelOK := snap.graph.Models[ids.model]
-	compiledDeployment, deploymentOK := snap.graph.Deployments[ids.deployment]
-	route, routeOK := snap.graph.Routes[ids.route]
-	provider, providerOK := snap.graph.Providers[ids.provider]
-	if !authorOK || !modelOK || !deploymentOK || !routeOK || !providerOK {
-		return nil, false
+	records := policy.Records{Model: deployment.ModelID, Deployment: deployment.ID, Route: deployment.RouteID, Account: credential}
+	return &resolvedPolicyValues{context: deployment.snapshot.policyContext(candidate.policyTime, candidate.policyBudget, records), state: deployment.snapshot, candidate: candidate}
+}
+
+// readNode returns the value that expressions read fields from by this name. The facts of a model
+// alone hold only the model and its author.
+func (v *resolvedPolicyValues) readNode(name string) (policyNode, bool) {
+	graph, records := &v.state.graph, &v.context.Records
+	switch name {
+	case "author":
+		id := graph.Models[records.Model].AuthorID
+		return policyNode{id: id, fields: graph.Authors[id]}, true
+	case "model":
+		return policyNode{id: records.Model, fields: graph.Models[records.Model]}, true
 	}
-	deployment := candidate.Deployment
+	if v.candidate == nil {
+		return policyNode{}, false
+	}
+	switch name {
+	case "deployment":
+		return policyNode{id: records.Deployment, fields: v.candidate.policyDeploymentData()}, true
+	case "route":
+		return policyNode{id: records.Route, fields: graph.Routes[records.Route]}, true
+	case "provider":
+		id := graph.Routes[records.Route].ProviderID
+		return policyNode{id: id, fields: graph.Providers[id]}, true
+	case "credential":
+		return policyNode{fields: policyCredentialData{Kind: v.candidate.credentialKind, AccountOptions: append([]string{}, v.candidate.accountOptions...)}}, true
+	}
+	return policyNode{fields: v.candidate.policyRequestData()}, true
+}
+
+// policyDeploymentData is the candidate's deployment as policies read it.
+func (r *ResolvedRequest) policyDeploymentData() policyDeploymentData {
+	deployment, graph := &r.Deployment, &r.Deployment.snapshot.graph
+	compiled := graph.Deployments[deployment.ID]
 	// The record of the route that the candidate serves holds its limits and sampling.
-	served := compiledDeployment.Routes[ids.route]
+	served := compiled.Routes[deployment.RouteID]
 	// A hosted tool that the request lets the model call can send its content further, so the
 	// policy reads the deployment's data handling joined with the tools', and the model call's own
 	// beside it, which lets a policy accept a tool by name.
-	dataHandling, inference := candidate.EffectiveDataHandling(), candidate.InferenceDataHandling()
-	hostedTools := make([]string, len(candidate.tools.enabled))
-	for i, tool := range candidate.tools.enabled {
-		hostedTools[i] = string(tool)
-	}
-	accountOptions := append([]string{}, candidate.accountOptions...)
-	return &resolvedPolicyValues{now: candidate.policyTime, budget: candidate.policyBudget, names: policyNames(deployment), pricing: deployment.Pricing, root: map[string]policyNode{
-		"author": {id: ids.author, fields: author},
-		"deployment": {
-			id: ids.deployment,
-			fields: policyDeploymentData{
-				Capabilities:        deployment.Capabilities,
-				ContextWindowTokens: deployment.ContextWindowTokens,
-				MaxInputTokens:      deployment.MaxInputTokens,
-				DataHandling: policyDataHandling{
-					DataHandling:     dataHandling,
-					ProcessingWithin: deployment.Locations.Containing(dataHandling.ProcessingLocation),
-					StorageWithin:    deployment.Locations.Containing(dataHandling.StorageLocation),
-				},
-				InferenceDataHandling: policyDataHandling{
-					DataHandling:     inference,
-					ProcessingWithin: deployment.Locations.Containing(inference.ProcessingLocation),
-					StorageWithin:    deployment.Locations.Containing(inference.StorageLocation),
-				},
-				DocumentFormats:    served.DocumentFormats,
-				Hosting:            deployment.Hosting,
-				InputLimits:        served.InputLimits,
-				InputModalities:    deployment.InputModalities,
-				MaxOutputTokens:    deployment.MaxOutputTokens,
-				ModelID:            deployment.ModelID,
-				OutputModalities:   deployment.OutputModalities,
-				Pricing:            deployment.Pricing,
-				PromptCacheMinimum: compiledDeployment.PromptCacheMinimumTokens,
-				Reasoning:          deployment.Reasoning,
-				ReasoningDefault:   compiledDeployment.ReasoningDefault,
-				ReasoningEfforts:   deployment.ReasoningEfforts,
-				ReasoningMaxTokens: deployment.ReasoningMaxTokens,
-				RetirementDate:     compiledDeployment.RetirementDate,
-				Upstream:           compiledDeployment.Upstream,
-				Companies:          receivingCompanies(provider.CompanyID, deployment.Hosting, dataHandling.SharedWith),
-				ApprovalRequired:   len(deployment.RequiredAccountOptions) > 0,
-				Sampling:           served.Sampling,
-				WeightPrecision:    deployment.WeightPrecision,
-			},
+	dataHandling, inference := r.EffectiveDataHandling(), r.InferenceDataHandling()
+	return policyDeploymentData{
+		Capabilities:        deployment.Capabilities,
+		ContextWindowTokens: deployment.ContextWindowTokens,
+		MaxInputTokens:      deployment.MaxInputTokens,
+		DataHandling: policyDataHandling{
+			DataHandling:     dataHandling,
+			ProcessingWithin: deployment.Locations.Containing(dataHandling.ProcessingLocation),
+			StorageWithin:    deployment.Locations.Containing(dataHandling.StorageLocation),
 		},
-		"credential": {fields: policyCredentialData{Kind: candidate.credentialKind, AccountOptions: accountOptions}},
-		"model":      {id: ids.model, fields: model},
-		"provider":   {id: ids.provider, fields: provider},
-		"request":    {fields: candidate.policyRequestData(hostedTools)},
-		"route":      {id: ids.route, fields: route},
-	}}, true
+		InferenceDataHandling: policyDataHandling{
+			DataHandling:     inference,
+			ProcessingWithin: deployment.Locations.Containing(inference.ProcessingLocation),
+			StorageWithin:    deployment.Locations.Containing(inference.StorageLocation),
+		},
+		DocumentFormats:    served.DocumentFormats,
+		Hosting:            deployment.Hosting,
+		InputLimits:        served.InputLimits,
+		InputModalities:    deployment.InputModalities,
+		MaxOutputTokens:    deployment.MaxOutputTokens,
+		ModelID:            deployment.ModelID,
+		OutputModalities:   deployment.OutputModalities,
+		Pricing:            deployment.Pricing,
+		PromptCacheMinimum: compiled.PromptCacheMinimumTokens,
+		Reasoning:          deployment.Reasoning,
+		ReasoningDefault:   compiled.ReasoningDefault,
+		ReasoningEfforts:   deployment.ReasoningEfforts,
+		ReasoningMaxTokens: deployment.ReasoningMaxTokens,
+		RetirementDate:     compiled.RetirementDate,
+		Upstream:           compiled.Upstream,
+		Companies:          receivingCompanies(graph.Providers[graph.Routes[deployment.RouteID].ProviderID].CompanyID, deployment.Hosting, dataHandling.SharedWith),
+		ApprovalRequired:   len(deployment.RequiredAccountOptions) > 0,
+		Sampling:           served.Sampling,
+		WeightPrecision:    deployment.WeightPrecision,
+	}
 }
 
 // receivingCompanies lists each company that receives a request once: the provider's, the
@@ -792,7 +791,11 @@ func receivingCompanies(provider, hosting string, sharedWith []string) []string 
 
 // policyRequestData is the request as policies read it. A candidate without a request, as when
 // the catalog checks its values, reads no request facts.
-func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestData {
+func (r *ResolvedRequest) policyRequestData() policyRequestData {
+	hostedTools := make([]string, len(r.tools.enabled))
+	for i, tool := range r.tools.enabled {
+		hostedTools[i] = string(tool)
+	}
 	data := policyRequestData{
 		BodyBytes: r.policyBodyBytes, HostedTools: hostedTools, Interface: r.Interface(),
 		Model: r.policyModel, Store: r.keeps(), StoredInput: r.providerState.Reads != "",
@@ -808,9 +811,23 @@ func (r *ResolvedRequest) policyRequestData(hostedTools []string) policyRequestD
 	return data
 }
 
-func (v *resolvedPolicyValues) PolicyTime() time.Time              { return v.now }
-func (v *resolvedPolicyValues) PolicyCELBudget() *policy.CELBudget { return v.budget }
-func (v *resolvedPolicyValues) PolicyNames() *policy.Names         { return v.names }
+func (v *resolvedPolicyValues) PolicyContext() *policy.Context { return &v.context }
+
+// node returns the value that expressions read fields from by this name, which it reads once.
+func (v *resolvedPolicyValues) node(name string) (policyNode, bool) {
+	node, held := v.nodes[name]
+	if held || v.state == nil {
+		return node, held
+	}
+	node, held = v.readNode(name)
+	if held {
+		if v.nodes == nil {
+			v.nodes = make(map[string]policyNode)
+		}
+		v.nodes[name] = node
+	}
+	return node, held
+}
 
 func (v *resolvedPolicyValues) PolicyValue(path string) (policy.Value, bool) {
 	if v == nil {
@@ -842,7 +859,10 @@ func (v *resolvedPolicyValues) PolicyBlendedPrice(blend policy.BlendedPrice) (po
 }
 
 func (v *resolvedPolicyValues) PolicyTokenPrice(meter string, promptTokens int64) (policy.Value, bool) {
-	rates := v.pricing[meter]
+	if v.candidate == nil {
+		return policy.Value{}, false
+	}
+	rates := v.candidate.Deployment.Pricing[meter]
 	return policy.DecimalValue(rates[billing.TokenRateKey(rates, int(promptTokens))])
 }
 
@@ -852,7 +872,7 @@ func (v *resolvedPolicyValues) resolveField(path string) (policy.Value, bool) {
 		return policy.Value{}, false
 	}
 	root, rest, _ := strings.Cut(path, ".")
-	node, ok := v.root[root]
+	node, ok := v.node(root)
 	if !ok {
 		return policy.Value{}, false
 	}

@@ -152,7 +152,7 @@ func FuzzSourceQuery(f *testing.F) {
 	f.Fuzz(func(t *testing.T, source string) {
 		query, err := CompileRouting(source, nil)
 		if err == nil {
-			_, _ = query.Matches(testValues{})
+			_, _, _ = query.FirstFailure(testValues{})
 		}
 	})
 }

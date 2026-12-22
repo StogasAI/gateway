@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -26,7 +25,7 @@ func BenchmarkRoutingCredentialAlternatives(b *testing.B) {
 			deployment := base.Deployment
 			deployment.ID = fmt.Sprintf("benchmark-%03d", index)
 			snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
-			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: deployment}
+			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: &deployment}
 		}
 		// A key's credentials share one class, or each has a policy of its own.
 		for _, key := range []struct{ count, classes int }{{1, 1}, {64, 1}, {1000, 1}, {1000, 1000}} {
@@ -72,7 +71,7 @@ func BenchmarkRoutingManyDeployments(b *testing.B) {
 			deployment := base.Deployment
 			deployment.ID = fmt.Sprintf("benchmark-many-%05d", index)
 			snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
-			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: deployment}
+			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: &deployment}
 		}
 		for name, config := range map[string]*policy.Config{"sort": policyConfig(1), "filter_and_sort": withFilter} {
 			b.Run(fmt.Sprintf("deployments_%d/%s", deployments, name), func(b *testing.B) {
@@ -80,12 +79,7 @@ func BenchmarkRoutingManyDeployments(b *testing.B) {
 				for b.Loop() {
 					variants := &requestVariants{base: RequestPolicy{Config: config}, selections: selections}
 					input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}
-					err := planFirstPair(input, base.policyModel, variants)
-					// A policy's expression budget bounds the candidates that its filter can read.
-					if errors.Is(err, policy.ErrPolicyWorkLimit) || PublicError(err).Code == "policy_work_limit_exceeded" {
-						b.Skipf("%d candidates pass the policy's expression budget", deployments)
-					}
-					if err != nil {
+					if err := planFirstPair(input, base.policyModel, variants); err != nil {
 						b.Fatalf("unexpected routing result: %v", err)
 					}
 				}
@@ -129,7 +123,7 @@ func BenchmarkRoutingDistinctCredentialPolicies(b *testing.B) {
 		deployment := base.Deployment
 		deployment.ID = fmt.Sprintf("benchmark-distinct-%03d", index)
 		snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
-		selections[index] = routingSelection{provider: schemas.OpenAI, deployment: deployment}
+		selections[index] = routingSelection{provider: schemas.OpenAI, deployment: &deployment}
 	}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -278,11 +272,8 @@ func planFirstPair(input RequestInput, model string, variants *requestVariants) 
 func finalizeRoutingCandidates(resolved []*ResolvedRequest, config *policy.Config, preference RoutingPreference) ([][]*ResolvedRequest, error) {
 	var result routingCandidates
 	for _, candidate := range resolved {
-		values, ok := newResolvedPolicyValues(candidate)
-		if !ok {
-			continue
-		}
-		failed, _, err := policyFilterFailure(config, values, nil, nil)
+		values := newResolvedPolicyValues(candidate, CredentialStored)
+		failed, _, err := policyFilterFailure(config, values, nil)
 		if err != nil {
 			return nil, err
 		}

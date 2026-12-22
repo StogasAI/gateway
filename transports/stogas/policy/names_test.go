@@ -1,9 +1,6 @@
 package policy
 
-import (
-	"testing"
-	"time"
-)
+import "testing"
 
 // namedValues are facts of a catalog whose names read the given aliases as IDs.
 type namedValues struct {
@@ -11,7 +8,7 @@ type namedValues struct {
 	names *Names
 }
 
-func (v namedValues) PolicyNames() *Names { return v.names }
+func (v namedValues) PolicyContext() *Context { return &Context{Names: v.names} }
 
 func testNames(ids map[string]string) *Names {
 	return NewNames(func(kind, name string) (string, bool) {
@@ -68,7 +65,6 @@ func TestExpressionsReadNamedConstantsByTheCatalogInUse(t *testing.T) {
 	renamed := testNames(map[string]string{
 		"provider:gcp": "google-cloud-next", "model:claude-4.5-haiku": "claude-haiku-4-5", "group:gemini": "gemini-3",
 	})
-	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name    string
 		values  Values
@@ -79,7 +75,7 @@ func TestExpressionsReadNamedConstantsByTheCatalogInUse(t *testing.T) {
 		{"alias moved to another record", namedValues{facts, renamed}, false},
 		{"current catalog again", namedValues{facts, current}, true},
 	} {
-		known, matched, _, err := expression.Evaluate(test.values, now)
+		known, matched, _, err := expression.Evaluate(test.values)
 		if err != nil || !known || matched != test.matched {
 			t.Errorf("%s: known=%v matched=%v err=%v", test.name, known, matched, err)
 		}

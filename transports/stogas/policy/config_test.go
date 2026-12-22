@@ -50,6 +50,7 @@ func mustRawJSON(value any) json.RawMessage {
 type testValues map[string]Value
 
 func (v testValues) PolicyValue(path string) (Value, bool) { value, ok := v[path]; return value, ok }
+func (v testValues) PolicyContext() *Context               { return &Context{} }
 
 // PolicyTokenPrice reads a long prompt price from deployment.pricing.<meter>.<promptTokens>.
 func (v testValues) PolicyTokenPrice(meter string, promptTokens int64) (Value, bool) {

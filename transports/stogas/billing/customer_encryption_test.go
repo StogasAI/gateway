@@ -105,6 +105,8 @@ func (v conditionalPolicyValues) PolicyValue(path string) (policy.Value, bool) {
 	return value, ok
 }
 
+func (v conditionalPolicyValues) PolicyContext() *policy.Context { return &policy.Context{} }
+
 func (v conditionalPolicyValues) PolicyTokenPrice(meter string, _ int64) (policy.Value, bool) {
 	return v.PolicyValue("deployment.pricing." + meter + ".per_mill_tokens")
 }

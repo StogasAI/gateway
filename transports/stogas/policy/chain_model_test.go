@@ -43,7 +43,7 @@ type modelLimit struct {
 }
 
 // modelRequest is what the conditions read.
-type modelRequest struct{ chat, store, openai bool }
+type modelRequest struct{ chat, stored, openai bool }
 
 func (r modelRequest) values() ruleValues {
 	text := func(first bool, yes, no string) Value {
@@ -52,8 +52,8 @@ func (r modelRequest) values() ruleValues {
 		}
 		return Value{Type: "string", String: no}
 	}
-	return ruleValues{"request.interface": text(r.chat, "chat_completions", "responses"),
-		"request.store": {Type: "boolean", Boolean: r.store}, "provider.id": text(r.openai, "openai", "azure")}
+	return ruleValues{"request.interface": text(r.chat, "chat_completions", "responses"), "request.storedInput": {Type: "boolean", Boolean: r.stored},
+		"request.store": {Type: "boolean", Boolean: r.stored && r.openai}, "provider.id": text(r.openai, "openai", "azure")}
 }
 
 var modelRequests = func() []modelRequest {
@@ -69,13 +69,15 @@ var modelConditions = map[string]struct {
 	candidate bool
 	matches   func(modelRequest) bool
 }{
-	"":              {false, func(modelRequest) bool { return true }},
-	"request.store": {false, func(r modelRequest) bool { return r.store }},
-	"request.interface == 'chat_completions'":                                   {false, func(r modelRequest) bool { return r.chat }},
-	"provider.id == 'openai'":                                                   {true, func(r modelRequest) bool { return r.openai }},
-	"provider.id != 'openai' && request.interface != 'chat_completions'":        {true, func(r modelRequest) bool { return !r.openai && !r.chat }},
-	"provider.id == 'openai' || request.interface == 'chat_completions'":        {true, func(r modelRequest) bool { return r.openai || r.chat }},
-	"request.store && !(request.interface in ['chat_completions', 'messages'])": {false, func(r modelRequest) bool { return r.store && !r.chat }},
+	"":                    {false, func(modelRequest) bool { return true }},
+	"request.storedInput": {false, func(r modelRequest) bool { return r.stored }},
+	// A deployment that keeps nothing reads what a request stores as false.
+	"request.store": {true, func(r modelRequest) bool { return r.stored && r.openai }},
+	"request.interface == 'chat_completions'":                                         {false, func(r modelRequest) bool { return r.chat }},
+	"provider.id == 'openai'":                                                         {true, func(r modelRequest) bool { return r.openai }},
+	"provider.id != 'openai' && request.interface != 'chat_completions'":              {true, func(r modelRequest) bool { return !r.openai && !r.chat }},
+	"provider.id == 'openai' || request.interface == 'chat_completions'":              {true, func(r modelRequest) bool { return r.openai || r.chat }},
+	"request.storedInput && !(request.interface in ['chat_completions', 'messages'])": {false, func(r modelRequest) bool { return r.stored && !r.chat }},
 }
 
 // modelSection is the setting that a path belongs to: each plugin, access list and file family
@@ -799,7 +801,7 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 // which each policy leaves the setting out, requires it, prefers it, requires or prefers it only for
 // some requests, or requires one value and prefers another.
 func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
-	const when = "request.store"
+	const when = "request.storedInput"
 	scopes := []Scope{OrganizationScope, FolderScope, FolderScope, KeyScope}
 	choices := map[string][]any{
 		"routing.affinity":      {AffinityNone, AffinityConversation},
@@ -858,7 +860,7 @@ func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, request := range []modelRequest{{}, {store: true}} {
+				for _, request := range []modelRequest{{}, {stored: true}} {
 					checkChain(t, chain, config, request, compose)
 				}
 			}
@@ -878,17 +880,17 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 	places := map[string]modelRule{
 		"required":                 {},
 		"required by name":         {mode: "required"},
-		"required for requests":    {when: "request.store"},
+		"required for requests":    {when: "request.storedInput"},
 		"required for candidates":  {when: "provider.id == 'openai'"},
 		"required for some":        {modelTargets: modelTargets{include: map[string][]string{"keys": {other}}}},
 		"required except for some": {modelTargets: modelTargets{exclude: map[string][]string{"keys": {other}}}},
 		"default":                  {mode: "default"},
-		"default for requests":     {mode: "default", when: "request.store"},
+		"default for requests":     {mode: "default", when: "request.storedInput"},
 		"default for candidates":   {mode: "default", when: "provider.id == 'openai'"},
 		"default for some":         {mode: "default", modelTargets: modelTargets{include: map[string][]string{"folders": {other}}}},
 		"default except for some":  {mode: "default", modelTargets: modelTargets{exclude: map[string][]string{"keys": {"service"}}}},
 		"report only":              {mode: "reportOnly"},
-		"report only for requests": {mode: "reportOnly", when: "request.store"},
+		"report only for requests": {mode: "reportOnly", when: "request.storedInput"},
 		"report only for some":     {mode: "reportOnly", modelTargets: modelTargets{include: map[string][]string{"roles": {other}}}},
 	}
 	accepted := func(scope Scope, document map[string]any) error {
@@ -942,7 +944,7 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 			}
 		}
 		// Limits stand only in a saved policy's own limits, with the same conditions and lists as a rule.
-		for _, limit := range []modelLimit{{}, {when: "request.store"}, {when: "provider.id == 'openai'"},
+		for _, limit := range []modelLimit{{}, {when: "request.storedInput"}, {when: "provider.id == 'openai'"},
 			{modelTargets: modelTargets{include: map[string][]string{"keys": {"member"}}}}, {modelTargets: modelTargets{exclude: map[string][]string{"members": {other}}}}} {
 			want := scope != RequestScope && (above || limit.include == nil && limit.exclude == nil)
 			document := modelPolicy{scope: FolderScope, limits: map[string]modelLimit{"l": limit}}.document()

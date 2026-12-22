@@ -233,7 +233,9 @@ func stringIn(values []string, expected string) bool {
 	return false
 }
 
-// deploymentFromCompiledAt resolves the deployment for a request that started at an instant.
+// deploymentFromCompiledAt resolves the deployment for a request that started at an instant. Its
+// lists and maps are the catalog state's own, which every request shares, so nothing may change
+// them.
 func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledRoute, at time.Time) (Deployment, bool) {
 	deployment, ok := s.graph.Deployments[deploymentID]
 	if !ok || !servesAt(deployment, route, at) {
@@ -243,11 +245,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 	if !ok {
 		return Deployment{}, false
 	}
-	var reasoningMaxTokens *ReasoningMaxTokens
-	if deployment.ReasoningMaxTokens != nil {
-		value := *deployment.ReasoningMaxTokens
-		reasoningMaxTokens = &value
-	}
+	provider := s.graph.Providers[route.ProviderID]
 	return Deployment{
 		ID:        deploymentID,
 		ModelID:   deployment.ModelID,
@@ -261,34 +259,31 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 			ChuteID:        deployment.Upstream.ChuteID,
 			GPUCount:       deployment.Upstream.GPUCount,
 			InferenceGeo:   deployment.Upstream.InferenceGeo,
-			Regions:        slices.Clone(deployment.Upstream.Regions),
+			Regions:        deployment.Upstream.Regions,
 			ReasoningMode:  deployment.Upstream.ReasoningMode,
 			ServiceTier:    deployment.Upstream.ServiceTier,
 			DeploymentType: deployment.Upstream.DeploymentType,
 		},
-		SupportsCancellation: route.SupportsCancellation,
-		PostQuantumTLS:       route.PostQuantumTLS,
-		Capabilities:         served.Capabilities,
-		DocumentFormats: DocumentFormats{
-			MediaTypes: slices.Clone(served.DocumentFormats.MediaTypes),
-			Extensions: slices.Clone(served.DocumentFormats.Extensions),
-		},
-		InputModalities:        slices.Clone(served.InputModalities),
-		OutputModalities:       slices.Clone(deployment.OutputModalities),
+		SupportsCancellation:   route.SupportsCancellation,
+		PostQuantumTLS:         route.PostQuantumTLS,
+		Capabilities:           served.Capabilities,
+		DocumentFormats:        served.DocumentFormats,
+		InputModalities:        served.InputModalities,
+		OutputModalities:       deployment.OutputModalities,
 		ContextWindowTokens:    deployment.ContextWindowTokens,
 		MaxInputTokens:         deployment.MaxInputTokens,
 		MaxOutputTokens:        deployment.MaxOutputTokens,
 		Pricing:                served.Pricing,
 		Reasoning:              deployment.Reasoning,
-		ReasoningEfforts:       slices.Clone(served.ReasoningEfforts),
-		ReasoningMaxTokens:     reasoningMaxTokens,
+		ReasoningEfforts:       served.ReasoningEfforts,
+		ReasoningMaxTokens:     deployment.ReasoningMaxTokens,
 		ReasoningSupported:     deployment.Reasoning != "unsupported",
 		ReasoningDefault:       deployment.ReasoningDefault,
 		Sampling:               served.Sampling,
 		DataHandling:           served.DataHandling,
 		HostedTools:            served.HostedTools,
-		AccountOptions:         s.graph.Providers[route.ProviderID].optionsNamed(served.AccountOptions, route.ID),
-		optionGroups:           s.graph.Providers[route.ProviderID].optionGroups,
+		AccountOptions:         provider.optionsNamed(served.AccountOptions, route.ID),
+		optionGroups:           provider.optionGroups,
 		Locations:              s.places,
 		RequiredAccountOptions: deployment.RequiredAccountOptions,
 		WeightPrecision:        deployment.WeightPrecision,

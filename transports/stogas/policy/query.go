@@ -11,7 +11,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 	"unsafe"
 
 	"cel.dev/cel-go/common/types"
@@ -214,7 +213,7 @@ func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query,
 			return nil, configError("random() must be the last sort criterion")
 		case expression.random && criterion.Direction != "":
 			return nil, configError("random() takes no sort direction")
-		case !expression.random && compiler.prepare && !expression.candidate:
+		case !expression.random && compiler.prepare && expression.reads&readsRecords == 0:
 			return nil, configError("routing.sort expressions must read author, model, deployment, route, provider or credential fields")
 		case !expression.random && criterion.Direction == "":
 			criterion.Direction = "asc"
@@ -310,11 +309,6 @@ func (q *Query) validate() error {
 	return nil
 }
 
-func (q *Query) Matches(values Values) (bool, error) {
-	index, _, err := q.FirstFailure(values)
-	return index < 0 && err == nil, err
-}
-
 // FirstFailure returns the index of the first filter that removes a candidate,
 // or -1, and whether that filter read only available fields.
 func (q *Query) FirstFailure(values Values) (index int, known bool, err error) {
@@ -322,12 +316,7 @@ func (q *Query) FirstFailure(values Values) (index int, known bool, err error) {
 		return -1, true, nil
 	}
 	for i, filter := range q.Filters {
-		// Policies of equal content share their expressions, so a policy saved
-		// at two scopes of one chain gives a filter twice. It has passed.
-		if slices.Contains(q.Filters[:i], filter) {
-			continue
-		}
-		known, matches, _, err := filter.Evaluate(values, policyTime(values))
+		known, matches, _, err := filter.Evaluate(values)
 		if err != nil {
 			return i, true, fmt.Errorf("routing filter evaluation failed: %w", err)
 		}
@@ -348,13 +337,13 @@ func (q *Query) Refuses(facts func() Values) int {
 	}
 	var values Values
 	for i, filter := range q.Filters {
-		if !filter.model || slices.Contains(q.Filters[:i], filter) {
+		if !filter.model {
 			continue
 		}
 		if values == nil {
 			values = facts()
 		}
-		if known, matches, _, err := filter.Evaluate(values, policyTime(values)); err == nil && known && !matches {
+		if known, matches, _, err := filter.Evaluate(values); err == nil && known && !matches {
 			return i
 		}
 	}
@@ -406,7 +395,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 			if criterion.ranks != nil {
 				_, field, _ := criterion.list()
 				id, present := candidate.PolicyValue(field)
-				if rank, listed := criterion.namedRanks(policyNames(candidate))[id.String]; present && listed {
+				if rank, listed := criterion.namedRanks(candidate.PolicyContext().Names)[id.String]; present && listed {
 					keys[i][j] = item{number: float64(rank), present: true}
 				}
 				continue
@@ -414,7 +403,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 			if criterion.expression == nil {
 				return nil, nil, configError("routing sort has not been compiled")
 			}
-			result, _, err := criterion.expression.evaluate(candidate, policyTime(candidate))
+			result, _, err := criterion.expression.evaluate(candidate)
 			if err != nil {
 				return nil, nil, fmt.Errorf("routing sort evaluation failed: %w", err)
 			}
@@ -507,11 +496,4 @@ func rendezvousDraw(seed uint64, criterion int, deployment string) float64 {
 	binary.BigEndian.PutUint64(input[8:], uint64(criterion))
 	sum := sha256.Sum256(append(input, deployment...))
 	return -math.Log((float64(binary.BigEndian.Uint64(sum[:8])>>11) + 0.5) / (1 << 53))
-}
-
-func policyTime(values Values) time.Time {
-	if timed, ok := values.(interface{ PolicyTime() time.Time }); ok {
-		return timed.PolicyTime()
-	}
-	return time.Time{}
 }

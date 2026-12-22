@@ -289,8 +289,8 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		if selection.deployment.keepsProviderState(selection.provider, route) || len(state.on(selection.deployment).Fields) == 0 ||
-			state.searchesDataStores(selection.deployment) {
+		if selection.deployment.keepsProviderState(selection.provider, route) || len(state.on(*selection.deployment).Fields) == 0 ||
+			state.searchesDataStores(*selection.deployment) {
 			kept = append(kept, selection)
 			continue
 		}

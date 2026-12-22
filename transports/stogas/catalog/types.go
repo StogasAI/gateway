@@ -7,6 +7,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/location"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // Route is a client API that the gateway serves. RouteMessages is Anthropic's Messages API, which
@@ -242,6 +243,9 @@ type snapshot struct {
 	modelSelectors map[string]string
 	// index finds the IDs that a request's model field names.
 	index *selectorIndex
+	// policyResults returns what the expressions of policies gave for this state's records. A state
+	// that no request has used yet has no table.
+	policyResults func() *policy.CatalogResults
 	// chains holds the hash of the chain of each deployment on each of its routes.
 	chains chainHashes
 	// served is the root with the identity of its release, as readers fetch it.

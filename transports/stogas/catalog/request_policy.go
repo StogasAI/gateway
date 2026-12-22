@@ -109,7 +109,7 @@ func (v *requestVariants) inputLanguage() (string, time.Duration) {
 func (v *requestVariants) ruledOutError(input RequestInput) error {
 	for _, out := range v.ruledOut {
 		for _, index := range input.credentials(out.selection.provider) {
-			if _, serves := input.credentialTarget(out.selection.provider, index, out.selection.deployment); serves {
+			if _, serves := input.credentialTarget(out.selection.provider, index, *out.selection.deployment); serves {
 				return out.err
 			}
 		}
@@ -280,6 +280,14 @@ func (p *credentialPool) holding(holders []billing.CredentialHolder, deployment 
 // and account options, and the place where the credential's target keeps data.
 type candidateFacts struct{ kind, options, storage string }
 
+// key returns the facts as one string, which is the kind alone for most credentials.
+func (f candidateFacts) key() string {
+	if f.options == "" && f.storage == "" {
+		return f.kind
+	}
+	return f.kind + "\x00" + f.options + "\x00" + f.storage
+}
+
 // factsCandidate is a deployment under one set of these facts, with the values that policies read.
 type factsCandidate struct {
 	request ResolvedRequest
@@ -307,18 +315,15 @@ type nodeKey struct {
 // sets back deployments, and the credentials order none, so either counts deployments.
 func (c pairChoice) node(order string) nodeKey {
 	var id string
-	if order != policy.FallbackOrderDeployments {
-		ids := candidatePolicyIDs(c.candidate)
-		switch order {
-		case policy.FallbackOrderRoutes:
-			id = ids.route
-		case policy.FallbackOrderProviders:
-			id = ids.provider
-		case policy.FallbackOrderModels:
-			id = ids.model
-		case policy.FallbackOrderAuthors:
-			id = ids.author
-		}
+	switch order {
+	case policy.FallbackOrderRoutes:
+		id = c.candidate.Deployment.RouteID
+	case policy.FallbackOrderProviders:
+		id = c.candidate.Deployment.providerID()
+	case policy.FallbackOrderModels:
+		id = c.candidate.Deployment.ModelID
+	case policy.FallbackOrderAuthors:
+		id = c.candidate.Deployment.authorID()
 	}
 	if id == "" {
 		return nodeKey{c.candidate.Provider, c.candidate.Deployment.ID}
@@ -428,7 +433,7 @@ func StopsPlan(err error) bool {
 func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	trace := input.trace
 	seed := variants.orderSeed(input.OrderSeed)
-	candidates := routingCandidates{trace: trace, state: input.state, selections: variants.selections, seed: seed}
+	candidates := routingCandidates{trace: trace, state: input.state, seed: seed}
 	// credentials gives the places of each candidate's credentials in their provider's pool.
 	credentials := make(map[*ResolvedRequest][]int, len(variants.selections))
 	pools := make(map[schemas.ModelProvider]*credentialPool)
@@ -511,10 +516,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		template := ResolvedRequest{
 			Route: route, Messages: input.messages, messagesContext: input.messagesContext, AnthropicBeta: input.AnthropicBeta,
 			StandardOnly: input.standardOnly,
-			policyModel:  model, Provider: selection.provider, Deployment: selection.deployment,
+			policyModel:  model, Provider: selection.provider, Deployment: *selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: len(input.Body),
 			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
-			providerState: variants.providerState.on(selection.deployment),
+			providerState: variants.providerState.on(*selection.deployment),
 		}
 		pool := pools[selection.provider]
 		if pool == nil {
@@ -525,9 +530,9 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		if !trace.recording() {
 			places = pool.first
 			if input.CredentialHolders != nil && len(pool.all) > maxPairs {
-				if holders, only := input.CredentialHolders(selection.provider, selection.deployment); only {
+				if holders, only := input.CredentialHolders(selection.provider, *selection.deployment); only {
 					var others bool
-					places, others = pool.holding(holders, selection.deployment)
+					places, others = pool.holding(holders, *selection.deployment)
 					targetRemoved = targetRemoved || others
 				}
 			}
@@ -544,7 +549,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		for _, place := range places {
 			index, kind := pool.indexes[place], pool.kinds[place]
 			byok := kind != CredentialManaged
-			reach := input.credentialReach(selection.provider, index, kind, selection.deployment)
+			reach := input.credentialReach(selection.provider, index, kind, *selection.deployment)
 			if reach.removed != "" {
 				targetRemoved = targetRemoved || reach.removed == RemovedCredentialTarget
 				for _, name := range reach.missingNames {
@@ -561,7 +566,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				fileIDManaged = true
 				continue
 			}
-			if len(variants.providerState.on(selection.deployment).Fields) > 0 && !byok {
+			if len(variants.providerState.on(*selection.deployment).Fields) > 0 && !byok {
 				stateManaged = true
 				continue
 			}
@@ -595,14 +600,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				if storage != "" {
 					facts.request.Deployment.DataHandling.StorageLocation = storage
 				}
-				facts.values, _ = newResolvedPolicyValues(&facts.request)
+				facts.values = newResolvedPolicyValues(&facts.request, group.facts.key())
 				byFacts[group.facts] = facts
 			}
 			values := facts.values
-			// Policies cannot read a deployment whose nodes the catalog graph lacks.
-			if values == nil {
-				continue
-			}
 			if found {
 				switch {
 				case existing == nil:
@@ -629,7 +630,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				if policyAllowsSelection(config, selection) {
 					return true
 				}
-				origin := listsOrigin(config, selection.deployment)
+				origin := listsOrigin(config, *selection.deployment)
 				routedOut = appendRoutingOrigin(routedOut, config, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
@@ -644,19 +645,19 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			}
 			value.Config, err = value.Config.Activate(values)
 			if errors.Is(err, policy.ErrUnknownCondition) {
-				keep(selection, policyEvaluationError(err, original, pair, variants.selections))
+				keep(selection, policyEvaluationError(err, original, pair))
 				if unknown := (*policy.UnknownConditionError)(nil); trace != nil && errors.As(err, &unknown) {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedCondition, Origin: &unknown.Origin, Expression: unknown.Condition})
 				}
 				continue
 			}
 			if err != nil {
-				return nil, policyEvaluationError(err, original, pair, variants.selections)
+				return nil, policyEvaluationError(err, original, pair)
 			}
 			if !listed(value.Config) {
 				continue
 			}
-			failed, known, err := policyFilterFailure(value.Config, values, pair, variants.selections)
+			failed, known, err := policyFilterFailure(value.Config, values, pair)
 			if err != nil {
 				return nil, err
 			}
@@ -934,7 +935,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 		}
 		value, _ := p.variants.policyFor(candidate.Provider, choice.index)
 		value.Config = candidate.policy
-		selection := routingSelection{provider: candidate.Provider, deployment: candidate.Deployment, credential: choice.index}
+		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index}
 		p.variants.selections = []routingSelection{selection}
 		resolved, err := p.resolve(selection, value)
 		if err == nil {
@@ -1178,9 +1179,9 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 				case extraction.Mode(attachment.extractable) == policy.TextExtractionAlways:
 					return "", false
 				case attachment.extractable.Family == filetype.Text:
-					return textFileDeclaration(selection.provider, selection.deployment, attachment)
+					return textFileDeclaration(selection.provider, *selection.deployment, attachment)
 				default:
-					return "", attachmentError(selection.provider, selection.deployment, attachment, routingSubject) == nil
+					return "", attachmentError(selection.provider, *selection.deployment, attachment, routingSubject) == nil
 				}
 			}
 			return "", false
@@ -1189,7 +1190,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	if types := value.Config.MediaTypes(); types != nil {
 		options.Check = func(path, url string, mediaType inputfiles.MediaType) error {
-			return mediaTypeRefusal(types, path, checkedMediaType(selection.provider, selection.deployment, url, mediaType), nil)
+			return mediaTypeRefusal(types, path, checkedMediaType(selection.provider, *selection.deployment, url, mediaType), nil)
 		}
 	}
 	files, err := inputfiles.Process(fields, v.route == RouteResponses, options)
@@ -1236,7 +1237,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := redactor.RedactIdentifiers(fields); err != nil {
 		return nil, piiRedactionError(err)
 	}
-	metadata, relabeled, err := v.storedMetadata(redactor, selection.deployment, fields["metadata"])
+	metadata, relabeled, err := v.storedMetadata(redactor, *selection.deployment, fields["metadata"])
 	if err != nil {
 		return nil, piiRedactionError(err)
 	}

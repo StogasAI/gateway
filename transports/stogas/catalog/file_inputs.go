@@ -372,7 +372,7 @@ func newAttachmentPair(selection routingSelection, config *policy.Config) attach
 
 // typeRefusal reports why the pair's policy refuses an attachment's media type, or nil.
 func (p attachmentPair) typeRefusal(attachment Attachment) error {
-	mediaType := checkedMediaType(p.selection.provider, p.selection.deployment, attachment.URL, attachment.mediaType)
+	mediaType := checkedMediaType(p.selection.provider, *p.selection.deployment, attachment.URL, attachment.mediaType)
 	return mediaTypeRefusal(p.mediaTypes, attachment.Path, mediaType, attachment.mediaTypeErr)
 }
 
@@ -385,7 +385,7 @@ func (p attachmentPair) refusal(attachment Attachment, subject string) error {
 	if p.extraction.Extracts(attachment.extractable) {
 		return nil
 	}
-	if err := attachmentError(p.selection.provider, p.selection.deployment, attachment, subject); err != nil {
+	if err := attachmentError(p.selection.provider, *p.selection.deployment, attachment, subject); err != nil {
 		return err
 	}
 	if p.check != "" {
@@ -409,7 +409,7 @@ func (p attachmentPair) reads(attachments []Attachment) bool {
 // it.
 func deploymentReads(attachments []Attachment, selection routingSelection) bool {
 	for _, attachment := range attachments {
-		if attachment.extractable.Family == "" && attachmentError(selection.provider, selection.deployment, attachment, routingSubject) != nil {
+		if attachment.extractable.Family == "" && attachmentError(selection.provider, *selection.deployment, attachment, routingSubject) != nil {
 			return false
 		}
 	}

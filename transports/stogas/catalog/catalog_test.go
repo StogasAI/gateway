@@ -41,7 +41,7 @@ func testDeploymentAt(provider schemas.ModelProvider, model string, route Route,
 	var found Deployment
 	for _, candidate := range selections {
 		if candidate.provider == provider && (found.ID == "" || len(candidate.deployment.ID) < len(found.ID)) {
-			found = candidate.deployment
+			found = *candidate.deployment
 		}
 	}
 	return found, found.ID != ""
@@ -562,7 +562,7 @@ func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 				continue
 			}
 			refused++
-			values, _ := newResolvedPolicyValues(&ResolvedRequest{Deployment: candidate.deployment, policyTime: now, policyFacts: &requestFacts{estimatedTextTokens: func() int { return 10 }}})
+			values := newResolvedPolicyValues(&ResolvedRequest{Deployment: *candidate.deployment, policyTime: now, policyFacts: &requestFacts{estimatedTextTokens: func() int { return 10 }}}, CredentialStored)
 			if index, known, err := query.policy.Routing.Query.FirstFailure(values); index != 0 || !known || err != nil {
 				t.Fatalf("%q rules out %s, but not %s: %d %t %v", filter, candidate.deployment.ModelID, candidate.deployment.ID, index, known, err)
 			}

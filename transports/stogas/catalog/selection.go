@@ -458,9 +458,9 @@ func (s *snapshot) selectedRoutes(q routingQuery, sel modelSelection) iter.Seq2[
 	}
 }
 
-// maxSelections is the most deployments that one request can reach. Planning costs about 18 µs and
-// 11 KB for each, so without a bound the cost of a request that names no model would grow with the
-// catalog. A policy's expression allowance stops a filter and a sort at about as many.
+// maxSelections is the most deployments that one request can reach. Planning costs about 2 µs and
+// 1.3 KB for each, and up to 8 µs under the longest chain of policies, so without a bound the cost
+// of a request that names no model would grow with the catalog.
 const maxSelections = 8192
 
 // routingSelections returns the deployments that a selection reaches (candidates) in the order of
@@ -478,7 +478,7 @@ func (s *snapshot) routingSelections(q routingQuery, sel modelSelection) ([]rout
 		if !ok {
 			continue
 		}
-		selection := routingSelection{deployment: deployment, provider: schemas.ModelProvider(routeNode.ProviderID)}
+		selection := routingSelection{deployment: &deployment, provider: schemas.ModelProvider(routeNode.ProviderID)}
 		if q.trace != nil && q.trace.rulesOut(s, q, sel, selection) {
 			continue
 		}

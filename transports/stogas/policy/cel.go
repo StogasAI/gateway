@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unique"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
@@ -25,10 +26,9 @@ import (
 
 const (
 	MaxCELBytes = 16 << 10
-	// MaxPolicyCELCost is what one policy's expressions may cost in one
-	// request. A unit takes about 200 ns, so a policy evaluates for 20 ms at
-	// most, which a policy of the largest size needs on a model with about 37
-	// candidates when every comparison in it reads the candidate.
+	// MaxPolicyCELCost is what one policy's expressions may cost for one
+	// candidate of a request. A unit takes about 200 ns, so that is 20 ms, and
+	// also the longest that one evaluation holds a processor.
 	MaxPolicyCELCost = 100_000
 	// celCostModel is the revision of cel-go's cost rules that charges every
 	// expression. It is pinned so that a newer cel-go cannot change which
@@ -47,23 +47,25 @@ const (
 	// organization's, each holding folder's, each role's, the member's, the
 	// credential's and the key's.
 	MaxSources = 1 + MaxFolderSources + MaxRoleSources + 3
-	// MaxRequestCELCost is what all policies of one request may cost together:
-	// the allowances of the longest chain of saved policies and the request's
-	// own, so no chain can reach it. A key can use thousands of credentials,
-	// each with a policy of its own, and without it each of them would add an
-	// allowance to one request.
+	// MaxRequestCELCost is what all policies of one request may cost together,
+	// for all of its candidates: about 0.8 seconds. It holds one allowance for
+	// each policy of the longest chain and for the request's own, so for one
+	// candidate no chain can pass it.
 	MaxRequestCELCost = (MaxSources + 1) * MaxPolicyCELCost
 	MaxSourceCELNodes = 4_096
 )
 
 var ErrPolicyWorkLimit = errors.New("policy evaluation exceeded the work limit")
 
-// WorkLimitError holds the policy whose expressions used up its allowance, or
-// none when the request's policies used up theirs together.
+// WorkLimitError holds the policy to simplify: the one whose expressions cost
+// more than its allowance.
 type WorkLimitError struct {
-	work *policyWork
+	// Total is set when the policies of the request together cost more than its
+	// total. The error then holds the one that cost the most.
+	Total bool
+	work  *policyWork
 	// unstarted is set when the expression did not run, because another one
-	// had used the allowance up.
+	// had used the allowance or the total up.
 	unstarted bool
 }
 
@@ -77,72 +79,93 @@ func Unstarted(err error) bool {
 func (e *WorkLimitError) Error() string { return ErrPolicyWorkLimit.Error() }
 func (e *WorkLimitError) Unwrap() error { return ErrPolicyWorkLimit }
 
-// policyWork is what the expressions of one compiled policy charge their cost
-// to. It has a size so that each policy's has its own address.
-type policyWork struct{ _ byte }
+// policyWork is the identity of one compiled policy, to which its expressions
+// charge what they cost.
+type policyWork struct{ expressions int }
 
-// CELBudget belongs to one request. Each policy has its own allowance in it,
-// which its conditions, filters and sort criteria share over the request's
-// candidates, so no policy can use up another's and a chain of policies that
-// each pass alone always passes. Policies of equal content compile once and
-// share one allowance. Only the policies of many credentials can use up the
-// request's total. An evaluation stops at the step that passes what its policy
-// and the request have left, so no expression has a bound of its own: one
-// that runs once for a request, over a list as long as the client chose, may
-// use all of it.
+// CELBudget belongs to one request. It bounds what the request's expressions
+// cost and holds the results that they share.
+//
+// A policy's allowance bounds what its expressions cost for one candidate, so
+// it never depends on how many deployments a request reaches. Each policy has
+// its own, so no policy can use up another's, and policies of equal content,
+// which compile once, share one. The total bounds what the request costs
+// altogether. An evaluation stops at the step that passes either, so no
+// expression has a bound of its own: one that runs once for a request, over a
+// list as long as the client chose, may use the whole allowance.
 type CELBudget struct {
-	spent map[*policyWork]uint64
-	total uint64
-	// results holds the value of each expression that every candidate of the
-	// request evaluates alike, which therefore runs and is charged once.
-	results map[*CELExpression]ref.Val
-	// stopped holds the policies whose allowance an expression has met, and
-	// nil once one has met the request's total.
-	stopped map[*policyWork]bool
+	policies map[*policyWork]*policyCost
+	total    uint64
+	// dearest is the policy that has cost the most, which the request's total
+	// names once it is used up.
+	dearest *policyCost
+	stopped bool
+	// results holds what each expression gave for the records that it reads. The
+	// candidates that share those records, and the policies that hold an equal
+	// expression, take it for one unit instead of running it again.
+	results map[resultKey]ref.Val
+	// activated holds what a chain's policies combine to under each set of
+	// matched rules and limits. The candidates of a request mostly match the
+	// same ones.
+	activated map[activationKey]*Config
+}
+
+// policyCost is what the expressions of one policy have cost in a request.
+type policyCost struct {
+	work *policyWork
+	// highest is the most that one evaluation of each expression cost, and
+	// candidate their sum, which is the most that the policy cost for one
+	// candidate.
+	highest          []uint64
+	candidate, total uint64
+	stopped          bool
 }
 
 func NewCELBudget() *CELBudget {
-	return &CELBudget{spent: make(map[*policyWork]uint64), results: make(map[*CELExpression]ref.Val), stopped: make(map[*policyWork]bool)}
+	return &CELBudget{policies: make(map[*policyWork]*policyCost), results: make(map[resultKey]ref.Val), activated: make(map[activationKey]*Config)}
 }
 
-// limit is the work limit that an expression meets on a policy's allowance,
-// or on the request's total for no policy. The first expression to meet it is
-// the one that used it up, and no later one runs.
-func (b *CELBudget) limit(work *policyWork) *WorkLimitError {
-	unstarted := b.stopped[work]
-	b.stopped[work] = true
-	return &WorkLimitError{work: work, unstarted: unstarted}
+// activationKey is a chain and which of its rules and limits matched, a byte
+// for each in the chain's order.
+type activationKey struct {
+	chain   *Config
+	matched string
 }
 
-// charge takes cost from a policy's allowance and from the request's total,
-// and fails when either holds less. Both then count as used up, so the work
-// of a policy that passes its allowance still counts toward the total.
-func (b *CELBudget) charge(work *policyWork, cost uint64) error {
-	if b == nil {
-		return nil
+func (b *CELBudget) policy(work *policyWork) *policyCost {
+	policy := b.policies[work]
+	if policy == nil {
+		policy = &policyCost{work: work, highest: make([]uint64, work.expressions)}
+		b.policies[work] = policy
 	}
-	spent, total := b.spent[work], b.total
-	b.spent[work], b.total = spent+min(cost, MaxPolicyCELCost-spent), total+min(cost, MaxRequestCELCost-total)
-	if cost > MaxPolicyCELCost-spent {
-		return &WorkLimitError{work: work}
-	}
-	if cost > MaxRequestCELCost-total {
-		return &WorkLimitError{}
-	}
-	return nil
+	return policy
 }
 
-func (b *CELBudget) result(expression *CELExpression) (ref.Val, bool) {
-	if b == nil {
-		return nil, false
-	}
-	result, found := b.results[expression]
-	return result, found
+// left is what an evaluation of one of the policy's expressions may cost.
+func (b *CELBudget) left(policy *policyCost, expression int) uint64 {
+	return min(MaxPolicyCELCost-policy.candidate+policy.highest[expression], MaxRequestCELCost-b.total)
 }
 
-func celBudget(values Values) *CELBudget {
-	if bounded, ok := values.(interface{ PolicyCELBudget() *CELBudget }); ok {
-		return bounded.PolicyCELBudget()
+// charge counts an evaluation, and fails when it cost more than what was left.
+// Nothing more then runs: of the policy, or of the request when its total is
+// what was used up.
+func (b *CELBudget) charge(policy *policyCost, expression int, cost uint64) error {
+	if highest := &policy.highest[expression]; cost > *highest {
+		policy.candidate += cost - *highest
+		*highest = cost
+	}
+	policy.total += cost
+	b.total += cost
+	if b.dearest == nil || policy.total > b.dearest.total {
+		b.dearest = policy
+	}
+	switch {
+	case policy.candidate > MaxPolicyCELCost:
+		policy.stopped = true
+		return &WorkLimitError{work: policy.work}
+	case b.total > MaxRequestCELCost:
+		b.stopped = true
+		return &WorkLimitError{Total: true, work: b.dearest.work}
 	}
 	return nil
 }
@@ -152,17 +175,13 @@ func celBudget(values Values) *CELBudget {
 type CELExpression struct {
 	Source     string
 	normalized string
-	program    cel.Program
-	kind       string
-	bytes      int64
-	// candidate is set on checked expressions that read a candidate's author,
-	// model, deployment, route, provider or credential. Request facts are the
-	// same for all.
-	candidate bool
-	// shared is set on checked expressions that read only request facts that
-	// every candidate of a request reads alike (requestWideFacts), so a
-	// request evaluates them once.
-	shared bool
+	// text is normalized as one value for every equal expression.
+	text    unique.Handle[string]
+	program cel.Program
+	kind    string
+	bytes   int64
+	// reads is what a checked expression reads.
+	reads recordSet
 	// model is set on checked expressions that read the candidate's model or its author and test no
 	// other record's fact for presence, so a filter among them can be false for a model whatever
 	// deployment serves it (Query.Refuses). A fact that is missing reads as unknown, but has() reads
@@ -170,8 +189,10 @@ type CELExpression struct {
 	model bool
 	// random marks a sort criterion that is one random(weight) call.
 	random bool
-	// work is the policy that evaluations charge.
-	work *policyWork
+	// work is the policy that evaluations charge, and index the expression's
+	// place among those of the policy.
+	work  *policyWork
+	index int
 	// named is set on an expression that compares a catalog ID with a constant, which each
 	// catalog's names read again.
 	named *namedProgram
@@ -257,38 +278,21 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		return nil, configError("CEL sort expression must return a boolean, integer, string, or exact decimal")
 	}
 	var validationErr error
-	candidate := false
-	// readsModel says that the expression reads the model or its author, and testsOther that it
-	// tests a fact of another record for presence.
-	readsModel, testsOther := false, false
+	// testsOther says that the expression tests a fact of a record other than the model and its
+	// author for presence.
+	testsOther := false
 	patternBytes := 0
 	// joined holds the calls that join two lists, and collected those of them
 	// that a map or filter macro wrote to collect its result.
 	joined, collected := map[int64]bool{}, map[int64]bool{}
-	// requestReads counts the reads of the request, and wideReads those of
-	// them that read a fact that every candidate reads alike.
-	requestReads, wideReads := 0, 0
 	root := checked.NativeRep().Expr()
 	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
 		if validationErr != nil {
 			return
 		}
-		// A comprehension variable may reuse a policy variable's name, but
-		// not its type, so the checked type identifies a candidate read.
-		if expression.Kind() == ast.IdentKind {
-			read := checked.NativeRep().GetType(expression.ID())
-			candidate = candidate || candidateCELType(read)
-			readsModel = readsModel || modelCELType(read)
-			if read.TypeName() == celNodeTypeName("request") {
-				requestReads++
-			}
-		}
 		if expression.Kind() == ast.SelectKind {
 			selection := expression.AsSelect()
 			parent := checked.NativeRep().GetType(selection.Operand().ID())
-			if selection.Operand().Kind() == ast.IdentKind && parent.TypeName() == celNodeTypeName("request") && requestWideFacts[selection.FieldName()] {
-				wideReads++
-			}
 			if parent.IsExactType(cel.DynType) {
 				validationErr = configError("conditional settings require typed field access")
 			}
@@ -397,7 +401,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err := checkFieldLiterals(checked.NativeRep(), root, nil, constants); err != nil {
 		return nil, err
 	}
-	program, err := celProgram(environment, checked)
+	program, reads, err := celProgram(environment, checked)
 	if err != nil {
 		return nil, configError("invalid CEL program: %v", err)
 	}
@@ -407,9 +411,10 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	if err != nil {
 		return nil, configError("cannot normalize CEL expression: %v", err)
 	}
-	expression := &CELExpression{Source: source, normalized: normalized, program: program, kind: kind, bytes: int64(nodes*384 + 512), candidate: candidate, model: readsModel && !testsOther,
-		shared: !candidate && requestReads == wideReads && !randomCall(root), random: randomCall(root), work: c.work()}
-	expression.bytes += int64(patternBytes)
+	work := c.work()
+	expression := &CELExpression{Source: source, normalized: normalized, text: unique.Make(normalized), program: program, kind: kind, bytes: int64(nodes*384 + 512 + patternBytes),
+		reads: reads, model: reads&(readsAuthor|readsModel) != 0 && !testsOther, random: randomCall(root), work: work, index: work.expressions}
+	work.expressions++
 	if len(constants) > 0 {
 		// It may hold a second program, for the names of the catalog in use.
 		expression.named, expression.bytes = &namedProgram{checked: checked, constants: constants}, 2*expression.bytes
@@ -418,8 +423,13 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	return expression, nil
 }
 
-func celProgram(environment *cel.Env, checked *cel.Ast) (cel.Program, error) {
-	return environment.Program(checked, cel.EvalOptions(cel.OptOptimize, cel.OptPartialEval), cel.OptimizeRegex(celMatches...))
+// celProgram builds the program of a checked expression, and returns what the
+// expression reads.
+func celProgram(environment *cel.Env, checked *cel.Ast) (cel.Program, recordSet, error) {
+	parts := map[int64]resultKey{}
+	reads := readsOf(ast.NavigateAST(checked.NativeRep()), checked.NativeRep().SourceInfo(), parts)
+	program, err := environment.Program(checked, cel.EvalOptions(cel.OptOptimize), cel.OptimizeRegex(celMatches...), holdRequestParts(parts))
+	return program, reads, err
 }
 
 // compileCELPattern compiles a pattern in regexp's steps, for the matcher
@@ -510,23 +520,14 @@ var celCostTracker = sync.OnceValues(func() (*celcost.Tracker, error) {
 	return celcost.NewTracker(celCosts{}, celcost.ModelVersion(celCostModel))
 })
 
-// left is what an evaluation for a policy may cost: what the policy and the
-// request have left, and one allowance outside a request.
-func (b *CELBudget) left(work *policyWork) uint64 {
-	if b == nil {
-		return MaxPolicyCELCost
-	}
-	return min(MaxPolicyCELCost-b.spent[work], MaxRequestCELCost-b.total)
-}
-
-// run evaluates a program and returns what it cost. It stops at the step that
-// passes limit, and inside a pattern's match.
-func celRun(program cel.Program, values Values, now time.Time, limit uint64) (ref.Val, uint64, error) {
+// celRun evaluates a program and returns what it cost. It stops at the step
+// that passes limit, and inside a pattern's match.
+func celRun(program cel.Program, activation celPolicyActivation, limit uint64) (ref.Val, uint64, error) {
 	shared, err := celCostTracker()
 	if err != nil {
 		return nil, 0, err
 	}
-	frame, err := interpreter.NewExecutionFrame(celPolicyActivation{values: values, now: now})
+	frame, err := interpreter.NewExecutionFrame(activation)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -544,8 +545,8 @@ func randomCall(expression ast.Expr) bool {
 
 // Evaluate preserves CEL's unknown value during early catalog filtering. A
 // complete evaluation must be true to permit a request; unknown never means yes.
-func (e *CELExpression) Evaluate(values Values, now time.Time) (known, matches bool, cost uint64, err error) {
-	result, cost, err := e.evaluate(values, now)
+func (e *CELExpression) Evaluate(values Values) (known, matches bool, cost uint64, err error) {
+	result, cost, err := e.evaluate(values)
 	if err != nil {
 		return false, false, cost, err
 	}
@@ -559,41 +560,47 @@ func (e *CELExpression) Evaluate(values Values, now time.Time) (known, matches b
 	return true, bool(matched), cost, nil
 }
 
-func (e *CELExpression) evaluate(values Values, now time.Time) (ref.Val, uint64, error) {
+func (e *CELExpression) evaluate(values Values) (ref.Val, uint64, error) {
 	if e == nil || e.program == nil {
 		return nil, 0, configError("expression has not been compiled")
 	}
-	budget := celBudget(values)
-	if budget != nil {
-		if budget.spent[e.work] >= MaxPolicyCELCost {
-			return nil, 0, budget.limit(e.work)
-		}
-		if budget.total >= MaxRequestCELCost {
-			return nil, 0, budget.limit(nil)
-		}
+	context := values.PolicyContext()
+	budget := context.Budget
+	if budget == nil {
+		budget = NewCELBudget()
 	}
-	// A stored result costs what a constant does.
-	if result, found := budget.result(e); found {
-		return result, 1, budget.charge(e.work, 1)
+	policy := budget.policy(e.work)
+	if policy.stopped || budget.stopped {
+		return nil, 0, &WorkLimitError{work: e.work, unstarted: true}
+	}
+	key, keyed := e.resultKey(&context.Records)
+	catalog := keyed && context.Results != nil && e.reads&(readsRequest|readsRequestOnDeployment) == 0
+	if catalog {
+		key.policy = e.work
+		if held := context.Results.load(key); held != nil {
+			return held.value, held.cost, budget.charge(policy, e.index, held.cost)
+		}
+	} else if keyed {
+		if result, found := budget.results[key]; found {
+			return result, 1, budget.charge(policy, e.index, 1)
+		}
 	}
 	program := e.program
 	if e.named != nil {
-		program = e.named.program(program, policyNames(values))
+		program = e.named.program(program, context.Names)
 	}
-	result, cost, err := celRun(program, values, now, budget.left(e.work))
-	// Constant expressions still consume one evaluation in the policy's budget.
+	result, cost, err := celRun(program, celPolicyActivation{values: values, now: context.Time, budget: budget}, budget.left(policy, e.index))
+	// A constant expression still costs one evaluation.
 	cost = max(cost, 1)
-	if err := budget.charge(e.work, cost); err != nil {
-		var limit *WorkLimitError
-		errors.As(err, &limit)
-		return nil, cost, budget.limit(limit.work)
+	if err := budget.charge(policy, e.index, cost); err != nil {
+		return nil, cost, err
 	}
-	var cancelled interpreter.EvalCancelledError
-	if errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded {
-		return nil, cost, &WorkLimitError{work: e.work}
-	}
-	if e.shared && budget != nil && err == nil && !types.IsUnknown(result) {
-		budget.results[e] = result
+	switch {
+	case err != nil:
+	case catalog:
+		context.Results.store(key, result, cost)
+	case keyed:
+		budget.results[key] = result
 	}
 	return result, cost, err
 }
@@ -763,14 +770,6 @@ func modelCELType(value *cel.Type) bool {
 	return ok && (root == "model" || root == "author")
 }
 
-func candidateCELType(value *cel.Type) bool {
-	switch value.TypeName() {
-	case celNodeTypeName("author"), celNodeTypeName("model"), celNodeTypeName("deployment"), celNodeTypeName("route"),
-		celNodeTypeName("provider"), celNodeTypeName("credential"):
-		return true
-	}
-	return false
-}
 func (p *celFieldProvider) FindStructType(name string) (*types.Type, bool) {
 	if _, ok := p.fields[name]; ok {
 		return types.NewTypeTypeWithParam(cel.ObjectType(name)), true
@@ -851,6 +850,7 @@ func (n *celPolicyNode) Equal(other ref.Val) ref.Val { return types.MaybeNoSuchO
 type celPolicyActivation struct {
 	values Values
 	now    time.Time
+	budget *CELBudget
 }
 
 func (a celPolicyActivation) Parent() interpreter.Activation { return nil }

@@ -191,42 +191,40 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := candidatePolicyIDs(base)
-	if ids.author == "" || ids.model == "" || ids.deployment == "" || ids.route == "" || ids.provider == "" {
-		t.Fatalf("incomplete policy chain: %#v", ids)
-	}
-
 	tests := []struct {
-		name   string
-		lists  func(*policy.Routing) **policy.Lists
-		actual func(policyIDs) string
-		value  string
+		name  string
+		lists func(*policy.Routing) **policy.Lists
+		id    func(*Deployment) string
 	}{
-		{"author", func(r *policy.Routing) **policy.Lists { return &r.Authors }, func(ids policyIDs) string { return ids.author }, ids.author},
-		{"model", func(r *policy.Routing) **policy.Lists { return &r.Models }, func(ids policyIDs) string { return ids.model }, ids.model},
-		{"deployment", func(r *policy.Routing) **policy.Lists { return &r.Deployments }, func(ids policyIDs) string { return ids.deployment }, ids.deployment},
-		{"route", func(r *policy.Routing) **policy.Lists { return &r.Routes }, func(ids policyIDs) string { return ids.route }, ids.route},
-		{"provider", func(r *policy.Routing) **policy.Lists { return &r.Providers }, func(ids policyIDs) string { return ids.provider }, ids.provider},
+		{"author", func(r *policy.Routing) **policy.Lists { return &r.Authors }, (*Deployment).authorID},
+		{"model", func(r *policy.Routing) **policy.Lists { return &r.Models }, func(d *Deployment) string { return d.ModelID }},
+		{"deployment", func(r *policy.Routing) **policy.Lists { return &r.Deployments }, func(d *Deployment) string { return d.ID }},
+		{"route", func(r *policy.Routing) **policy.Lists { return &r.Routes }, func(d *Deployment) string { return d.RouteID }},
+		{"provider", func(r *policy.Routing) **policy.Lists { return &r.Providers }, (*Deployment).providerID},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			value := test.id(&base.Deployment)
+			if value == "" {
+				t.Fatal("the deployment names no such record")
+			}
 			config := policyConfig(2)
 			config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "deployment.id", Direction: "asc"}})
-			for _, lists := range []*policy.Lists{{Allow: []string{test.value}}, {Deny: []string{"not-a-real-node"}}} {
+			for _, lists := range []*policy.Lists{{Allow: []string{value}}, {Deny: []string{"not-a-real-node"}}} {
 				*test.lists(&config.Routing) = lists
 				resolved, err := resolvePolicyChat(t, config, "")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if actual := test.actual(candidatePolicyIDs(resolved)); lists.Allow != nil && actual != test.value {
-					t.Fatalf("matching restriction retained %q, want %q", actual, test.value)
+				if actual := test.id(&resolved.Deployment); lists.Allow != nil && actual != value {
+					t.Fatalf("matching restriction retained %q, want %q", actual, value)
 				}
 			}
-			for _, lists := range []*policy.Lists{{Allow: []string{"not-a-real-node"}}, {Deny: []string{test.value}}} {
+			for _, lists := range []*policy.Lists{{Allow: []string{"not-a-real-node"}}, {Deny: []string{value}}} {
 				*test.lists(&config.Routing) = lists
 				resolved, err := resolvePolicyChat(t, config, "")
-				if err == nil && test.actual(candidatePolicyIDs(resolved)) == test.value {
-					t.Fatalf("%+v kept %q", lists, test.value)
+				if err == nil && test.id(&resolved.Deployment) == value {
+					t.Fatalf("%+v kept %q", lists, value)
 				}
 				if err != nil && !errors.Is(err, ErrModelUnavailable) {
 					t.Fatalf("%+v error = %v, want ErrModelUnavailable", lists, err)
@@ -486,10 +484,7 @@ func TestEveryCatalogFieldThatPoliciesNameReadsAValue(t *testing.T) {
 	for _, deploymentID := range slices.Sorted(maps.Keys(snap.graph.Deployments)) {
 		for _, routeID := range sortedRouteIDs(snap.graph.Deployments[deploymentID]) {
 			deployment, _ := snap.deploymentFromCompiledAt(deploymentID, snap.graph.Routes[routeID], time.Time{})
-			values, ok := newResolvedPolicyValues(&ResolvedRequest{Deployment: deployment, credentialKind: CredentialStored})
-			if !ok {
-				t.Fatalf("deployment %s route %s is not readable by policies", deploymentID, routeID)
-			}
+			values := newResolvedPolicyValues(&ResolvedRequest{Deployment: deployment, credentialKind: CredentialStored}, CredentialStored)
 			for path := range unread {
 				if _, ok := values.PolicyValue(path); ok {
 					delete(unread, path)
@@ -518,10 +513,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	}
 	// Planning gives each candidate the selection that the model field names.
 	resolution.policyModel = "model:gpt-5.6-sol"
-	values, ok := newResolvedPolicyValues(resolution)
-	if !ok {
-		t.Fatal("newResolvedPolicyValues() rejected a catalog-backed resolution")
-	}
+	values := newResolvedPolicyValues(resolution, CredentialStored)
 
 	tests := []struct {
 		path      string
@@ -586,8 +578,8 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	}
 	if query, err := policy.CompileRouting("deployment.inputLimits.requestBytes >= 1", nil); err != nil {
 		t.Fatal(err)
-	} else if matches, err := query.Matches(values); err != nil || matches {
-		t.Fatalf("a condition on an unstated limit: match=%v err=%v", matches, err)
+	} else if failed, known, err := query.FirstFailure(values); err != nil || known || failed != 0 {
+		t.Fatalf("a condition on an unstated limit: failed=%d known=%v err=%v", failed, known, err)
 	}
 
 	groups, exists := values.PolicyValue("model.groupIds")
@@ -598,20 +590,17 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if !exists || price.Type != "decimal" || price.Decimal == nil || price.Decimal.Sign() <= 0 {
 		t.Fatalf("input price = %#v, %t", price, exists)
 	}
-	for _, test := range []struct {
-		source string
-		want   bool
-	}{
-		{`blendedPrice(1, 0, 272000) == deployment.pricing.input_tokens.per_mill_tokens`, true},
-		{`blendedPrice(1, 0, 272001) > deployment.pricing.input_tokens.per_mill_tokens`, true},
-		{`blendedPrice(3, 1, 272001) > blendedPrice(3, 1)`, true},
+	for _, source := range []string{
+		`blendedPrice(1, 0, 272000) == deployment.pricing.input_tokens.per_mill_tokens`,
+		`blendedPrice(1, 0, 272001) > deployment.pricing.input_tokens.per_mill_tokens`,
+		`blendedPrice(3, 1, 272001) > blendedPrice(3, 1)`,
 	} {
-		query, err := policy.CompileRouting(test.source, nil)
+		query, err := policy.CompileRouting(source, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if matches, err := query.Matches(values); err != nil || matches != test.want {
-			t.Fatalf("%s: match=%v err=%v", test.source, matches, err)
+		if failed, _, err := query.FirstFailure(values); err != nil || failed >= 0 {
+			t.Fatalf("%s: failed=%d err=%v", source, failed, err)
 		}
 	}
 	for _, path := range []string{"request.estimatedInputTokens", "request.maximumOutputTokens"} {
@@ -627,10 +616,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	precisionValues, ok := newResolvedPolicyValues(precisionResolution)
-	if !ok {
-		t.Fatal("newResolvedPolicyValues() rejected a precision-tagged deployment")
-	}
+	precisionValues := newResolvedPolicyValues(precisionResolution, CredentialStored)
 	precision, exists := precisionValues.PolicyValue("deployment.weightPrecision")
 	if !exists || precision.Type != "string" || precision.String != "nvfp4" {
 		t.Fatalf("deployment precision = %#v, %t", precision, exists)
@@ -673,10 +659,7 @@ func TestPoliciesReadTheCompaniesThatReceiveARequest(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			values, ok := newResolvedPolicyValues(resolution)
-			if !ok {
-				t.Fatal("the resolution has no policy values")
-			}
+			values := newResolvedPolicyValues(resolution, CredentialStored)
 			hosting, _ := values.PolicyValue("deployment.hosting")
 			shared, _ := values.PolicyValue("deployment.dataHandling.sharedWith")
 			companies, _ := values.PolicyValue("deployment.companies")
@@ -753,9 +736,13 @@ func mustRouting(t *testing.T, filter string, order []policy.Sort) *policy.Query
 	return query
 }
 
-// A policy's filters run once for each deployment that the request reaches, so a refusal for a
-// group tells the caller that one model reaches fewer.
-func TestWorkLimitRefusalAsksForOneOfSeveralModels(t *testing.T) {
+// A policy meets its limit by what its expressions cost for one candidate. A request that reaches
+// many candidates can meet the total of all its policies instead, and names the policy that used
+// the most, unless that is the policy of a credential that the candidate at hand does not use.
+func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
+	if policy.MaxPolicyCELCost != 100_000 || policy.MaxRequestCELCost != 3_900_000 {
+		t.Fatal("policyEvaluationError and the Docs state other limits than the gateway enforces")
+	}
 	snap := testSnapshot(t)
 	previous := active.Swap(snap)
 	t.Cleanup(func() { active.Store(previous) })
@@ -763,36 +750,73 @@ func TestWorkLimitRefusalAsksForOneOfSeveralModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	excluded := make([]string, 30)
-	for index := range excluded {
-		excluded[index] = fmt.Sprintf("deployment.id != 'excluded-%d'", index)
+	// One evaluation of this filter costs about 1,500 units, and more follows the comparisons.
+	heavy := func(name, more string) string {
+		excluded := make([]string, 480)
+		for index := range excluded {
+			excluded[index] = fmt.Sprintf("deployment.id != '%s-%d'", name, index)
+		}
+		return `{"routing":{"filter":"` + strings.Join(excluded, " && ") + more + `"}}`
 	}
-	config := composedPolicy(t, `{"routing":{"filter":"`+strings.Join(excluded, " && ")+`","sort":[{"by":"deployment.id"}]}}`)
-	// Each deployment reads as the requested one, under one of the catalog's models.
-	others := slices.Sorted(maps.Keys(snap.graph.Models))
-	refusal := func(models int) string {
-		selections := make([]routingSelection, 10_000)
-		for index := range selections {
-			deployment := base.Deployment
-			deployment.ID = fmt.Sprintf("work-limit-%05d", index)
-			if index%models != 0 {
-				deployment.ModelID = others[index%models]
+	compose := func(organization, credential string) *policy.Config {
+		sources := make([]policy.ScopedSource, 3)
+		for i, raw := range []string{organization, credential, `{"routing":{"sort":[{"by":"deployment.id"}]}}`} {
+			source, err := policy.CompileSource([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
 			}
-			snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
-			selections[index] = routingSelection{provider: schemas.OpenAI, deployment: deployment}
+			sources[i] = policy.ScopedSource{Scope: []policy.Scope{policy.OrganizationScope, policy.CredentialScope, policy.KeyScope}[i], Value: source}
 		}
-		variants := &requestVariants{base: RequestPolicy{Config: config}, selections: selections}
-		input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}
-		err := planFirstPair(input, base.policyModel, variants)
-		if public := PublicError(err); public.Code != "policy_work_limit_exceeded" {
-			t.Fatalf("refusal = %v", err)
+		config, err := policy.ComposeSources(sources)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return PublicError(err).Message
+		return config
 	}
-	if got, want := refusal(1), "The organization policy is too complex for this request. Simplify its expressions."; got != want {
-		t.Fatalf("model refusal = %q", got)
-	}
-	if got, want := refusal(4), "The organization policy is too complex for this request. Request one model, or simplify the policy's expressions."; got != want {
-		t.Fatalf("group refusal = %q", got)
+	const together = " exceeded their limit of 3,900,000 work units together. "
+	for _, test := range []struct {
+		name                     string
+		deployments, credentials int
+		config                   func(credential int) *policy.Config
+		want                     string
+	}{
+		{"fewer deployments than the total allows", 2_000, 1, func(int) *policy.Config { return compose(heavy("heavy", ""), `{}`) }, ""},
+		{"more deployments than the total allows", 4_000, 1, func(int) *policy.Config { return compose(heavy("heavy", ""), `{}`) },
+			"The policies of this request" + together + "Simplify the organization policy, which used the most."},
+		{"one credential's policy", 4_000, 1, func(int) *policy.Config { return compose(`{}`, heavy("own", "")) },
+			"The policies of this request" + together + "Simplify the credential policy, which used the most."},
+		// No credential serves a deployment, so the request tries every one on each.
+		{"the policies of many credentials", 40, 100, func(credential int) *policy.Config {
+			return compose(`{}`, heavy(fmt.Sprint("c", credential), " && deployment.id == 'x'"))
+		},
+			"The policies of this key and its credentials" + together + "Simplify the credential policies, or assign fewer credentials that have their own."},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			selections := make([]routingSelection, test.deployments)
+			for index := range selections {
+				deployment := base.Deployment
+				deployment.ID = fmt.Sprintf("work-limit-%05d", index)
+				snap.graph.Deployments[deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
+				selections[index] = routingSelection{provider: schemas.OpenAI, deployment: &deployment}
+			}
+			configs, indexes := make([]*policy.Config, test.credentials), make([]int, test.credentials)
+			for credential := range configs {
+				configs[credential], indexes[credential] = test.config(credential), credential
+			}
+			variants := &requestVariants{selections: selections, load: func(_ schemas.ModelProvider, credential int) (RequestPolicy, error) {
+				return RequestPolicy{Config: configs[credential]}, nil
+			}}
+			input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), AvailableCredentials: map[string][]int{"openai": indexes}}
+			err := planFirstPair(input, base.policyModel, variants)
+			if test.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if public := PublicError(err); public.Code != "policy_work_limit_exceeded" || public.Message != test.want {
+				t.Fatalf("refusal = %v", err)
+			}
+		})
 	}
 }

@@ -464,7 +464,7 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 			} else {
 				got = resolved.Deployment.ID
 			}
-			if got != test.want {
+			if got != test.want || err != nil && PublicError(err).Message != "The organization policy exceeded its limit of 100,000 work units. Simplify its expressions." {
 				t.Fatalf("got %s (%v), want %s", got, err, test.want)
 			}
 		})

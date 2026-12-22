@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/location"
 )
@@ -136,10 +135,10 @@ func TestConditionsOnTheArrivalRunOnceForARequest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if condition.shared != shared {
-			t.Errorf("%s: shared = %v", source, condition.shared)
+		if (condition.reads == readsRequest) != shared {
+			t.Errorf("%s: shared = %v", source, !shared)
 		}
-		if known, matched, _, err := condition.Evaluate(values, time.Time{}); err != nil || !known || !matched {
+		if known, matched, _, err := condition.Evaluate(values); err != nil || !known || !matched {
 			t.Errorf("%s: known %v, matched %v, %v", source, known, matched, err)
 		}
 	}

@@ -263,7 +263,7 @@ func (t *routingTrace) removeSelection(selection routingSelection, reason string
 // the model.
 func (t *routingTrace) rulesOut(snap *snapshot, q routingQuery, sel modelSelection, selection routingSelection) bool {
 	if !policyAllowsSelection(q.policy, selection) {
-		t.removeSelection(selection, RemovedLists, listsOrigin(q.policy, selection.deployment))
+		t.removeSelection(selection, RemovedLists, listsOrigin(q.policy, *selection.deployment))
 		return true
 	}
 	if sel.model != "" || sel.deployment != "" {
@@ -360,8 +360,7 @@ func (p *providerSkips) record() {
 }
 
 func listsOrigin(config *policy.Config, deployment Deployment) *policy.Origin {
-	ids := candidatePolicyIDs(&ResolvedRequest{Deployment: deployment})
-	if origin, ok := config.ListsOrigin(policyNames(deployment), ids.author, ids.model, ids.deployment, ids.route, ids.provider); ok {
+	if origin, ok := config.ListsOrigin(deployment.snapshot.policyNames(), deployment.authorID(), deployment.ModelID, deployment.ID, deployment.RouteID, deployment.providerID()); ok {
 		return &origin
 	}
 	return nil

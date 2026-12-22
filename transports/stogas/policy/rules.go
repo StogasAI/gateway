@@ -118,8 +118,8 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		}
 		// One fallback count, one total wait and one reply apply to every candidate, so only a
 		// condition on the request may set them.
-		if rule.When != nil && rule.When.candidate && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields", name)
+		if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields or request.store", name)
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
@@ -138,46 +138,75 @@ func (c *Config) Activate(values Values) (*Config, error) {
 	if c == nil || !c.conditional {
 		return c, nil
 	}
+	matched := make([]byte, 0, 64)
+	match := func(when *CELExpression, origin Origin) error {
+		if when != nil {
+			known, matches, _, err := when.Evaluate(values)
+			if err != nil {
+				return err
+			}
+			if !known {
+				return &UnknownConditionError{Origin: origin, Condition: when.Source}
+			}
+			if !matches {
+				matched = append(matched, 0)
+				return nil
+			}
+		}
+		matched = append(matched, 1)
+		return nil
+	}
+	for index, entry := range c.sources {
+		for _, rule := range entry.Value.Rules {
+			// The condition of a report-only rule waits for the caller, which evaluates it with a
+			// budget of its own.
+			if rule.ReportOnly {
+				continue
+			}
+			if err := match(rule.When, Origin{Source: index, Rule: rule.Name}); err != nil {
+				return nil, err
+			}
+		}
+		for _, limit := range entry.Value.Limits {
+			if err := match(limit.When, Origin{Source: index, Limit: limit.Name}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	budget := values.PolicyContext().Budget
+	if budget == nil {
+		return c.activate(matched)
+	}
+	if active, found := budget.activated[activationKey{c, string(matched)}]; found {
+		return active, nil
+	}
+	active, err := c.activate(matched)
+	if err != nil {
+		return nil, err
+	}
+	budget.activated[activationKey{c, string(matched)}] = active
+	return active, nil
+}
+
+// activate combines the chain with its matched rules. matched holds 1 for each rule and limit that
+// matched and 0 for each other one, in the chain's order and without the report-only rules.
+func (c *Config) activate(matched []byte) (*Config, error) {
 	active := append([]ScopedSource{}, c.sources...)
 	var limits []LimitMatch
 	var opaque []EncryptedPlugins
 	var reports []ReportOnlyRule
-	// conditions holds what each condition gave. Rules and limits with one condition
-	// share its expression, as do those of a policy that is saved at two
-	// scopes of the chain, and it evaluates once.
-	var conditions map[*CELExpression]bool
-	matches := func(when *CELExpression, origin Origin) (bool, error) {
-		if when == nil {
-			return true, celBudget(values).charge(c.sources[origin.Source].Value.work, 1)
-		}
-		if matched, evaluated := conditions[when]; evaluated {
-			return matched, nil
-		}
-		known, matched, _, err := when.Evaluate(values, policyTime(values))
-		if err != nil {
-			return false, err
-		}
-		if !known {
-			return false, &UnknownConditionError{Origin: origin, Condition: when.Source}
-		}
-		if conditions == nil {
-			conditions = map[*CELExpression]bool{}
-		}
-		conditions[when] = matched
-		return matched, nil
+	next := func() bool {
+		holds := matched[0] == 1
+		matched = matched[1:]
+		return holds
 	}
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
-			// Its condition waits for the caller, which evaluates it with a budget of its own.
 			if rule.ReportOnly {
 				reports = append(reports, ReportOnlyRule{Scope: entry.Scope, ID: entry.ID, Name: rule.Name, When: rule.When, Config: rule.Value.Config})
 				continue
 			}
-			matched, err := matches(rule.When, Origin{Source: index, Rule: rule.Name})
-			if err != nil {
-				return nil, err
-			}
-			if !matched {
+			if !next() {
 				continue
 			}
 			part := *rule.Value
@@ -186,11 +215,7 @@ func (c *Config) Activate(values Values) (*Config, error) {
 			active = append(active, ScopedSource{Scope: entry.Scope, Value: &part, rule: rule.Name, policy: index})
 		}
 		for _, limit := range entry.Value.Limits {
-			matched, err := matches(limit.When, Origin{Source: index, Limit: limit.Name})
-			if err != nil {
-				return nil, err
-			}
-			if matched {
+			if next() {
 				limits = append(limits, LimitMatch{Source: index, Name: limit.Name})
 			}
 		}

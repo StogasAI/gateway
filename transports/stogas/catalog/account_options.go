@@ -161,7 +161,7 @@ func grant(handling *DataHandling, options []AccountOption) {
 // optionsNamed returns the provider's options with the IDs that a deployment's record of a route
 // lists, each as it is on that route.
 func (p compiledProvider) optionsNamed(ids []string, routeID string) []AccountOption {
-	var options []AccountOption
+	options := make([]AccountOption, 0, len(ids))
 	for _, option := range p.AccountOptions {
 		if slices.Contains(ids, option.ID) && slices.Contains(option.Routes, routeID) {
 			options = append(options, option)

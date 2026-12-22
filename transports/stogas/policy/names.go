@@ -213,7 +213,8 @@ func (p *namedProgram) resolve(names *Names) (cel.Program, error) {
 	if issues.Err() != nil {
 		return nil, issues.Err()
 	}
-	return celProgram(environment, resolved)
+	program, _, err := celProgram(environment, resolved)
+	return program, err
 }
 
 // constantNames replaces each constant that names a record with the ID that it stands for. The
@@ -236,12 +237,4 @@ func (c constantNames) Optimize(context *cel.OptimizerContext, checked *ast.AST)
 		}
 	}))
 	return checked
-}
-
-// policyNames returns the Names of the catalog that values come from.
-func policyNames(values Values) *Names {
-	if named, ok := values.(interface{ PolicyNames() *Names }); ok {
-		return named.PolicyNames()
-	}
-	return nil
 }

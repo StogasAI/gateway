@@ -108,9 +108,9 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		matched, err := query.Matches(values)
-		if err != nil || matched != want {
-			t.Errorf("%s: match=%v err=%v", source, matched, err)
+		failed, _, err := query.FirstFailure(values)
+		if err != nil || (failed < 0) != want {
+			t.Errorf("%s: failed=%d err=%v", source, failed, err)
 		}
 	}
 	for _, item := range []struct {
@@ -158,9 +158,9 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		matched, err := query.Matches(values)
-		if err != nil || matched != item.want {
-			t.Errorf("%s: match=%v err=%v", item.source, matched, err)
+		failed, _, err := query.FirstFailure(values)
+		if err != nil || (failed < 0) != item.want {
+			t.Errorf("%s: failed=%d err=%v", item.source, failed, err)
 		}
 	}
 }

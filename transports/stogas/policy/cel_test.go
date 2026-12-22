@@ -5,22 +5,29 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
+// timedValues are facts of a request that arrived at a time.
+type timedValues struct {
+	testValues
+	time time.Time
+}
+
+func (v timedValues) PolicyContext() *Context { return &Context{Time: v.time} }
+
 func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 	input, _ := DecimalValue("1.000000000000000000000000000000000001")
 	output, _ := DecimalValue("2")
-	values := testValues{
+	values := timedValues{testValues{
 		"model.id": {Type: "string", String: "model-a"},
 		"deployment.pricing.input_tokens.per_mill_tokens":  input,
 		"deployment.pricing.output_tokens.per_mill_tokens": output,
 		"deployment.inputModalities":                       {Type: "string_list", Strings: []string{"text", "image"}},
-	}
+	}, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)}
 	for _, source := range []string{
 		`model.id == "model-a" && "image" in deployment.inputModalities`,
 		`deployment.inputModalities.exists(m, m == "text")`,
@@ -37,7 +44,7 @@ func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			known, matched, cost, err := program.Evaluate(values, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
+			known, matched, cost, err := program.Evaluate(values)
 			if err != nil || !known || !matched || cost == 0 {
 				t.Fatalf("known=%v matched=%v cost=%d err=%v", known, matched, cost, err)
 			}
@@ -51,7 +58,7 @@ func TestCELMissingFactsNeverWeakenConditions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		known, matched, _, err := program.Evaluate(testValues{}, time.Time{})
+		known, matched, _, err := program.Evaluate(testValues{})
 		if err != nil || known || matched {
 			t.Fatalf("%s: known=%v matched=%v err=%v", source, known, matched, err)
 		}
@@ -124,7 +131,7 @@ func TestCELReadsTheCompaniesThatReceiveARequest(t *testing.T) {
 		{[]string{"chutes", "unknown"}, false},
 	} {
 		values := testValues{"deployment.companies": {Type: "string_list", Strings: test.companies}}
-		if known, matches, _, err := program.Evaluate(values, time.Time{}); err != nil || !known || matches != test.matches {
+		if known, matches, _, err := program.Evaluate(values); err != nil || !known || matches != test.matches {
 			t.Errorf("%v: known %v, matches %v, error %v", test.companies, known, matches, err)
 		}
 	}
@@ -162,7 +169,7 @@ func BenchmarkCELConditions(b *testing.B) {
 		b.Run(fmt.Sprintf("evaluate/%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				known, matches, _, err := program.Evaluate(values, time.Time{})
+				known, matches, _, err := program.Evaluate(values)
 				if err != nil || !known || !matches {
 					b.Fatalf("%v %v %v", known, matches, err)
 				}
@@ -183,13 +190,13 @@ func TestAnEvaluationStopsAtWhatItsPolicyHasLeft(t *testing.T) {
 		"request.clientTools": {Type: "string_list", Strings: make([]string, 60_000)},
 	}}
 	evaluate := func(rule int) (uint64, error) {
-		_, _, cost, err := source.Rules[rule].When.Evaluate(values, time.Time{})
+		_, _, cost, err := source.Rules[rule].When.Evaluate(values)
 		return cost, err
 	}
 	if cost, err := evaluate(0); err != nil || cost <= 60_000 {
 		t.Fatalf("an expression within the allowance: cost %d, %v", cost, err)
 	}
-	spent := values.budget.spent[source.work]
+	spent := values.budget.policy(source.work).candidate
 	cost, err := evaluate(1)
 	if !errors.Is(err, ErrPolicyWorkLimit) || Unstarted(err) || cost <= MaxPolicyCELCost-spent || cost > MaxPolicyCELCost-spent+8 {
 		t.Fatalf("an expression past the allowance: cost %d after %d, %v", cost, spent, err)
@@ -211,19 +218,18 @@ func TestWorkPastAnAllowanceCountsTowardTheRequest(t *testing.T) {
 	}}
 	total := -1
 	for policy := range MaxSources + 3 {
-		source := ruleSource(t, fmt.Sprintf(`{"rules":{"rule_%d":{"when":"request.clientTools.exists(tool, tool == 'b') || provider.id == 'x'","input":{"asciiOnly":true}}}}`, policy))
-		_, _, cost, err := source.Rules[0].When.Evaluate(values, time.Time{})
-		var limit *WorkLimitError
-		if !errors.As(err, &limit) || (limit.work == nil) != (total >= 0 || cost < MaxPolicyCELCost) || total >= 0 && (cost != 0 || !Unstarted(err)) {
+		source := ruleSource(t, fmt.Sprintf(`{"rules":{"rule_%d":{"when":"request.clientTools.exists(tool, tool == '%d') || provider.id == 'x'","input":{"asciiOnly":true}}}}`, policy, policy))
+		_, _, cost, err := source.Rules[0].When.Evaluate(values)
+		if !errors.Is(err, ErrPolicyWorkLimit) || total < 0 && !values.budget.stopped && cost <= MaxPolicyCELCost || total >= 0 && (cost != 0 || !Unstarted(err)) {
 			t.Fatalf("policy %d: cost %d, %v", policy, cost, err)
 		}
-		if limit.work == nil && total < 0 {
+		if values.budget.stopped && total < 0 {
 			total = policy
 		}
 	}
 	// The step that passes an allowance counts too, so the total ends in the
 	// last policy of the longest chain or in the one after it.
-	if total != MaxSources && total != MaxSources+1 || values.budget.total != MaxRequestCELCost {
+	if total != MaxSources && total != MaxSources+1 || values.budget.total < MaxRequestCELCost || values.budget.total > MaxRequestCELCost+8 {
 		t.Fatalf("policy %d met the request's total, which is %d", total, values.budget.total)
 	}
 }
@@ -238,7 +244,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, cost, err := program.Evaluate(long, time.Time{})
+		_, _, cost, err := program.Evaluate(long)
 		// One step of a match runs every instruction of the pattern at most.
 		if !errors.Is(err, ErrPolicyWorkLimit) || cost <= MaxPolicyCELCost || cost > MaxPolicyCELCost+MaxCELPatternInstructions/celPatternWork+2 {
 			t.Errorf("%s: cost %d, %v", source, cost, err)
@@ -258,7 +264,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		known, matched, cost, err := program.Evaluate(short, time.Time{})
+		known, matched, cost, err := program.Evaluate(short)
 		if err != nil || !known || matched != test.want || test.full != (cost >= 64<<10/celPatternWork) || !test.full && cost > 4 {
 			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", test.source, known, matched, cost, err)
 		}
@@ -267,7 +273,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if known, matched, _, err := program.Evaluate(testValues{}, time.Time{}); err != nil || known || matched {
+	if known, matched, _, err := program.Evaluate(testValues{}); err != nil || known || matched {
 		t.Fatalf("a match on a missing fact: known=%v matched=%v err=%v", known, matched, err)
 	}
 }
@@ -280,7 +286,7 @@ func TestAStringFunctionCostsItsLength(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		known, matched, cost, err := program.Evaluate(values, time.Time{})
+		known, matched, cost, err := program.Evaluate(values)
 		if err != nil || !known || !matched || cost < 5_000 || cost > 5_100 {
 			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", source, known, matched, cost, err)
 		}
@@ -331,7 +337,7 @@ func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	values := testValues{"deployment.inputModalities": {Type: "string_list", Strings: make([]string, 500)}}
-	_, _, cost, err := program.Evaluate(values, time.Time{})
+	_, _, cost, err := program.Evaluate(values)
 	if err == nil || cost <= MaxPolicyCELCost {
 		t.Fatalf("unbounded evaluation: cost=%d err=%v", cost, err)
 	}
@@ -347,7 +353,7 @@ func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
 				text = "different"
 			}
 			for range 20 {
-				known, matched, _, err := program.Evaluate(testValues{"model.id": {Type: "string", String: text}}, time.Time{})
+				known, matched, _, err := program.Evaluate(testValues{"model.id": {Type: "string", String: text}})
 				if err != nil || !known || matched != (i%2 == 0) {
 					t.Errorf("concurrent evaluation leaked values: %v %v %v", known, matched, err)
 				}
@@ -416,46 +422,5 @@ func TestRandomSortWeighsDeploymentsAndKeepsEachTogether(t *testing.T) {
 	order, ties, err := query.Sort(candidates, nil)
 	if err != nil || !slices.Equal(order, []int{1, 4, 3, 0, 2}) || !slices.Equal(ties, []bool{false, true, false, false, true}) {
 		t.Fatalf("unseeded order %v ties %v: %v", order, ties, err)
-	}
-}
-
-// A condition that reads only what every candidate of a request reads alike
-// runs once for the request and then costs one unit a candidate. One that
-// reads the candidate, or request.store, which a deployment can read as false,
-// runs for each.
-func TestRequestWideExpressionsRunOnceForARequest(t *testing.T) {
-	for _, test := range []struct {
-		source string
-		shared bool
-	}{
-		{`request.clientTools.exists(tool, tool.matches('^(run|exec)_'))`, true},
-		{`request.interface == 'responses' && request.bodyBytes > 10`, true},
-		{`request.estimatedTextTokens > 200000`, true},
-		{`request.store`, false},
-		{`request.interface == 'responses' && provider.id == 'openai'`, false},
-	} {
-		source := ruleSource(t, `{"rules":{"selected":{"when":`+strconv.Quote(test.source)+`,"input":{"asciiOnly":true}}}}`)
-		condition := source.Rules[0].When
-		if condition.shared != test.shared {
-			t.Fatalf("%s: shared = %v", test.source, condition.shared)
-		}
-		tools := make([]string, 200)
-		for i := range tools {
-			tools[i] = "read_" + strconv.Itoa(i)
-		}
-		values := budgetRuleValues{budget: NewCELBudget(), ruleValues: ruleValues{
-			"request.clientTools": {Type: "string_list", Strings: tools}, "request.interface": {Type: "string", String: "responses"},
-			"request.bodyBytes": {Type: "integer", Integer: big.NewInt(64)}, "request.store": {Type: "boolean", Boolean: true},
-			"request.estimatedTextTokens": {Type: "integer", Integer: big.NewInt(16)},
-			"provider.id":                 {Type: "string", String: "openai"},
-		}}
-		_, _, first, err := condition.Evaluate(values, time.Time{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, second, err := condition.Evaluate(values, time.Time{})
-		if err != nil || (second == 1 && first > 1) != (test.shared && first > 1) || values.budget.spent[source.work] != first+second {
-			t.Fatalf("%s: costs %d then %d, spent %d, %v", test.source, first, second, values.budget.spent[source.work], err)
-		}
 	}
 }

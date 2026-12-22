@@ -1028,6 +1028,7 @@ type Values interface {
 	// PolicyTokenPrice returns the price per million tokens of a token meter
 	// for a request whose prompt has promptTokens tokens.
 	PolicyTokenPrice(meter string, promptTokens int64) (Value, bool)
+	PolicyContext() *Context
 }
 
 func compareValues(left, right Value) int {

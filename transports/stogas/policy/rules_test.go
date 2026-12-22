@@ -119,40 +119,44 @@ func TestRuleFragmentsPreserveCanonicalIdentityAndStrictFields(t *testing.T) {
 type ruleValues map[string]Value
 
 func (v ruleValues) PolicyValue(path string) (Value, bool) { value, ok := v[path]; return value, ok }
+func (v ruleValues) PolicyContext() *Context               { return &Context{} }
 func (v ruleValues) PolicyTokenPrice(meter string, _ int64) (Value, bool) {
 	return v.PolicyValue("deployment.pricing." + meter + ".per_mill_tokens")
 }
 
+// budgetRuleValues are the facts of one candidate of a request, which names the model and the
+// deployment that they come from.
 type budgetRuleValues struct {
 	ruleValues
-	budget *CELBudget
+	budget     *CELBudget
+	deployment string
 }
 
-func (v budgetRuleValues) PolicyCELBudget() *CELBudget { return v.budget }
+func (v budgetRuleValues) PolicyContext() *Context {
+	return &Context{Budget: v.budget, Records: Records{Model: "model", Deployment: "deployment" + v.deployment, Route: "route", Account: "account"}}
+}
 
 func TestEachPolicyHasItsOwnExpressionBudget(t *testing.T) {
-	// Two rules with one condition would evaluate it once.
-	for _, conditions := range [][2]string{{}, {`"when":"true",`, `"when":"!false",`}} {
-		raw := `{"rules":{"first":{` + conditions[0] + `"input":{"asciiOnly":true}},"second":{` + conditions[1] + `"input":{"asciiOnly":true}}}}`
-		parent, child := ruleSource(t, raw), ruleSource(t, strings.Replace(raw, "first", "other", 1))
-		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: parent}, {Scope: KeyScope, Value: child}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		// The key's policy has one unit left for its two rules. The
-		// organization's own allowance does not help it.
-		values := budgetRuleValues{budget: NewCELBudget()}
-		values.budget.spent[child.work] = MaxPolicyCELCost - 1
-		_, err = config.Activate(values)
-		if origin, scope, ok := config.WorkLimitOrigin(err); !errors.Is(err, ErrPolicyWorkLimit) || !ok || origin.Source != 1 || scope != KeyScope {
-			t.Fatalf("the key policy's rules escaped its work limit or the error names another policy: %v %v %s", err, origin, scope)
-		}
-		// A policy that used its allowance up leaves the other's untouched.
-		values.budget = NewCELBudget()
-		values.budget.spent[parent.work] = MaxPolicyCELCost - 2
-		if _, err := config.Activate(values); err != nil || values.budget.spent[parent.work] != MaxPolicyCELCost || values.budget.spent[child.work] != 2 {
-			t.Fatalf("exact allowance of each policy was not honored: %v %v", err, values.budget.spent)
-		}
+	raw := `{"rules":{"first":{"when":"true","input":{"asciiOnly":true}},"second":{"when":"!false","input":{"asciiOnly":true}},"always":{"input":{"asciiOnly":true}}}}`
+	parent, child := ruleSource(t, raw), ruleSource(t, strings.Replace(raw, "first", "other", 1))
+	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: parent}, {Scope: KeyScope, Value: child}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The key's policy has one unit left for its two conditions. The
+	// organization's own allowance does not help it.
+	values := budgetRuleValues{budget: NewCELBudget()}
+	values.budget.policy(child.work).candidate = MaxPolicyCELCost - 1
+	_, err = config.Activate(values)
+	if origin, scope, ok := config.WorkLimitOrigin(err); !errors.Is(err, ErrPolicyWorkLimit) || !ok || origin.Source != 1 || scope != KeyScope {
+		t.Fatalf("the key policy's rules escaped its work limit or the error names another policy: %v %v %s", err, origin, scope)
+	}
+	// A policy that used its allowance up leaves the other's untouched.
+	values.budget = NewCELBudget()
+	values.budget.policy(parent.work).candidate = MaxPolicyCELCost - 2
+	_, err = config.Activate(values)
+	if organization, key := values.budget.policy(parent.work).candidate, values.budget.policy(child.work).candidate; err != nil || organization != MaxPolicyCELCost || key != 2 {
+		t.Fatalf("the organization's policy cost %d and the key's %d: %v", organization, key, err)
 	}
 }
 
@@ -177,36 +181,43 @@ func TestAPolicySavedAtTwoScopesRunsItsExpressionsOnce(t *testing.T) {
 	if err != nil || active.Input == nil || !active.Input.ASCIIOnly || len(active.PluginSources) == 0 {
 		t.Fatalf("active %+v: %v", active, err)
 	}
-	if spent := values.budget.spent[source.work]; spent < 60_000 || spent > 61_000 {
+	if spent := values.budget.policy(source.work).total; spent < 60_000 || spent > 61_000 {
 		t.Fatalf("three copies of one policy spent %d", spent)
 	}
 }
 
 // A key can use thousands of credentials with policies of their own, and each
 // is another policy in the request. Together they stop at what one chain may
-// cost, and the refusal names no single policy.
+// cost, and the refusal names the policy that cost the most, when the chain
+// that met the total holds it.
 func TestPoliciesOfManyCredentialsShareTheRequestTotal(t *testing.T) {
-	budget := NewCELBudget()
-	activate := func(credential int) (*Config, *Source, error) {
-		source := ruleSource(t, fmt.Sprintf(`{"rules":{"rule_%d":{"when":"true","input":{"asciiOnly":true}}}}`, credential))
-		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: CredentialScope, Value: source}, {Scope: KeyScope, Value: ruleSource(t, `{}`)}})
-		if err != nil {
-			t.Fatal(err)
+	const each = MaxPolicyCELCost - 1
+	organization := ruleSource(t, `{"rules":{"organization":{"when":"true","input":{"asciiOnly":true}}}}`)
+	for _, dearest := range []Scope{OrganizationScope, CredentialScope} {
+		budget := NewCELBudget()
+		activate := func(credential int) (*Config, error) {
+			source := ruleSource(t, fmt.Sprintf(`{"rules":{"rule_%d":{"when":"true","input":{"asciiOnly":true}}}}`, credential))
+			config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: organization}, {Scope: CredentialScope, Value: source}, {Scope: KeyScope, Value: ruleSource(t, `{}`)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			budget.policy(source.work).total, budget.total = each, budget.total+each
+			_, err = config.Activate(budgetRuleValues{budget: budget})
+			return config, err
 		}
-		// Each policy has one unit left of its own allowance.
-		budget.spent[source.work], budget.total = MaxPolicyCELCost-1, budget.total+MaxPolicyCELCost-1
-		_, err = config.Activate(budgetRuleValues{budget: budget})
-		return config, source, err
-	}
-	for credential := range MaxSources + 1 {
-		if _, _, err := activate(credential); err != nil {
-			t.Fatalf("credential policy %d failed within its own allowance and the total: %v", credential, err)
+		if dearest == OrganizationScope {
+			budget.policy(organization.work).total, budget.total = 2*each, 2*each
 		}
-	}
-	budget.total -= MaxPolicyCELCost - 1
-	config, source, err := activate(MaxSources + 1)
-	if _, _, named := config.WorkLimitOrigin(err); !errors.Is(err, ErrPolicyWorkLimit) || named || budget.spent[source.work] != MaxPolicyCELCost-1 {
-		t.Fatalf("the request total let another policy run or the error names one policy: %v", err)
+		for credential := 0; budget.total+each+2 <= MaxRequestCELCost; credential++ {
+			if _, err := activate(credential); err != nil {
+				t.Fatalf("credential policy %d failed within its own allowance and the total: %v", credential, err)
+			}
+		}
+		config, err := activate(MaxSources + 1)
+		_, scope, named := config.WorkLimitOrigin(err)
+		if !errors.Is(err, ErrPolicyWorkLimit) || named != (dearest == OrganizationScope) || named && scope != dearest {
+			t.Fatalf("the request's total let another policy run or the error names the wrong one: %v %t %s", err, named, scope)
+		}
 	}
 }
 
@@ -392,9 +403,9 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 			if hasPreset != withRequired {
 				t.Fatal("wrong redaction requirement")
 			}
-			matches, err := active.Routing.Query.Matches(ruleValues{"provider.id": {Type: "string", String: "anthropic"}})
-			if err != nil || matches == withRequired {
-				t.Fatalf("filter requirement changed: matches=%v error=%v", matches, err)
+			failed, _, err := active.Routing.Query.FirstFailure(ruleValues{"provider.id": {Type: "string", String: "anthropic"}})
+			if err != nil || (failed >= 0) != withRequired {
+				t.Fatalf("filter requirement changed: failed=%d error=%v", failed, err)
 			}
 		}
 	}
@@ -1426,7 +1437,7 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Rules have no order, and one request can match both.
-	raw := `{"rules":{"a":{"when":"request.store","routing":{"fallbackOrder":"credentials"}},"b":{"mode":"default","routing":{"fallbackOrder":"deployments"}}}}`
+	raw := `{"rules":{"a":{"when":"request.storedInput","routing":{"fallbackOrder":"credentials"}},"b":{"mode":"default","routing":{"fallbackOrder":"deployments"}}}}`
 	if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "set routing.fallbackOrder in one rule at most") {
 		t.Fatalf("two rules set the fallback order: %v", err)
 	}

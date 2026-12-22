@@ -423,9 +423,10 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 		{name: "an expression that fails for a later candidate",
 			org:  `{"rules":{"broken":{"mode":"reportOnly","routing":{"filter":"provider.id == 'azure' || 1 / size(request.clientTools) > 0"}}}}`,
 			want: []string{"organization/org/broken/invalid_request"}},
-		{name: "an expression that passes the work limit on a later candidate", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
-			org:  `{"rules":{"late":{"mode":"reportOnly","routing":{"filter":"!('run' in request.clientTools) && !('exec' in request.clientTools) && !('sh' in request.clientTools) && provider.id != 'blocked'"}}}}`,
-			want: []string{"organization/org/late/policy_work_limit_exceeded"}},
+		// The parts of an expression that read only the request run once for all candidates.
+		{name: "an expression over a long list on every candidate", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
+			org:  `{"rules":{"trial":{"mode":"reportOnly","routing":{"filter":"!('run' in request.clientTools) && !('exec' in request.clientTools) && !('sh' in request.clientTools) && !(provider.id in ['azure', 'openai'])"}}}}`,
+			want: []string{"organization/org/trial/model_unavailable"}},
 		// Policies of equal content compile once and share an allowance. A rule's expressions run
 		// once for a candidate, so the policy costs what it costs alone, and both copies list.
 		{name: "one policy at two scopes", twice: true, body: `,"tools":[` + strings.Join(tools, ",") + `]`,
